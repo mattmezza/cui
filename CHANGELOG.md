@@ -73,7 +73,8 @@
   and typed committed selection callbacks.
 - Input, Textarea and Editor share a blinking insertion caret while focused
   and editable. Editing or moving restarts the visible phase. Reduced motion
-  and active IME composition keep the caret steady.
+  and active IME composition keep the caret steady. On SDL3 the caret pauses
+  while the window is inactive and reappears when it regains input focus.
 
 ## 0.1.0-alpha.17
 

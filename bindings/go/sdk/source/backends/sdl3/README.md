@@ -18,7 +18,10 @@ The clipboard-only `cui_platform` interface supplies `clipboard_set` and
 storage lasts until the next getter call or adapter destruction. Embedded NUL
 bytes are rejected on set. SDL text input is enabled at creation. The adapter forwards composition/preedit
 with UTF-8 byte ranges and scopes commits to the original focused control. The
-focused painted caret updates the host candidate rectangle. See [IME](../../docs/IME.md)
+focused caret updates the host candidate rectangle, including during the hidden
+blink phase. When the window loses input focus, caret painting and its redraw
+demand stop. CUI preserves the focused field and its selection. The caret
+starts a fresh visible phase when the window regains input focus. See [IME](../../docs/IME.md)
 for the four tested consumers and remaining physical-device/OS validation.
 
 Rendering supports solid fills, rounded rectangles and borders, nested rectangle

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_sdl3.h"
+#include "../../src/core/cui_edit_caret_internal.h"
 #include "../../src/core/cui_text_paint_internal.h"
 /* SDL has always required the text provider for V1. Keep its V2 consumer
  * complete in CMake, native bundles and direct-source/manual builds alike. */
@@ -443,10 +444,12 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             s->input_suspended = false;
+            cui_core_set_edit_caret_suspended(ui, false);
             send = false;
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             s->input_suspended = true;
+            cui_core_set_edit_caret_suspended(ui, true);
             s->wheel_shift = false;
             s->ime_composing = s->ime_commit_pending = false;
             s->ime_uses_input_state = false;

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_components.h"
 #include "cui/cui_sdl3.h"
 #include "cui/cui_time_field_v1.h"
 #include <SDL3/SDL.h>
@@ -284,6 +285,60 @@ static void pointer_presence(cui_sdl3 *s) {
     assert(!cui_hovered(ui, 10));
     cui_destroy(ui);
 }
+
+static bool input_caret_frame(cui_context *ui, cui_edit *edit, cui_input_state *state, float dt) {
+    cui_theme theme = cui_theme_light();
+    theme.caret = (cui_color){17, 91, 203, 255};
+    assert(cui_begin_frame(ui, 320, 160, dt));
+    assert(cui_input_ex(ui, 10, &theme, cui_string("Edit"), edit, state, (cui_input_options){0})
+               .error == CUI_EDIT_OK);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    for (size_t i = 0; i < draw.count; i++) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.w == 1 && cmd->bounds.h > 1 &&
+            cmd->color.r == theme.caret.r && cmd->color.g == theme.caret.g &&
+            cmd->color.b == theme.caret.b && cmd->color.a)
+            return true;
+    }
+    return false;
+}
+
+static void inactive_window_caret(cui_sdl3 *s) {
+    char value[32] = "abc";
+    cui_context *ui = cui_create((cui_config){.width = 320, .height = 160});
+    cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = value, .capacity = sizeof(value)});
+    cui_input_state state = {0};
+    assert(ui && edit);
+    assert(cui_edit_select(edit, 1, 2) == CUI_EDIT_OK);
+    assert(!input_caret_frame(ui, edit, &state, 0));
+    cui_focus(ui, 10);
+    assert(input_caret_frame(ui, edit, &state, 0) && cui_needs_redraw(ui));
+    assert(input_caret_frame(ui, edit, &state, .25f));
+
+    SDL_Event focus = {.type = SDL_EVENT_WINDOW_FOCUS_LOST};
+    assert(SDL_PushEvent(&focus) && cui_sdl3_poll(s, ui));
+    assert(!input_caret_frame(ui, edit, &state, .125f));
+    assert(!input_caret_frame(ui, edit, &state, .25f) && !cui_needs_redraw(ui));
+    assert(cui_focused(ui) == 10);
+    assert(cui_edit_get_state(edit).anchor == 1 && cui_edit_get_state(edit).cursor == 2);
+
+    focus.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+    assert(SDL_PushEvent(&focus) && cui_sdl3_poll(s, ui));
+    assert(cui_needs_redraw(ui));
+    assert(input_caret_frame(ui, edit, &state, 0));
+    assert(!input_caret_frame(ui, edit, &state, .5f));
+    assert(input_caret_frame(ui, edit, &state, .5f));
+    assert(cui_focused(ui) == 10);
+    assert(cui_edit_get_state(edit).anchor == 1 && cui_edit_get_state(edit).cursor == 2);
+
+    cui_focus(ui, 0);
+    assert(!input_caret_frame(ui, edit, &state, 0));
+    assert(cui_sdl3_poll(s, ui));
+    cui_destroy(ui);
+    cui_edit_destroy(edit);
+}
+
 typedef struct {
     cui_time_field_options_v1 options;
     cui_time_field_state_v1 state;
@@ -393,12 +448,13 @@ static void time_field_ime(cui_sdl3 *s, bool ordered) {
     cui_destroy(ui);
 }
 int main(int argc, char **argv) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: test_sdl3 [FONT]\n");
+    bool caret_only = argc == 3 && !strcmp(argv[2], "--inactive-caret");
+    if (argc > 2 && !caret_only) {
+        fprintf(stderr, "Usage: test_sdl3 [FONT [--inactive-caret]]\n");
         return 2;
     }
     const char *paths[] = {
-        argc == 2 ? argv[1] : getenv("CUI_TEST_FONT"), "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        argc > 1 ? argv[1] : getenv("CUI_TEST_FONT"), "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"};
     cui_font *font = NULL;
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]) && !font; i++)
@@ -410,6 +466,12 @@ int main(int argc, char **argv) {
     }
     cui_sdl3 *s = cui_sdl3_create("CUI SDL adapter test", 320, 160, font);
     assert(s);
+    if (caret_only) {
+        inactive_window_caret(s);
+        cui_sdl3_destroy(s);
+        cui_font_close(font);
+        return 0;
+    }
     shapes(s);
     bitmap_pixels(s);
     const char text[] = "repeat repeat caf\xc3\xa9";

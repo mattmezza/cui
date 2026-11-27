@@ -274,7 +274,7 @@ struct cui_context {
         uint64_t frame, focus;
         cui_edit_caret_activity activity;
         double started;
-        bool reduced, visible;
+        bool reduced, suspended, visible;
     } edit_caret;
     size_t measuring_depth;
     bool resolving_layout, wrap_failed;
@@ -4579,15 +4579,26 @@ static bool cui_core_box_outline(const cui_core_box_node *node, cui_rect bounds,
 }
 
 static bool cui_core_edit_caret_current(const cui_context *ui) {
-    return ui->edit_caret.owner && ui->edit_caret.owner == ui->focus &&
+    return !ui->edit_caret.suspended && ui->edit_caret.owner && ui->edit_caret.owner == ui->focus &&
            ui->edit_caret.focus == ui->focus_generation &&
            ui->edit_caret.frame == ui->frame_sequence;
+}
+
+void cui_core_set_edit_caret_suspended(cui_context *ui, bool suspended) {
+    if (!ui || !cui_core_mutation(ui) || ui->edit_caret.suspended == suspended)
+        return;
+    ui->edit_caret.suspended = suspended;
+    ui->edit_caret.frame = 0;
+    ui->dirty = true;
 }
 
 void cui_core_mark_edit_caret(cui_context *ui, cui_id owner, cui_edit_caret_activity activity,
                               double *started) {
     if (!cui_frame_paint_enabled(ui) || !owner || owner != ui->focus || !ui->depth ||
         ui->overflow_depth || !ui->opened[ui->depth - 1] || cui_core_inert(ui))
+        return;
+    ui->nodes[ui->node_stack[ui->depth - 1]].edit_caret_owner = owner;
+    if (ui->edit_caret.suspended)
         return;
     uint64_t frame = ui->frame_sequence;
     if (!cui_core_edit_caret_current(ui)) {
@@ -4609,7 +4620,6 @@ void cui_core_mark_edit_caret(cui_context *ui, cui_id owner, cui_edit_caret_acti
     }
     if (started)
         *started = ui->edit_caret.started;
-    ui->nodes[ui->node_stack[ui->depth - 1]].edit_caret_owner = owner;
 }
 
 static cui_draw_list cui_core_end_frame(cui_context *ui) {

@@ -468,7 +468,8 @@ the following redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
-copy text. See `docs/INPUT.md` for the shared policy.
+copy text. SDL3 hides the caret while the window is inactive, preserving the
+field and selection. See `docs/INPUT.md` for the shared policy.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
 height, design size, read-only and alignment. Use
 `cui_bridge_input_set_placeholder_v1` for the copied hint. The Settings

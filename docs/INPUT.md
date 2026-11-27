@@ -14,9 +14,12 @@ also stays steady while an input method is composing text. The host still gets
 the caret's location during the hidden phase.
 
 Blur, disabling and read-only mode hide the insertion caret. A focused read-only
-field can still highlight and copy a selection. The same policy applies in the
-editable parts of Input Group, ComboBox, Command and NumberInput and to masked
-password fields. Segmented controls use their own active-segment indicators.
+field can still highlight and copy a selection. The SDL3 host also hides the
+caret while its window is inactive. Returning to the window starts a fresh
+visible phase and preserves the field focus and selection. The same policy
+applies in the editable parts of Input Group, ComboBox, Command and NumberInput
+and to masked password fields. Segmented controls use their own active-segment
+indicators.
 Hosts that draw on demand should continue honoring `cui_needs_redraw()` while
 the caret is animating.
 

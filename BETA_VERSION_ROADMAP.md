@@ -145,7 +145,9 @@ Beta is ready only when all five outcomes below have evidence:
    spacing and wrapping, and text gradients across supported renderers.
    Headless Chromium verifies the shared focused, editable caret policy for
    Input, Textarea and Editor, including steady carets under reduced motion.
-   Check native blink scheduling as part of the input performance work.
+   Injected SDL3 focus events verify that the caret hides while the window is
+   inactive and restarts immediately on reactivation. Scheduling redraws at
+   blink transitions remains part of the input performance work.
    Native C can opt into placeholders when configured fonts lack coverage.
    The retained C bridge and all five language bindings expose the same policy
    on SDL with bidi text. Private X11 and software rendering verify that the

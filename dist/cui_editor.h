@@ -1842,6 +1842,10 @@ typedef struct {
  * available for the IME even in the hidden phase. */
 void cui_core_mark_edit_caret(cui_context *, cui_id, cui_edit_caret_activity, double *);
 
+/* Hosts can suspend caret paint while window input is inactive without clearing
+ * the selected field or its IME geometry. Resuming starts a new visible phase. */
+void cui_core_set_edit_caret_suspended(cui_context *, bool);
+
 #endif
 
 

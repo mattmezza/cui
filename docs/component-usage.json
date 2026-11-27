@@ -1495,7 +1495,7 @@
       ],
       "state_ownership": "Caller retains cui_edit and its backing buffer; cui_input_ex additionally uses caller-owned cui_input_state.",
       "interaction": "cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.",
-      "usage": "Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit.",
+      "usage": "Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive.",
       "docs": [
         "docs/INPUT.md",
         "docs/INPUT_ACCEPTANCE.md",

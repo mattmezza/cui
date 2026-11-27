@@ -107,6 +107,12 @@ def main():
     add('go_dynamic_legacy_and_v1', go + ['-tags', 'cui_dynamic', './cui', '-count=1'],
         {'CUI_BRIDGE_LIBRARY': library, 'CUI_VALUE_REAL': '1'})
     add('rust_dynamic_legacy_and_v1', rust + ['--', '--test-threads=1'], {**dynamic, 'CUI_VALUE_REAL': '1'})
+    add('go_interaction_example',
+        ['cmake', '-E', 'chdir', stage / 'go', 'go', 'run', '-tags', 'cui_dynamic',
+         './examples/interaction_notifications'], {'CUI_BRIDGE_LIBRARY': library})
+    add('rust_interaction_example',
+        ['cargo', 'run', '--offline', '--manifest-path', stage / 'rust/Cargo.toml',
+         '--example', 'interaction_notifications'], dynamic)
     for mode in MODES:
         add('go_protocol_' + mode,
             go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestNotificationV1ProtocolFixture$', '-count=1'],
@@ -185,9 +191,16 @@ def main():
     add('rust_command_invalid_index',
         rust + ['--test', 'value_notifications_v1', 'command_notification_protocol', '--', '--exact'],
         {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': 'command-bad-index'})
+    add('go_tree_invalid_expansion',
+        go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestTreeNotificationV1Protocol$', '-count=1'],
+        {'CUI_BRIDGE_LIBRARY': component_fixture, 'CUI_VALUE_FIXTURE': 'tree-bad-expansion'})
+    add('rust_tree_invalid_expansion',
+        rust + ['--test', 'value_notifications_v1', 'tree_notification_protocol', '--', '--exact'],
+        {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': 'tree-bad-expansion'})
     if partial:
         add('go_interactions_partial_provider',
-            go + ['-tags', 'cui_dynamic', './cui', '-run', '^(TestInteractionNotificationV1MixedFIFO|TestPickerInteractionV1|TestCommandInteractionV1)$', '-count=1'],
+            go + ['-tags', 'cui_dynamic', './cui', '-run',
+                  '^Test(InteractionNotificationV1MixedFIFO|PickerInteractionV1|CommandInteractionV1|TreeInteractionV1)$', '-count=1'],
             {'CUI_BRIDGE_LIBRARY': partial, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_interaction_notification_v1_mixed_fifo', '--', '--exact'],
@@ -197,6 +210,9 @@ def main():
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_command_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_command_interactions', '--', '--exact'],
+            {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
+        add('rust_tree_interactions_partial_provider',
+            rust + ['--test', 'value_notifications_v1', 'real_tree_interactions', '--', '--exact'],
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
     if value_older:
         add('go_value_older_library',

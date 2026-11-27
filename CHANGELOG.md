@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Retained C, Python, JavaScript and TypeScript can opt into typed net
+- Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into typed net
   selection and expansion changes for Tree. Records carry historical Item
   handles and available input evidence.
   Tree typeahead now accepts the copied text events used by application hosts.

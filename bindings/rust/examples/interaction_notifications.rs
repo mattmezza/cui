@@ -1,13 +1,14 @@
-//! Build a report toolbar and read commands, selection and schedule changes.
+//! Build a report workspace and read commands, selections and schedule changes.
 use cui_builders::*;
 
 fn main() -> Result<()> {
-    let mut app = App::headless(600., 700.)?;
+    let mut app = App::headless(600., 800.)?;
     let categories = app.interaction_notification_categories_v1()?;
     assert!(categories.contains(&InteractionNotificationCategoryV1::MenuCommand));
     assert!(categories.contains(&InteractionNotificationCategoryV1::ButtonGroupChange));
     assert!(categories.contains(&InteractionNotificationCategoryV1::DateChange));
     assert!(categories.contains(&InteractionNotificationCategoryV1::Command));
+    assert!(categories.contains(&InteractionNotificationCategoryV1::TreeChange));
 
     let root = app
         .build_root(Kind::Column, "reports")?
@@ -46,6 +47,21 @@ fn main() -> Result<()> {
         .build_child(palette, Kind::Item, "export-report")?
         .text("Export report")?
         .finish();
+    let files = app
+        .build_child(root, Kind::Tree, "files")?
+        .visual_size(280., 100.)?
+        .finish();
+    let folder = app
+        .build_child(files, Kind::Item, "docs")?
+        .text("Documents")?
+        .checked(true)?
+        .finish();
+    let notes = app
+        .build_child(files, Kind::Item, "notes")?
+        .text("Release notes")?
+        .step_status(1)?
+        .finish();
+    app.select(files, folder)?;
     let status = app
         .build_child(root, Kind::Label, "status")?
         .text("Ready to export")?
@@ -67,6 +83,8 @@ fn main() -> Result<()> {
     app.text(palette, "export")?;
     app.step(0.016)?;
     let bounds = app.command_item_bounds(palette, export_report)?;
+    click(&mut app, bounds)?;
+    let bounds = app.bounds(notes)?;
     click(&mut app, bounds)?;
     while let Some(event) = app.poll_interaction_notification_v1()? {
         match event {
@@ -98,6 +116,13 @@ fn main() -> Result<()> {
             {
                 println!("Command palette: Export report");
                 app.text(status, "Report export requested")?;
+            }
+            InteractionNotificationV1::TreeChange(event) => {
+                if matches!(event.change, TreeChangeV1::Selection {selected_node: Some(item), ..} if item == notes)
+                {
+                    println!("Selected Release notes");
+                    app.text(status, "Selected Release notes")?;
+                }
             }
             _ => {}
         }

@@ -302,6 +302,9 @@ static uint32_t go_notification_color(const cui_bridge_notification_v1 *n) { ret
 static cui_bridge_command_notice_v1 go_notification_command(const cui_bridge_notification_v1 *n) {
  return n->payload.command;
 }
+static cui_bridge_tree_notice_v1 go_notification_tree(const cui_bridge_notification_v1 *n) {
+    return n->payload.tree;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -4011,7 +4014,7 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_COMMAND)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_TREE)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -8558,6 +8561,7 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_TIME_V1, InteractionTimeChangeV1},
 	{C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1, InteractionColorChangeV1},
 	{C.CUI_BRIDGE_VALUE_COMMAND_V1, InteractionCommandV1},
+	{C.CUI_BRIDGE_VALUE_TREE_V1, InteractionTreeChangeV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -8688,6 +8692,10 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value CommandNotificationV1
 		value, err = a.decodeCommandNotificationV1(raw, text)
 		notice.Command = &value
+	case C.CUI_BRIDGE_PAYLOAD_TREE:
+		var value TreeChangeNotificationV1
+		value, err = a.decodeTreeChangeNotificationV1(raw)
+		notice.TreeChange = &value
 	default:
 		value, present, err := a.decodeValueNotificationV1(raw, text)
 		if !present || err != nil {
@@ -8746,6 +8754,50 @@ func (a *App) decodeCommandNotificationV1(raw C.cui_bridge_notification_v1, text
 	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
 		index := uint32(wire.event_index)
 		n.EventIndex = &index
+	}
+	return n, nil
+}
+
+func (a *App) decodeTreeChangeNotificationV1(raw C.cui_bridge_notification_v1) (TreeChangeNotificationV1, error) {
+	wire := C.go_notification_tree(&raw)
+	related, selected := wire.related, raw.legacy.selected
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node.slot == 0 || raw.node.generation == 0 ||
+		raw.frame_sequence == 0 || raw.text_length != 0 || (related.slot == 0) != (related.generation == 0) ||
+		related == raw.node || !validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return TreeChangeNotificationV1{}, errors.New("invalid Tree notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	n := TreeChangeNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: uint64(raw.frame_sequence), Legacy: legacy, Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		n.EventIndex = &index
+	}
+	switch wire.reason {
+	case C.CUI_BRIDGE_TREE_SELECTION_V1:
+		if raw.node_kind != C.CUI_BRIDGE_TREE || selected.slot == 0 || selected.generation == 0 ||
+			selected == related || selected == raw.node || raw.legacy.checked != 0 ||
+			raw.legacy.value != C.double(selected.slot) {
+			return TreeChangeNotificationV1{}, errors.New("invalid Tree selection notification")
+		}
+		n.Selection = &TreeSelectionChangeV1{
+			PreviousHandle: Handle{uint32(related.slot), uint32(related.generation)},
+			PreviousNode:   a.nodes[keyID(related)], SelectedHandle: legacy.SelectedHandle,
+			SelectedNode: a.nodes[keyID(selected)],
+		}
+	case C.CUI_BRIDGE_TREE_EXPANSION_V1:
+		if raw.node_kind != C.CUI_BRIDGE_ITEM || related.slot == 0 || selected != (C.cui_bridge_node{}) ||
+			raw.legacy.value != 0 || raw.legacy.checked > 1 {
+			return TreeChangeNotificationV1{}, errors.New("invalid Tree expansion notification")
+		}
+		n.Expansion = &TreeExpansionChangeV1{
+			TreeHandle: Handle{uint32(related.slot), uint32(related.generation)},
+			TreeNode:   a.nodes[keyID(related)], Expanded: raw.legacy.checked == 1,
+		}
+	default:
+		return TreeChangeNotificationV1{}, errors.New("invalid Tree notification reason")
 	}
 	return n, nil
 }

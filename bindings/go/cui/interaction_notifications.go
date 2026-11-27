@@ -16,6 +16,7 @@ const (
 	InteractionTimeChangeV1        InteractionNotificationCategoryV1 = "time-change"
 	InteractionColorChangeV1       InteractionNotificationCategoryV1 = "color-change"
 	InteractionCommandV1           InteractionNotificationCategoryV1 = "command"
+	InteractionTreeChangeV1        InteractionNotificationCategoryV1 = "tree-change"
 	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
 )
 
@@ -85,6 +86,39 @@ type CommandNotificationV1 struct {
 	EventIndex    *uint32
 }
 
+// TreeSelectionChangeV1 captures the old and new Item identities. PreviousHandle
+// is zero if there was no previous selection. Node pointers resolve at poll time.
+type TreeSelectionChangeV1 struct {
+	PreviousHandle Handle
+	PreviousNode   *Node
+	SelectedHandle Handle
+	SelectedNode   *Node
+}
+
+// TreeExpansionChangeV1 captures the final expansion of the origin Item and the
+// identity of its owning Tree.
+type TreeExpansionChangeV1 struct {
+	TreeHandle Handle
+	TreeNode   *Node
+	Expanded   bool
+}
+
+// TreeChangeNotificationV1 owns one net Tree change from a completed step.
+// Exactly one of Selection and Expansion is nonnil. The origin is the Tree for
+// selection and the branch Item for expansion. Source and EventIndex report
+// evidence independently, so an index may be present with an unknown source.
+type TreeChangeNotificationV1 struct {
+	Handle     Handle
+	Node       *Node
+	NodeKind   uint32
+	Frame      uint64
+	Legacy     LegacySnapshotV1
+	Source     ActivationSourceV1
+	EventIndex *uint32
+	Selection  *TreeSelectionChangeV1
+	Expansion  *TreeExpansionChangeV1
+}
+
 // ButtonGroupNotificationV1 adds the historical owner and legacy snapshot to
 // the copied selection change.
 type ButtonGroupNotificationV1 struct {
@@ -106,5 +140,6 @@ type InteractionNotificationV1 struct {
 	TimeChange        *TimeChangeNotificationV1
 	ColorChange       *ColorChangeNotificationV1
 	Command           *CommandNotificationV1
+	TreeChange        *TreeChangeNotificationV1
 	ButtonGroupChange *ButtonGroupNotificationV1
 }

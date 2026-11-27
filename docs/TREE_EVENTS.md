@@ -46,8 +46,8 @@ expanded array, selected key, state, input or context, or recursively submit UI
 from an observer. Unrelated app flags may change. Defer structural changes,
 omission and teardown until outer return plus renderer consumption. Nodes/expanded
 arrays remain borrowed until next successful model rebuild; model must be explicitly
-destroyed. Omission does not reset it. The retained C, Python, JavaScript and
-TypeScript projection is documented
+destroyed. Omission does not reset it. The retained C and language binding
+projection is documented
 with the shared notification queue. [Retained Tree changes](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
 
 ## Expansion

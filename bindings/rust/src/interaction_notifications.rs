@@ -3,7 +3,8 @@ use crate::{
     command_notifications, dialog, menu_command_notifications, App, AttachmentActionNotificationV1,
     ButtonGroupChange, ComboBoxChangeNotificationV1, CommandNotificationV1, Date,
     DialogActionNotificationV1, DialogCloseNotificationV1, Kind, MenuCommandNotificationV1,
-    MetadataV1, NotificationRawV1, RawNode, Result, Time, ValueNotificationV1,
+    tree_notifications, MetadataV1, NotificationRawV1, RawNode, Result, Time,
+    TreeChangeNotificationV1, ValueNotificationV1,
     NOTIFICATION_PROTOCOL_ERROR,
 };
 
@@ -31,6 +32,7 @@ pub enum InteractionNotificationCategoryV1 {
     TimeChange,
     ColorChange,
     Command,
+    TreeChange,
     ButtonGroupChange,
 }
 
@@ -49,6 +51,7 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         (1 << TIME_PAYLOAD, TimeChange),
         (1 << COLOR_PAYLOAD, ColorChange),
         (1 << command_notifications::PAYLOAD_V1, Command),
+        (1 << tree_notifications::PAYLOAD_V1, TreeChange),
     ]
 };
 
@@ -74,6 +77,7 @@ pub enum InteractionNotificationV1 {
     /// An unsigned packed RRGGBBAA from a ColorPicker.
     ColorChange(MetadataV1, u32),
     Command(CommandNotificationV1),
+    TreeChange(TreeChangeNotificationV1),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -132,6 +136,7 @@ impl App {
             }
             DATE_PAYLOAD | TIME_PAYLOAD | COLOR_PAYLOAD => self.decode_picker(raw, text),
             command_notifications::PAYLOAD_V1 => self.decode_command(raw, text).map(Command),
+            tree_notifications::PAYLOAD_V1 => self.decode_tree_change(raw, text).map(TreeChange),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }

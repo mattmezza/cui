@@ -1,4 +1,4 @@
-// Build a report toolbar and read commands, selection and schedule changes.
+// Build a report workspace and read commands, selections and schedule changes.
 package main
 
 import (
@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	app, err := cui.New(cui.Options{Title: "Reports", Width: 600, Height: 700})
+	app, err := cui.New(cui.Options{Title: "Reports", Width: 600, Height: 800})
 	must(err)
 	defer app.Close()
 	categories, err := app.InteractionNotificationCategoriesV1()
@@ -17,8 +17,9 @@ func main() {
 	if !slices.Contains(categories, cui.InteractionMenuCommandV1) ||
 		!slices.Contains(categories, cui.InteractionButtonGroupChangeV1) ||
 		!slices.Contains(categories, cui.InteractionDateChangeV1) ||
-		!slices.Contains(categories, cui.InteractionCommandV1) {
-		panic("this example requires Menu, ButtonGroup, Date and Command notifications")
+		!slices.Contains(categories, cui.InteractionCommandV1) ||
+		!slices.Contains(categories, cui.InteractionTreeChangeV1) {
+		panic("this example requires Menu, ButtonGroup, Date, Command and Tree notifications")
 	}
 
 	csv := cui.Item("csv", "CSV")
@@ -29,8 +30,11 @@ func main() {
 	exportReport := cui.Item("export-report", "Export report")
 	palette := cui.Command("actions").VisualSize(300, 110).
 		Children(cui.Item("open-report", "Open report"), exportReport)
+	folder := cui.Item("docs", "Documents").Checked(true)
+	notes := cui.Item("notes", "Release notes").StepStatus(1)
+	files := cui.Tree("files").VisualSize(280, 100).Children(folder, notes).Selected(folder)
 	status := cui.Label("Ready to export")
-	must(app.Mount(cui.Column("reports").GapPx(12).Children(export, layout, calendar, palette, status)))
+	must(app.Mount(cui.Column("reports").GapPx(12).Children(export, layout, calendar, palette, files, status)))
 	must(app.Step(.016))
 
 	click := func(bounds cui.Rect) {
@@ -50,6 +54,9 @@ func main() {
 	must(palette.SetText("export"))
 	must(app.Step(.016))
 	bounds, err = app.CommandItemBounds(palette, exportReport)
+	must(err)
+	click(bounds)
+	bounds, err = app.Bounds(notes)
 	must(err)
 	click(bounds)
 	for {
@@ -73,6 +80,10 @@ func main() {
 			event.Command.Node == exportReport:
 			fmt.Println("Command palette: Export report")
 			must(status.SetText("Report export requested"))
+		case event.TreeChange != nil && event.TreeChange.Selection != nil &&
+			event.TreeChange.Selection.SelectedNode == notes:
+			fmt.Println("Selected Release notes")
+			must(status.SetText("Selected Release notes"))
 		}
 	}
 	must(app.Step(.016))

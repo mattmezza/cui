@@ -517,10 +517,11 @@ expose `command` through the shared interaction poll. Go uses
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
-copied. Python and JS/TS expose `tree-change` through the shared
-interaction poll with distinct selection and expansion records. Go and Rust
-use legacy Change. Immediate `cui_tree_events` reports each transition and
-row activation. See `docs/TREE_EVENTS.md` and
+copied. Python and JS/TS expose `tree-change` through the shared interaction
+poll. Go probes `InteractionTreeChangeV1` and reads `TreeChange`. Rust probes
+`InteractionNotificationCategoryV1::TreeChange` and matches `TreeChangeV1`.
+Older providers deliver legacy Change. Immediate `cui_tree_events` reports each
+transition and row activation. See `docs/TREE_EVENTS.md` and
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion`.
 
 Check `interaction_notification_categories_v1` before reading the shared typed

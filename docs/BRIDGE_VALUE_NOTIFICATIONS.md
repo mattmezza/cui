@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA and COMMAND. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND and TREE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
 
 ## Complete scalar producer allowlist
 
@@ -474,9 +474,9 @@ Python returns `TreeSelectionNotificationV1` or `TreeExpansionNotificationV1`.
 JavaScript and TypeScript use `kind === 'tree-change'` and the `reason`
 discriminator. Selection has previous and selected Item handles. Expansion
 has the owner Tree handle and the final `expanded` boolean. Resolved nodes can
-be absent after removal. Older providers and the current Go and Rust builders
-deliver the legacy Change view. As with other interaction categories, polling
-and callback dispatch consume the same queue.
+be absent after removal. Older providers deliver the legacy Change view. As
+with other interaction categories, polling and callback dispatch consume the
+same queue.
 
 These headless examples update a details label when an Item is selected.
 They click the rendered Item by its bounds so they can run without a window.
@@ -535,6 +535,23 @@ try {
   app.dispose();
 }
 ```
+
+### Read Tree events from Go and Rust
+
+In Go, check for `InteractionTreeChangeV1` in the capability list before
+reading `InteractionNotificationV1.TreeChange`. The record sets either
+`Selection` with previous and selected Item handles or `Expansion` with
+the owning Tree handle and final expanded state.
+
+In Rust, check for `InteractionNotificationCategoryV1::TreeChange`. Match
+`InteractionNotificationV1::TreeChange` and then `TreeChangeV1::Selection` or
+`TreeChangeV1::Expansion` in its `change` field. Both bindings also expose
+resolved nodes when available, the copied legacy fields, source and frame-local
+event index. An older bridge returns the existing legacy record through the
+same poll.
+
+The [shared stream examples below](#read-one-typed-interaction-stream) mount
+a document Tree and use the new selection to update a status label.
 
 ## Typed picker changes
 
@@ -655,11 +672,11 @@ the same records and manual polling invokes no callbacks.
 
 Runnable [Go](../bindings/go/examples/interaction_notifications/main.go) and
 [Rust](../bindings/rust/examples/interaction_notifications.rs) examples build an
-export toolbar, Calendar and Command palette. They supply pointer input to each control and
-use the typed events to update a status label. Run from the indicated binding
-directory with a current bundled or shared provider. The examples print
-`Export CSV`, `Grid selected: true`, `Run date: 2024-02-29`, and
-`Command palette: Export report`.
+export toolbar, Calendar, Command palette and document Tree. They supply pointer
+input to each control and use typed events to update a status label. Run from
+the indicated binding directory with a current bundled or shared provider. The
+examples print `Export CSV`, `Grid selected: true`, `Run date: 2024-02-29`,
+`Command palette: Export report` and `Selected Release notes`.
 
 ```sh
 # bindings/go

@@ -398,6 +398,117 @@ func TestCommandNotificationV1Protocol(t *testing.T) {
 	}
 }
 
+func TestTreeInteractionV1(t *testing.T) {
+	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
+		t.Skip("explicit bridge library required")
+	}
+	a := app(t)
+	changes := 0
+	alpha := Item("alpha", "Alpha").Checked(true).OnChange(func(event Event) {
+		if !event.Checked {
+			t.Error("legacy callback lost expanded state")
+		}
+		changes++
+	})
+	child := Item("child", "Child").StepStatus(1)
+	beta := Item("beta", "Beta")
+	tree := Tree("files").Children(alpha, child, beta).Selected(alpha).OnChange(func(Event) {
+		t.Error("manual poll replayed Tree selection")
+	})
+	check(t, a.Mount(Column("root").Children(tree)))
+	check(t, a.Step(0))
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if slices.Contains(categories, InteractionTreeChangeV1) == partial {
+		t.Fatalf("Tree category: %v", categories)
+	}
+	poll := func(want bool) InteractionNotificationV1 {
+		t.Helper()
+		event, present, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if present != want {
+			t.Fatalf("unexpected Tree record presence: %t", present)
+		}
+		return event
+	}
+	poll(false)
+	toggle := func() {
+		t.Helper()
+		bounds, err := a.Bounds(alpha)
+		check(t, err)
+		x, y := bounds.X+12, bounds.Y+bounds.Height/2
+		check(t, a.QueuePointer(PointerDown, x, y))
+		check(t, a.QueuePointer(PointerUp, x, y))
+	}
+	toggle()
+	press(t, a, beta)
+	first, second := poll(true), poll(true)
+	poll(false)
+	if partial {
+		selection, expansion := first.Value, second.Value
+		if selection == nil || selection.Kind != ValueNotificationLegacyV1 || selection.Node != tree ||
+			selection.Legacy.SelectedHandle.Slot == 0 || expansion == nil ||
+			expansion.Kind != ValueNotificationLegacyV1 || expansion.Node != alpha ||
+			expansion.Legacy.CheckedRaw != 0 || selection.Frame != expansion.Frame {
+			t.Fatalf("legacy Tree projection: %+v, %+v", selection, expansion)
+		}
+	} else {
+		selection, expansion := first.TreeChange, second.TreeChange
+		if selection == nil || selection.Selection == nil || selection.Expansion != nil ||
+			selection.Node != tree || selection.Selection.PreviousNode != alpha ||
+			selection.Selection.SelectedNode != beta || selection.Source != ActivationSourcePointerV1 ||
+			selection.EventIndex == nil || *selection.EventIndex != 3 {
+			t.Fatalf("typed Tree selection: %+v", selection)
+		}
+		if expansion == nil || expansion.Expansion == nil || expansion.Selection != nil ||
+			expansion.Node != alpha || expansion.Expansion.Expanded || expansion.Expansion.TreeNode != tree ||
+			expansion.Expansion.TreeHandle != selection.Handle || expansion.Frame != selection.Frame ||
+			expansion.Source != ActivationSourcePointerV1 || expansion.EventIndex == nil || *expansion.EventIndex != 1 {
+			t.Fatalf("typed Tree expansion: %+v", expansion)
+		}
+		check(t, a.QueueText("a"))
+		check(t, a.Step(0))
+		check(t, beta.Remove())
+		typeahead := poll(true).TreeChange
+		if typeahead == nil || typeahead.Selection == nil ||
+			typeahead.Selection.PreviousHandle != selection.Selection.SelectedHandle ||
+			typeahead.Selection.PreviousNode != nil || typeahead.Selection.SelectedNode != alpha ||
+			typeahead.Source != ActivationSourceUnknownV1 || typeahead.EventIndex == nil ||
+			*typeahead.EventIndex != 0 {
+			t.Fatalf("typed Tree typeahead: %+v", typeahead)
+		}
+		poll(false)
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || changes != 0 {
+		t.Fatal("manual poll replayed a callback")
+	}
+	toggle()
+	check(t, a.Step(0))
+	count, err = a.Dispatch()
+	check(t, err)
+	if count != 1 || changes != 1 {
+		t.Fatal("legacy callback did not receive a fresh expansion change")
+	}
+}
+
+func TestTreeNotificationV1Protocol(t *testing.T) {
+	if os.Getenv("CUI_VALUE_FIXTURE") != "tree-bad-expansion" {
+		t.Skip("requires synthetic Tree protocol fixture")
+	}
+	a := app(t)
+	got, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if !slices.Equal(got, []InteractionNotificationCategoryV1{InteractionTreeChangeV1}) {
+		t.Fatalf("synthetic categories: %v", got)
+	}
+	if _, ok, err := a.PollInteractionNotificationV1(); ok || err == nil {
+		t.Fatal("accepted an expansion with non-boolean checked data")
+	}
+}
+
 func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
 	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
@@ -430,7 +541,7 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	want := append(base, InteractionAttachmentActionV1, InteractionDialogActionV1,
 		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
 		InteractionDateChangeV1, InteractionTimeChangeV1, InteractionColorChangeV1,
-		InteractionCommandV1, InteractionButtonGroupChangeV1)
+		InteractionCommandV1, InteractionTreeChangeV1, InteractionButtonGroupChangeV1)
 	if !slices.Equal(categories, want) {
 		t.Fatalf("current provider categories: %v", categories)
 	}

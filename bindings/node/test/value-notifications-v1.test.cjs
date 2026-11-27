@@ -1,7 +1,11 @@
 'use strict';
 const assert = require('node:assert/strict');
 const c = require('..');
-function click(app,node) {const r=node.bounds(); app.pointer('down',r.x+r.width/2,r.y+r.height/2).pointer('up',r.x+r.width/2,r.y+r.height/2).step_only();}
+function clickBounds(app, {x, y, width, height}, fraction = .5) {
+  app.pointer('down', x + width * fraction, y + height / 2)
+    .pointer('up', x + width * fraction, y + height / 2).step_only();
+}
+function click(app, node) { clickBounds(app, node.bounds()); }
 let saved;
 if (!process.env.CUI_EXPECT_OLD) {
  const app=new c.App({width:800,height:800});
@@ -171,7 +175,8 @@ if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX &&
     const categories = app.interaction_notification_categories_v1();
     assert.deepEqual(categories, [
       'scalar', 'text', 'selection', 'attachment-action', 'dialog-action', 'dialog-close',
-      'combobox-change', 'menu-command', 'button-group-change',
+      'combobox-change', 'menu-command', 'date-change', 'time-change', 'color-change',
+      'button-group-change',
     ]);
     assert(Object.isFrozen(categories));
     const next = () => app.poll_interaction_notification_v1();
@@ -199,6 +204,61 @@ if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX &&
     assert.deepEqual(callbacks, []);
   } finally {
     app.dispose();
+  }
+}
+if (!process.env.CUI_EXPECT_OLD) {
+  const app = new c.App({width: 800, height: 800});
+  const callbacks = [];
+  let day, clock, accent, chosen;
+  const partial = process.env.CUI_EXPECT_PARTIAL_INTERACTIONS || process.env.CUI_EXPECT_OLD_COMBOBOX ||
+    process.env.CUI_EXPECT_OLD_MENU_COMMAND;
+  try {
+    const calendar = c.calendar('calendar').date_value(2024, 2, 27);
+    const time = c.time_field('opens').time_value(9, 45, 30);
+    const color = c.color_picker('accent').color_rgba(0xff0000ff);
+    const date = c.date_picker('launch').date_value(2024, 2, 27);
+    const save = c.button('save').label('Save').on_click(event => callbacks.push(event));
+    for (const picker of [calendar, time, color, date]) {
+      picker.on_change(event => callbacks.push(event));
+    }
+    app.mount(c.column().children(calendar, time, color, date, save)).step_only();
+    clickBounds(app, calendar.calendar_day_bounds(2024, 2, 29));
+    click(app, save);
+    clickBounds(app, time.bounds(), .22);
+    for (let i = 0; i < 2; i++) app.key('down', 'up').key('up', 'up');
+    app.step_only();
+    clickBounds(app, color.color_part_bounds(3));
+    click(app, date);
+    for (const key of ['right', 'enter']) app.key('down', key).key('up', key).step_only();
+    calendar.date_value(2024, 1, 1);
+    time.time_value(18, 0);
+    color.color_rgba(0x12345678);
+    date.date_value(2024, 1, 1);
+    app.step_only();
+
+    const records = Array.from({length: 5}, () => app.poll_interaction_notification_v1());
+    let activation;
+    [day, activation, clock, accent, chosen] = records;
+    assert.deepEqual(records.map(record => record.kind), partial ?
+      ['legacy', 'activation', 'legacy', 'legacy', 'legacy'] :
+      ['date-change', 'activation', 'time-change', 'color-change', 'date-change']);
+    assert.deepEqual(records.map(record => record.node), [calendar, save, time, color, date]);
+    for (let i = 1; i < records.length; i++) assert(records[i-1].frame < records[i].frame);
+    assert.equal(activation.kind, 'activation');
+    assert.deepEqual([day, clock, accent, chosen].map(event => event.legacy.text),
+      ['2024-02-29', '11:45:30', '#FF000080', '2024-02-28']);
+    assert.equal(app.poll_interaction_notification_v1(), undefined);
+    assert.equal(app._dispatch(), 0);
+    assert.deepEqual(callbacks, []);
+  } finally {
+    app.dispose();
+  }
+  if (!partial) {
+    assert.deepEqual(day.date, [2024, 2, 29]);
+    assert.deepEqual(clock.time, [11, 45, 30]);
+    assert.equal(accent.rgba, 0xff000080);
+    assert.deepEqual(chosen.date, [2024, 2, 28]);
+    assert(Object.isFrozen(day.date) && Object.isFrozen(clock.time) && Object.isFrozen(accent));
   }
 }
 if (process.env.CUI_EXPECT_PARTIAL_INTERACTIONS) {

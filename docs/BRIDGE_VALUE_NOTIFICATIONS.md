@@ -318,12 +318,55 @@ or change. Check `payload_kind` before accessing a union member. For dynamic
 loading, check the V1 version and exact size and resolve value polling first.
 On CAPACITY retry with the indicated text buffer size.
 
-The localized, explicitly configured TimeField still reports changes with
-`cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The new TIME
-category applies to default TimeField instances. These three optional payloads
-are currently exposed through the C bridge API. Language builders still see
-their ordinary projections and can continue to use their localized TimeField
-methods. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
+The localized, explicitly configured TimeField reports changes with
+`cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The TIME
+category applies to default TimeField instances. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
+
+### Read picker changes in Python and JavaScript or TypeScript
+
+The shared interaction poll can report `date-change` with `date` as
+`(year, month, day)`, `time-change` with `time` as `(hour, minute, second)`,
+and `color-change` with `rgba` as an unsigned 32-bit integer. Python uses
+immutable tuples and JS/TS uses frozen arrays for dates and times. Probe
+`interaction_notification_categories_v1()` for individual kinds. Go and Rust
+currently receive the ordinary projection for these picker changes.
+
+This headless Python example composes a launch settings panel and selects
+February 29 in the mounted Calendar. The resulting status label uses the
+copied date. Run it with a Python binding and bridge that expose `date-change`.
+Use a manual step before polling. The native `run` entry points drain the queue
+through ordinary callbacks before their after-frame hook.
+
+```python
+from cui_bridge import App, calendar, color_picker, column, label, time_field
+
+with App(width=640, height=620) as app:
+    date = calendar("launch-date").date_value(2024, 2, 27)
+    starts_at = time_field("opens-at", "Opens at").time_value(9, 45)
+    accent = color_picker("accent").color_rgba(0x2563EBFF)
+    status = label("Pick a launch date")
+    app.mount(column().gap(12).children(
+        label("Launch settings"), date, starts_at, accent, status,
+    ))
+    app.step()
+    if "date-change" not in (app.interaction_notification_categories_v1() or ()):
+        raise RuntimeError("This example needs typed picker support")
+
+    x, y, width, height = app.calendar_day_bounds(date, 2024, 2, 29)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+    for notice in app.poll_interaction_notifications_v1():
+        if notice.kind == "date-change":
+            year, month, day = notice.date
+            message = f"Launch date: {year:04d}-{month:02d}-{day:02d}"
+            status.label(message)
+            print(message)
+    app.step()
+```
+
+Expected output is `Launch date: 2024-02-29`. See the
+[binding setup guide](BINDING_BUILDERS.md) for installation.
 
 ## Read one typed interaction stream
 

@@ -63,6 +63,8 @@ value type. Keep the existing event and add its typed projection.
    Check bundled and shared providers. Document typed values, examples and
    the configured TimeField path in human and agent references.
 
-Language coverage for the new payloads remains open. Existing family polls
+Retained C, Python and JavaScript/TypeScript expose the new payloads. The
+owning wrappers use immutable date and time triples and an unsigned integer
+for RGBA. Go and Rust picker variants remain open. Existing family polls
 continue to choose their previous payload masks. The localized TimeField
 binding API continues to use its explicitly enabled queue.

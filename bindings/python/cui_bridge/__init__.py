@@ -121,12 +121,21 @@ class _MenuCommandNoticeV1(C.Structure):
                 ("event_index", C.c_uint32)]
 
 
+class _Time(C.Structure):
+    _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
+
+
+class _Date(C.Structure):
+    _fields_ = [("year", C.c_int32), ("month", C.c_int32), ("day", C.c_int32)]
+
+
 class _NotificationValueV1(C.Union):
     _fields_ = [("boolean_value", C.c_uint32), ("scalar_value", C.c_double),
                 ("selected", _Handle), ("table", _TableNotificationV1),
                 ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1),
                 ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1),
-                ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1)]
+                ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1),
+                ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32)]
 
 
 class _NotificationV1(C.Structure):
@@ -141,14 +150,6 @@ class _ChartDatum(C.Structure):
 
 class _PlotPoint(C.Structure):
     _fields_ = [("x", C.c_double), ("y", C.c_double)]
-
-class _Time(C.Structure):
-    _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
-
-
-class _Date(C.Structure):
-    _fields_ = [("year", C.c_int32), ("month", C.c_int32), ("day", C.c_int32)]
-
 
 class _Options(C.Structure):
     _fields_ = [("struct_size", C.c_uint32), ("abi_version", C.c_uint32),
@@ -700,6 +701,30 @@ class MenuCommandNotificationV1(NotificationV1):
     kind: ClassVar[Literal["menu-command"]] = "menu-command"
 
 
+@dataclass(frozen=True)
+class DateChangeNotificationV1(NotificationV1):
+    """An owned Gregorian (year, month, day) from a Calendar or DatePicker."""
+
+    date: tuple[int, int, int]
+    kind: ClassVar[Literal["date-change"]] = "date-change"
+
+
+@dataclass(frozen=True)
+class TimeChangeNotificationV1(NotificationV1):
+    """An owned 24-hour (hour, minute, second) from a default TimeField."""
+
+    time: tuple[int, int, int]
+    kind: ClassVar[Literal["time-change"]] = "time-change"
+
+
+@dataclass(frozen=True)
+class ColorChangeNotificationV1(NotificationV1):
+    """An owned packed RRGGBBAA value from a ColorPicker."""
+
+    rgba: int
+    kind: ClassVar[Literal["color-change"]] = "color-change"
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -708,10 +733,14 @@ _DIALOG_ACTION_CATEGORY = 1 << 9
 _DIALOG_CLOSE_CATEGORY = 1 << 10
 _COMBOBOX_CATEGORY = 1 << 11
 _MENU_COMMAND_CATEGORY = 1 << 12
+_DATE_CATEGORY = 1 << 13
+_TIME_CATEGORY = 1 << 14
+_COLOR_CATEGORY = 1 << 15
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
-    "combobox-change", "menu-command", "button-group-change",
+    "combobox-change", "menu-command", "date-change", "time-change", "color-change",
+    "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     1 << 2: "scalar",
@@ -722,6 +751,9 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _DIALOG_CLOSE_CATEGORY: "dialog-close",
     _COMBOBOX_CATEGORY: "combobox-change",
     _MENU_COMMAND_CATEGORY: "menu-command",
+    _DATE_CATEGORY: "date-change",
+    _TIME_CATEGORY: "time-change",
+    _COLOR_CATEGORY: "color-change",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -3692,10 +3724,10 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > 12 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, 11) and raw.kind != 2) or
+            if (tag > 15 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
+                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
-                    (tag in (2, 3, 4, 8, 9, 10, 11, 12) and not mask & (1 << tag))):
+                    ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             if group_poll is not None:
                 change = group_poll.decode_notification(self, raw, common)
@@ -3780,6 +3812,31 @@ class App:
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
                     notice.event_index if notice.flags & 2 else None,
                 )
+            elif tag in (13, 14, 15):
+                if not all(handle) or not raw.flags & 1 or raw.legacy.checked or selected != (0, 0):
+                    raise BridgeError(8, "invalid picker notification identity")
+                if tag == 13:
+                    day = raw.payload.date
+                    date = (day.year, day.month, day.day)
+                    try:
+                        datetime.date(*date)
+                    except ValueError as error:
+                        raise BridgeError(8, "invalid Date change notification") from error
+                    if (raw.node_kind not in (_KIND["calendar"], _KIND["date_picker"]) or
+                            raw.legacy.value != day.year * 10000 + day.month * 100 + day.day):
+                        raise BridgeError(8, "invalid Date change notification")
+                    yield DateChangeNotificationV1(*common, date)
+                elif tag == 14:
+                    clock = raw.payload.time
+                    if (raw.node_kind != _KIND["time_field"] or
+                            clock.hour > 23 or clock.minute > 59 or clock.second > 59):
+                        raise BridgeError(8, "invalid Time change notification")
+                    yield TimeChangeNotificationV1(*common, (clock.hour, clock.minute, clock.second))
+                else:
+                    rgba = raw.payload.color_rgba
+                    if raw.node_kind != _KIND["color_picker"] or raw.legacy.value != rgba:
+                        raise BridgeError(8, "invalid Color change notification")
+                    yield ColorChangeNotificationV1(*common, rgba)
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -4228,12 +4285,15 @@ from . import popover_options as _popover_options
 from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, DialogAction
 __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
             "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
-__all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1"]
+__all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1",
+            "DateChangeNotificationV1", "TimeChangeNotificationV1", "ColorChangeNotificationV1"]
 
 from .button_group import (ButtonGroup, ButtonGroupChange, ButtonGroupMode,
                            ButtonGroupNotificationV1, button_group)
 InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV1 |
                              DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
-                             MenuCommandNotificationV1 | ButtonGroupNotificationV1)
+                             MenuCommandNotificationV1 | DateChangeNotificationV1 |
+                             TimeChangeNotificationV1 | ColorChangeNotificationV1 |
+                             ButtonGroupNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]

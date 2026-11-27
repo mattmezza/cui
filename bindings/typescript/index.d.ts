@@ -597,11 +597,29 @@ export interface SelectionChangeNotificationV1 extends NotificationBaseV1 {
   readonly kind: 'selection-change'; readonly selectedHandle: NotificationHandleV1; readonly selectedNode?: Node;
 }
 export type ValueNotificationV1 = NotificationV1 | ScalarChangeNotificationV1 | TextChangeNotificationV1 | SelectionChangeNotificationV1;
+export interface DateChangeNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'date-change';
+  readonly node?: Calendar | DatePicker;
+  readonly date: readonly [year: number, month: number, day: number];
+}
+export interface TimeChangeNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'time-change';
+  readonly node?: TimeField;
+  readonly time: readonly [hour: number, minute: number, second: number];
+}
+export interface ColorChangeNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'color-change';
+  readonly node?: ColorPicker;
+  /** Unsigned 32-bit color in RRGGBBAA byte order. */
+  readonly rgba: number;
+}
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
-  'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' | 'button-group-change';
+  'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
+  'date-change' | 'time-change' | 'color-change' | 'button-group-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
-  MenuCommandNotificationV1 | ButtonGroupNotificationV1;
+  MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
+  ColorChangeNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

@@ -43,7 +43,8 @@ class ValueNotifications(unittest.TestCase):
 
             self.assertEqual(app.interaction_notification_categories_v1(), (
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
-                "combobox-change", "menu-command", "button-group-change",
+                "combobox-change", "menu-command", "date-change", "time-change", "color-change",
+                "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
@@ -71,6 +72,106 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(callbacks[1].selected_handles, ())
         self.assertEqual((field_notice.text, change.selected_handles),
                          ("Report", (change.activated_handle,)))
+
+    def test_picker_snapshots_share_the_interaction_queue(self):
+        callbacks = []
+        with c.App(width=800, height=800) as app:
+            calendar = c.calendar("calendar").date_value(2024, 2, 27)
+            time = c.time_field("opens").time_value(9, 45, 30)
+            color = c.color_picker("accent").color_rgba(0xff0000ff)
+            date = c.date_picker("launch").date_value(2024, 2, 27)
+            save = c.button("save").label("Save").on_click(callbacks.append)
+            for picker in (calendar, time, color, date):
+                picker.on_change(callbacks.append)
+            app.mount(c.column().children(calendar, time, color, date, save))
+            app.step()
+            click_bounds(app, app.calendar_day_bounds(calendar, 2024, 2, 29))
+            click(app, save)
+            x, y, w, h = app.bounds(time)
+            click_bounds(app, (x, y, w * .44, h))
+            for _ in range(2):
+                app.queue_key("down", "up")
+                app.queue_key("up", "up")
+            app.step()
+            click_bounds(app, app.color_part_bounds(color, 3))
+            click(app, date)
+            for key in ("right", "enter"):
+                app.queue_key("down", key)
+                app.queue_key("up", key)
+                app.step()
+            calendar.date_value(2024, 1, 1)
+            time.time_value(18, 0)
+            color.color_rgba(0x12345678)
+            date.date_value(2024, 1, 1)
+            app.step()
+
+            day, activate, clock, accent, chosen = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(day, c.DateChangeNotificationV1)
+            self.assertIsInstance(clock, c.TimeChangeNotificationV1)
+            self.assertIsInstance(accent, c.ColorChangeNotificationV1)
+            self.assertIsInstance(chosen, c.DateChangeNotificationV1)
+            self.assertEqual(activate.kind, "activation")
+            records = (day, activate, clock, accent, chosen)
+            self.assertEqual(tuple(event.node for event in records), (calendar, save, time, color, date))
+            frames = [event.frame_sequence for event in records]
+            self.assertEqual(frames, sorted(set(frames)))
+            self.assertEqual([record.legacy.text for record in (day, clock, accent, chosen)],
+                             ["2024-02-29", "11:45:30", "#FF000080", "2024-02-28"])
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(callbacks, [])
+        self.assertEqual((day.date, clock.time, accent.rgba, chosen.date),
+                         ((2024, 2, 29), (11, 45, 30), 0xff000080, (2024, 2, 28)))
+        with self.assertRaises(FrozenInstanceError):
+            day.date = (2024, 1, 1)
+
+    def test_picker_category_negotiation_keeps_other_changes_legacy(self):
+        library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")
+        with c.App(width=800, height=800, library=library) as app:
+            calendar = c.calendar("calendar").date_value(2024, 2, 27)
+            color = c.color_picker("accent").color_rgba(0xff0000ff)
+            app.mount(c.column().children(calendar, color))
+            app.step()
+            click_bounds(app, app.calendar_day_bounds(calendar, 2024, 2, 29))
+            click_bounds(app, app.color_part_bounds(color, 3))
+            poll, available = app._value_notification_api_v1()
+            offered = (available & (1 << 13)) | (1 << 31)
+            with patch.object(app, "_value_notification_api_v1", return_value=(poll, offered)), \
+                    patch.object(app, "supports_button_group_selection", return_value=False):
+                expected = ("date-change",) if offered & (1 << 13) else ()
+                self.assertEqual(app.interaction_notification_categories_v1(), expected)
+                day, accent = app.poll_interaction_notifications_v1()
+            self.assertEqual(day.kind, "date-change" if expected else "legacy")
+            self.assertEqual((day.legacy.text, accent.kind, accent.legacy.value),
+                             ("2024-02-29", "legacy", 0xff000080))
+
+    def test_rejects_malformed_typed_picker_values(self):
+        with c.App() as app:
+            for tag, producer, payload in (
+                    (13, "calendar", c._Date(1900, 2, 29)),
+                    (14, "time_field", c._Time(23, 59, 60)),
+                    (15, "color_picker", 0xfedcba98)):
+                def poll(_app, _size, _mask, out, _text, _capacity, required):
+                    raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+                    raw.struct_size, raw.schema_version = C.sizeof(raw), 1
+                    raw.kind = raw.legacy.type = 2
+                    raw.payload_kind, raw.node_kind = tag, c._KIND[producer]
+                    raw.frame_sequence = raw.legacy.frame_sequence = raw.flags = 1
+                    raw.node = raw.legacy.node = c._Handle(5, 1)
+                    if tag == 13:
+                        raw.payload.date = payload
+                        raw.legacy.value = 19000229
+                    elif tag == 14:
+                        raw.payload.time = payload
+                    else:
+                        raw.payload.color_rgba = payload  # Legacy scalar intentionally differs.
+                    C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+                    return 0
+
+                with self.subTest(producer=producer), \
+                        patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << tag)), \
+                        patch.object(app, "supports_button_group_selection", return_value=False):
+                    with self.assertRaisesRegex(c.BridgeError, r"invalid (Date|Time|Color) change"):
+                        next(app.poll_interaction_notifications_v1())
 
     def test_interaction_stream_negotiates_partial_or_unavailable_provider(self):
         library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")

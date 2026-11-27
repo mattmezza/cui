@@ -592,7 +592,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "The retained C bridge can poll for typed Date changes. Language builders receive the existing legacy change."
+        "Retained C, Python and JS/TS can poll for typed Date changes. Go and Rust receive the existing legacy change."
       ]
     },
     {
@@ -605,7 +605,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "The retained C bridge can poll for typed RGBA changes. Language builders receive the existing legacy change."
+        "Retained C, Python and JS/TS can poll for typed RGBA changes. Go and Rust receive the existing legacy change."
       ]
     },
     {
@@ -661,7 +661,7 @@
         }
       ],
       "limitations": [
-        "The retained C bridge can poll for typed single-date changes. Language builders receive the existing legacy change."
+        "Retained C, Python and JS/TS can poll for typed single-date changes. Go and Rust receive the existing legacy change."
       ]
     },
     {
@@ -796,7 +796,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "The retained C bridge can poll for typed default TimeField changes on its ordinary FIFO. Language builders retain the existing legacy projection. The configured localized TimeField keeps its separate change queue.",
+        "Retained C, Python and JS/TS can poll for typed default TimeField changes on the ordinary FIFO. Go and Rust retain the legacy projection. The configured localized TimeField keeps its separate change queue.",
         "The legacy scalar route and the optional localized builders are tested subsets in all five languages. The localized builders own their configuration and expose copied aggregate change observations. See localized_time_field_v1_source_checkpoint.",
         "Direct C options and state, pure locale text helpers, opt-in IME preedit, the explicit Styled size and appearance entry point, and ordered frames with localized semantic text and one global stop per field remain unbound."
       ]

@@ -1510,6 +1510,16 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.menu_command.source);
         NOTIFY_UINT("commandFlags", event->payload.menu_command.flags);
         NOTIFY_UINT("eventIndex", event->payload.menu_command.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_DATE) {
+        NOTIFY_UINT("year", event->payload.date.year);
+        NOTIFY_UINT("month", event->payload.date.month);
+        NOTIFY_UINT("day", event->payload.date.day);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TIME) {
+        NOTIFY_UINT("hour", event->payload.time.hour);
+        NOTIFY_UINT("minute", event->payload.time.minute);
+        NOTIFY_UINT("second", event->payload.time.second);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_RGBA) {
+        NOTIFY_UINT("rgba", event->payload.color_rgba);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1738,6 +1748,14 @@ static bool valid_action_evidence(uint32_t source, uint32_t flags, uint32_t even
            ((flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) || event_index == 0);
 }
 
+static bool valid_picker_date(cui_bridge_date date) {
+    static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (date.year < 1 || date.year > 9999 || date.month < 1 || date.month > 12 || date.day < 1)
+        return false;
+    bool leap = date.year % 4 == 0 && (date.year % 100 != 0 || date.year % 400 == 0);
+    return date.day <= days[date.month - 1] + (date.month == 2 && leap);
+}
+
 static const char *value_notification_error(const cui_bridge_notification_v1 *notification,
                                             const char *text, uint32_t capacity,
                                             uint32_t required, uint32_t enabled) {
@@ -1755,7 +1773,7 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_MENU_COMMAND ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_COLOR_RGBA ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1844,6 +1862,34 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
             event.legacy.selected.generation != command.command.generation ||
             !valid_action_evidence(command.source, command.flags, command.event_index))
             return "invalid Menu command notification";
+    } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
+        if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
+            !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||
+            event.legacy.selected.generation)
+            return "invalid picker notification identity";
+        switch (event.payload_kind) {
+        case CUI_BRIDGE_PAYLOAD_DATE: {
+            cui_bridge_date date = event.payload.date;
+            if ((event.node_kind != CUI_BRIDGE_CALENDAR &&
+                 event.node_kind != CUI_BRIDGE_DATE_PICKER) ||
+                !valid_picker_date(date) ||
+                event.legacy.value != date.year * 10000 + date.month * 100 + date.day)
+                return "invalid Date change notification";
+            break;
+        }
+        case CUI_BRIDGE_PAYLOAD_TIME: {
+            cui_bridge_time clock = event.payload.time;
+            if (event.node_kind != CUI_BRIDGE_TIME_FIELD || clock.hour > 23 ||
+                clock.minute > 59 || clock.second > 59)
+                return "invalid Time change notification";
+            break;
+        }
+        case CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
+            if (event.node_kind != CUI_BRIDGE_COLOR_PICKER ||
+                event.legacy.value != event.payload.color_rgba)
+                return "invalid Color change notification";
+            break;
+        }
     }
     return NULL;
 }

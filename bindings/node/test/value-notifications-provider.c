@@ -10,6 +10,15 @@ static const char *mode(void) {
 static int is(const char *s) {
     return strcmp(mode(), s) == 0;
 }
+static uint32_t picker_mask(void) {
+    if (is("picker-bad-date"))
+        return CUI_BRIDGE_VALUE_DATE_V1;
+    if (is("picker-bad-color"))
+        return CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
+    if (is("picker-bad-time") || is("picker-subset") || is("picker-unadvertised"))
+        return CUI_BRIDGE_VALUE_TIME_V1;
+    return 0;
+}
 uint32_t cui_bridge_notification_v1_size(void) {
     return is("size") ? 0u : (uint32_t)sizeof(cui_bridge_notification_v1);
 }
@@ -21,22 +30,50 @@ uint32_t cui_bridge_button_group_versions(void) {
 }
 #ifndef CUI_VALUE_FIXTURE_MISSING
 uint32_t cui_bridge_notification_value_payloads_v1(void) {
+    uint32_t picker = picker_mask();
+    if (picker)
+        return picker | 0x80000000u;
     return is("unavailable") || is("base-only") ? 0x80000000u : 28u | 0x80000000u;
 }
 #endif
+
+static void fill_picker(cui_bridge_notification_v1 *out, unsigned delivered) {
+    if (is("picker-bad-date") || is("picker-unadvertised")) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
+        out->node_kind = CUI_BRIDGE_CALENDAR;
+        int32_t year = is("picker-bad-date") ? 1900 : 2000;
+        out->payload.date = (cui_bridge_date){year, 2, 29};
+        out->legacy.value = year * 10000 + 229;
+    } else if (is("picker-bad-color")) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_COLOR_RGBA;
+        out->node_kind = CUI_BRIDGE_COLOR_PICKER;
+        out->payload.color_rgba = UINT32_C(0xffabcd80);
+    } else if (delivered == 0) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_TIME;
+        out->node_kind = CUI_BRIDGE_TIME_FIELD;
+        out->payload.time = (cui_bridge_time){23, 59, is("picker-bad-time") ? 60u : 59u};
+    } else {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY;
+        out->node_kind = CUI_BRIDGE_COLOR_PICKER;
+        out->legacy.value = UINT32_C(0xffabcd80);
+    }
+}
+
 cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t size,
                                                         uint32_t mask,
                                                         cui_bridge_notification_v1 *out, char *text,
                                                         uint32_t capacity, uint32_t *required) {
     static unsigned delivered;
     (void)app;
-    if (size != sizeof(*out) || mask != (is("base-only") ? 0u : 28u))
+    uint32_t picker = picker_mask();
+    const uint32_t expected = picker ? picker : is("base-only") ? 0u : 28u;
+    if (size != sizeof(*out) || mask != expected)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (is("limit") || is("zero") || is("repeat")) {
         *required = is("limit") ? 1048577u : is("zero") ? 0u : capacity + 1u;
         return CUI_BRIDGE_CAPACITY;
     }
-    if (delivered >= 4)
+    if (delivered >= (picker ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
     uint32_t length = is("capacity") ? 8192u : 3u;
     if (capacity <= length) {
@@ -58,6 +95,10 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
                                UINT64_C(9007199254740993), UINT64_MAX};
     out->frame_sequence = out->legacy.frame_sequence = frames[delivered];
     out->text_length = out->legacy.text_length = length;
+    if (picker) {
+        fill_picker(out, delivered++);
+        return CUI_BRIDGE_OK;
+    }
     if (delivered == 0)
         out->payload.scalar_value = out->legacy.value = 16777216.5;
     if (delivered >= 2) {

@@ -19,4 +19,25 @@ if (old) {
  // @ts-expect-error the existing union does not acquire new value kinds
  const scalar: 'scalar-change' = old.kind; void scalar;
 }
+const interaction = app.poll_interaction_notification_v1();
+switch (interaction?.kind) {
+ case 'date-change': {
+  const day: number = interaction.date[2]; void day;
+  const current: [number, number, number] | undefined = interaction.node?.current_date();
+  void current;
+  // @ts-expect-error a copied date tuple is readonly
+  interaction.date[0] = 2000;
+  break;
+ }
+ case 'time-change': {
+  const minute: number = interaction.time[1]; void minute;
+  // @ts-expect-error a copied time tuple is readonly
+  interaction.time[1] = 0;
+  break;
+ }
+ case 'color-change': {
+  const rgba: number = interaction.rgba; void rgba;
+  break;
+ }
+}
 app.dispose();

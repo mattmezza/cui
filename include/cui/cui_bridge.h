@@ -961,6 +961,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_COLOR_RGBA 15u       /* opt-in ColorPicker change */
 #define CUI_BRIDGE_PAYLOAD_COMMAND 16u          /* opt-in Command change or Item activation */
 #define CUI_BRIDGE_PAYLOAD_TREE 17u             /* opt-in Tree selection or expansion change */
+#define CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION 18u  /* opt-in Tree Item invocation */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1073,6 +1074,13 @@ typedef struct {
     uint16_t source, flags;
     uint32_t event_index;
 } cui_bridge_tree_notice_v1;
+/* An invoked Item is the enclosing node. This is the historical owner Tree
+ * and optional input evidence. Test CUI_BRIDGE_ACTIVATION_HAS_* before
+ * reading source or event_index. The index belongs to the enclosing frame. */
+typedef struct {
+    cui_bridge_node tree;
+    uint32_t source, flags, event_index;
+} cui_bridge_tree_activation_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1089,6 +1097,7 @@ typedef union {
     uint32_t color_rgba;   /* RRGGBBAA, red in the high byte */
     cui_bridge_command_notice_v1 command;
     cui_bridge_tree_notice_v1 tree;
+    cui_bridge_tree_activation_notice_v1 tree_activation;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1131,6 +1140,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_COLOR_RGBA_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
 #define CUI_BRIDGE_VALUE_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_COMMAND)
 #define CUI_BRIDGE_VALUE_TREE_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE)
+#define CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1156,7 +1166,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * A query setter can trigger a change on the next submission. No cancel record.
  * TREE: opt-in reasons on an existing Tree or Item CHANGE. Tree selection
  * precedes net expansion changes in Item preorder. Unrequested changes are
- * LEGACY. Setters, net-zero changes and row invocation alone enqueue nothing.
+ * LEGACY. Setters and net-zero changes are silent.
+ * TREE_ACTIVATION: a typed ACTIVATE view of an Item Click recorded only when
+ * its Tree has enabled row activation. Unrequested Item Clicks have payload
+ * NONE and a zeroed union.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.
@@ -1165,6 +1178,18 @@ CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_value_notification_v1(
     cui_bridge_app *, uint32_t struct_size, uint32_t enabled_payloads,
     cui_bridge_notification_v1 *out, char *text, uint32_t capacity, uint32_t *required_capacity);
+
+/* Configure a retained Tree between steps on the owner thread. The default is
+ * zero. One enables a queued Item Click per accepted row invocation, including
+ * an already selected row. Setters, navigation and toggles enqueue no Clicks.
+ * The Tree enqueues its net changes first, then Clicks in invocation order.
+ * A full queue retains its prefix and Step reports CUI_BRIDGE_CAPACITY.
+ * Applied state survives. Disabling capture leaves queued Clicks intact.
+ * Errors leave the setting unchanged. The first enable can allocate a
+ * workspace bounded by max_events. The app owns it through destruction. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridge_app *,
+                                                                       cui_bridge_node tree,
+                                                                       uint32_t enabled);
 
 typedef struct {
     uint32_t struct_size; /* Must equal cui_bridge_options_size(). */

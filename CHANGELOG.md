@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Trees can opt into one Item Click per accepted row invocation,
+  including repeat invocation. The shared queue offers typed owner and input
+  evidence when requested.
+
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into typed net
   selection and expansion changes for Tree. Records carry historical Item
   handles and available input evidence.

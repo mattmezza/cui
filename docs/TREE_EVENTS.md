@@ -89,4 +89,5 @@ routing guarantee for it. Existing focus/navigation semantics stay unchanged.
 
 Move, rename, context-menu, async-load and rejectable expansion are separate
 owner operations. The C bridge and language builders report net changes.
-Per-transition callbacks and row activation remain in immediate C.
+Immediate C exposes per-transition callbacks. Retained C can opt into
+queued row activation. [Retained activation](BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation)

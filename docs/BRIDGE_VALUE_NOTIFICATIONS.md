@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND and TREE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
+Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE and TREE_ACTIVATION. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
 
 ## Complete scalar producer allowlist
 
@@ -461,11 +461,11 @@ last observed transition to the final value. The index can be present on
 typeahead text with no input source. Queue order follows the state snapshots
 and can differ from input index order.
 
-The Tree's setter calls are silent. A removed related Item keeps its historical
-slot and generation in snapshots from a surviving origin. Legacy polling skips
-removed origins and retains the original Change projection. There is no queued
-row invocation in the retained Tree. Use the immediate C observer when every
-transition or repeated invocation matters. [Immediate Tree observers](TREE_EVENTS.md)
+The Tree's selection and expansion setters are silent. A removed related
+Item keeps its historical slot and generation in snapshots from a surviving
+origin. Legacy polling skips removed origins and retains the original Change
+projection. Use the immediate C observer to read intermediate transitions.
+[Immediate Tree observers](TREE_EVENTS.md)
 
 ### Read Tree events from Python, JavaScript and TypeScript
 
@@ -552,6 +552,54 @@ same poll.
 
 The [shared stream examples below](#read-one-typed-interaction-stream) mount
 a document Tree and use the new selection to update a status label.
+
+## Tree row activation
+
+Enable capture for a Tree with `cui_bridge_tree_set_row_activation_v1(app,
+tree, 1)` after creating it. It starts disabled. An accepted pointer or
+keyboard invocation appends one Item Click even when that Item is already
+selected. Navigation, typeahead and branch toggles can still produce their
+existing Change records. Each Tree appends its net changes first, then
+invocations in observed order. Turning capture off preserves pending records.
+
+Request `CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` on the shared poll. The ACTIVATE
+record's `node` is the invoked Item and `payload.tree_activation.tree` is
+its copied owner Tree. The source and frame-local input index use the standard
+`CUI_BRIDGE_ACTIVATION_HAS_*` flags. The poll skips removed origins. A consumer
+that omits the bit sees ACTIVATE/NONE and the same legacy Item Click. The
+language builders can consume ordinary Item Clicks from a C host that enables
+capture. Their producer configuration and typed activation are pending.
+
+The first enable reserves one shared scratch entry per configured queue slot,
+up to 4096 entries. A full queue keeps its existing records and the prefix it
+could append, and the step reports `CUI_BRIDGE_CAPACITY`. Already applied Tree
+state survives. Keep draining the shared poll or dispatching callbacks as
+usual. Select one delivery path per side effect.
+
+```c
+#include <cui/cui_bridge.h>
+#include <stdbool.h>
+
+cui_bridge_status enable_file_open(cui_bridge_app *app, cui_bridge_node tree) {
+    return cui_bridge_tree_set_row_activation_v1(app, tree, 1);
+}
+
+bool file_to_open(const cui_bridge_notification_v1 *event, cui_bridge_node tree,
+                  cui_bridge_node *item) {
+    if (event->payload_kind != CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
+        return false;
+    cui_bridge_node owner = event->payload.tree_activation.tree;
+    if (owner.slot != tree.slot || owner.generation != tree.generation)
+        return false;
+    *item = event->node;
+    return true;
+}
+```
+
+Call `enable_file_open` between steps and pass each record from the shared
+poll to `file_to_open`. Open the document mapped to the copied Item handle.
+Dynamic C hosts resolve the setter and check the capability bit before using
+this route. [Tree event model](TREE_EVENTS.md#row-activation)
 
 ## Typed picker changes
 

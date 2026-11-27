@@ -8255,7 +8255,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending. Retained C supports typed net selection and expansion. Language bindings and retained row invocation remain open."
+        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending. Retained C and all five bindings support typed net selection and expansion. Retained C supports opt-in row invocation. Typed invocation and its configuration in the language builders remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8301,6 +8301,15 @@
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
           "scope": "Typed net changes keep legacy FIFO order and fields. Headless tests cover keyboard, pointer and typeahead evidence, copied historical handles, and full queue behavior in C. Python, Node, Go and Rust tests exercise pointer and typeahead metadata, historical handles, exactly-once consumption and legacy fallback. TypeScript checks reason narrowing."
+        },
+        {
+          "name": "opt-in retained C Tree row activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tree_notifications.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Binding configuration, browser gallery validation of this bridge route and native accessibility remain open."
         },
         {
           "name": "typeahead with copied host text",

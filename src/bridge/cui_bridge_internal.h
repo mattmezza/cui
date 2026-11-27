@@ -139,6 +139,7 @@ typedef struct {
     cui_tree_node *tree_nodes;
     bool *tree_expanded;
     cui_tree_state tree_state;
+    bool tree_row_activation;
     cui_time_state time_state;
     cui_time time;
     cui_color_state color_state;
@@ -206,6 +207,9 @@ typedef struct {
     uint32_t text_length;
     cui_bridge_node selected;
 } cui_bridge_event_payload;
+typedef struct {
+    uint32_t slot, source, flags, event_index;
+} bridge_tree_invocation;
 struct cui_bridge_app {
     cui_context *ui;
     cui_theme theme;
@@ -218,6 +222,7 @@ struct cui_bridge_app {
     cui_bridge_event *events;
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;
+    bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     cui_bridge_status frame_error;
     bool render_disabled;
     bool stepping, closed;

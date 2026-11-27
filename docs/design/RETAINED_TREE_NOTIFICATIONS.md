@@ -3,10 +3,11 @@
 Reviewed against `aa1a5a8a`. This proposal extends the retained event coverage.
 The synchronous C contract is described in the [Tree event guide](../TREE_EVENTS.md).
 The compatible C projection and all five language bindings are implemented.
-Retained row invocation is pending.
+Retained C row invocation is implemented. Binding configuration and typed
+activation are pending.
 [Retained API](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
 
-## Existing behavior
+## Behavior before retained event extensions
 
 | Operation | State owner and immediate result | Retained record and lifetime |
 | --- | --- | --- |
@@ -67,9 +68,9 @@ misses repeated invocation and confuses keyboard movement with activation.
    require an additional drain path and ordering contract. Keep the immediate
    per-transition API available in every slice.
 
-Only the immediate C APIs provide every applied transition and row activation
-today. The retained projection proposal does not confer a new accessibility
-ability on TREEITEMs. See the [immediate contract](../TREE_EVENTS.md#row-activation).
+Immediate C provides every applied transition. Retained C reports net changes
+and can opt into each accepted row activation. The existing TREEITEM
+accessibility capabilities apply. See the [immediate contract](../TREE_EVENTS.md#row-activation).
 
 ## Retained row activation checkpoint
 
@@ -121,7 +122,8 @@ decoders to read existing safely negotiated streams. A separate queue would add
 a drain path and ordering rules. A producer option and new value bit preserve
 default behavior and the existing dispatch architecture.
 
-Implement C first with real headless pointer and keyboard input, repeated
-invocation, legacy projections, cutoff priority, stale origins, disabled and
-inert behavior, then expose the same opt-in in the language bindings. Browser
-gallery input and physical accessibility validation require separate evidence.
+The headless C tests exercise real pointer and keyboard input, repeated
+invocation, legacy projections, cutoff priority, stale origins, and disabled,
+inert and omitted behavior. The language binding slice will expose the same
+opt-in. Browser gallery input and physical accessibility validation require
+separate evidence.

@@ -524,6 +524,14 @@ Older providers deliver legacy Change. Immediate `cui_tree_events` reports each
 transition and row activation. See `docs/TREE_EVENTS.md` and
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion`.
 
+Retained C can enable Tree Item Clicks with
+`cui_bridge_tree_set_row_activation_v1`. Request
+`CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` on the same poll for the copied owner
+Tree and input evidence. The default is off. An older decoder sees ordinary
+Item Clicks when a C host enables capture. The language builders have no
+producer configuration for this category yet. See
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation`.
+
 Check `interaction_notification_categories_v1` before reading the shared typed
 stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use
 `poll_interaction_notification_v1`. Go uses `InteractionNotificationCategoriesV1`

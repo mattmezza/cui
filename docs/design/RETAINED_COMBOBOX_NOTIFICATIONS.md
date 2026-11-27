@@ -3,7 +3,8 @@
 Checkpoint against `f0b6ffa2`. This slice distinguishes two existing bridge
 notifications. See the [family event coverage](COMPONENT_EVENTS_REMAINING.md)
 and the [original producer audit](BRIDGE_VALUE_NOTIFICATIONS_SLICE.md).
-The interface below is proposed until the corresponding implementation lands.
+The [C view](../BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons) is implemented.
+The owning language views in slice 2 are proposed.
 
 | Enqueue site | Model and event boundary | Existing queued snapshot |
 | --- | --- | --- |

@@ -207,17 +207,41 @@ static void omitted_commands(void) {
     assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
            value.legacy.selected.slot == second.slot);
     cui_bridge_destroy(app);
-    app = create(8, CUI_BRIDGE_COMBOBOX, &group, &first, &second);
+}
+
+static void check_combobox_notice(cui_bridge_notification_v1 value, cui_bridge_node group,
+                                  cui_bridge_node selected, uint32_t reason) {
+    assert(value.kind == CUI_BRIDGE_NOTIFY_CHANGE && value.node_kind == CUI_BRIDGE_COMBOBOX);
+    assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+           value.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && value.frame_sequence);
+    assert(value.node.slot == group.slot && value.node.generation == group.generation);
+    assert(value.payload.combobox.reason == reason &&
+           value.payload.combobox.selected.slot == selected.slot &&
+           value.payload.combobox.selected.generation == selected.generation);
+    assert(value.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           value.legacy.selected.slot == selected.slot &&
+           value.legacy.selected.generation == selected.generation &&
+           value.legacy.value == selected.slot &&
+           value.legacy.frame_sequence == value.frame_sequence);
+}
+
+static void combobox_legacy_projection(void) {
+    cui_bridge_node group, first, second;
+    cui_bridge_app *app = create(8, CUI_BRIDGE_COMBOBOX, &group, &first, &second);
+    cui_bridge_notification_v1 value;
     target(app, group);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(cui_bridge_queue_text(app, "Second") == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     char text[4097];
     uint32_t required;
-    assert(cui_bridge_poll_value_notification_v1(
-               app, sizeof value, CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_TEXT_V1, &value,
-               text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_notification_v1(app, sizeof value, &value, text, sizeof text,
+                                           &required) == CUI_BRIDGE_OK);
     assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY && !strcmp(text, "Second"));
+    const unsigned char inactive[sizeof value.payload] = {0};
+    assert(!memcmp(&value.payload, inactive, sizeof inactive));
+    assert(value.legacy.selected.slot == first.slot &&
+           value.legacy.selected.generation == first.generation);
     target(app, second);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(cui_bridge_poll_value_notification_v1(
@@ -225,9 +249,93 @@ static void omitted_commands(void) {
                text, sizeof text, &required) == CUI_BRIDGE_OK);
     assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
            value.legacy.selected.slot == second.slot);
+    assert(!memcmp(&value.payload, inactive, sizeof inactive));
+
+    assert(cui_bridge_set_text(app, group, "") == CUI_BRIDGE_OK);
+    open(app, group);
+    target(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, CUI_BRIDGE_VALUE_COMBOBOX_V1,
+                                                 &value, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    check_combobox_notice(value, group, first, CUI_BRIDGE_COMBOBOX_SELECTION_V1);
+    assert(required == 1 && !text[0]);
     empty(app);
     cui_bridge_destroy(app);
 }
+static void queue_combobox_query_and_enter(cui_bridge_app *app, cui_bridge_node group) {
+    open(app, group);
+    assert(cui_bridge_queue_text(app, "S") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "ec") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+}
+
+static void combobox_typed_reasons(void) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_COMBOBOX_V1;
+    cui_bridge_node group, first, second;
+    cui_bridge_app *app = create(8, CUI_BRIDGE_COMBOBOX, &group, &first, &second);
+    queue_combobox_query_and_enter(app, group);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_node current;
+    assert(cui_bridge_get_selected(app, group, &current) == CUI_BRIDGE_OK &&
+           current.slot == second.slot);
+    /* Reuse the selected slot and replace query bytes before either poll. */
+    assert(cui_bridge_set_text(app, group, "next") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, second) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement;
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_ITEM, "replacement", &replacement) ==
+           CUI_BRIDGE_OK);
+    assert(replacement.slot == second.slot && replacement.generation != second.generation);
+
+    cui_bridge_notification_v1 value, before;
+    memset(&value, 0xa5, sizeof value);
+    before = value;
+    char text[12] = "untouched";
+    uint32_t required = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, 3,
+                                                 &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 4 && !memcmp(&value, &before, sizeof value) &&
+           !strcmp(text, "untouched"));
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, required,
+                                                 &required) == CUI_BRIDGE_OK);
+    check_combobox_notice(value, group, first, CUI_BRIDGE_COMBOBOX_QUERY_V1);
+    assert(!strcmp(text, "Sec") && value.text_length == 3 && value.legacy.text_length == 3);
+    const uint64_t frame = value.frame_sequence;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    check_combobox_notice(value, group, second, CUI_BRIDGE_COMBOBOX_SELECTION_V1);
+    assert(value.frame_sequence == frame && !strcmp(text, "Sec"));
+    empty(app);
+
+    /* A programmatic edit is silent. A UTF-8 query with no selection is not. */
+    assert(cui_bridge_set_text(app, group, "") == CUI_BRIDGE_OK);
+    open(app, group);
+    assert(cui_bridge_queue_text(app, "\xc3\xa9") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    check_combobox_notice(value, group, (cui_bridge_node){0}, CUI_BRIDGE_COMBOBOX_QUERY_V1);
+    assert(!strcmp(text, "\xc3\xa9") && value.text_length == 2 && required == 3);
+    assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "silent") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    empty(app);
+    cui_bridge_destroy(app);
+
+    /* A full queue keeps the earlier Query even though Selection was applied. */
+    app = create(1, CUI_BRIDGE_COMBOBOX, &group, &first, &second);
+    queue_combobox_query_and_enter(app, group);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_get_selected(app, group, &current) == CUI_BRIDGE_OK &&
+           current.slot == second.slot);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    check_combobox_notice(value, group, first, CUI_BRIDGE_COMBOBOX_QUERY_V1);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void sidebar_focus_carries_into_bridge(void) {
     cui_bridge_node sidebar, rows[6];
     cui_bridge_app *app = create(16, CUI_BRIDGE_SIDEBAR, &sidebar, &rows[0], &rows[1]);
@@ -270,12 +378,14 @@ static void sidebar_focus_carries_into_bridge(void) {
 int main(void) {
     const uint32_t required_payloads =
         CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1;
+        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
     assert((cui_bridge_notification_value_payloads_v1() & required_payloads) == required_payloads);
     producers();
     repeated_and_aggregate();
     lifetime_capacity_overflow();
     omitted_commands();
+    combobox_legacy_projection();
+    combobox_typed_reasons();
     sidebar_focus_carries_into_bridge();
     return 0;
 }

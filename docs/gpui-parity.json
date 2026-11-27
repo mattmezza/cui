@@ -4591,6 +4591,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_choice.c",
+        "tests/unit/test_bridge_selection_notifications.c",
         "tests/web/test_browser.py"
       ],
       "status": "tested",
@@ -4604,6 +4605,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "opt-in retained C query and selection change reasons",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Existing applied aggregate records preserve copied query, old/new historical selections and same-step ordering. Legacy polling keeps its previous projection. Language wrappers currently use the legacy view."
+        },
         {
           "name": "filter/single/multiple selection",
           "status": "tested",

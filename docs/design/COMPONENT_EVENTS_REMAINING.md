@@ -164,8 +164,10 @@ and Multiple selection, legacy Clicks, manual polling, and typed callbacks.
 The immediate controlled request remains available in C. The group change copies
 the committed selection and reports source and event index when present.
 
-Menu/Dropdown, Combobox, dates/time/color, Tree/Sidebar/Command/Dock/Settings and
-other unaudited values are not newly typed by resemblance. Plain bridge text has
+The retained C [ComboBox view](../BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
+adds an opt-in reason to the existing query and selection records. Foreign polls still
+use their existing LEGACY ComboBox view. Menu/Dropdown, dates/time/color,
+Tree/Sidebar/Command/Dock/Settings and other unaudited values retain their existing tags. Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise
 about legacy bridge bytes. Future secure support must cover both typed and legacy
 copies before exposure. Bridge Item slot/generation handles are not Core uint64

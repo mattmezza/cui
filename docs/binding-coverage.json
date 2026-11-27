@@ -609,7 +609,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The opt-in ComboBox query and selection change reasons are currently available through retained C polling. Language builders still use the previous generic ComboBox snapshots."
+      ]
     },
     {
       "name": "DatePicker",

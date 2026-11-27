@@ -954,6 +954,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION 8u /* opt-in activation snapshot */
 #define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u     /* opt-in named Footer Button activation */
 #define CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE 10u     /* opt-in built-in Dialog dismissal */
+#define CUI_BRIDGE_PAYLOAD_COMBOBOX 11u         /* opt-in ComboBox change reason */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1012,6 +1013,19 @@ enum {
 typedef struct {
     uint32_t result, cause, source, flags, event_index;
 } cui_bridge_dialog_close_notice_v1;
+enum {
+    CUI_BRIDGE_COMBOBOX_QUERY_V1 = 1,
+    CUI_BRIDGE_COMBOBOX_SELECTION_V1 = 2
+};
+/* Existing ComboBox CHANGE with an aggregate query or selection reason. The
+ * separate text buffer contains the query for either reason. Selected matches
+ * legacy.selected. If both occur in one step, Query precedes Selection and
+ * carries the selection captured before the bridge applied the new Item.
+ * Handles are historical. {0,0} is possible for Query without a selection. */
+typedef struct {
+    uint32_t reason;
+    cui_bridge_node selected;
+} cui_bridge_combobox_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1021,6 +1035,7 @@ typedef union {
     cui_bridge_attachment_action_v1 attachment_action;
     cui_bridge_dialog_action_notice_v1 dialog_action;
     cui_bridge_dialog_close_notice_v1 dialog_close;
+    cui_bridge_combobox_notice_v1 combobox;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1056,6 +1071,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION)
 #define CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_ACTION)
 #define CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE)
+#define CUI_BRIDGE_VALUE_COMBOBOX_V1 (1u << CUI_BRIDGE_PAYLOAD_COMBOBOX)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1066,6 +1082,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * DIALOG_CLOSE: optional built-in or programmatic Dialog/AlertDialog CLOSE
  * with a known cause. Unrequested or unclassified CLOSE retains SURFACE with
  * its original result. No extra event or evidence for an authored Footer.
+ * COMBOBOX: query and selection reasons on the existing aggregate CHANGE.
+ * Unrequested records retain LEGACY, including text and selected Item.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

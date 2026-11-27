@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION and DIALOG_CLOSE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE and COMBOBOX. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
 
 ## Complete scalar producer allowlist
 
@@ -31,7 +31,7 @@ Dynamic consumers must resolve the two new optional symbols before calling them.
 
 Read `payload.scalar_value` only for SCALAR. The full `legacy` snapshot is retained, including the same double in `legacy.value`, checked/raw fields, historical selected handle, frame and text length. Typed values are captured beside those fields at enqueue, before later model mutation. Poll does not parse JSON or query current node state. Existing component aggregate counts, input ordering and render traversal stay unchanged; this does not add per-edit/per-input multiplicity or COMMIT/SUBMIT notifications. Programmatic setters and render-only Progress do not acquire notification producers.
 
-All other producers retain their existing classification: initial CLICK/BOOLEAN/TABLE/SURFACE tags are unchanged, and remaining CHANGE producers stay LEGACY. Combobox, unaudited selection composites, date/time/color and Menu/Dropdown commands remain LEGACY. No family parity claim is made.
+All other producers retain their existing classification: initial CLICK/BOOLEAN/TABLE/SURFACE tags are unchanged, and remaining CHANGE producers stay LEGACY. Unaudited selection composites, date/time/color and Menu/Dropdown commands remain LEGACY. No family parity claim is made.
 
 ## Complete plain-text producer allowlist
 
@@ -49,7 +49,7 @@ Existing validation captures a nonzero selection only for a live direct child. A
 
 The enqueue count and final-state aggregation remain unchanged. List can enqueue the same selected Item again on activation. Select's existing final comparison can suppress a complete frame that returns to its initial item; direct C's newer per-transition observer does not cause bridge records to appear. Delayed delivery preserves the captured generation after selected-item removal/reuse; it never resolves a historical slot to a replacement. Origin-staleness cleanup remains the existing poll policy.
 
-Menu and DropdownButton commands remain LEGACY even when their old selected field contains an Item handle. Combobox query and selection enqueue sites also remain LEGACY, including their text, because they share a mixed snapshot model with different reasons. Tree/Carousel/Command/Sidebar/Dock/Settings are not classified merely because their value looks like a child slot. No additional manifest family or synchronous foreign callback is introduced.
+Menu and DropdownButton commands remain LEGACY even when their old selected field contains an Item handle. ComboBox uses its own opt-in category for its query and selection reasons. Tree/Carousel/Command/Sidebar/Dock/Settings are not classified merely because their value looks like a child slot. No additional manifest family or synchronous foreign callback is introduced.
 
 ## Named Dialog action activations
 
@@ -81,9 +81,55 @@ activations and the resulting ordinary owner CLOSE remain separate.
 · [Go example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go)
 · [Rust example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-rust)
 
+## ComboBox change reasons
+
+Retained C apps can ask the existing V1 queue for
+`CUI_BRIDGE_VALUE_COMBOBOX_V1`. Call this after a successful step in your
+manual event loop. It returns the next notification from the shared FIFO.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status poll_with_combobox(cui_bridge_app *app,
+                                     cui_bridge_notification_v1 *notice,
+                                     char *text, uint32_t capacity,
+                                     uint32_t *required) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_COMBOBOX_V1;
+    if (!(cui_bridge_notification_value_payloads_v1() & mask))
+        return CUI_BRIDGE_INVALID_STATE;
+    return cui_bridge_poll_value_notification_v1(
+        app, sizeof *notice, mask, notice, text, capacity, required);
+}
+```
+
+On success, handle `CUI_BRIDGE_PAYLOAD_COMBOBOX` by switching on
+`notice->payload.combobox.reason`:
+
+- `CUI_BRIDGE_COMBOBOX_QUERY_V1` reports an aggregate query edit. The selected
+  handle is the stored Item at that enqueue point, or `{0,0}` if there is
+  no resolved selection.
+- `CUI_BRIDGE_COMBOBOX_SELECTION_V1` reports a different confirmed Item.
+  The handle captures the Item's slot and generation, including when that
+  Item is later removed or its slot is reused.
+
+Both copy the query text using the ordinary caller buffer, up to 4096 UTF-8
+bytes plus NUL. A small buffer reports the required size and leaves the
+notification queued. When typing and confirming a new Item share a step,
+Query precedes Selection. The two records share the frame and query text.
+They carry the selected Item before and after the bridge's selection update
+respectively. Disabled controls and programmatic setters retain their silent
+behavior. The view exposes the applied reason and frame. Event-specific
+origin, input index and per-edit history are unavailable at this seam.
+
+Request the bit only if your application implements the typed branch. Older
+polls and masks excluding ComboBox return the same two LEGACY views with all
+the previous text and selected fields. Existing Python, JavaScript,
+TypeScript, Go and Rust callbacks and manual polls still expose those legacy
+ComboBox snapshots.
+
 ## Backward compatibility and failures
 
-Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION and DIALOG_CLOSE only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
+Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE and COMBOBOX only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
 
 Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wrong struct size, null fixed-output or null required-capacity pointer fail INVALID_ARGUMENT before stale cleanup or queue consumption, with outputs intact. This check does not modify the legacy poll contract. Existing stale origin/generation cleanup still happens during a valid poll. CAPACITY changes only `required_capacity`, preserving fixed/text output and the live record; preceding stale cleanup is not rolled back. Empty text requires capacity1 for NUL. Exact-capacity retry retrieves the same captured scalar. EMPTY and other failures preserve outputs. Caller storage extents must be valid and disjoint as required by V1.
 
@@ -101,6 +147,8 @@ python scripts/test_local.py --build-dir build -- -R '^(bridge_selection_notific
 
 [test_bridge_text_notifications.c](../tests/unit/test_bridge_text_notifications.c) additionally drives all four text producers with real UTF-8 input, one aggregate for two queued edits,4096-byte boundary/exact retry, delayed copies, old/masked-out/extended-poll interleaving, unchanged disabled behavior and queue-full mutation without rollback. It does not inject a secure bridge configuration or allocation-failure hook.
 
-[test_bridge_selection_notifications.c](../tests/unit/test_bridge_selection_notifications.c) additionally drives all five selection producers, old/masked-out/extended polling, delayed selected handles, stale selected generations and slot reuse, List repeat, Select return-to-initial suppression, clear-setter silence, disabled controls, exact capacity/error atomicity and overflow without rollback. Real Menu/Dropdown commands and Combobox query/selection remain LEGACY even when value masks are requested.
+[test_bridge_selection_notifications.c](../tests/unit/test_bridge_selection_notifications.c) additionally drives all five selection producers, old/masked-out/extended polling, delayed selected handles, stale selected generations and slot reuse, List repeat, Select return-to-initial suppression, clear-setter silence, disabled controls, exact capacity/error atomicity and overflow without rollback. Real Menu/Dropdown commands remain LEGACY. The same test exercises real pointer selection,
+same-step query and Enter, UTF-8, historical generation reuse, old poll projections,
+exact buffer retry and queue overflow for the new retained ComboBox view.
 
 Native automated tests use the invisible wrapper; no desktop display is required. Build registration, generated SDK source snapshots and human/LLM indexes include this C API. Python, JS/TypeScript, Go and Rust have owning value wrappers. The [design checkpoint](design/BRIDGE_VALUE_NOTIFICATIONS_SLICE.md) describes deferred categories and compatibility decisions; it is not evidence those categories ship.

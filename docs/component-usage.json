@@ -1351,7 +1351,7 @@
         "cui_choice_item"
       ],
       "state_ownership": "Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.",
-      "interaction": "cui_combobox_result distinguishes query and selection behavior.",
+      "interaction": "cui_combobox_result distinguishes query and selection behavior. The retained C bridge can opt into matching reasons in its existing aggregate CHANGE queue.",
       "usage": "Retain the query editor and popup; filter application choices using the query and process returned changes.",
       "docs": [
         "docs/CHOICE.md",

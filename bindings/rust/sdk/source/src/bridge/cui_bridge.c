@@ -5199,7 +5199,8 @@ static void bridge_click(void *user, const cui_button_click_event *event) {
     }
     bridge_enqueue_click(binding->app, binding->slot, event->frame_sequence, payload);
 }
-static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame) {
+static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
+                             uint32_t combobox_reason) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
         return;
@@ -5260,6 +5261,13 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame)
         if (node->kind == CUI_BRIDGE_INPUT || node->kind == CUI_BRIDGE_TEXTAREA ||
             node->kind == CUI_BRIDGE_EDITOR || node->kind == CUI_BRIDGE_INPUT_GROUP)
             payload.payload_kind = CUI_BRIDGE_PAYLOAD_TEXT;
+        if (node->kind == CUI_BRIDGE_COMBOBOX &&
+            (combobox_reason == CUI_BRIDGE_COMBOBOX_QUERY_V1 ||
+             (combobox_reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 && payload.selected.slot))) {
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_COMBOBOX;
+            payload.notification.combobox =
+                (cui_bridge_combobox_notice_v1){combobox_reason, payload.selected};
+        }
     } else if (node->kind == CUI_BRIDGE_TIME_FIELD) {
         char formatted[16];
         size_t length = cui_time_format(node->time, true, formatted, sizeof formatted);
@@ -5352,8 +5360,13 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame)
     app->event_count++;
 }
 static void bridge_change(cui_bridge_app *app, uint32_t slot) {
-    bridge_change_at(app, slot, cui_frame_sequence(app->ui));
+    bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0);
 }
+
+static void bridge_combobox_change(cui_bridge_app *app, uint32_t slot, uint32_t reason) {
+    bridge_change_at(app, slot, cui_frame_sequence(app->ui), reason);
+}
+
 static void bridge_data_table_change(cui_bridge_app *app, uint32_t slot, const char *reason) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
@@ -5868,7 +5881,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 count, scratch->filtered, 64, &selected, &node->choice_popup, options);
             changed = result.changed;
             if (result.query_changed)
-                bridge_change(app, slot);
+                bridge_combobox_change(app, slot, CUI_BRIDGE_COMBOBOX_QUERY_V1);
             if (result.error != CUI_EDIT_OK)
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
         }
@@ -5876,7 +5889,10 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             for (size_t i = 0; i < count; i++)
                 if (scratch->tabs[i].id == selected)
                     node->value = scratch->binding.slots[i];
-            bridge_change(app, slot);
+            if (node->kind == CUI_BRIDGE_COMBOBOX)
+                bridge_combobox_change(app, slot, CUI_BRIDGE_COMBOBOX_SELECTION_V1);
+            else
+                bridge_change(app, slot);
         }
     } else {
         const cui_bridge_disclosure_config_v1 *config = node->disclosure_config;
@@ -6586,7 +6602,7 @@ static cui_bridge_status bridge_carousel_navigate(cui_bridge_app *app, cui_bridg
             cui_carousel_set_selected(state, view.selected);
         cui_carousel_select(state, destination);
         node->value = slot;
-        bridge_change_at(app, carousel.slot, node->carousel_layout_frame);
+        bridge_change_at(app, carousel.slot, node->carousel_layout_frame, 0);
         cui_invalidate(app->ui);
     }
     *out_item = (cui_bridge_node){slot, app->nodes[slot].generation};
@@ -8782,7 +8798,7 @@ uint32_t cui_bridge_notification_versions(void) {
 static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
     CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
-    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
+    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -8829,7 +8845,8 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         value.payload_kind = (payload.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR ||
                               payload.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT ||
                               payload.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
+                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION ||
+                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX) &&
                                      !(enabled_payloads & (1u << payload.payload_kind))
                                  ? CUI_BRIDGE_PAYLOAD_LEGACY
                                  : payload.payload_kind;

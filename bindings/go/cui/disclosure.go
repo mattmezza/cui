@@ -57,6 +57,26 @@ const (
 	DisclosureCursorHelp
 )
 
+// Cursor is a shared retained control pointer shape.
+type Cursor = DisclosureCursor
+
+const (
+	CursorDefault          = DisclosureCursorDefault
+	CursorPointer          = DisclosureCursorPointer
+	CursorText             = DisclosureCursorText
+	CursorResizeHorizontal = DisclosureCursorResizeHorizontal
+	CursorResizeVertical   = DisclosureCursorResizeVertical
+	CursorMove             = DisclosureCursorMove
+	CursorNotAllowed       = DisclosureCursorNotAllowed
+	CursorCrosshair        = DisclosureCursorCrosshair
+	CursorGrab             = DisclosureCursorGrab
+	CursorGrabbing         = DisclosureCursorGrabbing
+	CursorZoomIn           = DisclosureCursorZoomIn
+	CursorZoomOut          = DisclosureCursorZoomOut
+	CursorWait             = DisclosureCursorWait
+	CursorHelp             = DisclosureCursorHelp
+)
+
 // DisclosureTriggerStyle refines a Collapsible or direct Accordion Item. Nil
 // fields inherit and a pointer to zero explicitly selects zero.
 type DisclosureTriggerStyle struct {

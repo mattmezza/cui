@@ -693,9 +693,9 @@ columns. The Python and Node builders use
 mounting. Go uses `notice.Children(cui.NotificationSlot("body", cui.NotificationSlotBody).Children(pin))`.
 Rust uses `app.create_notification_slot(notice, NotificationSlot::Body, "body")`.
 Add an Actions column for several actions, or keep the single Button path below.
-All builders can style the card fill, border, corners and shadow. Retained C,
-Python, JavaScript and TypeScript style the independent Close Button and its
-embedded icon. [Close styling](NOTIFICATION_COMPOSITION.md#style-the-close-button-in-the-language-builders)
+All builders can style the card fill, border, corners and shadow, and the
+independent Close Button and its embedded icon.
+[Close styling](NOTIFICATION_COMPOSITION.md#style-the-close-button-in-the-language-builders)
 [Reports workspace and composition guide](NOTIFICATION_COMPOSITION.md)
 
 | Binding | Probe | Create a Review action |

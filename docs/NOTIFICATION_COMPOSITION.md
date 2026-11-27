@@ -160,10 +160,11 @@ to see the override alongside card and action styling.
 
 ## Style the Close button in the language builders
 
-Python, JavaScript and TypeScript expose `NotificationCloseStyle`.
+Python, JavaScript, TypeScript, Go and Rust expose `NotificationCloseStyle`.
 Prepare the style before mounting or apply a replacement between steps.
 The provider checks the embedded SVG catalog key when the style is applied.
-`None` in Python and `null` in JavaScript or TypeScript restore the defaults.
+`None` in Python and Rust, `null` in JavaScript and TypeScript, and `nil`
+in Go restore the defaults on a compatible provider.
 Omitted fields inherit their defaults, and a color of zero is transparent.
 Check capability support when connecting to a shared bridge from an older
 release.
@@ -187,9 +188,39 @@ if (app.supports_notification_close_style()) {
 }
 ```
 
+```go
+supported, err := app.SupportsNotificationCloseStyle()
+if err != nil {
+    return err
+}
+if supported {
+    hover, pressed := uint32(0x8a9cb433), uint32(0x8a9cb455)
+    cursor, focus := cui.CursorPointer, cui.ButtonFocusOuterRing
+    if err := card.SetNotificationCloseStyle(&cui.NotificationCloseStyle{
+        HoverRGBA: &hover, PressedRGBA: &pressed, Cursor: &cursor, FocusMode: &focus,
+    }); err != nil {
+        return err
+    }
+}
+```
+
+```rust
+if app.supports_notification_close_style() {
+    app.set_notification_close_style(card, Some(&NotificationCloseStyle {
+        hover_rgba: Some(0x8a9cb433),
+        pressed_rgba: Some(0x8a9cb455),
+        cursor: Some(Cursor::Pointer),
+        focus_mode: Some(ButtonFocusMode::OuterRing),
+        ..NotificationCloseStyle::default()
+    }))?;
+}
+```
+
 The [Python](../bindings/bridge/examples/notification_composition.py),
-[JavaScript](../bindings/node/examples/notification-composition.cjs) and
-[TypeScript](../bindings/typescript/examples/notification_composition.ts)
+[JavaScript](../bindings/node/examples/notification-composition.cjs),
+[TypeScript](../bindings/typescript/examples/notification_composition.ts),
+[Go](../bindings/go/examples/notification_composition/main.go) and
+[Rust](../bindings/rust/examples/notification_composition.rs)
 Reports workspace examples show card styling, application state and callbacks
 together.
 

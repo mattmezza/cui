@@ -275,3 +275,85 @@ func TestNotificationCompositionCardStyle(t *testing.T) {
 		t.Fatal("style altered card visibility or queued an event")
 	}
 }
+
+func TestNotificationCompositionCloseStyle(t *testing.T) {
+	a := app(t)
+	supported, err := a.SupportsNotificationCloseStyle()
+	check(t, err)
+	if expected, set := os.LookupEnv("CUI_EXPECT_NOTIFICATION_CLOSE_STYLE"); set && supported != (expected == "1") {
+		t.Fatalf("Close style capability = %t, expected %s", supported, expected)
+	}
+
+	fill, hover, pressed := uint32(0), uint32(0x11223344), uint32(0x22334455)
+	iconColor, focusColor := uint32(0x33445566), uint32(0x44556677)
+	cursor, focusMode, icon := CursorCrosshair, ButtonFocusOuterRing, "check"
+	corners := CornerRadii{TopLeft: 9.5, BottomLeft: 7, BottomRight: 3}
+	style := NotificationCloseStyle{
+		FillRGBA: &fill, HoverRGBA: &hover, PressedRGBA: &pressed, IconRGBA: &iconColor,
+		FocusRGBA: &focusColor, Cursor: &cursor, FocusMode: &focusMode, Corners: &corners, Icon: &icon,
+	}
+	card := Notification("card", "Report ready", "").NotificationCloseStyle(style).Open(true)
+	check(t, card.Err())
+	record := card.notificationCloseStyle
+	if record.fields != 511 || record.colors != [5]uint32{0, hover, pressed, iconColor, focusColor} ||
+		record.cursor != 7 || record.focusMode != 2 || record.corners != corners || record.icon != "check" {
+		t.Fatalf("incorrect Close record: %+v", record)
+	}
+	icon = "changed"
+	fill = 1
+	if record.icon != "check" || record.colors[0] != 0 {
+		t.Fatal("builder retained caller-owned fields")
+	}
+	badCursor, badFocus, badIcon := Cursor(14), ButtonFocusMode(3), "a\x00b"
+	badCorners := CornerRadii{TopLeft: -1}
+	for _, bad := range []NotificationCloseStyle{
+		{Cursor: &badCursor}, {FocusMode: &badFocus}, {Corners: &badCorners}, {Icon: &badIcon},
+	} {
+		if card.SetNotificationCloseStyle(&bad) == nil || card.notificationCloseStyle != record {
+			t.Fatal("invalid Close override changed the builder")
+		}
+	}
+	if Column("wrong").SetNotificationCloseStyle(&style) == nil {
+		t.Fatal("Close override accepted on a Column")
+	}
+	root := Column("root").Children(card)
+	legacy, defaultCursor := ButtonFocusLegacy, CursorDefault
+	replacement := NotificationCloseStyle{FocusMode: &legacy, Cursor: &defaultCursor}
+	if supported {
+		check(t, a.Mount(root))
+		unknownIcon := "unknown-notification-icon"
+		if card.SetNotificationCloseStyle(&NotificationCloseStyle{Icon: &unknownIcon}) == nil ||
+			card.notificationCloseStyle != record {
+			t.Fatal("provider accepted an unknown icon or changed the retained record")
+		}
+		check(t, card.SetNotificationCloseStyle(&replacement))
+		if w := card.notificationCloseStyle; w.fields != 96 || w.cursor != 0 || w.focusMode != 0 {
+			t.Fatalf("Close style did not replace earlier fields: %+v", w)
+		}
+		check(t, card.SetNotificationCloseStyle(&NotificationCloseStyle{}))
+	} else {
+		if err := a.Mount(root); !errors.Is(err, ErrNotificationCloseStyleUnavailable) {
+			t.Fatalf("unsupported mount: %v", err)
+		}
+		if root.app != nil || card.app != nil || len(a.nodes) != 0 {
+			t.Fatal("unsupported provider allocated part of the tree")
+		}
+		check(t, card.SetNotificationCloseStyle(nil))
+		check(t, a.Mount(root))
+		if err := card.SetNotificationCloseStyle(&replacement); !errors.Is(err, ErrNotificationCloseStyleUnavailable) {
+			t.Fatalf("unsupported live style: %v", err)
+		}
+	}
+	check(t, card.SetNotificationCloseStyle(nil))
+	if card.notificationCloseStyle != nil {
+		t.Fatal("Close reset retained an override")
+	}
+	check(t, a.Step(.4))
+	open, err := a.Open(card)
+	check(t, err)
+	_, present, err := a.PollEvent()
+	check(t, err)
+	if !open || present {
+		t.Fatal("Close style altered visibility or queued an event")
+	}
+}

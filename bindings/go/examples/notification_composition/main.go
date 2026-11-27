@@ -59,6 +59,16 @@ func main() {
 		}
 		must(card.SetNotificationCardStyle(&surface))
 	}
+	closeStyle, err := app.SupportsNotificationCloseStyle()
+	must(err)
+	if closeStyle {
+		hover, pressed := uint32(0x8a9cb433), uint32(0x8a9cb455)
+		cursor, focus := cui.CursorPointer, cui.ButtonFocusOuterRing
+		must(card.SetNotificationCloseStyle(&cui.NotificationCloseStyle{
+			HoverRGBA: &hover, PressedRGBA: &pressed, Cursor: &cursor, FocusMode: &focus,
+			Corners: &cui.CornerRadii{TopLeft: 5, TopRight: 5, BottomLeft: 5, BottomRight: 5},
+		}))
+	}
 	must(app.Mount(cui.Column("reports").GapPx(12).Children(
 		cui.Label("Reports workspace"), status, show, card,
 	)))

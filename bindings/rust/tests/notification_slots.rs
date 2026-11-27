@@ -1,5 +1,6 @@
 use cui_builders::{
-    App, CornerRadii, Error, Kind, Node, NotificationCardStyle, NotificationSlot, Phase,
+    App, ButtonFocusMode, CornerRadii, Cursor, Error, Kind, Node, NotificationCardStyle,
+    NotificationCloseStyle, NotificationSlot, Phase,
 };
 use std::{cell::Cell, rc::Rc, sync::Mutex};
 
@@ -316,6 +317,102 @@ fn card_style_supports_copied_values_and_older_providers() {
     if supported {
         assert_eq!(
             app.set_notification_card_style(card, Some(&style)).err(),
+            Some(Error(4))
+        );
+    }
+}
+
+#[test]
+fn close_style_supports_icon_ownership_and_older_providers() {
+    let _guard = RUN.lock().unwrap();
+    let mut app = App::headless(320., 450.).unwrap();
+    let supported = app.supports_notification_close_style();
+    if let Ok(expected) = std::env::var("CUI_EXPECT_NOTIFICATION_CLOSE_STYLE") {
+        assert_eq!(supported, expected == "1");
+    }
+    let root = app.root(Kind::Column, "root").unwrap();
+    let owned_icon = String::from("check");
+    let style = NotificationCloseStyle {
+        fill_rgba: Some(0),
+        hover_rgba: Some(0x11223344),
+        pressed_rgba: Some(0x22334455),
+        icon_rgba: Some(0x33445566),
+        focus_rgba: Some(0x44556677),
+        cursor: Some(Cursor::Crosshair),
+        focus_mode: Some(ButtonFocusMode::OuterRing),
+        corners: Some(CornerRadii {
+            top_left: 9.5,
+            bottom_left: 7.,
+            bottom_right: 3.,
+            ..CornerRadii::default()
+        }),
+        icon: Some(&owned_icon),
+    };
+    let builder = app
+        .build_child(root, Kind::Notification, "card")
+        .unwrap()
+        .text("Report ready")
+        .unwrap();
+    let card = if supported {
+        builder.notification_close_style(&style).unwrap().finish()
+    } else {
+        builder.finish()
+    };
+    if supported {
+        assert_eq!(
+            app.set_notification_close_style(root, Some(&style)).err(),
+            Some(Error(8))
+        );
+    } else {
+        assert_eq!(
+            app.set_notification_close_style(card, Some(&style)).err(),
+            Some(Error::NOTIFICATION_CLOSE_STYLE_UNAVAILABLE),
+        );
+    }
+    drop(owned_icon);
+    app.open(card, true).unwrap();
+    app.step(0.4).unwrap();
+    if supported {
+        for invalid in [
+            NotificationCloseStyle {
+                icon: Some("a\0b"),
+                ..NotificationCloseStyle::default()
+            },
+            NotificationCloseStyle {
+                icon: Some("unknown-notification-icon"),
+                ..NotificationCloseStyle::default()
+            },
+            NotificationCloseStyle {
+                corners: Some(CornerRadii {
+                    top_left: f64::NAN,
+                    ..CornerRadii::default()
+                }),
+                ..NotificationCloseStyle::default()
+            },
+        ] {
+            assert_eq!(
+                app.set_notification_close_style(card, Some(&invalid)).err(),
+                Some(Error(3))
+            );
+        }
+        let replacement = NotificationCloseStyle {
+            cursor: Some(Cursor::Default),
+            focus_mode: Some(ButtonFocusMode::Legacy),
+            ..NotificationCloseStyle::default()
+        };
+        app.set_notification_close_style(card, Some(&replacement))
+            .unwrap();
+        app.set_notification_close_style(card, Some(&NotificationCloseStyle::default()))
+            .unwrap();
+        app.set_notification_close_style(card, None).unwrap();
+    }
+    app.step(0.016).unwrap();
+    assert!(app.is_open(card).unwrap());
+    assert_eq!(app.dispatch().unwrap(), 0);
+    app.remove(card).unwrap();
+    if supported {
+        assert_eq!(
+            app.set_notification_close_style(card, None).err(),
             Some(Error(4))
         );
     }

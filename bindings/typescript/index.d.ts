@@ -368,7 +368,7 @@ export interface NotificationCloseStyle {
   pressedRgba?: number;
   iconRgba?: number;
   focusRgba?: number;
-  cursor?: DisclosureCursor;
+  cursor?: Cursor;
   focusMode?: ButtonFocus;
   corners?: CornerRadii;
   /** Embedded icon catalog name or path, at most 63 UTF-8 bytes. */
@@ -930,9 +930,10 @@ export interface App {
   supports_configured_badge(): boolean;
 }
 
-export type DisclosureCursor = "default" | "pointer" | "text" | "resize_horizontal"
+export type Cursor = "default" | "pointer" | "text" | "resize_horizontal"
   | "resize_vertical" | "move" | "not_allowed" | "crosshair" | "grab" | "grabbing"
   | "zoom_in" | "zoom_out" | "wait" | "help";
+export type DisclosureCursor = Cursor;
 
 export interface DisclosureConfig {
   /** Accordion only. */

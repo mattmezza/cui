@@ -323,7 +323,8 @@ if(CUI_GO_NOTIFICATION_TESTS)
   add_test(NAME bridge_go_notification_${suffix} COMMAND ${CMAKE_COMMAND} -E env
    GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
    CUI_BRIDGE_LIBRARY=${provider} CUI_EXPECT_NOTIFICATION_SLOTS=${expect_slots}
-   CUI_EXPECT_NOTIFICATION_CARD_STYLE=${expect_slots} CUI_EXPECT_NOTIFICATION_ACTION=1
+   CUI_EXPECT_NOTIFICATION_CARD_STYLE=${expect_slots} CUI_EXPECT_NOTIFICATION_CLOSE_STYLE=${expect_slots}
+   CUI_EXPECT_NOTIFICATION_ACTION=1
    ${CUI_GO_NOTIFICATION_EXECUTABLE} ${ARGN})
   set_tests_properties(bridge_go_notification_${suffix} PROPERTIES
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
@@ -341,7 +342,7 @@ if(CUI_GO_NOTIFICATION_TESTS)
    message(FATAL_ERROR "CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY must name an existing shared provider")
   endif()
   cui_go_notification_test(legacy "${CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY}" 0
-   test -tags cui_dynamic ./cui -count=1 -run "^TestNotification(CompositionProvider|CompositionCardStyle|Action)$")
+   test -tags cui_dynamic ./cui -count=1 -run "^TestNotification(CompositionProvider|CompositionCardStyle|CompositionCloseStyle|Action)$")
  endif()
 endif()
 option(CUI_GO_ICON_TESTS "Check owned Icon resources and retained Icon/Badge with Go on Linux" OFF)
@@ -977,7 +978,8 @@ if(CUI_RUST_NOTIFICATION_TESTS)
   add_test(NAME bridge_rust_notification_${suffix} COMMAND ${CMAKE_COMMAND} -E env
    --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH CARGO_TARGET_DIR=${target}
    RUSTFLAGS=-Dwarnings CUI_EXPECT_NOTIFICATION_SLOTS=${expect_slots}
-   CUI_EXPECT_NOTIFICATION_CARD_STYLE=${expect_slots} CUI_EXPECT_NOTIFICATION_ACTION=1
+   CUI_EXPECT_NOTIFICATION_CARD_STYLE=${expect_slots} CUI_EXPECT_NOTIFICATION_CLOSE_STYLE=${expect_slots}
+   CUI_EXPECT_NOTIFICATION_ACTION=1
    ${env} ${CUI_RUST_NOTIFICATION_CARGO} ${ARGN})
   set_tests_properties(bridge_rust_notification_${suffix} PROPERTIES
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Retained C, Python, JavaScript and TypeScript can style a Notification's
+- Retained C, Python, JavaScript, TypeScript, Go and Rust can style a Notification's
   Close Button fills, focus, corners, cursor and embedded icon without
   changing dismissal timing. Notification card and Close styles also work
   under Root View.

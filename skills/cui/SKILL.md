@@ -735,7 +735,10 @@ focus, corners and cursor. These Notification appearance APIs work beneath
 Row/Column or Root View. See `docs/NOTIFICATION_COMPOSITION.md`.
 Python, JavaScript and TypeScript probe `app.supports_notification_close_style()`
 and set or reset the independent Close override with `card.set_close_style(...)`
-and `None` or `null`.
+and `None` or `null`. Go uses `app.SupportsNotificationCloseStyle()`
+and `card.SetNotificationCloseStyle(&style)`. Rust uses
+`app.supports_notification_close_style()` and
+`app.set_notification_close_style(card, Some(&style))`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C and all five language builders expose card fill, border and corners. Retained C, Python, JavaScript and TypeScript also expose Close fills, focus, corners, icon and cursor. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C and all five language builders expose card fill, border and corners. Retained C and all five language builders also expose Close fills, focus, corners, icon and cursor. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {
@@ -1147,14 +1147,16 @@
       "cui_bridge_notification_close_style_v1_size",
       "cui_bridge_notification_set_close_style_v1"
     ],
-    "languages": ["python", "javascript", "typescript"],
-    "omissions": "Go and Rust builders do not yet expose Close styling. The card's Close event retains its existing payload and timing.",
+    "languages": ["python", "javascript", "typescript", "go", "rust"],
+    "omissions": "The Close override applies to the built-in in-app button. The card's Close event retains its existing payload and timing.",
     "docs": ["docs/NOTIFICATION_COMPOSITION.md"],
     "tests": [
       "tests/unit/test_bridge_notification_action.c",
       "bindings/python/test_notification_composition.py",
       "bindings/node/test/notification-composition.test.cjs",
-      "bindings/node/test/notification-composition.types.ts"
+      "bindings/node/test/notification-composition.types.ts",
+      "bindings/go/cui/notification_slots_test.go",
+      "bindings/rust/tests/notification_slots.rs"
     ]
   },
   "notification_card_style_v1": {

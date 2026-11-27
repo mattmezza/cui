@@ -1,7 +1,7 @@
 //! A Reports workspace. Pass a TTF or OTF font path to launch an SDL window.
 use cui_builders::{
-    App, CornerRadii, Error, Kind, Node, NotificationCardStyle, NotificationSlot, Phase, Result,
-    ShadowPart, ShadowPreset, Variant,
+    App, ButtonFocusMode, CornerRadii, Cursor, Error, Kind, Node, NotificationCardStyle,
+    NotificationCloseStyle, NotificationSlot, Phase, Result, ShadowPart, ShadowPreset, Variant,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -68,6 +68,22 @@ fn main() -> Result<()> {
             ..NotificationCardStyle::default()
         };
         app.set_notification_card_style(card, Some(&surface))?;
+    }
+    if app.supports_notification_close_style() {
+        let close = NotificationCloseStyle {
+            hover_rgba: Some(0x8a9cb433),
+            pressed_rgba: Some(0x8a9cb455),
+            cursor: Some(Cursor::Pointer),
+            focus_mode: Some(ButtonFocusMode::OuterRing),
+            corners: Some(CornerRadii {
+                top_left: 5.,
+                top_right: 5.,
+                bottom_left: 5.,
+                bottom_right: 5.,
+            }),
+            ..NotificationCloseStyle::default()
+        };
+        app.set_notification_close_style(card, Some(&close))?;
     }
 
     let body = app.create_notification_slot(card, NotificationSlot::Body, "draft-content")?;

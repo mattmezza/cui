@@ -20,6 +20,8 @@ mod notification_action;
 mod notification_auto_hide;
 mod notification_card_style;
 pub use notification_card_style::NotificationCardStyle;
+mod notification_close_style;
+pub use notification_close_style::NotificationCloseStyle;
 mod notification_slots;
 pub use notification_slots::NotificationSlot;
 pub use attachment::{
@@ -34,6 +36,8 @@ pub use kbd_stroke::{KbdModifiers, KbdStrokeOptions};
 mod carousel;
 pub use carousel::{CarouselAxis, CarouselControls, CarouselSlot};
 mod disclosure;
+/// Shared retained control pointer shape.
+pub use disclosure::DisclosureCursor as Cursor;
 pub use disclosure::{
     DisclosureAlignment, DisclosureCard, DisclosureConfig, DisclosureCursor, DisclosureDivider,
     DisclosureHeading, DisclosureHeadingBox, DisclosureHeadingLayer, DisclosureTitleState,

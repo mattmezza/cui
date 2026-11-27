@@ -905,6 +905,13 @@ static cui_bridge_status go_notification_card_style_set(cui_bridge_app *a, cui_b
  const cui_bridge_notification_card_style_v1 *style) {
  return notification_card_style(a, n, style ? sizeof *style : 0, style);
 }
+static cui_bridge_status (*notification_close_style)(cui_bridge_app *, cui_bridge_node, uint32_t,
+ const cui_bridge_notification_close_style_v1 *);
+static int go_notification_close_style_supported(void) { return notification_close_style != NULL; }
+static cui_bridge_status go_notification_close_style_set(cui_bridge_app *a, cui_bridge_node n,
+ const cui_bridge_notification_close_style_v1 *style) {
+ return notification_close_style(a, n, style ? sizeof *style : 0, style);
+}
 static int go_notification_auto_hide_supported(void) { return notification_auto_hide != NULL; }
 static cui_bridge_status go_notification_auto_hide(cui_bridge_app *a, cui_bridge_node n, uint32_t enabled) { return notification_auto_hide(a,n,enabled); }
 static int go_notification_action_supported(void) { return notification_action_create != NULL; }
@@ -925,6 +932,11 @@ static void go_attachment_initialize(void) {
   if (card_style_size && card_style_size() == sizeof(cui_bridge_notification_card_style_v1))
    go_load_optional_symbol(&notification_card_style, sizeof notification_card_style,
                            "cui_bridge_notification_set_card_style_v1");
+  uint32_t (*close_style_size)(void) = NULL;
+  go_load_optional_symbol(&close_style_size, sizeof close_style_size, "cui_bridge_notification_close_style_v1_size");
+  if (close_style_size && close_style_size() == sizeof(cui_bridge_notification_close_style_v1))
+   go_load_optional_symbol(&notification_close_style, sizeof notification_close_style,
+                           "cui_bridge_notification_set_close_style_v1");
   go_load_optional_symbol(&notification_auto_hide, sizeof notification_auto_hide, "cui_bridge_notification_set_auto_hide_v1");
   go_load_optional_symbol(&notification_action_create, sizeof notification_action_create, "cui_bridge_notification_action_create_v1");
   go_load_optional_symbol(&notification_slot_create, sizeof notification_slot_create,
@@ -940,6 +952,7 @@ static void go_attachment_initialize(void) {
 #if defined(CUI_GO_STATIC)
  else {
   notification_card_style = cui_bridge_notification_set_card_style_v1;
+  notification_close_style = cui_bridge_notification_set_close_style_v1;
   notification_auto_hide = cui_bridge_notification_set_auto_hide_v1;
   notification_action_create = cui_bridge_notification_action_create_v1;
   notification_slot_create = cui_bridge_notification_slot_create_v1;
@@ -1252,6 +1265,7 @@ type Node struct {
 	textDefaults                         *TextDefaults
 	notificationAutoHide                 *bool
 	notificationCardStyle                *notificationCardStyleWire
+	notificationCloseStyle               *notificationCloseStyleWire
 	timeLocalized                        *TimeFieldConfig
 	spinnerIconResource                  *IconResource
 	spinnerConfig                        *SpinnerConfig
@@ -2562,6 +2576,9 @@ func (a *App) Mount(root *Node) error {
 		if n.notificationCardStyle != nil && C.go_notification_card_style_supported() == 0 {
 			return ErrNotificationCardStyleUnavailable
 		}
+		if n.notificationCloseStyle != nil && C.go_notification_close_style_supported() == 0 {
+			return ErrNotificationCloseStyleUnavailable
+		}
 		if n.notificationAutoHide != nil && C.go_notification_auto_hide_supported() == 0 {
 			return ErrNotificationAutoHideUnavailable
 		}
@@ -3226,6 +3243,11 @@ func (a *App) Mount(root *Node) error {
 		}
 		if n.notificationCardStyle != nil {
 			if e := a.applyNotificationCardStyle(h, n.notificationCardStyle); e != nil {
+				return e
+			}
+		}
+		if n.notificationCloseStyle != nil {
+			if e := a.applyNotificationCloseStyle(h, n.notificationCloseStyle); e != nil {
 				return e
 			}
 		}
@@ -7505,6 +7527,43 @@ func (a *App) applyNotificationCardStyle(node C.cui_bridge_node, w *notification
 		}
 	}
 	return result(C.go_notification_card_style_set(a.ptr, node, record))
+}
+
+// SupportsNotificationCloseStyle reports whether a compatible Close style is available.
+func (a *App) SupportsNotificationCloseStyle() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_notification_close_style_supported() != 0, nil
+}
+
+func (a *App) applyNotificationCloseStyle(node C.cui_bridge_node, w *notificationCloseStyleWire) error {
+	if C.go_notification_close_style_supported() == 0 {
+		return ErrNotificationCloseStyleUnavailable
+	}
+	var record *C.cui_bridge_notification_close_style_v1
+	if w != nil {
+		record = &C.cui_bridge_notification_close_style_v1{
+			struct_size:    C.sizeof_cui_bridge_notification_close_style_v1,
+			schema_version: 1,
+			fields:         C.uint32_t(w.fields),
+			fill_rgba:      C.uint32_t(w.colors[0]),
+			hover_rgba:     C.uint32_t(w.colors[1]),
+			pressed_rgba:   C.uint32_t(w.colors[2]),
+			icon_rgba:      C.uint32_t(w.colors[3]),
+			focus_rgba:     C.uint32_t(w.colors[4]),
+			cursor:         C.uint32_t(w.cursor),
+			focus_mode:     C.uint32_t(w.focusMode),
+			top_left:       C.float(w.corners.TopLeft),
+			top_right:      C.float(w.corners.TopRight),
+			bottom_left:    C.float(w.corners.BottomLeft),
+			bottom_right:   C.float(w.corners.BottomRight),
+		}
+		for i := 0; i < len(w.icon); i++ {
+			record.icon_key[i] = C.char(w.icon[i])
+		}
+	}
+	return result(C.go_notification_close_style_set(a.ptr, node, record))
 }
 
 // SupportsNotificationAutoHide reports whether optional timed Notification dismissal is available.

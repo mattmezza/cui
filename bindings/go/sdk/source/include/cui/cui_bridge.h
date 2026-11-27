@@ -27,7 +27,8 @@ typedef struct {
     float x, y, width, height;
 } cui_bridge_rect;
 /* Copied shadow authoring V1. Numeric RGBA is 0xRRGGBBAA; no borrowed fields.
- * Only ROW/COLUMN/LABEL/BUTTON/INPUT/BADGE roots, not component parts/portals.
+ * The original root setter accepts ROW/COLUMN/LABEL/BUTTON/INPUT/BADGE.
+ * The target setter uses this same record for its additional supported parts.
  * Layer size24: offsets0/4, sigma8, spread12, kind16, rgba20.
  * Style size224: header0/4/8/12, radii16/20/24/28, layers32.
  * Active layers require finite offsets/spread[-4096,4096], sigma[0,256],
@@ -51,7 +52,8 @@ enum {
     CUI_BRIDGE_SHADOW_MAIN = 1,
     CUI_BRIDGE_SHADOW_INDICATOR = 2,
     CUI_BRIDGE_SHADOW_TRACK = 3,
-    CUI_BRIDGE_SHADOW_THUMB = 4
+    CUI_BRIDGE_SHADOW_THUMB = 4,
+    CUI_BRIDGE_SHADOW_CARD = 5
 };
 enum {
     CUI_BRIDGE_SHADOW_SUPPORTED = 1,
@@ -1181,7 +1183,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * ROOT and parts are independent; aliases share one slot. [] clears, reset unsets.
  * Omitted/nonpainting owners retain values without lookup. Missing mandatory
  * targets in actual paint remain frame errors; frame failure does not undo input.
- * Slider has TRACK only, no THUMB. See docs/BRIDGE_SHADOWS.md for exact scope. */
+ * Slider has TRACK only, no THUMB. Notification MAIN aliases CARD, which
+ * replaces the default in-app card shadow and follows its transition opacity.
+ * Notification has no ROOT target. CARD is conditional and may be authored
+ * while closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_target_query_v1(

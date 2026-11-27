@@ -78,7 +78,7 @@ ordinary callback or poll handler after stepping.
 | Optional C slots | Author and render two regions, verify geometry and disabled/inert descendants, exercise ordinary action/value records, coexistence with a legacy Button, action conflicts, removal/reuse, reopen and timer ownership. Keep the legacy fixture passing. |
 | Python and JS/TS | Expose an optional capability and child authoring with the existing mount validation. Run a headless reports app and older-provider compatibility case. |
 | Go and Rust | Expose matching capability and slot authoring. Run the example and queue/lifetime checks against bundled and shared providers, plus the older-provider fallback case. |
-| Retained card styling | Establish a separate per-part style contract and verify painted identity, transition opacity and omission across the adapters. |
+| Retained card styling | The C bridge supports the authored card shadow. Typed binding exposure, other style properties and renderer-specific proof are separate. [Card shadow checkpoint](RETAINED_NOTIFICATION_CARD_SHADOWS.md) |
 
 ## Implemented C slice
 

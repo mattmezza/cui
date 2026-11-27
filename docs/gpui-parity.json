@@ -2677,7 +2677,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Additional descendant families, card-level styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C can replace or suppress the in-app card shadow. Additional descendant families, card fill and border styling, typed shadow binding exposure, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2808,7 +2808,17 @@
             "docs/COMPOUND_SHADOW_PARTS.md",
             "tests/distribution/compound_shadow_parts.c"
           ],
-          "scope": "Pure getters preserve existing IDs; current-frame shadow application is conditional. Language-builder MAIN/ROOT/subpart targets and broader rendering proof remain pending."
+          "scope": "Pure getters preserve existing IDs; current-frame shadow application is conditional."
+        },
+        {
+          "name": "retained C Notification card shadow target",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "C bridge MAIN and CARD replace or suppress the default shadow on the current in-app card. Tested through draw commands on the portable bridge. Language exposure and renderer-specific pixel proof remain open."
         }
       ],
       "upstream_doc": {

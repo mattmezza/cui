@@ -48,6 +48,42 @@ slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
 
+## Style the card shadow in retained C
+
+Use `CUI_BRIDGE_SHADOW_MAIN` or `CUI_BRIDGE_SHADOW_CARD` to style the
+card rendered by the shared stack. Both roles address the same override.
+Put the Notification at the app root or under Row/Column ancestors.
+Query `MAIN` before setting the style, including when loading an older
+shared bridge. A supported query reports canonical `CARD` and
+`CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION` even while the card is closed.
+
+```c
+cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+cui_bridge_shadow_target_info_v1 info;
+cui_bridge_status status = cui_bridge_shadow_target_query_v1(
+    app, card, sizeof target, &target, sizeof info, &info);
+if (status == CUI_BRIDGE_OK && (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED)) {
+    cui_bridge_box_shadows_v1 style = {.struct_size = sizeof style,
+                                       .schema_version = 1, .count = 1,
+                                       .top_left = 10, .top_right = 10,
+                                       .bottom_left = 10, .bottom_right = 10};
+    status = cui_bridge_box_shadow_from_css_v1(
+        0, 6, 16, -2, 0x18306050, 0, sizeof style.layers[0], &style.layers[0]);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_target_box_shadows_v1(
+            app, card, sizeof target, &target, sizeof style, &style);
+}
+```
+
+The bridge copies up to eight DROP and INSET layers with explicit caster
+radii. The layers replace the default and fade with the card. A style with
+`count = 0` suppresses the default. Reset restores it. A closed or hidden
+card keeps its authored style for the next paint. Notification has no
+`ROOT` shadow target. The card fill, border, and native system notification
+appearance are outside this API. The new card target is available directly
+in the C bridge. [Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
+[Runnable C example](../bindings/bridge/examples/notification_composition.c)
+
 ## Python Reports workspace
 
 Use `notification_slot(key, "body")` and `notification_slot(key, "actions")`

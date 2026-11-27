@@ -637,10 +637,19 @@ bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_stat
 /* Internal retained slots. The matching descriptor user fields mark active
  * slots. The renderer supplies their width, clip and inherited opacity. */
 typedef void (*cui_notification_retained_slot_fn)(void *user, float width);
+typedef struct {
+    cui_box_shadow layers[CUI_BOX_SHADOW_MAX];
+    size_t count;
+    cui_corner_radii radii;
+} cui_notification_card_shadows;
+typedef struct {
+    cui_notification_retained_slot_fn body, action;
+    /* False selects the default. True with count zero suppresses it. */
+    bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
+} cui_notification_retained_hooks;
 bool cui_notifications_retained(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
                                 cui_rect, double, bool responsive,
-                                cui_notification_retained_slot_fn,
-                                cui_notification_retained_slot_fn, cui_notification_advance *);
+                                cui_notification_retained_hooks, cui_notification_advance *);
 #endif
 
 /* SPDX-License-Identifier: MIT */

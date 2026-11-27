@@ -16,10 +16,11 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | Slider | Framed label/control | TRACK | TRACK only; no thumb exists |
 | RadioGroup | Group container | Unsupported | None |
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
+| Notification | Unsupported | CARD | CARD, conditional (C bridge) |
 
 The first target API accepts ordinary Row/Column ancestor paths. A RadioGroup
 ITEM permits its immediate group parent and Row/Column ancestors above that.
-Settings-owned fields, other ITEM owners, panel callbacks, portals and unlisted
+Settings-owned fields, other ITEM owners, panel callbacks and unlisted
 kinds remain unsupported. A semantic handle with the same component name is not
 proof that its owner uses the direct painter. Query the mounted node's capability.
 This topology check applies only to the new target operations; old six-root
@@ -49,6 +50,17 @@ The last indicator reset or removal returns the group to its legacy anonymous
 route. Reorder associates styles/derived IDs with stable retained item identity,
 not array position. No partial-naming C API or per-item interactive Radio reducer
 is introduced.
+
+## Notification card
+
+In the C bridge, `MAIN` and `CARD` both target the in-app Notification card.
+The shared stack paints the card separately from the retained tree, so
+Notification has no `ROOT` target. The card supports the same copied layers
+with an empty value suppressing its default. Reset restores the default
+shadow. Layers remain authored across dismissal and reopening and follow
+the card's transition opacity and stack visibility. The query reports
+`CONDITIONAL_SUBMISSION` for either spelling. It works before the first open
+and while the card is closed. [Retained C example](NOTIFICATION_COMPOSITION.md#style-the-card-shadow-in-retained-c)
 
 ## C bridge record
 
@@ -166,8 +178,8 @@ The exact C authority is `include/cui/cui_bridge.h`: target/info records are16
 bytes with four uint32 fields; layers/styles remain24/224 bytes. Query reports
 SUPPORTED and NAMED_INDICATOR flags and a canonical role. Unsupported known roles
 return supported=false; malformed descriptors or stale handles are errors.
-Query neither allocates nor reports current paint presence. The initial topology
-has no internally conditional mapped part, so its CONDITIONAL_SUBMISSION flag is0.
+Query neither allocates nor reports current paint presence. Notification CARD
+is the conditional target. Other supported targets leave the flag clear.
 
 Unvisited owners and measurement/layout-only work retain values without applying
 styles or reporting missing paint. Inert ancestry still paints. A mandatory part
@@ -220,3 +232,6 @@ The helper reuses the existing shared bridge and build directory, compiles only
 the N-API adapter and required Go/Rust facade tests, uses Go `cui_dynamic`, and
 runs offline/single-job via private-Xvfb CTest entries. Static source-package
 closure and other platforms remain CI checks rather than extra local CUI builds.
+The retained C Notification fixture checks real card command identity and paint
+order, custom fade, both defaults and their suppression, hidden cards, resize,
+alias/reset and copied ownership. [Notification fixture](../tests/unit/test_bridge_notification_action.c)

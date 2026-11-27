@@ -969,6 +969,10 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
                                    uint32_t role) {
     if (!bridge_target_tree(app, node))
         return UINT32_MAX;
+    if (node->kind == CUI_BRIDGE_NOTIFICATION)
+        return role == CUI_BRIDGE_SHADOW_MAIN || role == CUI_BRIDGE_SHADOW_CARD
+                   ? CUI_BRIDGE_SHADOW_CARD
+                   : UINT32_MAX;
     bool indicator = node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO ||
                      node->kind == CUI_BRIDGE_ITEM;
     bool track = node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_SLIDER;
@@ -989,7 +993,7 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
 static bool bridge_target_valid(uint32_t size, const cui_bridge_shadow_target_v1 *target) {
     return target && size == sizeof(*target) && target->struct_size == sizeof(*target) &&
            target->schema_version == 1 && !target->reserved &&
-           target->role <= CUI_BRIDGE_SHADOW_THUMB;
+           target->role <= CUI_BRIDGE_SHADOW_CARD;
 }
 cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                     uint32_t size,
@@ -1003,12 +1007,12 @@ cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bri
     if (!bridge_target_valid(size, target) || !out || info_size != sizeof(*out))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     uint32_t role = bridge_target_role(app, node, target->role);
-    *out = (cui_bridge_shadow_target_info_v1){
-        sizeof(*out), 1, role,
-        role == UINT32_MAX
-            ? 0u
-            : CUI_BRIDGE_SHADOW_SUPPORTED |
-                  (role == CUI_BRIDGE_SHADOW_INDICATOR ? CUI_BRIDGE_SHADOW_NAMED_INDICATOR : 0u)};
+    uint32_t flags = role == UINT32_MAX ? 0 : CUI_BRIDGE_SHADOW_SUPPORTED;
+    if (role == CUI_BRIDGE_SHADOW_INDICATOR)
+        flags |= CUI_BRIDGE_SHADOW_NAMED_INDICATOR;
+    if (role == CUI_BRIDGE_SHADOW_CARD)
+        flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
+    *out = (cui_bridge_shadow_target_info_v1){sizeof(*out), 1, role, flags};
     return CUI_BRIDGE_OK;
 }
 static unsigned bridge_target_slot(uint32_t role) {
@@ -7244,6 +7248,17 @@ static void bridge_render_notification_body(void *user, float width) {
 static void bridge_render_notification_action(void *user, float width) {
     bridge_render_notification_slot(user, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, width);
 }
+static bool bridge_notification_card_shadows(const void *user, cui_notification_card_shadows *out) {
+    const cui_bridge_node_record *node = user;
+    const cui_bridge_box_shadows_v1 *style = bridge_target_style(node, CUI_BRIDGE_SHADOW_CARD);
+    if (!style)
+        return false;
+    out->count = style->count;
+    out->radii = bridge_shadow_radii(style);
+    for (size_t i = 0; i < out->count; ++i)
+        out->layers[i] = bridge_shadow_layer(style->layers[i]);
+    return true;
+}
 typedef struct {
     cui_bridge_node_record *owner;
     uint32_t slot;
@@ -8093,11 +8108,15 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         const cui_id scope = UINT64_C(0x4e4f544946594255);
         cui_rect viewport = {0, 0, app->width, app->height};
         cui_notification_advance advance;
+        cui_notification_retained_hooks hooks = {.body = bridge_render_notification_body,
+                                                  .action = bridge_render_notification_action,
+                                                  .card_shadows = bridge_notification_card_shadows};
         if (cui_notifications_retained(app->ui, scope, &app->theme, app->notifications, viewport,
-                                       app->now_seconds, app->responsive_notifications,
-                                       bridge_render_notification_body,
-                                       bridge_render_notification_action, &advance))
+                                       app->now_seconds, app->responsive_notifications, hooks,
+                                       &advance))
             app->notification_wake_seconds = advance.next_wake_seconds;
+        else if (app->frame_error == CUI_BRIDGE_OK)
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
     }
     bridge_link_popovers(app);
     /* Both the owner and anchor may appear in either order or disappear as

@@ -802,8 +802,8 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
 static cui_notification_advance
 cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                                 cui_notification_state *s, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_slot_fn body,
-                                cui_notification_retained_slot_fn action, bool *submitted) {
+                                bool responsive, cui_notification_retained_hooks hooks,
+                                bool *submitted) {
     cui_notification_advance result = {0};
     if (!ui || !t || !s || !isfinite(now) || now < 0 || !isfinite(viewport.x) ||
         !isfinite(viewport.y) || !isfinite(viewport.w) || viewport.w <= 0 ||
@@ -973,7 +973,11 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             alpha *= e->visibility;
             cui_theme theme = cui_status_notification_theme(t, alpha);
             cui_id card = cui_status_notification_element(id, n.id);
-            if (!hidden && s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_LEGACY)
+            cui_notification_card_shadows shadows;
+            bool custom_shadow = hooks.card_shadows && (!hidden || e->visibility > 0) &&
+                                 cui_frame_paint_enabled(ui) && hooks.card_shadows(n.user, &shadows);
+            if (!custom_shadow && !hidden &&
+                s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_LEGACY)
                 cui_status_notification_shadow(
                     ui, cui_status_child_id(card, 320),
                     (cui_rect){x + (width - e->motion_width) / 2, y + e->motion_y + slide,
@@ -983,8 +987,8 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             float card_x = x + (width - card_width) / 2;
             float card_y = y + e->motion_y + slide;
             bool ending = e->phase == CUI_NOTIFICATION_ENDING;
-            cui_notification_retained_slot_fn retained_body = n.content_user ? body : NULL;
-            cui_notification_retained_slot_fn retained_action = n.action_user ? action : NULL;
+            cui_notification_retained_slot_fn retained_body = n.content_user ? hooks.body : NULL;
+            cui_notification_retained_slot_fn retained_action = n.action_user ? hooks.action : NULL;
             bool responsive_card = responsive || retained_body || retained_action;
             cui_begin_portal(ui, card,
                              (cui_box){.width = card_width,
@@ -999,7 +1003,14 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                                        .inert = hidden || ending},
                              (cui_rect){card_x, card_y, card_width, n.height},
                              (int16_t)(21 + position));
-            if (!hidden && s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_SOURCE) {
+            if (custom_shadow) {
+                for (size_t layer = 0; layer < shadows.count; ++layer)
+                    shadows.layers[layer].layer.color =
+                        cui_status_notification_color(shadows.layers[layer].layer.color, alpha);
+                if (shadows.count &&
+                    !cui_set_box_shadows(ui, shadows.layers, shadows.count, shadows.radii))
+                    *submitted = false;
+            } else if (!hidden && s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_SOURCE) {
                 /* Source strength is alpha^3; source element opacity contributes
                  * once more. This path already fades its local theme colors. */
                 float shadow_alpha = fmaxf(0, fminf(transition_alpha, 1));
@@ -1103,8 +1114,7 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
 
 bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_notification_state *state, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_slot_fn body,
-                                cui_notification_retained_slot_fn action,
+                                bool responsive, cui_notification_retained_hooks hooks,
                                 cui_notification_advance *out) {
     if (!ui || !theme || !state || !out || !state->entries || !state->capacity ||
         state->capacity > CUI_NOTIFICATION_MAX_ITEMS || state->count > state->capacity ||
@@ -1131,7 +1141,7 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
     }
     bool submitted = true;
     cui_notification_advance next = cui_status_notifications_render(
-        ui, id, theme, state, viewport, now, responsive, body, action, &submitted);
+        ui, id, theme, state, viewport, now, responsive, hooks, &submitted);
     if (!submitted)
         return false;
     *out = next;
@@ -1140,12 +1150,14 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
 bool cui_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
                                cui_notification_state *state, cui_rect viewport, double now,
                                cui_notification_advance *out) {
-    return cui_notifications_retained(ui, id, theme, state, viewport, now, false, NULL, NULL, out);
+    return cui_notifications_retained(ui, id, theme, state, viewport, now, false,
+                                      (cui_notification_retained_hooks){0}, out);
 }
 bool cui_notifications_responsive(cui_context *ui, cui_id id, const cui_theme *theme,
                                   cui_notification_state *state, cui_rect viewport, double now,
                                   cui_notification_advance *out) {
-    return cui_notifications_retained(ui, id, theme, state, viewport, now, true, NULL, NULL, out);
+    return cui_notifications_retained(ui, id, theme, state, viewport, now, true,
+                                      (cui_notification_retained_hooks){0}, out);
 }
 cui_notification_advance cui_notifications(cui_context *ui, cui_id id, const cui_theme *theme,
                                            cui_notification_state *state, cui_rect viewport,

@@ -44,6 +44,20 @@ int main(void) {
     cui_bridge_node heading = child(app, root, CUI_BRIDGE_LABEL, "heading", "Reports workspace");
     cui_bridge_node card = child(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
     check(cui_bridge_set_detail_text(app, card, "Review this draft or archive it for later."));
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    check(cui_bridge_shadow_target_query_v1(app, card, sizeof target, &target, sizeof info, &info));
+    if (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED) {
+        cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                           .schema_version = 1,
+                                           .count = 1,
+                                           .top_left = 10, .top_right = 10,
+                                           .bottom_left = 10, .bottom_right = 10};
+        check(cui_bridge_box_shadow_from_css_v1(0, 6, 16, -2, 0x18306050, 0,
+                                                sizeof shadow.layers[0], &shadow.layers[0]));
+        check(cui_bridge_set_target_box_shadows_v1(app, card, sizeof target, &target,
+                                                   sizeof shadow, &shadow));
+    }
 
     cui_bridge_node body, actions;
     check(cui_bridge_notification_slot_create_v1(app, card, CUI_BRIDGE_NOTIFICATION_BODY_V1,

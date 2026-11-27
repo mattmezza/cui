@@ -1,8 +1,17 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui.h"
 #include <assert.h>
 
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+
 #define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
 #include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 static cui_bridge_app *create(uint32_t max_nodes) {
     cui_bridge_options options = {.struct_size = sizeof options,
@@ -406,6 +415,168 @@ static void render_slots(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_shadow_target(cui_bridge_app *app, cui_bridge_node note) {
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, note, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_CARD &&
+           info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    target.role = CUI_BRIDGE_SHADOW_ROOT;
+    assert(cui_bridge_shadow_target_query_v1(app, note, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.flags == 0 && !cui_bridge_box_shadows_supported_v1(CUI_BRIDGE_NOTIFICATION));
+}
+
+static size_t default_shadows(bool source) {
+    size_t count = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (source)
+            count += cmd->type == CUI_DRAW_DROP_SHADOW && !cmd->shadow.layer.color.r;
+        else
+            count += cmd->type == CUI_DRAW_RECT && !cmd->color.r && !cmd->color.g &&
+                     !cmd->color.b && cmd->color.a > 0 && cmd->color.a <= 4;
+    }
+    return count;
+}
+
+static bool same_rect(cui_rect a, cui_rect b) {
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
+static void check_card_shadow(cui_bridge_app *app, cui_bridge_node note, bool fading) {
+    cui_rect bounds = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CARD));
+    size_t surface = SIZE_MAX, drop = SIZE_MAX, inset = SIZE_MAX;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && same_rect(cmd->bounds, bounds) &&
+            cmd->color.r == app->theme.popover.r && cmd->color.g == app->theme.popover.g &&
+            cmd->color.b == app->theme.popover.b)
+            surface = i;
+        if ((cmd->type == CUI_DRAW_DROP_SHADOW || cmd->type == CUI_DRAW_INSET_SHADOW) &&
+            cmd->shadow.layer.color.r == 17) {
+            assert(same_rect(cmd->shadow.caster, bounds));
+            assert(cmd->shadow.radii.top_left == 9 && cmd->shadow.radii.bottom_right == 3);
+            if (cmd->type == CUI_DRAW_DROP_SHADOW) {
+                assert(drop == SIZE_MAX);
+                drop = i;
+                assert(cmd->shadow.layer.offset_y == 4 && cmd->shadow.layer.sigma == 2);
+            } else {
+                assert(inset == SIZE_MAX);
+                inset = i;
+            }
+        }
+    }
+    assert(drop < surface && surface < inset && inset != SIZE_MAX);
+    uint8_t alpha = submitted.commands[surface].color.a;
+    assert(fading ? alpha > 0 && alpha < 255 : alpha == 255);
+    assert(submitted.commands[drop].shadow.layer.color.a == alpha);
+    assert(abs(submitted.commands[inset].shadow.layer.color.a - alpha * 128 / 255) <= 1);
+}
+
+static void card_shadows(bool source) {
+    cui_bridge_app *app = create(10);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "note", "Draft ready");
+    cui_bridge_node sibling = add(app, root, CUI_BRIDGE_NOTIFICATION, "peer", "Files ready");
+    check_shadow_target(app, note);
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
+    cui_bridge_box_shadows_v1 empty = {.struct_size = sizeof empty, .schema_version = 1};
+    cui_bridge_box_shadows_v1 style = {.struct_size = sizeof style,
+                                      .schema_version = 1,
+                                      .count = 2,
+                                      .top_left = 9,
+                                      .bottom_right = 3,
+                                      .layers = {{0, 4, 2, 0, 0, 0x112233ff},
+                                                 {1, 1, 1, 0, 1, 0x11223380}}};
+    assert(cui_bridge_set_box_shadows_v1(app, note, sizeof style, &style) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof style,
+                                                &style) == CUI_BRIDGE_OK);
+    style.layers[0].rgba = 0; /* Retained copy survives caller mutation. */
+    step(app);
+    assert(submitted.count && default_shadows(source) == 0);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.shadow_policy =
+        source ? CUI_NOTIFICATION_SHADOW_SOURCE : CUI_NOTIFICATION_SHADOW_LEGACY;
+    assert(cui_bridge_step(app, .1f) == CUI_BRIDGE_OK);
+    check_card_shadow(app, note, true);
+    assert(cui_bridge_set_open(app, sibling, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    check_card_shadow(app, note, false);
+    assert(default_shadows(source) == (source ? 2u : 16u));
+    /* A changed host width uses the newly submitted card, including its caster. */
+    app->width = 192;
+    step(app);
+    check_card_shadow(app, note, false);
+    target.role = CUI_BRIDGE_SHADOW_CARD;
+    style.count = 9;
+    assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof style,
+                                                &style) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    check_card_shadow(app, note, false);
+
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .05f) == CUI_BRIDGE_OK);
+    check_card_shadow(app, note, true);
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    check_card_shadow(app, note, false);
+
+    assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof empty,
+                                                &empty) == CUI_BRIDGE_OK);
+    step(app);
+    size_t suppressed = submitted.count;
+    assert(default_shadows(source) == (source ? 2u : 16u));
+    target.role = CUI_BRIDGE_SHADOW_MAIN;
+    assert(cui_bridge_reset_target_box_shadows_v1(app, note, sizeof target, &target) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(submitted.count == suppressed + (source ? 2u : 16u));
+    assert(default_shadows(source) == (source ? 4u : 32u));
+    assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
+    assert(cui_bridge_reset_target_box_shadows_v1(app, note, sizeof target, &target) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static void hidden_card_shadow(void) {
+    cui_bridge_app *app = create(10);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "note", "Draft ready");
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_CARD, 0};
+    cui_bridge_box_shadows_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1, .count = 1,
+        .layers = {{0, 4, 2, 0, 0, 0x112233ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof style,
+                                                &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    app->notifications->settings.reduced_motion = true;
+    const char *keys[] = {"peer1", "peer2", "peer3"};
+    cui_bridge_node newest = {0};
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; ++i) {
+        newest = add(app, root, CUI_BRIDGE_NOTIFICATION, keys[i], "Files ready");
+        assert(cui_bridge_set_open(app, newest, 1) == CUI_BRIDGE_OK);
+    }
+    step(app);
+    for (size_t i = 0; i < submitted.count; ++i)
+        assert(submitted.commands[i].type != CUI_DRAW_DROP_SHADOW);
+    cui_focus(app->ui, part(app, newest, CUI_NOTIFICATION_PART_CARD));
+    step(app);
+    size_t custom = 0;
+    for (size_t i = 0; i < submitted.count; ++i)
+        custom += submitted.commands[i].type == CUI_DRAW_DROP_SHADOW &&
+                  submitted.commands[i].shadow.layer.color.r == 17;
+    assert(custom == 1);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     ownership();
     auto_hide();
@@ -413,5 +584,8 @@ int main(void) {
     render_and_dispatch(true);
     slot_ownership();
     render_slots();
+    card_shadows(false);
+    card_shadows(true);
+    hidden_card_shadow();
     return 0;
 }

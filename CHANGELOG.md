@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C can opt into typed net selection and expansion changes for Tree.
+  Records carry historical Item handles and available input evidence.
+  Tree typeahead now accepts the copied text events used by application hosts.
+
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into
   Command query, selection and Item activation notifications with available
   input evidence on the existing queue.

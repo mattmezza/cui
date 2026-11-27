@@ -174,8 +174,10 @@ The [shared typed stream](../BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-intera
 is available in retained C and all five language builders. It offers opt-in
 typed Calendar and DatePicker dates, default TimeField times and ColorPicker
 RGBA. The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
-in retained C and all five language builders. Tree, Sidebar, Dock, Settings and other unaudited values retain
-their existing tags. [Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes) Plain bridge text has
+in retained C and all five language builders. Retained C also exposes
+[Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
+Sidebar, Dock, Settings and other unaudited values retain their existing tags.
+[Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes) Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise
 about legacy bridge bytes. Future secure support must cover both typed and legacy
 copies before exposure. Bridge Item slot/generation handles are not Core uint64

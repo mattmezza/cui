@@ -46,7 +46,8 @@ expanded array, selected key, state, input or context, or recursively submit UI
 from an observer. Unrelated app flags may change. Defer structural changes,
 omission and teardown until outer return plus renderer consumption. Nodes/expanded
 arrays remain borrowed until next successful model rebuild; model must be explicitly
-destroyed. Omission does not reset it. There is no new bridge/language binding API.
+destroyed. Omission does not reset it. The retained C projection is documented
+with the shared notification queue. [Retained Tree changes](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
 
 ## Expansion
 
@@ -85,7 +86,6 @@ the submit-before-reduce-only composition can provide accepted copied evidence.
 Normal Tree remains reduce-before-submit; this guide makes no new accessibility
 routing guarantee for it. Existing focus/navigation semantics stay unchanged.
 
-No move, rename, context-menu, async-load or rejectable expansion hook is added.
-Those are separate owner operations. C bridge and Python/JS/TS/Go/Rust continue to
-use their existing aggregate/net-change paths; they do not acquire per-transition
-C callbacks or row-activation forwarding from this header.
+Move, rename, context-menu, async-load and rejectable expansion are separate
+owner operations. The C bridge and language builders report net changes.
+Per-transition callbacks and row activation remain in immediate C.

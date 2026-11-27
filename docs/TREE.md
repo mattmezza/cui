@@ -6,6 +6,10 @@ Create a model with capacity up to 100,000 nodes. Two preallocated banks hold hi
 
 Rows select and report activated keys through ordinary pointer or Enter/Space activation. Separate expand buttons toggle branches. Up/Down moves between enabled visible rows, Home/End selects endpoints, Left collapses or moves to an enabled parent, and Right expands or visits an enabled direct child. Consecutive events reduce in input order. Selection follows navigation unless manual selection is requested. Disabled rows cannot activate/navigate; enabled descendants of an externally expanded disabled parent remain independent. Collapse preserves a hidden selected key until the application or a later selection changes it. ASCII typeahead supports accumulating prefixes, a 750 ms timeout, wrapping and repeated-letter cycling; Unicode case folding is pending.
 
+Typeahead accepts inline text and the length-delimited copied text used by
+retained apps and native hosts. It examines at most 64 bytes per event and
+stores up to 63 printable ASCII characters in the prefix.
+
 Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Native accessibility bridges and set-size/position metadata remain pending.
 
 Fixed-height virtualization computes the visible/overscan range arithmetically and emits only that window. Scroll state accepts fractional logical pixels. The styled renderer uses clipped child translation, preserving both the tree clip and its ancestor clips. Overscan rows above/below the viewport cannot receive pointer activation. Keyboard navigation scrolls the active cursor into view; wheel events update controlled scroll state. Separate reduce/submit APIs let custom renderers apply the final scroll offset before registering semantics inside their clipping ancestor. The combined base function emits no draw commands. Variable row heights, automatic tree scrollbar chrome and retained scroll anchoring across arbitrary external reorders remain pending.

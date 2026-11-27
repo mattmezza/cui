@@ -14,6 +14,7 @@
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
 #include "cui/cui_stepper_presentation.h"
+#include "cui/cui_tree_events.h"
 #include "cui_bridge_internal.h"
 #include <limits.h>
 #include <math.h>
@@ -6265,6 +6266,52 @@ static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
+_Static_assert(sizeof(cui_bridge_tree_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_tree_notice_v1) <= _Alignof(cui_bridge_attachment_action_v1),
+               "Tree must preserve the V1 payload union");
+typedef struct {
+    uint64_t frame;
+    cui_id selected_key;
+    cui_bridge_tree_notice_v1 selection, expansions[64];
+} bridge_tree_observations;
+
+static cui_bridge_tree_notice_v1 bridge_tree_evidence(const bridge_tree_observations *observations,
+                                                      const cui_component_event_metadata *event) {
+    cui_bridge_tree_notice_v1 notice = {0};
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) &&
+        (event->source == CUI_COMPONENT_EVENT_SOURCE_POINTER ||
+         event->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD ||
+         event->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY)) {
+        notice.source = (uint16_t)event->source;
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    }
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
+        event->frame_sequence == observations->frame && event->event_index <= UINT32_MAX) {
+        notice.event_index = (uint32_t)event->event_index;
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    }
+    return notice;
+}
+static void bridge_tree_observe_selection(void *user, const cui_tree_selection_change *change) {
+    bridge_tree_observations *observations = user;
+    observations->selected_key = change->value;
+    observations->selection = bridge_tree_evidence(observations, &change->event);
+}
+static void bridge_tree_observe_expansion(void *user, const cui_tree_expansion_change *change) {
+    bridge_tree_observations *observations = user;
+    observations->expansions[change->node_index] =
+        bridge_tree_evidence(observations, &change->event);
+}
+static void bridge_tree_change(cui_bridge_app *app, uint32_t slot, uint64_t frame, uint32_t reason,
+                               cui_bridge_node related, cui_bridge_tree_notice_v1 notice) {
+    cui_bridge_event_payload *payload = bridge_change_at(app, slot, frame, 0, NULL);
+    if (!payload)
+        return;
+    notice.reason = reason;
+    notice.related = related;
+    payload->payload_kind = CUI_BRIDGE_PAYLOAD_TREE;
+    payload->notification.tree = notice;
+}
 static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     if (!node->tree_model) {
         cui_tree_model *model = cui_tree_create(64);
@@ -6300,17 +6347,25 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         return;
     }
     cui_id selected = 0;
+    cui_bridge_node previous = {0};
     uint32_t selected_slot = (uint32_t)node->value;
     if (selected_slot && selected_slot <= app->max_nodes && app->nodes[selected_slot].live &&
-        app->nodes[selected_slot].parent == slot)
+        app->nodes[selected_slot].parent == slot) {
         selected = app->nodes[selected_slot].id;
+        previous = (cui_bridge_node){selected_slot, app->nodes[selected_slot].generation};
+    }
     cui_tree_options options = {.width = node->visual_width > 0 ? node->visual_width : 240,
                                 .height = node->visual_height > 0 ? node->visual_height : 200,
                                 .row_height = 28,
                                 .dt = .016f,
                                 .disabled = node->disabled};
-    cui_tree_result result = cui_tree(app->ui, node->id, &app->theme, node->tree_model,
-                                      &node->tree_state, &selected, options);
+    bridge_tree_observations observations = {.frame = cui_frame_sequence(app->ui)};
+    cui_tree_handler handler = {.on_selection_change = bridge_tree_observe_selection,
+                                .on_expansion_change = bridge_tree_observe_expansion,
+                                .user = &observations};
+    cui_tree_result result = cui_tree_events(app->ui, node->id, &app->theme, node->tree_model,
+                                             &node->tree_state, &selected, options, handler)
+                                 .result;
     if (result.error != CUI_TREE_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
@@ -6319,14 +6374,20 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         for (size_t i = 0; i < count; ++i)
             if (node->tree_nodes[i].key == selected)
                 node->value = slots[i];
-        bridge_change(app, slot);
+        cui_bridge_tree_notice_v1 evidence = observations.selected_key == selected
+                                                 ? observations.selection
+                                                 : (cui_bridge_tree_notice_v1){0};
+        bridge_tree_change(app, slot, observations.frame, CUI_BRIDGE_TREE_SELECTION_V1, previous,
+                           evidence);
     }
     if (result.expansion_changed) {
         for (size_t i = 0; i < count; ++i) {
             cui_bridge_node_record *item = &app->nodes[slots[i]];
             if (item->checked != node->tree_expanded[i]) {
                 item->checked = node->tree_expanded[i];
-                bridge_change(app, slots[i]);
+                bridge_tree_change(app, slots[i], observations.frame, CUI_BRIDGE_TREE_EXPANSION_V1,
+                                   (cui_bridge_node){slot, node->generation},
+                                   observations.expansions[i]);
             }
         }
     }
@@ -8951,7 +9012,7 @@ uint32_t cui_bridge_notification_versions(void) {
     (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |       \
      CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |                        \
      CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
-     CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
+     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1)
 
 static const uint32_t bridge_supported_value_payloads =
     BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |

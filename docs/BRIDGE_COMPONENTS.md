@@ -59,7 +59,7 @@ event layout, and functions are unchanged. New kinds are appended.
 | Message | `cui_message` | Copied body/header, width | Incoming filled bubble, one body |
 | Attachment | `cui_attachment` | Copied labels, transfer status and fractional progress. Optional named sizes, metadata styles, axis and decoded previews in C and the language builders | Retained C can queue built-in Open, Remove and Retry. The application owns file operations. [Presentation and examples](#configure-a-retained-attachment-from-c) · [Actions](ATTACHMENT_EVENTS.md#retained-actions) |
 | Image | `cui_image` | Owned RGBA8 pixels, revision, description, size | At most 16 MiB; no path, URI, animated loader |
-| Tree | `cui_tree` | 64 flat Item records with preorder depth, expansion and selected Item events | Item step status is depth 0..63; no custom row content |
+| Tree | `cui_tree_events` | 64 flat Item records with preorder depth and [typed selection and expansion in retained C](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion) | Item step status is depth 0..63. Language bindings use legacy changes. Retained row invocation and custom row content remain open. |
 | TimeField | `cui_time_field` | HH:MM:SS state, keyboard change, copied event text, disabled | 24-hour fixed format |
 | ColorPicker | `cui_color_picker` | Packed RGBA, hue/plane/alpha input, copied hex event text, disabled | Default picker, no custom palette |
 | Calendar | `cui_calendar` | Single selected date, pointer/keyboard change, disabled | Default English labels, one month |

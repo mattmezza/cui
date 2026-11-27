@@ -418,6 +418,55 @@ source and an optional frame-local input index.
 The [shared stream examples below](#read-one-typed-interaction-stream) use
 these records to filter a palette and invoke its Item.
 
+## Tree selection and expansion
+
+Check `cui_bridge_notification_value_payloads_v1()` for
+`CUI_BRIDGE_VALUE_TREE_V1` before requesting the category on the shared poll.
+Check the returned payload tag before reading the Tree member.
+
+| `payload.tree.reason` | Notification origin | Related handle | Final typed value |
+| --- | --- | --- | --- |
+| `CUI_BRIDGE_TREE_SELECTION_V1` | Tree | Previous Item or `{0,0}` | `legacy.selected` is the newly selected Item |
+| `CUI_BRIDGE_TREE_EXPANSION_V1` | Branch Item | Owner Tree | `legacy.checked != 0` is the final expanded state |
+
+```c
+#include <cui/cui_bridge.h>
+
+void inspect_tree_change(const cui_bridge_notification_v1 *notice) {
+    if (notice->payload_kind != CUI_BRIDGE_PAYLOAD_TREE)
+        return;
+    const cui_bridge_tree_notice_v1 change = notice->payload.tree;
+    if (change.reason == CUI_BRIDGE_TREE_SELECTION_V1) {
+        cui_bridge_node previous = change.related;
+        cui_bridge_node selected = notice->legacy.selected;
+        /* Use the copied Item handles to update the details view. */
+        (void)previous;
+        (void)selected;
+    } else if (change.reason == CUI_BRIDGE_TREE_EXPANSION_V1) {
+        cui_bridge_node branch = notice->node;
+        uint32_t expanded = notice->legacy.checked;
+        /* Persist the branch's final expansion. */
+        (void)branch;
+        (void)expanded;
+    }
+}
+```
+
+The selection record comes first, followed by changed branches in Tree
+preorder. A selection edit that returns to the original Item in one step
+has no retained change record. A branch that returns to its original state
+is also silent. When present, the source and frame-local index apply to the
+last observed transition to the final value. The index can be present on
+typeahead text with no input source. Queue order follows the state snapshots
+and can differ from input index order.
+
+The Tree's setter calls are silent. A removed related Item keeps its historical
+slot and generation in snapshots from a surviving origin. Legacy polling skips
+removed origins and retains the original Change projection. There is no queued
+row invocation in the retained Tree. Use the immediate C observer when every
+transition or repeated invocation matters. Language builders keep the legacy
+Change path until they add this category. [Immediate Tree observers](TREE_EVENTS.md)
+
 ## Typed picker changes
 
 | Retained producer | Optional mask | Value captured at enqueue |
@@ -598,7 +647,7 @@ Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wr
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text, selection and picker payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, classified Dialog closes, and Command notifications can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text, generic selection and picker payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, classified Dialog closes, and Command and Tree notifications can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

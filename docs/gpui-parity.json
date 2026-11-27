@@ -8245,7 +8245,9 @@
       "public_header": "include/cui/cui_tree.h",
       "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_tree.c"
+        "tests/unit/test_tree.c",
+        "tests/unit/test_tree_events.c",
+        "tests/unit/test_bridge_tree_notifications.c"
       ],
       "status": "tested",
       "platforms": {
@@ -8253,7 +8255,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending."
+        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending. Retained C supports typed net selection and expansion. Language bindings and retained row invocation remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8285,6 +8287,24 @@
           "evidence": [
             "tests/unit/test_tree.c"
           ]
+        },
+        {
+          "name": "retained C Tree selection and expansion notifications",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tree_notifications.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Typed net changes keep legacy FIFO order and fields. Headless tests cover keyboard, pointer and typeahead evidence, copied historical handles, and full queue behavior."
+        },
+        {
+          "name": "typeahead with copied host text",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tree_notifications.c",
+            "tests/web/test_browser.py"
+          ],
+          "scope": "Linux headless verifies length-delimited text through the retained bridge. The browser verifies typeahead on the real WASM Tree."
         }
       ],
       "upstream_doc": {

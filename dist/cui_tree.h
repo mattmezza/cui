@@ -518,14 +518,22 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                 }
             }
         } else if (events[e].type == CUI_EVENT_TEXT) {
-            bool repeat = s->search_length == 1 && events[e].text[0] && !events[e].text[1] &&
+            const char *text = events[e].text_data;
+            size_t length = events[e].text_length;
+            if (!text) {
+                text = events[e].text;
+                length = 0;
+                while (length < sizeof(events[e].text) && text[length])
+                    ++length;
+            }
+            bool repeat = s->search_length == 1 && length == 1 && text[0] &&
                           cui_tree_lower((unsigned char)s->search[0]) ==
-                              cui_tree_lower((unsigned char)events[e].text[0]);
-            for (size_t i = 0; i < sizeof(events[e].text) && events[e].text[i]; ++i) {
-                unsigned char c = (unsigned char)events[e].text[i];
-                if (c < 32 || c >= 127)
-                    continue;
-                if (!repeat && s->search_length + 1 < sizeof(s->search))
+                              cui_tree_lower((unsigned char)text[0]);
+            for (size_t i = 0; i < length && i < sizeof(events[e].text) && !repeat &&
+                               s->search_length + 1 < sizeof(s->search);
+                 ++i) {
+                unsigned char c = (unsigned char)text[i];
+                if (c >= 32 && c < 127)
                     s->search[s->search_length++] = (char)c;
             }
             s->search[s->search_length] = 0;

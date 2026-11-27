@@ -960,6 +960,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TIME 14u             /* opt-in default TimeField change */
 #define CUI_BRIDGE_PAYLOAD_COLOR_RGBA 15u       /* opt-in ColorPicker change */
 #define CUI_BRIDGE_PAYLOAD_COMMAND 16u          /* opt-in Command change or Item activation */
+#define CUI_BRIDGE_PAYLOAD_TREE 17u             /* opt-in Tree selection or expansion change */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1058,6 +1059,20 @@ typedef struct {
     uint16_t source, flags;
     uint32_t event_index;
 } cui_bridge_command_notice_v1;
+enum { CUI_BRIDGE_TREE_SELECTION_V1 = 1, CUI_BRIDGE_TREE_EXPANSION_V1 };
+/* Both reasons are applied, net CHANGE records. For SELECTION the enclosing
+ * node is the Tree, legacy.selected is the new Item, and related is the prior
+ * Item or {0,0}. For EXPANSION the enclosing node is the branch Item, related
+ * is its Tree, and legacy.checked is the final expanded flag (exactly 0 or 1).
+ * Handles are historical. Source/index require CUI_BRIDGE_ACTIVATION_HAS_*.
+ * They identify the last observed transition to the final value. An index can
+ * be present without a source, for example when typeahead receives text. */
+typedef struct {
+    cui_bridge_node related;
+    uint32_t reason;
+    uint16_t source, flags;
+    uint32_t event_index;
+} cui_bridge_tree_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1073,6 +1088,7 @@ typedef union {
     cui_bridge_time time;  /* Hour 0..23, minute and second 0..59 */
     uint32_t color_rgba;   /* RRGGBBAA, red in the high byte */
     cui_bridge_command_notice_v1 command;
+    cui_bridge_tree_notice_v1 tree;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1114,6 +1130,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_TIME)
 #define CUI_BRIDGE_VALUE_COLOR_RGBA_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
 #define CUI_BRIDGE_VALUE_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_COMMAND)
+#define CUI_BRIDGE_VALUE_TREE_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1137,6 +1154,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * COMMAND: opt-in reasons and metadata on the existing root changes and
  * Item clicks. Without the bit, changes are LEGACY and activations are NONE.
  * A query setter can trigger a change on the next submission. No cancel record.
+ * TREE: opt-in reasons on an existing Tree or Item CHANGE. Tree selection
+ * precedes net expansion changes in Item preorder. Unrequested changes are
+ * LEGACY. Setters, net-zero changes and row invocation alone enqueue nothing.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

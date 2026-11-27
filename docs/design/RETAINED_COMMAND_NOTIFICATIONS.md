@@ -4,8 +4,8 @@ Status at 263d8afc. This proposal refines the retained Command row in the
 component event coverage and the immediate-mode contract in
 [Command observers](../COMMAND_EVENTS.md).
 
-Implemented in retained C, Python and JS/TS. Go and Rust still use the legacy
-projection. [Current API and examples](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation).
+Implemented in retained C and all five language builders.
+[Current API and examples](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 
 ## Current behavior
 

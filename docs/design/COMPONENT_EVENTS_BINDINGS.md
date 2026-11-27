@@ -437,7 +437,8 @@ representation. **No notification emission promise is inferred from membership.*
 | Image, Kbd, Label, Marker, Message, MessageScroller, Progress, Shimmer, Skeleton, Spinner, Tag, Tooltip | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 | Form, OtpInput, Questionnaire, Speech, Carousel, DescriptionList, Dock, Resizable, Root View, Scrollable | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 | Command | Retained C and all five language builders can distinguish query, selection and Item activation with optional input evidence. Immediate cancellation requests remain a native C API. |
-| Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, Tree, VirtualList, Chart, Plot, Table, TextView | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
+| Tree | Retained C can distinguish net selection from branch expansion with historical handles and available input evidence. The language builders expose legacy changes. Immediate C has per-transition callbacks and invocation. |
+| Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, VirtualList, Chart, Plot, Table, TextView | Existing producer-specific Legacy/common initial records where implemented. |
 
 Toolbar, Sidebar, Scrollable, HoverCard and Tooltip in that remainder now have direct-C typed facades,
 as do numerous other families audited in their guides. That does not add foreign

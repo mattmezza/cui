@@ -3202,6 +3202,8 @@ def main():
             page.keyboard.press('ArrowDown')
             page.wait_for_function('document.querySelector("#accessible [role=treeitem][aria-selected=true]")?.getAttribute("aria-label")==="core.c"')
             assert page.locator('#accessible [role=treeitem][aria-label="core.c"]').get_attribute('aria-level') == '3'
+            page.keyboard.type('d')
+            page.wait_for_function('document.querySelector("#accessible [role=treeitem][aria-selected=true]")?.getAttribute("aria-label")==="docs"')
             assert page.locator('#accessible button button').count() == 0
             page.evaluate('location.hash="Calendar"')
             page.wait_for_function('document.querySelector("#name").textContent==="Calendar" && cuiGallery.renderedComponent==="Calendar"')

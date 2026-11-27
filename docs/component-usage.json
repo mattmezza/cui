@@ -2494,26 +2494,38 @@
         "cui_tree_rebuild",
         "cui_tree",
         "cui_tree_destroy",
-        "cui_tree_events"
+        "cui_tree_events",
+        "cui_bridge_notification_value_payloads_v1",
+        "cui_bridge_poll_value_notification_v1"
       ],
       "state_types": [
         "cui_tree_model",
-        "cui_tree_state"
+        "cui_tree_state",
+        "cui_bridge_tree_notice_v1"
       ],
       "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.",
-      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key.",
+      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C can negotiate typed net selection and expansion changes on the shared queue. Language builders use the legacy projection.",
       "usage": "Rebuild preorder data when it changes; submit visible rows each frame and open the activated application item from the result.",
       "docs": [
         "docs/TREE.md",
-        "docs/TREE_EVENTS.md"
+        "docs/TREE_EVENTS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
       ],
-      "callback_symbols": [],
+      "callback_symbols": [
+        "on_selection_change",
+        "on_expansion_change",
+        "on_activate"
+      ],
       "scope": "styled frame component",
       "name": "Tree",
       "public_header": "include/cui/cui_tree.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_tree_events.h"
+        "include/cui/cui_tree_events.h",
+        "include/cui/cui_bridge.h"
+      ],
+      "handler_types": [
+        "cui_tree_handler"
       ]
     },
     {

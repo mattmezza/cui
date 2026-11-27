@@ -2,6 +2,8 @@
 
 Reviewed against `aa1a5a8a`. This proposal extends the retained event coverage.
 The synchronous C contract is described in the [Tree event guide](../TREE_EVENTS.md).
+The compatible C projection is implemented. Binding support and retained row
+invocation are pending. [Retained API](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
 
 ## Existing behavior
 

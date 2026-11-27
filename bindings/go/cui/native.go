@@ -274,6 +274,8 @@ static cui_bridge_status go_poll_value_notification_v1(cui_bridge_app *app,
  notification_value_poll_fn poll;
  uint32_t wanted = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
                    CUI_BRIDGE_VALUE_SELECTION_V1 | required_mask;
+ if (required_mask == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+  wanted |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
  cui_bridge_status status = go_value_notification_setup(wanted, required_mask, &poll, enabled_out);
  if (status != CUI_BRIDGE_OK) return status;
  return poll(app, (uint32_t)sizeof(*out), *enabled_out, out, text, capacity, required);
@@ -289,10 +291,12 @@ static cui_bridge_attachment_action_v1 go_notification_attachment(const cui_brid
 static cui_bridge_dialog_action_notice_v1 go_notification_dialog_action(const cui_bridge_notification_v1 *n) {
  return n->payload.dialog_action;
 }
-static int go_dialog_action_notifications_supported(void) {
+static cui_bridge_dialog_close_notice_v1 go_notification_dialog_close(const cui_bridge_notification_v1 *n) {
+ return n->payload.dialog_close;
+}
+static int go_dialog_notifications_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
- const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
  return go_value_notification_setup(mask, mask, &poll, &enabled) == CUI_BRIDGE_OK;
 }
 static int bridge_initialized;
@@ -3653,7 +3657,8 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	}
 	tag := raw.payload_kind
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION
+		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
+		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE
 	if optional && enabled&(1<<tag) == 0 {
 		return raw, "", false, errors.New("unnegotiated value notification V1 payload")
 	}
@@ -7502,30 +7507,65 @@ func (a *App) SupportsDialogActionNotifications() (bool, error) {
 	if err := a.check(); err != nil {
 		return false, err
 	}
-	return C.go_dialog_action_notifications_supported() != 0, nil
+	return C.go_dialog_notifications_supported(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1) != 0, nil
 }
 
 // PollDialogActionNotificationV1 consumes one record from the shared FIFO with
 // named Footer actions enabled. Step before polling. The poll invokes no handlers.
 func (a *App) PollDialogActionNotificationV1() (DialogNotificationV1, bool, error) {
-	var notice DialogNotificationV1
 	supported, err := a.SupportsDialogActionNotifications()
 	if err != nil {
-		return notice, false, err
+		return DialogNotificationV1{}, false, err
 	}
 	if !supported {
-		return notice, false, ErrDialogActionNotificationsUnavailable
+		return DialogNotificationV1{}, false, ErrDialogActionNotificationsUnavailable
 	}
-	raw, text, present, err := a.readValueNotificationV1(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+	notice, present, err := a.pollDialogNotificationV1(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+	return DialogNotificationV1{Value: notice.Value, Action: notice.Action}, present, err
+}
+
+// SupportsDialogCloseNotifications checks the optional category and exact V1 layout.
+func (a *App) SupportsDialogCloseNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_dialog_notifications_supported(C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1) != 0, nil
+}
+
+// PollDialogNotificationV1 consumes one record from the shared FIFO with known
+// close causes and supported named Footer actions enabled. Step before polling.
+// The poll invokes no handlers. An unavailable provider leaves the queue intact.
+func (a *App) PollDialogNotificationV1() (DialogInteractionNotificationV1, bool, error) {
+	supported, err := a.SupportsDialogCloseNotifications()
+	if err != nil {
+		return DialogInteractionNotificationV1{}, false, err
+	}
+	if !supported {
+		return DialogInteractionNotificationV1{}, false, ErrDialogCloseNotificationsUnavailable
+	}
+	return a.pollDialogNotificationV1(C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+}
+
+func (a *App) pollDialogNotificationV1(category C.uint32_t) (DialogInteractionNotificationV1, bool, error) {
+	var notice DialogInteractionNotificationV1
+	raw, text, present, err := a.readValueNotificationV1(category)
 	if !present || err != nil {
 		return notice, false, err
 	}
-	if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION {
+	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
 		action, err := a.decodeDialogActionNotificationV1(raw)
 		if err != nil {
 			return notice, false, err
 		}
 		notice.Action = &action
+		return notice, true, nil
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE:
+		close, err := a.decodeDialogCloseNotificationV1(raw)
+		if err != nil {
+			return notice, false, err
+		}
+		notice.Close = &close
 		return notice, true, nil
 	}
 	value, present, err := a.decodeValueNotificationV1(raw, text)
@@ -7538,8 +7578,6 @@ func (a *App) PollDialogActionNotificationV1() (DialogNotificationV1, bool, erro
 func (a *App) decodeDialogActionNotificationV1(raw C.cui_bridge_notification_v1) (DialogActionNotificationV1, error) {
 	wire := C.go_notification_dialog_action(&raw)
 	role, source := DialogAction(wire.role), ActivationSourceV1(wire.source)
-	const hasIndex = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
-	const hasSource = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
 	if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE || raw.node_kind != C.CUI_BRIDGE_BUTTON ||
 		raw.frame_sequence == 0 || raw.node.slot == 0 || raw.node.generation == 0 ||
 		wire.dialog.slot == 0 || wire.dialog.generation == 0 || wire.dialog == raw.node ||
@@ -7547,11 +7585,7 @@ func (a *App) decodeDialogActionNotificationV1(raw C.cui_bridge_notification_v1)
 		raw.legacy.selected != (C.cui_bridge_node{}) || role < DialogActionConfirm || role > DialogActionClose {
 		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 metadata")
 	}
-	knownSource := source >= ActivationSourcePointerV1 && source <= ActivationSourceAccessibilityV1
-	if wire.flags & ^C.uint16_t(hasIndex|hasSource) != 0 ||
-		((wire.flags&hasSource != 0) != knownSource) ||
-		(wire.flags&hasSource == 0 && source != ActivationSourceUnknownV1) ||
-		(wire.flags&hasIndex == 0 && wire.event_index != 0) {
+	if !validDialogInputEvidence(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
 		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 evidence")
 	}
 	action := DialogActionNotificationV1{
@@ -7559,11 +7593,49 @@ func (a *App) decodeDialogActionNotificationV1(raw C.cui_bridge_notification_v1)
 		DialogHandle: Handle{uint32(wire.dialog.slot), uint32(wire.dialog.generation)}, Dialog: a.nodes[keyID(wire.dialog)],
 		Role: role, Source: source, Frame: uint64(raw.frame_sequence), Legacy: copyLegacySnapshotV1(raw.legacy, ""),
 	}
-	if wire.flags&hasIndex != 0 {
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
 		index := uint32(wire.event_index)
 		action.EventIndex = &index
 	}
 	return action, nil
+}
+
+func (a *App) decodeDialogCloseNotificationV1(raw C.cui_bridge_notification_v1) (DialogCloseNotificationV1, error) {
+	wire := C.go_notification_dialog_close(&raw)
+	cause, source := DialogCloseCause(wire.cause), ActivationSourceV1(wire.source)
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_LIFECYCLE ||
+		(raw.node_kind != C.CUI_BRIDGE_DIALOG && raw.node_kind != C.CUI_BRIDGE_ALERT_DIALOG) ||
+		raw.frame_sequence == 0 || raw.node.slot == 0 || raw.node.generation == 0 ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.selected != (C.cui_bridge_node{}) ||
+		wire.result < C.CUI_BRIDGE_SURFACE_ACCEPTED || wire.result > C.CUI_BRIDGE_SURFACE_CLOSED ||
+		raw.legacy.value != C.double(wire.result) || cause < DialogCloseConfirm || cause > DialogCloseRequest {
+		return DialogCloseNotificationV1{}, errors.New("invalid Dialog close V1 metadata")
+	}
+	if (cause == DialogCloseRequest && wire.flags != 0) ||
+		!validDialogInputEvidence(wire.source, wire.flags, wire.event_index) {
+		return DialogCloseNotificationV1{}, errors.New("invalid Dialog close V1 evidence")
+	}
+	close := DialogCloseNotificationV1{
+		Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)],
+		Cause: cause, Source: source, Result: uint32(wire.result),
+		Frame: uint64(raw.frame_sequence), Legacy: copyLegacySnapshotV1(raw.legacy, ""),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		close.EventIndex = &index
+	}
+	return close, nil
+}
+
+func validDialogInputEvidence(source, flags, index C.uint32_t) bool {
+	const hasIndex = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
+	const hasSource = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
+	knownSource := source >= C.CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&
+		source <= C.CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1
+	return flags & ^C.uint32_t(hasIndex|hasSource) == 0 &&
+		((flags&hasSource != 0 && knownSource) ||
+			(flags&hasSource == 0 && source == C.CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1)) &&
+		(flags&hasIndex != 0 || index == 0)
 }
 
 // SupportsDialogComposition reports all three operations for the retained layout.

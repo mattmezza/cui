@@ -73,6 +73,45 @@ type DialogNotificationV1 struct {
 // matching named Footer action poll capability.
 var ErrDialogActionNotificationsUnavailable = errors.New("typed Dialog action notifications require a compatible CUI bridge")
 
+// DialogCloseCause identifies the built-in action or request that closed an owner.
+type DialogCloseCause uint32
+
+const (
+	DialogCloseConfirm DialogCloseCause = iota + 1
+	DialogCloseCancel
+	DialogCloseIcon
+	DialogCloseEscape
+	DialogCloseOutsidePress
+	DialogCloseRequest
+)
+
+// DialogCloseNotificationV1 owns the result, cause and available input evidence.
+// Node is an optional live reference. EventIndex is local to Frame and nil
+// when unavailable. A programmatic request has unknown Source and no EventIndex.
+type DialogCloseNotificationV1 struct {
+	Handle     Handle
+	Node       *Node
+	Result     uint32
+	Cause      DialogCloseCause
+	Source     ActivationSourceV1
+	EventIndex *uint32
+	Frame      uint64
+	Legacy     LegacySnapshotV1
+}
+
+// DialogInteractionNotificationV1 contains one nonnil field after a
+// successful poll. Named Footer activations use Action. Built-in dismissals
+// with known causes use Close. Other records use Value.
+type DialogInteractionNotificationV1 struct {
+	Value  *ValueNotificationV1
+	Action *DialogActionNotificationV1
+	Close  *DialogCloseNotificationV1
+}
+
+// ErrDialogCloseNotificationsUnavailable indicates a provider without the
+// matching built-in close poll capability.
+var ErrDialogCloseNotificationsUnavailable = errors.New("typed Dialog close notifications require a compatible CUI bridge")
+
 func (n *Node) isDialog() bool { return n.kind == 24 || n.kind == 25 }
 
 // DialogOptions copies options. Pass nil while closed after removing named

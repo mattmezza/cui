@@ -97,6 +97,28 @@ real composed Dialog provider that lacks the new category.
 python scripts/test_local.py --build-dir build -- -R '^bridge_go_dialog_action_'
 ```
 
+## Built-in Dialog close causes
+
+`SupportsDialogCloseNotifications()` checks the matching optional category.
+After `Step(dt)`, call `PollDialogNotificationV1()` for one
+`DialogInteractionNotificationV1`. Its `Close` field holds a
+`DialogCloseNotificationV1` snapshot. The other alternatives are `Action`
+for supported named Footer activations and `Value` for other records.
+`PollDialogActionNotificationV1()` keeps its original return type.
+
+The snapshot contains the copied handle, exact frame, existing result,
+typed cause and any available input evidence. `Node` resolves the live
+owner by full handle. Missing `Source` is `ActivationSourceUnknownV1`.
+`EventIndex` is nil when unavailable. If the close category is unavailable,
+the combined poll returns `ErrDialogCloseNotificationsUnavailable` before
+reading the queue. [Complete Reports workspace](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go)
+
+The same CTest set covers current bundled and dynamic providers, examples,
+and isolated close wire validation. Build `cui_go_dialog_close_provider` for
+the synthetic cases. Configure with
+`-DCUI_GO_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` for a real
+earlier provider with named Footer activations and without close causes.
+
 ## Evidence and reproduction
 
 `bindings/go/cui/value_notifications_v1_test.go` exercises real queued NumberInput,

@@ -91,5 +91,6 @@ The private capture path and optional C bridge projection are implemented.
 describes the current contract. Python offers a
 [typed close poll](../DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python).
 JavaScript and TypeScript offer a [typed close poll](../DIALOG_COMPOSITION.md#read-built-in-close-causes-in-javascript-and-typescript).
-Go and Rust close views are planned. The named activation payload remains
-available independently.
+Go offers a [combined poll](../DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go).
+The Rust close view is planned. The named activation payload remains available
+independently.

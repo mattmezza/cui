@@ -39,7 +39,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. C, Python, JavaScript and TypeScript can poll for built-in dismissal causes. Go and Rust receive the original surface result for these closes. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders."
+        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. C, Python, JavaScript, TypeScript and Go can poll for built-in dismissal causes. Rust receives the original surface result for these closes. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders."
       ]
     },
     {
@@ -818,7 +818,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. C, Python, JavaScript and TypeScript can poll for built-in dismissal causes. Go and Rust receive the original surface result for these closes. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders."
+        "The retained C bridge and Python, JavaScript, TypeScript, Go and Rust builders expose named slots, copied sizing and typed Footer actions. Their close events are queued after the frame. The C bridge offers an optional named Footer activation payload. Python, JavaScript, TypeScript, Go and Rust have capability probes and owning manual polls for the named Footer payload. C, Python, JavaScript, TypeScript and Go can poll for built-in dismissal causes. Rust receives the original surface result for these closes. Immediate C slot callbacks, synchronous decisions, Root-managed composition, and native window modal services remain outside the retained builders."
       ]
     },
     {

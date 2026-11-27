@@ -4,8 +4,8 @@
 
 - Retained C can opt into a typed Dialog or AlertDialog CLOSE payload with the
   built-in dismissal cause and any available input evidence. Existing polls
-  retain their surface result and queue behavior. Python, JavaScript and
-  TypeScript combine typed close causes and named Footer activations in an
+  retain their surface result and queue behavior. Python, JavaScript,
+  TypeScript and Go combine typed close causes and named Footer activations in an
   opt-in manual poll.
 
 - The retained C bridge offers an opt-in typed view of named Dialog and

@@ -585,8 +585,8 @@ An authored Footer Button still produces its separate Click and an ordinary
 owner CLOSE. Sheet, Popover and other owners use their existing SURFACE
 payload. The ordinary V1 poll, older providers and polls without the new
 mask return the original surface result. These projections read the same
-queue and each record is delivered once. C, Python, JavaScript and TypeScript
-can opt into the cause. Go and Rust currently read the ordinary Surface
+queue and each record is delivered once. C, Python, JavaScript, TypeScript
+and Go can opt into the cause. Rust currently reads the ordinary Surface
 result for these closes.
 
 ### Read named Footer actions in Python
@@ -766,6 +766,47 @@ On Linux with a separate build, set `CUI_BRIDGE_LIBRARY` to the absolute
 library path and run `go -C bindings/go run -tags cui_dynamic ./examples/dialog_actions`.
 If an older provider has no typed action category, use ordinary Click and Close
 delivery. `Dispatch()` and `Run()` consume the same queue as the manual poll.
+
+### Read built-in close causes in Go
+
+Call `app.SupportsDialogCloseNotifications()` before opting into the combined
+poll. Advance the UI with `app.Step(dt)`, then drain the queue.
+
+```go
+for {
+    event, ok, err := app.PollDialogNotificationV1()
+    if err != nil {
+        return err
+    }
+    if !ok {
+        break
+    }
+    if close := event.Close; close != nil {
+        fmt.Println(close.Cause, close.Result, close.Source, close.Frame)
+    }
+}
+```
+
+Each successful poll returns one `DialogInteractionNotificationV1` with
+one populated field. `Close` holds a `DialogCloseNotificationV1` including
+the typed `Cause`, the existing result, a copied handle and frame, and an
+optional live owner. `Source` is `ActivationSourceUnknownV1` when unavailable.
+`EventIndex` is independently optional and can point to zero. `Action` holds
+a named Footer activation when supported by the provider. Its separate owner
+result comes through `Value.Surface`. Manual polls and `Dispatch()` consume
+the same queue. When a provider lacks close evidence, the new poll returns
+`ErrDialogCloseNotificationsUnavailable` before consuming any records, and
+the earlier polls and callbacks remain available.
+
+Run the [complete Go Reports workspace](../bindings/go/examples/dialog_close_causes/main.go)
+with the bundled portable bridge from the repository root on Linux.
+
+```sh
+go -C bindings/go run ./examples/dialog_close_causes
+```
+
+For a separately built bridge, set `CUI_BRIDGE_LIBRARY` to its absolute path
+and run `go -C bindings/go run -tags cui_dynamic ./examples/dialog_close_causes`.
 
 ### Read named Footer actions in Rust
 

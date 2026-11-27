@@ -62,10 +62,16 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
         close->flags = 0;
     } else if (strcmp(mode, "bad-cause") == 0) {
         close->cause = 0;
+    } else if (strcmp(mode, "wide-cause") == 0) {
+        close->cause |= 1u << 16;
     } else if (strcmp(mode, "bad-source") == 0) {
         close->source = CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1;
+    } else if (strcmp(mode, "wide-source") == 0) {
+        close->source |= 1u << 16;
     } else if (strcmp(mode, "extra-flags") == 0) {
         close->flags |= 8;
+    } else if (strcmp(mode, "wide-flags") == 0) {
+        close->flags |= 1u << 16;
     } else if (strcmp(mode, "unflagged-index") == 0) {
         close->flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
         close->event_index = 1;

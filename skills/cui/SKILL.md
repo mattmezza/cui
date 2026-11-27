@@ -698,8 +698,9 @@ and index flags independently. In Python, probe
 `app.supports_dialog_close_notifications()`, then use
 `app.poll_dialog_notifications_v1()` for typed closes and named Footer actions.
 JavaScript and TypeScript use the same probe and
-`app.poll_dialog_notification_v1()` after `app.step_only()`. Go and Rust
-currently use the ordinary Surface result for built-in closes. See
+`app.poll_dialog_notification_v1()` after `app.step_only()`. Go uses
+`SupportsDialogCloseNotifications` and `PollDialogNotificationV1` after `Step`.
+Rust currently uses the ordinary Surface result for built-in closes. See
 `docs/DIALOG_COMPOSITION.md` for runnable examples.
 
 For a pinned navigation header/footer with body-only scrolling, use

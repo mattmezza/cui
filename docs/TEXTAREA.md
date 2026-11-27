@@ -37,11 +37,16 @@ available space. The text, selection and caret use that width in the current
 frame. Returning to zero selects the default width and rewraps immediately.
 When reflow starts with a visible focused caret, it keeps that caret in view
 at the new width. Scrolling can still move the viewport away from the caret.
-For a field that grows in a parent, use `.width = -1`. The viewport fits the
-parent in the current frame, including in no-wrap mode, while visual rows use
-the last completed width. The first submission estimates the width from the
-280-pixel default. A changed viewport requests another frame through
-`cui_needs_redraw`; that frame uses the tracked width. Hosts that render on
+Use `.width = -1` to fill a column. In a fixed-width column with horizontal
+clipping off, Textarea uses the column's current inner width after padding.
+Visual rows, auto-grow height, selection, caret and IME position all update
+in the same frame, including when the column's width changes during resize.
+
+When the width depends on sibling allocation or intrinsic sizing, the viewport
+fits the parent in the current frame, including in no-wrap mode. Visual rows
+use the last completed width or estimate it from the 280-pixel default on the
+first submission. A changed viewport requests another frame through
+`cui_needs_redraw`. That frame uses the tracked width. Hosts that render on
 demand should honor the redraw request during resize.
 [Responsive layout guide](RESPONSIVE_LAYOUT.md)
 
@@ -49,8 +54,8 @@ demand should honor the redraw request during resize.
 
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
-Same-frame rewrap, caret projection and auto-grow height for an implicitly sized
-field remain open. Placeholder painting uses the core text renderer. Source
+Same-frame rewrap, caret projection and auto-grow height for fields whose width
+depends on layout allocation remain open. Placeholder painting uses the core text renderer. Source
 focus shadow and independently configured line height remain open.
 
 Keyboard events marked `ime_composing` or `prefer_character_input` are left unconsumed by Input, the edit engine's routed event helper, and Textarea. They cannot navigate, edit, invoke clipboard shortcuts, submit or insert a newline. Committed text inserts normally, and ordinary keyboard navigation resumes afterward. Textarea paints single-selection preedit and publishes caret geometry to the host. See the transport and lifetime details in the [IME guide](IME.md).

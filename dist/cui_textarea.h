@@ -1301,6 +1301,15 @@ bool cui_textarea_visual_paint_range(cui_context *, cui_id, cui_str, cui_textare
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLUMN_WIDTH_INTERNAL_H
+#define CUI_COLUMN_WIDTH_INTERNAL_H
+
+/* Inner width of the open, fixed-width, unclipped column. Zero when the
+ * available width depends on content, sibling allocation or overflow. */
+float cui_core_fixed_column_inner_width(cui_context *);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_EDIT_CARET_INTERNAL_H
 #define CUI_EDIT_CARET_INTERNAL_H
 
@@ -1363,8 +1372,10 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const float default_width = 280;
     float outer_width = options.width != 0 ? options.width : default_width;
-    float width = (outer_width < 0 ? default_width : outer_width) - 2 * px;
-    if (outer_width < 0 && state->viewport.w > 0)
+    float available_width =
+        outer_width < 0 ? cui_core_fixed_column_inner_width(ui) : outer_width;
+    float width = (available_width > 0 ? available_width : default_width) - 2 * px;
+    if (available_width == 0 && state->viewport.w > 0)
         width = state->viewport.w;
     width = fmaxf(1, width);
     float height =

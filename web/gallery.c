@@ -4385,12 +4385,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 71: {
         cui_label(ui, &t, cui_string("Project notes"));
+        cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
+                      (cui_box){.width = fmaxf(1, width > 430 ? 380 : width - 48),
+                                .fixed_width = true});
         textarea_result = cui_textarea(
             ui, cui_id_from(ui, "textarea-preview"), &t, cui_string("Project notes"), textarea_edit,
             &textarea_state,
             (cui_textarea_options){.size = (cui_textarea_size)gallery_xsmall_second_size(),
                                    .design_size = design_size,
-                                   .width = width > 430 ? 380 : width - 48,
+                                   .width = -1,
                                    .rows = (size_t)textarea_rows,
                                    .auto_grow = textarea_auto_grow != 0,
                                    .max_rows = 8,
@@ -4398,6 +4401,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                    .readonly = textarea_readonly != 0,
                                    .disabled = disabled != 0,
                                    .placeholder = cui_string("Write project notes")});
+        cui_end_box(ui);
         break;
     }
     case 72: {

@@ -455,10 +455,11 @@ selection. Single-line Input keeps its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. Growing single-line Input uses the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
-`cui_input_scroll_x` after a completed frame. The query is C-only. A growing
-Textarea's viewport fits immediately and its text rewraps on the following
-redraw. Pass its current positive logical width for same-frame rewrap. Width
-zero rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
+`cui_input_scroll_x` after a completed frame. The query is C-only. Textarea
+rewraps in the same frame with an explicit width or with `width = -1` inside
+a fixed-width column with horizontal clipping off. When width depends on
+layout allocation, visual rows rewrap on the following redraw. Width zero
+rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
 copy text. See `docs/INPUT.md` for the shared policy.

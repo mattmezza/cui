@@ -105,21 +105,21 @@ def check_textarea_word_movement(page, session):
 
 
 def check_textarea_resize(page):
-    page.evaluate("""() => {
-        document.querySelector('#textarea-nowrap').checked = true;
-        cuiGallery.render();
-    }""")
     page.keyboard.press('Control+End')
     page.wait_for_function("""() => {
         const stat = cuiGallery.exports.gallery_textarea_stats;
-        return stat(1) === 1 && stat(2) === stat(0) && stat(0) > 100;
+        return stat(2) === stat(0) && stat(0) > 100;
     }""")
-    samples = page.evaluate("""() => {
+    sample_resizes = """(noWrap) => {
         const canvas = document.querySelector('canvas');
         const previousWidth = canvas.style.width;
         const gallery = cuiGallery, e = gallery.exports;
+        const wrapOption = document.querySelector('#textarea-nowrap');
+        const growOption = document.querySelector('#textarea-grow');
+        wrapOption.checked = noWrap;
+        growOption.checked = true;
         try {
-            return [340, 248, 381, 260].map(width => {
+            return [381, 248, 381, 248].map(width => {
                 canvas.style.width = width + 'px';
                 const before = gallery.frame;
                 gallery.render();
@@ -132,23 +132,35 @@ def check_textarea_resize(page):
                     }
                 }
                 return {width, frames: gallery.frame - before, clips,
-                        caret: [e.gallery_ime_rect(0), e.gallery_ime_rect(2)]};
+                        caret: [e.gallery_ime_rect(0), e.gallery_ime_rect(1),
+                                e.gallery_ime_rect(2)],
+                        rows: e.gallery_textarea_stats(1), height: e.gallery_textarea_stats(5)};
             });
         } finally {
             canvas.style.width = previousWidth;
-            document.querySelector('#textarea-nowrap').checked = false;
+            wrapOption.checked = false;
+            growOption.checked = false;
             gallery.render();
         }
-    }""")
-    for sample in samples:
-        assert sample['frames'] == 1 and len(sample['clips']) == 2, sample
-        (field_x, field_width), (viewport_x, viewport_width) = sample['clips']
-        inset = viewport_x - field_x
-        assert field_width == sample['width'] - 48 and inset > 0, sample
-        assert abs(viewport_width + 2 * inset - field_width) < .02, sample
-        caret_x, caret_width = sample['caret']
-        assert caret_width == 1, sample
-        assert viewport_x <= caret_x and caret_x + caret_width <= viewport_x + viewport_width + .02, sample
+    }"""
+    for no_wrap in (False, True):
+        samples = page.evaluate(sample_resizes, no_wrap)
+        for sample in samples:
+            assert sample['frames'] == 1 and len(sample['clips']) == 2, sample
+            (field_x, field_width), (viewport_x, viewport_width) = sample['clips']
+            inset = viewport_x - field_x
+            assert field_width == sample['width'] - 48 and inset > 0, sample
+            assert abs(viewport_width + 2 * inset - field_width) < .02, sample
+            caret_x, caret_y, caret_width = sample['caret']
+            assert caret_y >= 0 and caret_width == 1, sample
+            assert viewport_x <= caret_x and caret_x + caret_width <= viewport_x + viewport_width + .02, sample
+            if no_wrap:
+                assert sample['rows'] == 1, sample
+        if not no_wrap:
+            wide, narrow, wide_again, narrow_again = samples
+            assert wide['rows'] < narrow['rows'] and wide['height'] < narrow['height'], samples
+            assert (wide['rows'], wide['height']) == (wide_again['rows'], wide_again['height']), samples
+            assert (narrow['rows'], narrow['height']) == (narrow_again['rows'], narrow_again['height']), samples
 
 
 def main():
@@ -254,7 +266,7 @@ def main():
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
-    print('Textarea no-wrap clip and IME caret stayed inside the field on each resize frame.')
+    print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')
 
 if __name__=='__main__':
     main()

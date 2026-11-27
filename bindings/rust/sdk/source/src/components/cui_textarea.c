@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_textarea.h"
 #include "../base/cui_textarea_geometry.h"
+#include "../core/cui_column_width_internal.h"
 #include "../core/cui_edit_caret_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
@@ -48,8 +49,10 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
     const float default_width = 280;
     float outer_width = options.width != 0 ? options.width : default_width;
-    float width = (outer_width < 0 ? default_width : outer_width) - 2 * px;
-    if (outer_width < 0 && state->viewport.w > 0)
+    float available_width =
+        outer_width < 0 ? cui_core_fixed_column_inner_width(ui) : outer_width;
+    float width = (available_width > 0 ? available_width : default_width) - 2 * px;
+    if (available_width == 0 && state->viewport.w > 0)
         width = state->viewport.w;
     width = fmaxf(1, width);
     float height =

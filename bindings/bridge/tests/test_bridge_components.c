@@ -15,6 +15,104 @@ static void press(cui_bridge_app *app, cui_bridge_node node) {
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 }
+static void test_textarea_layout(void) {
+    const char *text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 640,
+                                  .height = 400};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = {0}, area = {0}, next = {0};
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COLUMN, "root", &root) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TEXTAREA, "notes", &area) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, "next", &next) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, area, text) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, area, "Notes go here") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect legacy;
+    assert(cui_bridge_node_bounds(app, area, &legacy) == CUI_BRIDGE_OK && legacy.width == 280);
+    cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                            .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+                                            .width = 90,
+                                            .min_rows = 1,
+                                            .max_rows = 4,
+                                            .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 |
+                                                     CUI_BRIDGE_TEXTAREA_READONLY_V1};
+    assert(cui_bridge_textarea_configure_layout_v1(app, root, &layout) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) == CUI_BRIDGE_OK);
+    cui_bridge_textarea_layout_v1 copied = layout;
+    layout.width = NAN;
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_textarea_layout_v1 current;
+    assert(cui_bridge_textarea_get_layout_v1(app, area, &current) == CUI_BRIDGE_OK);
+    assert(!memcmp(&current, &copied, sizeof current));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect wrapped, unwrapped;
+    assert(cui_bridge_node_bounds(app, area, &wrapped) == CUI_BRIDGE_OK);
+    assert(wrapped.width == 90 && wrapped.height > legacy.height);
+
+    press(app, area);
+    assert(cui_bridge_queue_text(app, "ignored") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    char buffer[80];
+    uint32_t needed;
+    assert(cui_bridge_get_text(app, area, buffer, sizeof buffer, &needed) == CUI_BRIDGE_OK);
+    assert(!strcmp(buffer, text));
+    cui_bridge_event_ex event;
+    assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) ==
+           CUI_BRIDGE_EMPTY);
+
+    copied.flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 | CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 |
+                   CUI_BRIDGE_TEXTAREA_NO_INDENT_V1;
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &copied) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, area, &unwrapped) == CUI_BRIDGE_OK);
+    assert(unwrapped.width == 90 && unwrapped.height < wrapped.height);
+    assert(cui_bridge_queue_text(app, "!") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == area.slot);
+    assert(strlen(buffer) == strlen(text) + 1 && strchr(buffer, '!'));
+    assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "next") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == next.slot);
+    assert(!strcmp(buffer, "next"));
+
+    copied.width = -1;
+    copied.height = 112;
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &copied) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect grown;
+    assert(cui_bridge_node_bounds(app, area, &grown) == CUI_BRIDGE_OK);
+    assert(grown.width == 608 && grown.height == 112);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, NULL) == CUI_BRIDGE_OK);
+    cui_bridge_textarea_layout_v1 defaults;
+    assert(cui_bridge_textarea_get_layout_v1(app, area, &defaults) == CUI_BRIDGE_OK);
+    assert(defaults.struct_size == sizeof defaults &&
+           defaults.schema_version == CUI_BRIDGE_TEXTAREA_LAYOUT_V1 && defaults.width == 0 &&
+           defaults.height == 0 && defaults.rows == 0 && defaults.flags == 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect reset;
+    assert(cui_bridge_node_bounds(app, area, &reset) == CUI_BRIDGE_OK);
+    assert(reset.width == legacy.width && reset.height == legacy.height);
+    assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(app, area) == CUI_BRIDGE_OK);
+    assert(cui_bridge_textarea_get_layout_v1(app, area, &current) == CUI_BRIDGE_STALE_HANDLE);
+    assert(current.width == 90);
+    cui_bridge_destroy(app);
+}
 static void test_chrome(void) {
     cui_bridge_options o = {.struct_size = sizeof o,
                             .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -3183,6 +3281,7 @@ static void test_model_event_capacity(void) {
     cui_bridge_destroy(app);
 }
 int main(void) {
+    test_textarea_layout();
     test_nested_group_stack();
     test_chrome();
     test_message_icon();

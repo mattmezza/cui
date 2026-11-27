@@ -469,6 +469,11 @@ rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
 copy text. See `docs/INPUT.md` for the shared policy.
+For retained C Textarea sizing, wrapping, read-only and Tab behavior, use
+`cui_bridge_textarea_configure_layout_v1` from `include/cui/cui_bridge.h`.
+`cui_bridge_set_detail_text` copies the placeholder. Existing language builders
+expose Textarea text and change events. See `docs/TEXTAREA.md` for wiring and
+provider compatibility.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field

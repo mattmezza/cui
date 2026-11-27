@@ -5937,6 +5937,7 @@
       "public_header": "include/cui/cui_textarea.h",
       "sample": "web/gallery.c",
       "tests": [
+        "bindings/bridge/tests/test_bridge_components.c",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_textarea.c"
       ],
@@ -5982,6 +5983,16 @@
           "evidence": [
             "tests/unit/test_textarea.c"
           ]
+        },
+        {
+          "name": "optional retained Textarea layout, placeholder and editing policy in C",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "docs/TEXTAREA.md",
+            "bindings/bridge/tests/test_bridge_components.c"
+          ],
+          "scope": "The retained C bridge copies width, height, row sizing, wrapping, read-only and Tab traversal options and a placeholder. Tests retain the three-row default, verify input routing and copied text changes, and exercise reset and stale handles. Language builders still expose their existing Textarea text and change methods."
         },
         {
           "name": "complete documented source behavior and visual parity",

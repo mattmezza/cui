@@ -1302,6 +1302,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     cui_edit_destroy(node->edit);
     free(node->edit_buffer);
     free(node->textarea_lines);
+    free(node->textarea_layout);
     free(node->image_pixels);
     cui_tree_destroy(node->tree_model);
     free(node->tree_nodes);
@@ -3309,7 +3310,7 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_MESSAGE && node->kind != CUI_BRIDGE_ATTACHMENT &&
         node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_NOTIFICATION &&
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_INPUT &&
-        node->kind != CUI_BRIDGE_NUMBER_INPUT)
+        node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT)
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_NOTIFICATION && bridge_notification_entry(app, node->id))
         return CUI_BRIDGE_INVALID_STATE;
@@ -3357,6 +3358,79 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     node->visual_width = width;
     node->visual_height = height;
     return CUI_BRIDGE_OK;
+}
+_Static_assert(sizeof(cui_bridge_textarea_layout_v1) == 32 &&
+                   offsetof(cui_bridge_textarea_layout_v1, width) == 8 &&
+                   offsetof(cui_bridge_textarea_layout_v1, flags) == 28,
+               "Textarea layout V1 ABI");
+static bool bridge_textarea_layout_valid(const cui_bridge_textarea_layout_v1 *layout) {
+    const uint32_t flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 | CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 |
+                           CUI_BRIDGE_TEXTAREA_READONLY_V1 | CUI_BRIDGE_TEXTAREA_NO_INDENT_V1;
+    return layout->struct_size == sizeof *layout &&
+           layout->schema_version == CUI_BRIDGE_TEXTAREA_LAYOUT_V1 &&
+           !(layout->flags & ~flags) && isfinite(layout->width) && layout->width <= 4096 &&
+           (layout->width == -1 || layout->width >= 0) && isfinite(layout->height) &&
+           layout->height >= 0 && layout->height <= 4096 && layout->rows <= 512 &&
+           layout->min_rows <= 512 && layout->max_rows <= 512 &&
+           (!layout->max_rows || layout->min_rows <= layout->max_rows);
+}
+cui_bridge_status cui_bridge_textarea_configure_layout_v1(
+    cui_bridge_app *app, cui_bridge_node handle, const cui_bridge_textarea_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TEXTAREA)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!layout) {
+        free(node->textarea_layout);
+        node->textarea_layout = NULL;
+        return CUI_BRIDGE_OK;
+    }
+    if (!bridge_textarea_layout_valid(layout))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->textarea_layout) {
+        node->textarea_layout = malloc(sizeof *layout);
+        if (!node->textarea_layout)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->textarea_layout = *layout;
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_textarea_get_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    cui_bridge_textarea_layout_v1 *layout) {
+    if (!layout)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TEXTAREA)
+        return CUI_BRIDGE_INVALID_STATE;
+    *layout = node->textarea_layout
+                  ? *node->textarea_layout
+                  : (cui_bridge_textarea_layout_v1){
+                        .struct_size = sizeof *layout,
+                        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1};
+    return CUI_BRIDGE_OK;
+}
+static cui_textarea_options bridge_textarea_options(const cui_bridge_node_record *node) {
+    cui_textarea_options options = {.disabled = node->disabled,
+                                     .rows = 3,
+                                     .placeholder = cui_string(node->detail)};
+    const cui_bridge_textarea_layout_v1 *layout = node->textarea_layout;
+    if (layout) {
+        options.width = layout->width;
+        options.height = layout->height;
+        options.rows = layout->rows ? layout->rows : 3;
+        options.min_rows = layout->min_rows;
+        options.max_rows = layout->max_rows;
+        options.auto_grow = (layout->flags & CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1) != 0;
+        options.no_wrap = (layout->flags & CUI_BRIDGE_TEXTAREA_NO_WRAP_V1) != 0;
+        options.readonly = (layout->flags & CUI_BRIDGE_TEXTAREA_READONLY_V1) != 0;
+        options.no_indent = (layout->flags & CUI_BRIDGE_TEXTAREA_NO_INDENT_V1) != 0;
+    }
+    return options;
 }
 cui_bridge_status cui_bridge_set_carousel_slide_basis_v1(cui_bridge_app *app,
                                                          cui_bridge_node handle, float basis) {
@@ -8116,7 +8190,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_result result = cui_textarea(
             app->ui, node->id, &app->theme, cui_string(node->text), node->edit,
-            &node->textarea_state, (cui_textarea_options){.disabled = node->disabled, .rows = 3});
+            &node->textarea_state, bridge_textarea_options(node));
         if (result.changed)
             bridge_change(app, slot);
         if (result.error != CUI_TEXTAREA_OK || result.edit_error != CUI_EDIT_OK)

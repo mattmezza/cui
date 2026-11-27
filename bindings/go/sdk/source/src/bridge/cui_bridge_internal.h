@@ -96,6 +96,7 @@ typedef struct {
     cui_input_state input_state;
     cui_textarea_state textarea_state;
     cui_textarea_line *textarea_lines;
+    cui_bridge_textarea_layout_v1 *textarea_layout;
     cui_number_state number_state;
     cui_radio_group_state radio_group_state;
     cui_choice_popup choice_popup;

@@ -177,6 +177,32 @@ typedef enum {
     CUI_BRIDGE_BADGE_CONFIGURED = 82, /* Use the Badge V1 factory. */
     CUI_BRIDGE_BUTTON_GROUP = 83
 } cui_bridge_kind;
+#define CUI_BRIDGE_TEXTAREA_LAYOUT_V1 1u
+enum {
+    CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 = 1u << 0,
+    CUI_BRIDGE_TEXTAREA_NO_WRAP_V1 = 1u << 1,
+    CUI_BRIDGE_TEXTAREA_READONLY_V1 = 1u << 2,
+    CUI_BRIDGE_TEXTAREA_NO_INDENT_V1 = 1u << 3
+};
+typedef struct {
+    uint32_t struct_size, schema_version; /* 32 bytes, version 1. */
+    float width, height; /* Width -1 grows, 0 selects 280. Height 0 uses rows. */
+    uint32_t rows, min_rows, max_rows, flags;
+} cui_bridge_textarea_layout_v1;
+/* Configure an existing Textarea on the owner thread between steps. The
+ * layout is copied, including on replacement. NULL restores legacy layout.
+ * Positive dimensions are at most 4096 logical pixels. Row counts are at
+ * most 512. Zero rows selects 3. Auto-grow defaults to min 1 and max 10,
+ * with an omitted maximum raised to the effective minimum if necessary.
+ * A positive height overrides row sizing. With no-indent, Tab moves focus.
+ * Configuration does not mutate text, selection, history or the event queue.
+ * Use set_detail_text to copy a placeholder (empty clears it). */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_configure_layout_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_textarea_layout_v1 *);
+/* Returns the last configuration, or a zero-filled default with its size
+ * and version set. On error output is unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_get_layout_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_textarea_layout_v1 *);
 /* Optional responsive presentation for the existing Skeleton kind35.
  * Without explicit configuration, legacy construction and visual size apply. */
 #define CUI_BRIDGE_SKELETON_V1 1u

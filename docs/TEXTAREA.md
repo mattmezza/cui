@@ -30,6 +30,51 @@ Editable Textarea consumes Tab and Shift-Tab for indentation by default, includi
 
 The semantic node carries a Textbox role, multiline, read-only, required, invalid, disabled and selection/scroll details. `name` labels the semantic node; it is not a visible label. A custom role and removal from Tab stops are available. The theme's input background/border, text, muted, selection and independent caret tokens are consumed. The shared [insertion caret policy](INPUT.md#insertion-caret) applies while the field is focused and editable. A focused read-only field keeps its selection highlight and hides the insertion caret.
 
+## Configure a retained Textarea in C
+
+Call these setters on the app owner thread between steps. This example adds
+a note field to an existing retained column and lets it grow from three
+to eight rows.
+
+```c
+cui_bridge_node note = {0};
+cui_bridge_status status = cui_bridge_node_create(
+    app, column, CUI_BRIDGE_TEXTAREA, "note", &note);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_detail_text(app, note, "Write a note");
+if (status == CUI_BRIDGE_OK) {
+    cui_bridge_textarea_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+        .width = -1,
+        .min_rows = 3,
+        .max_rows = 8,
+        .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 | CUI_BRIDGE_TEXTAREA_NO_INDENT_V1
+    };
+    status = cui_bridge_textarea_configure_layout_v1(app, note, &layout);
+}
+```
+
+Width `-1` fills the available space. Zero width uses 280 logical pixels.
+Set a positive height for a fixed viewport, or use zero height to size by
+rows. With auto-grow off, zero rows uses the retained three-row default.
+With auto-grow on, omitted bounds use one and ten rows, and an omitted
+maximum expands to accommodate a larger minimum. Explicit dimensions may
+be at most 4096 logical pixels, and row counts may be at most 512. Add
+`CUI_BRIDGE_TEXTAREA_NO_WRAP_V1` for horizontal scrolling or
+`CUI_BRIDGE_TEXTAREA_READONLY_V1` for selectable, non-editable text.
+The example's `NO_INDENT` flag lets Tab move focus.
+
+The bridge copies the descriptor and placeholder. Pass `NULL` to restore the
+default layout, or pass an empty placeholder to clear it. Layout changes keep
+the current document, selection and undo history, and queue no event. Use
+`cui_bridge_poll_event_ex` to read copied `CHANGE` events from actual edits.
+Applications loading an older shared provider can check for
+`cui_bridge_textarea_configure_layout_v1` before using the options.
+The versioned descriptor and placeholder setter are exposed in retained C.
+Python, JavaScript, TypeScript, Go and Rust currently expose the existing
+Textarea builder and text-change API.
+
 ## Resize with the container
 
 Pass the current positive logical width when your layout already knows the

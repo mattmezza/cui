@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Textarea adds opt-in width, height, row counts, auto-grow,
+  wrapping, read-only mode, normal Tab traversal and a copied placeholder.
+  Layout changes preserve the document and the existing edit event queue.
+
 - C apps can declare fixed and flexible columns with `cui_responsive_columns`.
   The dashboard, native starter, and Textarea gallery use it to size panes
   before submission and switch layouts at narrow widths.

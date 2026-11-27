@@ -328,6 +328,7 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	}
 	want := append(base, InteractionAttachmentActionV1, InteractionDialogActionV1,
 		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
+		InteractionDateChangeV1, InteractionTimeChangeV1, InteractionColorChangeV1,
 		InteractionButtonGroupChangeV1)
 	if !slices.Equal(categories, want) {
 		t.Fatalf("current provider categories: %v", categories)
@@ -410,6 +411,143 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	check(t, a.Close())
 	if edit.Text.Text != "Quarterly ✓" || change.SelectedHandles[0] != click.Handle {
 		t.Fatal("copied payload changed after close")
+	}
+}
+
+func TestPickerInteractionV1(t *testing.T) {
+	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
+		t.Skip("explicit bridge library required")
+	}
+	a, err := New(Options{Width: 800, Height: 800})
+	check(t, err)
+	defer func() { check(t, a.Close()) }()
+	calendar := Calendar("calendar").Date(Date{2024, 2, 27})
+	timeField := TimeField("opens").Time(Time{9, 45, 30})
+	color := ColorPicker("accent").ColorRGBA(0xff0000ff)
+	date := DatePicker("launch").Date(Date{2024, 2, 27})
+	saved := Button("save").Text("Save")
+	for _, node := range []*Node{calendar, timeField, color, date} {
+		node.OnChange(func(Event) { t.Error("manual polling replayed a picker handler") })
+	}
+	check(t, a.Mount(Column("root").Children(calendar, timeField, color, date, saved)))
+	check(t, a.Step(.016))
+	click := func(rect Rect, fraction float32) {
+		x, y := rect.X+rect.Width*fraction, rect.Y+rect.Height/2
+		check(t, a.QueuePointer(PointerDown, x, y))
+		check(t, a.QueuePointer(PointerUp, x, y))
+		check(t, a.Step(.016))
+	}
+	rect, err := a.CalendarDayBounds(calendar, Date{2024, 2, 29})
+	check(t, err)
+	click(rect, .5)
+	press(t, a, saved)
+	rect, err = a.Bounds(timeField)
+	check(t, err)
+	click(rect, .22)
+	queueKey := func(key Key) {
+		check(t, a.QueueKey(KeyDown, key, 0, false))
+		check(t, a.QueueKey(KeyUp, key, 0, false))
+	}
+	queueKey(Up)
+	queueKey(Up)
+	check(t, a.Step(.016))
+	rect, err = a.ColorPartBounds(color, 3)
+	check(t, err)
+	click(rect, .5)
+	press(t, a, date)
+	for _, key := range []Key{Right, Enter} {
+		queueKey(key)
+		check(t, a.Step(.016))
+	}
+	check(t, calendar.SetDate(Date{2024, 1, 1}))
+	check(t, timeField.SetTime(Time{18, 0, 0}))
+	check(t, color.SetColorRGBA(0x12345678))
+	check(t, date.SetDate(Date{2024, 1, 1}))
+	check(t, a.Step(.016))
+	next := func() InteractionNotificationV1 {
+		n, ok, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if !ok {
+			t.Fatal("missing interaction notification")
+		}
+		return n
+	}
+	day, activation, clock, accent, chosen := next(), next(), next(), next(), next()
+	if activation.Value == nil || activation.Value.Kind != ValueNotificationActivationV1 ||
+		activation.Value.Node != saved {
+		t.Fatalf("unexpected activation: %+v", activation.Value)
+	}
+	if partial {
+		for i, event := range []InteractionNotificationV1{day, clock, accent, chosen} {
+			want := []string{"2024-02-29", "11:45:30", "#FF000080", "2024-02-28"}[i]
+			if event.Value == nil || event.Value.Kind != ValueNotificationLegacyV1 ||
+				event.Value.Legacy.Text != want {
+				t.Fatalf("legacy picker %d: %+v", i, event.Value)
+			}
+		}
+	} else {
+		if day.DateChange == nil || clock.TimeChange == nil || accent.ColorChange == nil ||
+			chosen.DateChange == nil {
+			t.Fatal("missing typed picker payload")
+		}
+		d, h, rgba, last := day.DateChange, clock.TimeChange, accent.ColorChange, chosen.DateChange
+		if d.Date != (Date{2024, 2, 29}) || h.Time != (Time{11, 45, 30}) ||
+			rgba.RGBA != 0xff000080 || last.Date != (Date{2024, 2, 28}) {
+			t.Fatalf("unexpected values: %v %v %x %v", d.Date, h.Time, rgba.RGBA, last.Date)
+		}
+		if d.Node != calendar || h.Node != timeField || rgba.Node != color || last.Node != date ||
+			!(d.Frame < activation.Value.Frame && activation.Value.Frame < h.Frame &&
+				h.Frame < rgba.Frame && rgba.Frame < last.Frame) {
+			t.Fatal("picker notification identity or FIFO order changed")
+		}
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 {
+		t.Fatal("manual polling left replayable notifications")
+	}
+}
+
+func TestPickerNotificationV1Protocol(t *testing.T) {
+	mode := os.Getenv("CUI_VALUE_FIXTURE")
+	category, ok := map[string]InteractionNotificationCategoryV1{
+		"picker-subset":       InteractionTimeChangeV1,
+		"picker-bad-date":     InteractionDateChangeV1,
+		"picker-bad-time":     InteractionTimeChangeV1,
+		"picker-bad-color":    InteractionColorChangeV1,
+		"picker-unadvertised": InteractionTimeChangeV1,
+	}[mode]
+	if !ok {
+		t.Skip("explicit picker protocol fixture required")
+	}
+	a := app(t)
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if !slices.Equal(categories, []InteractionNotificationCategoryV1{category}) {
+		t.Fatalf("picker categories %v", categories)
+	}
+	first, present, err := a.PollInteractionNotificationV1()
+	if mode != "picker-subset" {
+		if err == nil || present {
+			t.Fatal("accepted malformed or unadvertised picker record")
+		}
+		return
+	}
+	check(t, err)
+	if !present || first.TimeChange == nil || first.TimeChange.Time != (Time{23, 59, 59}) {
+		t.Fatalf("typed picker fixture: %+v", first)
+	}
+	second, present, err := a.PollInteractionNotificationV1()
+	check(t, err)
+	if !present || second.Value == nil || second.Value.Kind != ValueNotificationLegacyV1 ||
+		second.Value.Legacy.Value != 0xffabcd80 || second.Value.Frame <= first.TimeChange.Frame {
+		t.Fatalf("legacy picker fixture: %+v", second)
+	}
+	_, present, err = a.PollInteractionNotificationV1()
+	check(t, err)
+	if present {
+		t.Fatal("fixture queue should be empty")
 	}
 }
 

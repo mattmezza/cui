@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Retained C, Python, JavaScript and TypeScript can opt into Gregorian dates,
-  24-hour times and packed RGBA on Calendar, DatePicker, default TimeField and ColorPicker
+- Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into Gregorian
+  dates, 24-hour times and packed RGBA on Calendar, DatePicker, default TimeField and ColorPicker
   changes. Legacy callbacks and configured TimeField delivery keep their
   current behavior.
 

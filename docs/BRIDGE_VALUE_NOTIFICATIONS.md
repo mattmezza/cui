@@ -322,14 +322,18 @@ The localized, explicitly configured TimeField reports changes with
 `cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The TIME
 category applies to default TimeField instances. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
 
-### Read picker changes in Python and JavaScript or TypeScript
+### Read picker changes in the language builders
 
 The shared interaction poll can report `date-change` with `date` as
 `(year, month, day)`, `time-change` with `time` as `(hour, minute, second)`,
 and `color-change` with `rgba` as an unsigned 32-bit integer. Python uses
-immutable tuples and JS/TS uses frozen arrays for dates and times. Probe
-`interaction_notification_categories_v1()` for individual kinds. Go and Rust
-currently receive the ordinary projection for these picker changes.
+immutable tuples and JS/TS uses frozen arrays for dates and times. Go exposes
+`DateChange.Date`, `TimeChange.Time`, and `ColorChange.RGBA` on the corresponding
+nonnil fields of `InteractionNotificationV1`. Rust variant names are
+`DateChange(MetadataV1, Date)`, `TimeChange(MetadataV1, Time)` and
+`ColorChange(MetadataV1, u32)`. Probe the shared interaction categories for
+individual kinds. The [Go and Rust examples below](#read-one-typed-interaction-stream)
+read a Calendar selection alongside other event types.
 
 This headless Python example composes a launch settings panel and selects
 February 29 in the mounted Calendar. The resulting status label uses the
@@ -395,10 +399,10 @@ the same records and manual polling invokes no callbacks.
 
 Runnable [Go](../bindings/go/examples/interaction_notifications/main.go) and
 [Rust](../bindings/rust/examples/interaction_notifications.rs) examples build an
-export toolbar, exercise it with synthetic pointer input, and update a status
-label from the typed Menu command. Run from the indicated binding directory
-with a current bundled or shared provider and expect `Export CSV` followed by
-`Grid selected: true`.
+export toolbar and Calendar. They supply pointer input to each control and
+use the typed events to update a status label. Run from the indicated binding
+directory with a current bundled or shared provider. The expected output is
+`Export CSV`, `Grid selected: true`, and `Run date: 2024-02-29`.
 
 ```sh
 # bindings/go

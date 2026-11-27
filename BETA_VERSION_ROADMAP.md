@@ -137,9 +137,9 @@ Beta is ready only when all five outcomes below have evidence:
    existing CLOSE records. Retained C and all five bindings can poll for Menu
    and DropdownButton Item activations on the existing queue. Retained C and
    all five bindings can read their supported typed categories in one stream.
-   Retained C, Python and JS/TS expose typed date, time and RGBA changes for
-   Calendar, DatePicker, default TimeField and ColorPicker. Go and Rust
-   picker variants remain open. Retained C and all five language bindings support
+   Retained C and all five language bindings expose typed date, time and RGBA
+   changes for Calendar, DatePicker, default TimeField and ColorPicker.
+   Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and
    its icon.

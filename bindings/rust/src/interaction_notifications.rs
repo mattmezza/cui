@@ -1,9 +1,18 @@
 use crate::{
     attachment, checked_value_notification_functions_v1, combobox_notifications, dialog,
     menu_command_notifications, App, AttachmentActionNotificationV1, ButtonGroupChange,
-    ComboBoxChangeNotificationV1, DialogActionNotificationV1, DialogCloseNotificationV1,
-    MenuCommandNotificationV1, NotificationRawV1, Result, ValueNotificationV1,
+    ComboBoxChangeNotificationV1, Date, DialogActionNotificationV1, DialogCloseNotificationV1,
+    Kind, MenuCommandNotificationV1, MetadataV1, NotificationRawV1, RawNode, Result, Time,
+    ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
 };
+
+const DATE_PAYLOAD: u32 = 13;
+const TIME_PAYLOAD: u32 = 14;
+const COLOR_PAYLOAD: u32 = 15;
+
+pub(super) fn is_picker_payload(tag: u32) -> bool {
+    matches!(tag, DATE_PAYLOAD | TIME_PAYLOAD | COLOR_PAYLOAD)
+}
 
 /// An optional payload supported by the bridge and this wrapper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +26,9 @@ pub enum InteractionNotificationCategoryV1 {
     DialogClose,
     ComboBoxChange,
     MenuCommand,
+    DateChange,
+    TimeChange,
+    ColorChange,
     ButtonGroupChange,
 }
 
@@ -31,6 +43,9 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         (1 << dialog::CLOSE_PAYLOAD_V1, DialogClose),
         (1 << combobox_notifications::PAYLOAD_V1, ComboBoxChange),
         (1 << menu_command_notifications::PAYLOAD_V1, MenuCommand),
+        (1 << DATE_PAYLOAD, DateChange),
+        (1 << TIME_PAYLOAD, TimeChange),
+        (1 << COLOR_PAYLOAD, ColorChange),
     ]
 };
 
@@ -49,6 +64,12 @@ pub enum InteractionNotificationV1 {
     DialogClose(DialogCloseNotificationV1),
     ComboBoxChange(ComboBoxChangeNotificationV1),
     MenuCommand(MenuCommandNotificationV1),
+    /// The single selected date from a Calendar or DatePicker.
+    DateChange(MetadataV1, Date),
+    /// The committed 24-hour time from a default TimeField.
+    TimeChange(MetadataV1, Time),
+    /// An unsigned packed RRGGBBAA from a ColorPicker.
+    ColorChange(MetadataV1, u32),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -105,7 +126,70 @@ impl App {
             menu_command_notifications::PAYLOAD_V1 => {
                 self.decode_menu_command(raw, text).map(MenuCommand)
             }
+            DATE_PAYLOAD | TIME_PAYLOAD | COLOR_PAYLOAD => self.decode_picker(raw, text),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }
+
+    fn decode_picker(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<InteractionNotificationV1> {
+        if raw.kind != 2
+            || raw.node.slot == 0
+            || raw.node.generation == 0
+            || raw.frame == 0
+            || raw.legacy.checked != 0
+            || raw.legacy.selected != RawNode::default()
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        let metadata = self.value_metadata_v1(raw, text);
+        use InteractionNotificationV1::*;
+        match raw.payload_kind {
+            DATE_PAYLOAD => {
+                let date = unsafe { raw.payload.date };
+                if (raw.node_kind != Kind::Calendar as u32
+                    && raw.node_kind != Kind::DatePicker as u32)
+                    || !valid_date(date)
+                    || raw.legacy.value
+                        != f64::from(date.year * 10000 + date.month * 100 + date.day)
+                {
+                    return Err(NOTIFICATION_PROTOCOL_ERROR);
+                }
+                Ok(DateChange(metadata, date))
+            }
+            TIME_PAYLOAD => {
+                let time = unsafe { raw.payload.time };
+                if raw.node_kind != Kind::TimeField as u32
+                    || time.hour > 23
+                    || time.minute > 59
+                    || time.second > 59
+                {
+                    return Err(NOTIFICATION_PROTOCOL_ERROR);
+                }
+                Ok(TimeChange(metadata, time))
+            }
+            COLOR_PAYLOAD => {
+                let rgba = unsafe { raw.payload.color_rgba };
+                if raw.node_kind != Kind::ColorPicker as u32 || raw.legacy.value != f64::from(rgba)
+                {
+                    return Err(NOTIFICATION_PROTOCOL_ERROR);
+                }
+                Ok(ColorChange(metadata, rgba))
+            }
+            _ => Err(NOTIFICATION_PROTOCOL_ERROR),
+        }
+    }
+}
+
+fn valid_date(date: Date) -> bool {
+    if !(1..=9999).contains(&date.year) || !(1..=12).contains(&date.month) || date.day < 1 {
+        return false;
+    }
+    let days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    let leap = date.year % 4 == 0 && (date.year % 100 != 0 || date.year % 400 == 0);
+    let adjustment = i32::from(date.month == 2 && leap);
+    date.day <= days[(date.month - 1) as usize] + adjustment
 }

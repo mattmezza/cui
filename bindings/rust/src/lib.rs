@@ -199,6 +199,9 @@ union NotificationValueRawV1 {
     dialog_close: dialog::CloseRawV1,
     combobox: combobox_notifications::ChangeRawV1,
     menu_command: menu_command_notifications::CommandRawV1,
+    date: Date,
+    time: Time,
+    color_rgba: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -525,7 +528,8 @@ fn decode_value_notification_text_v1(
             || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
             || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1
             || raw.payload_kind == combobox_notifications::PAYLOAD_V1
-            || raw.payload_kind == menu_command_notifications::PAYLOAD_V1)
+            || raw.payload_kind == menu_command_notifications::PAYLOAD_V1
+            || interaction_notifications::is_picker_payload(raw.payload_kind))
             && enabled & (1 << raw.payload_kind) == 0)
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);

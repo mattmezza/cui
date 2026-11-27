@@ -1,9 +1,11 @@
 use cui_builders::*;
 fn press(a: &mut App, n: Node) {
-    let b = a.bounds(n).unwrap();
-    a.pointer(Phase::Down, b.x + b.width / 2., b.y + b.height / 2.)
+    press_bounds(a, a.bounds(n).unwrap(), 0.5);
+}
+fn press_bounds(a: &mut App, b: Rect, fraction: f32) {
+    a.pointer(Phase::Down, b.x + b.width * fraction, b.y + b.height / 2.)
         .unwrap();
-    a.pointer(Phase::Up, b.x + b.width / 2., b.y + b.height / 2.)
+    a.pointer(Phase::Up, b.x + b.width * fraction, b.y + b.height / 2.)
         .unwrap();
     a.step(0.016).unwrap();
 }
@@ -430,6 +432,9 @@ fn real_interaction_notification_v1_mixed_fifo() {
             DialogClose,
             ComboBoxChange,
             MenuCommand,
+            DateChange,
+            TimeChange,
+            ColorChange,
             ButtonGroupChange
         ]
     );
@@ -514,6 +519,173 @@ fn real_interaction_notification_v1_mixed_fifo() {
     drop(app);
     assert_eq!(edit.legacy.text, "Quarterly ✓");
     assert_eq!(change.selected[0].handle, click.handle);
+}
+
+#[test]
+fn real_picker_interactions() {
+    use InteractionNotificationV1::{ColorChange, DateChange, TimeChange, Value};
+    let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
+    if !real() && !partial {
+        return;
+    }
+    let mut app = App::headless(800., 800.).unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    let calendar = app.child(root, Kind::Calendar, "calendar").unwrap();
+    let time = app.child(root, Kind::TimeField, "opens").unwrap();
+    let color = app.child(root, Kind::ColorPicker, "accent").unwrap();
+    let date = app.child(root, Kind::DatePicker, "launch").unwrap();
+    let save = app.child(root, Kind::Button, "save").unwrap();
+    let feb = |day| Date {
+        year: 2024,
+        month: 2,
+        day,
+    };
+    app.text(save, "Save").unwrap();
+    app.date(calendar, feb(27)).unwrap();
+    app.date(date, feb(27)).unwrap();
+    app.time(
+        time,
+        Time {
+            hour: 9,
+            minute: 45,
+            second: 30,
+        },
+    )
+    .unwrap();
+    app.color_rgba(color, 0xff0000ff).unwrap();
+    for picker in [calendar, time, color, date] {
+        app.on_change_event(picker, |_| {
+            panic!("manual polling replayed a picker handler")
+        })
+        .unwrap();
+    }
+    app.step(0.016).unwrap();
+    let bounds = app.calendar_day_bounds(calendar, feb(29)).unwrap();
+    press_bounds(&mut app, bounds, 0.5);
+    press(&mut app, save);
+    let bounds = app.bounds(time).unwrap();
+    press_bounds(&mut app, bounds, 0.22);
+    let key = |a: &mut App, key| {
+        a.key(true, key, 0, false).unwrap();
+        a.key(false, key, 0, false).unwrap();
+    };
+    key(&mut app, Key::Up);
+    key(&mut app, Key::Up);
+    app.step(0.016).unwrap();
+    let bounds = app.color_part_bounds(color, 3).unwrap();
+    press_bounds(&mut app, bounds, 0.5);
+    press(&mut app, date);
+    for action in [Key::Right, Key::Enter] {
+        key(&mut app, action);
+        app.step(0.016).unwrap();
+    }
+    app.date(calendar, feb(1))
+        .unwrap()
+        .date(date, feb(1))
+        .unwrap();
+    app.time(
+        time,
+        Time {
+            hour: 18,
+            minute: 0,
+            second: 0,
+        },
+    )
+    .unwrap();
+    app.color_rgba(color, 0x12345678).unwrap();
+    app.step(0.016).unwrap();
+
+    let next = |a: &mut App| a.poll_interaction_notification_v1().unwrap().unwrap();
+    let day = next(&mut app);
+    let Value(ValueNotificationV1::Activation(click)) = next(&mut app) else {
+        panic!("missing Button activation");
+    };
+    assert_eq!(click.node, Some(save));
+    let clock = next(&mut app);
+    let accent = next(&mut app);
+    let chosen = next(&mut app);
+    assert!(app.poll_interaction_notification_v1().unwrap().is_none());
+    assert_eq!(app.dispatch().unwrap(), 0);
+    app.close().unwrap();
+    if partial {
+        for (event, expected) in [
+            (day, "2024-02-29"),
+            (clock, "11:45:30"),
+            (accent, "#FF000080"),
+            (chosen, "2024-02-28"),
+        ] {
+            assert!(matches!(event, Value(ValueNotificationV1::Legacy(meta))
+                if meta.legacy.text == expected));
+        }
+    } else {
+        let (
+            DateChange(d, selected),
+            TimeChange(t, opens),
+            ColorChange(c, rgba),
+            DateChange(p, picked),
+        ) = (day, clock, accent, chosen)
+        else {
+            panic!("missing typed picker payloads");
+        };
+        assert_eq!(
+            (d.node, t.node, c.node, p.node),
+            (Some(calendar), Some(time), Some(color), Some(date))
+        );
+        assert_eq!(
+            (selected, opens, rgba, picked),
+            (
+                feb(29),
+                Time {
+                    hour: 11,
+                    minute: 45,
+                    second: 30
+                },
+                0xff000080,
+                feb(28)
+            )
+        );
+        assert!(
+            d.frame < click.frame
+                && click.frame < t.frame
+                && t.frame < c.frame
+                && c.frame < p.frame
+        );
+    }
+}
+
+#[test]
+fn picker_notification_protocol() {
+    use InteractionNotificationCategoryV1::{ColorChange, DateChange, TimeChange};
+    let mode = std::env::var("CUI_VALUE_FIXTURE").unwrap_or_default();
+    let category = match mode.as_str() {
+        "picker-subset" | "picker-bad-time" | "picker-unadvertised" => TimeChange,
+        "picker-bad-date" => DateChange,
+        "picker-bad-color" => ColorChange,
+        _ => return,
+    };
+    let mut app = App::headless(400., 240.).unwrap();
+    assert_eq!(
+        app.interaction_notification_categories_v1().unwrap(),
+        [category]
+    );
+    let first = app.poll_interaction_notification_v1();
+    if mode != "picker-subset" {
+        assert!(
+            first.is_err(),
+            "accepted malformed or unadvertised picker record"
+        );
+        return;
+    }
+    let Some(InteractionNotificationV1::TimeChange(meta, time)) = first.unwrap() else {
+        panic!("missing negotiated Time payload");
+    };
+    assert_eq!((time.hour, time.minute, time.second), (23, 59, 59));
+    assert!(matches!(
+        app.poll_interaction_notification_v1().unwrap(),
+        Some(InteractionNotificationV1::Value(ValueNotificationV1::Legacy(value)))
+            if value.legacy.value == f64::from(0xffabcd80u32) && value.frame > meta.frame
+    ));
+    assert!(app.poll_interaction_notification_v1().unwrap().is_none());
 }
 
 #[test]

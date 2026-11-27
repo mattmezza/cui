@@ -514,10 +514,10 @@ selections and invokes no callbacks. See the runnable examples in
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,
 negotiate `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_TIME_V1` and
-`CUI_BRIDGE_VALUE_COLOR_RGBA_V1` on the ordinary FIFO. Python and JS/TS can
-probe `date-change`, `time-change` and `color-change` on their shared poll.
-Go and Rust keep the ordinary picker projections. Configured localized
-TimeField keeps its separate typed queue. See
+`CUI_BRIDGE_VALUE_COLOR_RGBA_V1` on the ordinary FIFO. All five language
+builders can probe and read the date, time and RGBA variants in their shared
+interaction poll. Configured localized TimeField keeps its separate typed
+queue. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes`.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and

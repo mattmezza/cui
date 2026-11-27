@@ -296,6 +296,9 @@ static cui_bridge_combobox_notice_v1 go_notification_combobox(const cui_bridge_n
 static cui_bridge_menu_command_notice_v1 go_notification_menu_command(const cui_bridge_notification_v1 *n) {
  return n->payload.menu_command;
 }
+static cui_bridge_date go_notification_date(const cui_bridge_notification_v1 *n) { return n->payload.date; }
+static cui_bridge_time go_notification_time(const cui_bridge_notification_v1 *n) { return n->payload.time; }
+static uint32_t go_notification_color(const cui_bridge_notification_v1 *n) { return n->payload.color_rgba; }
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -4005,9 +4008,7 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
-		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE || tag == C.CUI_BRIDGE_PAYLOAD_COMBOBOX ||
-		tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -8550,6 +8551,9 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, InteractionDialogCloseV1},
 	{C.CUI_BRIDGE_VALUE_COMBOBOX_V1, InteractionComboBoxChangeV1},
 	{C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1, InteractionMenuCommandV1},
+	{C.CUI_BRIDGE_VALUE_DATE_V1, InteractionDateChangeV1},
+	{C.CUI_BRIDGE_VALUE_TIME_V1, InteractionTimeChangeV1},
+	{C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1, InteractionColorChangeV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -8674,6 +8678,8 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value MenuCommandNotificationV1
 		value, err = a.decodeMenuCommandNotificationV1(raw, text)
 		notice.MenuCommand = &value
+	case C.CUI_BRIDGE_PAYLOAD_DATE, C.CUI_BRIDGE_PAYLOAD_TIME, C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
+		return a.decodePickerNotificationV1(raw, text)
 	default:
 		value, present, err := a.decodeValueNotificationV1(raw, text)
 		if !present || err != nil {
@@ -8685,4 +8691,45 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		return InteractionNotificationV1{}, false, err
 	}
 	return notice, true, nil
+}
+
+func (a *App) decodePickerNotificationV1(raw C.cui_bridge_notification_v1, text string) (InteractionNotificationV1, bool, error) {
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node.slot == 0 ||
+		raw.node.generation == 0 || raw.frame_sequence == 0 || raw.legacy.checked != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) {
+		return InteractionNotificationV1{}, false, errors.New("invalid picker notification identity")
+	}
+	metadata := PickerNotificationMetadataV1{
+		Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)],
+		NodeKind: uint32(raw.node_kind), Frame: uint64(raw.frame_sequence),
+		Legacy: copyLegacySnapshotV1(raw.legacy, text),
+	}
+	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_DATE:
+		wire := C.go_notification_date(&raw)
+		date := Date{int32(wire.year), int32(wire.month), int32(wire.day)}
+		if (raw.node_kind != C.CUI_BRIDGE_CALENDAR && raw.node_kind != C.CUI_BRIDGE_DATE_PICKER) ||
+			!validDate(date) || raw.legacy.value != C.double(date.Year*10000+date.Month*100+date.Day) {
+			return InteractionNotificationV1{}, false, errors.New("invalid Date change notification")
+		}
+		value := DateChangeNotificationV1{PickerNotificationMetadataV1: metadata, Date: date}
+		return InteractionNotificationV1{DateChange: &value}, true, nil
+	case C.CUI_BRIDGE_PAYLOAD_TIME:
+		wire := C.go_notification_time(&raw)
+		if raw.node_kind != C.CUI_BRIDGE_TIME_FIELD || wire.hour > 23 || wire.minute > 59 || wire.second > 59 {
+			return InteractionNotificationV1{}, false, errors.New("invalid Time change notification")
+		}
+		value := TimeChangeNotificationV1{PickerNotificationMetadataV1: metadata,
+			Time: Time{uint32(wire.hour), uint32(wire.minute), uint32(wire.second)}}
+		return InteractionNotificationV1{TimeChange: &value}, true, nil
+	case C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
+		color := C.go_notification_color(&raw)
+		if raw.node_kind != C.CUI_BRIDGE_COLOR_PICKER || raw.legacy.value != C.double(color) {
+			return InteractionNotificationV1{}, false, errors.New("invalid Color change notification")
+		}
+		value := ColorChangeNotificationV1{PickerNotificationMetadataV1: metadata, RGBA: uint32(color)}
+		return InteractionNotificationV1{ColorChange: &value}, true, nil
+	default:
+		return InteractionNotificationV1{}, false, errors.New("unknown picker notification payload")
+	}
 }

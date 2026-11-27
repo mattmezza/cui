@@ -499,6 +499,9 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
         bool clipboard =
             event.type == CUI_EVENT_KEY_DOWN && command &&
             (event.key == CUI_KEY_C || event.key == CUI_KEY_X || event.key == CUI_KEY_V);
+        bool edit_shortcut =
+            event.type == CUI_EVENT_KEY_DOWN && command &&
+            (event.key == CUI_KEY_A || event.key == CUI_KEY_Z || event.key == CUI_KEY_Y);
         char character = cui_key_character(event.key);
         bool block_indent =
             event.type == CUI_EVENT_KEY_DOWN && command && (character == '[' || character == ']');
@@ -510,8 +513,8 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
                     event.key == CUI_KEY_RIGHT || event.key == CUI_KEY_HOME ||
                     event.key == CUI_KEY_END || event.key == CUI_KEY_BACKSPACE ||
                     event.key == CUI_KEY_DELETE || event.key == CUI_KEY_ENTER);
-        if (!vertical && !pointer && !rectangle && !key && !clipboard && !indent &&
-            event.type != CUI_EVENT_TEXT)
+        if (!vertical && !pointer && !rectangle && !key && !clipboard && !edit_shortcut &&
+            !indent && event.type != CUI_EVENT_TEXT)
             continue;
         if (event.type != CUI_EVENT_TEXT &&
             !(event.type == CUI_EVENT_KEY_DOWN &&
@@ -520,6 +523,7 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
         if (event.key == CUI_KEY_ESCAPE && count == 1)
             continue;
         if (options.readonly && (indent || (clipboard && event.key == CUI_KEY_V) ||
+                                 (edit_shortcut && event.key != CUI_KEY_A) ||
                                  event.type == CUI_EVENT_TEXT || event.key == CUI_KEY_ENTER ||
                                  event.key == CUI_KEY_BACKSPACE || event.key == CUI_KEY_DELETE)) {
             cui_consume_event(ui, event_index);
@@ -570,6 +574,10 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
                 preserve = true;
                 reveal_cursor = false;
             }
+        } else if (edit_shortcut) {
+            /* Handle these in the same pass as typing and movement so a later
+             * event sees the selection or history change before applying. */
+            error = cui_edit_apply_event(editor->edit, event);
         } else if (indent) {
             error = cui_edit_indent_selections(
                 editor->edit, block_indent ? character == '[' : shift, block_indent,

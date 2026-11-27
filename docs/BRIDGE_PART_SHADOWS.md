@@ -18,8 +18,9 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
 | Notification | Unsupported | CARD | CARD, conditional |
 
-The first target API accepts ordinary Row/Column ancestor paths. A RadioGroup
-ITEM permits its immediate group parent and Row/Column ancestors above that.
+The target API accepts ordinary Row/Column ancestor paths. Notification may
+also live under the app's Root View. A RadioGroup ITEM permits its immediate
+group parent and Row/Column ancestors above that.
 Settings-owned fields, other ITEM owners, panel callbacks and unlisted
 kinds remain unsupported. A semantic handle with the same component name is not
 proof that its owner uses the direct painter. Query the mounted node's capability.

@@ -546,7 +546,7 @@ static void card_shadows(bool source) {
     cui_bridge_destroy(app);
 }
 
-static const cui_draw_command *card_paint(cui_rect bounds, cui_draw_type type, uint32_t rgba) {
+static const cui_draw_command *find_paint(cui_rect bounds, cui_draw_type type, uint32_t rgba) {
     cui_color color = bridge_rgba_color(rgba);
     for (size_t i = 0; i < submitted.count; ++i) {
         const cui_draw_command *cmd = &submitted.commands[i];
@@ -557,11 +557,10 @@ static const cui_draw_command *card_paint(cui_rect bounds, cui_draw_type type, u
     return NULL;
 }
 
-static void check_card_pixels(cui_rect rect, uint32_t fill, uint32_t border, bool authored_shadow) {
-    enum { width = 220, height = 400 };
-    cui_software *renderer = cui_software_create(width, height, NULL);
+static void render_submitted_paint(cui_software *renderer) {
     cui_draw_command *commands = malloc(submitted.count * sizeof *commands);
-    assert(renderer && commands);
+    assert(commands);
+
     cui_draw_list paint = submitted;
     paint.commands = commands;
     paint.count = 0;
@@ -570,6 +569,14 @@ static void check_card_pixels(cui_rect rect, uint32_t fill, uint32_t border, boo
         if (submitted.commands[i].type != CUI_DRAW_TEXT)
             commands[paint.count++] = submitted.commands[i];
     assert(cui_software_render(renderer, &paint, (cui_color){255, 255, 255, 255}));
+    free(commands);
+}
+
+static void check_card_pixels(cui_rect rect, uint32_t fill, uint32_t border, bool authored_shadow) {
+    enum { width = 220, height = 400 };
+    cui_software *renderer = cui_software_create(width, height, NULL);
+    assert(renderer);
+    render_submitted_paint(renderer);
     const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
     unsigned x = (unsigned)(rect.x + rect.w / 2), y = (unsigned)(rect.y + rect.h / 2);
     unsigned left = (unsigned)rect.x, top = (unsigned)rect.y;
@@ -584,7 +591,6 @@ static void check_card_pixels(cui_rect rect, uint32_t fill, uint32_t border, boo
         const unsigned char *shadow = pixels + (y * width + left - 5) * 4;
         assert(shadow[0] == 32 && shadow[1] == 16 && shadow[2] == 128 && shadow[3] == 255);
     }
-    free(commands);
     cui_software_destroy(renderer);
 }
 
@@ -625,14 +631,14 @@ static void card_surface(bool source) {
     assert(cui_bridge_step(app, .1f) == CUI_BRIDGE_OK);
     cui_id card = part(app, note, CUI_NOTIFICATION_PART_CARD);
     cui_rect rect = cui_bounds(app->ui, card);
-    const cui_draw_command *f = card_paint(rect, CUI_DRAW_RECT, fill);
-    const cui_draw_command *b = card_paint(rect, CUI_DRAW_BORDER, border);
+    const cui_draw_command *f = find_paint(rect, CUI_DRAW_RECT, fill);
+    const cui_draw_command *b = find_paint(rect, CUI_DRAW_BORDER, border);
     assert(f && b && b->stroke == 3 && f->color.a == b->color.a);
     assert(f->color.a > 0 && f->color.a < 255);
     step(app);
     rect = cui_bounds(app->ui, card);
-    f = card_paint(rect, CUI_DRAW_RECT, fill);
-    b = card_paint(rect, CUI_DRAW_BORDER, border);
+    f = find_paint(rect, CUI_DRAW_RECT, fill);
+    b = find_paint(rect, CUI_DRAW_BORDER, border);
     assert(f && b && f->color.a == 255 && b->color.a == 255);
     assert(f->corner_radii.top_left == 12 && f->corner_radii.top_right == 0 &&
            f->corner_radii.bottom_left == 3 && f->corner_radii.bottom_right == 6);
@@ -664,15 +670,15 @@ static void card_surface(bool source) {
     assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof style, &style) ==
            CUI_BRIDGE_OK);
     step(app);
-    f = card_paint(rect, CUI_DRAW_RECT, fill);
+    f = find_paint(rect, CUI_DRAW_RECT, fill);
     assert(f && f->corner_radii.top_left == app->theme.radius_lg);
-    assert(!card_paint(rect, CUI_DRAW_BORDER, border));
+    assert(!find_paint(rect, CUI_DRAW_BORDER, border));
     assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
     step(app);
     expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
     assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
     step(app);
-    assert(card_paint(rect, CUI_DRAW_RECT, fill));
+    assert(find_paint(rect, CUI_DRAW_RECT, fill));
 
     style.fields |= CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1;
     style.fill_rgba = 0;
@@ -682,7 +688,7 @@ static void card_surface(bool source) {
     uint32_t themed_fill = ((uint32_t)app->theme.popover.r << 24) |
                            ((uint32_t)app->theme.popover.g << 16) |
                            ((uint32_t)app->theme.popover.b << 8) | app->theme.popover.a;
-    assert(!card_paint(rect, CUI_DRAW_RECT, themed_fill));
+    assert(!find_paint(rect, CUI_DRAW_RECT, themed_fill));
     for (size_t i = 0; i < submitted.count; ++i)
         assert(submitted.commands[i].type != CUI_DRAW_BORDER ||
                !same_rect(submitted.commands[i].bounds, rect));
@@ -690,7 +696,7 @@ static void card_surface(bool source) {
     assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof style, &style) ==
            CUI_BRIDGE_OK);
     step(app);
-    assert(card_paint(rect, CUI_DRAW_RECT, themed_fill));
+    assert(find_paint(rect, CUI_DRAW_RECT, themed_fill));
     size_t authored = 0;
     for (size_t i = 0; i < submitted.count; ++i)
         authored += submitted.commands[i].type == CUI_DRAW_DROP_SHADOW &&
@@ -707,14 +713,254 @@ static void card_surface(bool source) {
     step(app);
     rect = cui_bounds(app->ui, card);
     cui_rect peer_rect = cui_bounds(app->ui, part(app, peer, CUI_NOTIFICATION_PART_CARD));
-    assert(card_paint(rect, CUI_DRAW_RECT, fill));
-    assert(card_paint(peer_rect, CUI_DRAW_RECT, themed_fill));
+    assert(find_paint(rect, CUI_DRAW_RECT, fill));
+    assert(find_paint(peer_rect, CUI_DRAW_RECT, themed_fill));
     assert(cui_bridge_notification_set_card_style_v1(app, note, 0, NULL) == CUI_BRIDGE_OK);
     step(app);
-    assert(card_paint(cui_bounds(app->ui, card), CUI_DRAW_RECT, themed_fill));
+    assert(find_paint(cui_bounds(app->ui, card), CUI_DRAW_RECT, themed_fill));
     expect_empty(app);
     assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
     assert(cui_bridge_notification_set_card_style_v1(app, note, 0, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static const cui_draw_command *close_bitmap(cui_rect rect) {
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *d = &submitted.commands[i];
+        /* Plain card contains one glyph at Close. Match only its box. */
+        if (d->type == CUI_DRAW_IMAGE && d->bounds.x >= rect.x && d->bounds.y >= rect.y &&
+            d->bounds.x + d->bounds.w <= rect.x + rect.w &&
+            d->bounds.y + d->bounds.h <= rect.y + rect.h)
+            return d;
+    }
+    return NULL;
+}
+
+static uint64_t icon_mask(const cui_draw_command *d) {
+    assert(d && d->bitmap.bitmap.pixels);
+    cui_bitmap image = d->bitmap.bitmap;
+    uint64_t hash = UINT64_C(0xcbf29ce484222325);
+    for (size_t y = 0; y < image.height; ++y)
+        for (size_t x = 0; x < image.width; ++x)
+            hash = (hash ^ image.pixels[y * image.stride + x * 4 + 3]) * UINT64_C(0x100000001b3);
+    return hash;
+}
+
+static void pointer_close(cui_bridge_app *app, cui_event_type type, cui_rect rect) {
+    assert(cui_queue_event(app->ui, (cui_event){.type = type,
+                                               .x = rect.x + rect.w / 2,
+                                               .y = rect.y + rect.h / 2,
+                                               .pointer_type = CUI_POINTER_MOUSE,
+                                               .pointer_id = 1}));
+}
+
+static void close_key(cui_bridge_app *app, cui_key key) {
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = key}));
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = key}));
+}
+
+static void close_surface(void) {
+    const uint32_t idle = UINT32_C(0x284668ff), hover = UINT32_C(0x8b521bff),
+                   pressed = UINT32_C(0x4a284aff), focus = UINT32_C(0x8848aaff);
+    cui_bridge_app *app = create(10);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "note", "Draft ready");
+    assert(cui_bridge_set_responsive_notifications_v1(app, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    cui_id close = part(app, note, CUI_NOTIFICATION_PART_CLOSE);
+    cui_id card = part(app, note, CUI_NOTIFICATION_PART_CARD);
+    cui_rect rect = cui_bounds(app->ui, close);
+    assert(rect.w > 0 && rect.h > 0);
+    uint64_t default_mask = icon_mask(close_bitmap(rect));
+    cui_bridge_notification_close_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1 |
+                  CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1,
+        .fill_rgba = idle,
+        .hover_rgba = hover,
+        .pressed_rgba = pressed,
+        .icon_rgba = 0x26aa70ff,
+        .focus_rgba = focus,
+        .cursor = CUI_BRIDGE_CURSOR_CROSSHAIR_V1,
+        .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1,
+        .top_left = 5, .bottom_left = 4, .bottom_right = 3,
+        .icon_key = "check"};
+    assert(cui_bridge_notification_close_style_v1_size() == sizeof style);
+    assert(cui_bridge_notification_set_close_style_v1(app, root, sizeof style, &style) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style, &style) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_notification_close_style_v1 invalid = style;
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style - 1, &style) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    invalid.cursor = 99;
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof invalid, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    invalid = style;
+    memset(invalid.icon_key, 'A', sizeof invalid.icon_key);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof invalid, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    strcpy(invalid.icon_key, "no-such-icon");
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof invalid, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    strcpy(style.icon_key, "minus"); /* The already copied glyph is still "check". */
+    step(app);
+    assert(same_rect(cui_bounds(app->ui, close), rect));
+    const cui_draw_command *fill = find_paint(rect, CUI_DRAW_RECT, idle);
+    assert(fill && fill->corner_radii.top_left == 5 && fill->corner_radii.top_right == 0 &&
+           fill->corner_radii.bottom_left == 4 && fill->corner_radii.bottom_right == 3);
+    const cui_draw_command *bitmap = close_bitmap(rect);
+    uint64_t authored_mask = icon_mask(bitmap);
+    assert(authored_mask != default_mask && bitmap->bitmap.tint.r == 0x26 &&
+           bitmap->bitmap.tint.g == 0xaa && bitmap->bitmap.tint.b == 0x70 &&
+           bitmap->bitmap.tint.a == 255);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    size_t matching = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == close) {
+            assert(nodes[i].role == CUI_ROLE_BUTTON && nodes[i].name.length == 5 &&
+                   !memcmp(nodes[i].name.data, "Close", 5));
+            ++matching;
+        }
+    assert(matching == 1);
+    cui_software *renderer = cui_software_create(220, 400, NULL);
+    assert(renderer);
+    render_submitted_paint(renderer);
+    const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+    size_t x = (size_t)rect.x + 3, y = (size_t)(rect.y + rect.h / 2);
+    assert(x < 220 && y < 400);
+    const unsigned char *pixel = pixels + (y * 220 + x) * 4;
+    assert(pixel[0] == 0x28 && pixel[1] == 0x46 && pixel[2] == 0x68 && pixel[3] == 255);
+    cui_software_destroy(renderer);
+
+    pointer_close(app, CUI_EVENT_POINTER_MOVE, rect);
+    step(app);
+    assert(find_paint(rect, CUI_DRAW_RECT, hover) &&
+           cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    pointer_close(app, CUI_EVENT_POINTER_DOWN, rect);
+    step(app);
+    assert(find_paint(rect, CUI_DRAW_RECT, pressed) && open(app, note));
+    pointer_close(app, CUI_EVENT_POINTER_MOVE, (cui_rect){0});
+    pointer_close(app, CUI_EVENT_POINTER_UP, (cui_rect){0});
+    step(app);
+    assert(open(app, note));
+    expect_empty(app);
+
+    cui_focus(app->ui, close);
+    close_key(app, CUI_KEY_LEFT);
+    step(app);
+    const cui_draw_command *ring = find_paint(
+        (cui_rect){rect.x - 3, rect.y - 3, rect.w + 6, rect.h + 6}, CUI_DRAW_BORDER, focus);
+    assert(ring && ring->color.a == 127 && ring->stroke == 3);
+    close_key(app, CUI_KEY_ENTER);
+    assert(cui_bridge_step(app, .05f) == CUI_BRIDGE_OK);
+    assert(!open(app, note));
+    expect_empty(app);
+    assert(cui_bridge_step(app, .05f) == CUI_BRIDGE_OK);
+    rect = cui_bounds(app->ui, close);
+    bitmap = close_bitmap(rect);
+    assert(bitmap && bitmap->bitmap.tint.a > 0 && bitmap->bitmap.tint.a < 255);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+
+    cui_bridge_notification_card_style_v1 card_style = {
+        .struct_size = sizeof card_style, .schema_version = 1,
+        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1, .fill_rgba = 0x405070ff};
+    assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof card_style, &card_style) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    rect = cui_bounds(app->ui, close);
+    assert(icon_mask(close_bitmap(rect)) == default_mask);
+    assert(!find_paint(rect, CUI_DRAW_RECT, idle));
+    assert(find_paint(cui_bounds(app->ui, card), CUI_DRAW_RECT, card_style.fill_rgba));
+
+    /* Explicit transparent hover and a default cursor replace inherited feedback. */
+    style.fields = CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1;
+    style.hover_rgba = 0;
+    style.cursor = CUI_BRIDGE_CURSOR_DEFAULT_V1;
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style, &style) ==
+           CUI_BRIDGE_OK);
+    pointer_close(app, CUI_EVENT_POINTER_MOVE, rect);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    for (size_t i = 0; i < submitted.count; ++i)
+        assert(submitted.commands[i].type != CUI_DRAW_RECT ||
+               !same_rect(submitted.commands[i].bounds, rect));
+    assert(cui_queue_accessibility_action(app->ui, close, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(!open(app, note));
+    expect_empty(app);
+    step(app);
+    expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
+    expect_empty(app);
+    assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, 0, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static void legacy_close_surface(void) {
+    cui_bridge_app *app = create(4);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
+    cui_bridge_node row = add(app, root, CUI_BRIDGE_ROW, "row", NULL);
+    cui_bridge_node note = add(app, row, CUI_BRIDGE_NOTIFICATION, "note", "Draft");
+    check_shadow_target(app, note);
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_CARD, 0};
+    cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
+        .layers = {{0, 4, 1, 0, 0, 0x913860ff}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof shadow,
+                                                &shadow) == CUI_BRIDGE_OK);
+    cui_bridge_notification_card_style_v1 card_style = {
+        .struct_size = sizeof card_style, .schema_version = 1,
+        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1, .fill_rgba = 0x405070ff};
+    assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof card_style, &card_style) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_notification_close_style_v1 style = {
+        .struct_size = sizeof style, .schema_version = 1,
+        .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1, .fill_rgba = 0x304a68ff};
+    assert(cui_bridge_set_responsive_notifications_v1(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style, &style) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    cui_id close = part(app, note, CUI_NOTIFICATION_PART_CLOSE);
+    assert(cui_bounds(app->ui, close).w == 0);
+    cui_rect card_rect = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CARD));
+    assert(find_paint(card_rect, CUI_DRAW_RECT, card_style.fill_rgba));
+    size_t authored_shadow = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *cmd = &submitted.commands[i];
+        authored_shadow += cmd->type == CUI_DRAW_DROP_SHADOW &&
+                           same_rect(cmd->shadow.caster, card_rect) &&
+                           cmd->shadow.layer.color.r == 0x91;
+    }
+    assert(authored_shadow == 1);
+    pointer_close(app, CUI_EVENT_POINTER_MOVE, card_rect);
+    step(app);
+    cui_rect rect = cui_bounds(app->ui, close);
+    assert(rect.w > 0 && find_paint(rect, CUI_DRAW_RECT, style.fill_rgba));
+    style.fields = 0;
+    assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style, &style) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(!find_paint(rect, CUI_DRAW_RECT, style.fill_rgba));
+    expect_empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -762,5 +1008,7 @@ int main(void) {
     hidden_card_shadow();
     card_surface(false);
     card_surface(true);
+    close_surface();
+    legacy_close_surface();
     return 0;
 }

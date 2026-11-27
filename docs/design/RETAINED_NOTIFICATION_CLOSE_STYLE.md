@@ -9,8 +9,9 @@ timer and other cards each keep their existing ownership.
 
 ## Additive surface contract
 
-Allow a retained Notification at the app root or under Row/Column ancestry
-to copy one Close override while open or closed. The V1 record has optional
+Allow a retained Notification under Row/Column ancestry to copy one Close
+override while open or closed. Root View is also a supported app root for
+Notification appearance. A Notification itself cannot serve as the app root. The V1 record has optional
 normal, hovered and pressed fills, icon ink, focus ink, focus treatment,
 cursor, corner radii and an embedded icon key. Use the existing Button focus
 modes and publish a common cursor enumeration with the values already used

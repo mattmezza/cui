@@ -50,9 +50,9 @@ API. In a timed card, focusing a slot control pauses the timer.
 
 ## Style the card surface in retained C
 
-Set `cui_bridge_notification_set_card_style_v1` on a Notification at the app
-root or under Row/Column ancestors. Each selected field overrides the current
-theme for that card. In the following example the border and corners still
+Set `cui_bridge_notification_set_card_style_v1` on a Notification under
+Row/Column ancestors or the app's Root View. Each selected field overrides
+the current theme for that card. In the following example the border and corners still
 follow the theme.
 
 ```c
@@ -87,7 +87,7 @@ sets all four fields and handles its action Button.
 
 Use `CUI_BRIDGE_SHADOW_MAIN` or `CUI_BRIDGE_SHADOW_CARD` to style the
 card rendered by the shared stack. Both roles address the same override.
-Put the Notification at the app root or under Row/Column ancestors.
+Mount the Notification under Row/Column ancestors or the app's Root View.
 Query `MAIN` before setting the style, including when loading an older
 shared bridge. A supported query reports canonical `CARD` and
 `CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION` even while the card is closed.
@@ -118,6 +118,47 @@ card keeps its authored style for the next paint. Notification has no
 border, see [card surface styling](#style-the-card-surface-in-retained-c).
 [Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
 [Runnable C example](../bindings/bridge/examples/notification_composition.c)
+
+## Style the Close button in retained C
+
+The Close button has its own override. It retains its existing size, accessible
+name and dismissal timing. The responsive layout gives it a separate lane.
+The original layout still shows it on hover or when the stack is expanded.
+
+```c
+cui_bridge_notification_close_style_v1 style = {
+    .struct_size = sizeof style,
+    .schema_version = 1,
+    .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
+              CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
+              CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1,
+    .hover_rgba = 0xdde7faff,
+    .icon_rgba = 0x344c79ff,
+    .cursor = CUI_BRIDGE_CURSOR_POINTER_V1,
+};
+cui_bridge_status status =
+    cui_bridge_notification_set_close_style_v1(app, card, sizeof style, &style);
+```
+
+Each fill phase can inherit its theme color independently. Set the
+`FILL`, `HOVER` or `PRESSED` Close style flag and its RGBA value to paint it.
+Press takes precedence over hover. Set `FOCUS_COLOR` and `FOCUS_MODE` to
+style the focus indicator through the same modes as a regular Button. The
+`CORNERS` flag takes four logical radii. With the `ICON` flag, put an
+embedded SVG catalog name such as `close` or `minus` in `icon_key`.
+Use `cui_icon_query` to check availability. The key is copied and may hold
+up to 63 bytes plus its terminating null. Icon tint, fills and focus ink
+fade with the card. Choose colors that keep the focus outline and icon
+visible on the card.
+
+The setter copies a replacement record, including while the card is closed.
+Pass an empty mask or `0, NULL` to restore defaults independently of the
+card surface and shadow overrides. To support older shared C bridges, look
+up both the setter and `cui_bridge_notification_close_style_v1_size` and
+verify the record size. Use the [C Reports workspace](../bindings/bridge/examples/notification_composition.c)
+to see the override alongside card and action styling. The Close style
+currently has a retained C API. The language builders expose the card's
+surface and shadow options.
 
 ## Python Reports workspace
 

@@ -75,6 +75,7 @@ typedef struct {
     bool notification_auto_hide;
     uint8_t notification_slot_role;
     cui_bridge_notification_card_style_v1 *notification_card_style;
+    cui_bridge_notification_close_style_v1 *notification_close_style;
     cui_color hover;
     cui_bridge_box_shadows_v1 shadows;
     bridge_part_shadows *part_shadows;

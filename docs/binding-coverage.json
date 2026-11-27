@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C and all five language builders expose card fill, border and corners. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C and all five language builders expose card fill, border and corners. Retained C also exposes Close fills, focus, corners, icon and cursor. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {
@@ -1141,6 +1141,16 @@
     "language_builder_targets": "Retained C and all five language builders support Notification CARD through part_shadow_authoring_v1. Other compound-specific targets remain pending.",
     "guide": "docs/COMPOUND_SHADOW_PARTS.md"
   },
+  "notification_close_style_v1": {
+    "scope": "Retained C per-card Close Button appearance. It configures phase fills, focus ink and treatment, corners, cursor, embedded icon and icon tint. Row/Column paths and the app Root View are supported.",
+    "symbols": [
+      "cui_bridge_notification_close_style_v1_size",
+      "cui_bridge_notification_set_close_style_v1"
+    ],
+    "omissions": "The language builders do not yet expose Close styling. The card's Close event retains its existing payload and timing.",
+    "docs": ["docs/NOTIFICATION_COMPOSITION.md"],
+    "tests": ["tests/unit/test_bridge_notification_action.c"]
+  },
   "notification_card_style_v1": {
     "scope": "Retained per-card fill, border color and width, and four corner radii. Each call replaces the copied record. Unset fields follow the current theme.",
     "symbols": [
@@ -1148,7 +1158,7 @@
       "cui_bridge_notification_set_card_style_v1"
     ],
     "languages": ["python", "javascript", "typescript", "go", "rust"],
-    "omissions": "Close chrome, additional slot descendants and system presentation remain outside this slice.",
+    "omissions": "Close chrome has a separate retained C API. Additional slot descendants and system presentation remain outside this slice.",
     "docs": ["docs/NOTIFICATION_COMPOSITION.md"],
     "tests": [
       "tests/unit/test_bridge_notification_action.c",
@@ -1202,7 +1212,7 @@
       "go",
       "rust"
     ],
-    "topology": "App root or Row/Column ancestry. RadioGroup directly owns ITEM. Notification CARD paints in the shared overlay stack. The original six-root API keeps its scope.",
+    "topology": "Row/Column ancestry. RadioGroup directly owns ITEM. Notification CARD paints in the shared overlay stack and also supports Root View ancestry. The original six-root API keeps its scope.",
     "ownership": "Copied <=8 layers per independent physical target; MAIN aliases one slot. Empty suppresses, reset restores defaults. Whole group names every peer when any ITEM indicator is authored, even empty; last reset/removal restores legacy anonymity.",
     "limits": [
       "No Slider thumb/fill, Settings fields, other ITEM owners, panel callbacks or unlisted portal targets.",

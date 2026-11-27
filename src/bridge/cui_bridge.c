@@ -959,10 +959,12 @@ static bool bridge_target_tree(cui_bridge_app *app, const cui_bridge_node_record
             return false;
         parent = app->nodes[parent].parent;
     }
-    for (; parent; parent = app->nodes[parent].parent)
-        if (app->nodes[parent].kind != CUI_BRIDGE_ROW &&
-            app->nodes[parent].kind != CUI_BRIDGE_COLUMN)
-            return false;
+    for (; parent; parent = app->nodes[parent].parent) {
+        cui_bridge_kind kind = app->nodes[parent].kind;
+        if (kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN)
+            continue;
+        return node->kind == CUI_BRIDGE_NOTIFICATION && kind == CUI_BRIDGE_ROOT_VIEW;
+    }
     return true;
 }
 static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_record *node,
@@ -1290,6 +1292,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->attachment_config);
     free(node->part_shadows);
     free(node->notification_card_style);
+    free(node->notification_close_style);
     free(node->key);
     free(node->text);
     free(node->kbd);
@@ -1343,6 +1346,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->attachment_config = NULL;
     node->part_shadows = NULL;
     node->notification_card_style = NULL;
+    node->notification_close_style = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
     node->kbd_style = NULL;
@@ -3526,6 +3530,15 @@ uint32_t cui_bridge_notification_card_style_v1_size(void) {
     return sizeof(cui_bridge_notification_card_style_v1);
 }
 
+static bool bridge_notification_corners_valid(float top_left, float top_right, float bottom_left,
+                                              float bottom_right) {
+    const float corners[] = {top_left, top_right, bottom_left, bottom_right};
+    for (size_t i = 0; i < sizeof corners / sizeof corners[0]; ++i)
+        if (!isfinite(corners[i]) || corners[i] < 0 || corners[i] > 16384)
+            return false;
+    return true;
+}
+
 static bool bridge_notification_card_style_valid(const cui_bridge_notification_card_style_v1 *s) {
     const uint32_t allowed = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 |
                              CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 |
@@ -3535,13 +3548,9 @@ static bool bridge_notification_card_style_valid(const cui_bridge_notification_c
         s->reserved || s->reserved_tail ||
         ((s->fields & CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1) && s->border_width > 4096))
         return false;
-    if (s->fields & CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1) {
-        float corners[] = {s->top_left, s->top_right, s->bottom_left, s->bottom_right};
-        for (size_t i = 0; i < sizeof corners / sizeof corners[0]; ++i)
-            if (!isfinite(corners[i]) || corners[i] < 0 || corners[i] > 16384)
-                return false;
-    }
-    return true;
+    return !(s->fields & CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1) ||
+           bridge_notification_corners_valid(s->top_left, s->top_right, s->bottom_left,
+                                             s->bottom_right);
 }
 
 cui_bridge_status cui_bridge_notification_set_card_style_v1(
@@ -3567,6 +3576,76 @@ cui_bridge_status cui_bridge_notification_set_card_style_v1(
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->notification_card_style = *style;
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_notification_close_style_v1) == 128 &&
+                   offsetof(cui_bridge_notification_close_style_v1, fill_rgba) == 16 &&
+                   offsetof(cui_bridge_notification_close_style_v1, top_left) == 48 &&
+                   offsetof(cui_bridge_notification_close_style_v1, icon_key) == 64,
+               "Notification Close style V1 layout");
+_Static_assert((int)CUI_BRIDGE_CURSOR_HELP_V1 == (int)CUI_CURSOR_HELP &&
+                   (int)CUI_BRIDGE_CURSOR_CROSSHAIR_V1 == (int)CUI_CURSOR_CROSSHAIR &&
+                   (int)CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1 == (int)CUI_BUTTON_FOCUS_OUTER_RING,
+               "Notification Close enum mapping");
+
+uint32_t cui_bridge_notification_close_style_v1_size(void) {
+    return sizeof(cui_bridge_notification_close_style_v1);
+}
+
+static bool bridge_notification_close_style_valid(const cui_bridge_notification_close_style_v1 *s) {
+    const uint32_t allowed = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1 |
+                             CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1;
+    if (s->struct_size != sizeof *s || s->schema_version != 1 || (s->fields & ~allowed) ||
+        s->reserved || s->reserved_tail ||
+        ((s->fields & CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1) &&
+         s->cursor > CUI_BRIDGE_CURSOR_HELP_V1) ||
+        ((s->fields & CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1) &&
+         s->focus_mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1))
+        return false;
+    if ((s->fields & CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1) &&
+        !bridge_notification_corners_valid(s->top_left, s->top_right, s->bottom_left, s->bottom_right))
+        return false;
+    if (s->fields & CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1) {
+        size_t length;
+        if (!memchr(s->icon_key, 0, sizeof s->icon_key) ||
+            bridge_utf8_limit(s->icon_key, sizeof s->icon_key - 1, &length) != CUI_BRIDGE_OK ||
+            !length || cui_icon_query((cui_str){s->icon_key, length}) != CUI_ICON_EMBEDDED)
+            return false;
+    }
+    return true;
+}
+
+cui_bridge_status cui_bridge_notification_set_close_style_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint32_t size,
+    const cui_bridge_notification_close_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_NOTIFICATION || !bridge_target_tree(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (size != (style ? sizeof *style : 0) ||
+        (style && !bridge_notification_close_style_valid(style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!style || !style->fields) {
+        free(node->notification_close_style);
+        node->notification_close_style = NULL;
+        return CUI_BRIDGE_OK;
+    }
+    if (!node->notification_close_style) {
+        node->notification_close_style = malloc(sizeof *style);
+        if (!node->notification_close_style)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->notification_close_style = *style;
     return CUI_BRIDGE_OK;
 }
 
@@ -7325,6 +7404,41 @@ static bool bridge_notification_card_style(const void *user, cui_notification_ca
                                          style->bottom_right};
     return true;
 }
+static bool bridge_notification_close_style(const void *user, cui_notification_close_style *out) {
+    const cui_bridge_node_record *node = user;
+    const cui_bridge_notification_close_style_v1 *style = node->notification_close_style;
+    if (!style)
+        return false;
+    uint32_t fields = style->fields;
+    *out = (cui_notification_close_style){
+        .custom_fill = {(fields & CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1) != 0,
+                        (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1) != 0,
+                        (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1) != 0},
+        .custom_icon_color = (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1) != 0,
+        .custom_focus_color = (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1) != 0,
+        .custom_cursor = (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1) != 0,
+        .custom_corners = (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1) != 0};
+    if (out->custom_fill[0])
+        out->fill[0] = bridge_rgba_color(style->fill_rgba);
+    if (out->custom_fill[1])
+        out->fill[1] = bridge_rgba_color(style->hover_rgba);
+    if (out->custom_fill[2])
+        out->fill[2] = bridge_rgba_color(style->pressed_rgba);
+    if (out->custom_icon_color)
+        out->icon_color = bridge_rgba_color(style->icon_rgba);
+    if (out->custom_focus_color)
+        out->focus_color = bridge_rgba_color(style->focus_rgba);
+    if (out->custom_cursor)
+        out->cursor = (cui_cursor)style->cursor;
+    if (out->custom_corners)
+        out->corners = (cui_corner_radii){style->top_left, style->top_right, style->bottom_left,
+                                         style->bottom_right};
+    if (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1)
+        out->focus_mode = (cui_button_focus_mode)style->focus_mode;
+    if (fields & CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1)
+        out->icon = cui_string(style->icon_key);
+    return true;
+}
 static bool bridge_notification_card_shadows(const void *user, cui_notification_card_shadows *out) {
     const cui_bridge_node_record *node = user;
     const cui_bridge_box_shadows_v1 *style = bridge_target_style(node, CUI_BRIDGE_SHADOW_CARD);
@@ -8188,6 +8302,7 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         cui_notification_retained_hooks hooks = {.body = bridge_render_notification_body,
                                                   .action = bridge_render_notification_action,
                                                   .card_style = bridge_notification_card_style,
+                                                  .close_style = bridge_notification_close_style,
                                                   .card_shadows = bridge_notification_card_shadows};
         if (cui_notifications_retained(app->ui, scope, &app->theme, app->notifications, viewport,
                                        app->now_seconds, app->responsive_notifications, hooks,

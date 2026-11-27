@@ -1095,7 +1095,7 @@ typedef struct {
     uint32_t fill_rgba, border_rgba, border_width, reserved_tail;
     float top_left, top_right, bottom_left, bottom_right;
 } cui_bridge_notification_card_style_v1;
-/* Copied appearance on the in-app CARD, with app-root or Row/Column ancestry.
+/* Copied appearance on the in-app CARD under Row, Column or Root View.
  * Exact 48-byte schema 1. Reserved words are zero. Numeric RGBA is 0xRRGGBBAA.
  * Active border width is integer [0,4096] logical pixels. Active corners are
  * finite [0,16384]. Unset fields inherit the current theme. An empty mask or
@@ -1107,6 +1107,53 @@ CUI_BRIDGE_API uint32_t cui_bridge_notification_card_style_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_card_style_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t style_size,
     const cui_bridge_notification_card_style_v1 *);
+typedef enum {
+    CUI_BRIDGE_CURSOR_DEFAULT_V1 = 0,
+    CUI_BRIDGE_CURSOR_POINTER_V1,
+    CUI_BRIDGE_CURSOR_TEXT_V1,
+    CUI_BRIDGE_CURSOR_RESIZE_HORIZONTAL_V1,
+    CUI_BRIDGE_CURSOR_RESIZE_VERTICAL_V1,
+    CUI_BRIDGE_CURSOR_MOVE_V1,
+    CUI_BRIDGE_CURSOR_NOT_ALLOWED_V1,
+    CUI_BRIDGE_CURSOR_CROSSHAIR_V1,
+    CUI_BRIDGE_CURSOR_GRAB_V1,
+    CUI_BRIDGE_CURSOR_GRABBING_V1,
+    CUI_BRIDGE_CURSOR_ZOOM_IN_V1,
+    CUI_BRIDGE_CURSOR_ZOOM_OUT_V1,
+    CUI_BRIDGE_CURSOR_WAIT_V1,
+    CUI_BRIDGE_CURSOR_HELP_V1
+} cui_bridge_cursor_v1;
+enum {
+    CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 = 1u << 0,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 = 1u << 1,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 = 1u << 2,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 = 1u << 3,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1 = 1u << 4,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 = 1u << 5,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1 = 1u << 6,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1 = 1u << 7,
+    CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1 = 1u << 8
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields, reserved;
+    uint32_t fill_rgba, hover_rgba, pressed_rgba, icon_rgba, focus_rgba;
+    uint32_t cursor, focus_mode, reserved_tail;
+    float top_left, top_right, bottom_left, bottom_right;
+    char icon_key[64];
+} cui_bridge_notification_close_style_v1;
+/* Copied appearance on the conditional in-app Close Button under Row,
+ * Column or Root View. Exact 128-byte schema 1, reserved words zero. Numeric
+ * RGBA is 0xRRGGBBAA. Each absent field inherits the theme or existing Button
+ * default independently. Active corners are finite
+ * [0,16384], cursor is cui_bridge_cursor_v1, focus_mode is the Button V1
+ * treatment, and icon_key is a null-terminated embedded catalog name or path.
+ * Empty mask or NULL with size zero restores defaults. Each set replaces the
+ * whole Close style. Errors preserve it. Hit bounds, accessibility and queued
+ * dismissal events use the existing Button and card lifecycle. */
+CUI_BRIDGE_API uint32_t cui_bridge_notification_close_style_v1_size(void);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_close_style_v1(
+    cui_bridge_app *, cui_bridge_node notification, uint32_t style_size,
+    const cui_bridge_notification_close_style_v1 *);
 CUI_BRIDGE_API void cui_bridge_destroy(cui_bridge_app *app);
 /* Zero parent creates the single root. Keys are copied, unique among live nodes;
  * stale handles never alias a replacement node within an app. Handle provenance
@@ -1417,20 +1464,20 @@ enum {
     CUI_BRIDGE_DISCLOSURE_CURSOR_V1 = 1u << 5
 };
 typedef enum {
-    CUI_BRIDGE_DISCLOSURE_CURSOR_DEFAULT = 0,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_POINTER,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_TEXT,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_RESIZE_HORIZONTAL,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_RESIZE_VERTICAL,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_MOVE,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_NOT_ALLOWED,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_CROSSHAIR,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_GRAB,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_GRABBING,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_ZOOM_IN,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_ZOOM_OUT,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_WAIT,
-    CUI_BRIDGE_DISCLOSURE_CURSOR_HELP
+    CUI_BRIDGE_DISCLOSURE_CURSOR_DEFAULT = CUI_BRIDGE_CURSOR_DEFAULT_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_POINTER = CUI_BRIDGE_CURSOR_POINTER_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_TEXT = CUI_BRIDGE_CURSOR_TEXT_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_RESIZE_HORIZONTAL = CUI_BRIDGE_CURSOR_RESIZE_HORIZONTAL_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_RESIZE_VERTICAL = CUI_BRIDGE_CURSOR_RESIZE_VERTICAL_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_MOVE = CUI_BRIDGE_CURSOR_MOVE_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_NOT_ALLOWED = CUI_BRIDGE_CURSOR_NOT_ALLOWED_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_CROSSHAIR = CUI_BRIDGE_CURSOR_CROSSHAIR_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_GRAB = CUI_BRIDGE_CURSOR_GRAB_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_GRABBING = CUI_BRIDGE_CURSOR_GRABBING_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_ZOOM_IN = CUI_BRIDGE_CURSOR_ZOOM_IN_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_ZOOM_OUT = CUI_BRIDGE_CURSOR_ZOOM_OUT_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_WAIT = CUI_BRIDGE_CURSOR_WAIT_V1,
+    CUI_BRIDGE_DISCLOSURE_CURSOR_HELP = CUI_BRIDGE_CURSOR_HELP_V1
 } cui_bridge_disclosure_cursor;
 typedef struct {
     uint32_t struct_size, schema_version, fields, reserved;

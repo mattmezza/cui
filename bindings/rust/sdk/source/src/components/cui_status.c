@@ -480,13 +480,15 @@ bool cui_marker(cui_context *ui, cui_id id, const cui_theme *t, cui_marker_state
 typedef struct {
     const cui_theme *theme;
     cui_id id;
+    cui_str name;
+    cui_color ink;
 } cui_status_close_icon;
 static void cui_status_notification_close_content(cui_context *ui, void *user) {
     const cui_status_close_icon *icon = user;
-    (void)cui_icon_named(ui, icon->id, icon->theme, cui_string("close"),
+    (void)cui_icon_named(ui, icon->id, icon->theme, icon->name,
                          (cui_icon_options){.size = CUI_ICON_XSMALL,
                                             .custom_color = true,
-                                            .color = icon->theme->muted});
+                                            .color = icon->ink});
 }
 static cui_id cui_status_notification_element(cui_id id, cui_notification_id n) {
     return cui_status_child_id(id, (size_t)(n.type ^ (n.key + UINT64_C(0x9e3779b97f4a7c15) +
@@ -517,6 +519,59 @@ static cui_color cui_status_notification_color(cui_color c, float alpha) {
     c.a = (uint8_t)(c.a * fmaxf(0, fminf(alpha, 1)));
     return c;
 }
+static void cui_status_notification_close_fill(void *user, const cui_button_style_info *info,
+                                               const cui_button_style_paint *current,
+                                               cui_button_paint_patch *patch) {
+    (void)current;
+    const cui_color *fills = user;
+    patch->fields = CUI_BUTTON_PAINT_BACKGROUND;
+    patch->paint.root.background = fills[info->phase];
+}
+
+static bool cui_status_notification_close_button(cui_context *ui, cui_id card,
+                                                 const cui_theme *theme, float width, float height,
+                                                 const cui_notification_close_style *style,
+                                                 float alpha) {
+    cui_status_close_icon icon = {theme, cui_status_child_id(card, 315), cui_string("close"),
+                                  theme->muted};
+    cui_button_options options = {.variant = CUI_BUTTON_GHOST,
+                                  .size = CUI_CONTROL_XSMALL,
+                                  .width = width,
+                                  .height = height,
+                                  .content = cui_status_notification_close_content,
+                                  .content_user = &icon};
+    cui_id id = cui_status_child_id(card, 300);
+    cui_str label = cui_string("Close");
+    if (!style)
+        return cui_button_ex(ui, id, theme, label, options);
+
+    if (style->icon.length)
+        icon.name = style->icon;
+    if (style->custom_icon_color)
+        icon.ink = cui_status_notification_color(style->icon_color, alpha);
+    cui_theme focused_theme;
+    if (style->custom_focus_color) {
+        focused_theme = *theme;
+        focused_theme.focus = cui_status_notification_color(style->focus_color, alpha);
+        theme = &focused_theme;
+    }
+    options.custom_cursor = style->custom_cursor;
+    options.cursor = style->cursor;
+    options.custom_corners = style->custom_corners;
+    options.corner_radii = style->corners;
+    /* Only Button's instance, hover and active callbacks index these fills. */
+    cui_color fills[3] = {
+        [CUI_BUTTON_STYLE_INSTANCE] = cui_status_notification_color(style->fill[0], alpha),
+        [CUI_BUTTON_STYLE_HOVER] = cui_status_notification_color(style->fill[1], alpha),
+        [CUI_BUTTON_STYLE_ACTIVE] = cui_status_notification_color(style->fill[2], alpha)};
+    cui_button_styles styles = {
+        .instance = style->custom_fill[0] ? cui_status_notification_close_fill : NULL,
+        .hovered = style->custom_fill[1] ? cui_status_notification_close_fill : NULL,
+        .active = style->custom_fill[2] ? cui_status_notification_close_fill : NULL,
+        .user = fills};
+    return cui_button_styled_focus_ex(ui, id, theme, label, options, styles, style->focus_mode);
+}
+
 static cui_theme cui_status_notification_theme(const cui_theme *t, float alpha) {
     cui_theme copy = *t;
     cui_color *colors[] = {&copy.background,
@@ -1081,15 +1136,12 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                                            .height = close_bounds.h,
                                            .inert = responsive_card && ending},
                                  close_bounds, (int16_t)(21 + position));
-                cui_status_close_icon close_icon = {&theme, cui_status_child_id(card, 315)};
-                close = cui_button_ex(
-                    ui, cui_status_child_id(card, 300), &theme, cui_string("Close"),
-                    (cui_button_options){.variant = CUI_BUTTON_GHOST,
-                                         .size = CUI_CONTROL_XSMALL,
-                                         .width = close_bounds.w,
-                                         .height = button_height,
-                                         .content = cui_status_notification_close_content,
-                                         .content_user = &close_icon});
+                cui_notification_close_style close_style;
+                bool custom_close = hooks.close_style && hooks.close_style(n.user, &close_style);
+                close = cui_status_notification_close_button(ui, card, &theme, close_bounds.w,
+                                                             button_height,
+                                                             custom_close ? &close_style : NULL,
+                                                             alpha);
                 cui_end_box(ui);
             }
             cui_end_box(ui);

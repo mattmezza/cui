@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_STATUS_INTERNAL_H
 #define CUI_STATUS_INTERNAL_H
+#include "cui/cui_button_styles.h"
 #include "cui/cui_content.h"
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */
@@ -22,8 +23,17 @@ typedef struct {
     cui_corner_radii corners;
 } cui_notification_card_style;
 typedef struct {
+    bool custom_fill[3], custom_icon_color, custom_focus_color, custom_cursor, custom_corners;
+    cui_color fill[3], icon_color, focus_color;
+    cui_cursor cursor;
+    cui_button_focus_mode focus_mode;
+    cui_corner_radii corners;
+    cui_str icon;
+} cui_notification_close_style;
+typedef struct {
     cui_notification_retained_slot_fn body, action;
     bool (*card_style)(const void *user, cui_notification_card_style *);
+    bool (*close_style)(const void *user, cui_notification_close_style *);
     /* False selects the default. True with count zero suppresses it. */
     bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
 } cui_notification_retained_hooks;

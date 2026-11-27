@@ -729,7 +729,10 @@ and `card.SetNotificationCardStyle(&style)`. Rust uses
 `app.supports_notification_card_style()` and
 `app.set_notification_card_style(card, Some(&style))`. All copy the style.
 Omitted fields use the theme. Passing no style resets the surface
-independently of the shadow. See `docs/NOTIFICATION_COMPOSITION.md`.
+independently of the shadow. Retained C also uses
+`cui_bridge_notification_set_close_style_v1` for the Close fill phases, icon,
+focus, corners and cursor. These Notification appearance APIs work beneath
+Row/Column or Root View. See `docs/NOTIFICATION_COMPOSITION.md`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

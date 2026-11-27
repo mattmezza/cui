@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MIT */
-/* Match generated selective/umbrella declarations to the same rebuilt library. */
+/* Compile selective Status and Media implementations and check umbrella declarations. */
 #ifdef CUI_COMPOUND_SHADOW_UMBRELLA
 #include "cui_all.h"
 #else
+#define CUI_STATUS_IMPLEMENTATION
+#define CUI_MEDIA_IMPLEMENTATION
 #include "cui_content.h"
 #include "cui_media.h"
 #include "cui_message.h"

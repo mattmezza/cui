@@ -2677,7 +2677,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C and all five language builders can style the in-app card fill, border and corners. Additional descendant families, Close styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C and all five language builders can style the in-app card fill, border and corners. Retained C can style the independent Close Button and embedded icon. Language Close styling, additional descendant families, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2839,7 +2839,17 @@
             "bindings/rust/tests/notification_slots.rs",
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
-          "scope": "Copied optional fill, border color and width, and four corner radii for the in-app card. C headless draw commands cover transition opacity, default shadow shape, unchanged bounds and independent shadow reset. Software pixels cover opaque fill, border and an authored DROP shadow. Python and JavaScript verify wire fields, replacement, reset and fallback; TypeScript checks types and runs the app example. Go and Rust run with bundled and matching shared providers and verify fallback with an older shared provider. Close chrome remains separate."
+          "scope": "Copied optional fill, border color and width, and four corner radii for the in-app card. C headless draw commands cover transition opacity, default shadow shape, unchanged bounds and independent shadow reset. Software pixels cover opaque fill, border and an authored DROP shadow. Python and JavaScript verify wire fields, replacement, reset and fallback; TypeScript checks types and runs the app example. Go and Rust run with bundled and matching shared providers and verify fallback with an older shared provider. Close chrome has a separate retained API."
+        },
+        {
+          "name": "retained C Notification Close Button styling",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "Copied fills for normal, hover and press, focus ink and mode, corners, cursor and embedded glyph/tint on the actual Close Button. Headless checks verify software fill pixels, glyph replacement, keyboard focus, pointer capture, accessibility activation, transition and the ordinary queued Close. Card and Close styles support Root View ancestry. The language builders and native hardware pixels for this override remain unverified."
         }
       ],
       "upstream_doc": {

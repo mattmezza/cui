@@ -104,6 +104,53 @@ def check_textarea_word_movement(page, session):
     page.wait_for_function(f'{stats}(2) === 0 && {stats}(3) === 0', timeout=3000)
 
 
+def check_textarea_resize(page):
+    page.evaluate("""() => {
+        document.querySelector('#textarea-nowrap').checked = true;
+        cuiGallery.render();
+    }""")
+    page.keyboard.press('Control+End')
+    page.wait_for_function("""() => {
+        const stat = cuiGallery.exports.gallery_textarea_stats;
+        return stat(1) === 1 && stat(2) === stat(0) && stat(0) > 100;
+    }""")
+    samples = page.evaluate("""() => {
+        const canvas = document.querySelector('canvas');
+        const previousWidth = canvas.style.width;
+        const gallery = cuiGallery, e = gallery.exports;
+        try {
+            return [340, 248, 381, 260].map(width => {
+                canvas.style.width = width + 'px';
+                const before = gallery.frame;
+                gallery.render();
+                const clips = [];
+                for (let i = 0; i < e.gallery_count(); i++) {
+                    if (e.gallery_command(i, 0) === 3) {
+                        const x = e.gallery_command(i, 1), width = e.gallery_command(i, 3);
+                        if (!clips.some(([clipX, clipWidth]) => clipX === x && clipWidth === width))
+                            clips.push([x, width]);
+                    }
+                }
+                return {width, frames: gallery.frame - before, clips,
+                        caret: [e.gallery_ime_rect(0), e.gallery_ime_rect(2)]};
+            });
+        } finally {
+            canvas.style.width = previousWidth;
+            document.querySelector('#textarea-nowrap').checked = false;
+            gallery.render();
+        }
+    }""")
+    for sample in samples:
+        assert sample['frames'] == 1 and len(sample['clips']) == 2, sample
+        (field_x, field_width), (viewport_x, viewport_width) = sample['clips']
+        inset = viewport_x - field_x
+        assert field_width == sample['width'] - 48 and inset > 0, sample
+        assert abs(viewport_width + 2 * inset - field_width) < .02, sample
+        caret_x, caret_width = sample['caret']
+        assert caret_width == 1, sample
+        assert viewport_x <= caret_x and caret_x + caret_width <= viewport_x + viewport_width + .02, sample
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -169,6 +216,7 @@ def main():
                     check_input_resize(page, session)
                 elif story == 'Textarea':
                     check_textarea_word_movement(page, session)
+                    check_textarea_resize(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')
             page.wait_for_timeout(100)
@@ -206,6 +254,7 @@ def main():
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
+    print('Textarea no-wrap clip and IME caret stayed inside the field on each resize frame.')
 
 if __name__=='__main__':
     main()

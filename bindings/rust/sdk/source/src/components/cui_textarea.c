@@ -46,9 +46,11 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     }
     float border = !options.no_appearance && !options.no_border ? 1 : 0;
     float px = metrics.padding_x + border, py = metrics.padding_y + border;
-    float width = options.width > 0       ? options.width - 2 * px
-                  : state->viewport.w > 0 ? state->viewport.w
-                                          : 280 - 2 * px;
+    const float default_width = 280;
+    float outer_width = options.width != 0 ? options.width : default_width;
+    float width = (outer_width < 0 ? default_width : outer_width) - 2 * px;
+    if (outer_width < 0 && state->viewport.w > 0)
+        width = state->viewport.w;
     width = fmaxf(1, width);
     float height =
         options.height > 0
@@ -106,7 +108,7 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     }
     cui_color foreground = options.disabled ? theme->muted : theme->text;
     cui_begin_box(ui, id,
-                  (cui_box){.width = options.width ? options.width : 280,
+                  (cui_box){.width = outer_width,
                             .height = height,
                             .fixed_height = true,
                             .clip = true,
@@ -118,9 +120,14 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
                             .border_width = border});
     cui_begin_box(ui, cui_textarea_child(id, 0, 1), (cui_box){.height = py, .fixed_height = true});
     cui_end_box(ui);
-    cui_begin_box(
-        ui, cui_textarea_child(id, 0, 2),
-        (cui_box){.width = -1, .row = true, .height = state->viewport.h, .fixed_height = true});
+    /* Bound the viewport to the actual frame even if the text was wrapped at
+     * a larger width. A clipping parent preserves natural child widths. */
+    cui_begin_box(ui, cui_textarea_child(id, 0, 2),
+                  (cui_box){.width = 1,
+                            .width_percent = true,
+                            .row = true,
+                            .height = state->viewport.h,
+                            .fixed_height = true});
     cui_begin_box(ui, cui_textarea_child(id, 0, 3), (cui_box){.width = px, .fixed_width = true});
     cui_end_box(ui);
     cui_begin_box(ui, cui_textarea_viewport_id(id),

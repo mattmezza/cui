@@ -30,11 +30,28 @@ Editable Textarea consumes Tab and Shift-Tab for indentation by default, includi
 
 The semantic node carries a Textbox role, multiline, read-only, required, invalid, disabled and selection/scroll details. `name` labels the semantic node; it is not a visible label. A custom role and removal from Tab stops are available. The theme's input background/border, text, muted, selection and independent caret tokens are consumed. The shared [insertion caret policy](INPUT.md#insertion-caret) applies while the field is focused and editable. A focused read-only field keeps its selection highlight and hides the insertion caret.
 
+## Resize with the container
+
+Pass the current positive logical width when your layout already knows the
+available space. The text, selection and caret use that width in the current
+frame. Returning to zero selects the default width and rewraps immediately.
+When reflow starts with a visible focused caret, it keeps that caret in view
+at the new width. Scrolling can still move the viewport away from the caret.
+For a field that grows in a parent, use `.width = -1`. The viewport fits the
+parent in the current frame, including in no-wrap mode, while visual rows use
+the last completed width. The first submission estimates the width from the
+280-pixel default. A changed viewport requests another frame through
+`cui_needs_redraw`; that frame uses the tracked width. Hosts that render on
+demand should honor the redraw request during resize.
+[Responsive layout guide](RESPONSIVE_LAYOUT.md)
+
 ## Remaining source gaps
 
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.
 
-Grow-width wrapping uses the previous tracked viewport, with a 280-pixel initial fallback; same-frame intrinsic width changes can therefore require another frame. Placeholder painting uses the core text renderer rather than an independently measured multiline placeholder workspace. There is no source focus shadow or independently configured line-height option. Explicitly sized fields avoid the initial grow-width measurement limitation.
+Same-frame rewrap, caret projection and auto-grow height for an implicitly sized
+field remain open. Placeholder painting uses the core text renderer. Source
+focus shadow and independently configured line height remain open.
 
 Keyboard events marked `ime_composing` or `prefer_character_input` are left unconsumed by Input, the edit engine's routed event helper, and Textarea. They cannot navigate, edit, invoke clipboard shortcuts, submit or insert a newline. Committed text inserts normally, and ordinary keyboard navigation resumes afterward. Textarea paints single-selection preedit and publishes caret geometry to the host. See the transport and lifetime details in the [IME guide](IME.md).
 

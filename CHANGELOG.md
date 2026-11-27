@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Textarea's growing viewport stays inside the field during resize, including
+  with horizontal scrolling. Returning to the default width rewraps the text
+  and updates selection, caret and IME position in the same frame. Reflow
+  keeps a visible focused caret in view and honors explicit scrolling.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can style a Notification's
   Close Button fills, focus, corners, cursor and embedded icon without
   changing dismissal timing. Notification card and Close styles also work

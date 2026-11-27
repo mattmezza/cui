@@ -6,16 +6,25 @@
 #include <stdlib.h>
 #include <string.h>
 static cui_draw_list drawing;
-static cui_textarea_result frame(cui_context *ui, cui_edit *edit, cui_textarea_state *state,
-                                 cui_textarea_options options) {
+static cui_textarea_result frame_in_panel(cui_context *ui, cui_edit *edit,
+                                          cui_textarea_state *state, cui_textarea_options options,
+                                          float panel_width) {
     cui_theme theme = cui_theme_light();
     theme.caret = (cui_color){17, 91, 203, 255};
-    assert(cui_begin_frame(ui, 400, 300, .016f));
+    assert(cui_begin_frame(ui, panel_width > 0 ? 600 : 400, 300, .016f));
+    if (panel_width > 0)
+        cui_begin_box(ui, 20, (cui_box){.width = panel_width, .fixed_width = true});
     cui_textarea_result result =
         cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, state, options);
+    if (panel_width > 0)
+        cui_end_box(ui);
     drawing = cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     return result;
+}
+static cui_textarea_result frame(cui_context *ui, cui_edit *edit, cui_textarea_state *state,
+                                 cui_textarea_options options) {
+    return frame_in_panel(ui, edit, state, options, 0);
 }
 static cui_edit *editor(char *buffer, size_t capacity) {
     cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = buffer,
@@ -456,6 +465,107 @@ static cui_size exact_width(void *user, cui_str text, float size) {
     (void)user;
     (void)size;
     return (cui_size){(float)text.length * 10, 20};
+}
+static void test_resolved_viewport_width(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "0123456789012345678901234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    for (size_t mode = 0; mode < 2; ++mode) {
+        const cui_textarea_options options = {.width = -1, .rows = 3, .no_wrap = mode != 0};
+        const float panel_widths[] = {410, 142, 352.5f, 142, 142};
+        for (size_t i = 0; i < sizeof panel_widths / sizeof panel_widths[0]; ++i) {
+            float panel_width = panel_widths[i];
+            assert(frame_in_panel(ui, edit, &state, options, panel_width).error == CUI_TEXTAREA_OK);
+            cui_rect outer = cui_bounds(ui, 10);
+            assert(outer.w == panel_width);
+            assert(state.viewport.w == outer.w - 22);
+            assert(state.viewport.x == outer.x + 11);
+            assert(cui_needs_redraw(ui) == (i + 1 < sizeof panel_widths / sizeof panel_widths[0]));
+        }
+        assert(state.wrap_width == state.viewport.w);
+        assert(state.count == (options.no_wrap ? 1 : 4));
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+static void test_default_width_rewrap(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    assert(frame(ui, edit, &state, (cui_textarea_options){.width = 62, .rows = 3}).error ==
+           CUI_TEXTAREA_OK);
+    assert(state.count == 5 && state.viewport.w == 40);
+    cui_focus(ui, 10);
+    cui_set_reduced_motion(ui, true);
+    assert(cui_edit_select(edit, 0, 20) == CUI_EDIT_OK);
+    assert(frame(ui, edit, &state, (cui_textarea_options){.rows = 3}).error == CUI_TEXTAREA_OK);
+    assert(cui_bounds(ui, 10).w == 280 && state.viewport.w == 258);
+    assert(state.count == 1 && state.wrap_width == 258 && lines[0].end == 20);
+    cui_rect ime;
+    assert(cui_text_input_rect(ui, &ime));
+    assert(ime.x == state.viewport.x + 200 && ime.y == state.viewport.y);
+    assert(cui_edit_get_state(edit).anchor == 0 && cui_edit_get_state(edit).cursor == 20);
+    bool caret = false, selection = false;
+    for (size_t i = 0; i < drawing.count; ++i) {
+        const cui_draw_command *command = &drawing.commands[i];
+        if (command->type != CUI_DRAW_RECT || command->bounds.h != 20)
+            continue;
+        if (command->color.r == 17 && command->color.g == 91 && command->color.b == 203) {
+            assert(command->bounds.x == ime.x && command->bounds.y == ime.y && command->bounds.w == 1);
+            caret = true;
+        } else if (command->bounds.x == state.viewport.x && command->bounds.y == state.viewport.y &&
+                   command->bounds.w == 200)
+            selection = true;
+    }
+    assert(caret && selection);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+static void test_resize_keeps_visible_caret(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[16];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 16));
+    cui_textarea_options options = {.width = 182, .rows = 2, .no_wrap = true};
+    assert(cui_edit_select(edit, 0, 0) == CUI_EDIT_OK);
+    frame(ui, edit, &state, options);
+    cui_focus(ui, 10);
+    assert(cui_edit_select(edit, 20, 20) == CUI_EDIT_OK);
+    frame(ui, edit, &state, options);
+    cui_rect caret;
+    assert(cui_text_input_rect(ui, &caret));
+    assert(caret.x + caret.w == state.viewport.x + state.viewport.w);
+    options.width = 62;
+    cui_textarea_result result = frame(ui, edit, &state, options);
+    assert(result.error == CUI_TEXTAREA_OK && result.scrolled && !result.selection_changed);
+    assert(cui_text_input_rect(ui, &caret));
+    assert(caret.x + caret.w == state.viewport.x + state.viewport.w);
+
+    /* Scrolling away wins even in a resize frame. Later resizing does not
+     * jump to the caret when it was already outside the previous clip. */
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .x = state.viewport.x + 1,
+                                           .y = state.viewport.y + 1,
+                                           .dx = 80,
+                                           .scroll_precise = true}));
+    options.width = 72;
+    assert(frame(ui, edit, &state, options).scrolled);
+    float scroll = state.scroll_x;
+    assert(cui_text_input_rect(ui, &caret));
+    assert(caret.x >= state.viewport.x + state.viewport.w);
+    options.width = 82;
+    assert(!frame(ui, edit, &state, options).scrolled && state.scroll_x == scroll);
+    assert(cui_edit_get_state(edit).cursor == 20);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
 }
 static void test_wrap_edge_caret(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
@@ -1237,6 +1347,9 @@ static void test_overlay_scrollbars(void) {
     cui_destroy(ui);
 }
 int main(void) {
+    test_resolved_viewport_width();
+    test_default_width_rewrap();
+    test_resize_keeps_visible_caret();
     test_wrap_edge_caret();
     test_overlay_scrollbars();
     test_ime_large_default_document();

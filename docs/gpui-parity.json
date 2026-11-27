@@ -5946,7 +5946,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions; default composition snapshots grow with the actual document. Bidi caret/selection geometry, automatic wrapping context and complete first-frame growth acceptance remain unfinished; see docs/TEXTAREA.md and docs/IME.md."
+        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent, and a change to default width rewraps within the same frame. Implicit-width row layout still uses the previous completed width, and a geometry change requests another frame. Bidi caret/selection geometry, automatic wrapping context and complete first-frame growth acceptance remain unfinished. See docs/TEXTAREA.md and docs/IME.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5962,8 +5962,10 @@
           "name": "measured wrapping, auto-grow and viewport navigation",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_textarea.c"
-          ]
+            "tests/unit/test_textarea.c",
+            "tests/web/test_ime.py"
+          ],
+          "scope": "Headless cases include repeated shrink and grow of the clipped viewport in wrapped and no-wrap modes, redraw until the new width settles, and a same-frame switch from narrow to default width preserving the selection, painted caret and IME anchor. Resizing at a known width keeps an already-visible caret inside the viewport and honors explicit scrolling. The Chromium gallery exercises the no-wrap clip and IME anchor on four successive widths."
         },
         {
           "name": "soft-wrap word modifiers and full-width caret placement",

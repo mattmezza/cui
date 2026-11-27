@@ -83,7 +83,17 @@ ordinary callback or poll handler after stepping.
 ## Implemented C slice
 
 The optional C factory and inline renderer implement the proposed slots.
-The supported kinds, build example and status of language authoring are in
-the [consumer guide](../NOTIFICATION_COMPOSITION.md). The existing language
-builders expose the single Button and optional auto-hide. Immediate custom
-descriptors, OS delivery and host callback ownership keep their contracts.
+The supported kinds and build example are in the [consumer guide](../NOTIFICATION_COMPOSITION.md).
+Immediate custom descriptors, OS delivery and host callback ownership keep
+their contracts.
+
+## Implemented Python slice
+
+`notification_slot` creates a Column with a named role. The builder checks
+direct ownership and conflicts before attachment, and preflights descendants
+and the optional factory before allocating the native tree. Node callbacks
+continue to drain through the ordinary queue after `step`. Headless tests
+exercise a two-action card, reusing it after Close, Body plus a legacy Button,
+and the single-Button fallback against a provider without the optional symbol.
+The [Python workspace](../bindings/bridge/examples/notification_composition.py)
+also has an SDL launch option.

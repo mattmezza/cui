@@ -1106,6 +1106,14 @@ add_test(NAME bridge_python_notification_action COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  CUI_EXPECT_NOTIFICATION_ACTION=1
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_notification_action.py)
+set(CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY "" CACHE FILEPATH "Optional bridge with a single Notification action and without named slots")
+add_test(NAME bridge_python_notification_composition COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY=${CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY}
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_notification_composition.py)
+add_test(NAME bridge_python_notification_composition_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/notification_composition.py)
 add_test(NAME bridge_python_notification_workspace COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/notification_workspace.py)

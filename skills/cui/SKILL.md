@@ -708,8 +708,10 @@ For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body
 and Actions columns for ordinary inline controls. Use the single Button or
 the Actions column for the action position. Child events retain their own
-targets. The five language builders still use the optional single Button.
-See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and an example.
+targets. Python probes `app.supports_notification_slots()` and attaches
+`notification_slot(key, role)` with `notice.children(...)` before mounting.
+JavaScript, TypeScript, Go and Rust offer the optional single Button.
+See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

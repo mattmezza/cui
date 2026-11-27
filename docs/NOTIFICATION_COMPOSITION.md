@@ -1,4 +1,4 @@
-# Compose a retained Notification in C
+# Compose a retained Notification
 
 Use `cui_bridge_notification_slot_create_v1` to add inline controls to a
 retained Notification. A card can have a Body column following its title and
@@ -34,17 +34,61 @@ that need to fit narrow cards.
 
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
-Toggle, Slider (including the retained model), Progress, Input, Textarea,
+Toggle, ordinary Slider, Progress, Input, Textarea,
 NumberInput, Spinner and Skeleton. The normal parent and capacity checks still
-apply. Independently managed surfaces such as other Notifications, Dialogs and
-popup controls require their own placement and focus contracts.
+apply. The controlled Slider model requires Row/Column ancestry. Independently
+managed surfaces such as other Notifications, Dialogs and popup controls
+require their own placement and focus contracts.
 
 Each accepted Button Click or control Change uses the ordinary event record
 with the child as its target. Read the existing queue after the step.
 Application code can close the card when the result of its work calls for it.
 An independent owner Close arrives after the existing exit phase. A disabled
-slot makes its children inert. A child can also be disabled through its usual
-control API. In a timed card, focusing a slot control pauses the timer.
+slot makes its children inert. A pointer click over an inert slot can still
+activate the card body. A child can also be disabled through its usual control
+API. In a timed card, focusing a slot control pauses the timer.
+
+## Python Reports workspace
+
+Use `notification_slot(key, "body")` and `notification_slot(key, "actions")`
+as direct children of `notification()`. Each slot has ordinary Column spacing,
+text defaults and styling. Build the tree before calling `app.mount()`.
+Children keep the ordinary `on_click` and `on_change` callbacks, which run
+when `app.dispatch()` drains the event queue after `app.step()`. The managed SDL
+loop dispatches for you.
+
+```python
+from cui_bridge import button, checkbox, label, notification, notification_slot
+
+status = label("No report selected")
+pin = checkbox("pin", "Pin this draft").on_change(
+    lambda event: status.label("Draft pinned" if event.checked else "Draft unpinned")
+)
+review = button("review").label("Review").on_click(
+    lambda _event: status.label("Reviewing the weekly report")
+)
+card = notification("draft", "Weekly report ready").children(
+    notification_slot("details", "body").children(pin),
+    notification_slot("actions", "actions").children(review),
+).open()
+```
+
+Mount `status` and `card` in the same app tree. Closing and reopening the card
+reuses the mounted children. Check `app.supports_notification_slots()` before
+mounting a slot tree if you support older providers. If the slot factory is
+unavailable, probe `app.supports_notification_action()` for a single Button or
+use a plain card.
+
+Run the complete [Python Reports workspace](../bindings/bridge/examples/notification_composition.py)
+with the bridge configured above. It exercises Pin, Review and Archive
+headlessly. To launch a native window with an SDL-enabled bridge, append
+`--font /path/to/font.ttf`.
+
+```sh
+cmake --build build --target cui_bridge
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY=build/libcui_bridge.so \
+  python bindings/bridge/examples/notification_composition.py
+```
 
 ## Ownership and older providers
 
@@ -62,7 +106,7 @@ also return a state error. A failed factory leaves its output handle intact.
 
 Shared-library consumers can probe for
 `cui_bridge_notification_slot_create_v1`. An older provider can use the
-existing single Button or a text-only notification. Python, JavaScript,
-TypeScript, Go and Rust currently expose the single Button and optional
-auto-hide. Named slot authoring in those builders is pending.
+existing single Button or a text-only notification. Python supports both named
+slots as well as the original action and timer. JavaScript, TypeScript, Go and
+Rust currently expose the single Button and optional auto-hide.
 [Binding examples](BINDING_BUILDERS.md#notification-cards)

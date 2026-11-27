@@ -1,0 +1,78 @@
+"""Run a Reports workspace with a pin control and two notification actions."""
+import argparse
+
+from cui_bridge import App, button, checkbox, column, label, notification, notification_slot
+
+
+def tap(app, widget):
+    x, y, width, height = app.bounds(widget)
+    assert width > 0 and height > 0
+    for phase in ("down", "up"):
+        app.queue_pointer(phase, x + width / 2, y + height / 2)
+    app.step()
+    app.dispatch()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--font", help="TTF or OTF font for the interactive SDL window")
+    args = parser.parse_args()
+    status = label("No report selected")
+    updates = []
+    card = notification("draft-ready", "Weekly report ready").detail(
+        "Your team's draft is ready for feedback."
+    )
+
+    def show_status(message):
+        if not args.font:
+            updates.append(message)
+        status.label(message)
+
+    def archive_report(_event):
+        show_status("Archived the weekly report")
+        card.open(False)
+
+    pin = checkbox("pin-draft", "Pin this draft").on_change(
+        lambda event: show_status("Draft pinned" if event.checked else "Draft unpinned")
+    )
+    review = button("review").primary().label("Review").on_click(
+        lambda _event: show_status("Reviewing the weekly report")
+    )
+    archive = button("archive").outline().label("Archive").on_click(archive_report)
+    card.children(
+        notification_slot("draft-content", "body").gap(6).children(
+            label("Visibility · Private"), pin
+        ),
+        notification_slot("draft-actions", "actions").gap(6).children(review, archive),
+    ).open()
+    reports = column("reports").gap(12).children(
+        label("Reports workspace"),
+        status,
+        button("show-draft").label("Show draft").on_click(lambda _event: card.open()),
+        card,
+    )
+
+    options = {"width": 360, "height": 480, "title": "Reports workspace"}
+    if args.font:
+        options.update(backend="sdl", font_path=args.font)
+    with App(**options) as app:
+        if not app.supports_notification_slots():
+            parser.error("this example requires a bridge with Notification slots")
+        app.mount(reports)
+        if args.font:
+            app.run()
+            return
+        app.step(.4)
+        app.step()
+        tap(app, pin)
+        tap(app, review)
+        assert card.is_open()
+        tap(app, archive)
+        app.step(.4)
+        assert not card.is_open()
+    assert updates == ["Draft pinned", "Reviewing the weekly report", "Archived the weekly report"]
+    print(updates[-1])
+
+
+if __name__ == "__main__":
+    main()

@@ -204,6 +204,10 @@ class _API:
         if hasattr(lib, "cui_bridge_notification_action_create_v1"):
             self.create_notification_action = bind("notification_action_create_v1", C.c_int, C.c_void_p,
                                                    _Handle, C.c_char_p, C.POINTER(_Handle))
+        self.create_notification_slot = None
+        if hasattr(lib, "cui_bridge_notification_slot_create_v1"):
+            self.create_notification_slot = bind("notification_slot_create_v1", C.c_int, C.c_void_p,
+                                                 _Handle, C.c_uint32, C.c_char_p, C.POINTER(_Handle))
         self.create_attachment_slot = None
         if hasattr(lib, "cui_bridge_attachment_slot_create_v1"):
             self.create_attachment_slot = bind("attachment_slot_create_v1", C.c_int, C.c_void_p,
@@ -636,6 +640,14 @@ _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 AttachmentSlotRole = Literal["media", "overlay", "metadata", "actions"]
 _ATTACHMENT_SLOT_ROLES = {"media": 1, "overlay": 2, "metadata": 3, "actions": 4}
 
+NotificationSlotRole = Literal["body", "actions"]
+_NOTIFICATION_SLOT_ROLES = {"body": 1, "actions": 2}
+_NOTIFICATION_CONTENT_KINDS = {
+    "row", "column", "label", "badge", "configured_badge", "avatar", "kbd", "tag", "icon",
+    "image", "button", "button_group", "checkbox", "switch", "toggle", "slider", "progress",
+    "input", "textarea", "number_input", "spinner", "skeleton",
+}
+
 
 class Widget:
     def __init__(self, kind: str, key: str | None = None, text: str = ""):
@@ -678,6 +690,7 @@ class Widget:
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
         self._notification_auto_hide = None
+        self._notification_slot: int | None = None
         self._checked_set = False
         self._selected: Widget | None = None
         self._anchor: Widget | None = None
@@ -771,7 +784,8 @@ class Widget:
             raise RuntimeError("Set action before mounting")
         if not isinstance(button, Widget) or button.kind != "button":
             raise TypeError("Notification action requires a Button")
-        if self._children:
+        if any(child._notification_slot != _NOTIFICATION_SLOT_ROLES["body"]
+               for child in self._children):
             raise ValueError("Notification accepts one action")
         if button._app is not None or button._disposed:
             raise ValueError("Notification action must be unattached")
@@ -782,12 +796,20 @@ class Widget:
         from .dialog_composition import validate_children
         validate_children(self, children)
         is_attachment = self.kind == "attachment"
-        if not is_attachment and self.kind not in _CONTAINER:
+        is_notification = self.kind == "notification"
+        if not is_attachment and not is_notification and self.kind not in _CONTAINER:
             raise ValueError("component does not accept children")
         if self._app is not None:
             raise RuntimeError("Mount children before attaching the tree")
         if any(not isinstance(child, Widget) for child in children):
             raise TypeError("children must be widgets")
+        if any((child._notification_slot is not None) != is_notification for child in children):
+            raise ValueError("use notification_slot() as a direct child of a Notification")
+        if is_notification:
+            roles = [child._notification_slot or _NOTIFICATION_SLOT_ROLES["actions"]
+                     for child in (*self._children, *children)]
+            if len(set(roles)) != len(roles):
+                raise ValueError("Notification accepts one Body and one action position")
         if self.kind in _GROUP and any(child.kind != "item" and not (self.kind == "carousel" and child._carousel_slot in (1, 2)) for child in children):
             raise ValueError("groups require item children")
         if any((child._attachment_slot is not None) != is_attachment for child in children):
@@ -966,7 +988,8 @@ class Widget:
 
     def disabled(self, value: bool = True) -> "Widget":
         if (self.kind not in _DISABLED and self._attachment_slot is None and
-                self._dialog_slot is None and self._dialog_config is None):
+                self._dialog_slot is None and self._dialog_config is None and
+                self._notification_slot is None):
             raise ValueError("component does not support disabled")
         if type(value) is not bool:
             raise TypeError("disabled must be a bool")
@@ -2358,6 +2381,17 @@ def notification(key: str, text: str = "") -> Widget:
     return Widget("notification", key, text)
 
 
+def notification_slot(key: str, role: NotificationSlotRole) -> Widget:
+    """Create a Body or Actions column for a retained Notification."""
+    if not _utf8(key):
+        raise ValueError("Notification slot key must be nonempty")
+    if not isinstance(role, str) or role not in _NOTIFICATION_SLOT_ROLES:
+        raise ValueError("Notification slot role must be body or actions")
+    slot = Widget("column", key)
+    slot._notification_slot = _NOTIFICATION_SLOT_ROLES[role]
+    return slot
+
+
 def focus_trap(key: str, text: str = "") -> Widget:
     return Widget("focus_trap", key, text)
 
@@ -2699,11 +2733,19 @@ class App:
                 raise RuntimeError("Button focus requires cui_bridge_set_button_focus_v1")
             if node._notification_auto_hide is not None and not self.supports_notification_auto_hide():
                 raise RuntimeError("Notification auto-hide unavailable in this bridge")
-            if parent is not None and parent.kind == "notification":
-                if node.kind != "button" or len(parent._children) != 1:
+            if node._notification_slot is not None:
+                if parent is None or parent.kind != "notification":
+                    raise ValueError("Notification slot requires a direct Notification parent")
+                if not self.supports_notification_slots():
+                    raise RuntimeError("Notification slots unavailable in this bridge")
+            elif parent is not None and parent.kind == "notification":
+                if node.kind != "button":
                     raise ValueError("Notification accepts one Button action")
                 if not self.supports_notification_action():
                     raise RuntimeError("Notification action unavailable in this bridge")
+            if (any(ancestor._notification_slot is not None for ancestor in lineage) and
+                    node.kind not in _NOTIFICATION_CONTENT_KINDS):
+                raise ValueError(f"{node.kind} cannot be placed inside a Notification slot")
             if node._attachment_slot is not None:
                 if parent is None or parent.kind != "attachment":
                     raise ValueError("Attachment slots require a direct Attachment parent")
@@ -2815,6 +2857,9 @@ class App:
                 elif node._carousel_slot is not None:
                     self._api.check(self._api.create_carousel_slot(self._ptr, parent_handle,
                         node._carousel_slot, _utf8(key), C.byref(handle)))
+                elif node._notification_slot is not None:
+                    self._api.check(self._api.create_notification_slot(
+                        self._ptr, parent_handle, node._notification_slot, _utf8(key), C.byref(handle)))
                 elif parent is not None and parent.kind == "notification":
                     self._api.check(self._api.create_notification_action(self._ptr, parent_handle,
                                                                          _utf8(key), C.byref(handle)))
@@ -2923,7 +2968,7 @@ class App:
                     node._change("set_step_status", node._step_status)
                 if ((node.kind in _DISABLED and (node.kind != "item" or node._disabled)) or
                     node._attachment_slot is not None or node._dialog_slot is not None or
-                    node._dialog_config is not None):
+                    node._dialog_config is not None or node._notification_slot is not None):
                     node._change("set_disabled", int(node._disabled))
                 if node.kind == "collapsible" or (node.kind == "item" and node._open_set):
                     node._change("set_open", int(node._open))
@@ -3512,6 +3557,11 @@ class App:
         self._ensure_open()
         return self._api.create_notification_action is not None
 
+    def supports_notification_slots(self) -> bool:
+        """Report support for retained Notification Body and Actions columns."""
+        self._ensure_open()
+        return self._api.create_notification_slot is not None
+
     def supports_attachment_slots(self) -> bool:
         self._ensure_open()
         return self._api.create_attachment_slot is not None
@@ -3699,7 +3749,7 @@ __all__ += ["status_bar", "toolbar", "title_bar", "icon", "message"]
 
 __all__ += ["attachment", "image", "tree", "time_field", "color_picker", "calendar", "date_picker", "otp_input"]
 
-__all__ += ["form", "input_group", "notification"]
+__all__ += ["form", "input_group", "notification", "notification_slot", "NotificationSlotRole"]
 
 __all__ += ["focus_trap"]
 

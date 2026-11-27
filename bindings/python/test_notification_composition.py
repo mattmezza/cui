@@ -1,0 +1,153 @@
+"""Headless retained Notification slot contracts and legacy provider fallback."""
+import os
+import unittest
+
+import cui_bridge as cui
+
+
+def click(app, widget):
+    x, y, width, height = app.bounds(widget)
+    assert width > 0 and height > 0
+    for phase in ("down", "up"):
+        app.queue_pointer(phase, x + width / 2, y + height / 2)
+    app.step()
+
+
+class NotificationComposition(unittest.TestCase):
+    def test_direct_ownership_and_action_conflicts(self):
+        card = cui.notification("card")
+        body = cui.notification_slot("body", "body")
+        actions = cui.notification_slot("actions", "actions")
+        for key, role in (("", "body"), ("slot", "footer"), ("a\0b", "body")):
+            with self.assertRaises(ValueError):
+                cui.notification_slot(key, role)
+        with self.assertRaisesRegex(ValueError, "direct child"):
+            cui.column().children(body)
+        with self.assertRaisesRegex(ValueError, "direct child"):
+            card.children(body, cui.column())
+        with self.assertRaisesRegex(ValueError, "one Body"):
+            card.children(body, cui.notification_slot("second", "body"))
+        self.assertEqual(card._children, [])
+
+        card.action(cui.button("legacy")).children(body)
+        with self.assertRaisesRegex(ValueError, "one action position"):
+            card.children(actions)
+        other = cui.notification("other").children(actions)
+        with self.assertRaisesRegex(ValueError, "one action"):
+            other.action(cui.button("conflict"))
+
+    def test_preflight_rejects_portals_before_allocating(self):
+        with cui.App() as app:
+            tooltip = cui.tooltip("tooltip", "Help")
+            body = cui.notification_slot("body", "body").children(cui.row().children(tooltip))
+            root = cui.column().children(cui.notification("card").children(body))
+            with self.assertRaisesRegex(ValueError, "tooltip cannot be placed"):
+                app.mount(root)
+            for widget in (root, body, tooltip):
+                self.assertIsNone(widget._handle)
+            app.mount(cui.column().children(cui.label("Subsequent mount works")))
+            app.step()
+
+    def test_body_and_legacy_action_can_coexist(self):
+        calls = []
+        status = cui.label("Private report")
+        body = cui.notification_slot("body", "body").children(status)
+        review = cui.button("review").label("Review").on_click(lambda event: calls.append(event.node))
+        card = cui.notification("card", "Draft").children(body).action(review).open()
+        with cui.App() as app:
+            app.mount(cui.column().children(card))
+            app.step(.4)
+            app.step()
+            self.assertGreater(app.bounds(status)[3], 0)
+            click(app, review)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual(calls, [review])
+            self.assertTrue(card.is_open())
+
+    def test_child_events_disable_and_reopen(self):
+        events = []
+        pin = cui.checkbox("pin", "Pin").on_change(
+            lambda event: events.append((event.node, event.checked))
+        )
+        review = cui.button("review").label("Review").on_click(lambda event: events.append(event.node))
+        archive = cui.button("archive").label("Archive").on_click(lambda event: events.append(event.node))
+        body = cui.notification_slot("body", "body").children(cui.label("Private"), pin)
+        actions = cui.notification_slot("actions", "actions").gap(4).children(review, archive)
+        card = (cui.notification("card", "Report ready").children(actions, body).open()
+                .on_close(lambda event: events.append(event.node)))
+        with cui.App(width=300, height=460) as app:
+            self.assertTrue(app.supports_notification_slots())
+            app.mount(cui.column().children(card))
+            app.step(.4)
+            app.step()
+            # Geometry follows slot roles regardless of authoring order.
+            bounds = [app.bounds(widget) for widget in (pin, review, archive)]
+            for first, second in zip(bounds, bounds[1:]):
+                self.assertLessEqual(first[1] + first[3], second[1])
+
+            click(app, pin)
+            self.assertEqual(events, [])
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual(events, [(pin, True)])
+            click(app, archive)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(events[-1], archive)
+            self.assertTrue(card.is_open())
+
+            actions.disabled()
+            app.step()
+            click(app, review)
+            event, = app.poll_events()
+            # The inert slot has no pointer target. The independent card can
+            # still receive a body click and start its usual dismissal.
+            self.assertEqual(event.type, "click")
+            self.assertIs(event.node, card)
+            self.assertFalse(card.is_open())
+            app.step(.4)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(events[-1], card)
+            actions.disabled(False)
+            card.open()
+            app.step(.4)
+            app.step()
+            click(app, review)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(events[-1], review)
+            self.assertTrue(card.is_open())
+        with self.assertRaisesRegex(RuntimeError, "disposed App"):
+            actions.disabled()
+
+    def check_older_provider(self, app):
+        self.assertFalse(app.supports_notification_slots())
+        self.assertTrue(app.supports_notification_action())
+        body = cui.notification_slot("body", "body")
+        root = cui.column().children(cui.notification("card").children(body))
+        with self.assertRaisesRegex(RuntimeError, "slots unavailable"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        self.assertIsNone(body._handle)
+        calls = []
+        action = cui.button("legacy-action").label("Review").on_click(lambda event: calls.append(event.node))
+        card = cui.notification("legacy-card", "Report").action(action).open()
+        app.mount(cui.column().children(card))
+        app.step(.4)
+        app.step()
+        click(app, action)
+        self.assertEqual(app.dispatch(), 1)
+        self.assertEqual(calls, [action])
+        self.assertTrue(card.is_open())
+
+    def test_missing_optional_symbol(self):
+        with cui.App() as app:
+            app._api.create_notification_slot = None
+            self.check_older_provider(app)
+
+    @unittest.skipUnless(os.getenv("CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"),
+                         "requires a real bridge without the slot symbol")
+    def test_real_older_provider(self):
+        with cui.App(library=os.environ["CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"]) as app:
+            self.check_older_provider(app)
+
+
+if __name__ == "__main__":
+    unittest.main()

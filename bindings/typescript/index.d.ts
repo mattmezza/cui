@@ -79,6 +79,9 @@ export class App {
   supports_dialog_action_notifications(): boolean;
   /** Consume the shared FIFO with named Footer action snapshots enabled. */
   poll_dialog_action_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | undefined;
+  supports_dialog_close_notifications(): boolean;
+  /** Consume the shared FIFO with built-in close causes and supported named Footer activations. */
+  poll_dialog_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1 | undefined;
 
   constructor(options?: AppOptions);
   set_window_visible(visible: boolean): this;
@@ -203,6 +206,15 @@ export interface DialogActionNotificationV1 extends NotificationBaseV1 {
   readonly dialogHandle: NotificationHandleV1;
   readonly dialog?: Dialog | AlertDialog;
   readonly role: Exclude<DialogAction, 'none'>;
+  readonly source: 'pointer' | 'keyboard' | 'accessibility' | undefined;
+  readonly eventIndex: number | undefined;
+}
+export type DialogCloseCause = 'confirm' | 'cancel' | 'close-icon' | 'escape' | 'outside-press' | 'request';
+export interface DialogCloseNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'dialog-close';
+  readonly node?: Dialog | AlertDialog;
+  readonly result: 1 | 2 | 3;
+  readonly cause: DialogCloseCause;
   readonly source: 'pointer' | 'keyboard' | 'accessibility' | undefined;
   readonly eventIndex: number | undefined;
 }

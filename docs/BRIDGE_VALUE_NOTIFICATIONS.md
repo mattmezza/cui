@@ -77,6 +77,7 @@ Unrequested and unclassified closes still project to SURFACE. Named Footer
 activations and the resulting ordinary owner CLOSE remain separate.
 [C usage and supported causes](DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
 · [Python example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python)
+· [JavaScript and TypeScript examples](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-javascript-and-typescript)
 
 ## Backward compatibility and failures
 

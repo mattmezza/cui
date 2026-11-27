@@ -133,8 +133,8 @@ Beta is ready only when all five outcomes below have evidence:
 1. **Component APIs and bindings.** Extend typed interactions and compound
    styling in retained builders. Joined Button groups have typed changes in
    all five bindings. Typed Dialog Footer actions are in C and all five
-   bindings. C and Python report built-in dismissal causes on existing CLOSE
-   records. Add close causes to JavaScript, TypeScript, Go and Rust, and extend
+   bindings. C, Python, JavaScript and TypeScript report built-in dismissal
+   causes on existing CLOSE records. Add close causes to Go and Rust, and extend
    notification content. [Close causes](docs/DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.

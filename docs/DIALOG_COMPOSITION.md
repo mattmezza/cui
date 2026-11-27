@@ -585,9 +585,9 @@ An authored Footer Button still produces its separate Click and an ordinary
 owner CLOSE. Sheet, Popover and other owners use their existing SURFACE
 payload. The ordinary V1 poll, older providers and polls without the new
 mask return the original surface result. These projections read the same
-queue and each record is delivered once. C and Python can opt into the cause.
-JavaScript, TypeScript, Go, and Rust currently read the ordinary Surface result
-for these closes.
+queue and each record is delivered once. C, Python, JavaScript and TypeScript
+can opt into the cause. Go and Rust currently read the ordinary Surface
+result for these closes.
 
 ### Read named Footer actions in Python
 
@@ -689,6 +689,41 @@ or later for type stripping.
 ```sh
 node bindings/node/examples/dialog-actions.cjs
 node bindings/typescript/examples/dialog_actions.ts
+```
+
+### Read built-in close causes in JavaScript and TypeScript
+
+Check `app.supports_dialog_close_notifications()` before selecting the manual
+poll. Use `app.step_only()` to advance a frame and keep records available for
+the poll.
+
+```js
+app.step_only();
+for (let event; (event = app.poll_dialog_notification_v1()) !== undefined;) {
+  if (event.kind === 'dialog-close') {
+    console.log(event.cause, event.result, event.source, event.eventIndex);
+  }
+}
+```
+
+TypeScript narrows this branch to `DialogCloseNotificationV1`. The frozen
+record includes a copied handle, a `bigint` frame and an optional live owner
+in `node`. The optional `source` and `eventIndex` fields can be `undefined`
+independently. A programmatic request has neither. A named Footer Button has
+its own `dialog-action` record, followed by the ordinary `surface-close` with
+the owner result. The poll enables named actions when the provider supports
+them. Older libraries and addons can keep using their original polls or
+callback dispatch. The new poll fails before draining if it is unavailable.
+
+Run the [JavaScript](../bindings/node/examples/dialog-close-causes.cjs) or
+[TypeScript](../bindings/typescript/examples/dialog_close_causes.ts) Reports
+workspace with the addon built above. The workspace updates its status after
+an Escape dismissal and a programmatic close. Run the TypeScript example
+with Node 22.18 or later.
+
+```sh
+node bindings/node/examples/dialog-close-causes.cjs
+node bindings/typescript/examples/dialog_close_causes.ts
 ```
 
 ### Read named Footer actions in Go

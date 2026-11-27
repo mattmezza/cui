@@ -85,6 +85,30 @@ Configure with `-DCUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY=/path/to/libcui_bridge.s
 to include the compatibility case with an actual older composed Dialog
 provider. The focused Node CTest set is `^node_dialog_action_notifications`.
 
+## Built-in Dialog close causes
+
+Use `app.supports_dialog_close_notifications()` to check the addon, V1
+layout and advertised close category. After `step_only()`, call
+`app.poll_dialog_notification_v1()` for one immutable
+`DialogCloseNotificationV1`, named Footer action, or ordinary value record.
+An empty queue returns `undefined`. The poll requests the named action
+category when available. A missing capability fails before consuming an event.
+
+A `dialog-close` has a typed `cause` (`confirm`, `cancel`, `close-icon`,
+`escape`, `outside-press` or `request`), the existing `result`, and optionally
+a live owner in `node`. The copied frame is an exact `bigint`. Optional
+`source` and `eventIndex` can be absent independently. Owner closes after
+named Footer activation still use the ordinary `surface-close` view.
+[Runnable Reports workspace](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-javascript-and-typescript)
+
+The headless Node suite checks real keyboard and pointer dismissal,
+programmatic requests, named action order and callback delivery. It also
+validates type narrowing, optional fields and malformed records. Run
+`^node_dialog_close_notifications` after building `cui_node_bindings` and, on
+Linux, `cui_node_dialog_close_provider`. Set
+`-DCUI_NODE_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` to include a
+real provider with named actions and without built-in close evidence.
+
 ## Validation and reproduction
 
 `bindings/node/test/value-notifications-v1.test.cjs` uses actual queued input for

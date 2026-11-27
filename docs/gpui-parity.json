@@ -180,7 +180,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and Python can observe built-in close causes on the existing CLOSE. JavaScript, TypeScript, Go and Rust close-cause views, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C, Python, JavaScript and TypeScript can observe built-in close causes on the existing CLOSE. Go and Rust close-cause views, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -281,9 +281,14 @@
             "tests/unit/test_dialog_surface_legacy.c",
             "bindings/python/test_dialog_close_notifications.py",
             "bindings/python/examples/dialog_close_causes.py",
+            "bindings/node/test/dialog-close-notifications.test.cjs",
+            "bindings/node/test/dialog-close-notifications-protocol.test.cjs",
+            "bindings/node/test/dialog-close-notifications.types.ts",
+            "bindings/node/examples/dialog-close-causes.cjs",
+            "bindings/typescript/examples/dialog_close_causes.ts",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in C bridge and Python views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python verifies current and pre-cause providers. Typed JavaScript, TypeScript, Go and Rust views and physical accessibility validation remain open."
+          "scope": "Opt-in C bridge, Python, JavaScript and TypeScript views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python and Node verify current and pre-cause providers. Go and Rust views and physical accessibility validation remain open."
         }
       ],
       "upstream_doc": {
@@ -6391,7 +6396,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and Python can observe built-in close causes on the existing CLOSE. JavaScript, TypeScript, Go and Rust close-cause views, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C, Python, JavaScript and TypeScript can observe built-in close causes on the existing CLOSE. Go and Rust close-cause views, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -6493,9 +6498,14 @@
             "tests/unit/test_dialog_surface_legacy.c",
             "bindings/python/test_dialog_close_notifications.py",
             "bindings/python/examples/dialog_close_causes.py",
+            "bindings/node/test/dialog-close-notifications.test.cjs",
+            "bindings/node/test/dialog-close-notifications-protocol.test.cjs",
+            "bindings/node/test/dialog-close-notifications.types.ts",
+            "bindings/node/examples/dialog-close-causes.cjs",
+            "bindings/typescript/examples/dialog_close_causes.ts",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in C bridge and Python views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python verifies current and pre-cause providers. Typed JavaScript, TypeScript, Go and Rust views and physical accessibility validation remain open."
+          "scope": "Opt-in C bridge, Python, JavaScript and TypeScript views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python and Node verify current and pre-cause providers. Go and Rust views and physical accessibility validation remain open."
         }
       ],
       "upstream_doc": {

@@ -1242,6 +1242,12 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.dialog_action.source);
         NOTIFY_UINT("actionFlags", event->payload.dialog_action.flags);
         NOTIFY_UINT("eventIndex", event->payload.dialog_action.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
+        NOTIFY_UINT("result", event->payload.dialog_close.result);
+        NOTIFY_UINT("cause", event->payload.dialog_close.cause);
+        NOTIFY_UINT("source", event->payload.dialog_close.source);
+        NOTIFY_UINT("closeFlags", event->payload.dialog_close.flags);
+        NOTIFY_UINT("eventIndex", event->payload.dialog_close.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1407,16 +1413,24 @@ static bool attachment_actions_supported(void) {
            (categories & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1);
 }
 
-static napi_value dialog_action_notifications(napi_env env, napi_callback_info info) {
+static napi_value dialog_notification_support(napi_env env, napi_callback_info info,
+                                              uint32_t category) {
     napi_value v[1], result;
     js_app *app;
     if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
         return NULL;
     value_notification_poll_fn poll;
     uint32_t categories;
-    bool supported = !value_notification_api(&poll, &categories) &&
-                     (categories & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
+    bool supported = !value_notification_api(&poll, &categories) && (categories & category);
     return napi_get_boolean(env, supported, &result) == napi_ok ? result : NULL;
+}
+
+static napi_value dialog_action_notifications(napi_env env, napi_callback_info info) {
+    return dialog_notification_support(env, info, CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
+}
+
+static napi_value dialog_close_notifications(napi_env env, napi_callback_info info) {
+    return dialog_notification_support(env, info, CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1);
 }
 
 static napi_value attachment_actions(napi_env env, napi_callback_info info) {
@@ -1468,12 +1482,18 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
     const char *error = value_notification_api(&poll_query, &categories);
     if (error)
         return fail(env, error);
-    uint32_t enabled = categories & (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
-                                     CUI_BRIDGE_VALUE_SELECTION_V1 | category);
-    if (!enabled || (enabled & category) != category)
-        return fail(env, category == CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
-                             ? "Dialog action notifications unavailable"
-                             : "V1 value notification categories unavailable");
+    uint32_t requested = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+                         CUI_BRIDGE_VALUE_SELECTION_V1 | category;
+    if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+        requested |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+    uint32_t enabled = categories & requested;
+    if (!enabled || (enabled & category) != category) {
+        if (category == CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+            return fail(env, "Dialog action notifications unavailable");
+        if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+            return fail(env, "Dialog close notifications unavailable");
+        return fail(env, "V1 value notification categories unavailable");
+    }
     uint32_t capacity = 4097, required = 0;
     char *text = malloc(capacity);
     if (!text)
@@ -1517,7 +1537,7 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1575,6 +1595,21 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
             free(text);
             return fail(env, "invalid Dialog action evidence");
         }
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
+        const cui_bridge_dialog_close_notice_v1 close = event.payload.dialog_close;
+        if (event.kind != CUI_BRIDGE_NOTIFY_LIFECYCLE ||
+            (event.node_kind != CUI_BRIDGE_DIALOG && event.node_kind != CUI_BRIDGE_ALERT_DIALOG) ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length || event.legacy.checked || event.legacy.selected.slot ||
+            event.legacy.selected.generation || close.result < CUI_BRIDGE_SURFACE_ACCEPTED ||
+            close.result > CUI_BRIDGE_SURFACE_CLOSED || event.legacy.value != close.result ||
+            close.cause < CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 ||
+            close.cause > CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 ||
+            (close.cause == CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 && close.flags) ||
+            !valid_action_evidence(close.source, close.flags, close.event_index)) {
+            free(text);
+            return fail(env, "invalid Dialog close evidence");
+        }
     }
     napi_value result = notification_object(env, &event, text);
     free(text);
@@ -1588,6 +1623,9 @@ static napi_value poll_component_notification_v1(napi_env env, napi_callback_inf
 }
 static napi_value poll_dialog_action_notification_v1(napi_env env, napi_callback_info info) {
     return poll_component_values(env, info, CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
+}
+static napi_value poll_dialog_notification_v1(napi_env env, napi_callback_info info) {
+    return poll_component_values(env, info, CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1);
 }
 #ifdef CUI_NODE_NOTIFICATION_TESTS
 /* Conversion-only fixture: roundtrip a uint64, without inventing UI evidence. */
@@ -3364,6 +3402,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("attachmentActions", attachment_actions, 0);
     EXPORT("dialogActionNotifications", dialog_action_notifications, 0);
     EXPORT("pollDialogActionNotificationV1", poll_dialog_action_notification_v1, 0);
+    EXPORT("dialogCloseNotifications", dialog_close_notifications, 0);
+    EXPORT("pollDialogNotificationV1", poll_dialog_notification_v1, 0);
 #ifdef CUI_NODE_NOTIFICATION_TESTS
     EXPORT("testNotificationFrame", notification_frame_fixture, 0);
 #endif

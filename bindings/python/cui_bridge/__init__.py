@@ -52,6 +52,12 @@ class _Handle(C.Structure):
     _fields_ = [("slot", C.c_uint32), ("generation", C.c_uint32)]
 
 
+class _TextareaLayoutV1(C.Structure):
+    _fields_ = [("struct_size", C.c_uint32), ("schema_version", C.c_uint32),
+                ("width", C.c_float), ("height", C.c_float), ("rows", C.c_uint32),
+                ("min_rows", C.c_uint32), ("max_rows", C.c_uint32), ("flags", C.c_uint32)]
+
+
 class _VirtualListRow(C.Structure):
     _fields_ = [("item", _Handle), ("extent", C.c_float)]
 
@@ -177,6 +183,10 @@ class _API:
         bind_spinner_api(self, bind)
         from .popover_options import bind_api as bind_popover_api
         bind_popover_api(self, bind)
+        self.configure_textarea_layout = (
+            bind("textarea_configure_layout_v1", C.c_int, C.c_void_p, _Handle,
+                 C.POINTER(_TextareaLayoutV1))
+            if hasattr(self.lib, "cui_bridge_textarea_configure_layout_v1") else None)
         from .dialog_composition import bind_api as bind_dialog_api
         bind_dialog_api(self, bind)
         from .pagination_options import bind_api as bind_pagination_api
@@ -488,7 +498,7 @@ _DISABLED = {"button", "slider", "pagination", "rating", "collapsible", "item"} 
 _NUMERIC |= {"attachment"}
 _EDITABLE |= {"command", "otp_input", "input_group", "editor"}
 _GROUP |= {"settings", "dock", "questionnaire", "sidebar", "command", "virtual_list", "table", "tree", "form", "input_group", "message_scroller", "carousel", "resizable"}
-_DETAIL |= {"input", "number_input", "attachment", "input_group", "notification", "editor"}
+_DETAIL |= {"input", "textarea", "number_input", "attachment", "input_group", "notification", "editor"}
 _VISUAL |= {"settings", "dock", "questionnaire", "sidebar", "command", "virtual_list", "chart", "table", "data_table", "plot", "attachment", "image", "tree", "color_picker", "date_picker", "form", "input_group", "message_scroller", "carousel", "resizable", "text_view", "editor"}
 _DISABLED |= {"dock", "questionnaire", "speech", "sidebar", "command", "virtual_list", "chart", "data_table", "tree", "time_field", "color_picker", "calendar", "date_picker", "otp_input", "toolbar", "form", "input_group", "carousel", "resizable", "text_view", "editor"}
 _SELECTED = {"sidebar","radio_group", "tabs", "select", "combobox", "dropdown_button", "list_view", "menu", "stepper", "tree", "carousel"}
@@ -697,6 +707,7 @@ class Widget:
         self._kbd_style = None
         self._radio_tooltip: tuple[bytes, int] | None = None
         self._detail = ""
+        self._textarea_layout = None
         self._open = False
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
@@ -1188,12 +1199,55 @@ class Widget:
 
     def detail(self, text: str) -> "Widget":
         if self.kind not in _DETAIL:
-            raise ValueError("detail belongs to alert")
+            raise ValueError("detail is unavailable for this widget")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
         if self.kind == "attachment" and getattr(self, "_attachment_options", None) is not None:
             from .attachment_options import single_line
             single_line(text)
-        self._change("set_detail", _utf8(text))
+        value = _utf8(text)
+        if self.kind != "textarea" or value or self._detail:
+            if self.kind == "textarea" and self._app is not None:
+                self._app._require_textarea_layout()
+            self._change("set_detail", value)
         self._detail = text
+        return self
+
+    def textarea_layout(
+        self, *, width: float = 0, height: float = 0, rows: int = 0,
+        min_rows: int = 0, max_rows: int = 0, auto_grow: bool = False,
+        no_wrap: bool = False, readonly: bool = False, no_indent: bool = False,
+    ) -> "Widget":
+        """Replace Textarea layout options. With no arguments, restore defaults."""
+        if self.kind != "textarea":
+            raise TypeError("textarea_layout requires Textarea")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if type(width) not in (int, float) or not (width == -1 or 0 <= width <= 4096):
+            raise ValueError("width must be -1 or in [0, 4096]")
+        if type(height) not in (int, float) or not 0 <= height <= 4096:
+            raise ValueError("height must be in [0, 4096]")
+        for name, value in (("rows", rows), ("min_rows", min_rows), ("max_rows", max_rows)):
+            if type(value) is not int or not 0 <= value <= 512:
+                raise ValueError(f"{name} must be an integer in [0, 512]")
+        if max_rows and max_rows < min_rows:
+            raise ValueError("max_rows must be at least min_rows when specified")
+        flags = 0
+        for bit, (name, value) in enumerate((("auto_grow", auto_grow), ("no_wrap", no_wrap),
+                                             ("readonly", readonly), ("no_indent", no_indent))):
+            if type(value) is not bool:
+                raise TypeError(f"{name} must be bool")
+            flags |= int(value) << bit
+        layout = None
+        if width or height or rows or min_rows or max_rows or flags:
+            layout = _TextareaLayoutV1(C.sizeof(_TextareaLayoutV1), 1, width, height, rows,
+                                       min_rows, max_rows, flags)
+            if (width and not layout.width) or (height and not layout.height):
+                raise ValueError("dimensions must fit a bridge float")
+        if self._app is not None and (layout is not None or self._textarea_layout is not None):
+            self._app._require_textarea_layout()
+            self._change("configure_textarea_layout", C.byref(layout) if layout is not None else None)
+        self._textarea_layout = layout
         return self
 
     def set_disclosure_title_state(
@@ -2776,6 +2830,8 @@ class App:
                 raise RuntimeError("text defaults unavailable in this bridge")
             seen.add(id(node))
             popover_preflight(node, self)
+            if node.kind == "textarea" and (node._textarea_layout is not None or node._detail):
+                self._require_textarea_layout()
             from .dialog_composition import preflight as dialog_preflight
             dialog_preflight(node, parent, self)
             disclosure_preflight(node, parent, self)
@@ -3045,8 +3101,10 @@ class App:
                     node._change("set_disabled", int(node._disabled))
                 if node.kind == "collapsible" or (node.kind == "item" and node._open_set):
                     node._change("set_open", int(node._open))
-                if node.kind in _DETAIL:
+                if node.kind in _DETAIL and (node.kind != "textarea" or node._detail):
                     node._change("set_detail", _utf8(node._detail))
+                if node._textarea_layout is not None:
+                    node._change("configure_textarea_layout", C.byref(node._textarea_layout))
                 if node._stepper_wrapped_fill is not None:
                     node._change("set_stepper_wrapped_fill_v1", *node._stepper_wrapped_fill)
                 if node._stepper_centered_fill is not None:
@@ -3662,6 +3720,15 @@ class App:
     def supports_popover_options(self) -> bool:
         from .popover_options import supported
         return supported(self)
+
+    def supports_textarea_layout(self) -> bool:
+        """Report retained Textarea layout and placeholder support."""
+        self._ensure_open()
+        return self._api.configure_textarea_layout is not None
+
+    def _require_textarea_layout(self) -> None:
+        if not self.supports_textarea_layout():
+            raise RuntimeError("Textarea options require cui_bridge_textarea_configure_layout_v1")
 
     def supports_popover_secondary_trigger(self) -> bool:
         from .popover_options import supports_secondary_trigger

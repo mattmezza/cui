@@ -19,6 +19,8 @@ This is a tested API subset for each family. The
 options; the [machine-readable coverage](binding-coverage.json) keeps all 78 entries.
 Clipboard and Theme are app services; the other families have component builders.
 This is language authoring coverage, not complete option or feature parity.
+The [Textarea guide](TEXTAREA.md#configure-a-retained-textarea-in-python-or-javascript)
+shows a runnable notes field with auto-grow, a placeholder and a change handler.
 
 ## Dependencies and compiler
 

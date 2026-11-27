@@ -276,6 +276,44 @@ static napi_value make_node(napi_env env, napi_callback_info info) {
     return expose_node(env, v[0], node);
 }
 static int optional_bridge_symbol(void *out, size_t size, const char *name);
+static napi_value textarea_layout(napi_env env, napi_callback_info info) {
+    napi_value v[9];
+    js_app *app;
+    uint32_t operation;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app) || !uint_arg(env, v[1], &operation))
+        return NULL;
+    cui_bridge_status (*configure)(cui_bridge_app *, cui_bridge_node,
+                                   const cui_bridge_textarea_layout_v1 *) = NULL;
+    bool supported = optional_bridge_symbol(&configure, sizeof configure,
+                                            "cui_bridge_textarea_configure_layout_v1");
+    if (operation == 0) {
+        napi_value result;
+        return napi_get_boolean(env, supported, &result) == napi_ok ? result : NULL;
+    }
+    if (operation > 2)
+        return fail(env, "unknown Textarea layout operation");
+    if (!supported)
+        return fail(env, "Textarea options require a compatible bridge");
+    js_node *node;
+    if (!args(env, info, operation == 1 ? 9 : 3, v) || !node_arg(env, v[2], app, &node))
+        return NULL;
+    if (operation == 2)
+        return status(env, configure(app->bridge, node->node, NULL));
+    cui_bridge_textarea_layout_v1 layout = {.struct_size = sizeof layout,
+                                           .schema_version = CUI_BRIDGE_TEXTAREA_LAYOUT_V1};
+    double width, height;
+    if (!number_arg(env, v[3], &width) || !number_arg(env, v[4], &height) ||
+        !uint_arg(env, v[5], &layout.rows) || !uint_arg(env, v[6], &layout.min_rows) ||
+        !uint_arg(env, v[7], &layout.max_rows) || !uint_arg(env, v[8], &layout.flags))
+        return NULL;
+    if (!(width == -1 || (width >= 0 && width <= 4096)) || height < 0 || height > 4096 ||
+        (width && !(float)width) || (height && !(float)height))
+        return fail(env, "Textarea dimensions are out of range");
+    layout.width = (float)width;
+    layout.height = (float)height;
+    return status(env, configure(app->bridge, node->node, &layout));
+}
+
 static napi_value supports_text_defaults(napi_env env, napi_callback_info info) {
     napi_value v[1], result;
     js_app *app;
@@ -3668,6 +3706,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("setTextDefaults", set_text_defaults, 0);
     EXPORT("spinnerPresentation", spinner_presentation, 0);
     EXPORT("popoverOptions", popover_options, 0);
+    EXPORT("textareaLayout", textarea_layout, 0);
     EXPORT("dialogOptions", dialog_options, 0);
     EXPORT("dialogSlot", dialog_slot, 0);
     EXPORT("paginationOptions", pagination_options, 0);

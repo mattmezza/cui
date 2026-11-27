@@ -71,9 +71,71 @@ the current document, selection and undo history, and queue no event. Use
 `cui_bridge_poll_event_ex` to read copied `CHANGE` events from actual edits.
 Applications loading an older shared provider can check for
 `cui_bridge_textarea_configure_layout_v1` before using the options.
-The versioned descriptor and placeholder setter are exposed in retained C.
-Python, JavaScript, TypeScript, Go and Rust currently expose the existing
-Textarea builder and text-change API.
+
+## Configure a retained Textarea in Python or JavaScript
+
+Use `textarea_layout` to size a notes field and `detail` to supply its
+placeholder. Each layout call replaces the previous options. Call
+`textarea_layout()` to restore the default width and three-row layout, and
+`detail("")` to clear the placeholder. `on_change` delivers committed edit
+snapshots through the same dispatch path as before.
+
+These apps grow the Notes field from three to eight rows and let Tab move
+focus to Topic. Set `CUI_FONT` to the path of a local TTF or OTF font to open
+an SDL window, or leave it unset for a headless smoke run. See the
+[binding setup guide](BINDING_BUILDERS.md) for installing the bridge and
+language bindings.
+
+```python
+import os
+from cui_bridge import App, column, input, label, textarea
+
+font = os.environ.get("CUI_FONT")
+with App(backend="sdl" if font else "none", font_path=font,
+         width=640, height=420, title="Notes") as app:
+    status = label("Start writing")
+    notes = textarea("notes").on_change(
+        lambda event: status.label(f"{len(event.text)} characters")
+    )
+    if app.supports_textarea_layout():
+        notes.detail("Write a note").textarea_layout(
+            width=-1, min_rows=3, max_rows=8, auto_grow=True, no_indent=True
+        )
+    app.mount(column().gap(12).children(label("Notes"), notes, input("topic"), status))
+    if font:
+        app.run()
+    else:
+        app.step()
+```
+
+```javascript
+const { App, column, input, label, textarea } = require('@cui/native');
+
+const font = process.env.CUI_FONT;
+const app = new App({
+  backend: font ? 'sdl' : 'headless', fontPath: font, width: 640, height: 420,
+  title: 'Notes',
+});
+try {
+  const status = label('Start writing');
+  const notes = textarea('notes').on_change(event =>
+    status.label(`${Array.from(event.text).length} characters`));
+  if (app.supports_textarea_layout()) {
+    notes.detail('Write a note').textarea_layout({
+      width: -1, min_rows: 3, max_rows: 8, auto_grow: true, no_indent: true,
+    });
+  }
+  app.mount(column().gap(12).children(label('Notes'), notes, input('topic'), status));
+  if (font) app.run();
+  else app.step();
+} finally {
+  app.dispose();
+}
+```
+
+TypeScript exposes `TextareaLayout` for the same options object. Passing
+`null` to `textarea_layout` also resets the JavaScript and TypeScript builder.
+Go and Rust currently expose the existing Textarea builder and text-change API.
 
 ## Resize with the container
 

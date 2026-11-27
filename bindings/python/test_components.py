@@ -12,6 +12,88 @@ class Components(unittest.TestCase):
         app.queue_pointer('up',x+w/2,y+h/2)
         app.step()
 
+    def test_textarea_layout_keeps_text_events_and_tab_routing(self):
+        text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        changes = []
+        with App(width=640, height=400) as app:
+            self.assertTrue(app.supports_textarea_layout())
+            notes = (textarea("notes", text).detail("Write a note")
+                     .textarea_layout(width=90, auto_grow=True, max_rows=5, readonly=True)
+                     .on_change(changes.append))
+            next_field = input("next").on_change(changes.append)
+            app.mount(column().children(notes, next_field)).step()
+            wrapped = app.bounds(notes)
+            self.assertEqual(wrapped[2], 90)
+            self.press(app, notes)
+            app.queue_text("ignored")
+            app.step()
+            self.assertEqual(notes.current_text(), text)
+            self.assertEqual(app.dispatch(), 0)
+            for options in (dict(width=float("nan")), dict(rows=True), dict(height=-1),
+                            dict(min_rows=8, max_rows=2), dict(readonly=1)):
+                with self.assertRaises((TypeError, ValueError)):
+                    notes.textarea_layout(**options)
+            app.step()
+            self.assertEqual(app.bounds(notes), wrapped)
+
+            notes.textarea_layout(width=90, auto_grow=True, no_wrap=True, no_indent=True)
+            app.step()
+            self.assertLess(app.bounds(notes)[3], wrapped[3])
+            app.queue_text("é")
+            app.step()
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(changes[0].node, notes)
+            self.assertIn("é", changes[0].text)
+            app.queue_key("down", "tab")
+            app.step()
+            app.queue_text("Next")
+            app.step()
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(changes[1].node, next_field)
+            self.assertEqual(changes[1].text, "Next")
+
+            notes.textarea_layout(width=-1, height=105)
+            app.step()
+            self.assertEqual(app.bounds(notes)[2:], (608, 105))
+            notes.textarea_layout().detail("")
+            app.step()
+            self.assertEqual(app.bounds(notes)[2], 280)
+            self.assertEqual(notes.current_text(), changes[0].text)
+            self.assertEqual(app.dispatch(), 0)
+
+    def check_older_textarea_provider(self, app):
+        self.assertFalse(app.supports_textarea_layout())
+        notes = textarea("note").detail("Write a note")
+        root = column().children(notes)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_textarea_configure_layout_v1"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        notes.detail("").textarea_layout(rows=4)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_textarea_configure_layout_v1"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        notes.textarea_layout()
+        app.mount(root).step()
+        self.press(app, notes)
+        app.queue_text("Legacy")
+        app.step()
+        self.assertEqual(notes.current_text(), "Legacy")
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_textarea_configure_layout_v1"):
+            notes.textarea_layout(readonly=True)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_textarea_configure_layout_v1"):
+            notes.detail("Write a note")
+        app.queue_text("!")
+        app.step()
+        self.assertEqual(notes.current_text(), "Legacy!")
+
+    def test_older_textarea_provider(self):
+        with App() as app, patch.object(app._api, "configure_textarea_layout", None):
+            self.check_older_textarea_provider(app)
+        legacy = os.environ.get("CUI_TEXTAREA_LEGACY_LIBRARY")
+        if legacy:
+            with App(library=legacy) as app:
+                self.check_older_textarea_provider(app)
+
     def test_boolean_events_and_disabled(self):
         for factory in (checkbox,radio,switch,toggle):
             with self.subTest(factory=factory.__name__), App(width=800,height=800) as app:

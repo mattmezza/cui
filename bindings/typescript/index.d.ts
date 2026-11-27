@@ -166,7 +166,24 @@ export function slider(key?: string): Slider & PartShadowStyled<0|1|3>;
 export function progress(key?: string): NumericControl;
 export function badge(key?: string, text?: string): Label & ShadowStyled & PartShadowStyled<0|1>;
 export function input(key?: string, text?: string): Input & ShadowStyled & PartShadowStyled<0|1>;
-export function textarea(key?: string, text?: string): Input;
+export interface TextareaLayout {
+  /** Logical pixels. -1 fills the available width, 0 uses 280. */
+  width?: number;
+  /** Logical pixels. 0 uses row sizing. */
+  height?: number;
+  rows?: number;
+  min_rows?: number;
+  max_rows?: number;
+  auto_grow?: boolean;
+  no_wrap?: boolean;
+  readonly?: boolean;
+  no_indent?: boolean;
+}
+export interface Textarea extends Input {
+  /** Copy replacement options. Omit the argument or pass null to reset. */
+  textarea_layout(options?: Readonly<TextareaLayout> | null): this;
+}
+export function textarea(key?: string, text?: string): Textarea;
 export function number_input(key?: string): NumberInput;
 
 export interface Composite extends Node {children(...items: (Node | Node[])[]): this}
@@ -727,6 +744,7 @@ export interface App {
   supports_rating_options(): boolean;
   supports_dialog_composition(): boolean;
   supports_popover_options(): boolean;
+  supports_textarea_layout(): boolean;
   supports_popover_secondary_trigger(): boolean;
   supports_pagination_options(): boolean;
 }

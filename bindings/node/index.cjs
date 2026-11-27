@@ -12,6 +12,7 @@ const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
 const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2xl":7,"3xl":8,"4xl":9,"5xl":10,"6xl":11,"7xl":12,"8xl":13,"9xl":14});
 const NODE = Symbol('CUI node');
+const TEXTAREA_LAYOUT = Symbol('Textarea layout');
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
@@ -185,10 +186,17 @@ function requestsRadioMotion(node) {
 const stepperWrappedFillUnavailable = 'Stepper wrapped Fill requires cui_bridge_set_stepper_wrapped_fill_v1';
 const stepperCenteredFillUnavailable = 'Stepper centered Fill requires cui_bridge_set_stepper_centered_fill_v1';
 const stepperFillUnavailable = 'Stepper Fill requires cui_bridge_set_stepper_fill';
+const textareaLayoutUnavailable = 'Textarea options require cui_bridge_textarea_configure_layout_v1';
+const textareaFlagNames = ['auto_grow', 'no_wrap', 'readonly', 'no_indent'];
+const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
+const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...textareaFlagNames]);
+
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
   if (node.textDefaultsValue && !app.supports_text_defaults()) {
     throw new Error('text defaults unavailable in this bridge');
   }
+  if (node.kind === 13 && (node[TEXTAREA_LAYOUT] || node.detailValue) &&
+      !app.supports_textarea_layout()) throw new Error(textareaLayoutUnavailable);
   if (node.kbdStyleValue && !app.supportsKbdStyle()) throw new Error('Kbd style requires cui_bridge_set_kbd_style_v1');
   if (node.kbdStrokeValue && !app.supportsKbdStroke()) throw new Error('Typed Kbd requires cui_bridge_set_kbd_stroke_v1');
   if (node.virtualListAxisValue === 'horizontal' && !app.supportsVirtualListAxis()) throw new Error('VirtualList axis unavailable');
@@ -623,7 +631,66 @@ class Node {
   }
   current_text() { if(!editable.has(this.kind)) throw new Error('no editable text'); return this.owner ? native.getText(this.owner.handle,this[NODE]) : this.textValue; }
   on_change(callback) { if((!disabledKinds.has(this.kind) && ![46,64,74,80].includes(this.kind) || [4,19,60].includes(this.kind)) || typeof callback!=='function') throw new TypeError('invalid change callback'); this.changeValue=callback; return this; }
-  detail(text) { if(!detailKinds.has(this.kind) || typeof text!=='string') throw new TypeError('detail requires alert text');if(this.owner)native.setDetail(this.owner.handle,this[NODE],text);this.detailValue=text;return this; }
+  detail(text) {
+    if ((this.kind !== 13 && !detailKinds.has(this.kind)) || typeof text !== 'string')
+      throw new TypeError('detail requires text and a widget that supports it');
+    if (this.kind === 13 && (text.includes('\0') || Buffer.byteLength(text) > 4096))
+      throw new RangeError('Textarea placeholder must fit 4096 UTF-8 bytes with no NUL');
+    if (this.owner) {
+      this.owner._alive();
+      if (this.kind !== 13 || text || this.detailValue) {
+        if (this.kind === 13 && !this.owner.supports_textarea_layout())
+          throw new Error(textareaLayoutUnavailable);
+        native.setDetail(this.owner.handle, this[NODE], text);
+      }
+    }
+    this.detailValue = text;
+    return this;
+  }
+  textarea_layout(options = null) {
+    if (this.kind !== 13) throw new TypeError('textarea_layout requires Textarea');
+    let layout = null;
+    if (options !== null) {
+      if (typeof options !== 'object' || (Object.getPrototypeOf(options) !== Object.prototype &&
+          Object.getPrototypeOf(options) !== null))
+        throw new TypeError('expected a Textarea layout object or null');
+      for (const name of Object.keys(options))
+        if (!textareaOptionNames.has(name)) throw new TypeError(`unknown Textarea option ${name}`);
+      const { width = 0, height = 0 } = options;
+      if (!Number.isFinite(width) || !(width === -1 || (width >= 0 && width <= 4096)) ||
+          (width && !Math.fround(width)))
+        throw new RangeError('width must be -1 or in [0, 4096] and fit a bridge float');
+      if (!Number.isFinite(height) || height < 0 || height > 4096 ||
+          (height && !Math.fround(height)))
+        throw new RangeError('height must be in [0, 4096] and fit a bridge float');
+      const rowCounts = textareaRowNames.map(name => {
+        const { [name]: value = 0 } = options;
+        if (!Number.isInteger(value) || value < 0 || value > 512)
+          throw new RangeError(`${name} must be an integer in [0, 512]`);
+        return value;
+      });
+      const [, minRows, maxRows] = rowCounts;
+      if (maxRows && maxRows < minRows)
+        throw new RangeError('max_rows must be at least min_rows when specified');
+      let flags = 0;
+      for (const [bit, name] of textareaFlagNames.entries()) {
+        const { [name]: value = false } = options;
+        if (typeof value !== 'boolean') throw new TypeError(`${name} must be boolean`);
+        if (value) flags |= 1 << bit;
+      }
+      if (width || height || rowCounts.some(Boolean) || flags)
+        layout = [width, height, ...rowCounts, flags];
+    }
+    if (this.owner) {
+      this.owner._alive();
+      if (layout || this[TEXTAREA_LAYOUT]) {
+        if (!this.owner.supports_textarea_layout()) throw new Error(textareaLayoutUnavailable);
+        native.textareaLayout(this.owner.handle, layout ? 1 : 2, this[NODE], ...(layout ?? []));
+      }
+    }
+    this[TEXTAREA_LAYOUT] = layout;
+    return this;
+  }
   set_card_style(style) {
     if (this.kind !== 62) throw new TypeError('set_card_style requires Notification');
     const wire = notificationCardStyleWire(style);
@@ -1326,7 +1393,9 @@ class App {
         native.setNotificationCloseStyle(this.handle, node[NODE], node.notificationCloseStyleWire);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
-      if(detailKinds.has(node.kind))native.setDetail(this.handle,node[NODE],node.detailValue);
+      if (detailKinds.has(node.kind) || (node.kind === 13 && node.detailValue))
+        native.setDetail(this.handle, node[NODE], node.detailValue);
+      if (node[TEXTAREA_LAYOUT]) native.textareaLayout(this.handle, 1, node[NODE], ...node[TEXTAREA_LAYOUT]);
       if(node.kind===52)native.setAttachmentStatus(this.handle,node[NODE],node.attachmentValue);
       if(node.imageValue)native.setImage(this.handle,node[NODE],...node.imageValue);
       if(node.kind===55)native.setTime(this.handle,node[NODE],...node.timeValue);
@@ -1742,6 +1811,10 @@ class App {
   supports_rating_options() { return ratingOptions.supports(this); }
   supports_dialog_composition() { return dialogs.supports(this); }
   supports_popover_options() { return popoverOptions.supports(this); }
+  supports_textarea_layout() {
+    this._alive();
+    return typeof native.textareaLayout === 'function' && native.textareaLayout(this.handle, 0);
+  }
   supports_popover_secondary_trigger() { return popoverOptions.supportsSecondaryTrigger(this); }
   supports_pagination_options() { return paginationOptions.supports(this); }
   supports_spinner_icon_resource() { return spinners.supportsResource(this); }

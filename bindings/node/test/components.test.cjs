@@ -19,6 +19,93 @@ for(const name of ['input','textarea']) {
   app.mount(c.column().children(f)).step();press(app,f);app.text_input('é').step();app.text_input('✓').step();
   assert.equal(f.current_text(),'é✓');assert.deepEqual(events,['é','é✓']);assert.throws(()=>app.text_input('bad\0text'));app.dispose();assert.throws(()=>f.current_text());
 }
+
+function checkOlderTextareaProvider() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_textarea_layout(), false);
+    const notes = c.textarea('notes').detail('Write a note');
+    const root = c.column().children(notes);
+    assert.throws(() => app.mount(root), /cui_bridge_textarea_configure_layout_v1/);
+    notes.detail('').textarea_layout({rows: 4});
+    assert.throws(() => app.mount(root), /cui_bridge_textarea_configure_layout_v1/);
+    notes.textarea_layout(null);
+    app.mount(root).step();
+    press(app, notes);
+    app.text_input('Legacy').step();
+    assert.equal(notes.current_text(), 'Legacy');
+    assert.throws(() => notes.textarea_layout({readonly: true}), /cui_bridge_textarea_configure_layout_v1/);
+    assert.throws(() => notes.detail('Write a note'), /cui_bridge_textarea_configure_layout_v1/);
+    app.text_input('!').step();
+    assert.equal(notes.current_text(), 'Legacy!');
+  } finally {
+    app.dispose();
+  }
+}
+
+if (process.env.CUI_EXPECT_LEGACY_TEXTAREA === '1') {
+  checkOlderTextareaProvider();
+  console.log('PASS legacy provider keeps Textarea editing');
+  process.exit(0);
+}
+
+{
+  const app = new c.App({width: 640, height: 400});
+  try {
+    assert.equal(app.supports_textarea_layout(), true);
+    const text = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const events = [];
+    const config = {width: 90, auto_grow: true, max_rows: 5, readonly: true};
+    const notes = c.textarea('notes', text).detail('Write a note').textarea_layout(config)
+      .on_change(event => events.push(event));
+    const next = c.input('next').on_change(event => events.push(event));
+    config.width = 120;
+    app.mount(c.column().children(notes, next)).step();
+    const wrapped = notes.bounds();
+    assert.equal(wrapped.width, 90);
+    press(app, notes);
+    assert.equal(app.text_input('ignored').step(), 0);
+    assert.equal(notes.current_text(), text);
+    for (const invalid of [{width: NaN}, {rows: true}, {height: -1}, {min_rows: 8, max_rows: 2},
+                            {readonly: 1}, {unexpected: 1}]) {
+      assert.throws(() => notes.textarea_layout(invalid));
+    }
+    assert.throws(() => notes.detail('bad\0text'));
+    assert.equal(app.step(), 0);
+    assert.deepEqual(notes.bounds(), wrapped);
+
+    notes.textarea_layout({width: 90, auto_grow: true, no_wrap: true, no_indent: true});
+    assert.equal(app.step(), 0);
+    assert.ok(notes.bounds().height < wrapped.height);
+    assert.equal(app.text_input('é').step(), 1);
+    assert.equal(events[0].node, notes);
+    assert.match(events[0].text, /é/);
+    assert.equal(app.key('down', 'tab').step(), 0);
+    assert.equal(app.text_input('Next').step(), 1);
+    assert.equal(events[1].node, next);
+    assert.equal(events[1].text, 'Next');
+
+    notes.textarea_layout({width: -1, height: 105});
+    assert.equal(app.step(), 0);
+    assert.equal(notes.bounds().width, 608);
+    assert.equal(notes.bounds().height, 105);
+    notes.textarea_layout(null).detail('');
+    assert.equal(app.step(), 0);
+    assert.equal(notes.bounds().width, 280);
+    assert.equal(notes.current_text(), events[0].text);
+  } finally {
+    app.dispose();
+  }
+}
+{
+  const supports = c.App.prototype.supports_textarea_layout;
+  try {
+    c.App.prototype.supports_textarea_layout = () => false;
+    checkOlderTextareaProvider();
+  } finally {
+    c.App.prototype.supports_textarea_layout = supports;
+  }
+}
 console.log('PASS real component state, disabled, ranges and UTF-8 callbacks');
 
 {

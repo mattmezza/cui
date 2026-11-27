@@ -5938,6 +5938,9 @@
       "sample": "web/gallery.c",
       "tests": [
         "bindings/bridge/tests/test_bridge_components.c",
+        "bindings/node/test/components.test.cjs",
+        "bindings/python/test_components.py",
+        "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_textarea.c"
       ],
@@ -5985,14 +5988,17 @@
           ]
         },
         {
-          "name": "optional retained Textarea layout, placeholder and editing policy in C",
+          "name": "optional retained Textarea layout, placeholder and editing policy in C, Python and JS/TS",
           "status": "tested",
           "evidence": [
             "include/cui/cui_bridge.h",
             "docs/TEXTAREA.md",
-            "bindings/bridge/tests/test_bridge_components.c"
+            "bindings/bridge/tests/test_bridge_components.c",
+            "bindings/node/test/components.test.cjs",
+            "bindings/python/test_components.py",
+            "bindings/typescript/components.typecheck.ts"
           ],
-          "scope": "The retained C bridge copies width, height, row sizing, wrapping, read-only and Tab traversal options and a placeholder. Tests retain the three-row default, verify input routing and copied text changes, and exercise reset and stale handles. Language builders still expose their existing Textarea text and change methods."
+          "scope": "The retained C bridge copies width, height, row sizing, wrapping, read-only and Tab traversal options and a placeholder. Headless tests in C, Python and Node retain the three-row default, verify input routing and copied text changes, and exercise reset. The Python and Node wrappers preserve ordinary Textarea editing with older providers. TypeScript restricts the layout method to Textarea. Go and Rust expose the existing Textarea text and change methods."
         },
         {
           "name": "complete documented source behavior and visual parity",

@@ -4,7 +4,7 @@
 
 - Retained Textarea adds opt-in width, height, row counts, auto-grow,
   wrapping, read-only mode, normal Tab traversal and a copied placeholder
-  in C, Python, JavaScript and TypeScript. Layout changes preserve the
+  in C, Python, JavaScript, TypeScript, Go and Rust. Layout changes preserve the
   document and the existing edit event queue.
 
 - C apps can declare fixed and flexible columns with `cui_responsive_columns`.

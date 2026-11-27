@@ -501,6 +501,25 @@ static cui_bridge_status go_popover_configure(cui_bridge_app *app, cui_bridge_no
   : CUI_BRIDGE_INVALID_STATE;
 }
 
+static cui_bridge_status (*textarea_configure)(cui_bridge_app *, cui_bridge_node,
+                                              const cui_bridge_textarea_layout_v1 *);
+static void go_textarea_initialize(void) {
+ if (bridge_lib) {
+  go_load_optional_symbol(&textarea_configure, sizeof textarea_configure,
+                          "cui_bridge_textarea_configure_layout_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  textarea_configure = cui_bridge_textarea_configure_layout_v1;
+ }
+#endif
+}
+static int go_textarea_layout_supported(void) { return textarea_configure != NULL; }
+static cui_bridge_status go_textarea_configure(cui_bridge_app *app, cui_bridge_node node,
+                                               const cui_bridge_textarea_layout_v1 *layout) {
+ return textarea_configure ? textarea_configure(app, node, layout) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
 #if defined(CUI_GO_STATIC)
 #pragma weak cui_bridge_dialog_configure_v1
 #pragma weak cui_bridge_dialog_slot_create_v1
@@ -1145,6 +1164,7 @@ static int bridge_open(const char *path) {
  go_stepper_wrapped_fill_initialize();
  go_stepper_centered_fill_initialize();
  go_popover_initialize();
+ go_textarea_initialize();
  go_dialog_initialize();
  go_virtual_list_initialize();
  go_disclosure_initialize();
@@ -1197,6 +1217,7 @@ static int bridge_open(const char *path) {
  go_stepper_wrapped_fill_initialize();
  go_stepper_centered_fill_initialize();
  go_popover_initialize();
+ go_textarea_initialize();
  go_dialog_initialize();
  go_virtual_list_initialize();
  go_disclosure_initialize();
@@ -1257,6 +1278,7 @@ import (
 
 const (
 	buttonKind             = C.CUI_BRIDGE_BUTTON
+	textareaKind           = C.CUI_BRIDGE_TEXTAREA
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
 )
@@ -1285,6 +1307,7 @@ type Options struct {
 }
 type Node struct {
 	popoverOptions *PopoverOptions
+	textareaLayout *TextareaLayout
 	dialogOptions  *DialogOptions
 	dialogSlot     DialogSlotRole
 	dialogAction   DialogAction
@@ -2628,6 +2651,10 @@ func (a *App) Mount(root *Node) error {
 		if n.textDefaults != nil && C.go_text_defaults_supported() == 0 {
 			return ErrTextDefaultsUnavailable
 		}
+		if n.kind == textareaKind && (n.textareaLayout != nil || n.detail != "") &&
+			C.go_textarea_layout_supported() == 0 {
+			return ErrTextareaLayoutUnavailable
+		}
 		if n.notificationCardStyle != nil && C.go_notification_card_style_supported() == 0 {
 			return ErrNotificationCardStyleUnavailable
 		}
@@ -3266,6 +3293,11 @@ func (a *App) Mount(root *Node) error {
 			C.free(unsafe.Pointer(p))
 			if e != nil {
 				return e
+			}
+		}
+		if n.textareaLayout != nil {
+			if err := n.configureTextareaLayout(n.textareaLayout); err != nil {
+				return err
 			}
 		}
 		if n.attachmentOptions != nil {
@@ -4290,7 +4322,7 @@ func (a *App) Value(n *Node) (float64, error) {
 	return float64(v), nil
 }
 func Input(key string) *Node       { return &Node{kind: 12, key: key} }
-func Textarea(key string) *Node    { return &Node{kind: 13, key: key} }
+func Textarea(key string) *Node    { return &Node{kind: textareaKind, key: key} }
 func NumberInput(key string) *Node { return &Node{kind: 14, key: key, min: 0, max: 100, step: 1} }
 func (a *App) QueueText(v string) error {
 	if err := a.check(); err != nil {
@@ -4330,6 +4362,10 @@ func (n *Node) Detail(v string) *Node {
 	if n.err != nil {
 		return n
 	}
+	if n.kind == textareaKind {
+		n.err = n.setTextareaPlaceholder(v)
+		return n
+	}
 	if n.kind != 12 && n.kind != 14 && n.kind != 16 && n.kind != 20 && n.kind != 21 && n.kind != 22 && n.kind != 23 && n.kind != 32 && n.kind != 51 && n.kind != 52 && n.kind != 61 && n.kind != 62 && n.kind != 68 && (n.kind < 24 || n.kind > 27) {
 		n.err = errors.New("detail requires Alert, Select, or ComboBox")
 		return n
@@ -4353,6 +4389,33 @@ func (n *Node) Detail(v string) *Node {
 		}
 	}
 	return n
+}
+
+func (n *Node) setTextareaPlaceholder(v string) error {
+	if n.removed {
+		return errors.New("removed node")
+	}
+	if err := valid(v); err != nil {
+		return err
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if v != "" || n.detail != "" {
+			if C.go_textarea_layout_supported() == 0 {
+				return ErrTextareaLayoutUnavailable
+			}
+			p := cs(v)
+			err := result(C.go_set_detail_text(n.app.ptr, n.handle, p))
+			C.free(unsafe.Pointer(p))
+			if err != nil {
+				return err
+			}
+		}
+	}
+	n.detail = v
+	return nil
 }
 func (n *Node) Open(v bool) *Node {
 	if n.err != nil {
@@ -7663,6 +7726,46 @@ func (a *App) SupportsPopoverOptions() (bool, error) {
 		return false, e
 	}
 	return C.go_popover_supported() != 0, nil
+}
+
+// SupportsTextareaLayout reports optional retained Textarea layout and placeholder support.
+func (a *App) SupportsTextareaLayout() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_textarea_layout_supported() != 0, nil
+}
+
+func (n *Node) configureTextareaLayout(layout *TextareaLayout) error {
+	supported, err := n.app.SupportsTextareaLayout()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrTextareaLayoutUnavailable
+	}
+	if layout == nil {
+		return result(C.go_textarea_configure(n.app.ptr, n.handle, nil))
+	}
+	wire := C.cui_bridge_textarea_layout_v1{
+		struct_size: C.sizeof_cui_bridge_textarea_layout_v1, schema_version: C.CUI_BRIDGE_TEXTAREA_LAYOUT_V1,
+		width: C.float(layout.Width), height: C.float(layout.Height),
+		rows: C.uint32_t(layout.Rows), min_rows: C.uint32_t(layout.MinRows),
+		max_rows: C.uint32_t(layout.MaxRows),
+	}
+	if layout.AutoGrow {
+		wire.flags |= C.CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1
+	}
+	if layout.NoWrap {
+		wire.flags |= C.CUI_BRIDGE_TEXTAREA_NO_WRAP_V1
+	}
+	if layout.ReadOnly {
+		wire.flags |= C.CUI_BRIDGE_TEXTAREA_READONLY_V1
+	}
+	if layout.NoIndent {
+		wire.flags |= C.CUI_BRIDGE_TEXTAREA_NO_INDENT_V1
+	}
+	return result(C.go_textarea_configure(n.app.ptr, n.handle, &wire))
 }
 
 // SupportsPopoverSecondaryTrigger reports support for opt-in right-click.

@@ -4,6 +4,9 @@ For installable local wheel, npm, Go module and Rust crate artifacts, see the
 [packaging guide](PACKAGING.md). Linux alpha packages are tested outside the
 checkout; registry publication and other platform packages remain pending.
 
+The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
+uses a growing Textarea with a placeholder and a change callback.
+
 The `cui-builders` crate is a native Rust authoring layer over `libcui_bridge`. Its `Kind` enum follows the public bridge kind list in [`cui_bridge.h`](../include/cui/cui_bridge.h), including the legacy native components delivered through Settings. Use `App::slider_model` for the independent controlled Slider route and
 `App::build_button_group` for joined Button groups. The existing exhaustive
 `Kind` enum remains source compatible. This is the current bridge scope, not full parity with all 78 CUI manifest entries. Its node handles are app-scoped; calls reject handles from another app, and the C bridge rejects removed nodes. The `App` contains an `Rc` marker and cannot be sent or shared across threads. C strings are checked for interior NUL and the bridge's 4096-byte limit before FFI. Rust callbacks execute during `dispatch()` after `step()` returns from C; no Rust closure is passed into native frames.

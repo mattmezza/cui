@@ -135,7 +135,55 @@ try {
 
 TypeScript exposes `TextareaLayout` for the same options object. Passing
 `null` to `textarea_layout` also resets the JavaScript and TypeScript builder.
-Go and Rust currently expose the existing Textarea builder and text-change API.
+
+## Configure a retained Textarea in Go or Rust
+
+The Go and Rust Notes examples use the same layout and keep the default
+Textarea available when the loaded provider predates layout support.
+Run the [Go example](../bindings/go/examples/textarea_notes/main.go) from
+`bindings/go` with `go run ./examples/textarea_notes`. To open the native
+window, pass `-tags cui_native` to `go run` and set `CUI_FONT` to the path
+of a TTF or OTF font. See [Go setup](GO_BUILDERS.md).
+
+```go
+notes := cui.Textarea("notes")
+if supported, err := app.SupportsTextareaLayout(); err != nil {
+    return err
+} else if supported {
+    notes.Detail("Write a note").TextareaLayout(&cui.TextareaLayout{
+        Width: -1, MinRows: 3, MaxRows: 8, AutoGrow: true, NoIndent: true,
+    })
+}
+```
+
+Go copies the layout when the method returns. After mounting, use
+`notes.SetTextareaLayout(options)` to check errors directly. Pass `nil` to
+restore the default layout. Use `Detail("")` to clear the placeholder.
+
+Run the [Rust example](../bindings/rust/examples/textarea_notes.rs) from
+`bindings/rust` with `cargo run --offline --locked --example textarea_notes`.
+Use `--features native` and set `CUI_FONT` to open the native window.
+See [Rust setup](RUST_BUILDERS.md).
+
+```rust
+let supported = app.supports_textarea_layout();
+let mut notes = app.build_child(column, Kind::Textarea, "notes")?;
+if supported {
+    notes = notes.detail_text("Write a note")?.textarea_layout(Some(TextareaLayout {
+        width: -1.,
+        min_rows: 3,
+        max_rows: 8,
+        auto_grow: true,
+        no_indent: true,
+        ..Default::default()
+    }))?;
+}
+let notes = notes.finish();
+```
+
+After building, use `app.textarea_layout(notes, options)` to replace options.
+Pass `None` to restore the default layout or call
+`app.detail_text(notes, "")` to clear the placeholder.
 
 ## Resize with the container
 

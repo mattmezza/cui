@@ -18,7 +18,7 @@ event layout, and functions are unchanged. New kinds are appended.
 | Progress | `cui_progress` | value in [0,1] | Width fixed at 160 |
 | Badge | `cui_badge`, optional `cui_badge_ex` and `cui_badge_with_icon` | Legacy text pill, or a configured count, dot or artwork indicator around retained children | Configured Badge preserves ordinary child actions and reports current indicator geometry. [Retained C guide](BRIDGE_BADGE.md). |
 | Input | `cui_input_ex` | per-node edit model, text, change, disabled | 4096 UTF-8 bytes |
-| Textarea | `cui_textarea` | Per-node multiline edit model, copied text changes, disabled, optional width, row sizing, wrapping, read-only and Tab policy in C, Python, JavaScript and TypeScript | 4096 UTF-8 bytes, 512 layout lines. [C setup](TEXTAREA.md#configure-a-retained-textarea-in-c) · [Language builders](TEXTAREA.md#configure-a-retained-textarea-in-python-or-javascript). |
+| Textarea | `cui_textarea` | Per-node multiline edit model, copied text changes, disabled, optional width, row sizing, wrapping, read-only and Tab policy in C and all five language builders | 4096 UTF-8 bytes, 512 layout lines. [C](TEXTAREA.md#configure-a-retained-textarea-in-c) · [Python and JS/TS](TEXTAREA.md#configure-a-retained-textarea-in-python-or-javascript) · [Go and Rust](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust). |
 | NumberInput | `cui_number_input` | per-node numeric editor, value, range, step, change, disabled | Finite values; 127-byte draft |
 | Collapsible | `cui_collapsible`, optional `cui_collapsible_present` | open state, change, disabled | Child subtree is panel. [Retained C presentation](#style-retained-accordion-and-collapsible-from-c). |
 | Alert | `cui_alert` | copied title/message | Static informational alert |

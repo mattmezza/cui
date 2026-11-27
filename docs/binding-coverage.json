@@ -770,7 +770,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript and TypeScript expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. Go and Rust expose basic editing and queued changes. Advanced immediate C text presentation and caller-owned edit state remain outside these builders."
+        "Python, JavaScript, TypeScript, Go and Rust expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. Advanced immediate C text presentation and caller-owned edit state remain outside these builders."
       ]
     },
     {

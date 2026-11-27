@@ -5938,8 +5938,10 @@
       "sample": "web/gallery.c",
       "tests": [
         "bindings/bridge/tests/test_bridge_components.c",
+        "bindings/go/cui/textarea_layout_test.go",
         "bindings/node/test/components.test.cjs",
         "bindings/python/test_components.py",
+        "bindings/rust/tests/textarea_layout.rs",
         "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_textarea.c"
@@ -5988,17 +5990,19 @@
           ]
         },
         {
-          "name": "optional retained Textarea layout, placeholder and editing policy in C, Python and JS/TS",
+          "name": "optional retained Textarea layout, placeholder and editing policy across bindings",
           "status": "tested",
           "evidence": [
             "include/cui/cui_bridge.h",
             "docs/TEXTAREA.md",
             "bindings/bridge/tests/test_bridge_components.c",
+            "bindings/go/cui/textarea_layout_test.go",
             "bindings/node/test/components.test.cjs",
             "bindings/python/test_components.py",
+            "bindings/rust/tests/textarea_layout.rs",
             "bindings/typescript/components.typecheck.ts"
           ],
-          "scope": "The retained C bridge copies width, height, row sizing, wrapping, read-only and Tab traversal options and a placeholder. Headless tests in C, Python and Node retain the three-row default, verify input routing and copied text changes, and exercise reset. The Python and Node wrappers preserve ordinary Textarea editing with older providers. TypeScript restricts the layout method to Textarea. Go and Rust expose the existing Textarea text and change methods."
+          "scope": "The retained C bridge copies width, height, row sizing, wrapping, read-only and Tab traversal options and a placeholder. Headless tests in C, Python, Node, Go and Rust cover the default layout, input routing, copied text changes and reset. Python, Node, Go and Rust preserve ordinary Textarea editing on older providers. TypeScript restricts the layout method to Textarea."
         },
         {
           "name": "complete documented source behavior and visual parity",

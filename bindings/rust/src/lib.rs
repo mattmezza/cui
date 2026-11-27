@@ -15,6 +15,8 @@ pub use dialog::{
 };
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
+mod textarea_layout;
+pub use textarea_layout::TextareaLayout;
 mod attachment;
 mod notification_action;
 mod notification_auto_hide;

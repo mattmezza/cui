@@ -156,9 +156,42 @@ Pass an empty mask or `0, NULL` to restore defaults independently of the
 card surface and shadow overrides. To support older shared C bridges, look
 up both the setter and `cui_bridge_notification_close_style_v1_size` and
 verify the record size. Use the [C Reports workspace](../bindings/bridge/examples/notification_composition.c)
-to see the override alongside card and action styling. The Close style
-currently has a retained C API. The language builders expose the card's
-surface and shadow options.
+to see the override alongside card and action styling.
+
+## Style the Close button in the language builders
+
+Python, JavaScript and TypeScript expose `NotificationCloseStyle`.
+Prepare the style before mounting or apply a replacement between steps.
+The provider checks the embedded SVG catalog key when the style is applied.
+`None` in Python and `null` in JavaScript or TypeScript restore the defaults.
+Omitted fields inherit their defaults, and a color of zero is transparent.
+Check capability support when connecting to a shared bridge from an older
+release.
+
+```python
+from cui_bridge import CornerRadii, NotificationCloseStyle
+
+if app.supports_notification_close_style():
+    card.set_close_style(NotificationCloseStyle(
+        hover_rgba=0x8a9cb433, pressed_rgba=0x8a9cb455, cursor="pointer",
+        focus_mode="outer-ring", corners=CornerRadii(5, 5, 5, 5),
+    ))
+```
+
+```ts
+if (app.supports_notification_close_style()) {
+  card.set_close_style({
+    hoverRgba: 0x8a9cb433, pressedRgba: 0x8a9cb455, cursor: 'pointer',
+    focusMode: 'outer-ring', corners: new CornerRadii(5, 5, 5, 5),
+  });
+}
+```
+
+The [Python](../bindings/bridge/examples/notification_composition.py),
+[JavaScript](../bindings/node/examples/notification-composition.cjs) and
+[TypeScript](../bindings/typescript/examples/notification_composition.ts)
+Reports workspace examples show card styling, application state and callbacks
+together.
 
 ## Python Reports workspace
 

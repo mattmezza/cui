@@ -1,7 +1,7 @@
 import {
   App, CornerRadii, ShadowPart, ShadowPreset, button, checkbox, column, label,
   notification, notification_slot,
-  type NotificationCardStyle, type NotificationSlot, type Node,
+  type NotificationCardStyle, type NotificationCloseStyle, type NotificationSlot, type Node,
 } from '../../node/index.cjs';
 
 const app = new App({title: 'Reports workspace', width: 360, height: 480});
@@ -32,6 +32,13 @@ try {
       borderRgba: 0x8a9cb4ff, borderWidth: 2, corners: new CornerRadii(10, 10, 10, 10),
     };
     card.set_card_style(surface);
+  }
+  if (app.supports_notification_close_style()) {
+    const close: NotificationCloseStyle = {
+      hoverRgba: 0x8a9cb433, pressedRgba: 0x8a9cb455,
+      cursor: 'pointer', focusMode: 'outer-ring', corners: new CornerRadii(5, 5, 5, 5),
+    };
+    card.set_close_style(close);
   }
   app.mount(column().gap(12).children(label('Reports workspace'), status, card));
   if (card.shadow_target(ShadowPart.MAIN).supported) {

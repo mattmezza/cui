@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Retained C can style a Notification's Close Button fills, focus, corners,
-  cursor and embedded icon without changing dismissal timing. Notification
-  card and Close styles also work under Root View.
+- Retained C, Python, JavaScript and TypeScript can style a Notification's
+  Close Button fills, focus, corners, cursor and embedded icon without
+  changing dismissal timing. Notification card and Close styles also work
+  under Root View.
 - Retained Notification cards support per-card fill, border color and width,
   and four corner radii in C, Python, JavaScript, TypeScript, Go and Rust.
   Omitted fields use theme defaults. The override fades with the card and

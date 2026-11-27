@@ -11,10 +11,10 @@ const flags =
     ['joined', 'bordered', 'single', 'allowCollapse', 'customCard', 'clipCard', 'borderless'];
 const dimensions = ['width', 'cardRadius', 'cardBorderWidth', 'cardPadding', 'cardGap'];
 const colors = ['hoverRgba', 'pressedRgba', 'expandedRgba', 'disabledRgba', 'focusRgba'];
-const cursors = [
+const cursors = Object.freeze([
   'default', 'pointer', 'text', 'resize_horizontal', 'resize_vertical', 'move', 'not_allowed',
   'crosshair', 'grab', 'grabbing', 'zoom_in', 'zoom_out', 'wait', 'help'
-];
+]);
 
 function writeUInt(record, value, offset) {
   record[`writeUInt32${nativeOrder}`](value, offset);
@@ -289,3 +289,4 @@ module.exports = (native, Node, handle, sizes) => {
     },
   };
 };
+module.exports.cursors = cursors;

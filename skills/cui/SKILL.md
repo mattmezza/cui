@@ -733,6 +733,9 @@ independently of the shadow. Retained C also uses
 `cui_bridge_notification_set_close_style_v1` for the Close fill phases, icon,
 focus, corners and cursor. These Notification appearance APIs work beneath
 Row/Column or Root View. See `docs/NOTIFICATION_COMPOSITION.md`.
+Python, JavaScript and TypeScript probe `app.supports_notification_close_style()`
+and set or reset the independent Close override with `card.set_close_style(...)`
+and `None` or `null`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

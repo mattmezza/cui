@@ -8,6 +8,7 @@ const sourceArtifact = fs.existsSync(path.join(__dirname, '_source'));
 const addonPath = process.env.CUI_NODE_ADDON || (fs.existsSync(packaged) || sourceArtifact
   ? packaged : path.resolve(__dirname, '../../build-node/cui.node'));
 const native = require(addonPath);
+const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
 const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2xl":7,"3xl":8,"4xl":9,"5xl":10,"6xl":11,"7xl":12,"8xl":13,"9xl":14});
 const NODE = Symbol('CUI node');
@@ -62,6 +63,50 @@ function notificationCardStyleWire(style) {
     }
     mask |= 1 << field;
   }
+  view.setUint32(8, mask, nativeLittleEndian);
+  return mask ? bytes : null;
+}
+const notificationCloseColors = ['fillRgba', 'hoverRgba', 'pressedRgba', 'iconRgba', 'focusRgba'];
+const notificationCloseFields = [...notificationCloseColors, 'cursor', 'focusMode', 'corners', 'icon'];
+const notificationCloseStyleUnavailable = 'Notification Close style unavailable in this bridge';
+function notificationCloseStyleWire(style) {
+  if (style === null) return null;
+  if (!style || typeof style !== 'object' ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(style)) ||
+      Reflect.ownKeys(style).some(name => !notificationCloseFields.includes(name)))
+    throw new TypeError('expected NotificationCloseStyle or null');
+  const bytes = Buffer.alloc(128);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint32(0, bytes.length, nativeLittleEndian);
+  view.setUint32(4, 1, nativeLittleEndian);
+  let mask = 0;
+  notificationCloseFields.forEach((name, field) => {
+    if (!Object.hasOwn(style, name)) return;
+    const value = style[name];
+    if (value === undefined) return;
+    if (field < notificationCloseColors.length) {
+      if (!Number.isInteger(value) || value < 0 || value > 0xffffffff)
+        throw new RangeError('Notification Close colors must be uint32 RGBA');
+      view.setUint32(16 + field * 4, value, nativeLittleEndian);
+    } else if (name === 'cursor') {
+      const cursor = disclosureBindings.cursors.indexOf(value);
+      if (cursor < 0) throw new RangeError('invalid Notification Close cursor');
+      view.setUint32(36, cursor, nativeLittleEndian);
+    } else if (name === 'focusMode') {
+      if (typeof value !== 'string' || !Object.hasOwn(buttonFocusModes, value))
+        throw new RangeError('invalid Notification Close focus mode');
+      view.setUint32(40, buttonFocusModes[value], nativeLittleEndian);
+    } else if (name === 'corners') {
+      if (!(value instanceof CornerRadii))
+        throw new TypeError('Notification Close corners require CornerRadii');
+      value.values.forEach((radius, i) => view.setFloat32(48 + i * 4, radius, nativeLittleEndian));
+    } else {
+      if (typeof value !== 'string' || !value || value.includes('\0') || Buffer.byteLength(value) > 63)
+        throw new RangeError('Notification Close icon requires 1 to 63 UTF-8 bytes without NUL');
+      bytes.write(value, 64, 63, 'utf8');
+    }
+    mask |= 1 << field;
+  });
   view.setUint32(8, mask, nativeLittleEndian);
   return mask ? bytes : null;
 }
@@ -197,6 +242,8 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   }
   if (node.notificationCardStyleWire && !app.supports_notification_card_style())
     throw new Error(notificationCardStyleUnavailable);
+  if (node.notificationCloseStyleWire && !app.supports_notification_close_style())
+    throw new Error(notificationCloseStyleUnavailable);
   if (node.notificationAutoHideValue !== undefined && !app.supports_notification_auto_hide())
     throw new Error("Notification auto-hide unavailable");
   if (node[NOTIFICATION_SLOT]) {
@@ -589,6 +636,20 @@ class Node {
       }
     }
     this.notificationCardStyleWire = wire;
+    return this;
+  }
+  set_close_style(style) {
+    if (this.kind !== 62) throw new TypeError('set_close_style requires Notification');
+    const wire = notificationCloseStyleWire(style);
+    if (this.owner) {
+      this.owner._alive();
+      if (wire || this.notificationCloseStyleWire) {
+        if (!this.owner.supports_notification_close_style())
+          throw new Error(notificationCloseStyleUnavailable);
+        native.setNotificationCloseStyle(this.owner.handle, this[NODE], wire);
+      }
+    }
+    this.notificationCloseStyleWire = wire;
     return this;
   }
   auto_hide(enabled=true) {
@@ -1152,7 +1213,7 @@ const dialog_slot = dialogs.slot;
 const paginationOptions = require('./pagination-options.cjs')(native, Node, NODE);
 const ratingOptions = require('./rating-options.cjs')(native, Node, NODE, icons, designSizes);
 const attachments = require('./attachment-options.cjs')(native, Node, NODE, attachmentStatuses);
-const disclosures = require('./disclosure.cjs')(native, Node, NODE, designSizes);
+const disclosures = disclosureBindings(native, Node, NODE, designSizes);
 const buttonGroups = require('./button-groups.cjs')(native, Node, NODE, keyFor, buttonFocusModes);
 notificationContentKinds.add(buttonGroups.kind);
 containers.add(buttonGroups.kind);
@@ -1248,6 +1309,8 @@ class App {
         native.setDisabled(this.handle, node[NODE], node.disabledValue ? 1 : 0);
       if (node.notificationCardStyleWire)
         native.setNotificationCardStyle(this.handle, node[NODE], node.notificationCardStyleWire);
+      if (node.notificationCloseStyleWire)
+        native.setNotificationCloseStyle(this.handle, node[NODE], node.notificationCloseStyleWire);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if(detailKinds.has(node.kind))native.setDetail(this.handle,node[NODE],node.detailValue);
@@ -1636,6 +1699,11 @@ class App {
     this._alive();
     return typeof native.supportsNotificationCardStyle === 'function' &&
       typeof native.setNotificationCardStyle === 'function' && native.supportsNotificationCardStyle(this.handle);
+  }
+  supports_notification_close_style() {
+    this._alive();
+    return typeof native.supportsNotificationCloseStyle === 'function' &&
+      typeof native.setNotificationCloseStyle === 'function' && native.supportsNotificationCloseStyle(this.handle);
   }
   supports_notification_auto_hide() {
     this._alive();

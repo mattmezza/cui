@@ -186,6 +186,81 @@ class NotificationComposition(unittest.TestCase):
             app._api.notification_card_style_set = None
             self.check_card_style_fallback(app)
 
+    def test_close_style_packs_and_replaces_each_field(self):
+        from cui_bridge.notification_close_style import _Wire
+
+        style = cui.NotificationCloseStyle(
+            fill_rgba=0, hover_rgba=0x11223344, pressed_rgba=0x22334455,
+            icon_rgba=0x33445566, focus_rgba=0x44556677, cursor="crosshair",
+            focus_mode="outer-ring", corners=cui.CornerRadii(9.5, 0, 7, 3), icon="check",
+        )
+        for values in ({"fill_rgba": True}, {"hover_rgba": -1}, {"cursor": "invalid"},
+                       {"focus_mode": "outline"}, {"icon": ""}, {"icon": "a\0b"},
+                       {"icon": "é" * 32}):
+            with self.assertRaises(ValueError):
+                cui.NotificationCloseStyle(**values)
+        with self.assertRaises(TypeError):
+            cui.NotificationCloseStyle(corners=(9, 0, 7, 3))
+        with self.assertRaises(ValueError):
+            cui.column().set_close_style(style)
+
+        calls = []
+        card = cui.notification("card", "Report ready").set_close_style(style).open()
+        with cui.App() as app:
+            self.assertTrue(app.supports_notification_close_style())
+            provider = app._api.notification_close_style_set
+
+            def observe(ptr, handle, size, record):
+                calls.append(C.string_at(record, size) if record else None)
+                return provider(ptr, handle, size, record)
+
+            app._api.notification_close_style_set = observe
+            app.mount(cui.column().children(card))
+            app.step(.4)
+            with self.assertRaises(cui.BridgeError):
+                card.set_close_style(cui.NotificationCloseStyle(icon="unknown-notification-icon"))
+            self.assertEqual(card._notification_close_style.icon_key, b"check")
+            card.set_close_style(cui.NotificationCloseStyle(focus_mode="legacy", cursor="default"))
+            card.set_close_style(cui.NotificationCloseStyle())
+            app.step()
+            self.assertTrue(card.is_open())
+            self.assertEqual(list(app.poll_events()), [])
+
+        first = _Wire.from_buffer_copy(calls[0])
+        self.assertEqual((first.struct_size, first.schema_version, first.fields), (128, 1, 511))
+        self.assertEqual((first.fill_rgba, first.hover_rgba, first.pressed_rgba,
+                          first.icon_rgba, first.focus_rgba, first.cursor, first.focus_mode),
+                         (0, 0x11223344, 0x22334455, 0x33445566, 0x44556677, 7, 2))
+        self.assertEqual((first.top_left, first.top_right, first.bottom_left, first.bottom_right),
+                         (9.5, 0, 7, 3))
+        self.assertEqual(first.icon_key, b"check")
+        replacement = _Wire.from_buffer_copy(calls[2])
+        self.assertEqual((replacement.fields, replacement.cursor, replacement.focus_mode), (96, 0, 0))
+        self.assertEqual(calls[3:], [None])
+        with self.assertRaisesRegex(RuntimeError, "disposed App"):
+            card.set_close_style(None)
+
+    def check_close_style_fallback(self, app):
+        self.assertFalse(app.supports_notification_close_style())
+        style = cui.NotificationCloseStyle(cursor="pointer")
+        card = cui.notification("close-style", "Report ready").set_close_style(style).open()
+        root = cui.column().children(card)
+        with self.assertRaisesRegex(RuntimeError, "Close style unavailable"):
+            app.mount(root)
+        self.assertIsNone(card._handle)
+        card.set_close_style(None)
+        app.mount(root)
+        with self.assertRaisesRegex(RuntimeError, "Close style unavailable"):
+            card.set_close_style(style)
+        card.set_close_style(None)
+        app.step(.4)
+        self.assertTrue(card.is_open())
+
+    def test_missing_close_style_symbol(self):
+        with cui.App() as app:
+            app._api.notification_close_style_set = None
+            self.check_close_style_fallback(app)
+
     def check_older_provider(self, app):
         self.assertFalse(app.supports_notification_slots())
         self.assertTrue(app.supports_notification_action())
@@ -218,6 +293,8 @@ class NotificationComposition(unittest.TestCase):
             self.check_older_provider(app)
         with cui.App(library=os.environ["CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"]) as app:
             self.check_card_style_fallback(app)
+        with cui.App(library=os.environ["CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"]) as app:
+            self.check_close_style_fallback(app)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 """Run a Reports workspace with a pin control and two notification actions."""
 import argparse
 
-from cui_bridge import (App, CornerRadii, NotificationCardStyle, ShadowPart, ShadowPreset, button, checkbox,
-                        column, label, notification, notification_slot)
+from cui_bridge import (App, CornerRadii, NotificationCardStyle, NotificationCloseStyle, ShadowPart,
+                        ShadowPreset, button, checkbox, column, label, notification, notification_slot)
 
 
 def tap(app, widget):
@@ -62,6 +62,11 @@ def main():
         if app.supports_notification_card_style():
             card.set_card_style(NotificationCardStyle(
                 border_rgba=0x8a9cb4ff, border_width=2, corners=CornerRadii(10, 10, 10, 10)
+            ))
+        if app.supports_notification_close_style():
+            card.set_close_style(NotificationCloseStyle(
+                hover_rgba=0x8a9cb433, pressed_rgba=0x8a9cb455,
+                cursor="pointer", focus_mode="outer-ring", corners=CornerRadii(5, 5, 5, 5),
             ))
         app.mount(reports)
         if card.shadow_target(ShadowPart.MAIN).supported:

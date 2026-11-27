@@ -45,6 +45,10 @@ try {
     card.set_card_style({borderRgba: 0x8a9cb4ff, borderWidth: 2,
       corners: new c.CornerRadii(10, 10, 10, 10)});
   }
+  if (app.supports_notification_close_style()) {
+    card.set_close_style({hoverRgba: 0x8a9cb433, pressedRgba: 0x8a9cb455,
+      cursor: 'pointer', focusMode: 'outer-ring', corners: new c.CornerRadii(5, 5, 5, 5)});
+  }
   app.mount(c.column().gap(12).children(
     c.label('Reports workspace'), status,
     c.button('show-draft').label('Show draft').on_click(() => card.open()),

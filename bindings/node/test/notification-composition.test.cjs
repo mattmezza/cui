@@ -200,6 +200,85 @@ test('missing addon methods leave the unstyled path available', {skip: olderBrid
 });
 test('a real older bridge can still use unstyled cards', {skip: !olderBridge}, checkCardStyleFallback);
 
+test('Close style copies each field and errors preserve the previous style', {skip: olderBridge}, () => {
+  const app = new c.App();
+  const set = native.setNotificationCloseStyle;
+  const calls = [];
+  native.setNotificationCloseStyle = (handle, node, wire) => {
+    calls.push(wire === null ? null : Buffer.from(wire));
+    return set(handle, node, wire);
+  };
+  try {
+    assert.equal(app.supports_notification_close_style(), true);
+    assert.throws(() => c.column().set_close_style({}), TypeError);
+    const card = c.notification('card', 'Report ready').open();
+    for (const bad of [{fillRgba: true}, {hoverRgba: -1}, {cursor: 'invalid'},
+      {focusMode: 'outline'}, {icon: ''}, {icon: 'a\0b'}, {icon: 'é'.repeat(32)}])
+      assert.throws(() => card.set_close_style(bad), RangeError);
+    assert.throws(() => card.set_close_style({corners: [1, 2, 3, 4]}), TypeError);
+    assert.throws(() => card.set_close_style({[Symbol()]: 1}), TypeError);
+    const style = {fillRgba: 0, hoverRgba: 0x11223344, pressedRgba: 0x22334455, iconRgba: 0x33445566,
+      focusRgba: 0x44556677, cursor: 'crosshair', focusMode: 'outer-ring',
+      corners: new c.CornerRadii(9.5, 0, 7, 3), icon: 'check'};
+    card.set_close_style(style);
+    style.icon = 'invalid';
+    app.mount(c.column().children(card)).step_only(.4);
+    assert.throws(() => card.set_close_style({icon: 'unknown-notification-icon'}));
+    assert.equal(card.notificationCloseStyleWire.subarray(64, 69).toString(), 'check');
+    card.set_close_style({cursor: 'default', focusMode: 'legacy'});
+    card.set_close_style({});
+    assert.equal(app.step(), 0);
+    assert.equal(card.is_open(), true);
+
+    const view = bytes => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const first = view(calls[0]);
+    const word = (data, offset) => data.getUint32(offset, littleEndian);
+    assert.deepEqual([0, 4, 8, 16, 20, 24, 28, 32, 36, 40].map(offset => word(first, offset)),
+      [128, 1, 511, 0, 0x11223344, 0x22334455, 0x33445566, 0x44556677, 7, 2]);
+    assert.deepEqual([48, 52, 56, 60].map(offset => first.getFloat32(offset, littleEndian)),
+      [9.5, 0, 7, 3]);
+    assert.equal(calls[0].subarray(64, 70).toString(), 'check\0');
+    const replacement = view(calls[2]);
+    assert.deepEqual([8, 36, 40].map(offset => word(replacement, offset)), [96, 0, 0]);
+    assert.deepEqual(calls.slice(3), [null]);
+    app.dispose();
+    assert.throws(() => card.set_close_style(null), /disposed/);
+  } finally {
+    native.setNotificationCloseStyle = set;
+    app.dispose();
+  }
+});
+
+function checkCloseStyleFallback() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_notification_close_style(), false);
+    const style = {cursor: 'pointer'};
+    const card = c.notification('notice', 'Draft').set_close_style(style).open();
+    const root = c.column().children(card);
+    assert.throws(() => app.mount(root), /Close style unavailable/);
+    assert.equal(app.nodes.size, 0);
+    card.set_close_style(null);
+    app.mount(root).step_only(.4);
+    assert.throws(() => card.set_close_style(style), /Close style unavailable/);
+    card.set_close_style(null);
+    assert.equal(card.is_open(), true);
+  } finally {
+    app.dispose();
+  }
+}
+
+test('missing Close style methods leave the unstyled path available', {skip: olderBridge}, () => {
+  const saved = native.setNotificationCloseStyle;
+  try {
+    native.setNotificationCloseStyle = undefined;
+    checkCloseStyleFallback();
+  } finally {
+    native.setNotificationCloseStyle = saved;
+  }
+});
+test('a real older bridge can still use the default Close style', {skip: !olderBridge}, checkCloseStyleFallback);
+
 function checkFallback() {
   const app = new c.App();
   try {

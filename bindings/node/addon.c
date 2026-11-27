@@ -376,6 +376,53 @@ static napi_value set_notification_card_style(napi_env env, napi_callback_info i
     return status(env, set(app->bridge, node->node, sizeof wire, &wire));
 }
 
+typedef cui_bridge_status (*notification_close_style_fn)(
+    cui_bridge_app *, cui_bridge_node, uint32_t, const cui_bridge_notification_close_style_v1 *);
+
+static notification_close_style_fn notification_close_style_symbol(void) {
+    uint32_t (*size)(void) = NULL;
+    notification_close_style_fn set = NULL;
+    if (!optional_bridge_symbol(&size, sizeof size, "cui_bridge_notification_close_style_v1_size") ||
+        !optional_bridge_symbol(&set, sizeof set, "cui_bridge_notification_set_close_style_v1") ||
+        size() != sizeof(cui_bridge_notification_close_style_v1))
+        return NULL;
+    return set;
+}
+
+static napi_value supports_notification_close_style(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    return napi_get_boolean(env, notification_close_style_symbol() != NULL, &result) == napi_ok
+               ? result : NULL;
+}
+
+static napi_value set_notification_close_style(napi_env env, napi_callback_info info) {
+    napi_value v[3];
+    js_app *app;
+    js_node *node;
+    if (!args(env, info, 3, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &node))
+        return NULL;
+    notification_close_style_fn set = notification_close_style_symbol();
+    if (!set)
+        return fail(env, "Notification Close style unavailable");
+    napi_valuetype type;
+    if (napi_typeof(env, v[2], &type) != napi_ok)
+        return NULL;
+    if (type == napi_null)
+        return status(env, set(app->bridge, node->node, 0, NULL));
+    cui_bridge_notification_close_style_v1 wire;
+    bool buffer = false;
+    void *data;
+    size_t size;
+    if (napi_is_buffer(env, v[2], &buffer) != napi_ok || !buffer ||
+        napi_get_buffer_info(env, v[2], &data, &size) != napi_ok || size != sizeof wire)
+        return fail(env, "Notification Close style requires an exact 128-byte buffer or null");
+    memcpy(&wire, data, sizeof wire);
+    return status(env, set(app->bridge, node->node, sizeof wire, &wire));
+}
+
 static napi_value notification_auto_hide(napi_env env, napi_callback_info info) {
     napi_value v[1], result;
     js_app *app;
@@ -3404,6 +3451,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("carouselSlot", carousel_slot, 0);
     EXPORT("supportsNotificationCardStyle", supports_notification_card_style, 0);
     EXPORT("setNotificationCardStyle", set_notification_card_style, 0);
+    EXPORT("supportsNotificationCloseStyle", supports_notification_close_style, 0);
+    EXPORT("setNotificationCloseStyle", set_notification_close_style, 0);
     EXPORT("notificationAutoHide", notification_auto_hide, 0);
     EXPORT("supportsButtonFocus", supports_button_focus, 0);
     EXPORT("setButtonFocus", set_button_focus, 0);

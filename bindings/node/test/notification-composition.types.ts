@@ -1,9 +1,16 @@
-import {App, CornerRadii, button, column, notification, notification_slot, type NotificationCardStyle} from '../index.cjs';
+import {App, CornerRadii, button, column, notification, notification_slot,
+  type NotificationCardStyle, type NotificationCloseStyle} from '../index.cjs';
 
 declare const app: App;
 const style: NotificationCardStyle = {fillRgba: 0, borderWidth: 2, corners: new CornerRadii(12)};
 const card = notification('card');
 if (app.supports_notification_card_style()) card.set_card_style(style).set_card_style(null);
+const close: NotificationCloseStyle = {cursor: 'pointer', focusMode: 'outer-ring', icon: 'close'};
+if (app.supports_notification_close_style()) card.set_close_style(close).set_close_style(null);
+// @ts-expect-error Close styling requires a Notification.
+column().set_close_style(close);
+// @ts-expect-error focus treatment must follow Button conventions.
+card.set_close_style({focusMode: 'outline'});
 // @ts-expect-error Color is numeric RGBA.
 card.set_card_style({borderRgba: '#fff'});
 // @ts-expect-error Card styling belongs to the Notification.

@@ -361,9 +361,24 @@ export interface NotificationCardStyle {
   borderWidth?: number;
   corners?: CornerRadii;
 }
+/** Omitted fields use defaults. Colors are numeric 0xRRGGBBAA. */
+export interface NotificationCloseStyle {
+  fillRgba?: number;
+  hoverRgba?: number;
+  pressedRgba?: number;
+  iconRgba?: number;
+  focusRgba?: number;
+  cursor?: DisclosureCursor;
+  focusMode?: ButtonFocus;
+  corners?: CornerRadii;
+  /** Embedded icon catalog name or path, at most 63 UTF-8 bytes. */
+  icon?: string;
+}
 export interface Notification extends Surface, PartShadowStyled<1 | 5> {
   /** Replace the card surface override. Null restores the theme. */
   set_card_style(style: NotificationCardStyle | null): this;
+  /** Replace the independent Close button style. Null restores defaults. */
+  set_close_style(style: NotificationCloseStyle | null): this;
   /** Configure before opening. Changes while visible apply on the next open. */
   auto_hide(enabled?: boolean): this;
   action(button: Button): this;
@@ -1107,6 +1122,9 @@ export interface App { supports_notification_action(): boolean }
 
 export interface App { supports_notification_slots(): boolean }
 
-export interface App { supports_notification_card_style(): boolean }
+export interface App {
+  supports_notification_card_style(): boolean;
+  supports_notification_close_style(): boolean;
+}
 
 export interface App { supports_notification_auto_hide(): boolean }

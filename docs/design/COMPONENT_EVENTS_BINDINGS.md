@@ -24,6 +24,11 @@ The later [retained Attachment action API](../ATTACHMENT_EVENTS.md#retained-acti
 provides a negotiated manual queue view in C, Python, JS/TS, Go and Rust.
 It carries one copied activation per action category per card and frame.
 
+The [retained named Dialog action view](../DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c)
+adds copied role, owner and available activation evidence to the existing
+Button Click in retained C. Each retained language builder still uses the
+ordinary Click and separate Surface CLOSE. Typed language decoders remain open.
+
 ## What exists at the C boundary
 
 The canonical public ABI is [cui_bridge.h](../../include/cui/cui_bridge.h).

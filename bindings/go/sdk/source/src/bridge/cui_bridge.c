@@ -4707,9 +4707,15 @@ cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *app, const char 
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     return cui_bridge_native_set_font_fallbacks(app, paths, count);
 }
+_Static_assert(sizeof(cui_bridge_dialog_action_notice_v1) ==
+                   sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_dialog_action_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Dialog action must preserve the V1 payload union");
 typedef struct {
     cui_bridge_app *app;
-    uint32_t slot;
+    uint32_t slot, dialog_action;
+    cui_bridge_node dialog;
 } bridge_click_binding;
 static void bridge_enqueue_click(cui_bridge_app *app, uint32_t slot, uint64_t frame,
                                  cui_bridge_event_payload payload) {
@@ -4725,10 +4731,32 @@ static void bridge_enqueue_click(cui_bridge_app *app, uint32_t slot, uint64_t fr
         .type = CUI_BRIDGE_EVENT_CLICK, .node = {slot, node->generation}, .frame_sequence = frame};
     app->event_count++;
 }
+static uint32_t bridge_button_evidence(const cui_button_click_event *event, uint32_t *source,
+                                       uint32_t *index) {
+    cui_component_event_metadata activation;
+    if (!event->has_evidence || !cui_component_event_from_activation(
+                                    &activation, CUI_COMPONENT_EVENT_ACTIVATE, &event->evidence))
+        return 0;
+    *source = (uint32_t)activation.source;
+    uint32_t flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    if (activation.event_index <= UINT32_MAX) {
+        *index = (uint32_t)activation.event_index;
+        flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    }
+    return flags;
+}
 static void bridge_click(void *user, const cui_button_click_event *event) {
-    bridge_click_binding *binding = user;
-    bridge_enqueue_click(binding->app, binding->slot, event->frame_sequence,
-                         (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_NONE});
+    const bridge_click_binding *binding = user;
+    cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_NONE};
+    if (binding->dialog_action) {
+        uint32_t source = 0, index = 0;
+        uint32_t flags = bridge_button_evidence(event, &source, &index);
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_DIALOG_ACTION;
+        payload.notification.dialog_action = (cui_bridge_dialog_action_notice_v1){
+            .dialog = binding->dialog, .role = binding->dialog_action,
+            .source = (uint16_t)source, .flags = (uint16_t)flags, .event_index = index};
+    }
+    bridge_enqueue_click(binding->app, binding->slot, event->frame_sequence, payload);
 }
 static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame) {
     if (app->event_count == app->max_events) {
@@ -6941,14 +6969,19 @@ static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_
 static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
                                  float width, bool disabled, const cui_dialog_frame *dialog) {
     cui_button_options options = bridge_button_options(app, node, width, disabled);
-    bridge_click_binding binding = {app, slot};
+    bridge_click_binding binding = {.app = app, .slot = slot};
+    if (dialog && node->dialog_action) {
+        const cui_bridge_node_record *owner = &app->nodes[app->nodes[node->parent].parent];
+        binding.dialog_action = node->dialog_action;
+        binding.dialog = (cui_bridge_node){owner->own_slot, owner->generation};
+    }
     options.on_click_event = bridge_click;
     options.action_user = &binding;
     cui_str label = cui_string(node->text);
     cui_button_focus_mode focus_mode = (cui_button_focus_mode)node->button_focus_mode;
-    if (dialog && node->dialog_action)
+    if (binding.dialog_action)
         (void)cui_dialog_action_focus_v1(app->ui, dialog, &app->theme, node->id, label,
-                                         (cui_dialog_action_kind)(node->dialog_action - 1), options,
+                                         (cui_dialog_action_kind)(binding.dialog_action - 1), options,
                                          focus_mode);
     else
         (void)cui_button_focus_ex(app->ui, node->id, &app->theme, label, options, focus_mode);
@@ -6996,16 +7029,8 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
     }
     snapshot->change = (cui_bridge_button_group_change_v1){
         .activated = {slot, app->nodes[slot].generation}, .mode = mode, .selected_count = count};
-    cui_component_event_metadata activation;
-    if (event->has_evidence && cui_component_event_from_activation(
-                                   &activation, CUI_COMPONENT_EVENT_ACTIVATE, &event->evidence)) {
-        snapshot->change.source = (uint32_t)activation.source;
-        snapshot->change.flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
-        if (activation.event_index <= UINT32_MAX) {
-            snapshot->change.event_index = (uint32_t)activation.event_index;
-            snapshot->change.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
-        }
-    }
+    snapshot->change.flags =
+        bridge_button_evidence(event, &snapshot->change.source, &snapshot->change.event_index);
     for (size_t i = 0, n = 0; i < frame->count; ++i) {
         uint32_t child = frame->slots[i];
         frame->selected[i] = app->nodes[child].checked = proposed[i];
@@ -8158,7 +8183,7 @@ uint32_t cui_bridge_notification_versions(void) {
 }
 static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-    CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1;
+    CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -8209,6 +8234,9 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                                      !(enabled_payloads & (1u << payload.payload_kind))
                                  ? CUI_BRIDGE_PAYLOAD_LEGACY
                                  : payload.payload_kind;
+        if (value.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION &&
+            !(enabled_payloads & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1))
+            value.payload_kind = CUI_BRIDGE_PAYLOAD_NONE;
         value.node_kind = payload.node_kind;
         value.node = event.node;
         value.frame_sequence = event.frame_sequence;

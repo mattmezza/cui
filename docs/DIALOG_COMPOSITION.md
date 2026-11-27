@@ -370,8 +370,34 @@ ordinary Button and call `cui_bridge_set_open(app, dialog, 0)` after validation.
 A programmatic close reports `CUI_BRIDGE_SURFACE_CLOSED` on the next submitted
 step. Use the immediate C API when a synchronous decision callback is required.
 
-This headless example creates an AlertDialog with a short Body and an authored
-Footer. Save the program as `retained_dialog.c`.
+### Observe a named Footer action from retained C
+
+Check `cui_bridge_notification_value_payloads_v1()` for
+`CUI_BRIDGE_VALUE_DIALOG_ACTION_V1` and pass that bit to
+`cui_bridge_poll_value_notification_v1`. An activated named Footer Button
+produces `CUI_BRIDGE_PAYLOAD_DIALOG_ACTION`. The ordinary Click handle and frame
+identify the Button. `payload.dialog_action` holds its copied owner handle,
+Confirm/Cancel/Close role, and optional activation source and frame-local index.
+Check the shared `CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
+`CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` flags before reading those fields.
+
+Use the subsequent Surface CLOSE notification for the outcome. Retained
+roles apply the existing close policy during submission. A full event queue
+can still drop either notification and report `CUI_BRIDGE_CAPACITY`; close
+state follows the same policy as before. The role is captured at activation
+and survives later changes. Removing the origin Button discards its queued
+activation. Copies already delivered remain valid. Built-in buttons, Escape,
+outside clicks and explicit owner closure retain the existing CLOSE view.
+
+Both pollers consume the same event once. Without the new mask, the named
+Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
+Run a side effect from either its Click or its typed action view. Use the
+owner CLOSE when the side effect depends on a completed dismissal. Current
+language helpers expose the ordinary Click and CLOSE projections.
+
+This headless example opens an AlertDialog with an authored Footer, confirms
+through its Button, and reads the action and close. Save it as
+`retained_dialog.c`.
 
 ```c
 #include <assert.h>
@@ -412,6 +438,31 @@ int main(void) {
     assert(cui_bridge_step(app, 0.016f) == CUI_BRIDGE_OK);
     cui_bridge_rect panel;
     assert(cui_bridge_node_bounds(app, alert, &panel) == CUI_BRIDGE_OK && panel.width == 360);
+
+    cui_bridge_rect target;
+    assert(cui_bridge_node_bounds(app, confirm, &target) == CUI_BRIDGE_OK);
+    float x = target.x + target.width / 2, y = target.y + target.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0.016f) == CUI_BRIDGE_OK);
+
+    const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+    assert(cui_bridge_notification_value_payloads_v1() & mask);
+    cui_bridge_notification_v1 event;
+    uint32_t required;
+    char text[1];
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event,
+                                                 text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION &&
+           event.node.slot == confirm.slot &&
+           event.payload.dialog_action.dialog.slot == alert.slot &&
+           event.payload.dialog_action.role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event,
+                                                 text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE &&
+           event.payload.surface_result == CUI_BRIDGE_SURFACE_ACCEPTED);
     cui_bridge_destroy(app);
     return 0;
 }
@@ -428,8 +479,9 @@ build/retained_dialog
 python scripts/test_local.py --build-dir build -- -R '^bridge_dialog_composition$'
 ```
 
-The test also exercises pointer and keyboard input, the fixed Footer while Body
-scrolls, nested Escape and focus restoration, removal and the legacy helpers.
+The test also exercises keyboard and accessibility activation, copied action
+roles, capacity, the fixed Footer while Body scrolls, nested Escape and focus
+restoration, removal and the legacy helpers.
 The retained functions are versioned symbols in `cui_bridge.h`.
 Probe capability when loading an older bridge.
 

@@ -894,6 +894,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_SURFACE 6u
 #define CUI_BRIDGE_PAYLOAD_LEGACY 7u
 #define CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION 8u /* opt-in activation snapshot */
+#define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u      /* opt-in named Footer Button activation */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -926,6 +927,17 @@ enum {
 typedef struct {
     uint32_t action, part, source, flags, event_index;
 } cui_bridge_attachment_action_v1;
+/* Snapshot captured on a named composed Dialog/AlertDialog Footer Button's
+ * existing Click. The enclosing node is the Button; dialog is its historical
+ * owner handle. Role is CONFIRM/CANCEL/CLOSE from cui_bridge_dialog_action_v1.
+ * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event_index.
+ * This activation does not indicate a completed close or its cause. */
+typedef struct {
+    cui_bridge_node dialog;
+    uint32_t role;
+    uint16_t source, flags;
+    uint32_t event_index;
+} cui_bridge_dialog_action_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -933,6 +945,7 @@ typedef union {
     cui_bridge_table_notification_v1 table;
     uint32_t surface_result;
     cui_bridge_attachment_action_v1 attachment_action;
+    cui_bridge_dialog_action_notice_v1 dialog_action;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -961,20 +974,24 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
                                                                  char *text, uint32_t capacity,
                                                                  uint32_t *required_capacity);
 /* Opt-in categories for the SAME queue and unchanged V1 layout. Old V1 polling
- * downgrades newly captured categories to complete LEGACY snapshots. */
+ * retains each category's original NONE or LEGACY projection. */
 #define CUI_BRIDGE_VALUE_SCALAR_V1 (1u << CUI_BRIDGE_PAYLOAD_SCALAR)
 #define CUI_BRIDGE_VALUE_TEXT_V1 (1u << CUI_BRIDGE_PAYLOAD_TEXT)
 #define CUI_BRIDGE_VALUE_SELECTION_V1 (1u << CUI_BRIDGE_PAYLOAD_SELECTION)
 #define CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION)
+#define CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_ACTION)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
  * ATTACHMENT_ACTION: opt-in Attachment ACTIVATE. The LEGACY view is a CLICK
  * with the same retained handle, frame and action code in legacy.value.
+ * DIALOG_ACTION: named composed Footer Button ACTIVATE. Unrequested events
+ * retain payload NONE, with the original Button Click and unchanged fields.
+ * Built-in dismiss controls and completed CLOSE keep their existing views.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.
- * Unrequested categories return LEGACY; all existing typed tags stay unchanged.
+ * Unrequested categories retain their original projection; existing tags stay unchanged.
  * Capacity/lifetime/output rules match cui_bridge_poll_notification_v1. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_value_notification_v1(
     cui_bridge_app *, uint32_t struct_size, uint32_t enabled_payloads,
@@ -1507,8 +1524,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_slot_create_v1(cui_bridge_app
                                                                   const char *key_utf8,
                                                                   cui_bridge_node *out);
 /* Mark a Button directly under Footer as a typed close action. Activation
- * queues its ordinary click, reduces the owner once, then queues the CLOSE
- * result after submission. NONE restores ordinary Button behavior. To gate
+ * queues its ordinary Click (with the optional DIALOG_ACTION view), reduces
+ * the owner once, then queues the CLOSE result after submission. NONE
+ * restores ordinary Button behavior. To gate
  * dismissal on application validation, use an ordinary Button and set_open
  * after accepting its event. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_action_v1(cui_bridge_app *, cui_bridge_node,

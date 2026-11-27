@@ -682,6 +682,10 @@ use `dialog_options`, `dialog_slot`, `dialog_action` and the capability probe
 `supports_dialog_composition`. Go uses `DialogOptions`, `DialogSlot` and
 `DialogAction`. Rust uses `dialog_options`, `create_dialog_slot` and
 `DialogAction`. See `docs/DIALOG_COMPOSITION.md#compose-a-dialog-in-a-language-builder`.
+Retained C can opt into `CUI_BRIDGE_VALUE_DIALOG_ACTION_V1` when polling named
+Footer Button activations. Read the copied role and owner, check input evidence
+flags, and handle the separate Surface CLOSE for the result. Language helpers
+currently expose ordinary Click and CLOSE.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

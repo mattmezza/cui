@@ -33,6 +33,38 @@ const RadioPaintLayer = Object.freeze({
 });
 const radioPaintUnavailable = 'Radio paint is unavailable in this bridge';
 const nativeLittleEndian = require('node:os').endianness() === 'LE';
+const notificationCardFields = ['fillRgba', 'borderRgba', 'borderWidth', 'corners'];
+const notificationCardStyleUnavailable = 'Notification card style unavailable in this bridge';
+
+function notificationCardStyleWire(style) {
+  if (style === null) return null;
+  if (!style || typeof style !== 'object' || (Object.getPrototypeOf(style) !== Object.prototype &&
+      Object.getPrototypeOf(style) !== null))
+    throw new TypeError('expected NotificationCardStyle or null');
+  const bytes = Buffer.alloc(48);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  view.setUint32(0, bytes.length, nativeLittleEndian);
+  view.setUint32(4, 1, nativeLittleEndian);
+  let mask = 0;
+  for (const [name, value] of Object.entries(style)) {
+    const field = notificationCardFields.indexOf(name);
+    if (field < 0) throw new TypeError('unknown Notification card style field ' + name);
+    if (value === undefined) continue;
+    if (name === 'corners') {
+      if (!(value instanceof CornerRadii))
+        throw new TypeError('Notification card corners require CornerRadii');
+      value.values.forEach((radius, i) => view.setFloat32(32 + i * 4, radius, nativeLittleEndian));
+    } else {
+      const max = name === 'borderWidth' ? 4096 : 0xffffffff;
+      if (!Number.isInteger(value) || value < 0 || value > max)
+        throw new RangeError('invalid Notification card style ' + name);
+      view.setUint32(16 + field * 4, value, nativeLittleEndian);
+    }
+    mask |= 1 << field;
+  }
+  view.setUint32(8, mask, nativeLittleEndian);
+  return mask ? bytes : null;
+}
 const radioRgba = 0xffffffff;
 // Each entry contains the byte offset, minimum, maximum, and optional integer flag.
 // Entry order matches the C field mask.
@@ -163,6 +195,8 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
     if (ancestor[NOTIFICATION_SLOT] && !notificationContentKinds.has(node.kind))
       throw new TypeError('Unsupported child inside a Notification slot');
   }
+  if (node.notificationCardStyleWire && !app.supports_notification_card_style())
+    throw new Error(notificationCardStyleUnavailable);
   if (node.notificationAutoHideValue !== undefined && !app.supports_notification_auto_hide())
     throw new Error("Notification auto-hide unavailable");
   if (node[NOTIFICATION_SLOT]) {
@@ -543,6 +577,20 @@ class Node {
   current_text() { if(!editable.has(this.kind)) throw new Error('no editable text'); return this.owner ? native.getText(this.owner.handle,this[NODE]) : this.textValue; }
   on_change(callback) { if((!disabledKinds.has(this.kind) && ![46,64,74,80].includes(this.kind) || [4,19,60].includes(this.kind)) || typeof callback!=='function') throw new TypeError('invalid change callback'); this.changeValue=callback; return this; }
   detail(text) { if(!detailKinds.has(this.kind) || typeof text!=='string') throw new TypeError('detail requires alert text');if(this.owner)native.setDetail(this.owner.handle,this[NODE],text);this.detailValue=text;return this; }
+  set_card_style(style) {
+    if (this.kind !== 62) throw new TypeError('set_card_style requires Notification');
+    const wire = notificationCardStyleWire(style);
+    if (this.owner) {
+      this.owner._alive();
+      if (wire || this.notificationCardStyleWire) {
+        if (!this.owner.supports_notification_card_style())
+          throw new Error(notificationCardStyleUnavailable);
+        native.setNotificationCardStyle(this.owner.handle, this[NODE], wire);
+      }
+    }
+    this.notificationCardStyleWire = wire;
+    return this;
+  }
   auto_hide(enabled=true) {
     if (this.kind !== 62 || typeof enabled !== 'boolean') throw new TypeError('auto_hide requires Notification and boolean');
     if (this.owner) {
@@ -1198,6 +1246,8 @@ class App {
       if ((node.dialogSlot || node.dialogConfig || node[ATTACHMENT_SLOT] || node[NOTIFICATION_SLOT] ||
            node.kind === 81 || disabledKinds.has(node.kind)) && (node.kind !== 20 || node.disabledValue))
         native.setDisabled(this.handle, node[NODE], node.disabledValue ? 1 : 0);
+      if (node.notificationCardStyleWire)
+        native.setNotificationCardStyle(this.handle, node[NODE], node.notificationCardStyleWire);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if(detailKinds.has(node.kind))native.setDetail(this.handle,node[NODE],node.detailValue);
@@ -1581,6 +1631,11 @@ class App {
   supports_carousel_slots() {
     this._alive();
     return typeof native.carouselSlots === 'function' && typeof native.carouselSlot === 'function' && native.carouselSlots(this.handle);
+  }
+  supports_notification_card_style() {
+    this._alive();
+    return typeof native.supportsNotificationCardStyle === 'function' &&
+      typeof native.setNotificationCardStyle === 'function' && native.supportsNotificationCardStyle(this.handle);
   }
   supports_notification_auto_hide() {
     this._alive();

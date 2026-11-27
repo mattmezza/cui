@@ -41,6 +41,10 @@ try {
     c.notification_slot('draft-content', 'body').gap(6).children(c.label('Visibility · Private'), pin),
     c.notification_slot('draft-actions', 'actions').gap(6).children(review, archive),
   ).open();
+  if (app.supports_notification_card_style()) {
+    card.set_card_style({borderRgba: 0x8a9cb4ff, borderWidth: 2,
+      corners: new c.CornerRadii(10, 10, 10, 10)});
+  }
   app.mount(c.column().gap(12).children(
     c.label('Reports workspace'), status,
     c.button('show-draft').label('Show draft').on_click(() => card.open()),

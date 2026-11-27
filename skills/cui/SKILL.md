@@ -721,10 +721,12 @@ For retained card shadows, query Notification `MAIN` for the conditional
 and detects an older part-shadow provider. Set a copied style or preset.
 Empty suppresses the default and reset restores it. See
 `docs/BRIDGE_PART_SHADOWS.md` for the typed roles and mounting rules.
-Retained C also sets card fill, border color and width, and four corners via
-`cui_bridge_notification_set_card_style_v1`. Omitted fields use the current
-theme. Pass size zero with NULL to reset, independent of the card shadow.
-See `docs/NOTIFICATION_COMPOSITION.md` for the C example and provider probe.
+Retained C sets card fill, border color and width, and four corners via
+`cui_bridge_notification_set_card_style_v1`. In Python, JavaScript and
+TypeScript check `app.supports_notification_card_style()` and use
+`card.set_card_style(style)` to copy a `NotificationCardStyle`. Omitted fields
+use the theme. Pass size zero with NULL in C, None in Python, or null in Node
+to reset independently of the card shadow. See `docs/NOTIFICATION_COMPOSITION.md`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

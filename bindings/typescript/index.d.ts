@@ -353,7 +353,17 @@ export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled
   readonly [notificationSlotBrand]: true;
   disabled(value?: boolean): this;
 }
+/** Omitted fields use the theme. Colors are numeric 0xRRGGBBAA. */
+export interface NotificationCardStyle {
+  fillRgba?: number;
+  borderRgba?: number;
+  /** Whole logical pixels from 0 to 4096. */
+  borderWidth?: number;
+  corners?: CornerRadii;
+}
 export interface Notification extends Surface, PartShadowStyled<1 | 5> {
+  /** Replace the card surface override. Null restores the theme. */
+  set_card_style(style: NotificationCardStyle | null): this;
   /** Configure before opening. Changes while visible apply on the next open. */
   auto_hide(enabled?: boolean): this;
   action(button: Button): this;
@@ -1096,5 +1106,7 @@ export interface App { supportsKbdStyle(): boolean; }
 export interface App { supports_notification_action(): boolean }
 
 export interface App { supports_notification_slots(): boolean }
+
+export interface App { supports_notification_card_style(): boolean }
 
 export interface App { supports_notification_auto_hide(): boolean }

@@ -80,8 +80,7 @@ current theme. Default shadows follow the resolved card corners. Explicit
 shadow layers use the caster radii supplied with those layers. The override
 covers the in-app card surface. Style its children with their component APIs.
 Use the setter and `cui_bridge_notification_card_style_v1_size()` as capability
-symbols when loading older shared providers. This surface API is currently
-available in retained C. The [runnable C example](../bindings/bridge/examples/notification_composition.c)
+symbols when loading older shared providers. The [runnable C example](../bindings/bridge/examples/notification_composition.c)
 sets all four fields and handles its action Button.
 
 ## Style the card shadow in retained C
@@ -200,6 +199,38 @@ node bindings/typescript/examples/notification_composition.ts
 
 For the native JavaScript workspace, build with `-DCUI_BUILD_NATIVE=ON`
 and append `--font /path/to/font.ttf` to its command.
+
+## Style the card surface in Python, JavaScript and TypeScript
+
+Use the same method before mounting or on a mounted Notification between
+frames. Theme colors remain available for any omitted field. Test
+`app.supports_notification_card_style()` before authoring an override when
+supporting older shared providers.
+
+```python
+from cui_bridge import CornerRadii, NotificationCardStyle
+
+if app.supports_notification_card_style():
+    card.set_card_style(NotificationCardStyle(
+        border_rgba=0x8a9cb4ff, border_width=2, corners=CornerRadii(10, 10, 3, 3)
+    ))
+```
+
+```js
+const {CornerRadii} = require('@cui/native');
+
+if (app.supports_notification_card_style()) {
+  card.set_card_style({
+    borderRgba: 0x8a9cb4ff, borderWidth: 2, corners: new CornerRadii(10, 10, 3, 3),
+  });
+}
+```
+
+TypeScript exports a `NotificationCardStyle` type with the same options.
+Use `fill_rgba` in Python and `fillRgba` in JavaScript or TypeScript to set the
+fill. Use `None` in Python or `null` in JavaScript and TypeScript to restore
+the theme. The override is copied and replaced as a whole. It persists
+across close and reopen. Use the independent shadow API to change shadow layers.
 
 ## Go Reports workspace
 

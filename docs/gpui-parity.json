@@ -2677,7 +2677,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C can style the in-app card fill, border and corners. Builder exposure of the surface API, additional descendant families, Close styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Retained C and all five language builders can replace or suppress the in-app card shadow. Retained C, Python, JavaScript and TypeScript can style the in-app card fill, border and corners. Go and Rust exposure of the surface API, additional descendant families, Close styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2826,14 +2826,18 @@
           "scope": "MAIN and CARD replace or suppress the default shadow on the current in-app card. The portable C bridge fixture checks actual draw commands. All five language builders run with the matching shared provider, and Go and Rust run with the bundled bridge. The older shared part-shadow provider reports the target unsupported. A software fixture samples authored DROP pixels. Authored INSET and other renderer pixels remain unverified."
         },
         {
-          "name": "retained C Notification card surface appearance",
+          "name": "retained Notification card surface appearance in C, Python and Node",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notification_action.c",
             "bindings/bridge/examples/notification_composition.c",
+            "bindings/python/test_notification_composition.py",
+            "bindings/node/test/notification-composition.test.cjs",
+            "bindings/node/test/notification-composition.types.ts",
+            "bindings/typescript/examples/notification_composition.ts",
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
-          "scope": "Copied optional fill, border color and width, and four corner radii for the in-app card. Headless draw commands cover transition opacity, default shadow shape, unchanged bounds and independent shadow reset. Software pixels cover opaque fill, border and an authored DROP shadow. The five language builders and Close chrome are outside this slice."
+          "scope": "Copied optional fill, border color and width, and four corner radii for the in-app card. C headless draw commands cover transition opacity, default shadow shape, unchanged bounds and independent shadow reset. Software pixels cover opaque fill, border and an authored DROP shadow. Python and JavaScript verify wire fields, replacement, reset and fallback; TypeScript checks types and runs the app example. Go, Rust and Close chrome are outside this slice."
         }
       ],
       "upstream_doc": {

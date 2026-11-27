@@ -1,7 +1,7 @@
 import {
   App, CornerRadii, ShadowPart, ShadowPreset, button, checkbox, column, label,
   notification, notification_slot,
-  type NotificationSlot, type Node,
+  type NotificationCardStyle, type NotificationSlot, type Node,
 } from '../../node/index.cjs';
 
 const app = new App({title: 'Reports workspace', width: 360, height: 480});
@@ -27,6 +27,12 @@ try {
     .children(label('Visibility · Private'), pin);
   const actions = notification_slot('draft-actions', 'actions').gap(6).children(review, archive);
   card.children(body, actions).open();
+  if (app.supports_notification_card_style()) {
+    const surface: NotificationCardStyle = {
+      borderRgba: 0x8a9cb4ff, borderWidth: 2, corners: new CornerRadii(10, 10, 10, 10),
+    };
+    card.set_card_style(surface);
+  }
   app.mount(column().gap(12).children(label('Reports workspace'), status, card));
   if (card.shadow_target(ShadowPart.MAIN).supported) {
     card.part_shadow_preset(ShadowPart.CARD, ShadowPreset.MD, new CornerRadii(10, 10, 10, 10));

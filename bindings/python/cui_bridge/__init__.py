@@ -196,6 +196,8 @@ class _API:
         self.set_button_focus = None
         if hasattr(lib, "cui_bridge_set_button_focus_v1"):
             self.set_button_focus = bind("set_button_focus_v1", C.c_int, C.c_void_p, _Handle, C.c_uint32)
+        from .notification_card_style import bind_api as bind_notification_card_style
+        bind_notification_card_style(self, bind, _Handle)
         self.notification_set_auto_hide = None
         if hasattr(lib, "cui_bridge_notification_set_auto_hide_v1"):
             self.notification_set_auto_hide = bind("notification_set_auto_hide_v1", C.c_int,
@@ -690,6 +692,7 @@ class Widget:
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
         self._notification_auto_hide = None
+        self._notification_card_style = None
         self._notification_slot: int | None = None
         self._checked_set = False
         self._selected: Widget | None = None
@@ -1215,6 +1218,23 @@ class Widget:
         """Copy feedback to a Collapsible or a direct Accordion Item. None clears it."""
         from .disclosure import trigger_style
         trigger_style(self, style)
+        return self
+
+    def set_card_style(self, style: NotificationCardStyle | None) -> "Widget":
+        """Copy a Notification card style. Pass None to restore theme defaults."""
+        from .notification_card_style import apply_card_style
+        if self.kind != "notification":
+            raise ValueError("set_card_style requires Notification")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if style is not None and not isinstance(style, NotificationCardStyle):
+            raise TypeError("expected NotificationCardStyle or None")
+        wire = style._wire() if style is not None else None
+        if self._app is not None and (wire is not None or self._notification_card_style is not None):
+            if not self._app.supports_notification_card_style():
+                raise RuntimeError("Notification card style unavailable in this bridge")
+            apply_card_style(self, wire)
+        self._notification_card_style = wire
         return self
 
     def auto_hide(self, enabled: bool = True) -> "Widget":
@@ -2731,6 +2751,8 @@ class App:
                 raise ValueError("Carousel slots require passive children")
             if node._button_focus != "legacy" and not self.supports_button_focus():
                 raise RuntimeError("Button focus requires cui_bridge_set_button_focus_v1")
+            if node._notification_card_style is not None and not self.supports_notification_card_style():
+                raise RuntimeError("Notification card style unavailable in this bridge")
             if node._notification_auto_hide is not None and not self.supports_notification_auto_hide():
                 raise RuntimeError("Notification auto-hide unavailable in this bridge")
             if node._notification_slot is not None:
@@ -3016,6 +3038,9 @@ class App:
                         raise ValueError("anchor belongs to another App or unmounted tree")
                     node._change("set_anchor", node._anchor._handle)
             for node, _, _ in order:
+                if node._notification_card_style is not None:
+                    from .notification_card_style import apply_card_style
+                    apply_card_style(node, node._notification_card_style)
                 if node._notification_auto_hide is not None:
                     node._change("notification_set_auto_hide", int(node._notification_auto_hide))
                 if node.kind in _SURFACE | {"date_picker", "focus_trap", "sidebar"} and node._open:
@@ -3549,6 +3574,11 @@ class App:
         self._ensure_open()
         return self._api.create_carousel_slot is not None
 
+    def supports_notification_card_style(self) -> bool:
+        """Report support for copied Notification card paint."""
+        self._ensure_open()
+        return self._api.notification_card_style_set is not None
+
     def supports_notification_auto_hide(self) -> bool:
         self._ensure_open()
         return self._api.notification_set_auto_hide is not None
@@ -3783,6 +3813,9 @@ __all__ += ["ButtonFocus", "DesignSize", "RadioPaint", "RadioPaintLayer"]
 __all__ += ["BoxShadow", "CSSBoxShadow", "ShadowStyle", "PresetShadowStyle", "ShadowKind", "ShadowPreset", "CornerRadii"]
 
 __all__ += ["ShadowPart", "ShadowTargetInfo"]
+
+from .notification_card_style import NotificationCardStyle
+__all__ += ["NotificationCardStyle"]
 
 from .slider_model import (SliderSingle, SliderRange, SliderDomain, SliderConfig, SliderScale,
     SliderOrientation, SliderLayout, SliderPhase, SliderReason, SliderPart, SliderReceipt,

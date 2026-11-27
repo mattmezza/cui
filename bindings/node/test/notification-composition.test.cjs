@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const c = require('../index.cjs');
 const native = require(process.env.CUI_NODE_ADDON);
 const olderBridge = process.env.CUI_EXPECT_LEGACY_NOTIFICATION_SLOTS === '1';
+const littleEndian = require('node:os').endianness() === 'LE';
 
 function queueClick(app, node) {
   const {x, y, width, height} = node.bounds();
@@ -120,6 +121,84 @@ test('Body can share the card with one legacy Button', {skip: olderBridge}, () =
     app.dispose();
   }
 });
+
+test('card surface copies each field, replaces the mask and resets', {skip: olderBridge}, () => {
+  const app = new c.App();
+  const set = native.setNotificationCardStyle;
+  const calls = [];
+  native.setNotificationCardStyle = (handle, node, wire) => {
+    calls.push(wire === null ? null : Buffer.from(wire));
+    return set(handle, node, wire);
+  };
+  try {
+    assert.equal(app.supports_notification_card_style(), true);
+    assert.throws(() => c.column().set_card_style({}), TypeError);
+    for (const bad of [{borderWidth: 4097}, {fillRgba: true}, {borderRgba: -1}])
+      assert.throws(() => c.notification('bad').set_card_style(bad), RangeError);
+    for (const bad of [{corners: [1, 2, 3, 4]}, {customCursor: 'pointer'}, []])
+      assert.throws(() => c.notification('bad').set_card_style(bad), TypeError);
+
+    const style = {fillRgba: 0, borderRgba: 0x8a9cb4ff, borderWidth: 2,
+      corners: new c.CornerRadii(9.5, 0, 7, 3)};
+    const card = c.notification('card', 'Report ready').set_card_style(style);
+    style.borderWidth = 9;
+    app.mount(c.column().children(card));
+    assert.equal(card.is_open(), false);
+    card.open();
+    app.step_only(.4);
+    card.set_card_style({borderWidth: 0});
+    assert.equal(app.step(), 0);
+    card.set_card_style(null);
+    assert.equal(app.step(), 0);
+    assert.equal(card.is_open(), true);
+
+    const view = bytes => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const first = view(calls[0]);
+    const word = (data, offset) => data.getUint32(offset, littleEndian);
+    assert.deepEqual([0, 4, 8, 16, 20, 24].map(offset => word(first, offset)),
+      [48, 1, 15, 0, 0x8a9cb4ff, 2]);
+    assert.deepEqual([32, 36, 40, 44].map(offset => first.getFloat32(offset, littleEndian)),
+      [9.5, 0, 7, 3]);
+    const replacement = view(calls[1]);
+    assert.deepEqual([word(replacement, 8), word(replacement, 24)], [4, 0]);
+    assert.deepEqual(calls.slice(2), [null]);
+    app.dispose();
+    assert.throws(() => card.set_card_style(null), /disposed/);
+  } finally {
+    native.setNotificationCardStyle = set;
+    app.dispose();
+  }
+});
+
+function checkCardStyleFallback() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_notification_card_style(), false);
+    const card = c.notification('notice', 'Draft')
+      .set_card_style({fillRgba: 0}).open();
+    const root = c.column().children(card);
+    assert.throws(() => app.mount(root), /card style unavailable/);
+    assert.equal(app.nodes.size, 0);
+    assert.equal(card.owner, null);
+    card.set_card_style({});
+    app.mount(root).step_only(.4);
+    assert.equal(card.is_open(), true);
+    assert.throws(() => card.set_card_style({borderWidth: 0}), /card style unavailable/);
+  } finally {
+    app.dispose();
+  }
+}
+
+test('missing addon methods leave the unstyled path available', {skip: olderBridge}, () => {
+  const saved = native.supportsNotificationCardStyle;
+  try {
+    native.supportsNotificationCardStyle = undefined;
+    checkCardStyleFallback();
+  } finally {
+    native.supportsNotificationCardStyle = saved;
+  }
+});
+test('a real older bridge can still use unstyled cards', {skip: !olderBridge}, checkCardStyleFallback);
 
 function checkFallback() {
   const app = new c.App();

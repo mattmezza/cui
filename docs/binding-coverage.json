@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Card fill, border and corners have a retained C API and await language builders. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C, Python, JavaScript and TypeScript expose card fill, border and corners. Typed Go and Rust builders for these surface options are pending. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {
@@ -1142,14 +1142,20 @@
     "guide": "docs/COMPOUND_SHADOW_PARTS.md"
   },
   "notification_card_style_v1": {
-    "scope": "Retained C per-card fill, border color and width, and four corner radii. Each call replaces the copied record. Unset fields follow the current theme.",
+    "scope": "Retained per-card fill, border color and width, and four corner radii. Each call replaces the copied record. Unset fields follow the current theme.",
     "symbols": [
       "cui_bridge_notification_card_style_v1_size",
       "cui_bridge_notification_set_card_style_v1"
     ],
-    "omissions": "Python, JavaScript, TypeScript, Go and Rust do not yet expose this surface API. Close chrome, additional slot descendants and system presentation remain outside this slice.",
+    "languages": ["python", "javascript", "typescript"],
+    "omissions": "Go and Rust do not yet expose this surface API. Close chrome, additional slot descendants and system presentation remain outside this slice.",
     "docs": ["docs/NOTIFICATION_COMPOSITION.md"],
-    "tests": ["tests/unit/test_bridge_notification_action.c"]
+    "tests": [
+      "tests/unit/test_bridge_notification_action.c",
+      "bindings/python/test_notification_composition.py",
+      "bindings/node/test/notification-composition.test.cjs",
+      "bindings/node/test/notification-composition.types.ts"
+    ]
   },
   "part_shadow_authoring_v1": {
     "status": "tested_subset_pending_integration",

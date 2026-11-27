@@ -1,4 +1,5 @@
 """Headless retained Notification slot contracts and legacy provider fallback."""
+import ctypes as C
 import os
 import unittest
 
@@ -117,6 +118,74 @@ class NotificationComposition(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "disposed App"):
             actions.disabled()
 
+    def test_card_style_replaces_copied_fields(self):
+        style = cui.NotificationCardStyle(fill_rgba=0, border_rgba=0x8a9cb4ff,
+                                          border_width=2, corners=cui.CornerRadii(9.5, 0, 7, 3))
+        for values in ({"fill_rgba": True}, {"border_rgba": 0x100000000},
+                       {"border_width": 4097}, {"border_width": 1.5}):
+            with self.assertRaises(ValueError):
+                cui.NotificationCardStyle(**values)
+        with self.assertRaises(TypeError):
+            cui.NotificationCardStyle(corners=(9, 0, 7, 3))
+        with self.assertRaises(ValueError):
+            cui.column().set_card_style(style)
+        card = cui.notification("card", "Report ready").set_card_style(style)
+        calls = []
+        with cui.App() as app:
+            self.assertTrue(app.supports_notification_card_style())
+            provider = app._api.notification_card_style_set
+
+            def observe(ptr, handle, size, record):
+                wire = C.string_at(record, size) if record else None
+                calls.append((size, wire))
+                return provider(ptr, handle, size, record)
+
+            app._api.notification_card_style_set = observe
+            app.mount(cui.column().children(card))
+            self.assertFalse(card.is_open())
+            card.open()
+            app.step(.4)
+            card.set_card_style(cui.NotificationCardStyle(border_width=0))
+            app.step()
+            card.set_card_style(cui.NotificationCardStyle())
+            app.step()
+            self.assertTrue(card.is_open())
+            self.assertEqual(list(app.poll_events()), [])
+        from cui_bridge.notification_card_style import _Wire
+        first = _Wire.from_buffer_copy(calls[0][1])
+        self.assertEqual((first.struct_size, first.schema_version, first.fields), (48, 1, 15))
+        self.assertEqual((first.fill_rgba, first.border_rgba, first.border_width),
+                         (0, 0x8a9cb4ff, 2))
+        self.assertEqual((first.top_left, first.top_right, first.bottom_left, first.bottom_right),
+                         (9.5, 0, 7, 3))
+        replacement = _Wire.from_buffer_copy(calls[1][1])
+        self.assertEqual((replacement.fields, replacement.border_width), (4, 0))
+        self.assertEqual(calls[2:], [(0, None)])
+        with self.assertRaisesRegex(RuntimeError, "disposed App"):
+            card.set_card_style(None)
+
+    def check_card_style_fallback(self, app):
+        self.assertFalse(app.supports_notification_card_style())
+        style = cui.NotificationCardStyle(fill_rgba=0)
+        card = cui.notification("card", "Report ready").set_card_style(style).open()
+        root = cui.column().children(card)
+        with self.assertRaisesRegex(RuntimeError, "card style unavailable"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        self.assertIsNone(card._handle)
+        card.set_card_style(None)
+        app.mount(root)
+        app.step(.4)
+        self.assertTrue(card.is_open())
+        with self.assertRaisesRegex(RuntimeError, "card style unavailable"):
+            card.set_card_style(style)
+        self.assertIsNone(card._notification_card_style)
+
+    def test_missing_card_style_symbol(self):
+        with cui.App() as app:
+            app._api.notification_card_style_set = None
+            self.check_card_style_fallback(app)
+
     def check_older_provider(self, app):
         self.assertFalse(app.supports_notification_slots())
         self.assertTrue(app.supports_notification_action())
@@ -147,6 +216,8 @@ class NotificationComposition(unittest.TestCase):
     def test_real_older_provider(self):
         with cui.App(library=os.environ["CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"]) as app:
             self.check_older_provider(app)
+        with cui.App(library=os.environ["CUI_PY_NOTIFICATION_SLOT_LEGACY_LIBRARY"]) as app:
+            self.check_card_style_fallback(app)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import {App, ValueNotificationV1, NotificationV1} from '../../typescript/index.js';
+import {App, Item, Tree, ValueNotificationV1, NotificationV1} from '../../typescript/index.js';
 const app = new App();
 const old: NotificationV1 | undefined = app.poll_notification_v1();
 const value: ValueNotificationV1 | undefined = app.poll_value_notification_v1();
@@ -21,6 +21,24 @@ if (old) {
 }
 const interaction = app.poll_interaction_notification_v1();
 switch (interaction?.kind) {
+ case 'tree-change': {
+  if (interaction.reason === 'selection') {
+   const tree: Tree | undefined = interaction.node; void tree;
+   const previous: Item | undefined = interaction.previousNode; void previous;
+   const selected: Item | undefined = interaction.selectedNode; void selected;
+   // @ts-expect-error handles stay readonly
+   interaction.previousHandle.slot = 0;
+   // @ts-expect-error selection carries Item handles
+   void interaction.expanded;
+  } else {
+   const branch: Item | undefined = interaction.node; void branch;
+   const tree: Tree | undefined = interaction.treeNode; void tree;
+   const expanded: boolean = interaction.expanded; void expanded;
+   // @ts-expect-error expansion carries Tree ownership
+   void interaction.selectedHandle;
+  }
+  break;
+ }
  case 'command': {
   const source = interaction.source; void source;
   if (interaction.reason === 'activate') {

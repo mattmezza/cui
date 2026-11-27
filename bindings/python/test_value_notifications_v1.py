@@ -13,10 +13,15 @@ def click(app, node):
 
 
 def click_bounds(app, bounds):
-    x, y, w, h = bounds
-    app.queue_pointer('down', x + w / 2, y + h / 2)
-    app.queue_pointer('up', x + w / 2, y + h / 2)
+    queue_click(app, bounds)
     app.step()
+
+
+def queue_click(app, bounds, x_offset=None):
+    x, y, w, h = bounds
+    x += w / 2 if x_offset is None else x_offset
+    app.queue_pointer('down', x, y + h / 2)
+    app.queue_pointer('up', x, y + h / 2)
 
 
 class ValueNotifications(unittest.TestCase):
@@ -44,7 +49,7 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(app.interaction_notification_categories_v1(), (
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
                 "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-                "command", "button-group-change",
+                "command", "tree-change", "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
@@ -146,6 +151,98 @@ class ValueNotifications(unittest.TestCase):
                 patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << 16)), \
                 patch.object(app, "supports_button_group_selection", return_value=False):
             with self.assertRaisesRegex(c.BridgeError, "invalid Command notification"):
+                next(app.poll_interaction_notifications_v1())
+
+    def test_tree_snapshots_preserve_shape_order_and_evidence(self):
+        calls = []
+        with c.App() as app:
+            alpha = c.item("alpha", "Alpha").checked(True).on_change(calls.append)
+            child = c.item("child", "Child").step_status(1)
+            beta = c.item("beta", "Beta")
+            tree = c.tree("files").children(alpha, child, beta).select(alpha).on_change(calls.append)
+            app.mount(c.column().children(tree))
+            app.step()
+            self.assertEqual(list(app.poll_interaction_notifications_v1()), [])
+
+            queue_click(app, app.bounds(alpha), 12)
+            queue_click(app, app.bounds(beta))
+            app.step()
+            selection, expansion = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(selection, c.TreeSelectionNotificationV1)
+            self.assertIsInstance(expansion, c.TreeExpansionNotificationV1)
+            self.assertEqual((selection.kind, selection.reason, expansion.kind, expansion.reason),
+                             ("tree-change", "selection", "tree-change", "expansion"))
+            self.assertEqual((selection.node, selection.previous_node, selection.selected_node),
+                             (tree, alpha, beta))
+            self.assertEqual((expansion.node, expansion.tree_node, expansion.expanded),
+                             (alpha, tree, False))
+            self.assertEqual(selection.handle, expansion.tree_handle)
+            self.assertEqual(selection.frame_sequence, expansion.frame_sequence)
+            self.assertEqual((selection.source, selection.event_index), ("pointer", 3))
+            self.assertEqual((expansion.source, expansion.event_index), ("pointer", 1))
+            self.assertEqual((app.dispatch(), calls), (0, []))
+
+            app.queue_text("a")
+            app.step()
+            # Python has no public per-node removal API. Retire the fixture's Item.
+            app._api.check(app._api.node_remove(app._ptr, beta._handle))
+            app._by_handle.pop(selection.selected_handle)
+            typeahead, = app.poll_interaction_notifications_v1()
+            self.assertEqual((typeahead.previous_handle, typeahead.previous_node),
+                             (selection.selected_handle, None))
+            self.assertEqual((typeahead.selected_node, typeahead.source, typeahead.event_index),
+                             (alpha, None, 0))
+
+            queue_click(app, app.bounds(alpha), 12)
+            app.step()
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual((calls[0].node, calls[0].checked), (alpha, True))
+        self.assertEqual(selection.selected_handle, typeahead.previous_handle)
+        with self.assertRaises(FrozenInstanceError):
+            expansion.expanded = True
+
+    def test_tree_legacy_projection_with_older_provider(self):
+        library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")
+        with c.App(library=library) as app:
+            alpha = c.item("alpha", "Alpha").checked(True)
+            child = c.item("child", "Child").step_status(1)
+            beta = c.item("beta", "Beta")
+            tree = c.tree("files").children(alpha, child, beta).select(alpha)
+            app.mount(c.column().children(tree))
+            app.step()
+            queue_click(app, app.bounds(alpha), 12)
+            queue_click(app, app.bounds(beta))
+            app.step()
+            poll, available = app._value_notification_api_v1()
+            if library:
+                self.assertFalse(available & c._TREE_CATEGORY)
+            with patch.object(app, "_value_notification_api_v1",
+                              return_value=(poll, available & ~c._TREE_CATEGORY)):
+                self.assertNotIn("tree-change", app.interaction_notification_categories_v1())
+                selection, expansion = app.poll_interaction_notifications_v1()
+            self.assertEqual((selection.kind, selection.node, selection.selected_node),
+                             ("legacy", tree, beta))
+            self.assertEqual((expansion.kind, expansion.node, expansion.legacy.checked_raw),
+                             ("legacy", alpha, 0))
+
+    def test_tree_invalid_expansion_value_is_rejected(self):
+        def poll(_app, _size, _mask, out, _text, _capacity, required):
+            raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+            raw.struct_size, raw.schema_version = C.sizeof(raw), 1
+            raw.kind = raw.legacy.type = 2
+            raw.payload_kind, raw.node_kind = 17, c._KIND["item"]
+            raw.frame_sequence = raw.legacy.frame_sequence = raw.flags = 1
+            raw.node = raw.legacy.node = c._Handle(5, 1)
+            raw.payload.tree = c._TreeNoticeV1(c._Handle(4, 1), 2, 0, 0, 0)
+            raw.legacy.checked = 2
+            C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+            return 0
+
+        with c.App() as app, \
+                patch.object(app, "_value_notification_api_v1",
+                             return_value=(poll, c._TREE_CATEGORY)), \
+                patch.object(app, "supports_button_group_selection", return_value=False):
+            with self.assertRaisesRegex(c.BridgeError, "invalid Tree expansion notification"):
                 next(app.poll_interaction_notifications_v1())
 
     def test_picker_snapshots_share_the_interaction_queue(self):

@@ -137,6 +137,9 @@ endif()
 add_test(NAME node_value_notifications_v1 COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-v1.test.cjs)
+add_test(NAME node_tree_notifications COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/tree-notifications.test.cjs)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_library(cui_value_notification_fixture SHARED test/value-notifications-provider.c)
  target_include_directories(cui_value_notification_fixture PRIVATE ../../include)
@@ -148,7 +151,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-protocol.test.cjs)
  endforeach()
  foreach(mode edges capacity size base-only picker-subset picker-bad-date picker-bad-time
-              picker-bad-color picker-unadvertised command-bad-index)
+              picker-bad-color picker-unadvertised command-bad-index tree-bad-expansion)
   add_test(NAME node_interaction_notifications_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
    LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode} CUI_TEST_INTERACTION=1
@@ -242,6 +245,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 find_program(CUI_NODE_TSC_EXECUTABLE tsc)
 if(CUI_NODE_TSC_EXECUTABLE)
+ add_test(NAME node_value_notifications_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
+  --noEmit --strict --target es2022 --module nodenext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-v1.types.ts)
  add_test(NAME node_button_group_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
   --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/button_group.ts)

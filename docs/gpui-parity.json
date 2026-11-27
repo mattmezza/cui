@@ -8289,13 +8289,16 @@
           ]
         },
         {
-          "name": "retained C Tree selection and expansion notifications",
+          "name": "retained C, Python, JavaScript and TypeScript Tree selection and expansion notifications",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/python/test_value_notifications_v1.py",
+            "bindings/node/test/tree-notifications.test.cjs",
+            "bindings/node/test/value-notifications-v1.types.ts",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Typed net changes keep legacy FIFO order and fields. Headless tests cover keyboard, pointer and typeahead evidence, copied historical handles, and full queue behavior."
+          "scope": "Typed net changes keep legacy FIFO order and fields. Headless tests cover keyboard, pointer and typeahead evidence, copied historical handles, and full queue behavior in C. Python and Node tests exercise pointer and typeahead metadata, historical handles, exactly-once consumption and legacy fallback. TypeScript checks reason narrowing."
         },
         {
           "name": "typeahead with copied host text",

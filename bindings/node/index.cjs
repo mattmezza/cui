@@ -12,6 +12,7 @@ const interactionValueCategories = [
   [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
   [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
+  [17, 'tree-change'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -1725,6 +1726,21 @@ class App {
           query: raw.reason === 3 ? undefined : raw.text,
           source: raw.commandFlags & 4 ? {1:'programmatic',2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
           eventIndex: raw.commandFlags & 2 ? raw.eventIndex : undefined});
+      }
+      case 17: {
+        const relatedHandle = Object.freeze({slot: raw.relatedSlot, generation: raw.relatedGeneration});
+        const relatedNode = this.nodes.get(keyFor(relatedHandle));
+        const evidence = {
+          source: raw.treeFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.treeFlags & 2 ? raw.eventIndex : undefined,
+        };
+        if (raw.reason === 1) {
+          return Object.freeze({...common, ...evidence, kind: 'tree-change', reason: 'selection',
+            previousHandle: relatedHandle, previousNode: relatedNode, selectedHandle,
+            selectedNode: this.nodes.get(keyFor(selectedHandle))});
+        }
+        return Object.freeze({...common, ...evidence, kind: 'tree-change', reason: 'expansion',
+          treeHandle: relatedHandle, treeNode: relatedNode, expanded: raw.checkedRaw === 1});
       }
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});

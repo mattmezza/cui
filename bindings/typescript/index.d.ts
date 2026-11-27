@@ -623,13 +623,34 @@ export type CommandNotificationV1 = CommandNotificationBaseV1 & (
   | {readonly reason: 'query' | 'selection'; readonly node?: Command; readonly relatedNode?: Item; readonly query: string}
   | {readonly reason: 'activate'; readonly node?: Item; readonly relatedNode?: Command; readonly query?: undefined}
 );
+interface TreeChangeNotificationBaseV1 extends NotificationBaseV1 {
+  readonly kind: 'tree-change';
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
+export interface TreeSelectionNotificationV1 extends TreeChangeNotificationBaseV1 {
+  readonly reason: 'selection';
+  readonly node?: Tree;
+  readonly previousHandle: NotificationHandleV1;
+  readonly previousNode?: Item;
+  readonly selectedHandle: NotificationHandleV1;
+  readonly selectedNode?: Item;
+}
+export interface TreeExpansionNotificationV1 extends TreeChangeNotificationBaseV1 {
+  readonly reason: 'expansion';
+  readonly node?: Item;
+  readonly treeHandle: NotificationHandleV1;
+  readonly treeNode?: Tree;
+  readonly expanded: boolean;
+}
+export type TreeChangeNotificationV1 = TreeSelectionNotificationV1 | TreeExpansionNotificationV1;
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
-  'date-change' | 'time-change' | 'color-change' | 'command' | 'button-group-change';
+  'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'button-group-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
-  ColorChangeNotificationV1 | CommandNotificationV1 | ButtonGroupNotificationV1;
+  ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

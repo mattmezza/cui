@@ -143,10 +143,6 @@ static bool equal_icon_handle(cui_bridge_icon_handle_v1 a, cui_bridge_icon_handl
     return a.slot == b.slot && a.generation == b.generation;
 }
 
-static bool equal_node_handle(cui_bridge_node a, cui_bridge_node b) {
-    return a.slot == b.slot && a.generation == b.generation;
-}
-
 static napi_value icon_frame_result(napi_env env, cui_bridge_node expected, cui_bridge_node node,
                                     uint64_t frame, uint32_t error, uint32_t frame_status) {
     if (!equal_node_handle(expected, node) || !frame || error > 5 ||

@@ -1527,6 +1527,13 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.command.source);
         NOTIFY_UINT("commandFlags", event->payload.command.flags);
         NOTIFY_UINT("eventIndex", event->payload.command.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE) {
+        NOTIFY_UINT("relatedSlot", event->payload.tree.related.slot);
+        NOTIFY_UINT("relatedGeneration", event->payload.tree.related.generation);
+        NOTIFY_UINT("reason", event->payload.tree.reason);
+        NOTIFY_UINT("source", event->payload.tree.source);
+        NOTIFY_UINT("treeFlags", event->payload.tree.flags);
+        NOTIFY_UINT("eventIndex", event->payload.tree.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1792,6 +1799,34 @@ static const char *command_notification_error(const cui_bridge_notification_v1 *
     return NULL;
 }
 
+static bool equal_node_handle(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+static const char *tree_notification_error(const cui_bridge_notification_v1 *event) {
+    cui_bridge_tree_notice_v1 notice = event->payload.tree;
+    cui_bridge_node related = notice.related, selected = event->legacy.selected;
+    if (event->kind != CUI_BRIDGE_NOTIFY_CHANGE || !event->node.slot ||
+        !event->node.generation || !event->frame_sequence || event->text_length ||
+        (!related.slot != !related.generation) || equal_node_handle(related, event->node) ||
+        !valid_action_evidence(notice.source, notice.flags, notice.event_index))
+        return "invalid Tree notification";
+    if (notice.reason == CUI_BRIDGE_TREE_SELECTION_V1) {
+        if (event->node_kind == CUI_BRIDGE_TREE && selected.slot && selected.generation &&
+            !equal_node_handle(selected, related) && !equal_node_handle(selected, event->node) &&
+            !event->legacy.checked && event->legacy.value == selected.slot)
+            return NULL;
+        return "invalid Tree selection notification";
+    }
+    if (notice.reason == CUI_BRIDGE_TREE_EXPANSION_V1) {
+        if (event->node_kind == CUI_BRIDGE_ITEM && related.slot && !selected.slot &&
+            !selected.generation && event->legacy.value == 0 && event->legacy.checked <= 1)
+            return NULL;
+        return "invalid Tree expansion notification";
+    }
+    return "invalid Tree notification reason";
+}
+
 static const char *value_notification_error(const cui_bridge_notification_v1 *notification,
                                             const char *text, uint32_t capacity,
                                             uint32_t required, uint32_t enabled) {
@@ -1809,7 +1844,7 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_COMMAND ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_TREE ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1900,6 +1935,8 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
             return "invalid Menu command notification";
     } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND) {
         return command_notification_error(&event);
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_TREE) {
+        return tree_notification_error(&event);
     } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
             !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||

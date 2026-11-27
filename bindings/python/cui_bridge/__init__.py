@@ -126,6 +126,11 @@ class _CommandNoticeV1(C.Structure):
                 ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
 
 
+class _TreeNoticeV1(C.Structure):
+    _fields_ = [("related", _Handle), ("reason", C.c_uint32),
+                ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
@@ -141,7 +146,7 @@ class _NotificationValueV1(C.Union):
                 ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1),
                 ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1),
                 ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
-                ("command", _CommandNoticeV1)]
+                ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -744,6 +749,37 @@ class CommandNotificationV1(NotificationV1):
     kind: ClassVar[Literal["command"]] = "command"
 
 
+@dataclass(frozen=True)
+class _TreeChangeNotificationV1(NotificationV1):
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["tree-change"]] = "tree-change"
+
+
+@dataclass(frozen=True)
+class TreeSelectionNotificationV1(_TreeChangeNotificationV1):
+    """A committed Tree selection and its previous Item identity."""
+
+    previous_handle: tuple[int, int]
+    previous_node: "Widget | None"
+    selected_handle: tuple[int, int]
+    selected_node: "Widget | None"
+    reason: ClassVar[Literal["selection"]] = "selection"
+
+
+@dataclass(frozen=True)
+class TreeExpansionNotificationV1(_TreeChangeNotificationV1):
+    """A branch Item's committed expansion state and its owning Tree identity."""
+
+    tree_handle: tuple[int, int]
+    tree_node: "Widget | None"
+    expanded: bool
+    reason: ClassVar[Literal["expansion"]] = "expansion"
+
+
+TreeChangeNotificationV1 = TreeSelectionNotificationV1 | TreeExpansionNotificationV1
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -756,11 +792,12 @@ _DATE_CATEGORY = 1 << 13
 _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
 _COMMAND_CATEGORY = 1 << 16
+_TREE_CATEGORY = 1 << 17
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-    "command", "button-group-change",
+    "command", "tree-change", "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     1 << 2: "scalar",
@@ -775,6 +812,7 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _TIME_CATEGORY: "time-change",
     _COLOR_CATEGORY: "color-change",
     _COMMAND_CATEGORY: "command",
+    _TREE_CATEGORY: "tree-change",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -3745,8 +3783,8 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > 16 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15) and raw.kind != 2) or
+            if (tag > 17 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
+                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
@@ -3886,6 +3924,32 @@ class App:
                     {1: "programmatic", 2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
                     notice.event_index if notice.flags & 2 else None,
                 )
+            elif tag == 17:
+                notice = raw.payload.tree
+                related = (notice.related.slot, notice.related.generation)
+                if (notice.reason not in (1, 2) or not all(handle) or not raw.frame_sequence or
+                        raw.text_length or bool(related[0]) != bool(related[1]) or
+                        related == handle or notice.flags & ~6 or
+                        (notice.source not in ((2, 3, 4) if notice.flags & 4 else (0,))) or
+                        (not notice.flags & 2 and notice.event_index != 0)):
+                    raise BridgeError(8, "invalid Tree notification")
+                evidence = ({2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                            notice.event_index if notice.flags & 2 else None)
+                if notice.reason == 1:
+                    if (raw.node_kind != _KIND["tree"] or not all(selected) or
+                            selected in (related, handle) or raw.legacy.checked or
+                            raw.legacy.value != selected[0]):
+                        raise BridgeError(8, "invalid Tree selection notification")
+                    yield TreeSelectionNotificationV1(
+                        *common, *evidence, related, self._by_handle.get(related),
+                        selected, self._by_handle.get(selected))
+                else:
+                    if (raw.node_kind != _KIND["item"] or not all(related) or
+                            selected != (0, 0) or raw.legacy.value != 0 or raw.legacy.checked > 1):
+                        raise BridgeError(8, "invalid Tree expansion notification")
+                    yield TreeExpansionNotificationV1(
+                        *common, *evidence, related, self._by_handle.get(related),
+                        bool(raw.legacy.checked))
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -4336,7 +4400,8 @@ __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
             "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
 __all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1",
             "DateChangeNotificationV1", "TimeChangeNotificationV1", "ColorChangeNotificationV1",
-            "CommandNotificationV1"]
+            "CommandNotificationV1", "TreeChangeNotificationV1", "TreeSelectionNotificationV1",
+            "TreeExpansionNotificationV1"]
 
 from .button_group import (ButtonGroup, ButtonGroupChange, ButtonGroupMode,
                            ButtonGroupNotificationV1, button_group)
@@ -4344,6 +4409,7 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
                              MenuCommandNotificationV1 | DateChangeNotificationV1 |
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
-                             CommandNotificationV1 | ButtonGroupNotificationV1)
+                             CommandNotificationV1 | TreeChangeNotificationV1 |
+                             ButtonGroupNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]

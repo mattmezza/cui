@@ -13,6 +13,8 @@ static int is(const char *s) {
 static uint32_t component_mask(void) {
     if (is("command-bad-index"))
         return CUI_BRIDGE_VALUE_COMMAND_V1;
+    if (is("tree-bad-expansion"))
+        return CUI_BRIDGE_VALUE_TREE_V1;
     if (is("picker-bad-date"))
         return CUI_BRIDGE_VALUE_DATE_V1;
     if (is("picker-bad-color"))
@@ -48,6 +50,12 @@ static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) 
             .source = CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1,
             .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1,
             .event_index = 1};
+    } else if (is("tree-bad-expansion")) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_TREE;
+        out->node_kind = CUI_BRIDGE_ITEM;
+        out->legacy.checked = 2;
+        out->payload.tree = (cui_bridge_tree_notice_v1){
+            .related = {1, 1}, .reason = CUI_BRIDGE_TREE_EXPANSION_V1};
     } else if (is("picker-bad-date") || is("picker-unadvertised")) {
         out->payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
         out->node_kind = CUI_BRIDGE_CALENDAR;
@@ -85,7 +93,7 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     }
     if (delivered >= (component ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
-    uint32_t length = is("capacity") ? 8192u : 3u;
+    uint32_t length = is("tree-bad-expansion") ? 0u : is("capacity") ? 8192u : 3u;
     if (capacity <= length) {
         *required = length + 1;
         return CUI_BRIDGE_CAPACITY;

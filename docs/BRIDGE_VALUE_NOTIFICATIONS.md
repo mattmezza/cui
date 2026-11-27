@@ -51,7 +51,8 @@ The enqueue count and final-state aggregation remain unchanged. List can enqueue
 
 Menu and DropdownButton Item activations have their own opt-in category.
 ComboBox and Command each have a category for query and selection reasons.
-Tree, Carousel, Sidebar, Dock and Settings retain LEGACY.
+Tree has a separate category for net selection and branch expansion.
+Carousel, Sidebar, Dock and Settings retain LEGACY.
 
 ## Named Dialog action activations
 
@@ -464,8 +465,76 @@ The Tree's setter calls are silent. A removed related Item keeps its historical
 slot and generation in snapshots from a surviving origin. Legacy polling skips
 removed origins and retains the original Change projection. There is no queued
 row invocation in the retained Tree. Use the immediate C observer when every
-transition or repeated invocation matters. Language builders keep the legacy
-Change path until they add this category. [Immediate Tree observers](TREE_EVENTS.md)
+transition or repeated invocation matters. [Immediate Tree observers](TREE_EVENTS.md)
+
+### Read Tree events from Python, JavaScript and TypeScript
+
+Check for `tree-change` in `interaction_notification_categories_v1()`.
+Python returns `TreeSelectionNotificationV1` or `TreeExpansionNotificationV1`.
+JavaScript and TypeScript use `kind === 'tree-change'` and the `reason`
+discriminator. Selection has previous and selected Item handles. Expansion
+has the owner Tree handle and the final `expanded` boolean. Resolved nodes can
+be absent after removal. Older providers and the current Go and Rust builders
+deliver the legacy Change view. As with other interaction categories, polling
+and callback dispatch consume the same queue.
+
+These headless examples update a details label when an Item is selected.
+They click the rendered Item by its bounds so they can run without a window.
+Both print `Selected Release notes`. [Binding setup](BINDING_BUILDERS.md)
+
+```python
+from cui_bridge import App, TreeSelectionNotificationV1, column, item, label, tree
+
+with App() as app:
+    folder = item("docs", "Documents").checked(True)
+    notes = item("notes", "Release notes").step_status(1)
+    files = tree("files").children(folder, notes).select(folder)
+    details = label("Choose a document")
+    app.mount(column().children(files, details))
+    app.step()
+    if "tree-change" not in (app.interaction_notification_categories_v1() or ()):
+        raise RuntimeError("This example needs typed Tree support")
+
+    x, y, width, height = app.bounds(notes)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+    for event in app.poll_interaction_notifications_v1():
+        if isinstance(event, TreeSelectionNotificationV1) and event.selected_node is notes:
+            message = "Selected Release notes"
+            details.label(message)
+            print(message)
+    app.step()
+```
+
+```js
+const {App, column, item, label, tree} = require('@cui/native');
+const app = new App();
+try {
+  const folder = item('docs', 'Documents').checked(true);
+  const notes = item('notes', 'Release notes').step_status(1);
+  const files = tree('files').children(folder, notes).select(folder);
+  const details = label('Choose a document');
+  app.mount(column().children(files, details)).step_only();
+  if (!app.interaction_notification_categories_v1()?.includes('tree-change')) {
+    throw new Error('This example needs typed Tree support');
+  }
+
+  const {x, y, width, height} = notes.bounds();
+  app.pointer('down', x + width / 2, y + height / 2)
+    .pointer('up', x + width / 2, y + height / 2).step_only();
+  for (let event; (event = app.poll_interaction_notification_v1()); ) {
+    if (event.kind === 'tree-change' && event.reason === 'selection' && event.selectedNode === notes) {
+      const message = 'Selected Release notes';
+      details.label(message);
+      console.log(message);
+    }
+  }
+  app.step_only();
+} finally {
+  app.dispose();
+}
+```
 
 ## Typed picker changes
 

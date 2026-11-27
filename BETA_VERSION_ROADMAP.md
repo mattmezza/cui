@@ -141,8 +141,8 @@ Beta is ready only when all five outcomes below have evidence:
    changes for Calendar, DatePicker, default TimeField and ColorPicker.
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
-   Retained C exposes typed Tree selection and expansion. Language bindings
-   and retained Tree row invocation remain open.
+   Retained C, Python, JavaScript and TypeScript expose typed Tree selection
+   and expansion. Go, Rust and retained Tree row invocation remain open.
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and

@@ -4855,6 +4855,7 @@
         "tests/unit/test_edit.c",
         "tests/unit/test_editor.c",
         "tests/unit/test_textarea.c",
+        "tests/web/test_input_acceptance_gallery.py",
         "tests/web/test_browser.py"
       ],
       "status": "tested",
@@ -5969,7 +5970,8 @@
         "bindings/rust/tests/textarea_layout.rs",
         "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_edit_caret.c",
-        "tests/unit/test_textarea.c"
+        "tests/unit/test_textarea.c",
+        "tests/web/test_input_acceptance_gallery.py"
       ],
       "status": "tested",
       "platforms": {

@@ -229,7 +229,7 @@ jobs:
       - name: Copy actual selected gallery examples to the clipboard
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_selected_usage_gallery.py
-      - name: Verify live Input whole-value acceptance and guide links
+      - name: Verify live Input acceptance and editing carets
         if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_input_acceptance_gallery.py
       - name: Verify numeric OTP and combobox native composition

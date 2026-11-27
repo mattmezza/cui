@@ -141,13 +141,13 @@ Beta is ready only when all five outcomes below have evidence:
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md#style-the-close-button-in-the-language-builders)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
-   Input, Textarea and Editor now share a focused, editable caret policy,
-   including steady carets under reduced motion. Check host-specific blink
-   scheduling as part of the remaining input performance work. Native C can
-   opt into placeholders when configured fonts lack coverage. The retained C
-   bridge and all five language bindings expose the same policy on SDL with
-   bidi text. Private X11 and software rendering verify that the rest of the
-   frame still presents. Automatic family discovery remains open.
+   Headless Chromium verifies the shared focused, editable caret policy for
+   Input, Textarea and Editor, including steady carets under reduced motion.
+   Check native blink scheduling as part of the input performance work.
+   Native C can opt into placeholders when configured fonts lack coverage.
+   The retained C bridge and all five language bindings expose the same policy
+   on SDL with bidi text. Private X11 and software rendering verify that the
+   rest of the frame still presents. Automatic family discovery remains open.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
 3. **Native platforms.** Verify live resize, high-DPI rendering, hidden windows
    and renderer recovery on supported systems. Complete native video and audio

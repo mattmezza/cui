@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual browser typing and IME through the gallery's whole-value name predicate."""
+"""Gallery name acceptance, IME and insertion caret behavior in Chromium."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -27,25 +27,39 @@ CARET = """(field)=>{const e=cuiGallery.exports,
 }"""
 
 
-def check_caret(audit):
+def check_caret(audit, name, *, readonly=None):
     page = audit.page
-    audit.configure('input-mode', 0)
-    field = audit.target('Display name', 6)
-    point = audit.point(field, .6, .5)
+    field = audit.target(name, 6)
+    assert not page.evaluate(CARET, field['i'])
+    point = audit.point(field, .25, .1 if field['f'][29] else .5)
     page.emulate_media(reduced_motion='no-preference')
     page.mouse.click(point['x'], point['y'])
-    page.wait_for_function(CARET, arg=field['i'])
+    page.wait_for_function('document.activeElement.id === "cui-ime-input"')
+    assert page.evaluate(CARET, field['i']), f'{name}: missing caret on focus'
     page.wait_for_function(f'i=>!({CARET})(i)', arg=field['i'])
     page.keyboard.press('Home')
-    page.wait_for_function(CARET, arg=field['i'])
+    page.wait_for_function(CARET, arg=field['i'], timeout=400)
     page.emulate_media(reduced_motion='reduce')
     page.wait_for_function('cuiGallery.renderedReducedMotion')
     page.wait_for_timeout(650)
-    assert page.evaluate(CARET, field['i'])
-    audit.configure('input-mode', 1)
-    page.mouse.click(point['x'], point['y'])
-    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=field['i'])
-    assert not page.evaluate(CARET, field['i'])
+    assert page.evaluate(CARET, field['i']), f'{name}: reduced motion hid the caret'
+
+    page.locator('#density').focus()
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===0', arg=field['i'])
+    assert not page.evaluate(CARET, field['i']), f'{name}: caret persisted after blur'
+
+    if readonly:
+        audit.configure(*readonly)
+        page.mouse.click(point['x'], point['y'])
+        page.wait_for_function('''i=>{const e=cuiGallery.exports;
+            return e.gallery_semantic(i,7)===1 && e.gallery_semantic(i,26)===1;}''', arg=field['i'])
+        assert not page.evaluate(CARET, field['i']), f'{name}: read-only field drew a caret'
+    else:
+        page.mouse.click(point['x'], point['y'])
+        page.wait_for_function(CARET, arg=field['i'])
+        audit.configure('disabled', True)
+        assert audit.value(field, 5) == 1
+        assert not page.evaluate(CARET, field['i']), f'{name}: disabled field drew a caret'
 
 
 def main():
@@ -119,13 +133,20 @@ def main():
             guides = audit.page.locator('#component-guides a').all_text_contents()
             assert any('acceptance' in g.lower() for g in guides),guides
             assert any('normalization' in g.lower() for g in guides),guides
-            check_caret(audit)
+            audit.route('Button')
+            audit.route('Input')
+            check_caret(audit, 'Display name', readonly=('input-mode', 1))
+            audit.page.set_viewport_size({'width':1280,'height':900})
+            audit.route('Textarea')
+            check_caret(audit, 'Project notes', readonly=('textarea-readonly', True))
+            audit.route('Editor')
+            check_caret(audit, 'C code editor')
             assert not audit.errors,audit.errors
             assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
             browser.close()
     finally:
         server.shutdown()
-    print('Input actual gallery predicate typing, Unicode, IME rejection/cancel, caret and guide links PASS')
+    print('Gallery Input acceptance, IME and guides plus Input, Textarea and Editor caret checks PASS')
 
 if __name__ == '__main__':
     main()

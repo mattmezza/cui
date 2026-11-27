@@ -964,6 +964,45 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
  endforeach()
 endif()
 
+option(CUI_RUST_NOTIFICATION_TESTS "Check retained Notification composition with Rust on Linux" OFF)
+if(CUI_RUST_NOTIFICATION_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Rust Notification provider tests currently support Linux only")
+ endif()
+ find_program(CUI_RUST_NOTIFICATION_CARGO cargo REQUIRED)
+ set(CUI_RUST_NOTIFICATION_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-shared" CACHE PATH "Cargo targets for shared Notification tests")
+ set(CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-static" CACHE PATH "Cargo targets for bundled Notification tests")
+ function(cui_rust_notification_test suffix target expect_slots env)
+  add_test(NAME bridge_rust_notification_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH CARGO_TARGET_DIR=${target}
+   RUSTFLAGS=-Dwarnings CUI_EXPECT_NOTIFICATION_SLOTS=${expect_slots} CUI_EXPECT_NOTIFICATION_ACTION=1
+   ${env} ${CUI_RUST_NOTIFICATION_CARGO} ${ARGN})
+  set_tests_properties(bridge_rust_notification_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ set(_notification_shared
+  "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
+ cui_rust_notification_test(dynamic "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 "${_notification_shared}"
+  test --offline --locked -j1 --test notification_slots --test notification_action --test notification_auto_hide -- --test-threads=1)
+ cui_rust_notification_test(static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 ""
+  test --offline --locked -j1 --test notification_slots --test notification_action --test notification_auto_hide -- --test-threads=1)
+ cui_rust_notification_test(example "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 "${_notification_shared}"
+  run --offline --locked -j1 --example notification_composition)
+ cui_rust_notification_test(example_static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 ""
+  run --offline --locked -j1 --example notification_composition)
+ set(CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY "" CACHE FILEPATH "Existing Rust bridge with a single Notification action and without named slots")
+ if(CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  set(_notification_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-legacy")
+  file(MAKE_DIRECTORY "${_notification_legacy}")
+  file(CREATE_LINK "${CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY}" "${_notification_legacy}/libcui_bridge.so" SYMBOLIC)
+  cui_rust_notification_test(legacy "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 0
+   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_notification_legacy}"
+   test --offline --locked -j1 --test notification_slots provider_capability_and_single_button_fallback -- --exact)
+ endif()
+endif()
 option(CUI_RUST_RADIO_MOTION_TESTS "Check retained Radio presentation with Rust on Linux" OFF)
 if(CUI_RUST_RADIO_MOTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -683,10 +683,11 @@ presentation for its other cards. The action delivers a normal Button click with
 the Button as its event target. It leaves the card open so your handler can update
 the view or dismiss the card explicitly. Removing the card removes the Button.
 Removing the Button in the C bridge frees the slot for a replacement.
-Retained C, Python, JavaScript, TypeScript and Go also support separate Body
-and Actions columns. The Python and Node builders use
+Retained C and all five language bindings support separate Body and Actions
+columns. The Python and Node builders use
 `notice.children(notification_slot("body", "body").children(pin))` before
 mounting. Go uses `notice.Children(cui.NotificationSlot("body", cui.NotificationSlotBody).Children(pin))`.
+Rust uses `app.create_notification_slot(notice, NotificationSlot::Body, "body")`.
 Add an Actions column for several actions, or keep the single Button path below.
 [Reports workspace and composition guide](NOTIFICATION_COMPOSITION.md)
 

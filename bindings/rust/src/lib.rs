@@ -18,6 +18,8 @@ pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
 mod attachment;
 mod notification_action;
 mod notification_auto_hide;
+mod notification_slots;
+pub use notification_slots::NotificationSlot;
 pub use attachment::{
     AttachmentAction, AttachmentActionNotificationV1, AttachmentActionPart, AttachmentActionSource,
     AttachmentActions, AttachmentOptions, AttachmentSlot, AttachmentTextStyle,

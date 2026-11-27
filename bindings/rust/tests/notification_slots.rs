@@ -1,0 +1,233 @@
+use cui_builders::{App, Error, Kind, Node, NotificationSlot, Phase};
+use std::{cell::Cell, rc::Rc};
+
+fn click(app: &mut App, node: Node) {
+    let bounds = app.bounds(node).unwrap();
+    assert!(bounds.width > 0. && bounds.height > 0.);
+    for phase in [Phase::Down, Phase::Up] {
+        app.pointer(
+            phase,
+            bounds.x + bounds.width / 2.,
+            bounds.y + bounds.height / 2.,
+        )
+        .unwrap();
+    }
+    app.step(0.016).unwrap();
+}
+
+#[test]
+fn slot_ownership_keeps_one_action_position() {
+    let mut app = App::headless(320., 450.).unwrap();
+    if !app.supports_notification_slots() {
+        return;
+    }
+    let root = app.root(Kind::Column, "root").unwrap();
+    let card = app.child(root, Kind::Notification, "card").unwrap();
+    assert_eq!(
+        app.create_notification_slot(root, NotificationSlot::Body, "not-a-card")
+            .err(),
+        Some(Error(8))
+    );
+    assert!(app
+        .create_notification_slot(card, NotificationSlot::Body, "invalid\0key")
+        .is_err());
+    let body = app
+        .create_notification_slot(card, NotificationSlot::Body, "body")
+        .unwrap();
+    assert_eq!(
+        app.create_notification_slot(card, NotificationSlot::Body, "duplicate")
+            .err(),
+        Some(Error(8))
+    );
+    assert_eq!(
+        app.child(card, Kind::Column, "ordinary").err(),
+        Some(Error(8))
+    );
+    let row = app.child(body, Kind::Row, "row").unwrap();
+    assert_eq!(app.child(row, Kind::Dialog, "portal").err(), Some(Error(8)));
+    let legacy = app.notification_action(card, "legacy", "Review").unwrap();
+    assert_eq!(
+        app.create_notification_slot(card, NotificationSlot::Actions, "actions")
+            .err(),
+        Some(Error(8))
+    );
+    app.remove(legacy).unwrap();
+    app.create_notification_slot(card, NotificationSlot::Actions, "actions")
+        .unwrap();
+    assert_eq!(
+        app.notification_action(card, "other", "Review").err(),
+        Some(Error(8))
+    );
+}
+
+#[test]
+fn slot_children_can_interact_reopen_and_be_removed() {
+    let mut app = App::headless(300., 450.).unwrap();
+    if !app.supports_notification_slots() {
+        return;
+    }
+    let root = app.root(Kind::Column, "root").unwrap();
+    let card = app
+        .build_child(root, Kind::Notification, "draft")
+        .unwrap()
+        .text("Weekly report ready")
+        .unwrap()
+        .detail_text("Your team's draft is ready.")
+        .unwrap()
+        .open(true)
+        .unwrap()
+        .finish();
+    app.step(0.016).unwrap();
+    let actions = app
+        .build_notification_slot(card, NotificationSlot::Actions, "actions")
+        .unwrap()
+        .gap_px(6.)
+        .unwrap()
+        .finish();
+    let body = app
+        .create_notification_slot(card, NotificationSlot::Body, "body")
+        .unwrap();
+    let summary = app.child(body, Kind::Label, "summary").unwrap();
+    app.text(summary, "Private").unwrap();
+
+    let checked = Rc::new(Cell::new(None));
+    let pin = app.child(body, Kind::Checkbox, "pin").unwrap();
+    app.text(pin, "Pin")
+        .unwrap()
+        .on_change_event(pin, {
+            let checked = Rc::clone(&checked);
+            move |event| {
+                assert_eq!(event.node, pin);
+                checked.set(Some(event.checked));
+            }
+        })
+        .unwrap();
+    let reviewed = Rc::new(Cell::new(0));
+    let review = app.child(actions, Kind::Button, "review").unwrap();
+    app.text(review, "Review")
+        .unwrap()
+        .on_click(review, {
+            let reviewed = Rc::clone(&reviewed);
+            move || reviewed.set(reviewed.get() + 1)
+        })
+        .unwrap();
+    let capture = Rc::new(());
+    let lifetime = Rc::downgrade(&capture);
+    let archive = app.child(actions, Kind::Button, "archive").unwrap();
+    app.text(archive, "Archive")
+        .unwrap()
+        .on_click(archive, move || {
+            let _ = &capture;
+            panic!("the inert or removed Archive must not dispatch");
+        })
+        .unwrap();
+    let card_clicks = Rc::new(Cell::new(0));
+    app.on_click(card, {
+        let card_clicks = Rc::clone(&card_clicks);
+        move || card_clicks.set(card_clicks.get() + 1)
+    })
+    .unwrap();
+    let closes = Rc::new(Cell::new(0));
+    app.on_close_event(card, {
+        let closes = Rc::clone(&closes);
+        move |event| {
+            assert_eq!(event.node, card);
+            closes.set(closes.get() + 1);
+        }
+    })
+    .unwrap();
+    app.step(0.4).unwrap();
+    app.step(0.016).unwrap();
+
+    let pin_bounds = app.bounds(pin).unwrap();
+    let review_bounds = app.bounds(review).unwrap();
+    let archive_bounds = app.bounds(archive).unwrap();
+    assert!(pin_bounds.y + pin_bounds.height <= review_bounds.y);
+    assert!(review_bounds.y + review_bounds.height + 5. <= archive_bounds.y);
+    click(&mut app, pin);
+    assert_eq!(checked.get(), None);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(checked.get(), Some(true));
+    click(&mut app, review);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(reviewed.get(), 1);
+    assert!(app.is_open(card).unwrap());
+
+    app.component_disabled(actions, true).unwrap();
+    app.step(0.016).unwrap();
+    click(&mut app, archive);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(card_clicks.get(), 1);
+    assert!(!app.is_open(card).unwrap());
+    app.step(0.4).unwrap();
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(closes.get(), 1);
+
+    app.component_disabled(actions, false)
+        .unwrap()
+        .open(card, true)
+        .unwrap();
+    app.step(0.4).unwrap();
+    app.step(0.016).unwrap();
+    click(&mut app, archive);
+    app.remove(actions).unwrap();
+    assert!(lifetime.upgrade().is_none());
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert_eq!(app.bounds(archive).err(), Some(Error(4)));
+    assert!(app.bounds(pin).unwrap().height > 0.);
+
+    let legacy = app.notification_action(card, "legacy", "Keep").unwrap();
+    let kept = Rc::new(Cell::new(false));
+    app.on_click(legacy, {
+        let kept = Rc::clone(&kept);
+        move || kept.set(true)
+    })
+    .unwrap();
+    app.step(0.016).unwrap();
+    app.step(0.016).unwrap();
+    click(&mut app, legacy);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert!(kept.get() && app.is_open(card).unwrap());
+    app.remove(card).unwrap();
+    assert_eq!(app.bounds(pin).err(), Some(Error(4)));
+    assert_eq!(app.bounds(legacy).err(), Some(Error(4)));
+}
+
+#[test]
+fn provider_capability_and_single_button_fallback() {
+    let mut app = App::headless(320., 450.).unwrap();
+    let supported = app.supports_notification_slots();
+    if let Ok(expected) = std::env::var("CUI_EXPECT_NOTIFICATION_SLOTS") {
+        assert_eq!(supported, expected == "1");
+        assert!(app.supports_notification_action());
+    }
+    if supported {
+        return;
+    }
+    let root = app.root(Kind::Column, "root").unwrap();
+    let card = app.child(root, Kind::Notification, "card").unwrap();
+    assert_eq!(
+        app.create_notification_slot(card, NotificationSlot::Body, "body")
+            .err(),
+        Some(Error::NOTIFICATION_SLOTS_UNAVAILABLE)
+    );
+    if !app.supports_notification_action() {
+        return;
+    }
+    let action = app.notification_action(card, "review", "Review").unwrap();
+    let clicked = Rc::new(Cell::new(false));
+    app.on_click(action, {
+        let clicked = Rc::clone(&clicked);
+        move || clicked.set(true)
+    })
+    .unwrap();
+    app.text(card, "Report ready")
+        .unwrap()
+        .open(card, true)
+        .unwrap();
+    app.step(0.4).unwrap();
+    app.step(0.016).unwrap();
+    click(&mut app, action);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert!(clicked.get() && app.is_open(card).unwrap());
+}

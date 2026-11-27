@@ -134,9 +134,9 @@ Beta is ready only when all five outcomes below have evidence:
    styling in retained builders. Joined Button groups have typed changes in
    all five bindings. Typed Dialog Footer actions are in C and all five
    bindings. C and all five bindings report known built-in dismissal causes on
-   existing CLOSE records. Retained C, Python, JavaScript, TypeScript and Go
-   support Notification Body and Actions slots. Extend slot authoring to Rust,
-   then add card-level styling. [Close causes](docs/DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
+   existing CLOSE records. Retained C and all five language bindings support
+   Notification Body and Actions slots. Card-level Notification styling remains
+   open. [Close causes](docs/DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
    Input, Textarea and Editor now share a focused, editable caret policy,

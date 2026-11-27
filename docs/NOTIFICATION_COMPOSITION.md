@@ -166,6 +166,43 @@ The bundled Go build runs headlessly by default. On Linux, use the
 To use an existing shared bridge, set `CUI_BRIDGE_LIBRARY` to its absolute
 path and use `-tags cui_dynamic`. See the [Go build guide](GO_BUILDERS.md).
 
+## Rust Reports workspace
+
+Use `app.create_notification_slot` with `NotificationSlot::Body` or
+`NotificationSlot::Actions`. `app.build_notification_slot` lends the app to a
+fluent Column builder. Add controls using `app.child` or `app.build_child`.
+Configure a slot's inert state with `app.component_disabled` or the builder's
+`disabled` method. Rust can create and remove slots between frames, including
+while the card is open. Removing a slot releases its child callbacks.
+
+```rust
+let actions = app
+    .build_notification_slot(card, NotificationSlot::Actions, "actions")?
+    .gap_px(6.)?
+    .finish();
+let archive = app
+    .build_child(actions, Kind::Button, "archive")?
+    .text("Archive")?
+    .finish();
+```
+
+Child callbacks run during `app.dispatch()` after `app.step(dt)`. The managed
+runner dispatches before calling `run_with`'s after-frame hook. The
+[Rust Reports workspace](../bindings/rust/examples/notification_composition.rs)
+uses that hook to apply ordinary Pin, Review and Archive callback updates on
+the app thread. A shared provider can be probed with
+`app.supports_notification_slots()`. The existing `app.notification_action`
+is available when `app.supports_notification_action()` is true.
+
+```sh
+cd bindings/rust
+cargo run --offline --locked --example notification_composition
+```
+
+The bundled build runs headlessly by default. On Linux, enable
+`--features native` and pass a TTF or OTF path after `--` to open the workspace.
+See the [Rust build guide](RUST_BUILDERS.md) for loading a shared bridge.
+
 ## Ownership and older providers
 
 The bridge copies slot keys and owns both columns and their descendants.
@@ -183,6 +220,6 @@ also return a state error. A failed factory leaves its output handle intact.
 Shared-library consumers can probe for
 `cui_bridge_notification_slot_create_v1`. An older provider can use the
 existing single Button or a text-only notification. Python, JavaScript,
-TypeScript and Go support both named slots as well as the original action
-and timer. Rust currently exposes the single Button and optional auto-hide.
+TypeScript, Go and Rust support both named slots along with the original
+action and timer.
 [Binding examples](BINDING_BUILDERS.md#notification-cards)

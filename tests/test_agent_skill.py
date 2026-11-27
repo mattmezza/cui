@@ -277,6 +277,7 @@ class AgentSkillTests(unittest.TestCase):
                  'bindings/node/time-field-localized.cjs', 'bindings/node/time_field_localized_internal.h',
                         'bindings/go/cui/time_localized.go', 'bindings/go/cui/time_localized_ffi.h',
                         'bindings/go/cui/notification_slots.go',
+                        'bindings/rust/src/notification_slots.rs',
                         'bindings/rust/src/time_localized.rs',
                         'bindings/go/cui/part_shadows.go', 'bindings/go/cui/slider_model.go', 'bindings/rust/src/part_shadows.rs']
             for name in expected + ['bindings/python/private.py',

@@ -2663,6 +2663,7 @@
         "bindings/go/cui/notification_action_test.go",
         "bindings/go/cui/notification_slots_test.go",
         "bindings/rust/tests/notification_action.rs",
+        "bindings/rust/tests/notification_slots.rs",
         "bindings/bridge/tests/test_bridge_notification_idle_sdl.c",
         "bindings/python/test_notification_auto_hide.py",
         "bindings/node/test/notification-auto-hide.test.cjs",
@@ -2676,7 +2677,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C, Python, JavaScript, TypeScript and Go have named Body and Actions columns for supported inline controls, with their existing events and styles. Rust slot authoring, additional descendant families, card-level styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and all five language bindings have named Body and Actions columns for supported inline controls, with their existing events and styles. Additional descendant families, card-level styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2759,9 +2760,11 @@
             "bindings/typescript/examples/notification_composition.ts",
             "bindings/go/cui/notification_slots_test.go",
             "bindings/go/examples/notification_composition/main.go",
+            "bindings/rust/tests/notification_slots.rs",
+            "bindings/rust/examples/notification_composition.rs",
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
-          "scope": "The optional C factory mounts inline content and independent actions in bounded columns. C checks cover narrow geometry, touch, pointer, keyboard, accessibility, disabled slots, timer focus, coexistence with a single Button, ownership and the ordinary event queue. Python, Node and Go check authoring, geometry, callbacks, inert children, Close and reopening, and fallback with older providers. Node and Go cover removal with a queued event. Go exercises bundled and shared providers. The TypeScript example and type checks exercise the roles and callbacks. Rust slot authoring and card-level part styling are open."
+          "scope": "The optional C factory mounts inline content and independent actions in bounded columns. C checks cover narrow geometry, touch, pointer, keyboard, accessibility, disabled slots, timer focus, coexistence with a single Button, ownership and the ordinary event queue. Python, Node, Go and Rust check authoring, geometry, callbacks, inert children, Close and reopening, and fallback with older providers. Node, Go and Rust cover removal with a queued event. Go and Rust exercise bundled and shared providers. The TypeScript example and type checks exercise the roles and callbacks. Card-level part styling remains open."
         },
         {
           "name": "retained opt-in auto-hide and quiet SDL expiry",

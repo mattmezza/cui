@@ -423,7 +423,7 @@ Additional event includes: `cui/cui_message_events.h`; [observer guide](MESSAGE_
 
 **Interaction:** cui_notification_callback handles click/close/action; cui_notification_send_fn delegates system delivery to host.
 
-**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Python, JavaScript and TypeScript use notification_slot and Go uses NotificationSlot before mounting. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available.
+**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Python, JavaScript and TypeScript use notification_slot, Go uses NotificationSlot, and Rust uses create_notification_slot. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available.
 
 API: `cui_notification_init`, `cui_notification_push`, `cui_notifications`, `cui_notifications_responsive`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 

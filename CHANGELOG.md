@@ -8,8 +8,8 @@
 - Python, JavaScript and TypeScript can mount those columns with
   `notification_slot`, probe older providers and reuse the existing Button
   and value-change callbacks.
-- Go adds typed `NotificationSlot` roles and the same optional capability
-  with bundled and shared bridges.
+- Go and Rust add typed `NotificationSlot` roles and the same optional
+  capability with bundled and shared bridges.
 
 - Retained C can opt into a typed Dialog or AlertDialog CLOSE payload with the
   built-in dismissal cause and any available input evidence. Existing polls

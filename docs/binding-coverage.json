@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards per app, attach one Button action and opt into five-second auto-hide. Retained C, Python, JavaScript, TypeScript and Go support named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author them before mounting and probe the optional factory. Rust slot authoring, general custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory. Card-level styling, general custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {

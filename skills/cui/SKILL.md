@@ -712,7 +712,9 @@ targets. Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
 with `notice.children(...)` before mounting. Go uses
 `app.SupportsNotificationSlots()` and `cui.NotificationSlot(key, role)` in
-`notice.Children(...)`. Rust offers the optional single Button.
+`notice.Children(...)`. Rust uses `app.supports_notification_slots()` and
+`app.create_notification_slot(notice, NotificationSlot::Body, key)` or
+`build_notification_slot` for a fluent Column.
 See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
 
 For a pinned navigation header/footer with body-only scrolling, use

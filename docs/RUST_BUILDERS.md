@@ -70,7 +70,18 @@ ColorPicker uses packed `0xRRGGBBAA` values; `color_part_bounds` exposes hue, pl
 
 Form uses Item fields; each Item may contain native controls. A disabled Form suppresses its controls. The bridge currently has no built-in Form validation or nested Form support.
 
-InputGroup owns editable text and Item button addons; Item `step_status` selects inline start/end or block start/end positions (0–3). Notification is a retained in-app card: `text` title, `detail_text` message, `open` visibility. Its close callback fires when the closing animation finishes; there is no OS delivery. FocusTrap accepts child nodes and uses `open` to enable a native modal focus scope that blocks outside pointer actions.
+InputGroup owns editable text and Item button addons. Item `step_status`
+selects inline start/end or block start/end positions (0–3).
+
+A retained Notification uses `text` for its title, `detail_text` for its
+message and `open` for visibility. `on_close_event` fires when the closing
+animation finishes. Use `NotificationSlot::Body` or `NotificationSlot::Actions`
+with `app.create_notification_slot` for ordinary inline controls. Check
+`app.supports_notification_slots()` with shared providers. Delivery stays in-app.
+[Runnable Reports workspace](NOTIFICATION_COMPOSITION.md#rust-reports-workspace)
+
+FocusTrap accepts child nodes and uses `open` to enable a native modal focus
+scope that blocks outside pointer actions.
 
 MessageScroller uses Item messages (`text` body, `detail_text` sender, `step_status` incoming 0/outgoing 1) and `value` for its scroll offset.
 

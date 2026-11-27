@@ -119,3 +119,14 @@ events, and a Body beside a single Button. The
 [Reports workspace](../../bindings/go/examples/notification_composition/main.go)
 runs with bundled and shared providers. A real older shared bridge verifies
 the single-Button fallback.
+
+## Implemented Rust slice
+
+`NotificationSlot` defines the Body and Actions roles. The optional factory and
+fluent builder borrow the app and return ordinary managed nodes. The same
+C slot rules apply when authoring between frames. Headless checks exercise
+wrong owners and conflicting roles, adding slots while open, the ordinary
+event queue, close and reopening, stale child handles and callback release
+after removal. The [Reports workspace](../../bindings/rust/examples/notification_composition.rs)
+runs with bundled and shared providers. An older shared provider verifies the
+single-Button fallback.

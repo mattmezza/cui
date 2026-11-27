@@ -196,4 +196,98 @@ try {
 ```
 
 The TypeScript definitions expose `InputLayout` for the options object.
-Go and Rust currently expose the existing retained Input editing API.
+
+## Configure an Input in Go or Rust
+
+These examples add a City field to a retained Column and print each committed
+text change. Use `CUI_FONT` to open an SDL window. The default runs headlessly.
+See [Go setup](GO_BUILDERS.md) and [Rust setup](RUST_BUILDERS.md) for native
+features and linker requirements.
+
+Save this as `city.go` in your Go module and run `go run city.go`. Include
+`-tags cui_native` when running the native example on Linux.
+
+```go
+package main
+
+import (
+    "fmt"
+    "os"
+
+    cui "github.com/mattmezza/cui/bindings/go/cui"
+)
+
+func main() {
+    font := os.Getenv("CUI_FONT")
+    app, err := cui.New(cui.Options{
+        Native: font != "", FontPath: font, Title: "City form", Width: 520, Height: 220,
+    })
+    must(err)
+    defer app.Close()
+
+    city := cui.Input("city").OnChange(func(event cui.Event) {
+        fmt.Println(event.Text)
+    })
+    supported, err := app.SupportsInputLayout()
+    must(err)
+    if supported {
+        city.InputLayout(&cui.InputLayout{Width: -1, DesignSize: cui.LG}).
+            Placeholder("Enter a city")
+    }
+    must(app.Mount(cui.Column("root").GapPx(12).Children(cui.Label("City"), city)))
+    if font != "" {
+        must(app.Run(1.0 / 60.0))
+    } else {
+        must(app.Step(1.0 / 60.0))
+    }
+}
+
+func must(err error) {
+    if err != nil {
+        panic(err)
+    }
+}
+```
+
+In Go, use `SetInputLayout(nil)` and `SetPlaceholder("")` to reset layout
+and hint independently. The `Set` methods return errors directly.
+
+For Rust, save this as `src/main.rs` in a binary crate using
+`cui-builders`. Run `cargo run` or add `--features cui-builders/native`
+to enable the native host.
+
+```rust
+use cui_builders::{App, DesignSize, InputLayout, Kind, Result};
+
+fn main() -> Result<()> {
+    let font = std::env::var("CUI_FONT").ok().filter(|path| !path.is_empty());
+    let mut app = match &font {
+        Some(path) => App::sdl(520., 220., "City form", path)?,
+        None => App::headless(520., 220.)?,
+    };
+    let root = app.build_root(Kind::Column, "root")?.gap_px(12.)?.finish();
+    app.build_child(root, Kind::Label, "heading")?.text("City")?;
+    let supported = app.supports_input_layout();
+    let mut city = app.build_child(root, Kind::Input, "city")?;
+    if supported {
+        city = city.input_layout(Some(InputLayout {
+            width: -1.,
+            design_size: DesignSize::Lg,
+            ..InputLayout::default()
+        }))?.placeholder("Enter a city")?;
+    }
+    city.on_change_event(|event| {
+        println!("{}", event.text);
+    })?;
+    if font.is_some() {
+        app.run()?;
+    } else {
+        app.step(1. / 60.)?;
+    }
+    Ok(())
+}
+```
+
+For live updates, Rust exposes `app.input_layout(node, options)` and
+`app.set_input_placeholder(node, text)`. Pass `None` or an empty string
+to reset the respective option.

@@ -501,6 +501,35 @@ static cui_bridge_status go_popover_configure(cui_bridge_app *app, cui_bridge_no
   : CUI_BRIDGE_INVALID_STATE;
 }
 
+static cui_bridge_status (*input_configure)(cui_bridge_app *, cui_bridge_node,
+                                           const cui_bridge_input_layout_v1 *);
+static cui_bridge_status (*input_placeholder)(cui_bridge_app *, cui_bridge_node, const char *);
+static void go_input_initialize(void) {
+ if (bridge_lib) {
+  go_load_optional_symbol(&input_configure, sizeof input_configure,
+                          "cui_bridge_input_configure_layout_v1");
+  go_load_optional_symbol(&input_placeholder, sizeof input_placeholder,
+                          "cui_bridge_input_set_placeholder_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  input_configure = cui_bridge_input_configure_layout_v1;
+  input_placeholder = cui_bridge_input_set_placeholder_v1;
+ }
+#endif
+}
+static int go_input_layout_supported(void) { return input_configure && input_placeholder; }
+static cui_bridge_status go_input_configure(cui_bridge_app *app, cui_bridge_node node,
+                                            const cui_bridge_input_layout_v1 *layout) {
+ return go_input_layout_supported() ? input_configure(app, node, layout)
+                                     : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+static cui_bridge_status go_input_placeholder(cui_bridge_app *app, cui_bridge_node node,
+                                              const char *text) {
+ return go_input_layout_supported() ? input_placeholder(app, node, text)
+                                     : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
 static cui_bridge_status (*textarea_configure)(cui_bridge_app *, cui_bridge_node,
                                               const cui_bridge_textarea_layout_v1 *);
 static void go_textarea_initialize(void) {
@@ -1164,6 +1193,7 @@ static int bridge_open(const char *path) {
  go_stepper_wrapped_fill_initialize();
  go_stepper_centered_fill_initialize();
  go_popover_initialize();
+ go_input_initialize();
  go_textarea_initialize();
  go_dialog_initialize();
  go_virtual_list_initialize();
@@ -1217,6 +1247,7 @@ static int bridge_open(const char *path) {
  go_stepper_wrapped_fill_initialize();
  go_stepper_centered_fill_initialize();
  go_popover_initialize();
+ go_input_initialize();
  go_textarea_initialize();
  go_dialog_initialize();
  go_virtual_list_initialize();
@@ -1278,6 +1309,7 @@ import (
 
 const (
 	buttonKind             = C.CUI_BRIDGE_BUTTON
+	inputKind              = C.CUI_BRIDGE_INPUT
 	textareaKind           = C.CUI_BRIDGE_TEXTAREA
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
@@ -1307,6 +1339,8 @@ type Options struct {
 }
 type Node struct {
 	popoverOptions *PopoverOptions
+	inputLayout    *InputLayout
+	inputHint      string
 	textareaLayout *TextareaLayout
 	dialogOptions  *DialogOptions
 	dialogSlot     DialogSlotRole
@@ -2651,6 +2685,9 @@ func (a *App) Mount(root *Node) error {
 		if n.textDefaults != nil && C.go_text_defaults_supported() == 0 {
 			return ErrTextDefaultsUnavailable
 		}
+		if (n.inputLayout != nil || n.inputHint != "") && C.go_input_layout_supported() == 0 {
+			return ErrInputLayoutUnavailable
+		}
 		if n.kind == textareaKind && (n.textareaLayout != nil || n.detail != "") &&
 			C.go_textarea_layout_supported() == 0 {
 			return ErrTextareaLayoutUnavailable
@@ -2799,6 +2836,9 @@ func (a *App) Mount(root *Node) error {
 					for _, field := range group.children {
 						if field == nil || (field.kind != 5 && field.kind != 7 && field.kind != 12 && field.kind != 14) || len(field.children) > 0 {
 							return errors.New("invalid Settings field")
+						}
+						if field.inputLayout != nil || field.inputHint != "" {
+							return errors.New("Input options are unavailable for built-in Settings fields")
 						}
 					}
 				}
@@ -3293,6 +3333,16 @@ func (a *App) Mount(root *Node) error {
 			C.free(unsafe.Pointer(p))
 			if e != nil {
 				return e
+			}
+		}
+		if n.inputLayout != nil {
+			if err := n.configureInputLayout(n.inputLayout); err != nil {
+				return err
+			}
+		}
+		if n.inputHint != "" {
+			if err := n.configureInputPlaceholder(n.inputHint); err != nil {
+				return err
 			}
 		}
 		if n.textareaLayout != nil {
@@ -4321,7 +4371,7 @@ func (a *App) Value(n *Node) (float64, error) {
 	}
 	return float64(v), nil
 }
-func Input(key string) *Node       { return &Node{kind: 12, key: key} }
+func Input(key string) *Node       { return &Node{kind: inputKind, key: key} }
 func Textarea(key string) *Node    { return &Node{kind: textareaKind, key: key} }
 func NumberInput(key string) *Node { return &Node{kind: 14, key: key, min: 0, max: 100, step: 1} }
 func (a *App) QueueText(v string) error {
@@ -7726,6 +7776,49 @@ func (a *App) SupportsPopoverOptions() (bool, error) {
 		return false, e
 	}
 	return C.go_popover_supported() != 0, nil
+}
+
+// SupportsInputLayout reports optional retained single-line Input options.
+func (a *App) SupportsInputLayout() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_input_layout_supported() != 0, nil
+}
+
+func (n *Node) configureInputLayout(layout *InputLayout) error {
+	supported, err := n.app.SupportsInputLayout()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrInputLayoutUnavailable
+	}
+	if layout == nil {
+		return result(C.go_input_configure(n.app.ptr, n.handle, nil))
+	}
+	wire := C.cui_bridge_input_layout_v1{
+		struct_size: C.sizeof_cui_bridge_input_layout_v1, schema_version: C.CUI_BRIDGE_INPUT_LAYOUT_V1,
+		width: C.float(layout.Width), height: C.float(layout.Height),
+		design_size: C.uint32_t(layout.DesignSize), text_align: C.uint32_t(layout.TextAlign),
+	}
+	if layout.ReadOnly {
+		wire.flags = C.CUI_BRIDGE_INPUT_READONLY_V1
+	}
+	return result(C.go_input_configure(n.app.ptr, n.handle, &wire))
+}
+
+func (n *Node) configureInputPlaceholder(text string) error {
+	supported, err := n.app.SupportsInputLayout()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrInputLayoutUnavailable
+	}
+	value := cs(text)
+	defer C.free(unsafe.Pointer(value))
+	return result(C.go_input_placeholder(n.app.ptr, n.handle, value))
 }
 
 // SupportsTextareaLayout reports optional retained Textarea layout and placeholder support.

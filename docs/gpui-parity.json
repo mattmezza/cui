@@ -5097,13 +5097,18 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained C Input sizing, alignment, read-only and placeholder",
+          "name": "retained Input sizing, alignment, read-only and placeholder",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
+            "bindings/python/test_components.py",
+            "bindings/node/test/components.test.cjs",
+            "bindings/typescript/components.typecheck.ts",
+            "bindings/go/cui/input_layout_test.go",
+            "bindings/rust/tests/input_layout.rs",
             "docs/INPUT.md"
           ],
-          "scope": "Independently rendered Input, including Form fields. Tests cover resize, copied placeholder, legacy geometry and change queue, read-only edit rejection, reset and removal. Built-in Settings fields and language builders have separate contracts."
+          "scope": "Independently rendered Input, including Form fields. C tests cover resize, copied placeholder, legacy geometry and change queue, read-only edit rejection, reset and removal. Language builders keep basic editing on older providers and require both V1 setters for configurable presentation. Built-in Settings fields have their own renderer."
         },
         {
           "name": "UTF-8 insertion/deletion/selection",

@@ -15,6 +15,8 @@ pub use dialog::{
 };
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
+mod input_layout;
+pub use input_layout::{InputLayout, InputTextAlign};
 mod textarea_layout;
 pub use textarea_layout::TextareaLayout;
 mod attachment;

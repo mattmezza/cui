@@ -170,8 +170,9 @@ all five language builders. The ordinary value polls retain their existing
 LEGACY ComboBox view. The retained [Menu and DropdownButton poll](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
 provides an opt-in ACTIVATE view of the aggregate CHANGE record in C and all
 five language builders. Existing callbacks keep the original command record.
-Go, Rust, Python and JS/TS currently choose a family-specific typed view
-before draining the shared queue. Dates/time/color,
+The [shared typed stream](../BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
+is available in C, Python and JS/TS. Go and Rust currently choose a
+family-specific view before draining the shared queue. Dates/time/color,
 Tree/Sidebar/Command/Dock/Settings and other unaudited values retain their existing tags. Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise
 about legacy bridge bytes. Future secure support must cover both typed and legacy

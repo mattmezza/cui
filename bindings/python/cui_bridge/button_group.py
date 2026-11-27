@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import ctypes as C
 from dataclasses import dataclass
-from typing import Callable, Literal, cast
+from typing import Callable, ClassVar, Literal, cast
 
-from . import BridgeError, ButtonFocus, Event, Widget, _BUTTON_FOCUS, _Handle, _NotificationV1
+from . import (BridgeError, ButtonFocus, Event, NotificationV1, Widget, _BUTTON_FOCUS,
+               _Handle, _KIND, _NotificationV1)
 
 ButtonGroupMode = Literal["action", "single", "multiple"]
 _Source = Literal["pointer", "keyboard", "accessibility"]
@@ -28,6 +29,20 @@ class ButtonGroupChange(Event):
     activated_button: Widget | None
     source: _Source | None
     event_index: int | None
+
+
+@dataclass(frozen=True)
+class ButtonGroupNotificationV1(NotificationV1):
+    """A committed ButtonGroup selection copied by the shared typed poll."""
+
+    mode: Literal["single", "multiple"]
+    selected_handles: tuple[tuple[int, int], ...]
+    selected_buttons: tuple[Widget | None, ...]
+    activated_handle: tuple[int, int]
+    activated_button: Widget | None
+    source: _Source | None
+    event_index: int | None
+    kind: ClassVar[Literal["button-group-change"]] = "button-group-change"
 
 
 class _GroupChange(C.Structure):
@@ -88,8 +103,8 @@ class _GroupPoll:
         self.selected = (_Handle * _MAX_CHILDREN)()
         self.count = C.c_uint32()
 
-    def poll(self, app, text, required):
-        status = app._api.poll_button_group(app._ptr, C.sizeof(self.wire), 0,
+    def poll(self, app, text, required, mask=0):
+        status = app._api.poll_button_group(app._ptr, C.sizeof(self.wire), mask,
                                             C.byref(self.wire), text, len(text),
                                             C.byref(required), self.selected, len(self.selected),
                                             C.byref(self.count))
@@ -113,6 +128,35 @@ class _GroupPoll:
                                  activated_handle=activation, activated_button=app._by_handle.get(activation),
                                  source=source,
                                  event_index=change.event_index if change.flags & _HAS_INDEX else None)
+
+    def decode_notification(self, app, raw, common) -> ButtonGroupNotificationV1 | None:
+        change = self.wire.change
+        activated = _pair(change.activated)
+        if not change.mode:
+            if (self.count.value or any(activated) or change.flags or change.source or
+                    change.event_index):
+                raise BridgeError(8, "invalid empty ButtonGroup notification")
+            return None
+        handles = _copy_selection(self.selected, self.count.value, change.mode)
+        selected = _pair(raw.legacy.selected)
+        source = _SOURCES.get(change.source) if change.flags & _HAS_SOURCE else None
+        if (raw.kind != 2 or raw.payload_kind != 7 or raw.node_kind != _KIND["button_group"] or
+                not all(_pair(raw.node)) or not raw.frame_sequence or not all(activated) or
+                raw.text_length or raw.legacy.checked or raw.legacy.value != len(handles) or
+                len({slot for slot, _ in handles}) != len(handles) or
+                (change.mode == 1 and (handles != (activated,) or selected != activated)) or
+                (change.mode != 1 and selected != (0, 0)) or
+                change.flags & ~(_HAS_SOURCE | _HAS_INDEX) or
+                (change.flags & _HAS_SOURCE and source is None) or
+                (not change.flags & _HAS_SOURCE and change.source) or
+                (not change.flags & _HAS_INDEX and change.event_index)):
+            raise BridgeError(8, "invalid ButtonGroup Change")
+        return ButtonGroupNotificationV1(
+            *common, _MODES[change.mode], handles,
+            tuple(app._by_handle.get(handle) for handle in handles),
+            activated, app._by_handle.get(activated), source,
+            change.event_index if change.flags & _HAS_INDEX else None,
+        )
 
 
 class ButtonGroup(Widget):

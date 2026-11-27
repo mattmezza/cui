@@ -180,6 +180,65 @@ static napi_value button_group_event_object(napi_env env,
     return object;
 }
 
+static bool valid_interaction_group(const cui_bridge_button_group_notification_v1 *event,
+                                     const cui_bridge_node *selected, uint32_t count) {
+    const cui_bridge_button_group_change_v1 *change = &event->change;
+    if (!change->mode)
+        return !count && !change->activated.slot && !change->activated.generation &&
+               !change->source && !change->flags && !change->event_index;
+    const cui_bridge_notification_v1 *notice = &event->notification;
+    const cui_bridge_node legacy = notice->legacy.selected;
+    if (notice->payload_kind != CUI_BRIDGE_PAYLOAD_LEGACY || !notice->node.slot ||
+        !notice->node.generation || !notice->frame_sequence || notice->text_length ||
+        notice->legacy.checked || notice->legacy.value != count ||
+        !valid_action_evidence(change->source, change->flags, change->event_index))
+        return false;
+    if (change->mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1)
+        return count == 1 && selected[0].slot == change->activated.slot &&
+               selected[0].generation == change->activated.generation &&
+               legacy.slot == change->activated.slot && legacy.generation == change->activated.generation;
+    return !legacy.slot && !legacy.generation;
+}
+
+static napi_value read_button_group_notification(napi_env env, js_app *app,
+                                                 const js_button_group_api *api,
+                                                 uint32_t enabled, bool manual, bool interaction) {
+    cui_bridge_button_group_notification_v1 event = {0};
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
+    char small[4097] = {0}, *text = small;
+    uint32_t capacity = sizeof small, required = 0, count = 0;
+    cui_bridge_status code =
+        api->poll(app->bridge, sizeof event, enabled, &event, text, capacity, &required, selected,
+                  CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    if (code == CUI_BRIDGE_CAPACITY && manual && required > capacity && required <= 1024u * 1024u &&
+        count <= CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN) {
+        capacity = required;
+        text = malloc(capacity);
+        if (!text)
+            return status(env, CUI_BRIDGE_OUT_OF_MEMORY);
+        code = api->poll(app->bridge, sizeof event, enabled, &event, text, capacity, &required,
+                         selected, CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    }
+    napi_value result;
+    if (code == CUI_BRIDGE_EMPTY || code == CUI_BRIDGE_CLOSED)
+        result = undefined(env);
+    else if (code != CUI_BRIDGE_OK)
+        result = status(env, code);
+    else {
+        const char *error = NULL;
+        if (interaction) {
+            error = value_notification_error(&event.notification, text, capacity, required, enabled);
+            if (!error && !valid_interaction_group(&event, selected, count))
+                error = "invalid ButtonGroup interaction notification";
+        }
+        result = error ? fail(env, error)
+                       : button_group_event_object(env, &event, text, capacity, selected, count, manual);
+    }
+    if (text != small)
+        free(text);
+    return result;
+}
+
 static napi_value poll_button_group_notification(napi_env env, napi_callback_info info) {
     napi_value v[2];
     js_app *app;
@@ -191,30 +250,55 @@ static napi_value poll_button_group_notification(napi_env env, napi_callback_inf
     js_button_group_api api = {0};
     if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         return fail(env, "ButtonGroup selection requires a compatible bridge");
-    cui_bridge_button_group_notification_v1 event = {0};
-    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
-    char small[4097] = {0}, *text = small;
-    uint32_t capacity = sizeof small, required = 0, count = 0;
-    cui_bridge_status code =
-        api.poll(app->bridge, sizeof event, 0, &event, text, capacity, &required, selected,
-                 CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
-    if (code == CUI_BRIDGE_CAPACITY && manual && required > capacity && required <= 1024u * 1024u &&
-        count <= CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN) {
-        capacity = required;
-        text = malloc(capacity);
-        if (!text)
-            return status(env, CUI_BRIDGE_OUT_OF_MEMORY);
-        code = api.poll(app->bridge, sizeof event, 0, &event, text, capacity, &required, selected,
-                        CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
-    }
-    napi_value result;
-    if (code == CUI_BRIDGE_EMPTY || code == CUI_BRIDGE_CLOSED)
-        result = undefined(env);
-    else if (code != CUI_BRIDGE_OK)
-        result = status(env, code);
-    else
-        result = button_group_event_object(env, &event, text, capacity, selected, count, manual);
-    if (text != small)
-        free(text);
+    return read_button_group_notification(env, app, &api, 0, manual, false);
+}
+
+typedef struct {
+    value_notification_poll_fn poll;
+    js_button_group_api group;
+    uint32_t enabled;
+} js_interaction_api;
+
+static const char *resolve_interaction(js_interaction_api *api) {
+    const char *error = value_notification_api(&api->poll, &api->enabled);
+    if (error)
+        return error;
+    api->enabled &= CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+                    CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
+                    CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
+                    CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+    if (!(resolve_button_group(&api->group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+        api->group.poll = NULL;
+    return NULL;
+}
+
+static napi_value interaction_notification_categories(napi_env env, napi_callback_info info) {
+    napi_value v[1], result, value, group;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    js_interaction_api api = {0};
+    if (resolve_interaction(&api))
+        return undefined(env);
+    if (napi_create_object(env, &result) != napi_ok ||
+        napi_create_uint32(env, api.enabled, &value) != napi_ok ||
+        napi_get_boolean(env, api.group.poll != NULL, &group) != napi_ok ||
+        napi_set_named_property(env, result, "values", value) != napi_ok ||
+        napi_set_named_property(env, result, "buttonGroup", group) != napi_ok)
+        return NULL;
     return result;
+}
+
+static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_info info) {
+    napi_value v[1];
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    js_interaction_api api = {0};
+    const char *error = resolve_interaction(&api);
+    if (error)
+        return fail(env, error);
+    if (api.group.poll)
+        return read_button_group_notification(env, app, &api.group, api.enabled, true, true);
+    return read_value_notification(env, app, api.poll, api.enabled);
 }

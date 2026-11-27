@@ -147,6 +147,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode}
    ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-protocol.test.cjs)
  endforeach()
+ foreach(mode edges capacity size base-only)
+  add_test(NAME node_interaction_notifications_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+   LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode} CUI_TEST_INTERACTION=1
+   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-protocol.test.cjs)
+ endforeach()
  set(CUI_NODE_VALUE_OLD_LIBRARY "" CACHE FILEPATH "Optional actual pre-value bridge for compatibility tests")
  if(CUI_NODE_VALUE_OLD_LIBRARY)
   if(NOT EXISTS "${CUI_NODE_VALUE_OLD_LIBRARY}")

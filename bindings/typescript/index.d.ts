@@ -88,6 +88,10 @@ export class App {
   supports_menu_command_notifications(): boolean;
   /** Consume the shared FIFO with Menu and DropdownButton Item activations enabled. */
   poll_menu_command_notification_v1(): ValueNotificationV1 | MenuCommandNotificationV1 | undefined;
+  /** Optional typed categories. Undefined means the value-poll protocol is unavailable. */
+  interaction_notification_categories_v1(): readonly InteractionNotificationCategoryV1[] | undefined;
+  /** Read one record from the shared FIFO with all supported typed categories enabled. */
+  poll_interaction_notification_v1(): InteractionNotificationV1 | undefined;
 
   constructor(options?: AppOptions);
   set_window_visible(visible: boolean): this;
@@ -593,6 +597,11 @@ export interface SelectionChangeNotificationV1 extends NotificationBaseV1 {
   readonly kind: 'selection-change'; readonly selectedHandle: NotificationHandleV1; readonly selectedNode?: Node;
 }
 export type ValueNotificationV1 = NotificationV1 | ScalarChangeNotificationV1 | TextChangeNotificationV1 | SelectionChangeNotificationV1;
+export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
+  'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' | 'button-group-change';
+export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
+  DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
+  MenuCommandNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

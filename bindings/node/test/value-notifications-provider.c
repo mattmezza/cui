@@ -16,9 +16,12 @@ uint32_t cui_bridge_notification_v1_size(void) {
 uint32_t cui_bridge_notification_versions(void) {
     return 1;
 }
+uint32_t cui_bridge_button_group_versions(void) {
+    return 0;
+}
 #ifndef CUI_VALUE_FIXTURE_MISSING
 uint32_t cui_bridge_notification_value_payloads_v1(void) {
-    return is("unavailable") ? 0x80000000u : 28u | 0x80000000u;
+    return is("unavailable") || is("base-only") ? 0x80000000u : 28u | 0x80000000u;
 }
 #endif
 cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t size,
@@ -27,7 +30,7 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
                                                         uint32_t capacity, uint32_t *required) {
     static unsigned delivered;
     (void)app;
-    if (size != sizeof(*out) || mask != 28u)
+    if (size != sizeof(*out) || mask != (is("base-only") ? 0u : 28u))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (is("limit") || is("zero") || is("repeat")) {
         *required = is("limit") ? 1048577u : is("zero") ? 0u : capacity + 1u;
@@ -61,6 +64,8 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
         out->payload.selected.slot = out->legacy.selected.slot = UINT32_MAX;
         out->payload.selected.generation = out->legacy.selected.generation = UINT32_MAX;
     }
+    if (is("base-only"))
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY;
     if (is("tag"))
         out->payload_kind = 99;
     if (is("kind"))

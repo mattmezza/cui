@@ -67,9 +67,10 @@ paths.
    ButtonGroup Click and Change, including an atomic capacity retry. It then
    checks that an old poll still gets the original Menu CHANGE projection.
    No new public C ABI is planned.
-2. Add the owning stream and capability queries in Python, JavaScript and
-   TypeScript. Verify real mixed input and queue behavior on supported,
-   partial and older providers.
+2. Python, JavaScript and TypeScript expose the owning stream and negotiated
+   categories. The real mixed-input tests verify FIFO delivery, copied
+   snapshots and callback coexistence. Compatibility fixtures cover partial
+   support, unknown provider bits and unavailable value polling.
 3. Add equivalent Go and Rust views, including bundled and shared provider
    checks. Update the human guide, package examples, coverage and agent
    skill when each implementation ships.

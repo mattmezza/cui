@@ -8,6 +8,10 @@ const sourceArtifact = fs.existsSync(path.join(__dirname, '_source'));
 const addonPath = process.env.CUI_NODE_ADDON || (fs.existsSync(packaged) || sourceArtifact
   ? packaged : path.resolve(__dirname, '../../build-node/cui.node'));
 const native = require(addonPath);
+const interactionValueCategories = [
+  [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
+  [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
+];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
 const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2xl":7,"3xl":8,"4xl":9,"5xl":10,"6xl":11,"7xl":12,"8xl":13,"9xl":14});
@@ -1651,6 +1655,23 @@ class App {
       throw new Error('Menu command notifications unavailable');
     return this._value_notification_v1(native.pollMenuCommandNotificationV1(this.handle));
   }
+  interaction_notification_categories_v1() {
+    this._alive();
+    if (typeof native.interactionNotificationCategories !== 'function' ||
+        typeof native.pollInteractionNotificationV1 !== 'function') return undefined;
+    const capabilities = native.interactionNotificationCategories(this.handle);
+    if (capabilities === undefined) return undefined;
+    const categories = interactionValueCategories
+      .filter(([tag]) => capabilities.values & (1 << tag)).map(([, name]) => name);
+    if (capabilities.buttonGroup) categories.push('button-group-change');
+    return Object.freeze(categories);
+  }
+  poll_interaction_notification_v1() {
+    this._alive();
+    if (typeof native.pollInteractionNotificationV1 !== 'function')
+      throw new Error('Interaction notifications unavailable');
+    return this._value_notification_v1(native.pollInteractionNotificationV1(this.handle));
+  }
   _poll_value_notification_v1(actions) {
     this._alive();
     if (typeof native.pollValueNotificationV1 !== 'function') throw new Error('V1 notification addon unavailable');
@@ -1665,6 +1686,7 @@ class App {
       text: raw.text, selectedHandle});
     const common = {schemaVersion: 1, handle, node: this.nodes.get(keyFor(handle)),
       frame: raw.frame, hasFrame: raw.hasFrame, nodeKind: raw.nodeKind, legacy};
+    if (raw.groupMode) return Object.freeze({...common, ...buttonGroups.change(this, raw)});
     switch (raw.payloadKind) {
       case 8: return Object.freeze({...common, kind: 'attachment-action',
         action: {1:'open',2:'remove',4:'retry'}[raw.action],

@@ -20,6 +20,125 @@ def click_bounds(app, bounds):
 
 
 class ValueNotifications(unittest.TestCase):
+    def test_interaction_stream_mixes_value_and_button_group_snapshots(self):
+        with c.App(width=800, height=600) as app:
+            command = c.item("csv", "CSV")
+            menu = c.menu("export", "Export").children(command)
+            field = c.input("name", "")
+            button = c.button("grid").label("Grid")
+            group = c.button_group("layout").children(button).selection("multiple")
+            callbacks = []
+            menu.on_change(callbacks.append)
+            field.on_change(callbacks.append)
+            button.on_click(callbacks.append)
+            group.on_change(callbacks.append)
+            app.mount(c.column().children(menu, field, group))
+            app.step()
+            click(app, menu)
+            click(app, command)
+            click(app, field)
+            app.queue_text("Report")
+            app.step()
+            click(app, button)
+
+            self.assertEqual(app.interaction_notification_categories_v1(), (
+                "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
+                "combobox-change", "menu-command", "button-group-change",
+            ))
+            menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
+            self.assertIs(menu_notice.command_node, command)
+            self.assertEqual(menu_notice.source, "pointer")
+            self.assertIsInstance(field_notice, c.TextChangeNotificationV1)
+            self.assertEqual(field_notice.text, "Report")
+            self.assertIsInstance(activation, c.ActivationNotificationV1)
+            self.assertIs(activation.node, button)
+            self.assertIsInstance(change, c.ButtonGroupNotificationV1)
+            self.assertIs(change.node, group)
+            self.assertIs(change.activated_button, button)
+            self.assertEqual(change.selected_buttons, (button,))
+            self.assertEqual(change.source, "pointer")
+            self.assertLess(menu_notice.frame_sequence, field_notice.frame_sequence)
+            self.assertLess(field_notice.frame_sequence, activation.frame_sequence)
+            self.assertEqual(activation.frame_sequence, change.frame_sequence)
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(callbacks, [])
+
+            click(app, button)
+            self.assertEqual(app.dispatch(), 2)
+            self.assertEqual(callbacks[0].type, "click")
+            self.assertIsInstance(callbacks[1], c.ButtonGroupChange)
+            self.assertEqual(callbacks[1].selected_handles, ())
+        self.assertEqual((field_notice.text, change.selected_handles),
+                         ("Report", (change.activated_handle,)))
+
+    def test_interaction_stream_negotiates_partial_or_unavailable_provider(self):
+        library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")
+        with c.App(library=library) as app:
+            field = c.input("name", "")
+            app.mount(c.column().children(field))
+            app.step()
+            click(app, field)
+            app.queue_text("partial")
+            app.step()
+            poll, available = app._value_notification_api_v1()
+            if library:
+                self.assertEqual(available, 28)
+                self.assertFalse(app.supports_button_group_selection())
+
+            def checked_poll(*args):
+                self.assertEqual(args[2], 28)
+                return poll(*args)
+
+            with patch.object(app, "_value_notification_api_v1",
+                              return_value=(checked_poll, 28 | (1 << 31))), \
+                    patch.object(app, "supports_button_group_selection", return_value=False):
+                self.assertEqual(app.interaction_notification_categories_v1(),
+                                 ("scalar", "text", "selection"))
+                record, = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(record, c.TextChangeNotificationV1)
+            self.assertEqual(record.text, "partial")
+
+            app.queue_text(" base")
+            app.step()
+            with patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << 31)), \
+                    patch.object(app, "supports_button_group_selection", return_value=False):
+                self.assertEqual(app.interaction_notification_categories_v1(), ())
+                record, = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(record, c.LegacyNotificationV1)
+            self.assertEqual(record.legacy.text, "partial base")
+
+            app.queue_text(" provider")
+            app.step()
+            with patch.object(app, "_value_notification_api_v1",
+                              side_effect=c.BridgeError(9, "V1 symbols unavailable")):
+                self.assertIsNone(app.interaction_notification_categories_v1())
+                with self.assertRaisesRegex(c.BridgeError, "unavailable"):
+                    next(app.poll_interaction_notifications_v1())
+            event, = app.poll_events()
+            self.assertEqual(event.text, "partial base provider")
+
+    def test_interaction_stream_rejects_unexpected_group_side_record(self):
+        from cui_bridge.button_group import _GroupNotification
+
+        with c.App() as app:
+            button = c.button("action").label("Action")
+            app.mount(c.column().children(button))
+            app.step()
+            click(app, button)
+            poll = app._api.poll_button_group
+
+            def corrupt(*args):
+                status = poll(*args)
+                if status == 0:
+                    out = C.cast(args[3], C.POINTER(_GroupNotification)).contents
+                    out.change.event_index = 1
+                return status
+
+            with patch.object(app._api, "poll_button_group", side_effect=corrupt):
+                with self.assertRaisesRegex(c.BridgeError, "invalid empty ButtonGroup"):
+                    next(app.poll_interaction_notifications_v1())
+
     def test_dropdown_command_activation_and_primary_click(self):
         with c.App(width=800, height=800) as app:
             self.assertTrue(app.supports_menu_command_notifications())

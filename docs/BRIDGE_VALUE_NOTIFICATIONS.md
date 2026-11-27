@@ -280,6 +280,68 @@ for unrelated family-specific categories. In retained C you can combine
 supported categories in one mask. Immediate C applications can observe every
 accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
 
+## Read one typed interaction stream
+
+Python, JavaScript and TypeScript can consume the supported typed categories
+together. This includes ButtonGroup selection snapshots on the same queue as
+their preceding child Clicks. Go and Rust currently offer the family-specific
+pollers described above.
+
+- Call `interaction_notification_categories_v1()` to check the optional
+  categories before consuming records. Python returns a tuple or `None`.
+  JS/TS returns a read-only array or `undefined`. The absent value means the
+  provider lacks compatible V1 polling. An empty collection still supports
+  the original envelope, including ordinary Clicks and legacy changes.
+- Call `poll_interaction_notifications_v1()` in Python after `step()`, or
+  `poll_interaction_notification_v1()` in JS/TS after `step_only()`. Python
+  iterates to empty. JS/TS returns one record or `undefined` at a time. Choose
+  this poll or callback dispatch for each side effect because they consume
+  the same records. Check `kind` or the Python notification class.
+- The poll selects the supported categories that the wrapper can decode.
+  An unavailable category keeps its ordinary projection. The ButtonGroup
+  record owns historical selected and activated handles, with optional node
+  references. Input evidence is optional and local to the record's frame.
+
+This Python example builds a small export toolbar and prints a command and a
+toggle selection from the same stream. Run it with a current CUI bridge.
+
+```python
+import cui_bridge as cui
+
+
+def click(app, widget):
+    x, y, width, height = app.bounds(widget)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+
+
+csv = cui.item("csv", "CSV")
+export = cui.menu("export", "Export").children(csv)
+grid = cui.button("grid").label("Grid")
+layout = cui.button_group("layout").children(grid).selection("multiple")
+
+with cui.App(width=600, height=400) as app:
+    categories = app.interaction_notification_categories_v1()
+    if categories is None or not {"menu-command", "button-group-change"}.issubset(categories):
+        raise RuntimeError("This example needs typed Menu commands and ButtonGroup changes")
+    app.mount(cui.column().children(export, layout))
+    app.step()
+    click(app, export)
+    click(app, csv)
+    click(app, grid)
+    for event in app.poll_interaction_notifications_v1():
+        if isinstance(event, cui.MenuCommandNotificationV1) and event.command_node is csv:
+            print("Export CSV")
+        elif isinstance(event, cui.ButtonGroupNotificationV1):
+            print("Grid selected:", grid in event.selected_buttons)
+```
+
+C can enable the same combination by passing its supported value mask to
+`cui_bridge_poll_button_group_notification_v1` with a selection buffer.
+The fixed notification envelope is accompanied by the selected handles when
+the record contains a ButtonGroup Change. [ButtonGroup guide](BUTTON_GROUP.md)
+
 ## Backward compatibility and failures
 
 Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX and MENU_COMMAND only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.

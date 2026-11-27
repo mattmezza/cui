@@ -1738,34 +1738,118 @@ static bool valid_action_evidence(uint32_t source, uint32_t flags, uint32_t even
            ((flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) || event_index == 0);
 }
 
-static napi_value poll_component_values(napi_env env, napi_callback_info info, uint32_t category) {
-    if (category == CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 && !attachment_actions_supported())
-        return fail(env, "Attachment actions unavailable");
-    napi_value args_value[1];
-    js_app *app;
-    if (!args(env, info, 1, args_value) || !app_arg(env, args_value[0], &app))
-        return NULL;
-    value_notification_poll_fn poll_query;
-    uint32_t categories;
-    const char *error = value_notification_api(&poll_query, &categories);
-    if (error)
-        return fail(env, error);
-    uint32_t requested = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
-                         CUI_BRIDGE_VALUE_SELECTION_V1 | category;
-    if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
-        requested |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
-    uint32_t enabled = categories & requested;
-    if (!enabled || (enabled & category) != category) {
-        if (category == CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
-            return fail(env, "Dialog action notifications unavailable");
-        if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
-            return fail(env, "Dialog close notifications unavailable");
-        if (category == CUI_BRIDGE_VALUE_COMBOBOX_V1)
-            return fail(env, "ComboBox notifications unavailable");
-        if (category == CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
-            return fail(env, "Menu command notifications unavailable");
-        return fail(env, "V1 value notification categories unavailable");
+static const char *value_notification_error(const cui_bridge_notification_v1 *notification,
+                                            const char *text, uint32_t capacity,
+                                            uint32_t required, uint32_t enabled) {
+    const cui_bridge_notification_v1 event = *notification;
+    uint32_t legacy_type = event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND
+                               ? CUI_BRIDGE_EVENT_CHANGE
+                               : event.kind;
+    if (event.schema_version != 1 || event.struct_size != sizeof event ||
+        event.text_length >= capacity || text[event.text_length] != '\0' ||
+        !strict_utf8(text, event.text_length) || required != event.text_length + 1u ||
+        (event.flags & ~CUI_BRIDGE_NOTIFY_HAS_FRAME) ||
+        ((event.flags & CUI_BRIDGE_NOTIFY_HAS_FRAME) != 0) != (event.frame_sequence != 0) ||
+        event.kind < 1u || event.kind > 3u || event.legacy.type != legacy_type ||
+        event.legacy.node.slot != event.node.slot ||
+        event.legacy.node.generation != event.node.generation ||
+        event.legacy.frame_sequence != event.frame_sequence ||
+        event.legacy.text_length != event.text_length ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_MENU_COMMAND ||
+        (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
+           event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
+          event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
+         !(enabled & (1u << event.payload_kind))) ||
+        (event.payload_kind == 0u && event.kind != 1u) ||
+        (event.payload_kind >= 1u && event.payload_kind <= 5u && event.kind != 2u) ||
+        (event.payload_kind == 6u && event.kind != 3u) ||
+        (event.payload_kind == 1u && event.payload.boolean_value > 1u) ||
+        (event.payload_kind == 2u && (!isfinite(event.payload.scalar_value) ||
+                                      event.payload.scalar_value != event.legacy.value)) ||
+        (event.payload_kind == 4u &&
+         (event.payload.selected.slot != event.legacy.selected.slot ||
+          event.payload.selected.generation != event.legacy.selected.generation ||
+          (!event.payload.selected.slot != !event.payload.selected.generation))) ||
+        (event.payload_kind == 5u && event.payload.table.reason != 1u &&
+         event.payload.table.reason != 2u) ||
+        (event.payload_kind == 6u &&
+         (event.payload.surface_result < 1u || event.payload.surface_result > 3u)))
+        return "invalid V1 notification output";
+    if (event.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) {
+        const cui_bridge_attachment_action_v1 a = event.payload.attachment_action;
+        bool part_ok = a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_UNKNOWN_V1 ||
+                       (a.action == CUI_BRIDGE_ATTACHMENT_OPEN_V1 &&
+                        a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_CARD_V1) ||
+                       (a.action == CUI_BRIDGE_ATTACHMENT_REMOVE_V1 &&
+                        a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_REMOVE_V1) ||
+                       (a.action == CUI_BRIDGE_ATTACHMENT_RETRY_V1 &&
+                        (a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_MEDIA_RETRY_V1 ||
+                         a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_DESCRIPTION_RETRY_V1));
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_ATTACHMENT ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length || event.legacy.checked || event.legacy.selected.slot ||
+            event.legacy.selected.generation ||
+            (a.action != CUI_BRIDGE_ATTACHMENT_OPEN_V1 &&
+             a.action != CUI_BRIDGE_ATTACHMENT_REMOVE_V1 &&
+             a.action != CUI_BRIDGE_ATTACHMENT_RETRY_V1) ||
+            event.legacy.value != a.action || !part_ok ||
+            !valid_action_evidence(a.source, a.flags, a.event_index))
+            return "invalid Attachment action evidence";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION) {
+        const cui_bridge_dialog_action_notice_v1 a = event.payload.dialog_action;
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_BUTTON ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            !a.dialog.slot || !a.dialog.generation ||
+            (a.dialog.slot == event.node.slot && a.dialog.generation == event.node.generation) ||
+            event.text_length || event.legacy.checked || event.legacy.value != 0 ||
+            event.legacy.selected.slot || event.legacy.selected.generation ||
+            a.role < CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1 ||
+            a.role > CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1 ||
+            !valid_action_evidence(a.source, a.flags, a.event_index))
+            return "invalid Dialog action evidence";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
+        const cui_bridge_dialog_close_notice_v1 close = event.payload.dialog_close;
+        if (event.kind != CUI_BRIDGE_NOTIFY_LIFECYCLE ||
+            (event.node_kind != CUI_BRIDGE_DIALOG && event.node_kind != CUI_BRIDGE_ALERT_DIALOG) ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length || event.legacy.checked || event.legacy.selected.slot ||
+            event.legacy.selected.generation || close.result < CUI_BRIDGE_SURFACE_ACCEPTED ||
+            close.result > CUI_BRIDGE_SURFACE_CLOSED || event.legacy.value != close.result ||
+            close.cause < CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 ||
+            close.cause > CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 ||
+            (close.cause == CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 && close.flags) ||
+            !valid_action_evidence(close.source, close.flags, close.event_index))
+            return "invalid Dialog close evidence";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX) {
+        const cui_bridge_combobox_notice_v1 change = event.payload.combobox;
+        if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || event.node_kind != CUI_BRIDGE_COMBOBOX ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length > 4096 || event.legacy.checked ||
+            event.legacy.value != change.selected.slot ||
+            change.selected.slot != event.legacy.selected.slot ||
+            change.selected.generation != event.legacy.selected.generation ||
+            (!change.selected.slot != !change.selected.generation) ||
+            (change.reason != CUI_BRIDGE_COMBOBOX_QUERY_V1 &&
+             change.reason != CUI_BRIDGE_COMBOBOX_SELECTION_V1) ||
+            (change.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 && !change.selected.slot))
+            return "invalid ComboBox change notification";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+        const cui_bridge_menu_command_notice_v1 command = event.payload.menu_command;
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE ||
+            (event.node_kind != CUI_BRIDGE_MENU && event.node_kind != CUI_BRIDGE_DROPDOWN_BUTTON) ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length || event.legacy.checked || !command.command.slot ||
+            !command.command.generation || event.legacy.value != command.command.slot ||
+            event.legacy.selected.slot != command.command.slot ||
+            event.legacy.selected.generation != command.command.generation ||
+            !valid_action_evidence(command.source, command.flags, command.event_index))
+            return "invalid Menu command notification";
     }
+    return NULL;
+}
+
+static napi_value read_value_notification(napi_env env, js_app *app,
+                                          value_notification_poll_fn poll_query, uint32_t enabled) {
     uint32_t capacity = 4097, required = 0;
     char *text = malloc(capacity);
     if (!text)
@@ -1799,124 +1883,41 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
         free(text);
         return status(env, code);
     }
-    uint32_t legacy_type = event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND
-                               ? CUI_BRIDGE_EVENT_CHANGE
-                               : event.kind;
-    if (event.schema_version != 1 || event.struct_size != sizeof event ||
-        event.text_length >= capacity || text[event.text_length] != '\0' ||
-        !strict_utf8(text, event.text_length) || required != event.text_length + 1u ||
-        (event.flags & ~CUI_BRIDGE_NOTIFY_HAS_FRAME) ||
-        ((event.flags & CUI_BRIDGE_NOTIFY_HAS_FRAME) != 0) != (event.frame_sequence != 0) ||
-        event.kind < 1u || event.kind > 3u || event.legacy.type != legacy_type ||
-        event.legacy.node.slot != event.node.slot ||
-        event.legacy.node.generation != event.node.generation ||
-        event.legacy.frame_sequence != event.frame_sequence ||
-        event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_MENU_COMMAND ||
-        (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
-           event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
-          event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
-         !(enabled & (1u << event.payload_kind))) ||
-        (event.payload_kind == 0u && event.kind != 1u) ||
-        (event.payload_kind >= 1u && event.payload_kind <= 5u && event.kind != 2u) ||
-        (event.payload_kind == 6u && event.kind != 3u) ||
-        (event.payload_kind == 1u && event.payload.boolean_value > 1u) ||
-        (event.payload_kind == 2u && (!isfinite(event.payload.scalar_value) ||
-                                      event.payload.scalar_value != event.legacy.value)) ||
-        (event.payload_kind == 4u &&
-         (event.payload.selected.slot != event.legacy.selected.slot ||
-          event.payload.selected.generation != event.legacy.selected.generation ||
-          (!event.payload.selected.slot != !event.payload.selected.generation))) ||
-        (event.payload_kind == 5u && event.payload.table.reason != 1u &&
-         event.payload.table.reason != 2u) ||
-        (event.payload_kind == 6u &&
-         (event.payload.surface_result < 1u || event.payload.surface_result > 3u))) {
-        free(text);
-        return fail(env, "invalid V1 notification output");
-    }
-    if (event.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) {
-        const cui_bridge_attachment_action_v1 a = event.payload.attachment_action;
-        bool part_ok = a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_UNKNOWN_V1 ||
-                       (a.action == CUI_BRIDGE_ATTACHMENT_OPEN_V1 &&
-                        a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_CARD_V1) ||
-                       (a.action == CUI_BRIDGE_ATTACHMENT_REMOVE_V1 &&
-                        a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_REMOVE_V1) ||
-                       (a.action == CUI_BRIDGE_ATTACHMENT_RETRY_V1 &&
-                        (a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_MEDIA_RETRY_V1 ||
-                         a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_DESCRIPTION_RETRY_V1));
-        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_ATTACHMENT ||
-            !event.node.slot || !event.node.generation || !event.frame_sequence ||
-            event.text_length || event.legacy.checked || event.legacy.selected.slot ||
-            event.legacy.selected.generation ||
-            (a.action != CUI_BRIDGE_ATTACHMENT_OPEN_V1 &&
-             a.action != CUI_BRIDGE_ATTACHMENT_REMOVE_V1 &&
-             a.action != CUI_BRIDGE_ATTACHMENT_RETRY_V1) ||
-            event.legacy.value != a.action || !part_ok ||
-            !valid_action_evidence(a.source, a.flags, a.event_index)) {
-            free(text);
-            return fail(env, "invalid Attachment action evidence");
-        }
-    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION) {
-        const cui_bridge_dialog_action_notice_v1 a = event.payload.dialog_action;
-        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_BUTTON ||
-            !event.node.slot || !event.node.generation || !event.frame_sequence ||
-            !a.dialog.slot || !a.dialog.generation ||
-            (a.dialog.slot == event.node.slot && a.dialog.generation == event.node.generation) ||
-            event.text_length || event.legacy.checked || event.legacy.value != 0 ||
-            event.legacy.selected.slot || event.legacy.selected.generation ||
-            a.role < CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1 ||
-            a.role > CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1 ||
-            !valid_action_evidence(a.source, a.flags, a.event_index)) {
-            free(text);
-            return fail(env, "invalid Dialog action evidence");
-        }
-    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
-        const cui_bridge_dialog_close_notice_v1 close = event.payload.dialog_close;
-        if (event.kind != CUI_BRIDGE_NOTIFY_LIFECYCLE ||
-            (event.node_kind != CUI_BRIDGE_DIALOG && event.node_kind != CUI_BRIDGE_ALERT_DIALOG) ||
-            !event.node.slot || !event.node.generation || !event.frame_sequence ||
-            event.text_length || event.legacy.checked || event.legacy.selected.slot ||
-            event.legacy.selected.generation || close.result < CUI_BRIDGE_SURFACE_ACCEPTED ||
-            close.result > CUI_BRIDGE_SURFACE_CLOSED || event.legacy.value != close.result ||
-            close.cause < CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 ||
-            close.cause > CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 ||
-            (close.cause == CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1 && close.flags) ||
-            !valid_action_evidence(close.source, close.flags, close.event_index)) {
-            free(text);
-            return fail(env, "invalid Dialog close evidence");
-        }
-    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX) {
-        const cui_bridge_combobox_notice_v1 change = event.payload.combobox;
-        if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || event.node_kind != CUI_BRIDGE_COMBOBOX ||
-            !event.node.slot || !event.node.generation || !event.frame_sequence ||
-            event.text_length > 4096 || event.legacy.checked ||
-            event.legacy.value != change.selected.slot ||
-            change.selected.slot != event.legacy.selected.slot ||
-            change.selected.generation != event.legacy.selected.generation ||
-            (!change.selected.slot != !change.selected.generation) ||
-            (change.reason != CUI_BRIDGE_COMBOBOX_QUERY_V1 &&
-             change.reason != CUI_BRIDGE_COMBOBOX_SELECTION_V1) ||
-            (change.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1 && !change.selected.slot)) {
-            free(text);
-            return fail(env, "invalid ComboBox change notification");
-        }
-    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
-        const cui_bridge_menu_command_notice_v1 command = event.payload.menu_command;
-        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE ||
-            (event.node_kind != CUI_BRIDGE_MENU && event.node_kind != CUI_BRIDGE_DROPDOWN_BUTTON) ||
-            !event.node.slot || !event.node.generation || !event.frame_sequence ||
-            event.text_length || event.legacy.checked || !command.command.slot ||
-            !command.command.generation || event.legacy.value != command.command.slot ||
-            event.legacy.selected.slot != command.command.slot ||
-            event.legacy.selected.generation != command.command.generation ||
-            !valid_action_evidence(command.source, command.flags, command.event_index)) {
-            free(text);
-            return fail(env, "invalid Menu command notification");
-        }
-    }
-    napi_value result = notification_object(env, &event, text);
+    const char *error = value_notification_error(&event, text, capacity, required, enabled);
+    napi_value result = error ? fail(env, error) : notification_object(env, &event, text);
     free(text);
     return result;
+}
+
+static napi_value poll_component_values(napi_env env, napi_callback_info info, uint32_t category) {
+    if (category == CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 && !attachment_actions_supported())
+        return fail(env, "Attachment actions unavailable");
+    napi_value args_value[1];
+    js_app *app;
+    if (!args(env, info, 1, args_value) || !app_arg(env, args_value[0], &app))
+        return NULL;
+    value_notification_poll_fn poll_query;
+    uint32_t categories;
+    const char *error = value_notification_api(&poll_query, &categories);
+    if (error)
+        return fail(env, error);
+    uint32_t requested = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+                         CUI_BRIDGE_VALUE_SELECTION_V1 | category;
+    if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+        requested |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+    uint32_t enabled = categories & requested;
+    if (!enabled || (enabled & category) != category) {
+        if (category == CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+            return fail(env, "Dialog action notifications unavailable");
+        if (category == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+            return fail(env, "Dialog close notifications unavailable");
+        if (category == CUI_BRIDGE_VALUE_COMBOBOX_V1)
+            return fail(env, "ComboBox notifications unavailable");
+        if (category == CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
+            return fail(env, "Menu command notifications unavailable");
+        return fail(env, "V1 value notification categories unavailable");
+    }
+    return read_value_notification(env, app, poll_query, enabled);
 }
 static napi_value poll_value_notification_v1(napi_env env, napi_callback_info info) {
     return poll_component_values(env, info, 0);
@@ -3637,6 +3638,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("setButtonGroupSelection", set_button_group_selection, 0);
     EXPORT("getButtonGroupSelection", get_button_group_selection, 0);
     EXPORT("pollButtonGroup", poll_button_group_notification, 0);
+    EXPORT("interactionNotificationCategories", interaction_notification_categories, 0);
+    EXPORT("pollInteractionNotificationV1", poll_interaction_notification_v1, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);

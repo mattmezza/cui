@@ -44,6 +44,25 @@ if (app.supports_menu_command_notifications()) {
     console.log(event.query);
   }
 }
+const interactionCategories = app.interaction_notification_categories_v1();
+if (interactionCategories?.includes('button-group-change')) {
+  const event = app.poll_interaction_notification_v1();
+  switch (event?.kind) {
+    case 'button-group-change': {
+      const grid: c.Button | undefined = event.activatedButton;
+      console.log(grid, event.selectedHandles);
+      break;
+    }
+    case 'menu-command':
+      console.log(event.commandNode);
+      // @ts-expect-error A Menu Item command has no ButtonGroup selection.
+      console.log(event.selectedHandles);
+      break;
+    case 'dialog-close':
+      console.log(event.cause);
+      break;
+  }
+}
 // @ts-expect-error Font placeholders take a boolean.
 app.font_placeholders(1);
 app.scroll(5,5,0,-80).step();

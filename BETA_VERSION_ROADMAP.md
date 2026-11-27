@@ -135,10 +135,11 @@ Beta is ready only when all five outcomes below have evidence:
    all five bindings. Typed Dialog Footer actions are in C and all five
    bindings. C and all five bindings report known built-in dismissal causes on
    existing CLOSE records. Retained C and all five bindings can poll for Menu
-   and DropdownButton Item activations on the existing queue. A single typed
-   stream across independent event families remains open. Retained C and all
-   five language bindings support Notification Body and Actions slots and
-   style the card fill, border, corners and shadow. All five also style the independent Close
+   and DropdownButton Item activations on the existing queue. Retained C,
+   Python and JS/TS can read their supported typed categories in one stream.
+   Go and Rust still use family-specific polls. Retained C and all five
+   language bindings support Notification Body and Actions slots and style
+   the card fill, border, corners and shadow. All five also style the independent Close
    Button and its icon.
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md#style-the-close-button-in-the-language-builders)
 2. **Layout and typography.** Finish resize reflow, font families and weights,

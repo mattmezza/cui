@@ -20,6 +20,7 @@ from .kbd_style import KbdStyleWire, style_wire
 from .radio_paint import RadioPaint, RadioPaintLayer, bind_radio_paint, radio_paint_wire
 
 if TYPE_CHECKING:
+    from .button_group import ButtonGroupNotificationV1
     from .dialog_composition import DialogAction, DialogOptions
 
 ButtonFocus = Literal["legacy", "variant", "outer-ring"]
@@ -708,6 +709,21 @@ _DIALOG_CLOSE_CATEGORY = 1 << 10
 _COMBOBOX_CATEGORY = 1 << 11
 _MENU_COMMAND_CATEGORY = 1 << 12
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
+InteractionNotificationCategoryV1 = Literal[
+    "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
+    "combobox-change", "menu-command", "button-group-change",
+]
+_INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
+    1 << 2: "scalar",
+    1 << 3: "text",
+    1 << 4: "selection",
+    _ATTACHMENT_ACTION_CATEGORY: "attachment-action",
+    _DIALOG_ACTION_CATEGORY: "dialog-action",
+    _DIALOG_CLOSE_CATEGORY: "dialog-close",
+    _COMBOBOX_CATEGORY: "combobox-change",
+    _MENU_COMMAND_CATEGORY: "menu-command",
+}
+_INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
 AttachmentSlotRole = Literal["media", "overlay", "metadata", "actions"]
 _ATTACHMENT_SLOT_ROLES = {"media": 1, "overlay": 2, "metadata": 3, "actions": 4}
@@ -3579,6 +3595,25 @@ class App:
         """Drain the shared FIFO with Menu command activations enabled, without callbacks."""
         yield from self._poll_value_notifications_v1(_MENU_COMMAND_CATEGORY)
 
+    def interaction_notification_categories_v1(self) -> tuple[InteractionNotificationCategoryV1, ...] | None:
+        """Return the optional typed categories offered by the shared poll."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return None
+        matched = tuple(name for bit, name in _INTERACTION_VALUE_CATEGORIES_V1.items()
+                        if categories & bit)
+        return matched + ("button-group-change",) if self.supports_button_group_selection() else matched
+
+    def poll_interaction_notifications_v1(self) -> Iterator[InteractionNotificationV1]:
+        """Drain the shared FIFO after step with all supported typed categories."""
+        from .button_group import _GroupPoll
+
+        poll, available = self._value_notification_api_v1()
+        group_poll = _GroupPoll() if self.supports_button_group_selection() else None
+        yield from self._read_value_notifications_v1(
+            poll, available & _INTERACTION_VALUE_MASK_V1, group_poll=group_poll)
+
     def _value_notification_api_v1(self):
         self._ensure_open()
         try:
@@ -3611,14 +3646,22 @@ class App:
             raise BridgeError(9, "Menu command notifications unavailable")
         if not mask or mask & component_category != component_category:
             raise BridgeError(9, "V1 value notification categories unavailable")
+        yield from self._read_value_notifications_v1(poll, mask)
+
+    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None):
         while self._ptr:
-            raw = _NotificationV1()
+            raw = _NotificationV1() if group_poll is None else group_poll.wire.notification
             capacity = 4097
             for attempt in range(2):
                 buffer = C.create_string_buffer(capacity)
                 required = C.c_uint32()
-                status = poll(self._ptr, C.sizeof(raw), mask, C.byref(raw), buffer,
-                              capacity, C.byref(required))
+                if group_poll is None:
+                    status = poll(self._ptr, C.sizeof(raw), mask, C.byref(raw), buffer,
+                                  capacity, C.byref(required))
+                else:
+                    status = group_poll.poll(self, buffer, required, mask)
+                    if status == 5 and group_poll.count.value > len(group_poll.selected):
+                        raise BridgeError(8, "invalid ButtonGroup required selection count")
                 if status != 5:
                     break
                 if attempt or required.value <= capacity or required.value > 1024 * 1024:
@@ -3654,6 +3697,11 @@ class App:
                     (tag in (6, 10) and raw.kind != 3) or
                     (tag in (2, 3, 4, 8, 9, 10, 11, 12) and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
+            if group_poll is not None:
+                change = group_poll.decode_notification(self, raw, common)
+                if change is not None:
+                    yield change
+                    continue
             if tag == 8:
                 a = raw.payload.attachment_action
                 if (raw.node_kind != 52 or not raw.node.slot or not raw.node.generation or
@@ -4182,5 +4230,10 @@ __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
             "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
 __all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1"]
 
-from .button_group import ButtonGroup, ButtonGroupChange, ButtonGroupMode, button_group
-__all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "button_group"]
+from .button_group import (ButtonGroup, ButtonGroupChange, ButtonGroupMode,
+                           ButtonGroupNotificationV1, button_group)
+InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV1 |
+                             DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
+                             MenuCommandNotificationV1 | ButtonGroupNotificationV1)
+__all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
+            "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]

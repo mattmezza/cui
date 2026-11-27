@@ -57,8 +57,8 @@ Each frozen action record contains the activating Button handle, the full
 `dialog_handle`, the optional live `dialog` reference, and the copied
 `role` (`confirm`, `cancel` or `close`). `source` is `pointer`, `keyboard`,
 `accessibility` or `None`. `event_index` is optional and can be zero. The
-following Surface CLOSE carries the outcome. Built-in dismissal controls still
-use only the existing close projection.
+following Surface CLOSE carries the outcome. This poll also keeps the ordinary
+Surface projection for built-in dismissals.
 
 Use this poll in a manual frame loop. Existing value and initial V1 polls still
 see the Button as an ordinary activation. All paths drain one FIFO and
@@ -68,6 +68,28 @@ shows the complete example. The
 [headless fixture](../bindings/python/test_dialog_action_notifications.py)
 exercises repeated actions, keyboard, removal and an older provider when
 configured with `CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY`.
+
+## Built-in Dialog close causes
+
+`App.supports_dialog_close_notifications()` checks for the opt-in
+`DIALOG_CLOSE` category and the V1 layout. After stepping, use
+`App.poll_dialog_notifications_v1()` to read frozen
+`DialogCloseNotificationV1` records. The poll also enables advertised
+named Footer activations and ordinary value categories.
+
+A `dialog-close` record carries the copied owner handle, frame, result and
+`DialogCloseCause`. The optional `node` can resolve to a live owner.
+`source` and `event_index` are independently optional. A programmatic
+request carries neither. An unavailable category raises before the poll
+consumes any event. Other polls and `dispatch()` retain their existing
+behavior and share the same FIFO. See the
+[Reports workspace example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python).
+
+The [headless fixture](../bindings/python/test_dialog_close_notifications.py)
+exercises Escape, outside press, programmatic requests, named Footer ordering,
+unchanged callbacks and synthetic protocol validation. Set
+`CUI_PY_DIALOG_CLOSE_LEGACY_LIBRARY` to a pre-cause provider that supports named
+actions to exercise live compatibility.
 
 ## Tests and compatibility
 

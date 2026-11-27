@@ -75,7 +75,8 @@ describe the same transition. An admitted programmatic close request and an
 ambiguous aggregate Button activation have no event-specific evidence.
 Unrequested and unclassified closes still project to SURFACE. Named Footer
 activations and the resulting ordinary owner CLOSE remain separate.
-[Usage and supported causes](DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
+[C usage and supported causes](DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
+· [Python example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python)
 
 ## Backward compatibility and failures
 

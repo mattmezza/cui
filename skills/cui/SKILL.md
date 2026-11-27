@@ -694,9 +694,11 @@ after `Step`. Rust uses `supports_dialog_action_notifications` and
 per side effect. See the language examples in `docs/DIALOG_COMPOSITION.md`.
 Retained C can also request `CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1` for known built-in
 Dialog or AlertDialog dismissal causes. Check capability support and the source
-and index flags independently. The language builders currently use the ordinary
-Surface result for those closes. See
-`docs/DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c`.
+and index flags independently. In Python, probe
+`app.supports_dialog_close_notifications()`, then use
+`app.poll_dialog_notifications_v1()` for typed closes and named Footer actions.
+JavaScript, TypeScript, Go and Rust currently use the ordinary Surface result
+for built-in closes. See `docs/DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

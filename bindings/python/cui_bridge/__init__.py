@@ -91,11 +91,15 @@ class _DialogActionNoticeV1(C.Structure):
                 ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
 
 
+class _DialogCloseNoticeV1(C.Structure):
+    _fields_ = [(name, C.c_uint32) for name in ("result", "cause", "source", "flags", "event_index")]
+
+
 class _NotificationValueV1(C.Union):
     _fields_ = [("boolean_value", C.c_uint32), ("scalar_value", C.c_double),
                 ("selected", _Handle), ("table", _TableNotificationV1),
                 ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1),
-                ("dialog_action", _DialogActionNoticeV1)]
+                ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -607,8 +611,26 @@ class DialogActionNotificationV1(NotificationV1):
     kind: ClassVar[Literal["dialog-action"]] = "dialog-action"
 
 
+DialogCloseCause = Literal["confirm", "cancel", "close-icon", "escape", "outside-press", "request"]
+
+
+@dataclass(frozen=True)
+class DialogCloseNotificationV1(NotificationV1):
+    """Copied completed dismissal with a known cause and optional input evidence."""
+
+    result: int
+    cause: DialogCloseCause
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["dialog-close"]] = "dialog-close"
+
+
+_DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
+    "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
+)
 _ATTACHMENT_ACTION_CATEGORY = 1 << 8
 _DIALOG_ACTION_CATEGORY = 1 << 9
+_DIALOG_CLOSE_CATEGORY = 1 << 10
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 
 AttachmentSlotRole = Literal["media", "overlay", "metadata", "actions"]
@@ -3225,6 +3247,22 @@ class App:
         """Consume the shared queue with named Footer action snapshots enabled."""
         yield from self._poll_value_notifications_v1(_DIALOG_ACTION_CATEGORY)
 
+    def supports_dialog_close_notifications(self) -> bool:
+        """Check for the typed close category and its exact V1 layout."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _DIALOG_CLOSE_CATEGORY)
+
+    def poll_dialog_notifications_v1(
+        self,
+    ) -> Iterator[ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1]:
+        """Drain the shared queue with close causes and supported named Footer actions."""
+        yield from self._poll_value_notifications_v1(
+            _DIALOG_CLOSE_CATEGORY, optional_categories=_DIALOG_ACTION_CATEGORY,
+        )
+
     def _value_notification_api_v1(self):
         self._ensure_open()
         try:
@@ -3244,11 +3282,13 @@ class App:
                          C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32)]
         return poll, categories()
 
-    def _poll_value_notifications_v1(self, component_category: int):
+    def _poll_value_notifications_v1(self, component_category: int, *, optional_categories: int = 0):
         poll, categories = self._value_notification_api_v1()
-        mask = categories & (_VALUE_NOTIFICATION_CATEGORIES | component_category)
+        mask = categories & (_VALUE_NOTIFICATION_CATEGORIES | component_category | optional_categories)
         if component_category == _DIALOG_ACTION_CATEGORY and not mask & _DIALOG_ACTION_CATEGORY:
             raise BridgeError(9, "Dialog action notifications unavailable")
+        if component_category == _DIALOG_CLOSE_CATEGORY and not mask & _DIALOG_CLOSE_CATEGORY:
+            raise BridgeError(9, "Dialog close notifications unavailable")
         if not mask or mask & component_category != component_category:
             raise BridgeError(9, "V1 value notification categories unavailable")
         while self._ptr:
@@ -3288,10 +3328,10 @@ class App:
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
             tag = raw.payload_kind
-            if (tag > 9 or (tag in (0, 8, 9) and raw.kind != 1) or
+            if (tag > 10 or (tag in (0, 8, 9) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5) and raw.kind != 2) or
-                    (tag == 6 and raw.kind != 3) or
-                    (tag in (2, 3, 4, 8, 9) and not mask & (1 << tag))):
+                    (tag in (6, 10) and raw.kind != 3) or
+                    (tag in (2, 3, 4, 8, 9, 10) and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             if tag == 8:
                 a = raw.payload.attachment_action
@@ -3324,6 +3364,23 @@ class App:
                     ("confirm", "cancel", "close")[action.role - 1],
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(action.source),
                     action.event_index if action.flags & 2 else None,
+                )
+            elif tag == 10:
+                close = raw.payload.dialog_close
+                if (raw.node_kind not in (_KIND["dialog"], _KIND["alert_dialog"]) or
+                        not all(handle) or not raw.flags & 1 or raw.text_length or
+                        raw.legacy.checked or selected != (0, 0) or
+                        close.result not in (1, 2, 3) or raw.legacy.value != close.result or
+                        not 1 <= close.cause <= len(_DIALOG_CLOSE_CAUSES) or close.flags & ~6 or
+                        (close.cause == 6 and close.flags) or
+                        (bool(close.flags & 4) != (close.source in (2, 3, 4))) or
+                        (not close.flags & 4 and close.source != 0) or
+                        (not close.flags & 2 and close.event_index != 0)):
+                    raise BridgeError(8, "invalid Dialog close evidence")
+                yield DialogCloseNotificationV1(
+                    *common, close.result, _DIALOG_CLOSE_CAUSES[close.cause - 1],
+                    {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(close.source),
+                    close.event_index if close.flags & 2 else None,
                 )
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
@@ -3734,7 +3791,7 @@ from . import popover_options as _popover_options
 
 from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, DialogAction
 __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
-            "DialogActionNotificationV1"]
+            "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
 
 from .button_group import ButtonGroup, ButtonGroupChange, ButtonGroupMode, button_group
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "button_group"]

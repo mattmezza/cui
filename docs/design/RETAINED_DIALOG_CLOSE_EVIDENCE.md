@@ -88,5 +88,7 @@ cause. The queue can already run out of capacity after the owner has closed.
 
 The private capture path and optional C bridge projection are implemented.
 [The usage guide](../DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
-describes the current contract. The language-specific close views are planned.
-The named activation payload remains available independently.
+describes the current contract. Python offers a
+[typed close poll](../DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python).
+JavaScript, TypeScript, Go and Rust close views are planned. The named activation
+payload remains available independently.

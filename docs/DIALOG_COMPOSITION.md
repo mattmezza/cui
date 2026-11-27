@@ -585,10 +585,9 @@ An authored Footer Button still produces its separate Click and an ordinary
 owner CLOSE. Sheet, Popover and other owners use their existing SURFACE
 payload. The ordinary V1 poll, older providers and polls without the new
 mask return the original surface result. These projections read the same
-queue and each record is delivered once. Python, JavaScript, TypeScript, Go
-and Rust currently expose the existing Surface result and the named Footer
-activation view. Typed built-in close causes are available through the C
-bridge.
+queue and each record is delivered once. C and Python can opt into the cause.
+JavaScript, TypeScript, Go, and Rust currently read the ordinary Surface result
+for these closes.
 
 ### Read named Footer actions in Python
 
@@ -623,6 +622,41 @@ invoke click or close callbacks. A later `dispatch()` handles only records still
 queued. Choose a single delivery path for each side effect. `app.run()` uses
 ordinary callback delivery. Older libraries can use the ordinary Click and
 separate Surface CLOSE.
+
+### Read built-in close causes in Python
+
+Check `app.supports_dialog_close_notifications()` before selecting the
+manual polling path. The poll also enables named Footer activations when
+the provider advertises them.
+
+```python
+from cui_bridge import DialogCloseNotificationV1
+
+app.step()
+for event in app.poll_dialog_notifications_v1():
+    if isinstance(event, DialogCloseNotificationV1):
+        print(event.cause, event.result, event.source, event.event_index)
+```
+
+`cause` is one of `confirm`, `cancel`, `close-icon`, `escape`,
+`outside-press`, or `request`. The owner handle and frame are copied.
+The live owner is available as `node` when it can be resolved, and either
+input evidence field may be `None`. Use the ordinary Surface result for
+unclassified closes, including a close after a named Footer Button activation.
+
+The examples use a manual step and the shared event queue. Use
+`app.poll_dialog_action_notifications_v1()` for just the named action
+category, or keep `app.dispatch()` for callbacks. When a provider lacks
+the close category, the new poll reports unavailable before draining any
+events.
+
+Build the shared bridge as above and run the [Reports workspace](../bindings/python/examples/dialog_close_causes.py)
+headlessly. It updates status after an Escape dismissal and after a
+programmatic request.
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" python bindings/python/examples/dialog_close_causes.py
+```
 
 ### Read named Footer actions in JavaScript and TypeScript
 

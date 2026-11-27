@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- NumberInput uses the shared word movement and deletion shortcuts. Multicursor
+  Editor processes Select All, Undo and Redo in order with typing and navigation.
+
 - Retained C Trees can opt into one Item Click per accepted row invocation,
   including repeat invocation. The shared queue offers typed owner and input
   evidence when requested.

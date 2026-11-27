@@ -451,9 +451,12 @@ Browser tests run headless. GPU observations unsupported by the virtual display
 remain explicitly deferred. Never auto-launch a native example on the desktop
 as an automated check. Report what actually ran and which host/backend it used.
 
-For Input and Textarea keyboard behavior, see `docs/INPUT.md` and
-`docs/TEXTAREA.md`. Both support Ctrl/Alt+Left/Right word movement and Shift
-selection. Single-line Input keeps its caret in place on Up/Down. Textarea
+Input, Textarea and Editor default to Ctrl/Command+A, Ctrl/Alt+Left/Right word
+movement, Home/End and Shift selection. Immediate C can consume a targeted key
+before submitting the field. Retained builders have no per-field shortcut
+setting. See `docs/INPUT.md#default-keyboard-editing`. Editable NumberInput
+shares horizontal word keys and uses Up/Down to step. Single-line Input keeps
+its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. Growing single-line Input uses the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with

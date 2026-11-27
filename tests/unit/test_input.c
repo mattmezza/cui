@@ -33,6 +33,35 @@ static cui_input_result base_frame(cui_context *ui, cui_edit *edit, cui_input_be
     assert(cui_last_error(ui) == CUI_OK);
     return result;
 }
+static void override_keyboard_shortcut(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[128] = "one two";
+    cui_edit *edit =
+        cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+    cui_input_behavior_state state = {0};
+    assert(ui && edit);
+    base_frame(ui, edit, &state, (cui_base_input_options){0});
+    cui_focus(ui, 1);
+    key(ui, CUI_KEY_A, CUI_MOD_CTRL);
+    key(ui, CUI_KEY_LEFT, CUI_MOD_CTRL);
+    assert(cui_begin_frame(ui, 400, 200, .016f));
+    assert(cui_event_target(ui, 0) == 1 && cui_event_target(ui, 1) == 1);
+    assert(cui_consume_event(ui, 1));
+    cui_begin_box(ui, 1, (cui_box){.width = 200, .height = 40});
+    cui_input_result result =
+        cui_base_input_ex(ui, 1, cui_string("Input"), edit, &state, (cui_base_input_options){0});
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    cui_edit_state selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 0 && selection.cursor == strlen(buffer));
+    key(ui, CUI_KEY_RIGHT, 0);
+    key(ui, CUI_KEY_LEFT, CUI_MOD_CTRL | CUI_MOD_SHIFT);
+    result = base_frame(ui, edit, &state, (cui_base_input_options){0});
+    selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 7 && selection.cursor == 4);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void single_event_reduction(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     char buffer[128] = "abc";
@@ -834,6 +863,7 @@ static void visual_host_contract(void) {
 }
 #endif
 int main(void) {
+    override_keyboard_shortcut();
     single_event_reduction();
     token_pointer_selection();
 #ifndef CUI_INPUT_BASE_ONLY

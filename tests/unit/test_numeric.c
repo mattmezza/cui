@@ -232,6 +232,27 @@ static void number_events(void) {
     cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "１２。５"});
     result = number_scene(ui, &theme, &state, &value, options);
     assert(result.changed && value == 12.5 && !strcmp(buffer, "12.5"));
+    key(ui, CUI_KEY_END, 0);
+    key(ui, CUI_KEY_LEFT, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(!result.changed && cui_edit_get_state(edit).cursor == 0);
+    key(ui, CUI_KEY_RIGHT, CUI_MOD_ALT | CUI_MOD_SHIFT);
+    result = number_scene(ui, &theme, &state, &value, options);
+    cui_edit_state selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 0 && selection.cursor == 4);
+    key(ui, CUI_KEY_HOME, 0);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                           .key = CUI_KEY_DELETE,
+                                           .modifiers = CUI_MOD_CTRL,
+                                           .prefer_character_input = true}));
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(!result.changed && !strcmp(buffer, "12.5") && cui_edit_get_state(edit).cursor == 0);
+    key(ui, CUI_KEY_DELETE, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(result.invalid && !result.changed && value == 12.5 && !strcmp(buffer, ""));
+    key(ui, CUI_KEY_Z, CUI_MOD_CTRL);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(!result.invalid && !result.changed && !strcmp(buffer, "12.5"));
     options.readonly = true;
     key(ui, CUI_KEY_DOWN, 0);
     cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "0"});

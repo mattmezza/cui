@@ -80,6 +80,26 @@ def check_otp_caret(audit):
     page.locator('#density').focus()
     page.wait_for_function(f'!({visible})')
 
+def check_numeric_keys(audit):
+    audit.route('NumberInput')
+    page = audit.page
+    field = audit.target('Quantity', 6)
+    point = audit.point(field)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(
+        'i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=field['i'])
+    page.keyboard.press('Control+a')
+    audit.session.send('Input.insertText', {'text': '12.5'})
+    controlled = f'value=>({TEXTS})().includes("Controlled value: " + value)'
+    page.wait_for_function(controlled, arg='12.50')
+    page.keyboard.press('End')
+    page.keyboard.press('Control+ArrowLeft')
+    page.keyboard.press('Control+Shift+ArrowRight')
+    audit.session.send('Input.insertText', {'text': '7'})
+    page.wait_for_function(controlled, arg='7.00')
+    page.keyboard.press('ArrowUp')
+    page.wait_for_function(controlled, arg='8.00')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -160,13 +180,14 @@ def main():
             check_caret(audit, 'Project notes', readonly=('textarea-readonly', True))
             audit.route('Editor')
             check_caret(audit, 'C code editor')
+            check_numeric_keys(audit)
             check_otp_caret(audit)
             assert not audit.errors,audit.errors
             assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
             browser.close()
     finally:
         server.shutdown()
-    print('Gallery Input acceptance, IME and guides plus Input, Textarea, Editor and OTP caret checks PASS')
+    print('Gallery input acceptance, IME, caret and numeric keyboard checks PASS')
 
 if __name__ == '__main__':
     main()

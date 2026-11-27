@@ -4882,7 +4882,7 @@
       "limitations": [
         "Styled multiline caret/selection/scroll, gutter/wrap, host syntax colors, ASCII-insensitive retained search and atomic replacement, visible match highlights, caller-owned folding and completion have headless/browser tests.",
         "Unicode17 grapheme and word keyboard editing passes pinned conformance fixtures; explicit scalar APIs remain compatible.",
-        "Measured multicursor interaction supports cursor creation, rectangular Alt-drag selection, grapheme navigation, wraps/folds, readonly behavior, atomic typing, multirange indentation, synchronous host clipboard distribution and full-selection Undo/Redo. Grouped typing/backspace/forward-delete undo, the 1,000-change boundary, caller-owned preferred columns and history eviction have headless coverage. Multicursor IME, parsers/LSP, diagnostics and bidi remain incomplete. Folds require host refresh after edits; browser clipboard does not yet expose the synchronous native seam.",
+        "Measured multicursor interaction supports cursor creation, rectangular Alt-drag selection, grapheme navigation, wraps/folds, readonly behavior, atomic typing, multirange indentation, synchronous host clipboard distribution and full-selection Undo/Redo. Select All, Undo and Redo interleave with edits in frame order. Grouped typing/backspace/forward-delete undo, the 1,000-change boundary, caller-owned preferred columns and history eviction have headless coverage. Multicursor IME, parsers/LSP, diagnostics and bidi remain incomplete. Folds require host refresh after edits; browser clipboard does not yet expose the synchronous native seam.",
         "200,000-line document correctness is tested; performance targets and viewport-only incremental layout are not yet validated in this release."
       ],
       "owner": "integrator",
@@ -5407,7 +5407,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. The editable field reuses Input for selection and focused caret paint. Thousands separators, full custom pattern/appearance, precise pointer positioning and IME remain partial.",
+        "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. The editable field reuses Input for selection and focused caret paint, and the shared editor for word movement and deletion. Thousands separators, full custom pattern/appearance, precise pointer positioning and IME remain partial.",
         "Source XS/S/M/L/custom size metrics and centered field text are tested; native shaping/IME/menu and remaining detailed editing behavior are still partial. See docs/INPUT.md and docs/NUMERIC.md."
       ],
       "owner": "integrator",
@@ -5431,7 +5431,8 @@
           "name": "keyboard/disabled/semantic value",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_numeric.c"
+            "tests/unit/test_numeric.c",
+            "tests/web/test_input_acceptance_gallery.py"
           ]
         },
         {

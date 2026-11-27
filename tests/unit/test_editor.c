@@ -1238,6 +1238,25 @@ static void multicursor_delete_history(void) {
     assert(!strcmp(buffer, "a\nx"));
     assert(multi_key(ui, &editor, options, CUI_KEY_Z, CUI_MOD_CTRL).changed);
     assert(!strcmp(buffer, "abc\nxyz") && live[0].cursor == 3 && live[1].cursor == 7);
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_A, .modifiers = CUI_MOD_CTRL}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "one"}));
+    cui_textarea_result result = draw(ui, &editor, options, &commands);
+    assert(result.changed && result.selection_changed && result.edit_error == CUI_EDIT_OK);
+    assert(!strcmp(buffer, "one"));
+    assert(multi_key(ui, &editor, options, CUI_KEY_Z, CUI_MOD_META).changed);
+    assert(!strcmp(buffer, "abc\nxyz"));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                           .key = CUI_KEY_Z,
+                                           .modifiers = CUI_MOD_CTRL | CUI_MOD_SHIFT}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "!"}));
+    result = draw(ui, &editor, options, &commands);
+    assert(result.changed && result.edit_error == CUI_EDIT_OK && !strcmp(buffer, "one!"));
+    options.textarea.readonly = true;
+    assert(multi_key(ui, &editor, options, CUI_KEY_A, CUI_MOD_META).selection_changed);
+    assert(live[0].anchor == 0 && live[0].cursor == 4);
+    assert(!multi_key(ui, &editor, options, CUI_KEY_Z, CUI_MOD_CTRL).changed &&
+           !strcmp(buffer, "one!"));
     cui_destroy(ui);
     cui_edit_destroy(edit);
 }

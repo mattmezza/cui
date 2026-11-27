@@ -379,7 +379,7 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
         const cui_event *e = &events[i];
         if (cui_event_target(ui, i) != id || cui_event_consumed(ui, i))
             continue;
-        if (e->type == CUI_EVENT_KEY_DOWN && e->ime_composing)
+        if (e->type == CUI_EVENT_KEY_DOWN && (e->ime_composing || e->prefer_character_input))
             continue;
         if (e->type == CUI_EVENT_CANCEL ||
             (e->type >= CUI_EVENT_COMPOSITION_START && e->type <= CUI_EVENT_COMPOSITION_CANCEL)) {
@@ -432,7 +432,6 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
                                                     : (cui_str){e->text, n},
                                        o.allow_exponent, NULL);
         } else if (e->type == CUI_EVENT_KEY_DOWN) {
-            bool extend = (e->modifiers & CUI_MOD_SHIFT) != 0;
             if (e->key == CUI_KEY_Z && (e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META)))
                 error =
                     e->modifiers & CUI_MOD_SHIFT ? cui_edit_redo(s->edit) : cui_edit_undo(s->edit);
@@ -443,18 +442,11 @@ cui_number_result cui_base_number_input(cui_context *ui, cui_id id, cui_str name
                 result.submitted = true;
             } else if (e->key == CUI_KEY_UP || e->key == CUI_KEY_DOWN)
                 cui_numeric_try_step(s, value, e->key == CUI_KEY_UP ? 1 : -1, o, &result);
-            else if (e->key == CUI_KEY_A && (e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META)))
-                error = cui_edit_select(s->edit, 0, cui_edit_get_state(s->edit).length);
-            else if (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT)
-                error = cui_edit_move(
-                    s->edit, e->key == CUI_KEY_LEFT ? CUI_EDIT_PREVIOUS : CUI_EDIT_NEXT, extend);
-            else if (e->key == CUI_KEY_HOME || e->key == CUI_KEY_END)
-                error = cui_edit_move(
-                    s->edit, e->key == CUI_KEY_HOME ? CUI_EDIT_START : CUI_EDIT_END, extend);
-            else if (e->key == CUI_KEY_BACKSPACE)
-                error = cui_edit_backspace(s->edit);
-            else if (e->key == CUI_KEY_DELETE)
-                error = cui_edit_delete(s->edit);
+            else if (e->key == CUI_KEY_LEFT || e->key == CUI_KEY_RIGHT || e->key == CUI_KEY_HOME ||
+                     e->key == CUI_KEY_END || e->key == CUI_KEY_BACKSPACE ||
+                     e->key == CUI_KEY_DELETE ||
+                     (e->key == CUI_KEY_A && (e->modifiers & (CUI_MOD_CTRL | CUI_MOD_META))))
+                error = cui_edit_apply_event(s->edit, *e);
         }
         if (result.error == CUI_EDIT_OK && error != CUI_EDIT_OK)
             result.error = error;

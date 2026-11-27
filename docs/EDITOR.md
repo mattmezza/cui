@@ -24,6 +24,8 @@ testing/dragging, keyboard navigation, scrolling, undo/redo, and Tab indentation
 through the existing textarea reducer. Logical line numbers appear once for
 wrapped lines. Gutter scrolling follows content vertically and stays fixed
 horizontally. Accessibility exposes the underlying multiline textbox.
+See the [default editing keys](INPUT.md#default-keyboard-editing) for selection,
+word movements and visual-row versus document boundaries.
 `cui_base_editor` provides the drawing-free reducer with explicit metrics and
 caller-managed viewport geometry; the line-number and syntax options apply only
 to styled rendering.
@@ -434,7 +436,10 @@ horizontal movement use Unicode word targets. Arrow, visual Home/End, Page, and
 Shift selection motion apply to each cursor and merge overlapping/adjacent ranges
 while preserving the active ID/orientation. Document Home/End and Ctrl Up/Down
 retain the source behavior of collapsing extra cursors. Readonly permits cursor
-selection and navigation while blocking edits. Pure `cui_edit_selection_motion` computes a
+selection and navigation while blocking edits. Ctrl/Command+A selects the full
+document as one range. Select All, Undo and Redo run in the same event order as
+typing, including when several keys and text events arrive in one frame.
+Pure `cui_edit_selection_motion` computes a
 single target without mutation; `cui_edit_move_selections`,
 `cui_edit_erase_selections`, and `cui_edit_add_cursors` provide bounded atomic model
 operations. Add-cursor preserves an endpoint cursor next to a selected range;

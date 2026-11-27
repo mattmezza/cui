@@ -23,11 +23,53 @@ editable cells with a separate [host-clock deadline](OTP.md).
 Hosts that draw on demand should continue honoring `cui_needs_redraw()` while
 the caret is animating.
 
-In single-line Input, Left/Right move by grapheme, Ctrl+Left/Right and Alt+Left/Right move by word, and Home/End move to the value edges. Shift extends the selection. Up/Down leave the caret unchanged. ComboBox and other composites can delegate those keys to a list using `delegate_up_down`.
+## Default keyboard editing
+
+| Keys | Input | Textarea and Editor |
+| --- | --- | --- |
+| Ctrl+A or Command+A | Select all | Select all |
+| Left/Right | Move by grapheme | Move by grapheme |
+| Ctrl+Left/Right or Alt+Left/Right (Option on Mac) | Move by Unicode word segment | Move by Unicode word segment |
+| Home/End | Move to the value edges | Move to the visual row edges |
+| Ctrl+Home/End | Move to the value edges | Move to the document edges |
+| Shift with a movement key | Extend selection | Extend selection |
+| Up/Down | Keep the caret in place | Move between visual rows |
+
+The text fields in Input Group, Form and Settings use the Input defaults.
+Command and ComboBox use Up/Down to navigate their result lists. An open ComboBox
+also uses Home/End for its list. Editable NumberInput shares the horizontal
+navigation and selection keys, and uses Up/Down to step its value. OtpInput and
+TimeField use keyboard navigation specific to their cells or segments.
 
 The drawing-free `cui_base_input_ex` accepts a host-defined pointer-to-byte-offset callback and reduces pointer, keyboard, text and clipboard events in order. Readonly fields allow navigation, selection and copying while rejecting mutations. Disabled fields ignore input. Semantics carry readonly, required, invalid and multiline states. Validation flags are controlled by the application; this API does not infer validation rules.
 
 Control/Meta+C copies the selection; X removes it only after a successful copy; V validates and inserts the returned UTF-8 text atomically. Missing/rejected clipboard access reports `CUI_EDIT_CLIPBOARD_UNAVAILABLE`, preserving the text. Control/Meta+Z, Shift+Z and Y use bounded editor history. `cui_edit_apply_event` lets other compound inputs preserve their own event ordering. Browser clipboard permissions and asynchronous integration belong to the browser adapter. The separate [IME guide](IME.md) covers preedit, commit and host caret geometry.
+
+### Override a shortcut in immediate C
+
+After `cui_begin_frame` and before submitting a field, match the key and target
+ID in the routed events. Use `cui_consume_event` to suppress the built-in
+handler for that event. This example reserves Ctrl+A for one field while
+leaving its other shortcuts enabled.
+
+```c
+size_t count;
+const cui_event *events = cui_frame_events(ui, &count);
+for (size_t i = 0; i < count; ++i) {
+    const cui_event *event = &events[i];
+    if (!cui_event_consumed(ui, i) && cui_event_target(ui, i) == field_id &&
+        event->type == CUI_EVENT_KEY_DOWN && event->key == CUI_KEY_A &&
+        event->modifiers == CUI_MOD_CTRL && !event->ime_composing &&
+        !event->prefer_character_input) {
+        cui_consume_event(ui, i);
+    }
+}
+```
+
+Compound Input reducers also offer `delegate_up_down` and, at the base level,
+`delegate_home_end` for keys owned by an adjacent list. Retained language
+builders currently have no per-field shortcut setting. A custom retained host
+can filter matching key events before forwarding them to CUI.
 
 `tests/unit/test_input.c` checks UTF-8 clipboard round trips, copy failure, invalid paste, readonly and disabled behavior, semantic state, ordered undo/redo, variable-width pointer selection, captured dragging, all four themes, caret/selection draw geometry and horizontal scrolling. Its base-only target links core/base/editor without styled or theme objects. Existing editing property tests continue to exercise history and UTF-8 validity.
 

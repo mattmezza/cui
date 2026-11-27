@@ -186,8 +186,33 @@ static void test_composites(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_otp_presentation_wake(void) {
+    cui_bridge_app *app = new_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node otp = add(app, root, CUI_BRIDGE_OTP_INPUT, "verification");
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK && app->presentation_wake_seconds == 0);
+    cui_bridge_rect rect = bounds(app, otp);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, rect.x + 4, rect.y + 4) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, rect.x + 4, rect.y + 4) ==
+           CUI_BRIDGE_OK);
+    const cui_otp_state *state = &app->nodes[otp.slot].otp_state;
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK && state->cursor_visible);
+    assert(app->presentation_wake_seconds == .5);
+    assert(cui_bridge_step(app, .5f) == CUI_BRIDGE_OK && !state->cursor_visible);
+    assert(app->presentation_wake_seconds == 1);
+    cui_set_reduced_motion(app->ui, true);
+    assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK && state->cursor_visible);
+    assert(app->presentation_wake_seconds == 0);
+    assert(cui_bridge_set_disabled(app, otp, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK && !state->cursor_visible);
+    assert(app->presentation_wake_seconds == 0);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_input();
     test_composites();
+    test_otp_presentation_wake();
     return 0;
 }

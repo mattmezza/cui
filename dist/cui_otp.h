@@ -39,7 +39,7 @@ typedef struct {
 typedef struct {
     bool changed, complete, focused, blurred;
     size_t change_count, complete_count;
-    double next_wake_seconds; /* Absolute host time, or zero if no visible caret needs a wake. */
+    double next_wake_seconds; /* Absolute host time of the next blink transition, or zero. */
     cui_edit_result error;
 } cui_otp_result;
 /* Borrow a valid NUL-terminated buffer. Target length is bounded to 256 cells.
@@ -86,8 +86,7 @@ size_t cui_otp_count(const cui_otp_state *s) {
 cui_edit_result cui_otp_init(cui_otp_state *s, char *buffer, size_t capacity, size_t length) {
     if (!s || !buffer || !capacity || length > 256 || !memchr(buffer, 0, capacity))
         return CUI_EDIT_INVALID_ARGUMENT;
-    cui_otp_state next = {
-        .buffer = buffer, .capacity = capacity, .length = length, .cursor_visible = true};
+    cui_otp_state next = {.buffer = buffer, .capacity = capacity, .length = length};
     if (!cui_edit_valid_utf8(cui_otp_value(&next)))
         return CUI_EDIT_INVALID_UTF8;
     *s = next;
@@ -333,23 +332,25 @@ cui_otp_result cui_base_otp(cui_context *ui, cui_id id, cui_otp_state *s, cui_ot
             cui_invalidate(ui);
         }
     }
-    double interval = o.blink_interval > 0 ? o.blink_interval : .5;
-    double elapsed = fmax(0, o.now_seconds - s->blink_epoch);
-    double cycles = elapsed / interval;
-    if (!isfinite(cycles)) {
-        s->blink_epoch = o.now_seconds;
-        cycles = 0;
-    }
-    double phase = floor(cycles);
-    bool visible = focused && fmod(phase, 2) == 0;
-    if (s->cursor_visible != visible)
-        cui_invalidate(ui);
-    s->cursor_visible = visible;
-    if (focused && cui_otp_count(s) < s->length) {
+    bool visible = focused && cui_otp_count(s) < s->length;
+    bool composing = s->composition && s->composition->active;
+    if (visible && !composing && !cui_reduced_motion(ui)) {
+        double interval = o.blink_interval > 0 ? o.blink_interval : .5;
+        double elapsed = fmax(0, o.now_seconds - s->blink_epoch);
+        double cycles = elapsed / interval;
+        if (!isfinite(cycles)) {
+            s->blink_epoch = o.now_seconds;
+            cycles = 0;
+        }
+        double phase = floor(cycles);
+        visible = fmod(phase, 2) == 0;
         out.next_wake_seconds = s->blink_epoch + (phase + 1) * interval;
         if (!isfinite(out.next_wake_seconds) || out.next_wake_seconds <= o.now_seconds)
             out.next_wake_seconds = 0;
     }
+    if (s->cursor_visible != visible)
+        cui_invalidate(ui);
+    s->cursor_visible = visible;
     cui_update_semantic(ui, id, false, (float)cui_otp_count(s));
     cui_set_semantic_details(ui, id, (cui_semantic_details){.maximum = (float)s->length});
     return out;

@@ -241,7 +241,7 @@ struct cui_bridge_app {
     bridge_data_table_owned *staged_table_load_more; /* Only during a step. */
     size_t data_table_capacity_bytes;                /* Committed opt-in matrices. */
     cui_id dialog_focus_restore;
-    double notification_wake_seconds;
+    double presentation_wake_seconds;
     bool popover_anchor_requested;
     cui_button_group_style_workspace *button_group_workspace;
 };

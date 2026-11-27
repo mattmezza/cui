@@ -38,7 +38,7 @@ typedef struct {
 typedef struct {
     bool changed, complete, focused, blurred;
     size_t change_count, complete_count;
-    double next_wake_seconds; /* Absolute host time, or zero if no visible caret needs a wake. */
+    double next_wake_seconds; /* Absolute host time of the next blink transition, or zero. */
     cui_edit_result error;
 } cui_otp_result;
 /* Borrow a valid NUL-terminated buffer. Target length is bounded to 256 cells.

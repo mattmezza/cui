@@ -18,8 +18,8 @@ field can still highlight and copy a selection. The SDL3 host also hides the
 caret while its window is inactive. Returning to the window starts a fresh
 visible phase and preserves the field focus and selection. The same policy
 applies in the editable parts of Input Group, ComboBox, Command and NumberInput
-and to masked password fields. Segmented controls use their own active-segment
-indicators.
+and to masked password fields. OtpInput uses the same blink defaults for its
+editable cells with a separate [host-clock deadline](OTP.md).
 Hosts that draw on demand should continue honoring `cui_needs_redraw()` while
 the caret is animating.
 

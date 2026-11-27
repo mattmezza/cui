@@ -5490,7 +5490,7 @@
       "platforms": {},
       "limitations": [
         "Actual gallery integration and feature-level audit remain in progress.",
-        "Host schedules caret blink deadlines. OS OTP autofill and IME bridges are absent. Frozen source does not provide bulk paste or caret-arrow editing; CUI does not infer these features."
+        "Immediate-mode hosts schedule caret blink deadlines. OTP supports IME preedit and commit. OS OTP autofill, bulk paste and caret-arrow editing are unavailable."
       ],
       "owner": "forms",
       "last_verified_commit": null,
@@ -5512,10 +5512,11 @@
           ]
         },
         {
-          "name": "Themed masking, disabled state and host-clock caret blink deadlines",
+          "name": "Themed masking, disabled state, caret blink deadlines and steady reduced-motion and preedit carets",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_otp.c"
+            "tests/unit/test_otp.c",
+            "tests/web/test_input_acceptance_gallery.py"
           ]
         }
       ],

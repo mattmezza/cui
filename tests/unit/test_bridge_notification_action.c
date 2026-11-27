@@ -220,7 +220,7 @@ static void auto_hide(void) {
     assert(cui_bridge_notification_set_auto_hide_v1(app, note, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
     step(app);
-    assert(app->notifications->count == 1 && app->notification_wake_seconds > app->now_seconds);
+    assert(app->notifications->count == 1 && app->presentation_wake_seconds > app->now_seconds);
     cui_notification_entry *entry = &app->notifications->entries[0];
     assert(entry->phase == CUI_NOTIFICATION_PRESENT && entry->remaining == 5);
 
@@ -251,7 +251,7 @@ static void auto_hide(void) {
     assert(app->notifications->count == 0);
     step(app);
     expect_empty(app);
-    assert(app->notification_wake_seconds == 0);
+    assert(app->presentation_wake_seconds == 0);
 
     /* Reopen with the policy configured while the prior instance was visible. */
     assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);

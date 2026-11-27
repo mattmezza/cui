@@ -84,6 +84,8 @@
   and editable. Editing or moving restarts the visible phase. Reduced motion
   and active IME composition keep the caret steady. On SDL3 the caret pauses
   while the window is inactive and reappears when it regains input focus.
+  OtpInput keeps its editable cell caret steady under reduced motion and
+  preedit, and the retained SDL3 run loop schedules its blink updates.
 
 ## 0.1.0-alpha.17
 

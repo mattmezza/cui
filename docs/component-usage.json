@@ -1584,7 +1584,7 @@
       ],
       "state_ownership": "Caller retains cui_otp_state and initialized character buffer.",
       "interaction": "cui_otp_result distinguishes changed and completion events.",
-      "usage": "Initialize bounded storage once, submit cells each frame and consume the returned completion event.",
+      "usage": "Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit.",
       "docs": [
         "docs/OTP.md",
         "docs/OTP_EVENTS.md"

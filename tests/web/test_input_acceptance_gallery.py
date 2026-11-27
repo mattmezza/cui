@@ -61,6 +61,25 @@ def check_caret(audit, name, *, readonly=None):
         assert audit.value(field, 5) == 1
         assert not page.evaluate(CARET, field['i']), f'{name}: disabled field drew a caret'
 
+def check_otp_caret(audit):
+    page = audit.page
+    audit.route('OtpInput')
+    field = audit.target('Verification code', 6)
+    visible = 'cuiGallery.exports.gallery_otp_cursor() === 1'
+    assert not page.evaluate(visible)
+    page.emulate_media(reduced_motion='no-preference')
+    point = audit.point(field, .1)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(visible)
+    page.wait_for_function(f'!({visible})')
+    page.emulate_media(reduced_motion='reduce')
+    page.wait_for_function(f'cuiGallery.renderedReducedMotion && ({visible})')
+    assert page.evaluate('cuiGallery.exports.gallery_next_wake()') == 0
+    page.wait_for_timeout(650)
+    assert page.evaluate(visible)
+    page.locator('#density').focus()
+    page.wait_for_function(f'!({visible})')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -141,12 +160,13 @@ def main():
             check_caret(audit, 'Project notes', readonly=('textarea-readonly', True))
             audit.route('Editor')
             check_caret(audit, 'C code editor')
+            check_otp_caret(audit)
             assert not audit.errors,audit.errors
             assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
             browser.close()
     finally:
         server.shutdown()
-    print('Gallery Input acceptance, IME and guides plus Input, Textarea and Editor caret checks PASS')
+    print('Gallery Input acceptance, IME and guides plus Input, Textarea, Editor and OTP caret checks PASS')
 
 if __name__ == '__main__':
     main()

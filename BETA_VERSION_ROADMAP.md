@@ -148,6 +148,8 @@ Beta is ready only when all five outcomes below have evidence:
    spacing and wrapping, and text gradients across supported renderers.
    Headless Chromium verifies the shared focused, editable caret policy for
    Input, Textarea and Editor, including steady carets under reduced motion.
+   OtpInput also honors reduced motion and keeps its editable cell caret
+   steady during IME preedit.
    Injected SDL3 focus events verify that the caret hides while the window is
    inactive and restarts immediately on reactivation. Scheduling redraws at
    blink transitions remains part of the input performance work.

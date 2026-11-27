@@ -8039,6 +8039,12 @@ static void bridge_measure_popover_anchors(cui_bridge_app *app) {
     }
 }
 
+static void bridge_schedule_presentation(cui_bridge_app *app, double wake_seconds) {
+    if (wake_seconds > 0 &&
+        (!app->presentation_wake_seconds || wake_seconds < app->presentation_wake_seconds))
+        app->presentation_wake_seconds = wake_seconds;
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
@@ -8169,8 +8175,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         cui_otp_options options = cui_otp_options_default();
         options.name = cui_string(node->key);
         options.disabled = node->disabled;
-        options.now_seconds = cui_frame_time(app->ui);
+        options.now_seconds = app->now_seconds;
         cui_otp_result result = cui_otp(app->ui, node->id, &app->theme, &node->otp_state, options);
+        bridge_schedule_presentation(app, result.next_wake_seconds);
         if (result.error != CUI_EDIT_OK)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         if (result.changed)
@@ -8578,6 +8585,7 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
     }
     app->last_core_frame = cui_frame_sequence(app->ui);
     app->popover_anchor_requested = false;
+    app->presentation_wake_seconds = 0;
     if (app->icons)
         app->icons->presentation_frame = app->last_core_frame;
     bridge_spinner_collect_icons(app);
@@ -8589,7 +8597,6 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
                   (cui_box){.width = -1, .height = -1, .background = app->theme.background});
     bridge_render_node(app, app->root);
     cui_end_box(app->ui);
-    app->notification_wake_seconds = 0;
     if (app->notifications) {
         const cui_id scope = UINT64_C(0x4e4f544946594255);
         cui_rect viewport = {0, 0, app->width, app->height};
@@ -8602,7 +8609,7 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         if (cui_notifications_retained(app->ui, scope, &app->theme, app->notifications, viewport,
                                        app->now_seconds, app->responsive_notifications, hooks,
                                        &advance))
-            app->notification_wake_seconds = advance.next_wake_seconds;
+            bridge_schedule_presentation(app, advance.next_wake_seconds);
         else if (app->frame_error == CUI_BRIDGE_OK)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     }

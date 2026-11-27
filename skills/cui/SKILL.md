@@ -470,6 +470,9 @@ their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
 copy text. SDL3 hides the caret while the window is inactive, preserving the
 field and selection. See `docs/INPUT.md` for the shared policy.
+OtpInput also keeps its editable cell caret steady during reduced motion or
+IME preedit. Immediate-mode hosts schedule its nonzero `next_wake_seconds`
+on the supplied clock. See `docs/OTP.md`.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
 height, design size, read-only and alignment. Use
 `cui_bridge_input_set_placeholder_v1` for the copied hint. The Settings

@@ -69,6 +69,7 @@ static void editing(void) {
     text(ui, "4");
     r = scene(ui, &s, o);
     assert(r.complete && r.complete_count == 1 && !strcmp(buffer, "1234"));
+    assert(!s.cursor_visible && r.next_wake_seconds == 0);
     text(ui, "5");
     key(ui, CUI_KEY_LEFT);
     assert(!scene(ui, &s, o).changed && !strcmp(buffer, "1234"));
@@ -99,6 +100,16 @@ static void editing(void) {
     o.now_seconds = 1.1;
     r = scene(ui, &s, o);
     assert(s.cursor_visible && r.next_wake_seconds == 1.5);
+    cui_set_reduced_motion(ui, true);
+    o.now_seconds = 1.6;
+    r = scene(ui, &s, o);
+    assert(s.cursor_visible && r.next_wake_seconds == 0);
+    o.now_seconds = 2.6;
+    r = scene(ui, &s, o);
+    assert(s.cursor_visible && r.next_wake_seconds == 0 && !cui_needs_redraw(ui));
+    cui_focus(ui, 0);
+    r = scene(ui, &s, o);
+    assert(!s.cursor_visible && r.next_wake_seconds == 0);
     o.cell_size = NAN;
     assert(scene(ui, &s, o).error == CUI_EDIT_INVALID_ARGUMENT);
     cui_destroy(ui);
@@ -237,8 +248,11 @@ static void composition(void) {
     cui_otp_result r = scene(ui, &state, options);
     assert(!r.changed && r.error == CUI_EDIT_OK && !strcmp(buffer, ""));
     assert(state.composition_owned && state.composition->active && state.composition->cursor == 6);
+    options.now_seconds = .75;
     key(ui, CUI_KEY_BACKSPACE);
-    assert(!scene(ui, &state, options).changed && state.composition->active);
+    r = scene(ui, &state, options);
+    assert(!r.changed && state.composition->active && state.cursor_visible &&
+           r.next_wake_seconds == 0);
 #ifndef CUI_OTP_BASE_ONLY
     state.masked = true;
     assert(cui_begin_frame(ui, 600, 200, .016f));
@@ -261,6 +275,7 @@ static void composition(void) {
     assert(cui_queue_event(ui, commit));
     r = scene(ui, &state, options);
     assert(r.changed && r.change_count == 1 && !r.complete && !strcmp(buffer, "1"));
+    assert(state.cursor_visible && r.next_wake_seconds == 1.25);
     assert(cui_queue_event(ui, commit));
     assert(!scene(ui, &state, options).changed && !strcmp(buffer, "1"));
     assert(cui_queue_event(ui, update));

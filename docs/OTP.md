@@ -35,13 +35,14 @@ replaces every displayed scalar with `*`; draw commands and semantics do not
 include the raw masked value. The focused cell is the next empty cell, or the
 last cell for a full code. Focus-ring suppression is explicit.
 
-Pass host monotonic `now_seconds` for cursor blink; the interval defaults to half
-a second. Retained blink phase resets on focus and accepted editing. The result's
-`next_wake_seconds` supplies an absolute deadline while an empty focused cell has
-a visible caret. Schedule a host frame at that deadline. Visibility changes
-invalidate the context, while unchanged frames stay idle. Filled/disabled inputs
-do not request a caret wake. Window activation and native scheduling belong to
-the host; this API does not pretend to provide an OS timer or IME bridge.
+Pass host monotonic `now_seconds` for cursor blink. The interval defaults to half
+a second. Focus and accepted editing start a fresh visible phase. Reduced motion
+and active IME preedit keep the caret steady. An unfocused, disabled or filled
+input has no insertion caret. While blinking, `next_wake_seconds` supplies an
+absolute deadline for the next transition. Immediate-mode hosts should schedule
+a frame at that deadline. The WebAssembly gallery and the retained SDL3 run loop
+handle those wakes. Visibility changes invalidate the context. See the
+[IME guide](IME.md#host-adapters-and-validation) for preedit and commit behavior.
 
 The styled `cui_otp` renders the same base state with theme colors, rounded square
 cells, grouped gaps, focus border, and caret. The headless test links core, edit
@@ -51,6 +52,7 @@ and a supplied theme; no separate input reducer is used.
 Tests cover real pointer focus, ordered text/key events, ASCII/fullwidth digits,
 rejection and target bounds, UTF-8 Backspace, completion/change/focus/blur counts,
 programmatic arbitrary values, storage errors, disabled input, host-clock blink,
-group clamping, all four themes/densities, exact cell/group geometry, and masking
+reduced motion, IME preedit, group clamping, all four themes/densities, exact
+cell/group geometry, and masking
 without raw-value draw commands. Native accessibility bridge coverage remains
 that of core, and OS OTP autofill is not implemented.

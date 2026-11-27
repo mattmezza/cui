@@ -129,7 +129,7 @@ static int bridge_run_frame(void *user, cui_sdl3 *host, cui_context *ui) {
     if (dt > 1)
         dt = 1;
     run->status = cui_bridge_step(run->app, dt);
-    if (run->status == CUI_BRIDGE_OK && run->app->notification_wake_seconds > 0)
+    if (run->status == CUI_BRIDGE_OK && run->app->presentation_wake_seconds > 0)
         cui_sdl3_request_timed_frame(host);
     if (run->status == CUI_BRIDGE_OK && run->callback) {
         run->app->run_dispatching = true;

@@ -1301,6 +1301,10 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->avatar_placeholder);
     cui_edit_destroy(node->edit);
     free(node->edit_buffer);
+    if (node->input_presentation) {
+        free(node->input_presentation->placeholder);
+        free(node->input_presentation);
+    }
     free(node->textarea_lines);
     free(node->textarea_layout);
     free(node->image_pixels);
@@ -1354,7 +1358,9 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->avatar_placeholder = NULL;
     node->edit = NULL;
     node->edit_buffer = NULL;
+    node->input_presentation = NULL;
     node->textarea_lines = NULL;
+    node->textarea_layout = NULL;
     node->image_pixels = NULL;
     node->tree_model = NULL;
     node->tree_nodes = NULL;
@@ -3359,6 +3365,130 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     node->visual_height = height;
     return CUI_BRIDGE_OK;
 }
+_Static_assert(sizeof(cui_bridge_input_layout_v1) == 32 &&
+                   offsetof(cui_bridge_input_layout_v1, width) == 8 &&
+                   offsetof(cui_bridge_input_layout_v1, reserved) == 28,
+               "Input layout V1 ABI");
+static cui_bridge_status bridge_input_node(cui_bridge_app *app, cui_bridge_node handle,
+                                           cui_bridge_node_record **out) {
+    cui_bridge_status status = bridge_valid_node(app, handle, out);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((*out)->kind != CUI_BRIDGE_INPUT)
+        return CUI_BRIDGE_INVALID_STATE;
+    for (uint32_t p = (*out)->parent; p; p = app->nodes[p].parent)
+        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
+            return CUI_BRIDGE_INVALID_STATE;
+    return CUI_BRIDGE_OK;
+}
+
+static bool bridge_input_layout_valid(const cui_bridge_input_layout_v1 *layout) {
+    return layout->struct_size == sizeof *layout &&
+           layout->schema_version == CUI_BRIDGE_INPUT_LAYOUT_V1 && !layout->reserved &&
+           !(layout->flags & ~(uint32_t)CUI_BRIDGE_INPUT_READONLY_V1) &&
+           layout->text_align <= CUI_BRIDGE_INPUT_ALIGN_END_V1 &&
+           layout->design_size <= CUI_BRIDGE_SIZE_9XL &&
+           (layout->width == -1 || (layout->width >= 0 && layout->width <= 4096)) &&
+           layout->height >= 0 && layout->height <= 4096;
+}
+
+static bool bridge_input_ensure_presentation(cui_bridge_node_record *node) {
+    if (!node->input_presentation)
+        node->input_presentation = calloc(1, sizeof *node->input_presentation);
+    return node->input_presentation != NULL;
+}
+
+static void bridge_input_release_empty_presentation(cui_bridge_node_record *node) {
+    bridge_input_presentation *presentation = node->input_presentation;
+    if (!presentation->layout.struct_size && !presentation->placeholder) {
+        free(presentation);
+        node->input_presentation = NULL;
+    }
+}
+
+cui_bridge_status cui_bridge_input_configure_layout_v1(
+    cui_bridge_app *app, cui_bridge_node handle, const cui_bridge_input_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_input_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (layout) {
+        if (!bridge_input_layout_valid(layout))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!bridge_input_ensure_presentation(node))
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        node->input_presentation->layout = *layout;
+    } else if (node->input_presentation) {
+        node->input_presentation->layout = (cui_bridge_input_layout_v1){0};
+        bridge_input_release_empty_presentation(node);
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_input_get_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 cui_bridge_input_layout_v1 *layout) {
+    if (!layout)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_input_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const bridge_input_presentation *presentation = node->input_presentation;
+    *layout = presentation && presentation->layout.struct_size
+                  ? presentation->layout
+                  : (cui_bridge_input_layout_v1){
+                        .struct_size = sizeof *layout, .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1};
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_input_set_placeholder_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const char *text_utf8) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_input_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!text_utf8)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    char *copy = NULL;
+    if (text_utf8[0]) {
+        size_t length;
+        status = bridge_utf8_limit(text_utf8, 4096, &length);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        copy = malloc(length + 1);
+        if (!copy)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        memcpy(copy, text_utf8, length + 1);
+        if (!bridge_input_ensure_presentation(node)) {
+            free(copy);
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+    }
+    if (node->input_presentation) {
+        free(node->input_presentation->placeholder);
+        node->input_presentation->placeholder = copy;
+        bridge_input_release_empty_presentation(node);
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
+static cui_input_options bridge_input_options(const cui_bridge_node_record *node) {
+    cui_input_options options = {.disabled = node->disabled};
+    const bridge_input_presentation *presentation = node->input_presentation;
+    if (presentation) {
+        const cui_bridge_input_layout_v1 *layout = &presentation->layout;
+        options.width = layout->width;
+        options.height = layout->height;
+        options.design_size = (cui_design_size)layout->design_size;
+        options.readonly = !!(layout->flags & CUI_BRIDGE_INPUT_READONLY_V1);
+        options.text_align = (cui_align)layout->text_align;
+        options.placeholder = cui_string(presentation->placeholder);
+    }
+    return options;
+}
+
 _Static_assert(sizeof(cui_bridge_textarea_layout_v1) == 32 &&
                    offsetof(cui_bridge_textarea_layout_v1, width) == 8 &&
                    offsetof(cui_bridge_textarea_layout_v1, flags) == 28,
@@ -8182,7 +8312,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_INPUT) {
         cui_input_result result =
             cui_input_ex(app->ui, node->id, &app->theme, cui_string(node->text), node->edit,
-                         &node->input_state, (cui_input_options){.disabled = node->disabled});
+                         &node->input_state, bridge_input_options(node));
         if (result.changed)
             bridge_change(app, slot);
         if (result.error != CUI_EDIT_OK)

@@ -177,6 +177,36 @@ typedef enum {
     CUI_BRIDGE_BADGE_CONFIGURED = 82, /* Use the Badge V1 factory. */
     CUI_BRIDGE_BUTTON_GROUP = 83
 } cui_bridge_kind;
+#define CUI_BRIDGE_INPUT_LAYOUT_V1 1u
+enum { CUI_BRIDGE_INPUT_READONLY_V1 = 1u << 0 };
+enum {
+    CUI_BRIDGE_INPUT_ALIGN_START_V1,
+    CUI_BRIDGE_INPUT_ALIGN_CENTER_V1,
+    CUI_BRIDGE_INPUT_ALIGN_END_V1
+};
+typedef struct {
+    uint32_t struct_size, schema_version; /* 32 bytes, version 1. */
+    float width, height; /* Width -1 grows, 0 selects 280. Height 0 uses the size. */
+    uint32_t design_size, flags, text_align, reserved;
+} cui_bridge_input_layout_v1;
+/* Configure a retained single-line Input on the owner thread between steps.
+ * Layout is copied. NULL restores default layout and leaves the placeholder
+ * in place. Positive sizes are logical pixels up to 4096. Design size uses
+ * CUI_BRIDGE_SIZE_*, with INHERIT selecting the original Input metrics.
+ * Reserved must be zero. Read-only permits selection and navigation.
+ * These options are for independently rendered Input nodes, including Form
+ * children. A built-in Settings field uses the Settings renderer and rejects
+ * the options with INVALID_STATE. Changes preserve the edit model and queue. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_configure_layout_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_input_layout_v1 *);
+/* Returns the last configuration or a zero-filled default with size and
+ * version set. On error output is unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_get_layout_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_input_layout_v1 *);
+/* Copy a UTF-8 placeholder of at most 4096 bytes. Empty text clears it.
+ * This uses the same node and lifetime rules as configure_layout_v1. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_placeholder_v1(
+    cui_bridge_app *, cui_bridge_node, const char *text_utf8);
 #define CUI_BRIDGE_TEXTAREA_LAYOUT_V1 1u
 enum {
     CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 = 1u << 0,

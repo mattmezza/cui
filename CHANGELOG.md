@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Input adds opt-in width, height, design size, read-only mode,
+  alignment and a copied placeholder while preserving the existing edit queue.
+- Fixed Textarea teardown after removing a field with a configured layout.
 - Retained Textarea adds opt-in width, height, row counts, auto-grow,
   wrapping, read-only mode, normal Tab traversal and a copied placeholder
   in C, Python, JavaScript, TypeScript, Go and Rust. Layout changes preserve the

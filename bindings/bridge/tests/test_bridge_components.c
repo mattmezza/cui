@@ -108,6 +108,7 @@ static void test_textarea_layout(void) {
     assert(reset.width == legacy.width && reset.height == legacy.height);
     assert(cui_bridge_poll_event_ex(app, &event, buffer, sizeof buffer, &needed) ==
            CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_textarea_configure_layout_v1(app, area, &copied) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_remove(app, area) == CUI_BRIDGE_OK);
     assert(cui_bridge_textarea_get_layout_v1(app, area, &current) == CUI_BRIDGE_STALE_HANDLE);
     assert(current.width == 90);

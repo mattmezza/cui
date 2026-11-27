@@ -469,6 +469,10 @@ rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
 copy text. See `docs/INPUT.md` for the shared policy.
+For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
+height, design size, read-only and alignment. Use
+`cui_bridge_input_set_placeholder_v1` for the copied hint. The Settings
+renderer manages its own fields. See `docs/INPUT.md` for a working example.
 For retained C Textarea sizing, wrapping, read-only and Tab behavior, use
 `cui_bridge_textarea_configure_layout_v1` from `include/cui/cui_bridge.h`.
 `cui_bridge_set_detail_text` copies the placeholder. Python and JS/TS use

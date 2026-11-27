@@ -87,3 +87,55 @@ Resource exhaustion is reported as `CUI_ERROR_CAPACITY`. The C query has no
 handwritten Python, Node, Go or Rust facade. The single-line behavior does not
 cover same-frame multiline rewrap or animated width overrides. See the
 [resize design and regression](design/INPUT_GROW_WIDTH.md).
+
+## Configure retained Input in C
+
+Use the retained bridge when the application owns a tree of widgets and handles
+copied events between steps. This function adds a growing single-line Input to
+an existing Column or Form item.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_city_input(cui_bridge_app *app, cui_bridge_node parent,
+                                 cui_bridge_node *field) {
+    const cui_bridge_input_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = -1,
+        .design_size = CUI_BRIDGE_SIZE_BASE,
+        .text_align = CUI_BRIDGE_INPUT_ALIGN_START_V1,
+    };
+    cui_bridge_status status =
+        cui_bridge_node_create(app, parent, CUI_BRIDGE_INPUT, "city", field);
+    if (status == CUI_BRIDGE_OK) {
+        status = cui_bridge_input_configure_layout_v1(app, *field, &layout);
+        if (status == CUI_BRIDGE_OK)
+            status = cui_bridge_input_set_placeholder_v1(app, *field, "Enter a city");
+        if (status != CUI_BRIDGE_OK)
+            (void)cui_bridge_node_remove(app, *field);
+    }
+    return status;
+}
+```
+
+Call these functions on the owner thread between steps. Size accepts the
+shared scale from `CUI_BRIDGE_SIZE_XS` through `CUI_BRIDGE_SIZE_9XL`.
+`CUI_BRIDGE_SIZE_INHERIT` selects the original Input metrics. Width zero uses
+280 logical pixels, and height zero follows the size. Positive dimensions can
+be up to 4096 logical pixels. Select Start, Center or End alignment with
+`text_align`. Set `CUI_BRIDGE_INPUT_READONLY_V1` in `flags` to allow focus,
+navigation and selection while preventing edits.
+
+The bridge copies the layout and up to 4096 bytes of valid UTF-8 placeholder
+text. Passing `NULL` to the layout setter restores the default layout while
+keeping the placeholder. Pass an empty string to the placeholder setter to
+clear it. The getter returns the stored descriptor or the defaults.
+Configuration preserves the edit value, history, and event queue. Keep using
+`cui_bridge_poll_event_ex` for one copied Change record per changed field per
+step.
+
+The built-in Settings renderer owns its text fields and uses detail text as
+the field title. Its fields return `CUI_BRIDGE_INVALID_STATE` from these
+functions. Python, JavaScript, TypeScript, Go and Rust currently expose
+the existing retained Input editing API.

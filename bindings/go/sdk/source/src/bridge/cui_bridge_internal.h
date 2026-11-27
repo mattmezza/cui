@@ -53,6 +53,11 @@ typedef enum {
     BRIDGE_STEPPER_CENTERED_FILL
 } bridge_stepper_layout;
 typedef struct {
+    cui_bridge_input_layout_v1 layout;
+    char *placeholder;
+} bridge_input_presentation;
+
+typedef struct {
     uint32_t generation;
     bool live;
     cui_bridge_kind kind;
@@ -94,6 +99,7 @@ typedef struct {
     cui_edit *edit;
     char *edit_buffer;
     cui_input_state input_state;
+    bridge_input_presentation *input_presentation;
     cui_textarea_state textarea_state;
     cui_textarea_line *textarea_lines;
     cui_bridge_textarea_layout_v1 *textarea_layout;

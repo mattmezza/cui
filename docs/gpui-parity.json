@@ -5059,6 +5059,7 @@
       "sample": "gallery/main.c",
       "tests": [
         "tests/unit/test_edit_caret.c",
+        "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_components.c",
         "tests/unit/test_input.c",
         "tests/unit/test_input_grow_width.c",
@@ -5095,6 +5096,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C Input sizing, alignment, read-only and placeholder",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/INPUT.md"
+          ],
+          "scope": "Independently rendered Input, including Form fields. Tests cover resize, copied placeholder, legacy geometry and change queue, read-only edit rejection, reset and removal. Built-in Settings fields and language builders have separate contracts."
+        },
         {
           "name": "UTF-8 insertion/deletion/selection",
           "status": "tested",

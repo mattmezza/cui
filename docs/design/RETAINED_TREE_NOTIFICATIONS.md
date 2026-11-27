@@ -70,3 +70,58 @@ misses repeated invocation and confuses keyboard movement with activation.
 Only the immediate C APIs provide every applied transition and row activation
 today. The retained projection proposal does not confer a new accessibility
 ability on TREEITEMs. See the [immediate contract](../TREE_EVENTS.md#row-activation).
+
+## Retained row activation checkpoint
+
+Reviewed against `9f0af985`. The existing per-Tree reducer owns accepted
+invocation. The immediate observer runs once for each accepted row invocation
+after the reducer applies its selected key and cursor. Retained C supplies a
+temporary selected key and publishes the final value. Its current Tree
+selection and Item expansion snapshots are final-state CHANGE records.
+
+| Surface | Current ownership and delivery | Proposed addition |
+| --- | --- | --- |
+| Immediate Tree | Caller owns the model, selected key and expansion storage. Its synchronous observer borrows a pointer for the call and may copy the metadata. | Existing observer, result and input routing apply. |
+| Retained C | The bridge owns state. Manual polling drains historical snapshots after step. Default Item Click is absent for Tree. | Set `cui_bridge_tree_set_row_activation_v1` on the Tree to enqueue an Item Click per actual invocation. A separate `CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` bit requests a typed ACTIVATE view. |
+| Python, JavaScript, TypeScript, Go and Rust | The shared poll understands typed Tree CHANGE. Wrappers also consume ordinary Item Clicks. | Add producer opt-in and typed projection in later binding slices. Existing wrappers continue to decode their negotiation subset. C hosts that explicitly opt in can expose ordinary Click to older consumers. |
+
+An activation carries the invoked Item as origin, a copied owner Tree handle,
+the original frame, and independently optional source and input index from the
+observer. The legacy projection is an ordinary Item Click with empty text and
+zero value, checked and selected fields. Unnegotiated V1 polling delivers
+ACTIVATE with payload NONE and a zeroed union. Existing optional Tree CHANGE
+remains a separate tag so a consumer that understands only that tag can keep
+polling safely. Removing the origin before polling drops its records under
+the existing queue rules. Disabling capture or disabling a Tree leaves already
+queued records intact.
+
+Default capture is off. A successful owner-thread set changes only future
+steps. A wrong kind, stale handle, invalid boolean or allocation failure leaves
+the prior settings intact. Enabled Trees stage invocation evidence in one lazy
+app-owned workspace bounded by the queue capacity. The bridge first appends
+its existing selection and expansion snapshots for that Tree, then appends
+invocations in observed order. The FIFO retains older records and the component
+traversal order between Trees. On saturation it keeps the successfully enqueued
+prefix and reports CAPACITY through the normal step result. Any applied state
+survives saturation, as with existing queue producers. Invocations are applied
+notifications. Polling cannot accept, reject, consume input or prevent a platform
+default, and dispatch does not replay any mutations. Only the bridge's internal
+observer runs during reduction. Foreign callbacks keep their existing dispatch
+timing, effect and teardown rules.
+
+A repeated invocation of an already selected row yields another Click. Keyboard
+movement, typeahead, branch toggles, setters, disabled rows, disabled Trees and
+inert or omitted Trees do not create invocation records. The bridge transports
+evidence supplied by the current reducer and creates no new accessibility
+action for TREEITEMs.
+
+Default-on delivery would introduce callbacks and occupy queue slots in old
+apps. Reusing the CHANGE tag for a third reason would require new wrapper
+decoders to read existing safely negotiated streams. A separate queue would add
+a drain path and ordering rules. A producer option and new value bit preserve
+default behavior and the existing dispatch architecture.
+
+Implement C first with real headless pointer and keyboard input, repeated
+invocation, legacy projections, cutoff priority, stale origins, disabled and
+inert behavior, then expose the same opt-in in the language bindings. Browser
+gallery input and physical accessibility validation require separate evidence.

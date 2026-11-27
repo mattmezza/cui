@@ -509,6 +509,12 @@ and `PollInteractionNotificationV1`. The poll includes supported ButtonGroup
 selections and invokes no callbacks. See the runnable examples in
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
+For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,
+negotiate `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_TIME_V1` and
+`CUI_BRIDGE_VALUE_COLOR_RGBA_V1` on the ordinary FIFO. These tags are C bridge
+only. Configured localized TimeField keeps its separate typed queue. See
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes`.
+
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field
 with an address-stable owned draft/editor and explicit preview/commit state.

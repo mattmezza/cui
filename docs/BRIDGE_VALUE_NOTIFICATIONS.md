@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX and MENU_COMMAND. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME and COLOR_RGBA. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
 
 ## Complete scalar producer allowlist
 
@@ -31,7 +31,7 @@ Dynamic consumers must resolve the two new optional symbols before calling them.
 
 Read `payload.scalar_value` only for SCALAR. The full `legacy` snapshot is retained, including the same double in `legacy.value`, checked/raw fields, historical selected handle, frame and text length. Typed values are captured beside those fields at enqueue, before later model mutation. Poll does not parse JSON or query current node state. Existing component aggregate counts, input ordering and render traversal stay unchanged; this does not add per-edit/per-input multiplicity or COMMIT/SUBMIT notifications. Programmatic setters and render-only Progress do not acquire notification producers.
 
-Initial CLICK/BOOLEAN/TABLE/SURFACE tags retain their original projection. Selection composites outside the allowlist and date/time/color changes retain LEGACY. Menu commands and ComboBox changes have their own opt-in categories below.
+Initial CLICK/BOOLEAN/TABLE/SURFACE tags retain their original projection. Selection composites outside the allowlist retain LEGACY. Menu commands, ComboBox and picker changes have their own opt-in categories below.
 
 ## Complete plain-text producer allowlist
 
@@ -280,6 +280,51 @@ for unrelated family-specific categories. In retained C you can combine
 supported categories in one mask. Immediate C applications can observe every
 accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
 
+## Typed picker changes
+
+| Retained producer | Optional mask | Value captured at enqueue |
+| --- | --- | --- |
+| Calendar and DatePicker | `CUI_BRIDGE_VALUE_DATE_V1` | `payload.date` as Gregorian year, month and day for the single selected date |
+| Default TimeField | `CUI_BRIDGE_VALUE_TIME_V1` | `payload.time` as hour 0–23, minute and second 0–59 |
+| ColorPicker | `CUI_BRIDGE_VALUE_COLOR_RGBA_V1` | `payload.color_rgba` as exact `0xRRGGBBAA` |
+
+These bits select typed payloads for existing aggregate CHANGE records. Legacy
+text, scalar fields, owner and frame stay available. Default TimeField's
+legacy scalar does not represent the time. No input source or index is
+available at these aggregate boundaries. Setters are silent. Popup opening,
+dismissal and date navigation alone produce no selected-date change.
+
+Call after `cui_bridge_step` and handle the event independently of live
+component state. This C helper asks for the supported picker payloads and
+preserves ordinary projections for any unavailable category.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status next_picker_event(cui_bridge_app *app,
+                                    cui_bridge_notification_v1 *event,
+                                    char *text, uint32_t capacity,
+                                    uint32_t *required) {
+    const uint32_t wanted = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
+                            CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
+    uint32_t mask = cui_bridge_notification_value_payloads_v1() & wanted;
+    return cui_bridge_poll_value_notification_v1(app, sizeof *event, mask,
+                                                   event, text, capacity, required);
+}
+```
+
+The helper consumes the next shared record, including an unrelated activation
+or change. Check `payload_kind` before accessing a union member. For dynamic
+loading, check the V1 version and exact size and resolve value polling first.
+On CAPACITY retry with the indicated text buffer size.
+
+The localized, explicitly configured TimeField still reports changes with
+`cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The new TIME
+category applies to default TimeField instances. These three optional payloads
+are currently exposed through the C bridge API. Language builders still see
+their ordinary projections and can continue to use their localized TimeField
+methods. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
+
 ## Read one typed interaction stream
 
 Python, JavaScript, TypeScript, Go and Rust can consume the supported typed
@@ -361,13 +406,13 @@ the record contains a ButtonGroup Change. [ButtonGroup guide](BUTTON_GROUP.md)
 
 ## Backward compatibility and failures
 
-Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX and MENU_COMMAND only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
+Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME and COLOR_RGBA only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
 
 Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wrong struct size, null fixed-output or null required-capacity pointer fail INVALID_ARGUMENT before stale cleanup or queue consumption, with outputs intact. This check does not modify the legacy poll contract. Existing stale origin/generation cleanup still happens during a valid poll. CAPACITY changes only `required_capacity`, preserving fixed/text output and the live record; preceding stale cleanup is not rolled back. Empty text requires capacity1 for NUL. Exact-capacity retry retrieves the same captured scalar. EMPTY and other failures preserve outputs. Caller storage extents must be valid and disjoint as required by V1.
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text, selection and picker payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

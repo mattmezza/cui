@@ -956,6 +956,9 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE 10u     /* opt-in built-in Dialog dismissal */
 #define CUI_BRIDGE_PAYLOAD_COMBOBOX 11u         /* opt-in ComboBox change reason */
 #define CUI_BRIDGE_PAYLOAD_MENU_COMMAND 12u    /* opt-in Menu or DropdownButton item activation */
+#define CUI_BRIDGE_PAYLOAD_DATE 13u             /* opt-in Calendar or DatePicker change */
+#define CUI_BRIDGE_PAYLOAD_TIME 14u             /* opt-in default TimeField change */
+#define CUI_BRIDGE_PAYLOAD_COLOR_RGBA 15u       /* opt-in ColorPicker change */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1046,6 +1049,9 @@ typedef union {
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_combobox_notice_v1 combobox;
     cui_bridge_menu_command_notice_v1 menu_command;
+    cui_bridge_date date;  /* Gregorian year, month and day */
+    cui_bridge_time time;  /* Hour 0..23, minute and second 0..59 */
+    uint32_t color_rgba;   /* RRGGBBAA, red in the high byte */
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1083,6 +1089,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE)
 #define CUI_BRIDGE_VALUE_COMBOBOX_V1 (1u << CUI_BRIDGE_PAYLOAD_COMBOBOX)
 #define CUI_BRIDGE_VALUE_MENU_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_MENU_COMMAND)
+#define CUI_BRIDGE_VALUE_DATE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE)
+#define CUI_BRIDGE_VALUE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_TIME)
+#define CUI_BRIDGE_VALUE_COLOR_RGBA_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1098,6 +1107,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * MENU_COMMAND: opt-in ACTIVATE for an Item command from Menu/DropdownButton.
  * Its legacy.type is CHANGE. Without the bit the record remains CHANGE/LEGACY.
  * The primary DropdownButton Click remains ACTIVATE/NONE.
+ * DATE/TIME/COLOR_RGBA: copied values from existing Calendar/DatePicker,
+ * default TimeField and ColorPicker CHANGE records. Unrequested changes retain
+ * LEGACY, including text and scalar fields. Setters do not enqueue. Aggregate
+ * records have no per-input source or index. Configured TimeField uses its
+ * separately enabled change FIFO and publishes no duplicate here.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

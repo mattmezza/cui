@@ -257,16 +257,164 @@ static void non_scalar_and_hidden(void) {
     empty(app);
     cui_bridge_destroy(app);
 }
+static void queue_key(cui_bridge_app *app, cui_bridge_key key) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, key, 0, 0) == CUI_BRIDGE_OK);
+}
+
+static cui_bridge_notification_v1 poll_picker(cui_bridge_app *app, cui_bridge_node owner,
+                                              cui_bridge_kind owner_kind, uint32_t tag,
+                                              uint32_t mask, bool old, const char *expected,
+                                              double legacy_value) {
+    cui_bridge_notification_v1 n;
+    char text[16];
+    uint32_t required;
+    cui_bridge_status status =
+        old ? cui_bridge_poll_notification_v1(app, sizeof n, &n, text, sizeof text, &required)
+            : cui_bridge_poll_value_notification_v1(app, sizeof n, mask, &n, text, sizeof text,
+                                                    &required);
+    assert(status == CUI_BRIDGE_OK && !strcmp(text, expected) && required == strlen(expected) + 1);
+    assert(n.struct_size == sizeof n && n.schema_version == CUI_BRIDGE_NOTIFICATION_V1);
+    assert(n.kind == CUI_BRIDGE_NOTIFY_CHANGE && n.payload_kind == tag &&
+           n.node_kind == owner_kind);
+    assert(n.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && n.frame_sequence != 0 &&
+           n.node.slot == owner.slot && n.node.generation == owner.generation);
+    assert(n.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           n.legacy.frame_sequence == n.frame_sequence && n.legacy.node.slot == owner.slot &&
+           n.legacy.node.generation == owner.generation && n.legacy.checked == 0 &&
+           n.legacy.value == legacy_value && n.legacy.selected.slot == 0 &&
+           n.legacy.selected.generation == 0 && n.legacy.text_length == n.text_length &&
+           n.text_length == strlen(expected));
+    if (tag == CUI_BRIDGE_PAYLOAD_LEGACY) {
+        const unsigned char zeros[sizeof n.payload] = {0};
+        assert(!memcmp(&n.payload, zeros, sizeof n.payload));
+    }
+    return n;
+}
+
+static void picker_values(bool old) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(16, &root);
+    cui_bridge_node calendar = node(app, root, CUI_BRIDGE_CALENDAR);
+    cui_bridge_node time = node(app, root, CUI_BRIDGE_TIME_FIELD);
+    cui_bridge_node color = node(app, root, CUI_BRIDGE_COLOR_PICKER);
+    cui_bridge_node date = node(app, root, CUI_BRIDGE_DATE_PICKER);
+    cui_bridge_date feb27 = {2024, 2, 27}, feb28 = {2024, 2, 28}, feb29 = {2024, 2, 29};
+    assert(cui_bridge_set_date(app, calendar, feb27) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, date, feb27) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_time(app, time, (cui_bridge_time){9, 45, 30}) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_color_rgba(app, color, UINT32_C(0xff0000ff)) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    empty(app);
+
+    cui_bridge_rect b;
+    assert(cui_bridge_calendar_day_bounds(app, calendar, feb29, &b) == CUI_BRIDGE_OK);
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_calendar_day_bounds(app, calendar, feb29, &b) == CUI_BRIDGE_OK);
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK); /* Selecting the same date is silent. */
+
+    assert(cui_bridge_node_bounds(app, time, &b) == CUI_BRIDGE_OK);
+    /* Put the click in the first time segment. */
+    b.width *= .44f;
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_key(app, CUI_BRIDGE_KEY_UP_ARROW);
+    queue_key(app, CUI_BRIDGE_KEY_UP_ARROW);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_color_part_bounds(app, color, 3, &b) == CUI_BRIDGE_OK);
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, color, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_color_part_bounds(app, color, 3, &b) == CUI_BRIDGE_OK);
+    b.width *= .5f;
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_key(app, CUI_BRIDGE_KEY_RIGHT);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    /* A later setter changes the live values without rewriting queued snapshots. */
+    assert(cui_bridge_set_date(app, calendar, feb27) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_time(app, time, (cui_bridge_time){22, 0, 1}) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_color_rgba(app, color, UINT32_C(0x12345678)) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, date, feb29) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    const uint32_t date_mask = CUI_BRIDGE_VALUE_DATE_V1;
+    if (!old) {
+        cui_bridge_notification_v1 n;
+        memset(&n, 0xa5, sizeof n);
+        unsigned char before[sizeof n];
+        memcpy(before, &n, sizeof n);
+        char text[] = "held";
+        uint32_t required = 77;
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof n, date_mask, &n, text,
+                                                     sizeof text,
+                                                     &required) == CUI_BRIDGE_CAPACITY);
+        assert(required == 11 && !memcmp(before, &n, sizeof n) && !strcmp(text, "held"));
+    }
+    cui_bridge_notification_v1 day =
+        poll_picker(app, calendar, CUI_BRIDGE_CALENDAR,
+                    old ? CUI_BRIDGE_PAYLOAD_LEGACY : CUI_BRIDGE_PAYLOAD_DATE, date_mask, old,
+                    "2024-02-29", 20240229);
+    cui_bridge_notification_v1 clock = poll_picker(
+        app, time, CUI_BRIDGE_TIME_FIELD, old ? CUI_BRIDGE_PAYLOAD_LEGACY : CUI_BRIDGE_PAYLOAD_TIME,
+        CUI_BRIDGE_VALUE_TIME_V1, old, "11:45:30", 0);
+    cui_bridge_notification_v1 rgba =
+        poll_picker(app, color, CUI_BRIDGE_COLOR_PICKER,
+                    old ? CUI_BRIDGE_PAYLOAD_LEGACY : CUI_BRIDGE_PAYLOAD_COLOR_RGBA,
+                    CUI_BRIDGE_VALUE_COLOR_RGBA_V1, old, "#FF000080", UINT32_C(0xff000080));
+    /* Both date producers use the same typed tag. Other mask bits leave it legacy. */
+    cui_bridge_notification_v1 selected =
+        poll_picker(app, date, CUI_BRIDGE_DATE_PICKER,
+                    old ? CUI_BRIDGE_PAYLOAD_LEGACY : CUI_BRIDGE_PAYLOAD_DATE, date_mask, old,
+                    "2024-02-28", 20240228);
+    assert(day.frame_sequence < clock.frame_sequence &&
+           clock.frame_sequence < rgba.frame_sequence &&
+           rgba.frame_sequence < selected.frame_sequence);
+    if (!old) {
+        assert(day.payload.date.year == feb29.year && day.payload.date.month == feb29.month &&
+               day.payload.date.day == feb29.day);
+        assert(clock.payload.time.hour == 11 && clock.payload.time.minute == 45 &&
+               clock.payload.time.second == 30);
+        assert(rgba.payload.color_rgba == UINT32_C(0xff000080));
+        assert(selected.payload.date.year == feb28.year &&
+               selected.payload.date.month == feb28.month &&
+               selected.payload.date.day == feb28.day);
+        target(app, date);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        queue_key(app, CUI_BRIDGE_KEY_LEFT);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        queue_key(app, CUI_BRIDGE_KEY_ENTER);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        poll_picker(app, date, CUI_BRIDGE_DATE_PICKER, CUI_BRIDGE_PAYLOAD_LEGACY,
+                    CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1, false, "2024-02-28",
+                    20240228);
+    }
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_versions() == 1 &&
            cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     const uint32_t required_payloads =
         CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1;
+        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
+        CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
     assert((cui_bridge_notification_value_payloads_v1() & required_payloads) == required_payloads);
     number_and_protocol();
     other_scalars();
     overflow_and_interleave();
     non_scalar_and_hidden();
+    picker_values(false);
+    picker_values(true);
     return 0;
 }

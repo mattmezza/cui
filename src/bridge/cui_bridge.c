@@ -5316,6 +5316,9 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_TIME;
+        payload.notification.time =
+            (cui_bridge_time){node->time.hour, node->time.minute, node->time.second};
     } else if (node->kind == CUI_BRIDGE_COLOR_PICKER) {
         char formatted[16];
         size_t length = cui_color_format_hex(node->color, true, formatted, sizeof formatted);
@@ -5330,6 +5333,8 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_COLOR_RGBA;
+        payload.notification.color_rgba = bridge_pack_color(node->color);
     } else if (node->kind == CUI_BRIDGE_QUESTIONNAIRE && node->questionnaire) {
         bridge_questionnaire_owned *owned = node->questionnaire;
         char snapshot[192];
@@ -5386,6 +5391,9 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
+        cui_date date = node->date_selection.start;
+        payload.notification.date = (cui_bridge_date){date.year, date.month, date.day};
     }
     app->event_payloads[tail] = payload;
     app->events[tail] = (cui_bridge_event){.type = CUI_BRIDGE_EVENT_CHANGE,
@@ -8836,11 +8844,15 @@ uint32_t cui_bridge_notification_v1_size(void) {
 uint32_t cui_bridge_notification_versions(void) {
     return 1u;
 }
-static const uint32_t bridge_supported_value_payloads =
-    CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-    CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
-    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
-    CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+#define BRIDGE_LEGACY_PROJECTION_PAYLOADS                                                          \
+    (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |       \
+     CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |                        \
+     CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
+     CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
+
+static const uint32_t bridge_supported_value_payloads = BRIDGE_LEGACY_PROJECTION_PAYLOADS |
+                                                        CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
+                                                        CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -8884,15 +8896,11 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         value.kind = event.type == CUI_BRIDGE_EVENT_CLICK   ? CUI_BRIDGE_NOTIFY_ACTIVATE
                      : event.type == CUI_BRIDGE_EVENT_CLOSE ? CUI_BRIDGE_NOTIFY_LIFECYCLE
                                                             : CUI_BRIDGE_NOTIFY_CHANGE;
-        value.payload_kind = (payload.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX ||
-                              payload.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) &&
-                                     !(enabled_payloads & (1u << payload.payload_kind))
-                                 ? CUI_BRIDGE_PAYLOAD_LEGACY
-                                 : payload.payload_kind;
+        uint32_t payload_bit = 1u << payload.payload_kind;
+        value.payload_kind =
+            (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)
+                ? CUI_BRIDGE_PAYLOAD_LEGACY
+                : payload.payload_kind;
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION &&
             !(enabled_payloads & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1))
             value.payload_kind = CUI_BRIDGE_PAYLOAD_NONE;

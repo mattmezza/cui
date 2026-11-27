@@ -167,6 +167,12 @@ int main(void) {
     cui_bridge_time now;
     assert(cui_bridge_get_time(a, field, &now) == CUI_BRIDGE_OK);
     assert(now.hour == 12 && now.minute == 34 && now.second == 56);
+    cui_bridge_notification_v1 ordinary;
+    char ordinary_text[16];
+    uint32_t ordinary_required;
+    assert(cui_bridge_poll_value_notification_v1(a, sizeof ordinary, CUI_BRIDGE_VALUE_TIME_V1,
+                                                 &ordinary, ordinary_text, sizeof ordinary_text,
+                                                 &ordinary_required) == CUI_BRIDGE_EMPTY);
     key(a);
     double time_before = a->now_seconds;
     unsigned polls_before = polls, renders_before = renders;

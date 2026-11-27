@@ -51,11 +51,11 @@ node on dequeue would expose a later mutation. Creating a second event or
 reusing the default scalar tag would change ordering or lose the component
 value type. Keep the existing event and add its typed projection.
 
-1. Extend the retained C bridge with the three opt-in snapshots and no new
-   exports. Verify real picker input, legacy downgrade and byte copying,
-   aggregate ordering, independent masks, capacity retry and silence on
-   actions that leave the value unchanged. Keep the configured TimeField
-   regressions. Regenerate the SDK and agent resources.
+1. The retained C bridge exposes the three opt-in snapshots on the existing
+   exports. Headless fixtures exercise real picker input, legacy downgrade,
+   copied values, ordering, independent masks, capacity retry and silence
+   on actions that leave values unchanged. The configured TimeField test
+   also checks that changes stay on its separate queue.
 2. Expose and validate the typed variants in the owning Python and JS/TS
    interaction stream. Test negotiation and compatibility with providers
    that offer none or only a subset, plus mixed stream ordering.
@@ -63,6 +63,6 @@ value type. Keep the existing event and add its typed projection.
    Check bundled and shared providers. Document typed values, examples and
    the configured TimeField path in human and agent references.
 
-No language coverage is claimed by this checkpoint. Existing family polls
+Language coverage for the new payloads remains open. Existing family polls
 continue to choose their previous payload masks. The localized TimeField
 binding API continues to use its explicitly enabled queue.

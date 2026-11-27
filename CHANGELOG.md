@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C can opt into typed Gregorian dates, 24-hour times and packed
+  RGBA on existing Calendar, DatePicker, default TimeField and ColorPicker
+  changes. Legacy callbacks and configured TimeField delivery keep their
+  current behavior.
+
 - Python, JavaScript, TypeScript, Go and Rust can read all supported typed
   interaction snapshots from one poll, including ButtonGroup selection and
   its child Click. Existing family-specific polls and callbacks stay available.

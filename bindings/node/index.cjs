@@ -12,7 +12,7 @@ const interactionValueCategories = [
   [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
   [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
-  [17, 'tree-change'],
+  [17, 'tree-change'], [18, 'tree-activation'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -203,6 +203,9 @@ const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
 const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...textareaFlagNames]);
 
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
+  if (node.treeRowActivationValue && !app.supports_tree_row_activation()) {
+    throw new Error('Tree row activation unavailable');
+  }
   if (node.textDefaultsValue && !app.supports_text_defaults()) {
     throw new Error('text defaults unavailable in this bridge');
   }
@@ -793,6 +796,18 @@ class Node {
       native.setNotificationAutoHide(this.owner.handle, this[NODE], enabled);
     }
     this.notificationAutoHideValue = enabled;
+    return this;
+  }
+  row_activation(enabled = true) {
+    if (this.kind !== 54 || typeof enabled !== 'boolean')
+      throw new TypeError('row_activation requires Tree and boolean');
+    if (this.owner) {
+      if (this.owner.supports_tree_row_activation())
+        native.setTreeRowActivation(this.owner.handle, this[NODE], enabled);
+      else if (enabled)
+        throw new Error('Tree row activation unavailable');
+    }
+    this.treeRowActivationValue = enabled;
     return this;
   }
   open(value=true) {if(!([15,20,58,63,75].includes(this.kind)||surfaces.has(this.kind))||typeof value!=='boolean')throw new TypeError('invalid open state');if(this.owner)native.setOpen(this.owner.handle,this[NODE],value?1:0);this.openValue=value;this.openSet=true;return this;}
@@ -1459,6 +1474,7 @@ class App {
       if (node.notificationCloseStyleWire)
         native.setNotificationCloseStyle(this.handle, node[NODE], node.notificationCloseStyleWire);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
+      if (node.treeRowActivationValue) native.setTreeRowActivation(this.handle, node[NODE], true);
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if (detailKinds.has(node.kind) || (node.kind === 13 && node.detailValue))
         native.setDetail(this.handle, node[NODE], node.detailValue);
@@ -1604,6 +1620,11 @@ class App {
     }
   }
   supports_attachment_actions() { this._alive(); return typeof native.attachmentActions === "function" && native.attachmentActions(this.handle); }
+  supports_tree_row_activation() {
+    this._alive();
+    return typeof native.supportsTreeRowActivation === 'function' &&
+      native.supportsTreeRowActivation(this.handle);
+  }
   poll_component_notification_v1() {
     if (!this.supports_attachment_actions()) throw new Error("Attachment actions unavailable");
     return this._poll_value_notification_v1(true);
@@ -1741,6 +1762,13 @@ class App {
         }
         return Object.freeze({...common, ...evidence, kind: 'tree-change', reason: 'expansion',
           treeHandle: relatedHandle, treeNode: relatedNode, expanded: raw.checkedRaw === 1});
+      }
+      case 18: {
+        const treeHandle = Object.freeze({slot: raw.treeSlot, generation: raw.treeGeneration});
+        return Object.freeze({...common, kind: 'tree-activation', treeHandle,
+          treeNode: this.nodes.get(keyFor(treeHandle)),
+          source: raw.treeFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.treeFlags & 2 ? raw.eventIndex : undefined});
       }
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});

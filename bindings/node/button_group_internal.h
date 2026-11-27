@@ -269,7 +269,7 @@ static const char *resolve_interaction(js_interaction_api *api) {
                     CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
                     CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
                     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
-                    CUI_BRIDGE_VALUE_TREE_V1;
+                    CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
     if (!(resolve_button_group(&api->group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         api->group.poll = NULL;
     return NULL;

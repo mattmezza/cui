@@ -176,7 +176,9 @@ typed Calendar and DatePicker dates, default TimeField times and ColorPicker
 RGBA. The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. The same runtimes expose
 [Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
-Retained C also exposes [opt-in Tree row activation](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation).
+Retained C, Python, JavaScript and TypeScript also expose
+[opt-in Tree row activation](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation).
+Typed row activation remains open for Go and Rust.
 Sidebar, Dock, Settings and other unaudited values retain their existing tags.
 [Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes) Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise

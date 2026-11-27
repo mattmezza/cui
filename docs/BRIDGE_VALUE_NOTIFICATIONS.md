@@ -566,9 +566,15 @@ Request `CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` on the shared poll. The ACTIVATE
 record's `node` is the invoked Item and `payload.tree_activation.tree` is
 its copied owner Tree. The source and frame-local input index use the standard
 `CUI_BRIDGE_ACTIVATION_HAS_*` flags. The poll skips removed origins. A consumer
-that omits the bit sees ACTIVATE/NONE and the same legacy Item Click. The
-language builders can consume ordinary Item Clicks from a C host that enables
-capture. Their producer configuration and typed activation are pending.
+that omits the bit sees ACTIVATE/NONE and the same legacy Item Click.
+
+Python, JavaScript and TypeScript configure capture with
+`tree.row_activation()` and read `TreeActivationNotificationV1` via the
+`tree-activation` discriminator. `app.supports_tree_row_activation()` checks
+both the setter and typed delivery. On older providers, leaving capture off
+preserves ordinary Tree events. Requesting capture fails before attaching
+nodes at mount or changing a mounted Tree. Go and Rust can still consume
+ordinary Item Clicks from a C host that enables capture.
 
 The first enable reserves one shared scratch entry per configured queue slot,
 up to 4096 entries. A full queue keeps its existing records and the prefix it
@@ -600,6 +606,70 @@ Call `enable_file_open` between steps and pass each record from the shared
 poll to `file_to_open`. Open the document mapped to the copied Item handle.
 Dynamic C hosts resolve the setter and check the capability bit before using
 this route. [Tree event model](TREE_EVENTS.md#row-activation)
+
+### Open a Tree item from Python
+
+This headless example builds a document picker and simulates a click on the
+Release notes row. In a manual native loop, use the same poll after each step
+to route actual user invocations.
+
+```python
+import cui_bridge as c
+
+with c.App(width=480, height=320) as app:
+    if not app.supports_tree_row_activation():
+        raise RuntimeError("This example needs Tree row activation support")
+    overview = c.item("overview", "Overview")
+    notes = c.item("release-notes", "Release notes")
+    files = c.tree("documents").children(overview, notes).select(overview).row_activation()
+    detail = c.label("Choose a document", "detail")
+    app.mount(c.column().children(files, detail))
+    app.step()
+
+    x, y, width, height = app.bounds(notes)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+    for event in app.poll_interaction_notifications_v1():
+        if (isinstance(event, c.TreeActivationNotificationV1)
+                and event.tree_node is files and event.node is notes):
+            detail.label("Opened Release notes")
+            print("Opened Release notes")
+    app.step()
+```
+
+### Open a Tree item from JavaScript
+
+```javascript
+const c = require('@cui/native');
+const app = new c.App({width: 480, height: 320});
+try {
+  if (!app.supports_tree_row_activation())
+    throw new Error('This example needs Tree row activation support');
+  const overview = c.item('overview', 'Overview');
+  const notes = c.item('release-notes', 'Release notes');
+  const files = c.tree('documents').children(overview, notes).select(overview).row_activation();
+  const detail = c.label('Choose a document');
+  app.mount(c.column().children(files, detail)).step_only();
+
+  const {x, y, width, height} = notes.bounds();
+  app.pointer('down', x + width / 2, y + height / 2)
+    .pointer('up', x + width / 2, y + height / 2).step_only();
+  for (let event; (event = app.poll_interaction_notification_v1()) !== undefined;) {
+    if (event.kind === 'tree-activation' && event.treeNode === files && event.node === notes) {
+      detail.label('Opened Release notes');
+      console.log('Opened Release notes');
+    }
+  }
+  app.step_only();
+} finally {
+  app.dispose();
+}
+```
+
+TypeScript narrows `event.node` to an Item and `event.treeNode` to a Tree in
+this branch. An application using Item `on_click` handlers can dispatch the
+same records through its ordinary callback loop instead.
 
 ## Typed picker changes
 

@@ -1,5 +1,10 @@
-import {App, Item, Tree, ValueNotificationV1, NotificationV1} from '../../typescript/index.js';
+import {App, Item, Tree, ValueNotificationV1, NotificationV1, tree, item} from '../../typescript/index.js';
 const app = new App();
+if (app.supports_tree_row_activation()) {
+ tree('files').row_activation().row_activation(false);
+ // @ts-expect-error configuration belongs to the Tree
+ item('file').row_activation();
+}
 const old: NotificationV1 | undefined = app.poll_notification_v1();
 const value: ValueNotificationV1 | undefined = app.poll_value_notification_v1();
 if (value) {
@@ -21,6 +26,16 @@ if (old) {
 }
 const interaction = app.poll_interaction_notification_v1();
 switch (interaction?.kind) {
+ case 'tree-activation': {
+  const origin: Item | undefined = interaction.node; void origin;
+  const owner: Tree | undefined = interaction.treeNode; void owner;
+  const sequence: number | undefined = interaction.eventIndex; void sequence;
+  // @ts-expect-error historical identity stays readonly
+  interaction.treeHandle.generation = 0;
+  // @ts-expect-error only an expansion reports the new branch state
+  void interaction.expanded;
+  break;
+ }
  case 'tree-change': {
   if (interaction.reason === 'selection') {
    const tree: Tree | undefined = interaction.node; void tree;

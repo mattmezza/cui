@@ -49,7 +49,7 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(app.interaction_notification_categories_v1(), (
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
                 "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-                "command", "tree-change", "button-group-change",
+                "command", "tree-change", "tree-activation", "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
@@ -200,6 +200,102 @@ class ValueNotifications(unittest.TestCase):
         self.assertEqual(selection.selected_handle, typeahead.previous_handle)
         with self.assertRaises(FrozenInstanceError):
             expansion.expanded = True
+
+    def test_tree_activation_opt_in_shares_click_queue(self):
+        calls = []
+        with c.App() as app:
+            self.assertTrue(app.supports_tree_row_activation())
+            first = c.item("first", "First")
+            second = c.item("second", "Second").on_click(calls.append)
+            tree = c.tree("files").children(first, second).select(first)
+            app.mount(c.column().children(tree))
+            app.step()
+            click(app, first)
+            self.assertEqual(list(app.poll_interaction_notifications_v1()), [])
+
+            self.assertIs(tree.row_activation(), tree)
+            queue_click(app, app.bounds(second))
+            queue_click(app, app.bounds(second))
+            app.step()
+            selection, activated, repeated = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(selection, c.TreeSelectionNotificationV1)
+            for notice, index in ((activated, 1), (repeated, 3)):
+                self.assertIsInstance(notice, c.TreeActivationNotificationV1)
+                self.assertEqual((notice.kind, notice.source, notice.event_index),
+                                 ("tree-activation", "pointer", index))
+                self.assertEqual((notice.node, notice.tree_node), (second, tree))
+                self.assertEqual(notice.handle, selection.selected_handle)
+                self.assertEqual(notice.tree_handle, selection.handle)
+                self.assertEqual(notice.frame_sequence, selection.frame_sequence)
+                self.assertEqual((notice.legacy.type, notice.legacy.text), (1, ""))
+            self.assertEqual((app.dispatch(), calls), (0, []))
+
+            app.queue_key("down", "enter")
+            app.step()
+            keyboard, = app.poll_interaction_notifications_v1()
+            self.assertEqual((keyboard.node, keyboard.source, keyboard.event_index),
+                             (second, "keyboard", 0))
+            click(app, second)
+            tree.row_activation(False)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual((calls[0].node, calls[0].type), (second, "click"))
+            click(app, second)
+            self.assertEqual(list(app.poll_interaction_notifications_v1()), [])
+            tree.row_activation()
+            click(app, second)
+            plain, = app.poll_notifications_v1()
+            self.assertIsInstance(plain, c.ActivationNotificationV1)
+            self.assertIs(plain.node, second)
+        with self.assertRaises(FrozenInstanceError):
+            repeated.tree_handle = (0, 0)
+
+    def test_tree_activation_preflight_and_older_provider(self):
+        library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")
+        with c.App(library=library) as app:
+            if library:
+                self.assertFalse(app.supports_tree_row_activation())
+            with patch.object(app._api, "tree_set_row_activation", None):
+                first = c.item("first", "First")
+                row = c.item("row", "Row")
+                tree = c.tree("files").children(first, row).select(first).row_activation()
+                root = c.column().children(tree)
+                self.assertFalse(app.supports_tree_row_activation())
+                with self.assertRaisesRegex(RuntimeError, "Tree row activation unavailable"):
+                    app.mount(root)
+                self.assertIsNone(tree._handle)
+                tree.row_activation(False)
+                app.mount(root)
+                app.step()
+                with self.assertRaisesRegex(RuntimeError, "Tree row activation unavailable"):
+                    tree.row_activation()
+                with self.assertRaises(TypeError):
+                    tree.row_activation(1)
+                with self.assertRaises(ValueError):
+                    row.row_activation()
+                click(app, row)
+                change, = app.poll_interaction_notifications_v1()
+                self.assertIs(change.node, tree)
+                click(app, row)
+                self.assertEqual(list(app.poll_interaction_notifications_v1()), [])
+
+    def test_tree_activation_rejects_malformed_owner(self):
+        def poll(_app, _size, _mask, out, _text, _capacity, required):
+            raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+            raw.struct_size, raw.schema_version = C.sizeof(raw), 1
+            raw.kind = raw.legacy.type = 1
+            raw.payload_kind, raw.node_kind = 18, c._KIND["item"]
+            raw.frame_sequence = raw.legacy.frame_sequence = raw.flags = 1
+            raw.node = raw.legacy.node = c._Handle(5, 1)
+            raw.payload.tree_activation = c._TreeActivationNoticeV1(c._Handle(0, 1), 0, 0, 0)
+            C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+            return 0
+
+        with c.App() as app, \
+                patch.object(app, "_value_notification_api_v1",
+                             return_value=(poll, c._TREE_ACTIVATION_CATEGORY)), \
+                patch.object(app, "supports_button_group_selection", return_value=False):
+            with self.assertRaisesRegex(c.BridgeError, "invalid Tree activation notification"):
+                next(app.poll_interaction_notifications_v1())
 
     def test_tree_legacy_projection_with_older_provider(self):
         library = os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")

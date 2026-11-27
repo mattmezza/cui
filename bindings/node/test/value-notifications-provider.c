@@ -1,5 +1,6 @@
 /* Test-only Linux interposition; synthetic protocol evidence, not UI events. */
 #include <cui/cui_bridge.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,8 @@ static uint32_t component_mask(void) {
         return CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("tree-bad-expansion"))
         return CUI_BRIDGE_VALUE_TREE_V1;
+    if (is("tree-activation-bad-owner"))
+        return CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
     if (is("picker-bad-date"))
         return CUI_BRIDGE_VALUE_DATE_V1;
     if (is("picker-bad-color"))
@@ -56,6 +59,12 @@ static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) 
         out->legacy.checked = 2;
         out->payload.tree = (cui_bridge_tree_notice_v1){
             .related = {1, 1}, .reason = CUI_BRIDGE_TREE_EXPANSION_V1};
+    } else if (is("tree-activation-bad-owner")) {
+        out->kind = CUI_BRIDGE_NOTIFY_ACTIVATE;
+        out->legacy.type = CUI_BRIDGE_EVENT_CLICK;
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION;
+        out->node_kind = CUI_BRIDGE_ITEM;
+        out->payload.tree_activation = (cui_bridge_tree_activation_notice_v1){.tree = {0, 1}};
     } else if (is("picker-bad-date") || is("picker-unadvertised")) {
         out->payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
         out->node_kind = CUI_BRIDGE_CALENDAR;
@@ -93,7 +102,8 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     }
     if (delivered >= (component ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
-    uint32_t length = is("tree-bad-expansion") ? 0u : is("capacity") ? 8192u : 3u;
+    bool tree_notice = is("tree-bad-expansion") || is("tree-activation-bad-owner");
+    uint32_t length = tree_notice ? 0u : is("capacity") ? 8192u : 3u;
     if (capacity <= length) {
         *required = length + 1;
         return CUI_BRIDGE_CAPACITY;

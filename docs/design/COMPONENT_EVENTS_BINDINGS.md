@@ -437,13 +437,13 @@ representation. **No notification emission promise is inferred from membership.*
 | Image, Kbd, Label, Marker, Message, MessageScroller, Progress, Shimmer, Skeleton, Spinner, Tag, Tooltip | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 | Form, OtpInput, Questionnaire, Speech, Carousel, DescriptionList, Dock, Resizable, Root View, Scrollable | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 | Command | Retained C and all five language builders can distinguish query, selection and Item activation with optional input evidence. Immediate cancellation requests remain a native C API. |
-| Tree | Retained C and all five language bindings distinguish net selection from branch expansion with historical handles and available input evidence. Retained C can opt into typed Item activations and expose their legacy Click projection. Binding configuration and typed activation are pending. Immediate C has per-transition callbacks. |
+| Tree | Retained C and all five language bindings distinguish net selection from branch expansion with historical handles and available input evidence. Retained C, Python, JavaScript and TypeScript can opt into typed Item activations and use their legacy Click projection. Go/Rust configuration and typed activation are pending. Immediate C has per-transition callbacks. |
 | Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, VirtualList, Chart, Plot, Table, TextView | Existing producer-specific Legacy/common initial records where implemented. |
 
 Toolbar, Sidebar, Scrollable, HoverCard and Tooltip in that remainder now have direct-C typed facades,
 as do numerous other families audited in their guides. That does not add foreign
-handlers, direct-C synchronous execution timing or callback veto. Tree activation,
-retained surface completion, Command early query/confirmed-path semantics, Toolbar
+handlers, direct-C synchronous execution timing or callback veto. Per-transition Tree
+observation, retained surface completion, Command early query/confirmed-path semantics, Toolbar
 aggregate ambiguity and Sidebar collapse details all remain native contracts.
 Bridge V1 supplies optional input source and event index for classified Dialog closes,
 named Footer Clicks and Attachment actions. These views carry selected evidence

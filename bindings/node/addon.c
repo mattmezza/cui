@@ -1534,6 +1534,12 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.tree.source);
         NOTIFY_UINT("treeFlags", event->payload.tree.flags);
         NOTIFY_UINT("eventIndex", event->payload.tree.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION) {
+        NOTIFY_UINT("treeSlot", event->payload.tree_activation.tree.slot);
+        NOTIFY_UINT("treeGeneration", event->payload.tree_activation.tree.generation);
+        NOTIFY_UINT("source", event->payload.tree_activation.source);
+        NOTIFY_UINT("treeFlags", event->payload.tree_activation.flags);
+        NOTIFY_UINT("eventIndex", event->payload.tree_activation.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1699,6 +1705,43 @@ static bool attachment_actions_supported(void) {
            (categories & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1);
 }
 
+typedef cui_bridge_status (*tree_row_activation_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+
+static tree_row_activation_fn tree_row_activation_symbol(void) {
+    tree_row_activation_fn set = NULL;
+    value_notification_poll_fn poll;
+    uint32_t categories;
+    if (!optional_bridge_symbol(&set, sizeof set, "cui_bridge_tree_set_row_activation_v1") ||
+        value_notification_api(&poll, &categories) ||
+        !(categories & CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1))
+        return NULL;
+    return set;
+}
+
+static napi_value supports_tree_row_activation(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    bool supported = tree_row_activation_symbol() != NULL;
+    return napi_get_boolean(env, supported, &result) == napi_ok ? result : NULL;
+}
+
+static napi_value set_tree_row_activation(napi_env env, napi_callback_info info) {
+    napi_value v[3];
+    js_app *app;
+    js_node *node;
+    bool enabled;
+    if (!args(env, info, 3, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &node))
+        return NULL;
+    if (napi_get_value_bool(env, v[2], &enabled) != napi_ok)
+        return fail(env, "row_activation requires boolean");
+    tree_row_activation_fn set = tree_row_activation_symbol();
+    if (!set)
+        return fail(env, "Tree row activation unavailable");
+    return status(env, set(app->bridge, node->node, enabled ? 1u : 0u));
+}
+
 static napi_value value_notification_category_supported(napi_env env, napi_callback_info info,
                                                         uint32_t category) {
     napi_value v[1], result;
@@ -1844,7 +1887,7 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_TREE ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1937,6 +1980,16 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         return command_notification_error(&event);
     } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_TREE) {
         return tree_notification_error(&event);
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION) {
+        cui_bridge_tree_activation_notice_v1 notice = event.payload.tree_activation;
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_ITEM ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            !notice.tree.slot || !notice.tree.generation ||
+            equal_node_handle(notice.tree, event.node) || event.text_length ||
+            event.legacy.checked || event.legacy.value != 0 || event.legacy.selected.slot ||
+            event.legacy.selected.generation ||
+            !valid_action_evidence(notice.source, notice.flags, notice.event_index))
+            return "invalid Tree activation notification";
     } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
             !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||
@@ -3839,6 +3892,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollValueNotificationV1", poll_value_notification_v1, 0);
     EXPORT("pollComponentNotificationV1", poll_component_notification_v1, 0);
     EXPORT("attachmentActions", attachment_actions, 0);
+    EXPORT("supportsTreeRowActivation", supports_tree_row_activation, 0);
+    EXPORT("setTreeRowActivation", set_tree_row_activation, 0);
     EXPORT("dialogActionNotifications", dialog_action_notifications, 0);
     EXPORT("pollDialogActionNotificationV1", poll_dialog_action_notification_v1, 0);
     EXPORT("dialogCloseNotifications", dialog_close_notifications, 0);

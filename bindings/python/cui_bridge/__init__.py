@@ -131,6 +131,11 @@ class _TreeNoticeV1(C.Structure):
                 ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
 
 
+class _TreeActivationNoticeV1(C.Structure):
+    _fields_ = [("tree", _Handle), ("source", C.c_uint32),
+                ("flags", C.c_uint32), ("event_index", C.c_uint32)]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
@@ -146,7 +151,8 @@ class _NotificationValueV1(C.Union):
                 ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1),
                 ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1),
                 ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
-                ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1)]
+                ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1),
+                ("tree_activation", _TreeActivationNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -254,6 +260,10 @@ class _API:
         if hasattr(lib, "cui_bridge_notification_set_auto_hide_v1"):
             self.notification_set_auto_hide = bind("notification_set_auto_hide_v1", C.c_int,
                                                     C.c_void_p, _Handle, C.c_uint32)
+        self.tree_set_row_activation = None
+        if hasattr(lib, "cui_bridge_tree_set_row_activation_v1"):
+            self.tree_set_row_activation = bind("tree_set_row_activation_v1", C.c_int,
+                                                C.c_void_p, _Handle, C.c_uint32)
         self.create_notification_action = None
         if hasattr(lib, "cui_bridge_notification_action_create_v1"):
             self.create_notification_action = bind("notification_action_create_v1", C.c_int, C.c_void_p,
@@ -780,6 +790,17 @@ class TreeExpansionNotificationV1(_TreeChangeNotificationV1):
 TreeChangeNotificationV1 = TreeSelectionNotificationV1 | TreeExpansionNotificationV1
 
 
+@dataclass(frozen=True)
+class TreeActivationNotificationV1(NotificationV1):
+    """An invoked Item and its historical owner Tree."""
+
+    tree_handle: tuple[int, int]
+    tree_node: "Widget | None"
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["tree-activation"]] = "tree-activation"
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -793,11 +814,12 @@ _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
 _COMMAND_CATEGORY = 1 << 16
 _TREE_CATEGORY = 1 << 17
+_TREE_ACTIVATION_CATEGORY = 1 << 18
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-    "command", "tree-change", "button-group-change",
+    "command", "tree-change", "tree-activation", "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     1 << 2: "scalar",
@@ -813,6 +835,7 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _COLOR_CATEGORY: "color-change",
     _COMMAND_CATEGORY: "command",
     _TREE_CATEGORY: "tree-change",
+    _TREE_ACTIVATION_CATEGORY: "tree-activation",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -856,6 +879,7 @@ class Widget:
         self._rounding = "theme"
         self._radius = 0.0
         self._disabled = False
+        self._tree_row_activation = False
         self._checked = False
         self._radio_motion = False
         self._radio_tab_index: int | None = None
@@ -1534,6 +1558,22 @@ class Widget:
                 raise RuntimeError("Notification auto-hide unavailable in this bridge")
             self._change("notification_set_auto_hide", int(enabled))
         self._notification_auto_hide = enabled
+        return self
+
+    def row_activation(self, enabled: bool = True) -> "Widget":
+        """Opt into Item Clicks from Tree row invocations."""
+        if self.kind != "tree":
+            raise ValueError("row_activation requires a Tree")
+        if type(enabled) is not bool:
+            raise TypeError("row_activation requires bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if self._app is not None:
+            if self._app.supports_tree_row_activation():
+                self._change("tree_set_row_activation", int(enabled))
+            elif enabled:
+                raise RuntimeError("Tree row activation unavailable in this bridge")
+        self._tree_row_activation = enabled
         return self
 
     def open(self, value: bool = True) -> "Widget":
@@ -3033,6 +3073,8 @@ class App:
                 raise ValueError("widget belongs to a disposed App")
             if node._text_defaults is not None and not self.supports_text_defaults():
                 raise RuntimeError("text defaults unavailable in this bridge")
+            if node._tree_row_activation and not self.supports_tree_row_activation():
+                raise RuntimeError("Tree row activation unavailable in this bridge")
             seen.add(id(node))
             popover_preflight(node, self)
             if node._input_layout is not None or node._input_placeholder:
@@ -3368,6 +3410,8 @@ class App:
                     apply_close_style(node, node._notification_close_style)
                 if node._notification_auto_hide is not None:
                     node._change("notification_set_auto_hide", int(node._notification_auto_hide))
+                if node._tree_row_activation:
+                    node._change("tree_set_row_activation", 1)
                 if node.kind in _SURFACE | {"date_picker", "focus_trap", "sidebar"} and node._open:
                     node._change("set_open", 1)
                 if node._selected is not None:
@@ -3618,6 +3662,17 @@ class App:
         from .attachment_actions import supported
         return supported(self)
 
+    def supports_tree_row_activation(self) -> bool:
+        """Check for both Tree activation configuration and typed delivery."""
+        self._ensure_open()
+        if self._api.tree_set_row_activation is None:
+            return False
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _TREE_ACTIVATION_CATEGORY)
+
     def poll_component_notifications_v1(self) -> Iterator[ComponentNotificationV1]:
         """Consume owned component snapshots from the shared FIFO, without callbacks."""
         if not self.supports_attachment_actions():
@@ -3783,7 +3838,7 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > 17 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
+            if (tag > 18 or (tag in (0, 8, 9, 12, 18) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
@@ -3950,6 +4005,20 @@ class App:
                     yield TreeExpansionNotificationV1(
                         *common, *evidence, related, self._by_handle.get(related),
                         bool(raw.legacy.checked))
+            elif tag == 18:
+                notice = raw.payload.tree_activation
+                tree = (notice.tree.slot, notice.tree.generation)
+                if (raw.node_kind != _KIND["item"] or not all(handle) or not all(tree) or
+                        tree == handle or not raw.frame_sequence or raw.text_length or
+                        raw.legacy.checked or raw.legacy.value != 0 or selected != (0, 0) or
+                        notice.flags & ~6 or
+                        notice.source not in ((2, 3, 4) if notice.flags & 4 else (0,)) or
+                        (not notice.flags & 2 and notice.event_index != 0)):
+                    raise BridgeError(8, "invalid Tree activation notification")
+                yield TreeActivationNotificationV1(
+                    *common, tree, self._by_handle.get(tree),
+                    {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                    notice.event_index if notice.flags & 2 else None)
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -4401,7 +4470,7 @@ __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
 __all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1",
             "DateChangeNotificationV1", "TimeChangeNotificationV1", "ColorChangeNotificationV1",
             "CommandNotificationV1", "TreeChangeNotificationV1", "TreeSelectionNotificationV1",
-            "TreeExpansionNotificationV1"]
+            "TreeExpansionNotificationV1", "TreeActivationNotificationV1"]
 
 from .button_group import (ButtonGroup, ButtonGroupChange, ButtonGroupMode,
                            ButtonGroupNotificationV1, button_group)
@@ -4410,6 +4479,6 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              MenuCommandNotificationV1 | DateChangeNotificationV1 |
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
                              CommandNotificationV1 | TreeChangeNotificationV1 |
-                             ButtonGroupNotificationV1)
+                             TreeActivationNotificationV1 | ButtonGroupNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]

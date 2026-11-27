@@ -151,7 +151,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-protocol.test.cjs)
  endforeach()
  foreach(mode edges capacity size base-only picker-subset picker-bad-date picker-bad-time
-              picker-bad-color picker-unadvertised command-bad-index tree-bad-expansion)
+              picker-bad-color picker-unadvertised command-bad-index tree-bad-expansion
+              tree-activation-bad-owner)
   add_test(NAME node_interaction_notifications_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
    LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode} CUI_TEST_INTERACTION=1

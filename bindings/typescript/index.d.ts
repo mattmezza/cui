@@ -76,6 +76,7 @@ export class App {
   poll_value_notification_v1(): ValueNotificationV1 | undefined;
   poll_component_notification_v1(): ComponentNotificationV1 | undefined;
   supports_attachment_actions(): boolean;
+  supports_tree_row_activation(): boolean;
   supports_dialog_action_notifications(): boolean;
   /** Consume the shared FIFO with named Footer action snapshots enabled. */
   poll_dialog_action_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | undefined;
@@ -384,7 +385,11 @@ export interface App {scroll(x: number, y: number, dx: number, dy: number): this
 export type AttachmentStatus = 'pending' | 'uploading' | 'processing' | 'failed' | 'complete';
 export interface Attachment extends Visual, NumericControl {detail(text: string): this; attachment_status(value: AttachmentStatus): this}
 export interface Image extends Visual {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}
-export interface Tree extends Group {visual_size(width: number, height: number): this}
+export interface Tree extends Group {
+  visual_size(width: number, height: number): this;
+  /** Opt into Item Clicks from Tree row invocations. Off by default. */
+  row_activation(enabled?: boolean): this;
+}
 export interface TimeField extends Label {time_value(hour: number, minute: number, second?: number): this; current_time(): [number,number,number]; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface ColorPicker extends Visual {color_rgba(value: number): this; current_color(): number; color_part_bounds(part: 1 | 2 | 3): Bounds; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Calendar extends Label {date_value(year: number, month: number, day: number): this; current_date(): [number,number,number]; calendar_day_bounds(year: number, month: number, day: number): Bounds; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
@@ -644,13 +649,23 @@ export interface TreeExpansionNotificationV1 extends TreeChangeNotificationBaseV
   readonly expanded: boolean;
 }
 export type TreeChangeNotificationV1 = TreeSelectionNotificationV1 | TreeExpansionNotificationV1;
+export interface TreeActivationNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'tree-activation';
+  readonly node?: Item;
+  readonly treeHandle: NotificationHandleV1;
+  readonly treeNode?: Tree;
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
-  'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'button-group-change';
+  'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'tree-activation' |
+  'button-group-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
-  ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 | ButtonGroupNotificationV1;
+  ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 |
+  TreeActivationNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

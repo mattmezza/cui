@@ -11,6 +11,9 @@ try {
  } else if (mode === 'tree-bad-expansion') {
   assert.deepEqual(app.interaction_notification_categories_v1(), ['tree-change']);
   assert.throws(poll, /invalid Tree expansion notification/);
+ } else if (mode === 'tree-activation-bad-owner') {
+  assert.deepEqual(app.interaction_notification_categories_v1(), ['tree-activation']);
+  assert.throws(poll, /invalid Tree activation notification/);
  } else if (mode.startsWith('picker-')) {
   const category = {'picker-bad-date': 'date-change', 'picker-bad-color': 'color-change'}[mode] ||
     'time-change';

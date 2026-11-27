@@ -1047,7 +1047,7 @@
       },
       "omissions": [
         "The five builders support the built-in command rows and inherit the provider's default matcher. Unicode lowercase matching requires an updated provider. Custom matching, row content and measurement callbacks are available through the immediate C API.",
-        "The retained C queue can distinguish Command query edits, selection and confirmation. Python, JS/TS, Go and Rust still receive their existing Command Change and Item Click. The typed reasons and input evidence are not yet exposed in the language builders."
+        "Retained C, Python, JavaScript and TypeScript distinguish Command query edits, selection and confirmation with available input evidence on the shared queue. Go and Rust currently use the legacy Change and Item Click. All bindings can still use those callbacks."
       ]
     },
     {

@@ -508,8 +508,9 @@ path per side effect. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 Retained C Command uses `CUI_BRIDGE_VALUE_COMMAND_V1` for query, selection
 and Item confirmation. Probe the bit and drain the existing queue. Query
 and selection belong to the Command. Confirmation belongs to the Item.
-Use the source/index flags to interpret input evidence. Foreign builders
-still use their legacy Change and Item Click for Command. See
+Use the source/index flags to interpret input evidence. Python and JS/TS
+expose `command` through the shared interaction poll. Go and Rust still
+use legacy Change and Item Click. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
 Check `interaction_notification_categories_v1` before reading the shared typed

@@ -44,7 +44,7 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(app.interaction_notification_categories_v1(), (
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
                 "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-                "button-group-change",
+                "command", "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
@@ -72,6 +72,81 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(callbacks[1].selected_handles, ())
         self.assertEqual((field_notice.text, change.selected_handles),
                          ("Report", (change.activated_handle,)))
+
+    def test_command_snapshots_share_the_interaction_queue(self):
+        calls = []
+        with c.App(width=640, height=480) as app:
+            first = c.item("open", "Open")
+            second = c.item("resume", "Résumé").on_click(calls.append)
+            palette = c.command("actions").children(first, second).on_change(calls.append)
+            save = c.button("save").label("Save")
+            app.mount(c.column().children(palette, save))
+            app.step()
+            palette.label("  résumé ")
+            app.step()
+            click_bounds(app, palette.item_bounds(second))
+            click(app, save)
+
+            selection, query, action, other = app.poll_interaction_notifications_v1()
+            self.assertIsInstance(selection, c.CommandNotificationV1)
+            self.assertEqual((selection.kind, selection.reason, selection.query, selection.source),
+                             ("command", "selection", "  résumé ", "programmatic"))
+            self.assertIs(selection.node, palette)
+            self.assertIs(selection.related_node, second)
+            self.assertIsNone(selection.event_index)
+            self.assertEqual((query.reason, query.frame_sequence, query.related_handle),
+                             ("query", selection.frame_sequence, selection.related_handle))
+            self.assertEqual((action.reason, action.source, action.event_index), ("activate", "pointer", 1))
+            self.assertIs(action.node, second)
+            self.assertIs(action.related_node, palette)
+            self.assertIsNone(action.query)
+            self.assertIs(other.node, save)
+            self.assertEqual((app.dispatch(), calls), (0, []))
+
+            click_bounds(app, palette.item_bounds(second))
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual(calls[0].type, "click")
+        self.assertEqual((query.query, action.handle), ("  résumé ", selection.related_handle))
+        with self.assertRaises(FrozenInstanceError):
+            query.reason = "selection"
+
+    def test_command_without_category_preserves_existing_records(self):
+        with c.App(library=os.environ.get("CUI_INTERACTION_PARTIAL_LIBRARY")) as app:
+            target = c.item("export", "Export")
+            palette = c.command("actions").children(c.item("open", "Open"), target)
+            app.mount(c.column().children(palette))
+            app.step()
+            palette.label("export")
+            app.step()
+            click_bounds(app, palette.item_bounds(target))
+            poll, available = app._value_notification_api_v1()
+            with patch.object(app, "_value_notification_api_v1",
+                              return_value=(poll, available & ~(1 << 16))), \
+                    patch.object(app, "supports_button_group_selection", return_value=False):
+                self.assertNotIn("command", app.interaction_notification_categories_v1())
+                changes = list(app.poll_interaction_notifications_v1())
+            self.assertEqual([(e.kind, e.legacy.type) for e in changes],
+                             [("legacy", 2), ("legacy", 2), ("activation", 1)])
+            self.assertEqual([e.legacy.text for e in changes], ["export", "export", ""])
+            self.assertIs(changes[2].node, target)
+
+    def test_command_invalid_programmatic_index_is_rejected(self):
+        def poll(_app, _size, _mask, out, _text, _capacity, required):
+            raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+            raw.struct_size, raw.schema_version = C.sizeof(raw), 1
+            raw.kind = raw.legacy.type = 2
+            raw.payload_kind, raw.node_kind = 16, c._KIND["command"]
+            raw.frame_sequence = raw.legacy.frame_sequence = raw.flags = 1
+            raw.node = raw.legacy.node = c._Handle(5, 1)
+            raw.payload.command = c._CommandNoticeV1(c._Handle(), 1, 1, 6, 1)
+            C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+            return 0
+
+        with c.App() as app, \
+                patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << 16)), \
+                patch.object(app, "supports_button_group_selection", return_value=False):
+            with self.assertRaisesRegex(c.BridgeError, "invalid Command notification"):
+                next(app.poll_interaction_notifications_v1())
 
     def test_picker_snapshots_share_the_interaction_queue(self):
         callbacks = []

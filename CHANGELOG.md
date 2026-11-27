@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Retained C can opt into Command query, selection and Item activation
-  notifications with available input evidence on the existing queue.
+- Retained C, Python, JavaScript and TypeScript can opt into Command query,
+  selection and Item activation notifications with available input evidence
+  on the existing queue.
 
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into Gregorian
   dates, 24-hour times and packed RGBA on Calendar, DatePicker, default TimeField and ColorPicker

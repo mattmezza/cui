@@ -21,6 +21,18 @@ if (old) {
 }
 const interaction = app.poll_interaction_notification_v1();
 switch (interaction?.kind) {
+ case 'command': {
+  const source = interaction.source; void source;
+  if (interaction.reason === 'activate') {
+   const absent: undefined = interaction.query; void absent;
+   const palette_query: string | undefined = interaction.relatedNode?.current_text(); void palette_query;
+  } else {
+   const query: string = interaction.query; void query;
+  }
+  // @ts-expect-error the related handle is immutable
+  interaction.relatedHandle.slot = 0;
+  break;
+ }
  case 'date-change': {
   const day: number = interaction.date[2]; void day;
   const current: [number, number, number] | undefined = interaction.node?.current_date();

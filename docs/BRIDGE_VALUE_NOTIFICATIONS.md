@@ -326,9 +326,82 @@ Typing and hover selection can be aggregate. Programmatic changes have a
 source and no input index. The enclosing frame is the step that enqueued the
 record. Text and handles are copied when polled. Unrequested records retain
 the original root CHANGE/LEGACY or Item ACTIVATE/NONE projection. The same
-queue delivers each record once. Existing foreign-language handlers still
-receive their original Change and Click. Typed Command views in
-Python, JS/TS, Go and Rust are pending.
+queue delivers each record once. The legacy Change and Item Click remain
+available in every binding.
+
+### Read Command events from Python and JavaScript or TypeScript
+
+Check for `command` in `interaction_notification_categories_v1()` before
+polling. Python returns a `CommandNotificationV1` with `related_handle` and
+optional `related_node`. In JavaScript or TypeScript the fields are
+`relatedHandle` and `relatedNode`. Query and Selection carry the copied query
+and selected Item. Activate carries the Command as its related node and
+has no query. Go and Rust currently use the legacy projection.
+
+This example mounts a palette and a status label. It filters the palette
+and clicks the resulting Item using its rendered bounds. Run it headlessly
+with a bridge and binding that advertise the category.
+
+```python
+from cui_bridge import App, CommandNotificationV1, column, command, item, label
+
+with App() as app:
+    export = item("export", "Export report")
+    palette = command("actions").children(item("open", "Open report"), export)
+    status = label("Choose an action")
+    app.mount(column().children(palette, status))
+    app.step()
+    if "command" not in (app.interaction_notification_categories_v1() or ()):
+        raise RuntimeError("This example needs typed Command support")
+
+    palette.label("export")
+    app.step()
+    x, y, width, height = palette.item_bounds(export)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+    for event in app.poll_interaction_notifications_v1():
+        if isinstance(event, CommandNotificationV1) and event.reason == "activate":
+            if event.node is export:
+                message = "Export selected"
+                status.label(message)
+                print(message)
+    app.step()
+```
+
+```js
+const {App, column, command, item, label} = require('@cui/native');
+const app = new App();
+try {
+  const exportReport = item('export', 'Export report');
+  const palette = command('actions').children(item('open', 'Open report'), exportReport);
+  const status = label('Choose an action');
+  app.mount(column().children(palette, status)).step_only();
+  if (!app.interaction_notification_categories_v1()?.includes('command')) {
+    throw new Error('This example needs typed Command support');
+  }
+
+  palette.label('export');
+  app.step_only();
+  const {x, y, width, height} = palette.item_bounds(exportReport);
+  app.pointer('down', x + width / 2, y + height / 2)
+    .pointer('up', x + width / 2, y + height / 2).step_only();
+  for (let event; (event = app.poll_interaction_notification_v1()); ) {
+    if (event.kind === 'command' && event.reason === 'activate' && event.node === exportReport) {
+      const message = 'Export selected';
+      status.label(message);
+      console.log(message);
+    }
+  }
+  app.step_only();
+} finally {
+  app.dispose();
+}
+```
+
+Both print `Export selected`. See the [binding setup guide](BINDING_BUILDERS.md)
+for installation. Callback dispatch consumes the same records. Use a manual
+step and poll if you handle the action through a typed notification.
 
 ## Typed picker changes
 

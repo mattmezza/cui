@@ -176,7 +176,7 @@ if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX &&
     assert.deepEqual(categories, [
       'scalar', 'text', 'selection', 'attachment-action', 'dialog-action', 'dialog-close',
       'combobox-change', 'menu-command', 'date-change', 'time-change', 'color-change',
-      'button-group-change',
+      'command', 'button-group-change',
     ]);
     assert(Object.isFrozen(categories));
     const next = () => app.poll_interaction_notification_v1();
@@ -266,15 +266,73 @@ if (process.env.CUI_EXPECT_PARTIAL_INTERACTIONS) {
   try {
     assert.deepEqual(app.interaction_notification_categories_v1(), ['scalar', 'text', 'selection']);
     const input = c.input('name', '');
-    app.mount(c.column().children(input)).step_only();
+    const target = c.item('export', 'Export');
+    const palette = c.command('actions').children(c.item('open', 'Open'), target);
+    app.mount(c.column().children(input, palette)).step_only();
     click(app, input);
     app.text_input('Older provider').step_only();
     const typed = app.poll_interaction_notification_v1();
     assert.equal(typed.kind, 'text-change');
     assert.equal(typed.text, 'Older provider');
+    palette.label('export');
+    app.step_only();
+    clickBounds(app, palette.item_bounds(target));
+    const next = () => app.poll_interaction_notification_v1();
+    const selection = next(), query = next(), clickEvent = next();
+    assert.deepEqual([selection.kind, query.kind, clickEvent.kind], ['legacy', 'legacy', 'activation']);
+    assert.equal(selection.legacy.text, 'export');
+    assert.equal(query.legacy.text, 'export');
+    assert.equal(clickEvent.node, target);
     assert.equal(app.poll_notification_v1(), undefined);
   } finally {
     app.dispose();
   }
+}
+if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX &&
+    !process.env.CUI_EXPECT_OLD_MENU_COMMAND && !process.env.CUI_EXPECT_PARTIAL_INTERACTIONS) {
+  const app = new c.App({width: 640, height: 480});
+  const calls = [];
+  let query, selection, action;
+  try {
+    const first = c.item('open', 'Open');
+    const second = c.item('resume', 'Résumé').on_click(event => calls.push(event));
+    const palette = c.command('actions').children(first, second).on_change(event => calls.push(event));
+    const save = c.button('save').label('Save');
+    app.mount(c.column().children(palette, save)).step_only();
+    palette.label('  résumé ');
+    app.step_only();
+    clickBounds(app, palette.item_bounds(second));
+    click(app, save);
+
+    const next = () => app.poll_interaction_notification_v1();
+    selection = next();
+    query = next();
+    action = next();
+    const other = next();
+    assert.deepEqual([selection.kind, selection.reason, selection.query, selection.source],
+      ['command', 'selection', '  résumé ', 'programmatic']);
+    assert.equal(selection.node, palette);
+    assert.equal(selection.relatedNode, second);
+    assert.equal(selection.eventIndex, undefined);
+    assert.equal(query.reason, 'query');
+    assert.equal(query.frame, selection.frame);
+    assert.deepEqual(query.relatedHandle, selection.relatedHandle);
+    assert.deepEqual([action.reason, action.source, action.eventIndex], ['activate', 'pointer', 1]);
+    assert.equal(action.node, second);
+    assert.equal(action.relatedNode, palette);
+    assert.equal(action.query, undefined);
+    assert.equal(other.node, save);
+    assert.equal(app._dispatch(), 0);
+    assert.deepEqual(calls, []);
+
+    clickBounds(app, palette.item_bounds(second));
+    assert.equal(app._dispatch(), 1);
+    assert.equal(calls[0].node, second);
+  } finally {
+    app.dispose();
+  }
+  assert.equal(query.query, '  résumé ');
+  assert.deepEqual(action.handle, selection.relatedHandle);
+  assert(Object.isFrozen(query) && Object.isFrozen(action.relatedHandle));
 }
 console.log('owning value and interaction notifications real queue PASS');

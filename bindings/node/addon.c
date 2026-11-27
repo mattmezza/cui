@@ -1520,6 +1520,13 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("second", event->payload.time.second);
     } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_RGBA) {
         NOTIFY_UINT("rgba", event->payload.color_rgba);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND) {
+        NOTIFY_UINT("relatedSlot", event->payload.command.related.slot);
+        NOTIFY_UINT("relatedGeneration", event->payload.command.related.generation);
+        NOTIFY_UINT("reason", event->payload.command.reason);
+        NOTIFY_UINT("source", event->payload.command.source);
+        NOTIFY_UINT("commandFlags", event->payload.command.flags);
+        NOTIFY_UINT("eventIndex", event->payload.command.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1756,6 +1763,35 @@ static bool valid_picker_date(cui_bridge_date date) {
     return date.day <= days[date.month - 1] + (date.month == 2 && leap);
 }
 
+static const char *command_notification_error(const cui_bridge_notification_v1 *event) {
+    cui_bridge_command_notice_v1 notice = event->payload.command;
+    cui_bridge_node related = notice.related, selected = event->legacy.selected;
+    bool activate = notice.reason == CUI_BRIDGE_COMMAND_ACTIVATE_V1;
+    bool programmatic = notice.source == CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1;
+    bool evidence_ok = programmatic
+                           ? !activate && notice.flags == CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 &&
+                                 !notice.event_index
+                           : valid_action_evidence(notice.source, notice.flags, notice.event_index);
+    if (notice.reason < CUI_BRIDGE_COMMAND_QUERY_V1 ||
+        notice.reason > CUI_BRIDGE_COMMAND_ACTIVATE_V1 || !event->node.slot ||
+        !event->node.generation || !event->frame_sequence || event->legacy.checked ||
+        (!related.slot != !related.generation) || (!selected.slot != !selected.generation) ||
+        (related.slot == event->node.slot && related.generation == event->node.generation) ||
+        !evidence_ok)
+        return "invalid Command notification";
+    if (activate) {
+        if (event->kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event->node_kind != CUI_BRIDGE_ITEM ||
+            !related.slot || event->text_length || selected.slot || event->legacy.value != 0)
+            return "invalid Command activation notification";
+    } else if (event->kind != CUI_BRIDGE_NOTIFY_CHANGE || event->node_kind != CUI_BRIDGE_COMMAND ||
+               event->text_length > 4096 ||
+               (notice.reason == CUI_BRIDGE_COMMAND_SELECTION_V1 &&
+                (!related.slot || related.slot != selected.slot ||
+                 related.generation != selected.generation || event->legacy.value != related.slot)))
+        return "invalid Command change notification";
+    return NULL;
+}
+
 static const char *value_notification_error(const cui_bridge_notification_v1 *notification,
                                             const char *text, uint32_t capacity,
                                             uint32_t required, uint32_t enabled) {
@@ -1773,7 +1809,7 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_COLOR_RGBA ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_COMMAND ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1862,6 +1898,8 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
             event.legacy.selected.generation != command.command.generation ||
             !valid_action_evidence(command.source, command.flags, command.event_index))
             return "invalid Menu command notification";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND) {
+        return command_notification_error(&event);
     } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
             !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||

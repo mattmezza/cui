@@ -11,7 +11,7 @@ const native = require(addonPath);
 const interactionValueCategories = [
   [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
-  [13, 'date-change'], [14, 'time-change'], [15, 'color-change'],
+  [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -1718,6 +1718,14 @@ class App {
       case 14: return Object.freeze({...common, kind: 'time-change',
         time: Object.freeze([raw.hour, raw.minute, raw.second])});
       case 15: return Object.freeze({...common, kind: 'color-change', rgba: raw.rgba});
+      case 16: {
+        const relatedHandle = Object.freeze({slot: raw.relatedSlot, generation: raw.relatedGeneration});
+        return Object.freeze({...common, kind: 'command', reason: ['query', 'selection', 'activate'][raw.reason - 1],
+          relatedHandle, relatedNode: this.nodes.get(keyFor(relatedHandle)),
+          query: raw.reason === 3 ? undefined : raw.text,
+          source: raw.commandFlags & 4 ? {1:'programmatic',2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.commandFlags & 2 ? raw.eventIndex : undefined});
+      }
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
       case 2: return Object.freeze({...common, kind: 'scalar-change', value: raw.value});

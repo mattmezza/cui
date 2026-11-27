@@ -121,6 +121,11 @@ class _MenuCommandNoticeV1(C.Structure):
                 ("event_index", C.c_uint32)]
 
 
+class _CommandNoticeV1(C.Structure):
+    _fields_ = [("related", _Handle), ("reason", C.c_uint32),
+                ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
@@ -135,7 +140,8 @@ class _NotificationValueV1(C.Union):
                 ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1),
                 ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1),
                 ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1),
-                ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32)]
+                ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
+                ("command", _CommandNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -725,6 +731,19 @@ class ColorChangeNotificationV1(NotificationV1):
     kind: ClassVar[Literal["color-change"]] = "color-change"
 
 
+@dataclass(frozen=True)
+class CommandNotificationV1(NotificationV1):
+    """Copied Command query, selection or Item activation from the shared queue."""
+
+    reason: Literal["query", "selection", "activate"]
+    related_handle: tuple[int, int]
+    related_node: "Widget | None"
+    query: str | None
+    source: Literal["programmatic", "pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["command"]] = "command"
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -736,11 +755,12 @@ _MENU_COMMAND_CATEGORY = 1 << 12
 _DATE_CATEGORY = 1 << 13
 _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
+_COMMAND_CATEGORY = 1 << 16
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-    "button-group-change",
+    "command", "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     1 << 2: "scalar",
@@ -754,6 +774,7 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _DATE_CATEGORY: "date-change",
     _TIME_CATEGORY: "time-change",
     _COLOR_CATEGORY: "color-change",
+    _COMMAND_CATEGORY: "command",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -3724,7 +3745,7 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > 15 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
+            if (tag > 16 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
@@ -3837,6 +3858,34 @@ class App:
                     if raw.node_kind != _KIND["color_picker"] or raw.legacy.value != rgba:
                         raise BridgeError(8, "invalid Color change notification")
                     yield ColorChangeNotificationV1(*common, rgba)
+            elif tag == 16:
+                notice = raw.payload.command
+                related = (notice.related.slot, notice.related.generation)
+                activate = notice.reason == 3
+                if (notice.reason not in (1, 2, 3) or not all(handle) or not raw.flags & 1 or
+                        raw.legacy.checked or bool(related[0]) != bool(related[1]) or
+                        bool(selected[0]) != bool(selected[1]) or related == handle or
+                        notice.flags & ~6 or
+                        bool(notice.flags & 4) != (notice.source in (1, 2, 3, 4)) or
+                        (not notice.flags & 4 and notice.source != 0) or
+                        (not notice.flags & 2 and notice.event_index != 0) or
+                        (notice.source == 1 and (activate or notice.flags & 2))):
+                    raise BridgeError(8, "invalid Command notification")
+                if activate:
+                    if (raw.kind != 1 or raw.node_kind != _KIND["item"] or not all(related) or
+                            raw.text_length or selected != (0, 0) or raw.legacy.value != 0):
+                        raise BridgeError(8, "invalid Command activation notification")
+                elif (raw.kind != 2 or raw.node_kind != _KIND["command"] or
+                      raw.text_length > 4096 or
+                      (notice.reason == 2 and
+                       (not all(related) or related != selected or raw.legacy.value != related[0]))):
+                    raise BridgeError(8, "invalid Command change notification")
+                yield CommandNotificationV1(
+                    *common, ("query", "selection", "activate")[notice.reason - 1], related,
+                    self._by_handle.get(related), None if activate else text,
+                    {1: "programmatic", 2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                    notice.event_index if notice.flags & 2 else None,
+                )
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -4286,7 +4335,8 @@ from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, Dial
 __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
             "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
 __all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1",
-            "DateChangeNotificationV1", "TimeChangeNotificationV1", "ColorChangeNotificationV1"]
+            "DateChangeNotificationV1", "TimeChangeNotificationV1", "ColorChangeNotificationV1",
+            "CommandNotificationV1"]
 
 from .button_group import (ButtonGroup, ButtonGroupChange, ButtonGroupMode,
                            ButtonGroupNotificationV1, button_group)
@@ -4294,6 +4344,6 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
                              MenuCommandNotificationV1 | DateChangeNotificationV1 |
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
-                             ButtonGroupNotificationV1)
+                             CommandNotificationV1 | ButtonGroupNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]

@@ -613,13 +613,23 @@ export interface ColorChangeNotificationV1 extends NotificationBaseV1 {
   /** Unsigned 32-bit color in RRGGBBAA byte order. */
   readonly rgba: number;
 }
+interface CommandNotificationBaseV1 extends NotificationBaseV1 {
+  readonly kind: 'command';
+  readonly relatedHandle: NotificationHandleV1;
+  readonly source?: 'programmatic' | 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
+export type CommandNotificationV1 = CommandNotificationBaseV1 & (
+  | {readonly reason: 'query' | 'selection'; readonly node?: Command; readonly relatedNode?: Item; readonly query: string}
+  | {readonly reason: 'activate'; readonly node?: Item; readonly relatedNode?: Command; readonly query?: undefined}
+);
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
-  'date-change' | 'time-change' | 'color-change' | 'button-group-change';
+  'date-change' | 'time-change' | 'color-change' | 'command' | 'button-group-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
-  ColorChangeNotificationV1 | ButtonGroupNotificationV1;
+  ColorChangeNotificationV1 | CommandNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

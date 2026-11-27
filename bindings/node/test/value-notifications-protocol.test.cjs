@@ -5,7 +5,10 @@ try {
  const mode=process.env.CUI_VALUE_FIXTURE || 'edges';
  const unified=process.env.CUI_TEST_INTERACTION==='1';
  const poll=()=>unified?app.poll_interaction_notification_v1():app.poll_value_notification_v1();
- if (mode.startsWith('picker-')) {
+ if (mode === 'command-bad-index') {
+  assert.deepEqual(app.interaction_notification_categories_v1(), ['command']);
+  assert.throws(poll, /invalid Command notification/);
+ } else if (mode.startsWith('picker-')) {
   const category = {'picker-bad-date': 'date-change', 'picker-bad-color': 'color-change'}[mode] ||
     'time-change';
   assert.deepEqual(app.interaction_notification_categories_v1(), [category]);

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_textarea.h"
 #include "../base/cui_textarea_geometry.h"
+#include "../core/cui_edit_caret_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
 #include "cui/cui_scroll.h"
@@ -90,13 +91,14 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     result.scrolled |= cui_base_scrollbar_overlay(ui, id, &state->scroll_x, &state->scroll_y,
                                                   bar_viewport, bar_content, bars);
     bool focused = cui_focused(ui) == id && !options.disabled;
-    if ((focused && !state->focused) || result.changed || result.selection_changed)
-        state->blink_started = cui_frame_time(ui);
     state->focused = focused;
-    bool caret = focused && (cui_reduced_motion(ui) ||
-                             fmod(cui_frame_time(ui) - state->blink_started, 1) < .5);
-    if (focused && !cui_reduced_motion(ui))
-        cui_invalidate(ui);
+    cui_edit_state committed = cui_edit_get_state(edit);
+    cui_edit_caret_activity caret = {.revision = committed.revision,
+                                     .cursor = committed.cursor,
+                                     .anchor = committed.anchor,
+                                     .affinity = state->upstream_affinity,
+                                     .changed = result.changed || result.selection_changed,
+                                     .composing = state->composition && state->composition->active};
     cui_color background = theme->input_background;
     if (options.disabled) {
         background = theme->input;
@@ -220,9 +222,12 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
             }
         }
         if (focused && row == state->caret_line) {
-            cui_begin_absolute_box(ui, cui_textarea_child(id, row, 11),
-                                   (cui_box){.background = caret ? theme->caret : (cui_color){0}},
-                                   (cui_rect){caret_x, 0, 1, metrics.line_height});
+            cui_begin_absolute_box(
+                ui, cui_textarea_child(id, row, 11),
+                (cui_box){.background = options.readonly ? (cui_color){0} : theme->caret},
+                (cui_rect){caret_x, 0, 1, metrics.line_height});
+            if (!options.readonly)
+                cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
             cui_set_text_input_geometry_rect(ui, id, cui_textarea_child(id, row, 11),
                                              metrics.line_height);
             cui_end_box(ui);

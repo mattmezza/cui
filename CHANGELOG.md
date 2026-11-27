@@ -4,6 +4,9 @@
 
 - Retained C can join action Buttons in a horizontal or vertical group with
   shared keyboard focus paint. Each child keeps its ordinary queued Click.
+- Input, Textarea and Editor share a blinking insertion caret while focused
+  and editable. Editing or moving restarts the visible phase. Reduced motion
+  and active IME composition keep the caret steady.
 
 ## 0.1.0-alpha.17
 

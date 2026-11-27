@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_components.h"
 #include "../base/cui_design_metrics.h"
+#include "../core/cui_edit_caret_internal.h"
 #include "../core/cui_scroll_x_internal.h"
 #include "cui/cui_icon.h"
 #include "cui_button_paint_internal.h"
@@ -2841,7 +2842,8 @@ void cui_input_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str nam
         !cui_input_measure(options, t->font_size, &metrics) || !isfinite(options.width) ||
         options.text_align < CUI_ALIGN_START || options.text_align > CUI_ALIGN_END)
         return;
-    bool multiline = cui_edit_get_state(edit).multiline;
+    cui_edit_state committed = cui_edit_get_state(edit);
+    bool multiline = committed.multiline;
     bool focused = cui_focused(ui) == id && !options.disabled;
     float border = options.no_appearance || options.no_border ? 0 : 1;
     cui_color background = t->input_background, foreground = options.disabled ? t->muted : t->text;
@@ -3049,9 +3051,23 @@ void cui_input_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str nam
             ui, id,
             (cui_rect){viewport.x + caret - state->scroll_x, viewport.y, 1, metrics.line_height});
         float height = metrics.line_height * .85f;
-        cui_begin_absolute_box(ui, id ^ UINT64_C(0x847d1eb65930ac28),
-                               (cui_box){.background = t->caret},
-                               (cui_rect){caret, (metrics.line_height - height) * .5f, 1, height});
+        cui_begin_absolute_box(
+            ui, id ^ UINT64_C(0x847d1eb65930ac28),
+            (cui_box){.background = options.readonly ? (cui_color){0} : t->caret},
+            (cui_rect){caret, (metrics.line_height - height) * .5f, 1, height});
+        if (!options.readonly)
+            cui_core_mark_edit_caret(
+                ui, id,
+                (cui_edit_caret_activity){.revision = committed.revision,
+                                          .cursor = committed.cursor,
+                                          .anchor = committed.anchor,
+                                          .affinity = visual && cache->affinity_valid &&
+                                                              cache->caret_byte == selection.cursor
+                                                          ? cache->affinity
+                                                          : CUI_TEXT_DOWNSTREAM,
+                                          .composing = state->behavior.composition &&
+                                                       state->behavior.composition->active},
+                NULL);
         cui_end_box(ui);
         (void)cui_set_text_input_geometry_rect(ui, id, id ^ UINT64_C(0x847d1eb65930ac28),
                                                metrics.line_height);

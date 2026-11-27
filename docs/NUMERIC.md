@@ -16,7 +16,7 @@ NumberInput renders the decrement button, centered editable value and increment 
 
 `cui_number_options.size` defaults to `CUI_NUMBER_MEDIUM` (zero); SMALL, LARGE, XSMALL and CUSTOM are available. `cui_number_measure` exposes the complete metrics. Preset metrics scale by positive `density` or `theme.font_size / 16`: XS/S/M/L heights20/24/32/44, fonts12/14/14/16 and line box20. Step widths24/24/32/32 and SVG sizes12/14/16/24 follow the frozen source. Custom size is the frame height, step width and icon size, with font87.5% of that size. The frame width defaults200; negative width grows. Fixed-width values center correctly on the first frame. The inner field uses Source Input padding without another border or surface.
 
-Remaining GPUI options include thousands-separator masks, custom pattern validation and fully composed prefix/suffix elements. NumberInput still has pointer text positioning, undo shortcuts, native clipboard and IME gaps in its base reducer. Its semantic field is currently Textbox rather than a native SpinButton role; there is no outer focus shadow or caret blinking. For editing automatically formatted scientific values, enable `allow_exponent`.
+Remaining GPUI options include thousands-separator masks, custom pattern validation and fully composed prefix/suffix elements. NumberInput still has pointer text positioning, undo shortcuts, native clipboard and IME gaps in its base reducer. Its semantic field is currently Textbox rather than a native SpinButton role; the outer focus shadow remains open. The editable value follows the shared [insertion caret policy](INPUT.md#insertion-caret). For editing automatically formatted scientific values, enable `allow_exponent`.
 
 ## Pagination
 

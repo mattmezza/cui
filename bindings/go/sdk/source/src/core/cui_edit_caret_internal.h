@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_EDIT_CARET_INTERNAL_H
+#define CUI_EDIT_CARET_INTERNAL_H
+#include "cui/cui.h"
+
+typedef struct {
+    uint64_t revision;
+    size_t cursor, anchor;
+    unsigned affinity;
+    bool changed, composing;
+} cui_edit_caret_activity;
+
+/* Mark the currently open rectangle as an insertion caret. Its bounds remain
+ * available for the IME even in the hidden phase. */
+void cui_core_mark_edit_caret(cui_context *, cui_id, cui_edit_caret_activity, double *);
+
+#endif

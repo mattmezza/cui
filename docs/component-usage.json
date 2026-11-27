@@ -1424,7 +1424,7 @@
       ],
       "state_ownership": "Application retains the multiline edit, visual-row workspace, editor/search state, matcher ranges, query/replacement edit models and optional replacement scratch. Multicursor editing also borrows live selections, history snapshots and cursor anchors; adapters borrow this storage.",
       "interaction": "cui_editor returns edit, selection and scroll results; retained search supports ASCII-insensitive navigation and atomic replacement. Optional multicursor interaction supports adding cursors, measured navigation, selection painting, atomic typing and undo/redo; cui_editor_highlight_fn supplies syntax colors.",
-      "usage": "Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage.",
+      "usage": "Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage. Every insertion caret uses the same focused and editable rule as Input.",
       "docs": [
         "docs/EDITOR.md",
         "docs/EDITING.md",
@@ -1474,7 +1474,7 @@
       ],
       "state_ownership": "Caller retains cui_edit and its backing buffer; cui_input_ex additionally uses caller-owned cui_input_state.",
       "interaction": "cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.",
-      "usage": "Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame.",
+      "usage": "Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit.",
       "docs": [
         "docs/INPUT.md",
         "docs/INPUT_ACCEPTANCE.md",
@@ -1809,7 +1809,7 @@
       ],
       "state_ownership": "Caller retains cui_edit, buffer, cui_textarea_state and line workspace.",
       "interaction": "cui_textarea_result reports edit events and layout errors. Ctrl+Left/Right and Alt+Left/Right move by word across wrapped rows. Shift extends the selection.",
-      "usage": "Initialize line storage once and submit the multiline editor each frame.",
+      "usage": "Initialize line storage once and submit the multiline editor each frame. The insertion caret uses the same focused and editable rule as Input.",
       "docs": [
         "docs/TEXTAREA.md",
         "docs/MULTILINE_EVENTS.md"

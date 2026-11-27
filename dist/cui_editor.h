@@ -1817,6 +1817,23 @@ bool cui_textarea_visual_paint_range(cui_context *, cui_id, cui_str, cui_textare
                                      size_t, float, cui_text_style, cui_color, float, float);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_EDIT_CARET_INTERNAL_H
+#define CUI_EDIT_CARET_INTERNAL_H
+
+typedef struct {
+    uint64_t revision;
+    size_t cursor, anchor;
+    unsigned affinity;
+    bool changed, composing;
+} cui_edit_caret_activity;
+
+/* Mark the currently open rectangle as an insertion caret. Its bounds remain
+ * available for the IME even in the hidden phase. */
+void cui_core_mark_edit_caret(cui_context *, cui_id, cui_edit_caret_activity, double *);
+
+#endif
+
 
 
 
@@ -2080,13 +2097,14 @@ cui_textarea_result cui_editor(cui_context *ui, cui_id id, const cui_theme *them
     result.scrolled |= cui_base_scrollbar_overlay(ui, id, &state->scroll_x, &state->scroll_y,
                                                   bar_viewport, bar_content, bars);
     bool focused = cui_focused(ui) == id && !options.disabled;
-    if ((focused && !state->focused) || result.changed || result.selection_changed)
-        state->blink_started = cui_frame_time(ui);
     state->focused = focused;
-    bool caret = focused && (cui_reduced_motion(ui) ||
-                             fmod(cui_frame_time(ui) - state->blink_started, 1) < .5);
-    if (focused && !cui_reduced_motion(ui))
-        cui_invalidate(ui);
+    cui_edit_state committed = cui_edit_get_state(edit);
+    cui_edit_caret_activity caret = {.revision = committed.revision,
+                                     .cursor = committed.cursor,
+                                     .anchor = committed.anchor,
+                                     .affinity = state->upstream_affinity,
+                                     .changed = result.changed || result.selection_changed,
+                                     .composing = state->composition && state->composition->active};
     cui_color background = theme->input_background;
     if (options.disabled) {
         background = theme->input;
@@ -2383,8 +2401,10 @@ cui_textarea_result cui_editor(cui_context *ui, cui_id id, const cui_theme *them
                                                     : CUI_TEXT_DOWNSTREAM);
                 cui_begin_absolute_box(
                     ui, cui_editor_cursor_child(id, row, selections[cursor].id, 74),
-                    (cui_box){.background = caret ? theme->caret : (cui_color){0}},
+                    (cui_box){.background = options.readonly ? (cui_color){0} : theme->caret},
                     (cui_rect){x, 0, 1, metrics.line_height});
+                if (!options.readonly)
+                    cui_core_mark_edit_caret(ui, id, caret, &state->blink_started);
                 if (cursor == 0)
                     cui_set_text_input_geometry_rect(
                         ui, id, cui_editor_cursor_child(id, row, selections[cursor].id, 74),

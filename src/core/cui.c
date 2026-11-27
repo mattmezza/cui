@@ -4,6 +4,7 @@
 #include "cui_background_valid_internal.h"
 #include "cui_column_width_internal.h"
 #include "cui_drop_shadow_bounds_internal.h"
+#include "cui_edit_caret_internal.h"
 #include "cui_focus_entry_internal.h"
 #include "cui_layout_bounds_internal.h"
 #include "cui_ordered_input_internal.h"
@@ -52,7 +53,7 @@
 #define CUI_CORE_HOVER_HITS_MAX 32
 typedef struct {
     uint32_t clay_id, semantic_index_plus_one;
-    cui_id id;
+    cui_id id, edit_caret_owner;
     size_t parent, focus_scope;
     float requested_width, requested_height, requested_max_width, requested_max_height;
     bool requested_fixed_width, requested_fixed_height, requested_width_percent,
@@ -268,6 +269,13 @@ struct cui_context {
     } contacts[16];
     double frame_time;
     uint64_t frame_sequence;
+    struct {
+        cui_id owner;
+        uint64_t frame, focus;
+        cui_edit_caret_activity activity;
+        double started;
+        bool reduced, visible;
+    } edit_caret;
     size_t measuring_depth;
     bool resolving_layout, wrap_failed;
     cui_id text_input_owner, composition_owner;
@@ -4546,6 +4554,40 @@ static bool cui_core_box_outline(const cui_core_box_node *node, cui_rect bounds,
     return true;
 }
 
+static bool cui_core_edit_caret_current(const cui_context *ui) {
+    return ui->edit_caret.owner && ui->edit_caret.owner == ui->focus &&
+           ui->edit_caret.focus == ui->focus_generation &&
+           ui->edit_caret.frame == ui->frame_sequence;
+}
+
+void cui_core_mark_edit_caret(cui_context *ui, cui_id owner, cui_edit_caret_activity activity,
+                              double *started) {
+    if (!cui_frame_paint_enabled(ui) || !owner || owner != ui->focus || !ui->depth ||
+        ui->overflow_depth || !ui->opened[ui->depth - 1] || cui_core_inert(ui))
+        return;
+    uint64_t frame = ui->frame_sequence;
+    if (!cui_core_edit_caret_current(ui)) {
+        cui_edit_caret_activity previous = ui->edit_caret.activity;
+        if (!ui->edit_caret.frame || frame - ui->edit_caret.frame != 1 ||
+            ui->edit_caret.owner != owner || ui->edit_caret.focus != ui->focus_generation ||
+            ui->edit_caret.reduced != ui->reduced_motion || activity.changed ||
+            previous.revision != activity.revision || previous.cursor != activity.cursor ||
+            previous.anchor != activity.anchor || previous.affinity != activity.affinity ||
+            previous.composing != activity.composing)
+            ui->edit_caret.started = ui->frame_time;
+        ui->edit_caret.owner = owner;
+        ui->edit_caret.frame = frame;
+        ui->edit_caret.focus = ui->focus_generation;
+        ui->edit_caret.reduced = ui->reduced_motion;
+        ui->edit_caret.activity = activity;
+        ui->edit_caret.visible = ui->reduced_motion || activity.composing ||
+                                 fmod(ui->frame_time - ui->edit_caret.started, 1) < .5;
+    }
+    if (started)
+        *started = ui->edit_caret.started;
+    ui->nodes[ui->node_stack[ui->depth - 1]].edit_caret_owner = owner;
+}
+
 static cui_draw_list cui_core_end_frame(cui_context *ui) {
     if (!cui_core_active(ui))
         return (cui_draw_list){0};
@@ -4604,15 +4646,19 @@ static cui_draw_list cui_core_end_frame(cui_context *ui) {
         }
         if (layout_clip_depth || c->userData == ui)
             continue;
-        float opacity = c->userData && c->userData != ui
-                            ? ((const cui_core_box_node *)c->userData)->opacity
-                            : 1;
+        const cui_core_box_node *paint_node = c->userData;
+        float opacity = paint_node ? paint_node->opacity : 1;
         cui_draw_command d = {.bounds = {c->boundingBox.x, c->boundingBox.y, c->boundingBox.width,
                                          c->boundingBox.height}};
         switch (c->commandType) {
         case CLAY_RENDER_COMMAND_TYPE_RECTANGLE:
             /* The custom underlay already painted this element background. */
-            if (c->id == underlay_background_id)
+            if (c->id == underlay_background_id ||
+                (paint_node && paint_node->edit_caret_owner &&
+                 (paint_node->edit_caret_owner != ui->focus || !cui_core_edit_caret_current(ui) ||
+                  !ui->edit_caret.visible ||
+                  !cui_core_scope_contains(ui->focus_scopes, paint_node->focus_scope,
+                                           ui->top_modal))))
                 continue;
             d.type = CUI_DRAW_RECT;
             d.color = cui_core_color(c->renderData.rectangle.backgroundColor);
@@ -5159,6 +5205,9 @@ cui_core_commands_done:
     if (ui->composition_owner != ui->focus)
         ui->composition_owner = 0;
     cui_core_finalize_text_input(ui);
+    if (cui_core_edit_caret_current(ui) && !ui->edit_caret.reduced &&
+        !ui->edit_caret.activity.composing)
+        ui->dirty = true;
     if (ui->ordered_frame && ui->ordered_data)
         memset(ui->ordered_data, 0, ui->ordered_bytes);
     ui->ordered_frame = false;

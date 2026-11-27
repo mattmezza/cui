@@ -738,6 +738,11 @@ target_link_libraries(test_input_grow_width PRIVATE cui cui_software)
 cui_warnings(test_input_grow_width)
 add_test(NAME input_grow_width COMMAND test_input_grow_width)
 
+add_executable(test_edit_caret tests/unit/test_edit_caret.c)
+target_link_libraries(test_edit_caret PRIVATE cui)
+cui_warnings(test_edit_caret)
+add_test(NAME edit_caret COMMAND test_edit_caret)
+
 add_executable(test_input_normalization tests/unit/test_input_normalization.c)
 target_link_libraries(test_input_normalization PRIVATE cui)
 cui_warnings(test_input_normalization)

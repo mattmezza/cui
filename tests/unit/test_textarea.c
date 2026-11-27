@@ -241,7 +241,7 @@ static void test_pointer_readonly_disabled(void) {
         caret |= command.type == CUI_DRAW_RECT && command.bounds.w == 1 && command.bounds.h == 20 &&
                  command.color.r == 17 && command.color.g == 91 && command.color.b == 203;
     }
-    assert(highlight && caret);
+    assert(highlight && !caret);
     options.disabled = true;
     key(ui, CUI_KEY_A, CUI_MOD_CTRL);
     key(ui, CUI_KEY_BACKSPACE, 0);

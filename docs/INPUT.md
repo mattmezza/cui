@@ -4,6 +4,22 @@
 
 Single-line inputs paint a caret and a selected-text background, clip text to the viewport, and adjust horizontal scrolling to keep the caret visible. Pointer placement measures UTF-8 scalar prefixes using the same configured font measurement as layout. Shift-click extends selection and captured dragging continues across frames. Secondary buttons do not mutate selection. Measurement is based on logical text order; shaping clusters, bidi and grapheme boundaries remain separate unfinished work. The renderer paints one unbroken text node with a selection underlay, preserving the same text measurement across selection boundaries. The legacy multiline rendering path still lacks caret painting, pointer placement and vertical movement; use the independent Textarea module for its bounded multiline engine.
 
+### Insertion caret
+
+Input, Textarea and Editor share the same caret behavior. A focused, editable
+field shows its insertion caret immediately. It alternates between visible and
+hidden every 500 ms. Editing or changing the insertion position or selection
+restarts the visible phase. Reduced motion keeps the caret steady. The caret
+also stays steady while an input method is composing text. The host still gets
+the caret's location during the hidden phase.
+
+Blur, disabling and read-only mode hide the insertion caret. A focused read-only
+field can still highlight and copy a selection. The same policy applies in the
+editable parts of Input Group, ComboBox, Command and NumberInput and to masked
+password fields. Segmented controls use their own active-segment indicators.
+Hosts that draw on demand should continue honoring `cui_needs_redraw()` while
+the caret is animating.
+
 In single-line Input, Left/Right move by grapheme, Ctrl+Left/Right and Alt+Left/Right move by word, and Home/End move to the value edges. Shift extends the selection. Up/Down leave the caret unchanged. ComboBox and other composites can delegate those keys to a list using `delegate_up_down`.
 
 The drawing-free `cui_base_input_ex` accepts a host-defined pointer-to-byte-offset callback and reduces pointer, keyboard, text and clipboard events in order. Readonly fields allow navigation, selection and copying while rejecting mutations. Disabled fields ignore input. Semantics carry readonly, required, invalid and multiline states. Validation flags are controlled by the application; this API does not infer validation rules.

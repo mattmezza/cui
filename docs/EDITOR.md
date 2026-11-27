@@ -19,7 +19,7 @@ cui_editor(ui, id, theme, cui_string("Source"), &state, options);
 
 Defaults enable line numbers, disable wrapping, and show twelve rows. Textarea
 options control wrapping, readonly/disabled behavior, size, indentation, and
-clipboard integration. The view handles caret blinking, selection, pointer hit
+clipboard integration. The view follows the shared [insertion caret policy](INPUT.md#insertion-caret) for every active cursor. The view also handles selection, pointer hit
 testing/dragging, keyboard navigation, scrolling, undo/redo, and Tab indentation
 through the existing textarea reducer. Logical line numbers appear once for
 wrapped lines. Gutter scrolling follows content vertically and stays fixed

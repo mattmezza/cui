@@ -442,8 +442,11 @@ selection. Single-line Input keeps its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside
 the viewport. Growing single-line Input uses the current layout width. Set
 `width = -1` in a sized parent and query the actual offset with
-`cui_input_scroll_x` after a completed frame. The query is C-only. Growing
-Textarea still has documented same-frame rewrap limits.
+`cui_input_scroll_x` after a completed frame. The query is C-only. Growing Textarea
+still has documented same-frame rewrap limits. Input, Textarea and Editor show
+their insertion caret only while focused and editable. Reduced motion and
+active IME composition keep it steady. Read-only fields can still select and
+copy text. See `docs/INPUT.md` for the shared policy.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field

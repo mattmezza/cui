@@ -4728,6 +4728,7 @@
       "public_header": "include/cui/cui_editor.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_edit_caret.c",
         "tests/unit/test_edit.c",
         "tests/unit/test_editor.c",
         "tests/unit/test_textarea.c",
@@ -4944,6 +4945,7 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/unit/test_edit_caret.c",
         "tests/unit/test_components.c",
         "tests/unit/test_input.c",
         "tests/unit/test_input_grow_width.c",
@@ -5250,7 +5252,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. Thousands separators, full custom pattern/appearance, caret/selection painting, pointer positioning and IME pending.",
+        "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. The editable field reuses Input for selection and focused caret paint. Thousands separators, full custom pattern/appearance, precise pointer positioning and IME remain partial.",
         "Source XS/S/M/L/custom size metrics and centered field text are tested; native shaping/IME/menu and remaining detailed editing behavior are still partial. See docs/INPUT.md and docs/NUMERIC.md."
       ],
       "owner": "integrator",
@@ -5822,6 +5824,7 @@
       "public_header": "include/cui/cui_textarea.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_edit_caret.c",
         "tests/unit/test_textarea.c"
       ],
       "status": "tested",

@@ -16,6 +16,38 @@ TEXTS = '''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from
  {length:e.gallery_count()},(_,i)=>d.decode(new Uint8Array(e.memory.buffer,
  e.gallery_command_text(i),e.gallery_command_length(i))));}'''
 
+CARET = """(field)=>{const e=cuiGallery.exports,
+ [x,y,w,h]=[1,2,3,4].map(f=>e.gallery_semantic(field,f));
+ for(let i=0;i<e.gallery_count();i++){
+  const [type,cx,cy,cw,ch]=[0,1,2,3,4].map(f=>e.gallery_command(i,f));
+  if(type===0 && cw===1 && ch>1 && e.gallery_command(i,8)>0 &&
+     cx>=x && cx+cw<=x+w && cy>=y && cy+ch<=y+h) return true;
+ }
+ return false;
+}"""
+
+
+def check_caret(audit):
+    page = audit.page
+    audit.configure('input-mode', 0)
+    field = audit.target('Display name', 6)
+    point = audit.point(field, .6, .5)
+    page.emulate_media(reduced_motion='no-preference')
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(CARET, arg=field['i'])
+    page.wait_for_function(f'i=>!({CARET})(i)', arg=field['i'])
+    page.keyboard.press('Home')
+    page.wait_for_function(CARET, arg=field['i'])
+    page.emulate_media(reduced_motion='reduce')
+    page.wait_for_function('cuiGallery.renderedReducedMotion')
+    page.wait_for_timeout(650)
+    assert page.evaluate(CARET, field['i'])
+    audit.configure('input-mode', 1)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=field['i'])
+    assert not page.evaluate(CARET, field['i'])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -87,12 +119,13 @@ def main():
             guides = audit.page.locator('#component-guides a').all_text_contents()
             assert any('acceptance' in g.lower() for g in guides),guides
             assert any('normalization' in g.lower() for g in guides),guides
+            check_caret(audit)
             assert not audit.errors,audit.errors
             assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
             browser.close()
     finally:
         server.shutdown()
-    print('Input actual gallery predicate typing, Unicode, IME rejection/cancel and guide links PASS')
+    print('Input actual gallery predicate typing, Unicode, IME rejection/cancel, caret and guide links PASS')
 
 if __name__ == '__main__':
     main()

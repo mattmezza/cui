@@ -1,0 +1,580 @@
+//! Retained joined Buttons and owning selection snapshots.
+use super::{
+    check, cui_bridge_get_text, cui_bridge_node_create, read_notification_text_v1, string, App,
+    Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
+    RawNode, Result, SelectionChangeV1, NOTIFICATION_PROTOCOL_ERROR,
+};
+use std::{
+    collections::HashMap,
+    ffi::{c_char, c_void},
+    mem::size_of,
+};
+
+const KIND: u32 = 83;
+const MAX_CHILDREN: usize = 256;
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+const PRESENTATION_V1: u32 = 1;
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+const SELECTION_V1: u32 = 2;
+const HAS_INDEX: u32 = 1 << 1;
+const HAS_SOURCE: u32 = 1 << 2;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ButtonGroupOrientation {
+    #[default]
+    Horizontal = 0,
+    Vertical = 1,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum ButtonGroupMode {
+    #[default]
+    Action = 0,
+    Single = 1,
+    Multiple = 2,
+}
+
+impl ButtonGroupMode {
+    fn decode(value: u32, count: usize) -> Result<Self> {
+        match value {
+            0 if count == 0 => Ok(Self::Action),
+            1 if count <= 1 => Ok(Self::Single),
+            2 if count <= MAX_CHILDREN => Ok(Self::Multiple),
+            _ => Err(NOTIFICATION_PROTOCOL_ERROR),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonGroupSource {
+    Pointer,
+    Keyboard,
+    Accessibility,
+}
+
+/// Current mode and live selected Buttons in child order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ButtonGroupSelection {
+    pub mode: ButtonGroupMode,
+    pub selected: Vec<Node>,
+}
+
+/// Owning committed snapshot. Removed children keep their captured handles
+/// and have no live Node at delivery. Event indices apply only to this frame.
+#[derive(Clone, Debug)]
+pub struct ButtonGroupChange {
+    pub metadata: MetadataV1,
+    pub mode: ButtonGroupMode,
+    pub selected: Vec<SelectionChangeV1>,
+    pub activated: SelectionChangeV1,
+    pub source: Option<ButtonGroupSource>,
+    pub event_index: Option<u32>,
+}
+
+/// Owns one notification from the ordinary queue with group snapshots enabled.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum ButtonGroupNotificationV1 {
+    Ordinary(NotificationV1),
+    Change(ButtonGroupChange),
+}
+
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+type Query = unsafe extern "C" fn() -> u32;
+type Configure = unsafe extern "C" fn(*mut c_void, RawNode, u32, u32) -> u32;
+type Set = unsafe extern "C" fn(*mut c_void, RawNode, u32, *const RawNode, u32) -> u32;
+type Get = unsafe extern "C" fn(*mut c_void, RawNode, *mut u32, *mut RawNode, u32, *mut u32) -> u32;
+type Poll = unsafe extern "C" fn(
+    *mut c_void,
+    u32,
+    u32,
+    *mut RawNotification,
+    *mut c_char,
+    u32,
+    *mut u32,
+    *mut RawNode,
+    u32,
+    *mut u32,
+) -> u32;
+
+struct SelectionApi {
+    set: Set,
+    get: Get,
+    poll: Poll,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct RawChange {
+    activated: RawNode,
+    mode: u32,
+    selected_count: u32,
+    source: u32,
+    flags: u32,
+    event_index: u32,
+}
+
+#[repr(C)]
+struct RawNotification {
+    struct_size: u32,
+    schema_version: u32,
+    notification: NotificationRawV1,
+    change: RawChange,
+}
+
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+macro_rules! load {
+    ($name:expr, $ty:ty) => {{
+        let ptr = super::notification_symbol_v1($name.as_ptr());
+        (!ptr.is_null()).then(|| std::mem::transmute::<*mut c_void, $ty>(ptr))
+    }};
+}
+
+#[cfg(cui_bridge_static)]
+fn presentation() -> Option<Configure> {
+    extern "C" {
+        fn cui_bridge_button_group_configure_v1(
+            app: *mut c_void,
+            group: RawNode,
+            flags: u32,
+            focus: u32,
+        ) -> u32;
+    }
+    Some(cui_bridge_button_group_configure_v1)
+}
+
+#[cfg(cui_bridge_static)]
+fn selection() -> Option<SelectionApi> {
+    extern "C" {
+        fn cui_bridge_button_group_set_selection_v1(
+            app: *mut c_void,
+            group: RawNode,
+            mode: u32,
+            selected: *const RawNode,
+            count: u32,
+        ) -> u32;
+        fn cui_bridge_button_group_get_selection_v1(
+            app: *mut c_void,
+            group: RawNode,
+            mode: *mut u32,
+            selected: *mut RawNode,
+            capacity: u32,
+            required: *mut u32,
+        ) -> u32;
+        fn cui_bridge_poll_button_group_notification_v1(
+            app: *mut c_void,
+            size: u32,
+            mask: u32,
+            out: *mut RawNotification,
+            text: *mut c_char,
+            text_capacity: u32,
+            required_text: *mut u32,
+            selected: *mut RawNode,
+            capacity: u32,
+            required: *mut u32,
+        ) -> u32;
+    }
+    Some(SelectionApi {
+        set: cui_bridge_button_group_set_selection_v1,
+        get: cui_bridge_button_group_get_selection_v1,
+        poll: cui_bridge_poll_button_group_notification_v1,
+    })
+}
+
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+fn presentation() -> Option<Configure> {
+    unsafe {
+        let versions = load!(c"cui_bridge_button_group_versions", Query)?;
+        if versions() & PRESENTATION_V1 == 0 {
+            return None;
+        }
+        load!(c"cui_bridge_button_group_configure_v1", Configure)
+    }
+}
+
+#[cfg(all(not(cui_bridge_static), any(unix, windows)))]
+fn selection() -> Option<SelectionApi> {
+    presentation()?;
+    unsafe {
+        let versions = load!(c"cui_bridge_button_group_versions", Query)?;
+        let size = load!(c"cui_bridge_notification_v1_size", Query)?;
+        if versions() & SELECTION_V1 == 0 || size() as usize != size_of::<NotificationRawV1>() {
+            return None;
+        }
+        Some(SelectionApi {
+            set: load!(c"cui_bridge_button_group_set_selection_v1", Set)?,
+            get: load!(c"cui_bridge_button_group_get_selection_v1", Get)?,
+            poll: load!(c"cui_bridge_poll_button_group_notification_v1", Poll)?,
+        })
+    }
+}
+
+#[cfg(all(not(cui_bridge_static), not(any(unix, windows))))]
+fn presentation() -> Option<Configure> {
+    None
+}
+
+#[cfg(all(not(cui_bridge_static), not(any(unix, windows))))]
+fn selection() -> Option<SelectionApi> {
+    None
+}
+
+impl Error {
+    pub const BUTTON_GROUP_UNAVAILABLE: Self = Self(9);
+    pub const BUTTON_GROUP_SELECTION_UNAVAILABLE: Self = Self(9);
+}
+
+type Handler = Box<dyn FnMut(&ButtonGroupChange)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    callbacks: HashMap<RawNode, Handler>,
+    poll: Option<Poll>,
+}
+
+impl Handlers {
+    pub(super) fn removed(&mut self, app: *mut c_void, removed: RawNode) {
+        self.callbacks.retain(|node, _| {
+            let mut required = 0;
+            *node != removed
+                && unsafe {
+                    cui_bridge_get_text(app, *node, std::ptr::null_mut(), 0, &mut required)
+                } != 4
+        });
+    }
+}
+
+pub(super) enum DispatchEvent {
+    Legacy(EventEx, String),
+    Group(RawNode, ButtonGroupChange),
+}
+
+/// A copied native record with storage bounded by the bridge's child limit.
+struct Queued {
+    raw: RawNotification,
+    text: String,
+    selected: [RawNode; MAX_CHILDREN],
+}
+
+fn selection_handles(
+    mode: u32,
+    count: u32,
+    handles: &[RawNode; MAX_CHILDREN],
+) -> Result<(ButtonGroupMode, &[RawNode])> {
+    let count = count as usize;
+    let mode = ButtonGroupMode::decode(mode, count)?;
+    let handles = &handles[..count];
+    if handles.iter().enumerate().any(|(index, handle)| {
+        handle.slot == 0
+            || handle.generation == 0
+            || handles[..index].iter().any(|h| h.slot == handle.slot)
+    }) {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    Ok((mode, handles))
+}
+
+impl App {
+    pub fn supports_button_groups(&self) -> bool {
+        presentation().is_some()
+    }
+
+    pub fn supports_button_group_selection(&self) -> bool {
+        selection().is_some()
+    }
+
+    /// Add a group, horizontally joined with legacy focus paint by default.
+    /// Use None for a root and add direct Buttons with the usual child builder.
+    pub fn create_button_group(&mut self, parent: Option<Node>, key: &str) -> Result<Node> {
+        presentation().ok_or(Error::BUTTON_GROUP_UNAVAILABLE)?;
+        let parent = parent
+            .map(|node| self.valid(node))
+            .transpose()?
+            .unwrap_or_default();
+        let key = string(key)?;
+        let mut raw = RawNode::default();
+        check(unsafe { cui_bridge_node_create(self.raw, parent, KIND, key.as_ptr(), &mut raw) })?;
+        Ok(Node {
+            raw,
+            app_id: self.id,
+        })
+    }
+
+    pub fn build_button_group(&mut self, parent: Option<Node>, key: &str) -> Result<Builder<'_>> {
+        let node = self.create_button_group(parent, key)?;
+        Ok(Builder { app: self, node })
+    }
+
+    pub fn button_group_layout(
+        &mut self,
+        group: Node,
+        orientation: ButtonGroupOrientation,
+        focus: ButtonFocusMode,
+    ) -> Result<&mut Self> {
+        let group = self.valid(group)?;
+        let configure = presentation().ok_or(Error::BUTTON_GROUP_UNAVAILABLE)?;
+        check(unsafe { configure(self.raw, group, orientation as u32, focus as u32) })?;
+        Ok(self)
+    }
+
+    /// Atomically set the group's mode and selected direct children. Emits no events.
+    pub fn set_button_group_selection(
+        &mut self,
+        group: Node,
+        mode: ButtonGroupMode,
+        selected: &[Node],
+    ) -> Result<&mut Self> {
+        let group = self.valid(group)?;
+        if selected.len() > MAX_CHILDREN {
+            return Err(Error(3));
+        }
+        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+        let handles = selected
+            .iter()
+            .map(|node| self.valid(*node))
+            .collect::<Result<Vec<_>>>()?;
+        check(unsafe {
+            (api.set)(
+                self.raw,
+                group,
+                mode as u32,
+                handles.as_ptr(),
+                handles.len() as u32,
+            )
+        })?;
+        Ok(self)
+    }
+
+    pub fn button_group_selection(&self, group: Node) -> Result<ButtonGroupSelection> {
+        let group = self.valid(group)?;
+        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+        self.read_button_group_selection(group, api.get)
+    }
+
+    fn read_button_group_selection(
+        &self,
+        group: RawNode,
+        get: Get,
+    ) -> Result<ButtonGroupSelection> {
+        let mut mode = 0;
+        let mut count = 0;
+        let mut handles = [RawNode::default(); MAX_CHILDREN];
+        check(unsafe {
+            get(
+                self.raw,
+                group,
+                &mut mode,
+                handles.as_mut_ptr(),
+                MAX_CHILDREN as u32,
+                &mut count,
+            )
+        })?;
+        let (mode, handles) = selection_handles(mode, count, &handles)?;
+        let selected = handles
+            .iter()
+            .map(|&raw| Node {
+                raw,
+                app_id: self.id,
+            })
+            .collect();
+        Ok(ButtonGroupSelection { mode, selected })
+    }
+
+    /// Register a post-step handler. Takes priority over ordinary on_change
+    /// for group selection events, and borrows the owning snapshot for the call.
+    pub fn on_button_group_change(
+        &mut self,
+        group: Node,
+        handler: impl FnMut(&ButtonGroupChange) + 'static,
+    ) -> Result<&mut Self> {
+        let group = self.valid(group)?;
+        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+        self.read_button_group_selection(group, api.get)?;
+        self.button_groups.poll = Some(api.poll);
+        self.button_groups
+            .callbacks
+            .insert(group, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary group callback delivery.
+    pub fn clear_button_group_change_handler(&mut self, group: Node) -> Result<&mut Self> {
+        let group = self.valid(group)?;
+        self.button_groups.callbacks.remove(&group);
+        Ok(self)
+    }
+
+    /// Consume one owning snapshot from the same queue as dispatch and the
+    /// other pollers. No handler runs. Unsupported providers leave it queued.
+    pub fn poll_button_group_notification_v1(
+        &mut self,
+    ) -> Result<Option<ButtonGroupNotificationV1>> {
+        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+        let Some(event) = self.read_button_group_event(api.poll, true)? else {
+            return Ok(None);
+        };
+        if event.raw.change.mode == 0 {
+            self.decode_notification_v1(event.raw.notification, event.text)
+                .map(ButtonGroupNotificationV1::Ordinary)
+                .map(Some)
+        } else {
+            self.decode_button_group_change(event)
+                .map(ButtonGroupNotificationV1::Change)
+                .map(Some)
+        }
+    }
+
+    fn read_button_group_event(
+        &self,
+        poll: Poll,
+        allow_large_text: bool,
+    ) -> Result<Option<Queued>> {
+        let mut raw: RawNotification = unsafe { std::mem::zeroed() };
+        let mut selected = [RawNode::default(); MAX_CHILDREN];
+        let mut count = 0;
+        let mut required = 0;
+        let mut read = |text: &mut [u8]| {
+            let status = unsafe {
+                poll(
+                    self.raw,
+                    size_of::<RawNotification>() as u32,
+                    0,
+                    &mut raw,
+                    text.as_mut_ptr().cast(),
+                    text.len() as u32,
+                    &mut required,
+                    selected.as_mut_ptr(),
+                    MAX_CHILDREN as u32,
+                    &mut count,
+                )
+            };
+            (status, required)
+        };
+        let mut buffer = if allow_large_text {
+            let Some(buffer) = read_notification_text_v1(read)? else {
+                return Ok(None);
+            };
+            buffer
+        } else {
+            let mut buffer = vec![0; 4097];
+            let (status, _) = read(&mut buffer);
+            if status == 1 {
+                return Ok(None);
+            }
+            check(status)?;
+            buffer
+        };
+        let notification = raw.notification;
+        let legacy = notification.legacy;
+        let length = notification.text_length as usize;
+        if raw.struct_size as usize != size_of::<RawNotification>()
+            || raw.schema_version != 1
+            || notification.struct_size as usize != size_of::<NotificationRawV1>()
+            || notification.schema_version != 1
+            || notification.flags & !1 != 0
+            || notification.node != legacy.node
+            || notification.frame != legacy.frame
+            || notification.kind != legacy.kind
+            || !(1..=3).contains(&legacy.kind)
+            || legacy.text_length as usize != length
+            || length >= buffer.len()
+            || buffer[length] != 0
+            || required as usize != length + 1
+            || count != raw.change.selected_count
+            || (raw.change.mode == 0 && raw.change != RawChange::default())
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        buffer.truncate(length);
+        let text = String::from_utf8(buffer).map_err(|_| Error(7))?;
+        Ok(Some(Queued {
+            raw,
+            text,
+            selected,
+        }))
+    }
+
+    fn decode_button_group_change(&self, event: Queued) -> Result<ButtonGroupChange> {
+        let change = event.raw.change;
+        let notification = event.raw.notification;
+        let (mode, handles) =
+            selection_handles(change.mode, change.selected_count, &event.selected)?;
+        if mode == ButtonGroupMode::Action
+            || notification.kind != 2
+            || notification.node_kind != KIND
+            || change.activated.slot == 0
+            || change.activated.generation == 0
+            || change.flags & !(HAS_INDEX | HAS_SOURCE) != 0
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        let source = if change.flags & HAS_SOURCE == 0 {
+            None
+        } else {
+            Some(match change.source {
+                2 => ButtonGroupSource::Pointer,
+                3 => ButtonGroupSource::Keyboard,
+                4 => ButtonGroupSource::Accessibility,
+                _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+            })
+        };
+        let decode = |raw: RawNode| SelectionChangeV1 {
+            handle: raw.into(),
+            node: self.value_notification_node_v1(raw),
+        };
+        Ok(ButtonGroupChange {
+            metadata: self.value_metadata_v1(notification, event.text),
+            mode,
+            selected: handles.iter().copied().map(decode).collect(),
+            activated: decode(change.activated),
+            source,
+            event_index: (change.flags & HAS_INDEX != 0).then_some(change.event_index),
+        })
+    }
+
+    pub(super) fn next_retained_event(&self) -> Result<Option<DispatchEvent>> {
+        let Some(poll) = self
+            .button_groups
+            .poll
+            .filter(|_| !self.button_groups.callbacks.is_empty())
+        else {
+            return self
+                .read_legacy_event()
+                .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
+        };
+        let Some(event) = self.read_button_group_event(poll, false)? else {
+            return Ok(None);
+        };
+        let legacy = event.raw.notification.legacy;
+        if event.raw.change.mode != 0 && self.button_groups.callbacks.contains_key(&legacy.node) {
+            return self
+                .decode_button_group_change(event)
+                .map(|change| Some(DispatchEvent::Group(legacy.node, change)));
+        }
+        Ok(Some(DispatchEvent::Legacy(legacy, event.text)))
+    }
+
+    pub(super) fn dispatch_button_group_change(
+        &mut self,
+        node: RawNode,
+        event: &ButtonGroupChange,
+    ) {
+        if let Some(handler) = self.button_groups.callbacks.get_mut(&node) {
+            handler(event);
+        }
+    }
+}
+
+impl Builder<'_> {
+    pub fn button_group_layout(
+        self,
+        orientation: ButtonGroupOrientation,
+        focus: ButtonFocusMode,
+    ) -> Result<Self> {
+        self.app
+            .button_group_layout(self.node, orientation, focus)?;
+        Ok(self)
+    }
+}

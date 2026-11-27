@@ -4,7 +4,9 @@ For installable local wheel, npm, Go module and Rust crate artifacts, see the
 [packaging guide](PACKAGING.md). Linux alpha packages are tested outside the
 checkout; registry publication and other platform packages remain pending.
 
-The `cui-builders` crate is a native Rust authoring layer over `libcui_bridge`. Its `Kind` enum follows the public bridge kind list in [`cui_bridge.h`](../include/cui/cui_bridge.h), including the legacy native components delivered through Settings. The independent kind81 controlled route uses `App::slider_model`, not a new generic Kind variant. This is the current bridge scope, not full parity with all 78 CUI manifest entries. Its node handles are app-scoped; calls reject handles from another app, and the C bridge rejects removed nodes. The `App` contains an `Rc` marker and cannot be sent or shared across threads. C strings are checked for interior NUL and the bridge's 4096-byte limit before FFI. Rust callbacks execute during `dispatch()` after `step()` returns from C; no Rust closure is passed into native frames.
+The `cui-builders` crate is a native Rust authoring layer over `libcui_bridge`. Its `Kind` enum follows the public bridge kind list in [`cui_bridge.h`](../include/cui/cui_bridge.h), including the legacy native components delivered through Settings. Use `App::slider_model` for the independent controlled Slider route and
+`App::build_button_group` for joined Button groups. The existing exhaustive
+`Kind` enum remains source compatible. This is the current bridge scope, not full parity with all 78 CUI manifest entries. Its node handles are app-scoped; calls reject handles from another app, and the C bridge rejects removed nodes. The `App` contains an `Rc` marker and cannot be sent or shared across threads. C strings are checked for interior NUL and the bridge's 4096-byte limit before FFI. Rust callbacks execute during `dispatch()` after `step()` returns from C; no Rust closure is passed into native frames.
 
 Build from the repository root with CMake, Ninja, Rust 1.85.1 or newer (validated with 1.85.1 and 1.99). The crate uses no external dependencies:
 
@@ -35,6 +37,11 @@ CUI_BRIDGE_LIB_DIR="$PWD/build-bridge" CUI_TEST_FONT=/path/to/font.ttf cargo run
 The example authors a column, label, row and Button in Rust. A click changes shared Rust state; the label is updated after event dispatch. For a finite SDL smoke under an invisible Xvfb, set `CUI_TEST_FONT` and run `bindings/rust/scripts/test_sdl_smoke.sh`; it fails closed if Xvfb is unavailable. For automated native CTest checks, use `python scripts/test_local.py --build-dir build` from a configured top-level build. It provides an invisible Xvfb on Linux; never use `DISPLAY=:0` or the maintainer's Wayland session. GPU hardware checks remain deferred under Xvfb.
 
 `App::headless` is suitable for deterministic bounds and host input fixtures. Queue pointer or keyboard events, call `step`, then `dispatch` (or `frame` for both). `on_change_event` receives each frame's copied checked, numeric, UTF-8 text, and selected Item snapshot. `queue_text` feeds the focused editable node; `editable_text` reads its current text. Button callbacks receive no `App` borrow; update an `Rc<Cell<_>>` or queue a message and apply UI mutations after dispatch. `Size` covers inherit, XS through 9XL. `gap_px` is logical pixels; `gap_units` multiplies by four.
+
+Use `App::build_button_group` with direct Button children to join actions or
+retain a single or multiple selection. See the
+[Rust ButtonGroup guide](BUTTON_GROUP.md#build-a-retained-group-in-rust) for
+typed callbacks, manual polling and the runnable reporting view.
 
 Grouped `Item` handles in RadioGroup, Tabs, Select, and ComboBox can be selected with `select`; `selected` returns `None` before a choice. `detail_text` sets Alert body text, Select placeholder, or DropdownButton menu label; `open` controls disclosure state. `dropdown_part_bounds` locates split action and menu targets for host input.
 

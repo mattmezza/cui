@@ -379,10 +379,10 @@ examples. Immediate C joined groups use `cui_button_group_focus_ex`; see
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies
-to the structural border. Retained C, Python, JavaScript, TypeScript and Go
-support joined action and selection groups, with shared orientation and focus
-paint. Immediate C can request synchronous selection approval. The Rust
-group builder and binding style callbacks remain open.
+to the structural border. Retained C and all five language builders support
+joined action and selection groups, with shared orientation and focus paint.
+Immediate C can request synchronous selection approval. Binding style
+callbacks remain open.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`
@@ -411,6 +411,9 @@ callbacks or `step_only()` with `poll_button_group_notification_v1()`.
 `ButtonGroup(key).Children(...)`, `ButtonGroupSelection` and
 `OnButtonGroupChange` with `Dispatch`. For manual delivery use
 `PollButtonGroupEvent`. `CurrentButtonGroupSelection` reads the live value.
+Rust uses `build_button_group`, `set_button_group_selection` and
+`on_button_group_change`. Use `poll_button_group_notification_v1` to consume
+the same queue manually. Apply app mutations after dispatch or in `run_with`.
 
 ## Compose and verify
 

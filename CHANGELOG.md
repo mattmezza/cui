@@ -5,8 +5,8 @@
 - Retained C Button groups support horizontal or vertical layouts, shared
   focus paint, and single or multiple selection. A selection change queues a
   copied snapshot after the ordinary child Click.
-- Python, JavaScript, TypeScript and Go expose retained Button groups and typed
-  committed selection callbacks.
+- Python, JavaScript, TypeScript, Go and Rust expose retained Button groups
+  and typed committed selection callbacks.
 - Input, Textarea and Editor share a blinking insertion caret while focused
   and editable. Editing or moving restarts the visible phase. Reduced motion
   and active IME composition keep the caret steady.

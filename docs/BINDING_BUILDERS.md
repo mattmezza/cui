@@ -561,9 +561,10 @@ each committed selection in child order. Check `app.supports_button_groups()`
 and `app.supports_button_group_selection()` if you select the library at runtime.
 
 The [Python guide](BUTTON_GROUP.md#build-a-retained-group-in-python),
-[JavaScript and TypeScript guide](BUTTON_GROUP.md#build-a-retained-group-in-javascript-or-typescript)
-and [Go guide](BUTTON_GROUP.md#build-a-retained-group-in-go) show how to update a
-view from a selection and drain events manually.
+[JavaScript and TypeScript guide](BUTTON_GROUP.md#build-a-retained-group-in-javascript-or-typescript),
+[Go guide](BUTTON_GROUP.md#build-a-retained-group-in-go) and
+[Rust guide](BUTTON_GROUP.md#build-a-retained-group-in-rust) show how to update
+a view from a selection and drain events manually.
 
 ## Form controls and copied change events
 

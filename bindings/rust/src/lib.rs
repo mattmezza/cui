@@ -1,6 +1,11 @@
 //! Owned Rust builders over the CUI bridge. All operations stay on the creating thread.
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
+mod button_group;
+pub use button_group::{
+    ButtonGroupChange, ButtonGroupMode, ButtonGroupNotificationV1, ButtonGroupOrientation,
+    ButtonGroupSelection, ButtonGroupSource,
+};
 mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
@@ -1273,6 +1278,7 @@ pub struct App {
     raw: *mut c_void,
     id: u64,
     callbacks: HashMap<(RawNode, u32), Rc<RefCell<Callback>>>,
+    button_groups: button_group::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1467,6 +1473,7 @@ impl App {
             raw,
             id,
             callbacks: HashMap::new(),
+            button_groups: button_group::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1526,6 +1533,7 @@ impl App {
                 unsafe { cui_bridge_get_text(app, *node, std::ptr::null_mut(), 0, &mut required) };
             status == 0 || status == 5
         });
+        self.button_groups.removed(app, raw);
         self.slider_removed(raw);
         if let Some(state) = &mut self.time_localized {
             let app = self.raw;
@@ -2700,28 +2708,41 @@ impl App {
             app_id: self.id,
         })
     }
+    fn read_legacy_event(&self) -> Result<Option<(EventEx, String)>> {
+        let mut event = EventEx::default();
+        let mut required = 0;
+        let mut text = vec![0u8; 4097];
+        let status = unsafe {
+            cui_bridge_poll_event_ex(
+                self.raw,
+                &mut event,
+                text.as_mut_ptr().cast(),
+                text.len() as u32,
+                &mut required,
+            )
+        };
+        if status == 1 {
+            return Ok(None);
+        }
+        check(status)?;
+        text.truncate(event.text_length as usize);
+        Ok(Some((event, String::from_utf8(text).map_err(|_| Error(7))?)))
+    }
     pub fn dispatch(&mut self) -> Result<usize> {
         if self.slider_dispatching() || self.time_dispatching() {
             return Err(Error(8));
         }
         let mut count = 0;
         loop {
-            let mut e = EventEx::default();
-            let mut required = 0;
-            let mut text = vec![0u8; 4097];
-            let status = unsafe {
-                cui_bridge_poll_event_ex(
-                    self.raw,
-                    &mut e,
-                    text.as_mut_ptr().cast(),
-                    text.len() as u32,
-                    &mut required,
-                )
+            let (e, text) = match self.next_retained_event()? {
+                Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
+                Some(button_group::DispatchEvent::Group(node, change)) => {
+                    self.dispatch_button_group_change(node, &change);
+                    count += 1;
+                    continue;
+                }
+                None => break,
             };
-            if status == 1 {
-                break;
-            }
-            check(status)?;
             let payload = ChangeEvent {
                 node: Node {
                     raw: e.node,
@@ -2731,8 +2752,7 @@ impl App {
                 checked: e.checked != 0,
                 checked_raw: e.checked,
                 value: e.value,
-                text: String::from_utf8(text[..e.text_length as usize].to_vec())
-                    .map_err(|_| Error(7))?,
+                text,
                 selected: (e.selected.slot != 0).then_some(Node {
                     raw: e.selected,
                     app_id: self.id,

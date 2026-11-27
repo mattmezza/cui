@@ -208,7 +208,7 @@ API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_co
 
 **Interaction:** Returns true on activation; invoke the application action in that branch.
 
-**Usage:** For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with style callbacks. Retained C, Python, JavaScript, TypeScript and Go groups join action Buttons or own single or multiple selection. Add direct Button children before setting the mode and selection. Go uses ButtonGroup(key).Children(...) and ButtonGroupSelection(mode, ...). Each changed activation queues a child Click followed by a copied selection Change. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
+**Usage:** For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with style callbacks. Retained C and all five language builders join action Buttons or own single or multiple selection. Add direct Button children before setting the mode and selection. The ButtonGroup guide names the construction and polling methods for each language. Each changed activation queues a child Click followed by a copied selection Change. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
 
 The `content` callback composes the Button's children.
 

@@ -726,6 +726,50 @@ if(CUI_GO_RADIO_MOTION_TESTS)
  endif()
 endif()
 
+option(CUI_RUST_BUTTON_GROUP_TESTS "Check retained ButtonGroup with Rust on Linux" OFF)
+if(CUI_RUST_BUTTON_GROUP_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Rust ButtonGroup provider tests currently support Linux only")
+ endif()
+ find_program(CUI_RUST_BUTTON_GROUP_CARGO cargo REQUIRED)
+ set(CUI_RUST_BUTTON_GROUP_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-button-group-shared" CACHE PATH "Cargo targets for shared ButtonGroup tests")
+ set(CUI_RUST_BUTTON_GROUP_STATIC_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-button-group-static" CACHE PATH "Cargo targets for bundled ButtonGroup tests")
+ function(cui_rust_button_group_test suffix target env legacy)
+  add_test(NAME bridge_rust_button_group_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH CARGO_TARGET_DIR=${target}
+   RUSTFLAGS=-Dwarnings SDL_RENDER_DRIVER=software
+   CUI_TEST_BUTTON_GROUP_LEGACY=${legacy} ${env}
+   ${CUI_RUST_BUTTON_GROUP_CARGO} ${ARGN})
+  set_tests_properties(bridge_rust_button_group_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ set(_button_group_shared
+  "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
+ cui_rust_button_group_test(dynamic "${CUI_RUST_BUTTON_GROUP_TARGET_DIR}" "${_button_group_shared}" 0
+  test --offline --locked -j1 --test button_group --test button_focus --test callback_panic
+  --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
+ cui_rust_button_group_test(static "${CUI_RUST_BUTTON_GROUP_STATIC_TARGET_DIR}" "" 0
+  test --offline --locked -j1 --test button_group -- --test-threads=1)
+ cui_rust_button_group_test(example "${CUI_RUST_BUTTON_GROUP_STATIC_TARGET_DIR}" "" 0
+  run --offline --locked -j1 --example button_group)
+ set(CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY "" CACHE FILEPATH "Optional bridge without retained ButtonGroup")
+ if(CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY must name an existing provider")
+  endif()
+  set(_button_group_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-button-group-legacy")
+  file(MAKE_DIRECTORY "${_button_group_legacy}")
+  file(CREATE_LINK "${CUI_RUST_BUTTON_GROUP_LEGACY_LIBRARY}" "${_button_group_legacy}/libcui_bridge.so" SYMBOLIC)
+  cui_rust_button_group_test(legacy "${CUI_RUST_BUTTON_GROUP_TARGET_DIR}"
+   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_button_group_legacy}" 1
+   test --offline --locked -j1 --test button_group older_provider_runs_ordinary_buttons -- --test-threads=1)
+ endif()
+ if(CUI_BRIDGE_NATIVE_TESTS)
+  cui_rust_button_group_test(native "${CUI_RUST_BUTTON_GROUP_TARGET_DIR}" "${_button_group_shared}" 0
+   run --offline --locked -j1 --example button_group -- --font ${CUI_TEST_FONT} --smoke)
+ endif()
+endif()
+
 option(CUI_RUST_RADIO_MOTION_TESTS "Check retained Radio presentation with Rust on Linux" OFF)
 if(CUI_RUST_RADIO_MOTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

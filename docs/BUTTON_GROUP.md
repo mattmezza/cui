@@ -114,8 +114,7 @@ queue contract, including stale-handle filtering. Disabling the group
 suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
 for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
-Python, JavaScript, TypeScript and Go also expose these groups. The Rust
-builder is pending.
+Python, JavaScript, TypeScript, Go and Rust also expose these groups.
 
 ## Retained single and multiple selection in C
 
@@ -324,6 +323,53 @@ verifies a clicked range updates the report. For a native Linux window,
 use `go run -tags cui_native ./examples/button_group --font /path/to/font.ttf`.
 For an existing SDL shared bridge, set `CUI_BRIDGE_LIBRARY` to its absolute
 path and use `-tags cui_dynamic` instead.
+
+## Build a retained group in Rust
+
+Check `app.supports_button_groups()` for joined Action groups and
+`app.supports_button_group_selection()` for Single and Multiple support.
+Use `app.build_button_group(Some(parent), key)` or pass `None` for a root.
+Then use the ordinary Button builder with the group as parent.
+
+```rust
+let range = app.build_button_group(Some(report), "range")?
+    .button_group_layout(ButtonGroupOrientation::Horizontal, ButtonFocusMode::OuterRing)?
+    .finish();
+let day = app.build_child(range, Kind::Button, "day")?.text("Day")?.finish();
+let week = app.build_child(range, Kind::Button, "week")?.text("Week")?.finish();
+app.set_button_group_selection(range, ButtonGroupMode::Single, &[day])?;
+app.on_button_group_change(range, move |change| {
+    if change.selected.first().and_then(|item| item.node) == Some(week) {
+        println!("Showing the last week.");
+    }
+})?;
+```
+
+A changed activation queues a child Click followed by the group Change.
+`dispatch()` runs handlers after `step()`: the typed group handler takes
+precedence over `on_change_event`. To restore ordinary group delivery, call
+`clear_button_group_change_handler`. Handlers borrow a snapshot for the call.
+Clone it for deferred use. A snapshot preserves the removed child's handle
+even when its `node` is absent. The source and event index are optional.
+
+Edit app-owned data inside the handler. To mutate the UI, apply the update
+after `dispatch()` or in the `run_with` after-frame hook, which receives
+`&mut App`. The live `button_group_selection` getter can be newer than a
+queued Change. `set_button_group_selection` updates the mode and value
+atomically and silently. Both require the selection capability.
+
+For manual delivery, use `poll_button_group_notification_v1` to read owning
+`Ordinary(NotificationV1)` or `Change(ButtonGroupChange)` entries from the
+same queue. Polling does not run handlers or repeat changes. Older providers
+without the optional selection exports return an availability error and
+preserve pending events for the existing pollers or dispatch.
+
+Run the [complete reporting UI](../bindings/rust/examples/button_group.rs)
+from `bindings/rust` with `cargo run --offline --locked --example button_group`.
+It verifies the view update headlessly. With the documented native build
+dependencies installed, launch the same UI with
+`cargo run --features native --example button_group -- --font /path/to/font.ttf`.
+[Native dependencies and shared-provider setup](RUST_BUILDERS.md)
 
 ## Base composition
 

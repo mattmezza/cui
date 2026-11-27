@@ -41,7 +41,7 @@ full-family verification. Each family links its authoritative public header.
 | [Avatar](../../include/cui/cui_content.h) | A | [AVATAR_EVENTS](../AVATAR_EVENTS.md): single and visible-stack per-event activation observers preserve genuine child evidence and legacy aggregate order. Legacy void Avatar remains presentational; foreign callback facades are omitted. |
 | [Badge](../../include/cui/cui_components.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [Bubble](../../include/cui/cui_content.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
-| [Button](../../include/cui/cui_components.h) | A | [CONTROL_EVENTS](../CONTROL_EVENTS.md): Per-activation Button; immutable controlled Check requests, not confirmed owner changes. |
+| [Button](../../include/cui/cui_components.h) | A | [CONTROL_EVENTS](../CONTROL_EVENTS.md): Per-activation Button. [ButtonGroup](../BUTTON_GROUP.md) covers immediate controlled requests and retained copied selection changes. |
 | [Checkbox](../../include/cui/cui_components.h) | A | [CONTROL_EVENTS](../CONTROL_EVENTS.md): Per-activation Button; immutable controlled Check requests, not confirmed owner changes. |
 | [Clipboard](../../include/cui/cui_sdl3.h) | H | Host get/set service; no editable component event. Preserve platform capability/failure semantics. |
 | [Collapsible](../../include/cui/cui_disclosure.h) | A | [DISCLOSURE_EVENTS](../DISCLOSURE_EVENTS.md): Every applied expansion transition; no controlled veto added. |
@@ -157,6 +157,12 @@ SDK; dynamic availability does not promise mismatched static-library compatibili
 These are applied bridge notifications, not exports of the new synchronous C
 request handlers, per-transition C selection observers or Slider gesture phases.
 No foreign synchronous rejection, callback auto-fanout or independent queue exists.
+
+The retained [ButtonGroup](../BUTTON_GROUP.md) adds a separate owning poll view
+on the same FIFO. All five builders support joined actions and committed Single
+and Multiple selection, legacy Clicks, manual polling, and typed callbacks.
+The immediate controlled request remains available in C. The group change copies
+the committed selection and reports source and event index when present.
 
 Menu/Dropdown, Combobox, dates/time/color, Tree/Sidebar/Command/Dock/Settings and
 other unaudited values are not newly typed by resemblance. Plain bridge text has

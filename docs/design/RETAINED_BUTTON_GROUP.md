@@ -62,8 +62,11 @@ dispatch paths. The JavaScript and TypeScript manual V1 poller preserves exact
 frame sequences and uses the existing V1 projection for other components.
 Probes distinguish an absent provider from an action-only provider. Go uses
 the existing Dispatch loop for typed callbacks and adds PollButtonGroupEvent
-for manual consumption without changing the existing Event struct. The Rust
-builder remains open.
+for manual consumption without changing the existing Event struct. Rust
+keeps its exhaustive Kind and notification enums and exposes groups through
+a dedicated constructor and an owning notification type. Typed handlers use
+the existing post-step order. They borrow the snapshot during the call and
+apply UI mutations after dispatch or from the native after-frame hook.
 
 ## Alternatives and compatibility
 

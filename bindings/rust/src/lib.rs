@@ -12,6 +12,8 @@ pub use combobox_notifications::{
 };
 mod menu_command_notifications;
 pub use menu_command_notifications::{MenuCommandNotificationV1, MenuNotificationV1};
+mod interaction_notifications;
+pub use interaction_notifications::{InteractionNotificationCategoryV1, InteractionNotificationV1};
 mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
@@ -491,6 +493,44 @@ fn checked_value_notification_functions_v1() -> Result<(u32, ValueNotificationPo
         return Err(NOTIFICATION_PROTOCOL_ERROR);
     }
     Ok((unsafe { categories() }, poll))
+}
+fn decode_value_notification_text_v1(
+    raw: &NotificationRawV1,
+    text: Vec<u8>,
+    required: u32,
+    enabled: u32,
+) -> Result<String> {
+    if raw.struct_size as usize != std::mem::size_of::<NotificationRawV1>()
+        || raw.schema_version != 1
+        || raw.flags & !1 != 0
+        || raw.text_length as usize >= text.len()
+        || text[raw.text_length as usize] != 0
+    {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    let legacy_kind = if raw.payload_kind == menu_command_notifications::PAYLOAD_V1 {
+        2
+    } else {
+        raw.kind
+    };
+    if required != raw.text_length + 1
+        || raw.legacy.text_length != raw.text_length
+        || raw.legacy.frame != raw.frame
+        || raw.legacy.node != raw.node
+        || raw.legacy.kind != legacy_kind
+        || !(1..=3).contains(&raw.kind)
+        || ((raw.flags & 1 != 0) != (raw.frame != 0))
+        || (((2..=4).contains(&raw.payload_kind)
+            || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
+            || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
+            || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1
+            || raw.payload_kind == combobox_notifications::PAYLOAD_V1
+            || raw.payload_kind == menu_command_notifications::PAYLOAD_V1)
+            && enabled & (1 << raw.payload_kind) == 0)
+    {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    String::from_utf8(text[..raw.text_length as usize].to_vec()).map_err(|_| Error(7))
 }
 #[derive(Clone, Debug)]
 pub struct ChangeEvent {
@@ -2591,6 +2631,14 @@ impl App {
         if enabled == 0 || enabled & required != required {
             return Err(Error(9));
         }
+        self.read_value_notification_with_mask_v1(poll, enabled)
+    }
+
+    fn read_value_notification_with_mask_v1(
+        &self,
+        poll: ValueNotificationPollV1,
+        enabled: u32,
+    ) -> Result<Option<(NotificationRawV1, String)>> {
         let mut required_copy = 0;
         let mut raw: NotificationRawV1 = unsafe { std::mem::zeroed() };
         let text = read_notification_text_v1(|text| {
@@ -2612,38 +2660,7 @@ impl App {
         let Some(text) = text else {
             return Ok(None);
         };
-        if raw.struct_size as usize != std::mem::size_of::<NotificationRawV1>()
-            || raw.schema_version != 1
-            || raw.flags & !1 != 0
-            || raw.text_length as usize >= text.len()
-            || text[raw.text_length as usize] != 0
-        {
-            return Err(NOTIFICATION_PROTOCOL_ERROR);
-        }
-        let legacy_kind = if raw.payload_kind == menu_command_notifications::PAYLOAD_V1 {
-            2
-        } else {
-            raw.kind
-        };
-        if required_copy != raw.text_length + 1
-            || raw.legacy.text_length != raw.text_length
-            || raw.legacy.frame != raw.frame
-            || raw.legacy.node != raw.node
-            || raw.legacy.kind != legacy_kind
-            || !(1..=3).contains(&raw.kind)
-            || ((raw.flags & 1 != 0) != (raw.frame != 0))
-            || (((2..=4).contains(&raw.payload_kind)
-                || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
-                || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
-                || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1
-                || raw.payload_kind == combobox_notifications::PAYLOAD_V1
-                || raw.payload_kind == menu_command_notifications::PAYLOAD_V1)
-                && enabled & (1 << raw.payload_kind) == 0)
-        {
-            return Err(NOTIFICATION_PROTOCOL_ERROR);
-        }
-        let text =
-            String::from_utf8(text[..raw.text_length as usize].to_vec()).map_err(|_| Error(7))?;
+        let text = decode_value_notification_text_v1(&raw, text, required_copy, enabled)?;
         Ok(Some((raw, text)))
     }
     fn value_metadata_v1(&self, raw: NotificationRawV1, text: String) -> MetadataV1 {
@@ -2765,7 +2782,10 @@ impl App {
         }
         check(status)?;
         text.truncate(event.text_length as usize);
-        Ok(Some((event, String::from_utf8(text).map_err(|_| Error(7))?)))
+        Ok(Some((
+            event,
+            String::from_utf8(text).map_err(|_| Error(7))?,
+        )))
     }
     pub fn dispatch(&mut self) -> Result<usize> {
         if self.slider_dispatching() || self.time_dispatching() {

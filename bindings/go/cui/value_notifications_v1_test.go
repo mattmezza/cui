@@ -3,6 +3,7 @@ package cui
 import (
 	"errors"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -186,6 +187,14 @@ func TestValueNotificationV1TextFIFO(t *testing.T) {
 	check(t, a.QueueText("héllo ✓"))
 	check(t, a.Step(.016))
 	if os.Getenv("CUI_VALUE_OLD") != "" {
+		if os.Getenv("CUI_VALUE_FIXTURE") != "unavailable" {
+			if _, err := a.InteractionNotificationCategoriesV1(); err == nil {
+				t.Fatal("incompatible provider reported interaction capabilities")
+			}
+			if _, present, err := a.PollInteractionNotificationV1(); present || err == nil {
+				t.Fatal("incompatible provider allowed interaction polling")
+			}
+		}
 		_, _, e := a.PollValueNotificationV1()
 		if e == nil {
 			t.Fatal("expected unavailable")
@@ -285,5 +294,158 @@ func TestValueNotificationV1Protocol(t *testing.T) {
 		if i >= 2 && (n.Selection.Handle.Slot != ^uint32(0) || n.Selection.Node != nil) {
 			t.Fatal("selection")
 		}
+	}
+}
+
+func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
+	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
+		t.Skip("explicit bridge library required")
+	}
+	a := app(t)
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	base := []InteractionNotificationCategoryV1{
+		InteractionScalarV1, InteractionTextV1, InteractionSelectionV1,
+	}
+	field := Input("filter")
+	if partial {
+		if !slices.Equal(categories, base) {
+			t.Fatalf("partial provider categories: %v", categories)
+		}
+		check(t, a.Mount(Column("root").Children(field)))
+		check(t, a.Step(0))
+		press(t, a, field)
+		check(t, a.QueueText("Quarterly ✓"))
+		check(t, a.Step(0))
+		n, ok, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if !ok || n.Value == nil || n.Value.Kind != ValueNotificationTextChangeV1 ||
+			n.Value.Text.Text != "Quarterly ✓" {
+			t.Fatalf("partial provider: %+v", n)
+		}
+		return
+	}
+	want := append(base, InteractionAttachmentActionV1, InteractionDialogActionV1,
+		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
+		InteractionButtonGroupChangeV1)
+	if !slices.Equal(categories, want) {
+		t.Fatalf("current provider categories: %v", categories)
+	}
+
+	menuCallbacks, groupCallbacks := 0, 0
+	refresh := Item("refresh", "Refresh")
+	menu := Menu("commands").Text("Commands").Children(refresh).Selected(refresh).
+		OnChange(func(event Event) {
+			if event.Selected != refresh {
+				t.Errorf("legacy menu command: %+v", event)
+			}
+			menuCallbacks++
+		})
+	day := Button("day").Text("Day")
+	week := Button("week").Text("Week")
+	group := ButtonGroup("range").Children(day, week).ButtonGroupSelection(ButtonGroupSingle, day).
+		OnButtonGroupChange(func(ButtonGroupChange) { groupCallbacks++ })
+	check(t, a.Mount(Column("root").GapPx(12).Children(menu, field, group)))
+	check(t, a.Step(0))
+	press(t, a, menu)
+	press(t, a, refresh)
+	press(t, a, field)
+	check(t, a.QueueText("Quarterly ✓"))
+	check(t, a.Step(0))
+	press(t, a, week)
+
+	next := func() InteractionNotificationV1 {
+		t.Helper()
+		n, ok, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if !ok {
+			t.Fatal("interaction missing")
+		}
+		return n
+	}
+	command := next().MenuCommand
+	edit := next().Value
+	click := next().Value
+	check(t, week.Remove())
+	change := next().ButtonGroupChange
+	if command == nil || command.Node != menu || command.CommandNode != refresh ||
+		command.Legacy.Type != 2 || command.Source != ActivationSourcePointerV1 {
+		t.Fatalf("unexpected Menu command: %+v", command)
+	}
+	if edit == nil || edit.Kind != ValueNotificationTextChangeV1 || edit.Node != field ||
+		edit.Text.Text != "Quarterly ✓" || edit.Frame <= command.Frame {
+		t.Fatalf("unexpected Input change: %+v", edit)
+	}
+	if click == nil || click.Kind != ValueNotificationActivationV1 || click.Node != week ||
+		click.Frame <= edit.Frame {
+		t.Fatalf("unexpected Button activation: %+v", click)
+	}
+	if change == nil || change.Node != group || change.Handle != change.Legacy.Handle ||
+		change.Frame != click.Frame || change.Mode != ButtonGroupSingle ||
+		change.ActivatedButton != nil || change.ActivatedHandle != click.Handle ||
+		!slices.Equal(change.SelectedButtons, []*Node{nil}) ||
+		!slices.Equal(change.SelectedHandles, []Handle{click.Handle}) ||
+		change.Legacy.SelectedHandle != click.Handle || !change.HasSource ||
+		change.Source != ButtonGroupSourcePointer || !change.HasEventIndex {
+		t.Fatalf("unexpected ButtonGroup change: %+v", change)
+	}
+	_, ok, err := a.PollInteractionNotificationV1()
+	check(t, err)
+	if ok {
+		t.Fatal("the mixed queue should be empty")
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || menuCallbacks != 0 || groupCallbacks != 0 {
+		t.Fatal("manual polling replayed handlers")
+	}
+	press(t, a, menu)
+	press(t, a, refresh)
+	count, err = a.Dispatch()
+	check(t, err)
+	if count != 1 || menuCallbacks != 1 || groupCallbacks != 0 {
+		t.Fatal("manual polling changed legacy callback dispatch")
+	}
+	check(t, a.Close())
+	if edit.Text.Text != "Quarterly ✓" || change.SelectedHandles[0] != click.Handle {
+		t.Fatal("copied payload changed after close")
+	}
+}
+
+func TestInteractionNotificationV1Negotiation(t *testing.T) {
+	mode := os.Getenv("CUI_VALUE_FIXTURE")
+	if mode != "unavailable" && mode != "no-v1" {
+		t.Skip("synthetic provider required")
+	}
+	a := app(t)
+	activations := 0
+	button := Button("save").Text("Save").OnClick(func(Event) { activations++ })
+	check(t, a.Mount(Column("root").Children(button)))
+	check(t, a.Step(0))
+	press(t, a, button)
+	categories, err := a.InteractionNotificationCategoriesV1()
+	if mode == "no-v1" {
+		if err == nil || categories != nil {
+			t.Fatal("incompatible provider reported categories")
+		}
+		if _, present, err := a.PollInteractionNotificationV1(); err == nil || present {
+			t.Fatal("incompatible provider allowed polling")
+		}
+		count, err := a.Dispatch()
+		check(t, err)
+		if count != 1 || activations != 1 {
+			t.Fatal("the pending activation did not reach the legacy callback")
+		}
+		return
+	}
+	check(t, err)
+	if categories == nil || len(categories) != 0 {
+		t.Fatalf("unexpected known categories: %v", categories)
+	}
+	n, ok, err := a.PollInteractionNotificationV1()
+	check(t, err)
+	if !ok || n.Value == nil || n.Value.Node != button || n.Value.Kind != ValueNotificationActivationV1 {
+		t.Fatalf("zero optional mask lost ordinary activation: %+v", n)
 	}
 }

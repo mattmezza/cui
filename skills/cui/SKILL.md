@@ -502,11 +502,12 @@ or Go's `SupportsMenuCommandNotifications`. The typed record is ACTIVATE and
 its legacy snapshot is CHANGE. The poll drains the shared queue, so use one
 path per side effect. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
-In Python and JS/TS, check `interaction_notification_categories_v1` and use
-the shared `poll_interaction_notifications_v1` iterator in Python or
-`poll_interaction_notification_v1` in JS/TS to read all negotiated types,
-including ButtonGroup selection. Go and Rust still use family-specific
-polls. See the shared stream example in `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
+Check `interaction_notification_categories_v1` before reading the shared typed
+stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use
+`poll_interaction_notification_v1`. Go uses `InteractionNotificationCategoriesV1`
+and `PollInteractionNotificationV1`. The poll includes supported ButtonGroup
+selections and invokes no callbacks. See the runnable examples in
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field

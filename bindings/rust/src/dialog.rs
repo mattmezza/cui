@@ -297,7 +297,7 @@ impl App {
         }
     }
 
-    fn decode_dialog_action(
+    pub(super) fn decode_dialog_action(
         &self,
         raw: NotificationRawV1,
         text: String,
@@ -336,7 +336,7 @@ impl App {
         })
     }
 
-    fn decode_dialog_close(
+    pub(super) fn decode_dialog_close(
         &self,
         raw: NotificationRawV1,
         text: String,

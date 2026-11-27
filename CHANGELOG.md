@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Python, JavaScript and TypeScript can read all supported typed interaction
-  snapshots from one poll, including ButtonGroup selection and its child
-  Click. Existing family-specific polls and callbacks stay available.
+- Python, JavaScript, TypeScript, Go and Rust can read all supported typed
+  interaction snapshots from one poll, including ButtonGroup selection and
+  its child Click. Existing family-specific polls and callbacks stay available.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into typed
   Menu and DropdownButton Item activations with the captured command handle
   and available input evidence. Existing Change callbacks and the separate

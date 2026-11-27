@@ -282,25 +282,42 @@ accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [Dropdow
 
 ## Read one typed interaction stream
 
-Python, JavaScript and TypeScript can consume the supported typed categories
-together. This includes ButtonGroup selection snapshots on the same queue as
-their preceding child Clicks. Go and Rust currently offer the family-specific
-pollers described above.
+Python, JavaScript, TypeScript, Go and Rust can consume the supported typed
+categories together. This includes ButtonGroup selection snapshots on the same
+queue as their preceding child Clicks.
 
-- Call `interaction_notification_categories_v1()` to check the optional
-  categories before consuming records. Python returns a tuple or `None`.
-  JS/TS returns a read-only array or `undefined`. The absent value means the
-  provider lacks compatible V1 polling. An empty collection still supports
-  the original envelope, including ordinary Clicks and legacy changes.
-- Call `poll_interaction_notifications_v1()` in Python after `step()`, or
-  `poll_interaction_notification_v1()` in JS/TS after `step_only()`. Python
-  iterates to empty. JS/TS returns one record or `undefined` at a time. Choose
-  this poll or callback dispatch for each side effect because they consume
-  the same records. Check `kind` or the Python notification class.
-- The poll selects the supported categories that the wrapper can decode.
-  An unavailable category keeps its ordinary projection. The ButtonGroup
-  record owns historical selected and activated handles, with optional node
-  references. Input evidence is optional and local to the record's frame.
+| Builder | Probe before consuming records | Manual poll after a frame | Result |
+| --- | --- | --- | --- |
+| Python | `interaction_notification_categories_v1()` | `poll_interaction_notifications_v1()` after `step()` | Iterator of notification classes |
+| JS/TS | `interaction_notification_categories_v1()` | `poll_interaction_notification_v1()` after `step_only()` | One tagged object or `undefined` |
+| Go | `InteractionNotificationCategoriesV1()` | `PollInteractionNotificationV1()` after `Step()` | One struct with exactly one nonnil variant, a presence flag, and an error |
+| Rust | `interaction_notification_categories_v1()` | `poll_interaction_notification_v1()` after `step()` | `Result<Option<InteractionNotificationV1>>` with a non-exhaustive enum |
+
+A compatible provider can report an empty category collection and still
+deliver ordinary Clicks and legacy changes. An incompatible provider reports
+no capability in Python and JS/TS or an error in Go and Rust, and leaves the
+queue intact. Reports include only categories that both provider and wrapper
+understand. An unavailable optional category keeps its ordinary projection.
+The ButtonGroup record owns historical selected and activated handles and can
+include live node references. Input evidence, when present, applies to the
+recorded frame.
+
+Choose manual polling or callback dispatch for each side effect. Both consume
+the same records and manual polling invokes no callbacks.
+
+Runnable [Go](../bindings/go/examples/interaction_notifications/main.go) and
+[Rust](../bindings/rust/examples/interaction_notifications.rs) examples build an
+export toolbar, exercise it with synthetic pointer input, and update a status
+label from the typed Menu command. Run from the indicated binding directory
+with a current bundled or shared provider and expect `Export CSV` followed by
+`Grid selected: true`.
+
+```sh
+# bindings/go
+go run ./examples/interaction_notifications
+# bindings/rust
+cargo run --example interaction_notifications
+```
 
 This Python example builds a small export toolbar and prints a command and a
 toggle selection from the same stream. Run it with a current CUI bridge.

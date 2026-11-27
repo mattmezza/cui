@@ -62,6 +62,16 @@ impl App {
                 .map(Some);
         }
 
+        self.decode_combobox_change(raw, text)
+            .map(ComboBoxNotificationV1::Change)
+            .map(Some)
+    }
+
+    pub(super) fn decode_combobox_change(
+        &self,
+        raw: crate::NotificationRawV1,
+        text: String,
+    ) -> Result<ComboBoxChangeNotificationV1> {
         let wire = unsafe { raw.payload.combobox };
         let selected = wire.selected;
         if raw.kind != 2
@@ -82,13 +92,11 @@ impl App {
             2 if selected.slot != 0 => ComboBoxChangeReason::Selection,
             _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
         };
-        Ok(Some(ComboBoxNotificationV1::Change(
-            ComboBoxChangeNotificationV1 {
-                metadata: self.value_metadata_v1(raw, text),
-                reason,
-                selected_handle: selected.into(),
-                selected_node: self.value_notification_node_v1(selected),
-            },
-        )))
+        Ok(ComboBoxChangeNotificationV1 {
+            metadata: self.value_metadata_v1(raw, text),
+            reason,
+            selected_handle: selected.into(),
+            selected_node: self.value_notification_node_v1(selected),
+        })
     }
 }

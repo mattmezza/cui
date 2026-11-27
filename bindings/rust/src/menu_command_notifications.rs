@@ -55,6 +55,16 @@ impl App {
                 .map(Some);
         }
 
+        self.decode_menu_command(raw, text)
+            .map(MenuNotificationV1::Command)
+            .map(Some)
+    }
+
+    pub(super) fn decode_menu_command(
+        &self,
+        raw: crate::NotificationRawV1,
+        text: String,
+    ) -> Result<MenuCommandNotificationV1> {
         let wire = unsafe { raw.payload.menu_command };
         let command = wire.command;
         if raw.kind != 1
@@ -73,14 +83,12 @@ impl App {
         }
         let (source, event_index) =
             decode_activation_evidence_v1(wire.source, wire.flags, wire.event_index)?;
-        Ok(Some(MenuNotificationV1::Command(
-            MenuCommandNotificationV1 {
-                metadata: self.value_metadata_v1(raw, text),
-                command_handle: command.into(),
-                command_node: self.value_notification_node_v1(command),
-                source,
-                event_index,
-            },
-        )))
+        Ok(MenuCommandNotificationV1 {
+            metadata: self.value_metadata_v1(raw, text),
+            command_handle: command.into(),
+            command_node: self.value_notification_node_v1(command),
+            source,
+            event_index,
+        })
     }
 }

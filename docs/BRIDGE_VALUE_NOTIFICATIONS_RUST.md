@@ -6,6 +6,9 @@ is a separate opt-in owning view over the existing queue. The original
 exhaustive matches. This adds no listeners, foreign synchronous requests or dispatch
 hooks. Polling and `dispatch`/`run` divide the same FIFO; they do not broadcast copies.
 
+Use `poll_interaction_notification_v1` to receive the supported typed categories together,
+including ButtonGroup changes. [Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
+
 ```rust
 use cui_builders::{App, Kind, ValueNotificationV1};
 fn main() -> Result<(), cui_builders::Error> {

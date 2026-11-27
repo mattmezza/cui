@@ -5,6 +5,9 @@ manual owning view over the existing FIFO. `PollNotificationV1`, its struct and 
 legacy `PollEvent`, `Dispatch`, `Step` and `Run` keep their contracts. Nothing here
 registers callbacks, broadcasts events or makes foreign synchronous requests.
 
+Use `PollInteractionNotificationV1` to receive the supported typed categories together,
+including ButtonGroup changes. [Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
+
 ```go
 field := cui.Input("name")
 app, err := cui.New(cui.Options{})

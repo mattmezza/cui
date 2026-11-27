@@ -206,6 +206,10 @@ fn real_text_fifo_or_older_library_no_drain() {
         a.queue_text("héllo ✓").unwrap();
         a.step(0.016).unwrap();
         if std::env::var_os("CUI_VALUE_OLD").is_some() {
+            if std::env::var("CUI_VALUE_FIXTURE").as_deref() != Ok("unavailable") {
+                assert!(a.interaction_notification_categories_v1().is_err());
+                assert!(a.poll_interaction_notification_v1().is_err());
+            }
             assert!(a.poll_value_notification_v1().is_err());
             match a.poll_notification_v1().unwrap().unwrap() {
                 NotificationV1::Legacy(m) => assert_eq!(m.legacy.text, "héllo ✓"),
@@ -389,4 +393,159 @@ fn real_initial_boolean_and_table_views() {
         }
         x => panic!("{x:?}"),
     }
+}
+
+#[test]
+fn real_interaction_notification_v1_mixed_fifo() {
+    use InteractionNotificationCategoryV1::*;
+    let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
+    if !real() && !partial {
+        return;
+    }
+    let mut app = App::headless(800., 800.).unwrap();
+    let categories = app.interaction_notification_categories_v1().unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    if partial {
+        assert_eq!(categories, [Scalar, Text, Selection]);
+        let field = app.child(root, Kind::Input, "filter").unwrap();
+        app.step(0.).unwrap();
+        press(&mut app, field);
+        app.queue_text("Quarterly ✓").unwrap();
+        app.step(0.).unwrap();
+        assert!(matches!(
+            app.poll_interaction_notification_v1().unwrap(),
+            Some(InteractionNotificationV1::Value(ValueNotificationV1::TextChange(meta, text)))
+                if meta.node == Some(field) && text == "Quarterly ✓"
+        ));
+        return;
+    }
+    assert_eq!(
+        categories,
+        [
+            Scalar,
+            Text,
+            Selection,
+            AttachmentAction,
+            DialogAction,
+            DialogClose,
+            ComboBoxChange,
+            MenuCommand,
+            ButtonGroupChange
+        ]
+    );
+
+    let menu = app.child(root, Kind::Menu, "commands").unwrap();
+    let refresh = app.child(menu, Kind::Item, "refresh").unwrap();
+    app.text(menu, "Commands")
+        .unwrap()
+        .text(refresh, "Refresh")
+        .unwrap();
+    app.select(menu, refresh).unwrap();
+    let field = app.child(root, Kind::Input, "filter").unwrap();
+    let group = app
+        .build_button_group(Some(root), "range")
+        .unwrap()
+        .finish();
+    let day = app.child(group, Kind::Button, "day").unwrap();
+    let week = app.child(group, Kind::Button, "week").unwrap();
+    app.text(day, "Day").unwrap().text(week, "Week").unwrap();
+    app.set_button_group_selection(group, ButtonGroupMode::Single, &[day])
+        .unwrap();
+
+    let legacy = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = legacy.clone();
+    app.on_change_event(menu, move |event| seen.borrow_mut().push(event.selected))
+        .unwrap();
+    app.on_button_group_change(group, |_| panic!("manual poll replayed a group callback"))
+        .unwrap();
+    app.step(0.).unwrap();
+    press(&mut app, menu);
+    press(&mut app, refresh);
+    press(&mut app, field);
+    app.queue_text("Quarterly ✓").unwrap();
+    app.step(0.).unwrap();
+    press(&mut app, week);
+
+    let next = |app: &mut App| app.poll_interaction_notification_v1().unwrap().unwrap();
+    let InteractionNotificationV1::MenuCommand(command) = next(&mut app) else {
+        panic!("missing Menu command");
+    };
+    let InteractionNotificationV1::Value(ValueNotificationV1::TextChange(edit, text)) =
+        next(&mut app)
+    else {
+        panic!("missing Input change");
+    };
+    let InteractionNotificationV1::Value(ValueNotificationV1::Activation(click)) = next(&mut app)
+    else {
+        panic!("missing Button activation");
+    };
+    app.remove(week).unwrap();
+    let InteractionNotificationV1::ButtonGroupChange(change) = next(&mut app) else {
+        panic!("missing ButtonGroup change");
+    };
+
+    assert_eq!(command.metadata.node, Some(menu));
+    assert_eq!(command.command_node, Some(refresh));
+    assert_eq!(command.metadata.legacy.kind, 2);
+    assert_eq!(command.source, Some(ActivationSourceV1::Pointer));
+    assert_eq!(edit.node, Some(field));
+    assert_eq!(text, "Quarterly ✓");
+    assert!(command.metadata.frame < edit.frame && edit.frame < click.frame);
+    assert_eq!(click.node, Some(week));
+    assert_eq!(change.metadata.node, Some(group));
+    assert_eq!(change.metadata.frame, click.frame);
+    assert_eq!(change.mode, ButtonGroupMode::Single);
+    assert_eq!(change.metadata.legacy.selected_handle, click.handle);
+    assert_eq!(change.activated.handle, click.handle);
+    assert_eq!(change.activated.node, None);
+    assert_eq!(change.selected.len(), 1);
+    assert_eq!(change.selected[0].node, None);
+    assert_eq!(change.selected[0].handle, click.handle);
+    assert_eq!(change.source, Some(ButtonGroupSource::Pointer));
+    assert!(change.event_index.is_some());
+    assert!(app.poll_interaction_notification_v1().unwrap().is_none());
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert!(legacy.borrow().is_empty());
+
+    press(&mut app, menu);
+    press(&mut app, refresh);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(*legacy.borrow(), vec![Some(refresh)]);
+    drop(app);
+    assert_eq!(edit.legacy.text, "Quarterly ✓");
+    assert_eq!(change.selected[0].handle, click.handle);
+}
+
+#[test]
+fn interaction_notification_negotiation() {
+    let mode = std::env::var("CUI_VALUE_FIXTURE");
+    if !matches!(mode.as_deref(), Ok("unavailable" | "no-v1")) {
+        return;
+    }
+    let mut app = App::headless(800., 800.).unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    let button = app.child(root, Kind::Button, "save").unwrap();
+    app.text(button, "Save").unwrap();
+    app.step(0.).unwrap();
+    press(&mut app, button);
+    if mode.as_deref() == Ok("no-v1") {
+        assert!(app.interaction_notification_categories_v1().is_err());
+        assert!(app.poll_interaction_notification_v1().is_err());
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+        let seen = calls.clone();
+        app.on_click(button, move || seen.set(seen.get() + 1))
+            .unwrap();
+        assert_eq!(app.dispatch().unwrap(), 1);
+        assert_eq!(calls.get(), 1);
+        return;
+    }
+    assert!(app
+        .interaction_notification_categories_v1()
+        .unwrap()
+        .is_empty());
+    assert!(matches!(
+        app.poll_interaction_notification_v1().unwrap(),
+        Some(InteractionNotificationV1::Value(ValueNotificationV1::Activation(meta)))
+            if meta.node == Some(button)
+    ));
 }

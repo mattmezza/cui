@@ -236,7 +236,7 @@ static cui_bridge_status go_poll_notification_v1(cui_bridge_app *app,
 typedef cui_bridge_status (*notification_value_poll_fn)(cui_bridge_app *, uint32_t, uint32_t,
     cui_bridge_notification_v1 *, char *, uint32_t, uint32_t *);
 static cui_bridge_status go_value_notification_setup(uint32_t wanted, uint32_t required_mask,
-    notification_value_poll_fn *out_poll, uint32_t *enabled_out) {
+    int allow_empty, notification_value_poll_fn *out_poll, uint32_t *enabled_out) {
  notification_query_fn size = NULL, versions = NULL, payloads = NULL;
  notification_value_poll_fn poll = NULL;
 #if defined(CUI_GO_STATIC)
@@ -263,20 +263,16 @@ static cui_bridge_status go_value_notification_setup(uint32_t wanted, uint32_t r
   return CUI_BRIDGE_BACKEND_UNAVAILABLE;
  if (size() != sizeof(cui_bridge_notification_v1)) return CUI_BRIDGE_INVALID_ARGUMENT;
  uint32_t enabled = payloads() & wanted;
- if (!enabled || (enabled & required_mask) != required_mask) return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+ if ((!allow_empty && !enabled) || (enabled & required_mask) != required_mask) return CUI_BRIDGE_BACKEND_UNAVAILABLE;
  *out_poll = poll;
  *enabled_out = enabled;
  return CUI_BRIDGE_OK;
 }
 static cui_bridge_status go_poll_value_notification_v1(cui_bridge_app *app,
     cui_bridge_notification_v1 *out, char *text, uint32_t capacity, uint32_t *required,
-    uint32_t required_mask, uint32_t *enabled_out) {
+    uint32_t wanted, uint32_t required_mask, int allow_empty, uint32_t *enabled_out) {
  notification_value_poll_fn poll;
- uint32_t wanted = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
-                   CUI_BRIDGE_VALUE_SELECTION_V1 | required_mask;
- if (required_mask == CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
-  wanted |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
- cui_bridge_status status = go_value_notification_setup(wanted, required_mask, &poll, enabled_out);
+ cui_bridge_status status = go_value_notification_setup(wanted, required_mask, allow_empty, &poll, enabled_out);
  if (status != CUI_BRIDGE_OK) return status;
  return poll(app, (uint32_t)sizeof(*out), *enabled_out, out, text, capacity, required);
 }
@@ -303,7 +299,11 @@ static cui_bridge_menu_command_notice_v1 go_notification_menu_command(const cui_
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
- return go_value_notification_setup(mask, mask, &poll, &enabled) == CUI_BRIDGE_OK;
+ return go_value_notification_setup(mask, mask, 0, &poll, &enabled) == CUI_BRIDGE_OK;
+}
+static cui_bridge_status go_interaction_value_categories(uint32_t mask, uint32_t *enabled) {
+ notification_value_poll_fn poll;
+ return go_value_notification_setup(mask, 0, 1, &poll, enabled);
 }
 static int bridge_initialized;
 _Static_assert(sizeof(cui_bridge_box_shadow_v1)==24, "shadow V1 layer size");
@@ -922,10 +922,10 @@ static cui_bridge_status go_button_group_get(cui_bridge_app *a, cui_bridge_node 
     cui_bridge_node *children, uint32_t capacity, uint32_t *required) {
  return button_group_get(a, n, mode, children, capacity, required);
 }
-static cui_bridge_status go_button_group_poll(cui_bridge_app *a, cui_bridge_button_group_notification_v1 *out,
+static cui_bridge_status go_button_group_poll(cui_bridge_app *a, uint32_t enabled, cui_bridge_button_group_notification_v1 *out,
     char *text, uint32_t text_capacity, uint32_t *required_text, cui_bridge_node *selected,
     uint32_t selection_capacity, uint32_t *required_selection) {
- return button_group_poll(a, sizeof(*out), 0, out, text, text_capacity, required_text,
+ return button_group_poll(a, sizeof(*out), enabled, out, text, text_capacity, required_text,
                           selected, selection_capacity, required_selection);
 }
 
@@ -1053,7 +1053,7 @@ static int go_attachment_actions_supported(void) {
  notification_value_poll_fn poll;
  uint32_t enabled;
  return attachment_set_actions && go_value_notification_setup(CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1,
-  CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1, &poll, &enabled) == CUI_BRIDGE_OK;
+  CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1, 0, &poll, &enabled) == CUI_BRIDGE_OK;
 }
 static cui_bridge_status go_attachment_set_actions(cui_bridge_app *app, cui_bridge_node node, uint32_t mask) {
  return attachment_set_actions(app, node, mask);
@@ -3861,6 +3861,14 @@ func (a *App) PollComboBoxNotificationV1() (ComboBoxNotificationV1, bool, error)
 		}
 		return ComboBoxNotificationV1{Value: &value}, true, nil
 	}
+	change, err := a.decodeComboBoxChangeNotificationV1(raw, query)
+	if err != nil {
+		return ComboBoxNotificationV1{}, false, err
+	}
+	return ComboBoxNotificationV1{Change: &change}, true, nil
+}
+
+func (a *App) decodeComboBoxChangeNotificationV1(raw C.cui_bridge_notification_v1, query string) (ComboBoxChangeNotificationV1, error) {
 	wire := C.go_notification_combobox(&raw)
 	selected := wire.selected
 	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != C.CUI_BRIDGE_COMBOBOX ||
@@ -3870,9 +3878,9 @@ func (a *App) PollComboBoxNotificationV1() (ComboBoxNotificationV1, bool, error)
 		((selected.slot == 0) != (selected.generation == 0)) ||
 		(wire.reason != C.CUI_BRIDGE_COMBOBOX_QUERY_V1 && wire.reason != C.CUI_BRIDGE_COMBOBOX_SELECTION_V1) ||
 		(wire.reason == C.CUI_BRIDGE_COMBOBOX_SELECTION_V1 && selected.slot == 0) {
-		return ComboBoxNotificationV1{}, false, errors.New("invalid ComboBox change notification")
+		return ComboBoxChangeNotificationV1{}, errors.New("invalid ComboBox change notification")
 	}
-	change := &ComboBoxChangeNotificationV1{
+	change := ComboBoxChangeNotificationV1{
 		Handle:         Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
 		Node:           a.nodes[keyID(raw.node)],
 		Frame:          uint64(raw.frame_sequence),
@@ -3882,7 +3890,7 @@ func (a *App) PollComboBoxNotificationV1() (ComboBoxNotificationV1, bool, error)
 		SelectedHandle: Handle{uint32(selected.slot), uint32(selected.generation)},
 		SelectedNode:   a.nodes[keyID(selected)],
 	}
-	return ComboBoxNotificationV1{Change: change}, true, nil
+	return change, nil
 }
 
 // SupportsMenuCommandNotifications checks the optional command category and exact V1 layout.
@@ -3914,6 +3922,14 @@ func (a *App) PollMenuCommandNotificationV1() (MenuNotificationV1, bool, error) 
 		}
 		return MenuNotificationV1{Value: &value}, true, nil
 	}
+	notice, err := a.decodeMenuCommandNotificationV1(raw, text)
+	if err != nil {
+		return MenuNotificationV1{}, false, err
+	}
+	return MenuNotificationV1{Command: &notice}, true, nil
+}
+
+func (a *App) decodeMenuCommandNotificationV1(raw C.cui_bridge_notification_v1, text string) (MenuCommandNotificationV1, error) {
 	wire := C.go_notification_menu_command(&raw)
 	command := wire.command
 	if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE ||
@@ -3922,9 +3938,9 @@ func (a *App) PollMenuCommandNotificationV1() (MenuNotificationV1, bool, error) 
 		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != C.double(command.slot) ||
 		command.slot == 0 || command.generation == 0 || command != raw.legacy.selected ||
 		!validActivationEvidenceV1(wire.source, wire.flags, wire.event_index) {
-		return MenuNotificationV1{}, false, errors.New("invalid Menu command notification")
+		return MenuCommandNotificationV1{}, errors.New("invalid Menu command notification")
 	}
-	notice := &MenuCommandNotificationV1{
+	notice := MenuCommandNotificationV1{
 		Handle:        Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
 		Node:          a.nodes[keyID(raw.node)],
 		Frame:         uint64(raw.frame_sequence),
@@ -3937,10 +3953,21 @@ func (a *App) PollMenuCommandNotificationV1() (MenuNotificationV1, bool, error) 
 		index := uint32(wire.event_index)
 		notice.EventIndex = &index
 	}
-	return MenuNotificationV1{Command: notice}, true, nil
+	return notice, nil
 }
 
+const baseValueNotificationMaskV1 = C.CUI_BRIDGE_VALUE_SCALAR_V1 |
+	C.CUI_BRIDGE_VALUE_TEXT_V1 | C.CUI_BRIDGE_VALUE_SELECTION_V1
+
 func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_notification_v1, string, bool, error) {
+	wanted := baseValueNotificationMaskV1 | requiredMask
+	if requiredMask == C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 {
+		wanted |= C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
+	}
+	return a.readValueNotificationMaskedV1(wanted, requiredMask, 0)
+}
+
+func (a *App) readValueNotificationMaskedV1(wanted, requiredMask C.uint32_t, allowEmpty C.int) (C.cui_bridge_notification_v1, string, bool, error) {
 	var raw C.cui_bridge_notification_v1
 	if err := a.check(); err != nil {
 		return raw, "", false, err
@@ -3949,7 +3976,7 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	var enabled C.uint32_t
 	buffer, err := readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
 		var required C.uint32_t
-		code := C.go_poll_value_notification_v1(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])), C.uint32_t(len(buffer)), &required, requiredMask, &enabled)
+		code := C.go_poll_value_notification_v1(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])), C.uint32_t(len(buffer)), &required, wanted, requiredMask, allowEmpty, &enabled)
 		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY && code != C.CUI_BRIDGE_CAPACITY {
 			return 0, 0, result(code)
 		}
@@ -3959,8 +3986,13 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	if err != nil || buffer == nil {
 		return raw, "", false, err
 	}
+	text, err := decodeValueNotificationTextV1(raw, buffer, requiredCopy, enabled)
+	return raw, text, err == nil, err
+}
+
+func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []byte, requiredCopy uint32, enabled C.uint32_t) (string, error) {
 	if raw.struct_size != C.sizeof_cui_bridge_notification_v1 || raw.schema_version != 1 || uint64(raw.text_length) >= uint64(len(buffer)) || buffer[int(raw.text_length)] != 0 || raw.flags & ^C.uint32_t(1) != 0 {
-		return raw, "", false, errors.New("invalid notification V1 layout/text/flags")
+		return "", errors.New("invalid notification V1 layout/text/flags")
 	}
 	tag := raw.payload_kind
 	legacyType := raw.kind
@@ -3970,20 +4002,20 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	if requiredCopy != uint32(raw.text_length)+1 || raw.legacy.text_length != raw.text_length ||
 		raw.legacy.frame_sequence != raw.frame_sequence || raw.legacy.node != raw.node || C.uint32_t(raw.legacy._type) != legacyType ||
 		raw.kind < 1 || raw.kind > 3 || ((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
-		return raw, "", false, errors.New("invalid value notification V1 metadata")
+		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
 		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
 		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE || tag == C.CUI_BRIDGE_PAYLOAD_COMBOBOX ||
 		tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND
 	if optional && enabled&(1<<tag) == 0 {
-		return raw, "", false, errors.New("unnegotiated value notification V1 payload")
+		return "", errors.New("unnegotiated value notification V1 payload")
 	}
 	text := string(buffer[:int(raw.text_length)])
 	if !utf8.ValidString(text) {
-		return raw, "", false, errors.New("invalid notification V1 UTF-8")
+		return "", errors.New("invalid notification V1 UTF-8")
 	}
-	return raw, text, true, nil
+	return text, nil
 }
 
 func (a *App) decodeValueNotificationV1(raw C.cui_bridge_notification_v1, text string) (ValueNotificationV1, bool, error) {
@@ -8417,56 +8449,82 @@ func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool,
 	if !supported {
 		return ButtonGroupEvent{}, false, ErrButtonGroupSelectionUnavailable
 	}
-	var raw C.cui_bridge_button_group_notification_v1
-	var selected [buttonGroupMaxChildren]C.cui_bridge_node
-	var count C.uint32_t
-	buffer, err := readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
-		var required C.uint32_t
-		code := C.go_button_group_poll(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])),
-			C.uint32_t(len(buffer)), &required, &selected[0], buttonGroupMaxChildren, &count)
-		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
-			!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
-			return 0, 0, result(code)
-		}
-		if count > buttonGroupMaxChildren {
-			return 0, 0, errors.New("invalid ButtonGroup notification capacity")
-		}
-		return uint32(code), uint32(required), nil
-	})
-	if err != nil || buffer == nil {
+	record, err := a.readButtonGroupNotificationV1(0, allowLargeText)
+	if err != nil || record == nil {
 		return ButtonGroupEvent{}, false, err
 	}
-	notification := raw.notification
-	change := raw.change
-	length := notification.text_length
-	if raw.schema_version != 1 || raw.struct_size != C.sizeof_cui_bridge_button_group_notification_v1 ||
-		notification.schema_version != 1 || notification.struct_size != C.sizeof_cui_bridge_notification_v1 ||
-		length >= C.uint32_t(len(buffer)) || notification.legacy.text_length != length ||
-		buffer[length] != 0 || count != change.selected_count {
-		return ButtonGroupEvent{}, false, errors.New("invalid ButtonGroup notification layout")
-	}
-	event, err := a.legacyEvent(notification.legacy, string(buffer[:length]))
+	notification := record.raw.notification
+	change := record.raw.change
+	event, err := a.legacyEvent(notification.legacy, string(record.text[:notification.text_length]))
 	if err != nil {
 		return ButtonGroupEvent{}, false, err
 	}
 	output := ButtonGroupEvent{Event: event}
-	if change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && count == 0 {
+	if change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && record.count == 0 {
 		return output, true, nil
 	}
+	output.Change, err = a.decodeButtonGroupChangeV1(event, notification.node_kind, record)
+	if err != nil {
+		return ButtonGroupEvent{}, false, err
+	}
+	return output, true, nil
+}
+
+type buttonGroupRecordV1 struct {
+	raw             C.cui_bridge_button_group_notification_v1
+	selected        [buttonGroupMaxChildren]C.cui_bridge_node
+	text            []byte
+	required, count C.uint32_t
+}
+
+func (a *App) readButtonGroupNotificationV1(enabled C.uint32_t, allowLargeText bool) (*buttonGroupRecordV1, error) {
+	record := &buttonGroupRecordV1{}
+	var err error
+	record.text, err = readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
+		record.required = 0
+		code := C.go_button_group_poll(a.ptr, enabled, &record.raw, (*C.char)(unsafe.Pointer(&buffer[0])),
+			C.uint32_t(len(buffer)), &record.required, &record.selected[0], buttonGroupMaxChildren, &record.count)
+		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
+			!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
+			return 0, 0, result(code)
+		}
+		if record.count > buttonGroupMaxChildren {
+			return 0, 0, errors.New("invalid ButtonGroup notification capacity")
+		}
+		return uint32(code), uint32(record.required), nil
+	})
+	if err != nil || record.text == nil {
+		return nil, err
+	}
+	raw := record.raw
+	notification := raw.notification
+	length := notification.text_length
+	if raw.schema_version != 1 || raw.struct_size != C.sizeof_cui_bridge_button_group_notification_v1 ||
+		notification.schema_version != 1 || notification.struct_size != C.sizeof_cui_bridge_notification_v1 ||
+		length >= C.uint32_t(len(record.text)) || notification.legacy.text_length != length ||
+		record.text[length] != 0 || record.count != raw.change.selected_count {
+		return nil, errors.New("invalid ButtonGroup notification layout")
+	}
+	return record, nil
+}
+
+func (a *App) decodeButtonGroupChangeV1(event Event, nodeKind C.uint32_t, record *buttonGroupRecordV1) (*ButtonGroupChange, error) {
+	change := record.raw.change
+	selected, count := &record.selected, record.count
 	const sourceFlag = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
 	const indexFlag = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
-	if event.Type != int(C.CUI_BRIDGE_EVENT_CHANGE) || notification.node_kind != buttonGroupKind ||
+	if event.Type != int(C.CUI_BRIDGE_EVENT_CHANGE) || nodeKind != buttonGroupKind ||
 		event.Node.buttonGroup == nil || change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 ||
 		change.activated.slot == 0 || change.activated.generation == 0 ||
 		change.flags & ^C.uint32_t(sourceFlag|indexFlag) != 0 ||
 		(change.flags&sourceFlag != 0 && (change.source < C.CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 ||
 			change.source > C.CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1)) {
-		return ButtonGroupEvent{}, false, errors.New("invalid ButtonGroup Change")
+		return nil, errors.New("invalid ButtonGroup Change")
 	}
 	mode := ButtonGroupMode(change.mode)
 	handles, buttons, err := a.decodeButtonGroupSelection(mode, selected[:], count)
 	if err != nil {
-		return ButtonGroupEvent{}, false, err
+		return nil, err
 	}
 	value := &ButtonGroupChange{Event: event, Mode: mode, SelectedHandles: handles, SelectedButtons: buttons,
 		ActivatedHandle: Handle{uint32(change.activated.slot), uint32(change.activated.generation)},
@@ -8477,6 +8535,154 @@ func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool,
 	if change.flags&indexFlag != 0 {
 		value.EventIndex, value.HasEventIndex = uint32(change.event_index), true
 	}
-	output.Change = value
-	return output, true, nil
+	return value, nil
+}
+
+var interactionValueCategoriesV1 = [...]struct {
+	mask     C.uint32_t
+	category InteractionNotificationCategoryV1
+}{
+	{C.CUI_BRIDGE_VALUE_SCALAR_V1, InteractionScalarV1},
+	{C.CUI_BRIDGE_VALUE_TEXT_V1, InteractionTextV1},
+	{C.CUI_BRIDGE_VALUE_SELECTION_V1, InteractionSelectionV1},
+	{C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1, InteractionAttachmentActionV1},
+	{C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1, InteractionDialogActionV1},
+	{C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, InteractionDialogCloseV1},
+	{C.CUI_BRIDGE_VALUE_COMBOBOX_V1, InteractionComboBoxChangeV1},
+	{C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1, InteractionMenuCommandV1},
+}
+
+func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
+	if err := a.check(); err != nil {
+		return 0, err
+	}
+	var wanted, enabled C.uint32_t
+	for _, category := range interactionValueCategoriesV1 {
+		wanted |= category.mask
+	}
+	code := C.go_interaction_value_categories(wanted, &enabled)
+	return enabled, result(code)
+}
+
+func hasInteractionGroupV1() bool {
+	return C.go_button_group_versions()&C.CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 != 0
+}
+
+// InteractionNotificationCategoriesV1 lists the optional categories this
+// provider can deliver. An empty list still allows ordinary records. An
+// incompatible provider returns an error without consuming queued records.
+func (a *App) InteractionNotificationCategoriesV1() ([]InteractionNotificationCategoryV1, error) {
+	enabled, err := a.interactionNotificationMaskV1()
+	if err != nil {
+		return nil, err
+	}
+	categories := make([]InteractionNotificationCategoryV1, 0, len(interactionValueCategoriesV1)+1)
+	for _, category := range interactionValueCategoriesV1 {
+		if enabled&category.mask != 0 {
+			categories = append(categories, category.category)
+		}
+	}
+	if hasInteractionGroupV1() {
+		categories = append(categories, InteractionButtonGroupChangeV1)
+	}
+	return categories, nil
+}
+
+// PollInteractionNotificationV1 consumes one snapshot after Step. It uses the
+// same FIFO as Dispatch and the other polls and never calls a handler.
+func (a *App) PollInteractionNotificationV1() (InteractionNotificationV1, bool, error) {
+	enabled, err := a.interactionNotificationMaskV1()
+	if err != nil {
+		return InteractionNotificationV1{}, false, err
+	}
+	if !hasInteractionGroupV1() {
+		raw, text, present, err := a.readValueNotificationMaskedV1(enabled, 0, 1)
+		if !present || err != nil {
+			return InteractionNotificationV1{}, false, err
+		}
+		return a.decodeInteractionValueV1(raw, text)
+	}
+	record, err := a.readButtonGroupNotificationV1(enabled, true)
+	if record == nil || err != nil {
+		return InteractionNotificationV1{}, false, err
+	}
+	raw := record.raw.notification
+	text, err := decodeValueNotificationTextV1(raw, record.text, uint32(record.required), enabled)
+	if err != nil {
+		return InteractionNotificationV1{}, false, err
+	}
+	if record.raw.change.mode == 0 {
+		if record.raw.change != (C.cui_bridge_button_group_change_v1{}) {
+			return InteractionNotificationV1{}, false, errors.New("invalid empty ButtonGroup change")
+		}
+		return a.decodeInteractionValueV1(raw, text)
+	}
+	change, err := a.decodeInteractionButtonGroupV1(record)
+	if err != nil {
+		return InteractionNotificationV1{}, false, err
+	}
+	return InteractionNotificationV1{ButtonGroupChange: &change}, true, nil
+}
+
+func (a *App) decodeInteractionButtonGroupV1(record *buttonGroupRecordV1) (ButtonGroupNotificationV1, error) {
+	raw, change := record.raw.notification, record.raw.change
+	expected := C.cui_bridge_node{}
+	if change.mode == C.CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 {
+		expected = change.activated
+	}
+	if raw.payload_kind != C.CUI_BRIDGE_PAYLOAD_LEGACY || raw.node.slot == 0 ||
+		raw.node.generation == 0 || raw.frame_sequence == 0 || raw.text_length != 0 ||
+		raw.legacy.checked != 0 || raw.legacy.value != C.double(record.count) ||
+		raw.legacy.selected != expected ||
+		(change.mode == C.CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && (record.count != 1 || record.selected[0] != expected)) ||
+		!validActivationEvidenceV1(change.source, change.flags, change.event_index) {
+		return ButtonGroupNotificationV1{}, errors.New("invalid ButtonGroup interaction")
+	}
+	event, err := a.legacyEvent(raw.legacy, "")
+	if err != nil {
+		return ButtonGroupNotificationV1{}, err
+	}
+	value, err := a.decodeButtonGroupChangeV1(event, raw.node_kind, record)
+	if err != nil {
+		return ButtonGroupNotificationV1{}, err
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	return ButtonGroupNotificationV1{Handle: legacy.Handle, Legacy: legacy, ButtonGroupChange: *value}, nil
+}
+
+func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text string) (InteractionNotificationV1, bool, error) {
+	var notice InteractionNotificationV1
+	var err error
+	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
+		var value AttachmentActionNotificationV1
+		value, err = decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
+		notice.AttachmentAction = &value
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
+		var value DialogActionNotificationV1
+		value, err = a.decodeDialogActionNotificationV1(raw)
+		notice.DialogAction = &value
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE:
+		var value DialogCloseNotificationV1
+		value, err = a.decodeDialogCloseNotificationV1(raw)
+		notice.DialogClose = &value
+	case C.CUI_BRIDGE_PAYLOAD_COMBOBOX:
+		var value ComboBoxChangeNotificationV1
+		value, err = a.decodeComboBoxChangeNotificationV1(raw, text)
+		notice.ComboBoxChange = &value
+	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
+		var value MenuCommandNotificationV1
+		value, err = a.decodeMenuCommandNotificationV1(raw, text)
+		notice.MenuCommand = &value
+	default:
+		value, present, err := a.decodeValueNotificationV1(raw, text)
+		if !present || err != nil {
+			return InteractionNotificationV1{}, false, err
+		}
+		notice.Value = &value
+	}
+	if err != nil {
+		return InteractionNotificationV1{}, false, err
+	}
+	return notice, true, nil
 }

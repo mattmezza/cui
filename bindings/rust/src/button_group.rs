@@ -412,7 +412,7 @@ impl App {
         &mut self,
     ) -> Result<Option<ButtonGroupNotificationV1>> {
         let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
-        let Some(event) = self.read_button_group_event(api.poll, true)? else {
+        let Some(event) = self.read_button_group_event(api.poll, true, None)? else {
             return Ok(None);
         };
         if event.raw.change.mode == 0 {
@@ -426,10 +426,52 @@ impl App {
         }
     }
 
+    pub(super) fn poll_interaction_group_v1(
+        &self,
+        enabled: u32,
+    ) -> Result<Option<crate::InteractionNotificationV1>> {
+        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+        let Some(event) = self.read_button_group_event(api.poll, true, Some(enabled))? else {
+            return Ok(None);
+        };
+        let raw = event.raw.notification;
+        let change = event.raw.change;
+        if change.mode == 0 {
+            return self.decode_interaction_value_v1(raw, event.text).map(Some);
+        }
+        let expected = if change.mode == ButtonGroupMode::Single as u32 {
+            change.activated
+        } else {
+            RawNode::default()
+        };
+        if raw.payload_kind != 7
+            || raw.node.slot == 0
+            || raw.node.generation == 0
+            || raw.frame == 0
+            || raw.text_length != 0
+            || raw.legacy.checked != 0
+            || raw.legacy.value != f64::from(change.selected_count)
+            || raw.legacy.selected != expected
+            || (change.mode == ButtonGroupMode::Single as u32
+                && (change.selected_count != 1 || event.selected[0] != expected))
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        super::dialog::decode_activation_evidence_v1(
+            change.source,
+            change.flags,
+            change.event_index,
+        )?;
+        self.decode_button_group_change(event)
+            .map(crate::InteractionNotificationV1::ButtonGroupChange)
+            .map(Some)
+    }
+
     fn read_button_group_event(
         &self,
         poll: Poll,
         allow_large_text: bool,
+        interaction_mask: Option<u32>,
     ) -> Result<Option<Queued>> {
         let mut raw: RawNotification = unsafe { std::mem::zeroed() };
         let mut selected = [RawNode::default(); MAX_CHILDREN];
@@ -440,7 +482,7 @@ impl App {
                 poll(
                     self.raw,
                     size_of::<RawNotification>() as u32,
-                    0,
+                    interaction_mask.unwrap_or(0),
                     &mut raw,
                     text.as_mut_ptr().cast(),
                     text.len() as u32,
@@ -450,6 +492,9 @@ impl App {
                     &mut count,
                 )
             };
+            if interaction_mask.is_some() && count as usize > MAX_CHILDREN {
+                return (NOTIFICATION_PROTOCOL_ERROR.0, required);
+            }
             (status, required)
         };
         let mut buffer = if allow_large_text {
@@ -476,7 +521,7 @@ impl App {
             || notification.flags & !1 != 0
             || notification.node != legacy.node
             || notification.frame != legacy.frame
-            || notification.kind != legacy.kind
+            || (interaction_mask.is_none() && notification.kind != legacy.kind)
             || !(1..=3).contains(&legacy.kind)
             || legacy.text_length as usize != length
             || length >= buffer.len()
@@ -487,8 +532,12 @@ impl App {
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);
         }
-        buffer.truncate(length);
-        let text = String::from_utf8(buffer).map_err(|_| Error(7))?;
+        let text = if let Some(enabled) = interaction_mask {
+            super::decode_value_notification_text_v1(&notification, buffer, required, enabled)?
+        } else {
+            buffer.truncate(length);
+            String::from_utf8(buffer).map_err(|_| Error(7))?
+        };
         Ok(Some(Queued {
             raw,
             text,
@@ -544,7 +593,7 @@ impl App {
                 .read_legacy_event()
                 .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
         };
-        let Some(event) = self.read_button_group_event(poll, false)? else {
+        let Some(event) = self.read_button_group_event(poll, false, None)? else {
             return Ok(None);
         };
         let legacy = event.raw.notification.legacy;

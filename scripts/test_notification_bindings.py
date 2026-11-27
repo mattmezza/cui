@@ -36,6 +36,8 @@ def main():
     parser.add_argument('--library', type=Path, required=True)
     parser.add_argument('--older-library', type=Path, help='Optional genuine pre-V1 bridge')
     parser.add_argument('--value-older-library', type=Path, help='Actual initial-V1 bridge without value exports')
+    parser.add_argument('--interaction-partial-library', type=Path,
+                        help='Actual bridge with the three base value categories only')
     args = parser.parse_args()
     if not sys.platform.startswith('linux'):
         parser.error('This isolated runner validates Linux only')
@@ -52,13 +54,17 @@ def main():
     value_older = args.value_older_library.resolve(strict=True) if args.value_older_library else None
     if value_older and value_older.name != 'libcui_bridge.so':
         parser.error('--value-older-library must be named libcui_bridge.so')
+    partial = args.interaction_partial_library.absolute() if args.interaction_partial_library else None
+    if partial and (not partial.is_file() or partial.name != 'libcui_bridge.so'):
+        parser.error('--interaction-partial-library must point to a file named libcui_bridge.so')
     build.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'MIR_SOCKET', 'SDL_VIDEODRIVER',
                 'XDG_RUNTIME_DIR', 'CUI_TEST_VIRTUAL_DISPLAY', 'CUI_BRIDGE_LIBRARY',
                 'CUI_BRIDGE_LIB_DIR', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'GOFLAGS',
                 'RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'CUI_NOTIFICATION_FIXTURE',
-                'CUI_NOTIFICATION_UNAVAILABLE', 'CUI_VALUE_REAL', 'CUI_VALUE_OLD', 'CUI_VALUE_FIXTURE'):
+                'CUI_NOTIFICATION_UNAVAILABLE', 'CUI_VALUE_REAL', 'CUI_VALUE_OLD', 'CUI_VALUE_FIXTURE',
+                'CUI_EXPECT_PARTIAL_INTERACTIONS'):
         env.pop(key, None)
     env.update({'CGO_ENABLED': '1', 'GOPROXY': 'off', 'GOSUMDB': 'off',
                 'GOTOOLCHAIN': 'local', 'GOWORK': 'off', 'GO111MODULE': 'on',
@@ -152,6 +158,20 @@ def main():
         add('rust_value_protocol_' + mode,
             rust + ['--test', 'value_notifications_v1', 'synthetic_protocol', '--', '--exact'],
             {**rust_value_dynamic, 'LD_PRELOAD': rust_provider, 'CUI_VALUE_FIXTURE': mode})
+    for mode in ('unavailable', 'no-v1'):
+        add('go_interactions_' + mode,
+            go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestInteractionNotificationV1Negotiation$', '-count=1'],
+            {'CUI_BRIDGE_LIBRARY': value_fixture, 'CUI_VALUE_FIXTURE': mode})
+        add('rust_interactions_' + mode,
+            rust + ['--test', 'value_notifications_v1', 'interaction_notification_negotiation', '--', '--exact'],
+            {**rust_value_dynamic, 'LD_PRELOAD': rust_value_fixture, 'CUI_VALUE_FIXTURE': mode})
+    if partial:
+        add('go_interactions_partial_provider',
+            go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestInteractionNotificationV1MixedFIFO$', '-count=1'],
+            {'CUI_BRIDGE_LIBRARY': partial, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
+        add('rust_interactions_partial_provider',
+            rust + ['--test', 'value_notifications_v1', 'real_interaction_notification_v1_mixed_fifo', '--', '--exact'],
+            {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
     if value_older:
         add('go_value_older_library',
             go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestValueNotificationV1TextFIFO$', '-count=1'],

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Language authoring coverage. Python, JavaScript and TypeScript can read supported typed interaction categories in one poll. Go and Rust currently use family-specific typed polls. Component marks describe tested subsets.",
+  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets.",
   "bridge_node_kinds": 82,
   "additional_kinds": [
     "Row",

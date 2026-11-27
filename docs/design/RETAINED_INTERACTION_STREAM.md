@@ -71,9 +71,10 @@ paths.
    categories. The real mixed-input tests verify FIFO delivery, copied
    snapshots and callback coexistence. Compatibility fixtures cover partial
    support, unknown provider bits and unavailable value polling.
-3. Add equivalent Go and Rust views, including bundled and shared provider
-   checks. Update the human guide, package examples, coverage and agent
-   skill when each implementation ships.
+3. Go and Rust expose the same owning view and capability probe. Their
+   bundled and shared provider tests exercise the mixed FIFO, legacy
+   delivery, historical handles and provider negotiation. Both packages
+   include runnable examples linked from the human guide.
 
 Typed payloads for additional producers are separate work. Adding the
 stream does not fill producer-specific gaps in the event coverage matrix.

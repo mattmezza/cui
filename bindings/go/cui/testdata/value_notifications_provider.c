@@ -14,7 +14,11 @@ uint32_t cui_bridge_notification_v1_size(void) {
     return is("size") ? 0u : (uint32_t)sizeof(cui_bridge_notification_v1);
 }
 uint32_t cui_bridge_notification_versions(void) {
-    return 1;
+    return is("no-v1") ? 0u : 1u;
+}
+/* This fixture exposes only the value poll, even with a newer dependency. */
+uint32_t cui_bridge_button_group_versions(void) {
+    return 0;
 }
 #ifndef CUI_VALUE_FIXTURE_MISSING
 uint32_t cui_bridge_notification_value_payloads_v1(void) {
@@ -26,7 +30,8 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
                                                         cui_bridge_notification_v1 *out, char *text,
                                                         uint32_t capacity, uint32_t *required) {
     static unsigned delivered;
-    (void)app;
+    if (is("unavailable") && !mask)
+        return cui_bridge_poll_notification_v1(app, size, out, text, capacity, required);
     if (size != sizeof(*out) || mask != 28u)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (is("limit") || is("zero") || is("repeat")) {

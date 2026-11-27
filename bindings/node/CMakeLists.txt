@@ -91,6 +91,28 @@ add_test(NAME node_notification_action COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_responsive_notifications COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_RESPONSIVE_NOTIFICATIONS=1
  ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/responsive-notifications.test.cjs)
+add_test(NAME node_notification_composition COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-composition.test.cjs)
+add_test(NAME node_notification_composition_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/notification-composition.cjs)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ set(CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY "" CACHE FILEPATH "Existing bridge with a single Notification action and without named slots")
+ if(CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  set(notification_slot_legacy_dir "${CMAKE_CURRENT_BINARY_DIR}/notification-slot-legacy")
+  file(MAKE_DIRECTORY "${notification_slot_legacy_dir}")
+  file(CREATE_LINK "${CUI_NODE_NOTIFICATION_SLOT_LEGACY_LIBRARY}"
+   "${notification_slot_legacy_dir}/libcui_bridge.so" SYMBOLIC)
+  add_test(NAME node_notification_composition_legacy COMMAND ${CMAKE_COMMAND} -E env
+   LD_LIBRARY_PATH=${notification_slot_legacy_dir} CUI_EXPECT_LEGACY_NOTIFICATION_SLOTS=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-composition.test.cjs)
+ endif()
+endif()
 
 add_test(NAME node_popover_options COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
@@ -222,6 +244,10 @@ if(CUI_NODE_TSC_EXECUTABLE)
  add_test(NAME node_notification_action_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
   --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
   ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-action.types.ts)
+ add_test(NAME node_notification_composition_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
+  --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-composition.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/notification_composition.ts)
  add_test(NAME node_popover_options_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
   --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
   ${CMAKE_CURRENT_SOURCE_DIR}/test/popover-options.types.ts
@@ -859,6 +885,9 @@ if(CUI_NODE_TSC_EXECUTABLE)
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_close_causes.ts)
 endif()
 if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
+ add_test(NAME node_notification_composition_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/notification_composition.ts)
  add_test(NAME node_dialog_close_notifications_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_close_causes.ts)

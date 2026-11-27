@@ -5,8 +5,9 @@
 - Retained C Notification cards can mount Body and Actions columns with
   ordinary child controls. The action controls keep their existing events
   and the card retains its independent Close and timer.
-- Python can mount those columns with `notification_slot`, probe older
-  providers and reuse the existing Button and value-change callbacks.
+- Python, JavaScript and TypeScript can mount those columns with
+  `notification_slot`, probe older providers and reuse the existing Button
+  and value-change callbacks.
 
 - Retained C can opt into a typed Dialog or AlertDialog CLOSE payload with the
   built-in dismissal cause and any available input evidence. Existing polls

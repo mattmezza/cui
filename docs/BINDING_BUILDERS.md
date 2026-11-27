@@ -683,10 +683,11 @@ presentation for its other cards. The action delivers a normal Button click with
 the Button as its event target. It leaves the card open so your handler can update
 the view or dismiss the card explicitly. Removing the card removes the Button.
 Removing the Button in the C bridge frees the slot for a replacement.
-Retained C and Python also support separate Body and Actions columns.
-Python uses `notice.children(notification_slot("body", "body").children(pin))`
-before mounting. Add an Actions column for several actions, or keep the single
-Button path below. [Reports workspace and composition guide](NOTIFICATION_COMPOSITION.md#python-reports-workspace)
+Retained C, Python, JavaScript and TypeScript also support separate Body and
+Actions columns. The Python and Node builders use
+`notice.children(notification_slot("body", "body").children(pin))` before
+mounting. Add an Actions column for several actions, or keep the single Button
+path below. [Reports workspace and composition guide](NOTIFICATION_COMPOSITION.md)
 
 | Binding | Probe | Create a Review action |
 | --- | --- | --- |

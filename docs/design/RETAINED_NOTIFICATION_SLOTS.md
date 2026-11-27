@@ -97,3 +97,14 @@ exercise a two-action card, reusing it after Close, Body plus a legacy Button,
 and the single-Button fallback against a provider without the optional symbol.
 The [Python workspace](../bindings/bridge/examples/notification_composition.py)
 also has an SDL launch option.
+
+## Implemented JavaScript and TypeScript slice
+
+The Node addon probes the factory in its linked provider. The JavaScript
+builder preflights the full tree and reuses the existing post-frame dispatch.
+Removing an Actions column drops stale queue records and leaves the Body in
+place. TypeScript exposes the two roles and types direct children as
+`NotificationSlot`. The [JavaScript example](../../bindings/node/examples/notification-composition.cjs)
+and [TypeScript example](../../bindings/typescript/examples/notification_composition.ts)
+exercise the same Pin, Review and Archive workspace. Tests run headlessly and
+verify the legacy Button with a real older shared provider on Linux.

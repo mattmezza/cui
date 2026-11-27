@@ -347,10 +347,23 @@ export interface Disclosure {is_open(): boolean}
 export interface Item {on_click(callback: (event: ClickEvent<Item>) => void): this}
 export interface Form extends Visual, Composite {disabled(value?: boolean): this}
 export interface InputGroup extends Input, Composite {detail(text: string): this; visual_size(width: number, height: number): this}
-export interface Notification extends Surface {/** Configure before opening; changing while visible applies on the next open. */ auto_hide(enabled?: boolean): this; action(button: Button): this; on_click(callback: (event: ClickEvent<Notification>) => void): this}
+export type NotificationSlotRole = 'body' | 'actions';
+declare const notificationSlotBrand: unique symbol;
+export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled<0|1> {
+  readonly [notificationSlotBrand]: true;
+  disabled(value?: boolean): this;
+}
+export interface Notification extends Surface {
+  /** Configure before opening. Changes while visible apply on the next open. */
+  auto_hide(enabled?: boolean): this;
+  action(button: Button): this;
+  children(...slots: (NotificationSlot | NotificationSlot[])[]): this;
+  on_click(callback: (event: ClickEvent<Notification>) => void): this;
+}
 export function form(key?: string, text?: string): Form;
 export function input_group(key?: string, text?: string): InputGroup;
 export function notification(key?: string, text?: string): Notification;
+export function notification_slot(key: string, role: NotificationSlotRole): NotificationSlot;
 
 export interface FocusTrap extends Composite, OpenState {}
 export function focus_trap(key?: string, text?: string): FocusTrap;
@@ -1075,5 +1088,7 @@ export interface Kbd extends Label { setKbdStyle(style?: KbdStyle | null): this;
 export interface App { supportsKbdStyle(): boolean; }
 
 export interface App { supports_notification_action(): boolean }
+
+export interface App { supports_notification_slots(): boolean }
 
 export interface App { supports_notification_auto_hide(): boolean }

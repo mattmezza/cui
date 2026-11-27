@@ -90,6 +90,45 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY=build/libcui_bridge.so \
   python bindings/bridge/examples/notification_composition.py
 ```
 
+## JavaScript and TypeScript Reports workspace
+
+Create the columns with `notification_slot` and mount them as direct children
+of the Notification. Use ordinary child callbacks. `app.step()` processes
+input and dispatches the queue. Use `app.step_only()` when an application
+will poll the queue itself. The managed runner dispatches for you.
+
+```js
+const {button, notification, notification_slot} = require('@cui/native');
+
+const card = notification('draft', 'Weekly report ready');
+const archive = button('archive').label('Archive').on_click(() => card.open(false));
+card.children(notification_slot('actions', 'actions').children(archive)).open();
+```
+
+Check `app.supports_notification_slots()` before mounting when supporting
+older builds. If only `app.supports_notification_action()` is true, use
+`card.action(archive)` in place of adding the slot. Compose the tree before
+mounting. After mounting, `slot.remove()` removes its subtree and leaves
+the rest of the card in place. TypeScript's `NotificationSlot` type accepts
+ordinary Column methods such as `gap` and `textDefaults` and can be used
+with either `'body'` or `'actions'`.
+
+Run the [JavaScript example](../bindings/node/examples/notification-composition.cjs)
+or the [TypeScript example](../bindings/typescript/examples/notification_composition.ts)
+from the checkout. Both examples render the Reports workspace and exercise its
+controls headlessly. Use Node 22.18 or later to run the TypeScript example
+directly.
+
+```sh
+cmake -S bindings/node -B build-node -G Ninja -DCUI_BUILD_NATIVE=OFF
+cmake --build build-node --target cui_node_bindings
+node bindings/node/examples/notification-composition.cjs
+node bindings/typescript/examples/notification_composition.ts
+```
+
+For the native JavaScript workspace, build with `-DCUI_BUILD_NATIVE=ON`
+and append `--font /path/to/font.ttf` to its command.
+
 ## Ownership and older providers
 
 The bridge copies slot keys and owns both columns and their descendants.
@@ -106,7 +145,7 @@ also return a state error. A failed factory leaves its output handle intact.
 
 Shared-library consumers can probe for
 `cui_bridge_notification_slot_create_v1`. An older provider can use the
-existing single Button or a text-only notification. Python supports both named
-slots as well as the original action and timer. JavaScript, TypeScript, Go and
-Rust currently expose the single Button and optional auto-hide.
+existing single Button or a text-only notification. Python, JavaScript and
+TypeScript support both named slots as well as the original action and timer.
+Go and Rust currently expose the single Button and optional auto-hide.
 [Binding examples](BINDING_BUILDERS.md#notification-cards)

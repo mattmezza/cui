@@ -2656,6 +2656,8 @@
         "tests/unit/test_bridge_notification_action.c",
         "bindings/python/test_notification_action.py",
         "bindings/python/test_notification_composition.py",
+        "bindings/node/test/notification-composition.test.cjs",
+        "bindings/node/test/notification-composition.types.ts",
         "bindings/node/test/notification-action.test.cjs",
         "bindings/node/test/notification-action.types.ts",
         "bindings/go/cui/notification_action_test.go",
@@ -2673,7 +2675,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C and Python have named Body and Actions columns for supported inline controls, with their existing events and styles. Slot authoring in JavaScript, TypeScript, Go and Rust, additional descendant families, card-level styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
+        "Portable host callbacks are opt-in; built-in OS adapters and physical assistive technology acceptance remain open. Severity icons use themed SVG assets. Legacy presentation uses the original typography and supports an opt-in drop-shadow policy. The responsive presenter wraps and uses semibold titles, keeps Close reachable before hover, and protects its lane on narrow cards. Immediate C Root mounting can opt in and report its next wake. Retained C, Python, JavaScript, TypeScript, Go and Rust can enable wrapping and separate Close per app with a compatible provider. Retained cards can own one Button action in a bounded row below the message. Retained builders can opt into the five-second timer with hover/focus pause while preserving persistent defaults. A quiet SDL callback loop advances notifications on Linux. Retained C, Python, JavaScript and TypeScript have named Body and Actions columns for supported inline controls, with their existing events and styles. Slot authoring in Go and Rust, additional descendant families, card-level styling, system delivery and public host scheduling results remain open. Immediate C custom content and action descriptors remain borrowed through lifecycle callbacks."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2750,9 +2752,13 @@
             "bindings/bridge/examples/notification_composition.c",
             "bindings/python/test_notification_composition.py",
             "bindings/bridge/examples/notification_composition.py",
+            "bindings/node/test/notification-composition.test.cjs",
+            "bindings/node/test/notification-composition.types.ts",
+            "bindings/node/examples/notification-composition.cjs",
+            "bindings/typescript/examples/notification_composition.ts",
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
-          "scope": "The optional C bridge factory mounts inline content and independent actions in bounded columns. C checks cover narrow geometry, touch, pointer, keyboard, accessibility, disabled slots, timer focus, legacy coexistence, ownership and the ordinary event queue. Python checks mount validation, geometry, callbacks, inert children, Close and reopening, and fallback to a single Button on older providers. Remaining language authoring and card-level part styling are open."
+          "scope": "The optional C bridge factory mounts inline content and independent actions in bounded columns. C checks cover narrow geometry, touch, pointer, keyboard, accessibility, disabled slots, timer focus, legacy coexistence, ownership and the ordinary event queue. Python and Node check mount validation, geometry, callbacks, inert children, Close and reopening, and fallback on older providers. Node tests removal with a queued event. The TypeScript example and type checks exercise the declared roles and callbacks. Go and Rust slot authoring and card-level part styling are open."
         },
         {
           "name": "retained opt-in auto-hide and quiet SDL expiry",

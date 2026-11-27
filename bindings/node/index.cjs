@@ -13,6 +13,8 @@ const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2x
 const NODE = Symbol('CUI node');
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
+const NOTIFICATION_SLOT = Symbol('Notification slot');
+const notificationSlotRoles = Object.freeze({body: 1, actions: 2});
 const attachmentStatuses = Object.freeze({pending:0, uploading:1, processing:2, failed:3, complete:4});
 const buttonFocusModes = Object.freeze({legacy: 0, variant: 1, 'outer-ring': 2});
 let nextKey = 1;
@@ -97,6 +99,9 @@ const radioTooltipUnavailable = 'Radio tooltips are unavailable in this bridge';
 const radioTabIndexUnavailable = 'Radio tab order is unavailable in this bridge';
 // Row, Column, Label, plain Badge, Avatar, Kbd, Tag, Icon and Image.
 const radioContentKinds = new Set([1, 2, 3, 11, 30, 34, 37, 50, 53]);
+const notificationContentKinds = new Set([
+  ...radioContentKinds, 4, 5, 7, 8, 9, 10, 12, 13, 14, 35, 36,
+]);
 function requestsRadioMotion(node) {
   return node.radioMotionValue || node.childrenValue.some(requestsRadioMotion);
 }
@@ -152,13 +157,20 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
       throw new TypeError('Carousel slot requires its direct Carousel or Carousel Item owner');
     if (!app.supports_carousel_slots()) throw new Error('Carousel slots unavailable');
   }
-  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent)
+  for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
     if (ancestor[CAROUSEL_SLOT] && !radioContentKinds.has(node.kind))
       throw new TypeError('Carousel slots require passive children');
+    if (ancestor[NOTIFICATION_SLOT] && !notificationContentKinds.has(node.kind))
+      throw new TypeError('Unsupported child inside a Notification slot');
+  }
   if (node.notificationAutoHideValue !== undefined && !app.supports_notification_auto_hide())
     throw new Error("Notification auto-hide unavailable");
-  if (node.parent?.kind === 62) {
-    if (node.kind !== 4 || node.parent.childrenValue.length !== 1)
+  if (node[NOTIFICATION_SLOT]) {
+    if (node.parent?.kind !== 62)
+      throw new TypeError('Notification slot requires a direct Notification parent');
+    if (!app.supports_notification_slots()) throw new Error('Notification slots unavailable');
+  } else if (node.parent?.kind === 62) {
+    if (node.kind !== 4)
       throw new TypeError('Notification accepts one Button action');
     if (!app.supports_notification_action()) throw new Error('Notification action unavailable');
   }
@@ -304,15 +316,31 @@ class Node {
     if (this.owner) throw new Error('Set action before mounting');
     if (!(button instanceof Node) || button.kind !== 4 || button.parent || button.owner)
       throw new TypeError('Notification action requires an unattached Button');
-    if (this.childrenValue.length) throw new TypeError('Notification accepts one action');
+    if (this.childrenValue.some(child => child[NOTIFICATION_SLOT] !== notificationSlotRoles.body))
+      throw new TypeError('Notification accepts one action');
     button.parent = this; this.childrenValue.push(button); return this;
   }
   children(...items) {
-    dialogs.validateChildren(this, items.flat());
-    const isAttachment = this.kind === 52;
-    if (!containers.has(this.kind) && !isAttachment) throw new Error('component does not accept children');
-    if (this.owner) throw new Error('children cannot change after mount');
     const children = items.flat();
+    dialogs.validateChildren(this, children);
+    const isAttachment = this.kind === 52;
+    const isNotification = this.kind === 62;
+    if (!containers.has(this.kind) && !isAttachment && !isNotification)
+      throw new Error('component does not accept children');
+    if (this.owner) throw new Error('children cannot change after mount');
+    if (isNotification) {
+      const roles = new Set(this.childrenValue.map(child =>
+        child[NOTIFICATION_SLOT] ?? notificationSlotRoles.actions));
+      for (const child of children) {
+        if (!(child instanceof Node) || child.parent || child.owner || !child[NOTIFICATION_SLOT])
+          throw new TypeError('Notification does not accept children without an unattached named slot');
+        const role = child[NOTIFICATION_SLOT];
+        if (roles.has(role)) throw new TypeError('Notification accepts one Body and one action position');
+        roles.add(role);
+      }
+    } else if (children.some(child => child?.[NOTIFICATION_SLOT])) {
+      throw new TypeError('Notification slot requires a direct Notification parent');
+    }
     if (isAttachment) {
       const roles = new Set(this.childrenValue.map(child => child[ATTACHMENT_SLOT].role));
       for (const child of children) {
@@ -405,7 +433,14 @@ class Node {
     if (this.owner) native.setCustomRounding(this.owner.handle, this[NODE], 4, value);
     return this;
   }
-  disabled(value = true) { if (!disabledKinds.has(this.kind) && !this[ATTACHMENT_SLOT] && !this.dialogSlot && !this.dialogConfig) throw new Error('component does not support disabled'); if (typeof value !== 'boolean') throw new TypeError('disabled must be boolean'); if (this.owner) native.setDisabled(this.owner.handle, this[NODE], value ? 1 : 0); this.disabledValue = value; return this; }
+  disabled(value = true) {
+    if (!disabledKinds.has(this.kind) && !this[ATTACHMENT_SLOT] && !this[NOTIFICATION_SLOT] &&
+        !this.dialogSlot && !this.dialogConfig) throw new Error('component does not support disabled');
+    if (typeof value !== 'boolean') throw new TypeError('disabled must be boolean');
+    if (this.owner) native.setDisabled(this.owner.handle, this[NODE], value ? 1 : 0);
+    this.disabledValue = value;
+    return this;
+  }
   checked(value = true) {
     if (!booleans.has(this.kind) || typeof value !== 'boolean') throw new TypeError('checked requires a boolean component and value');
     if(this.owner) native.setChecked(this.owner.handle,this[NODE],value ? 1 : 0);
@@ -1021,6 +1056,15 @@ function otp_input(key,text="") {const node=new Node(59,text);return key===undef
 function form(key,text="") {const node=new Node(60,text);return key===undefined?node:node.key(key);}
 function input_group(key,text="") {const node=new Node(61,text);return key===undefined?node:node.key(key);}
 function notification(key,text="") {const node=new Node(62,text);return key===undefined?node:node.key(key);}
+function notification_slot(key, role) {
+  if (typeof key !== 'string' || !key || key.includes('\0') || Buffer.byteLength(key) > 4096)
+    throw new TypeError('invalid Notification slot key');
+  if (typeof role !== 'string' || !Object.hasOwn(notificationSlotRoles, role))
+    throw new TypeError('Notification slot role must be body or actions');
+  const slot = new Node(2).key(key);
+  slot[NOTIFICATION_SLOT] = notificationSlotRoles[role];
+  return slot;
+}
 function focus_trap(key,text="") {const node=new Node(63,text);return key===undefined?node:node.key(key);}
 function message_scroller(key,text="") {const node=new Node(64,text);return key===undefined?node:node.key(key);}
 function carousel(key,text="") {const node=new Node(65,text);return key===undefined?node:node.key(key);}
@@ -1044,6 +1088,7 @@ const localizedTimes = require('./time-field-localized.cjs')(native, Node, NODE,
 const icons = require('./icon-resources.cjs')(native);
 const iconBadges = require('./icon-badge.cjs')(native, Node, NODE, icons, designSizes);
 containers.add(iconBadges.badgeKind);
+notificationContentKinds.add(iconBadges.badgeKind);
 const spinners = require('./spinner-presentation.cjs')(native, Node, NODE, icons);
 const skeletons = require('./skeleton-presentation.cjs')(native, Node, NODE);
 const popoverOptions = require('./popover-options.cjs')(native, Node, NODE);
@@ -1054,6 +1099,7 @@ const ratingOptions = require('./rating-options.cjs')(native, Node, NODE, icons,
 const attachments = require('./attachment-options.cjs')(native, Node, NODE, attachmentStatuses);
 const disclosures = require('./disclosure.cjs')(native, Node, NODE, designSizes);
 const buttonGroups = require('./button-groups.cjs')(native, Node, NODE, keyFor, buttonFocusModes);
+notificationContentKinds.add(buttonGroups.kind);
 containers.add(buttonGroups.kind);
 disabledKinds.add(buttonGroups.kind);
 class App {
@@ -1104,6 +1150,8 @@ class App {
       const slot = node[ATTACHMENT_SLOT];
       if (node.dialogSlot) node[NODE] = native.dialogSlot(this.handle,parentHandle,node.dialogSlot,node.keyValue);
       else if (node[CAROUSEL_SLOT]) node[NODE] = native.carouselSlot(this.handle, parentHandle, node[CAROUSEL_SLOT], node.keyValue);
+      else if (node[NOTIFICATION_SLOT])
+        node[NODE] = native.notificationSlot(this.handle, parentHandle, node[NOTIFICATION_SLOT], node.keyValue);
       else if (parent?.kind === 62) node[NODE] = native.notificationAction(this.handle, parentHandle, node.keyValue);
       else if (slot) node[NODE] = native.attachmentSlot(this.handle, parentHandle, slot.role, node.keyValue, slot.width);
       else if (node.kind === 81) node[NODE] = sliderModels.mount(this, node, parentHandle);
@@ -1140,7 +1188,9 @@ class App {
       if ([9,14].includes(node.kind)) native.setRange(this.handle,node[NODE],...node.rangeValue);
       if([42,43].includes(node.kind))native.setTotal(this.handle,node[NODE],node.totalValue);
       if (numerics.has(node.kind)) native.setValue(this.handle,node[NODE],node.numericValue);
-      if ((node.dialogSlot || node.dialogConfig || node[ATTACHMENT_SLOT] || node.kind===81 || disabledKinds.has(node.kind)) && (node.kind!==20 || node.disabledValue)) native.setDisabled(this.handle,node[NODE],node.disabledValue ? 1 : 0);
+      if ((node.dialogSlot || node.dialogConfig || node[ATTACHMENT_SLOT] || node[NOTIFICATION_SLOT] ||
+           node.kind === 81 || disabledKinds.has(node.kind)) && (node.kind !== 20 || node.disabledValue))
+        native.setDisabled(this.handle, node[NODE], node.disabledValue ? 1 : 0);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if(detailKinds.has(node.kind))native.setDetail(this.handle,node[NODE],node.detailValue);
@@ -1539,6 +1589,11 @@ class App {
     return typeof native.attachmentSlots === 'function' && typeof native.attachmentSlot === 'function' &&
       native.attachmentSlots(this.handle);
   }
+  supports_notification_slots() {
+    this._alive();
+    return typeof native.notificationSlots === 'function' && typeof native.notificationSlot === 'function' &&
+      native.notificationSlots(this.handle);
+  }
   supports_attachment_options() { return attachments.supports(this); }
   supports_attachment_preview() { return attachments.supports(this,true); }
   supports_rating_options() { return ratingOptions.supports(this); }
@@ -1601,6 +1656,7 @@ module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,Shad
 
 Object.assign(module.exports, sliderModels.exports);
 module.exports.button_group = buttonGroups.buttonGroup;
+module.exports.notification_slot = notification_slot;
 
 Object.assign(module.exports, localizedTimes.exports, skeletons.exports, icons.exports, iconBadges.exports);
 module.exports.RotatingSpinner = spinners.exports.RotatingSpinner;

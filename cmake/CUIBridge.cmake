@@ -822,6 +822,56 @@ if(CUI_RUST_BUTTON_GROUP_TESTS)
  endif()
 endif()
 
+option(CUI_RUST_DIALOG_ACTION_TESTS "Check typed retained Dialog actions with Rust on Linux" OFF)
+if(CUI_RUST_DIALOG_ACTION_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Rust Dialog action provider tests currently support Linux only")
+ endif()
+ find_program(CUI_RUST_DIALOG_ACTION_CARGO cargo REQUIRED)
+ set(CUI_RUST_DIALOG_ACTION_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-dialog-action-shared" CACHE PATH "Cargo targets for shared Dialog action tests")
+ set(CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-dialog-action-static" CACHE PATH "Cargo targets for bundled Dialog action tests")
+ function(cui_rust_dialog_action_test suffix target env)
+  add_test(NAME bridge_rust_dialog_action_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH CARGO_TARGET_DIR=${target}
+   RUSTFLAGS=-Dwarnings ${env} ${CUI_RUST_DIALOG_ACTION_CARGO} ${ARGN})
+  set_tests_properties(bridge_rust_dialog_action_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ set(_dialog_action_shared
+  "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
+ cui_rust_dialog_action_test(dynamic "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared};CUI_VALUE_REAL=1"
+  test --offline --locked -j1 --test dialog_actions --test dialog_composition --test attachment
+  --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
+ cui_rust_dialog_action_test(static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" "CUI_VALUE_REAL=1"
+  test --offline --locked -j1 --test dialog_actions --test dialog_composition --test attachment
+  --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
+ cui_rust_dialog_action_test(example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example dialog_actions)
+ cui_rust_dialog_action_test(example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example dialog_actions)
+ set(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
+ if(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  set(_dialog_action_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-dialog-action-legacy")
+  file(MAKE_DIRECTORY "${_dialog_action_legacy}")
+  file(CREATE_LINK "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}" "${_dialog_action_legacy}/libcui_bridge.so" SYMBOLIC)
+  cui_rust_dialog_action_test(legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_dialog_action_legacy};CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1"
+   test --offline --locked -j1 --test dialog_actions older_composed_provider_preserves_callbacks -- --exact)
+ endif()
+ add_library(cui_rust_dialog_action_fixture SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_action_notifications_fixture.c)
+ target_include_directories(cui_rust_dialog_action_fixture PRIVATE ${CUI_BRIDGE_ROOT}/include)
+ cui_warnings(cui_rust_dialog_action_fixture)
+ foreach(mode valid index-only source-only bad-role bad-source extra-flags unflagged-index
+              same-owner zero-generation bad-origin legacy-value unrequested)
+  cui_rust_dialog_action_test(protocol_${mode} "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_rust_dialog_action_fixture>;CUI_DIALOG_ACTION_FIXTURE=${mode}"
+   test --offline --locked -j1 --test dialog_actions dialog_action_protocol -- --exact)
+ endforeach()
+endif()
+
 option(CUI_RUST_RADIO_MOTION_TESTS "Check retained Radio presentation with Rust on Linux" OFF)
 if(CUI_RUST_RADIO_MOTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

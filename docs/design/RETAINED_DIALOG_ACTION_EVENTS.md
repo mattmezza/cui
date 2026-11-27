@@ -6,7 +6,7 @@ checkpoint covers retained action identity and evidence. The existing
 [Dialog composition contract](../DIALOG_COMPOSITION.md) remain authoritative
 for immediate submission, callback lifetime and dismissal decisions.
 
-## Current coverage
+## Coverage at the design checkpoint
 
 | Route | State and event | Timing and ownership |
 | --- | --- | --- |
@@ -55,11 +55,10 @@ evidence for the named action.
    including the typed projection. Copies remain valid after removal or
    shutdown and do not keep a handle live.
 
-The C bridge implements the typed view. Python, JavaScript/TypeScript and
-Go add capability probes and owning manual polls for the same FIFO. Rust
-typed polling remains an independent pending slice. All five builders support
-marking Footer Buttons and receiving ordinary Click and CLOSE with existing
-enum projections and callback signatures.
+The C bridge implements the typed view. Python, JavaScript, TypeScript,
+Go and Rust provide capability probes and owning manual polls for the same
+FIFO. All five builders also support ordinary Click and CLOSE with existing
+enum projections and callback signatures. [Language examples and migration](../DIALOG_COMPOSITION.md#compose-a-dialog-in-a-language-builder)
 
 Built-in controls have no Click in the legacy queue. Evidence for their
 completed closes needs separate capture at the surface reducer and a separate

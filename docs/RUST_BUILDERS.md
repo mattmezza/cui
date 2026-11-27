@@ -58,6 +58,12 @@ configured Badge containers. [SVG resources](RUST_ICON_RESOURCES.md) ·
 
 Attachment uses `text` for the title, `detail_text` for the description, `value` for fractional progress, and `attachment_status` for lifecycle state. Use the scoped RGBA8 preview setter or mount child widgets with `App::create_attachment_slot`. Removing a slot or card releases callback captures owned by its removed children. [Attachment examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
 
+Compose dialogs with `dialog_options`, `create_dialog_slot` and
+`dialog_action` for direct Footer Buttons. In a manual loop, use
+`poll_dialog_action_notification_v1` after `step` for the copied role and
+input evidence. The Close result arrives separately.
+[Rust dialog example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-rust)
+
 Tree uses flat preorder Item children; Item `step_status` is depth 0..63, `checked` controls expansion, and `select` chooses the active Item. TimeField uses a portable `Time { hour, minute, second }` in 24-hour format; edits deliver HH:MM:SS text snapshots.
 
 ColorPicker uses packed `0xRRGGBBAA` values; `color_part_bounds` exposes hue, plane, and alpha hit targets (parts 1–3), and change events carry copied `#RRGGBBAA` text. Calendar and DatePicker use a portable `Date { year, month, day }`; `calendar_day_bounds` finds a rendered day. The current native mode is English single-date selection. OtpInput uses `total` for 1–256 cells, `text` for its current value, and queued host text for one cell at a time; changes carry copied text snapshots.

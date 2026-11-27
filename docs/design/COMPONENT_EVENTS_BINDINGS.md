@@ -26,9 +26,10 @@ It carries one copied activation per action category per card and frame.
 
 The [retained named Dialog action view](../DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c)
 adds copied role, owner and available activation evidence to the existing
-Button Click in retained C. Python, JavaScript, TypeScript and Go can opt
-into the same typed view with a manual poll. All five builders support ordinary
-Click and separate Surface CLOSE. Typed decoding in Rust remains open.
+Button Click in retained C. Python, JavaScript, TypeScript, Go and Rust can
+opt into the same typed view with a manual poll. All five builders support
+ordinary Click and separate Surface CLOSE. Built-in dismissal evidence
+remains open.
 
 ## What exists at the C boundary
 

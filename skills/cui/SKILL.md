@@ -689,8 +689,9 @@ flags, and handle the separate Surface CLOSE for the result. Python probes
 `app.poll_dialog_action_notifications_v1()` in a manual frame loop. JS/TS
 use the same probe with `step_only()` and `poll_dialog_action_notification_v1()`.
 Go uses `SupportsDialogActionNotifications` and `PollDialogActionNotificationV1`
-after `Step`. Choose one shared queue path per side effect. Rust uses ordinary
-Click and CLOSE. See the language examples in `docs/DIALOG_COMPOSITION.md`.
+after `Step`. Rust uses `supports_dialog_action_notifications` and
+`poll_dialog_action_notification_v1` after `step`. Choose one shared queue path
+per side effect. See the language examples in `docs/DIALOG_COMPOSITION.md`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

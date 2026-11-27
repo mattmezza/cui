@@ -69,6 +69,34 @@ flags, kind/tag, legacy/frame/identity consistency, negotiated tags, finite scal
 values, selected identities, UTF-8 and NUL termination. Invalid UTF-8 returns `Error(7)`;
 other malformed output returns `NOTIFICATION_PROTOCOL_ERROR`.
 
+## Named Dialog action activations
+
+Check `App::supports_dialog_action_notifications()` and call
+`App::poll_dialog_action_notification_v1()` after `step`.
+`DialogNotificationV1::Action` carries the copied Button `MetadataV1`, full
+`dialog_handle`, optional live `dialog`, `role`, optional `source` and
+optional `event_index`. `DialogNotificationV1::Value` carries ordinary
+value records, including the separate Close result. Existing value and
+Attachment polls keep their previous types and see the named Button as an
+ordinary activation.
+
+An older provider without the category returns
+`Error::DIALOG_ACTION_NOTIFICATIONS_UNAVAILABLE` before a record is consumed.
+An incompatible V1 layout returns `NOTIFICATION_PROTOCOL_ERROR`. Use ordinary
+callbacks or an existing poll on older shared providers. Choose one delivery
+path for a side effect. [Runnable reports example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-rust)
+
+On Linux, configure with `-DCUI_RUST_DIALOG_ACTION_TESTS=ON`, then build
+`cui_bridge` and `cui_rust_dialog_action_fixture`. The tests cover current
+bundled and shared bridges, actual pointer and keyboard input, removal, and
+separate synthetic wire validation. To check an older composed provider
+without this category, configure
+`-DCUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY=/path/to/libcui_bridge.so`.
+
+```sh
+python scripts/test_local.py --build-dir build -- -R '^bridge_rust_dialog_action_'
+```
+
 ## Evidence and reproduction
 
 `tests/value_notifications_v1.rs` uses actual NumberInput/Input/RadioGroup input in

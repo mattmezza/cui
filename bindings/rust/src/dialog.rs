@@ -30,7 +30,7 @@ pub enum DialogSlot {
     Footer,
 }
 
-/// Owner result produced by a direct Footer Button.
+/// Role of a direct Footer Button.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DialogAction {
@@ -40,6 +40,50 @@ pub enum DialogAction {
     Cancel,
     Close,
 }
+
+/// Origin of an accepted activation when the bridge has input evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActivationSourceV1 {
+    Pointer,
+    Keyboard,
+    Accessibility,
+}
+
+/// Copied named Footer activation. The separate Surface Close carries the outcome.
+#[derive(Clone, Debug)]
+pub struct DialogActionNotificationV1 {
+    /// Button identity and legacy Click snapshot.
+    pub metadata: MetadataV1,
+    pub dialog_handle: RawHandle,
+    /// Live owner reference at poll time, when the full handle resolves.
+    pub dialog: Option<Node>,
+    pub role: DialogAction,
+    pub source: Option<ActivationSourceV1>,
+    /// Index in the triggering frame, when available.
+    pub event_index: Option<u32>,
+}
+
+/// Owning view of one shared-queue record with named Footer actions enabled.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum DialogNotificationV1 {
+    Value(ValueNotificationV1),
+    Action(DialogActionNotificationV1),
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct ActionRawV1 {
+    dialog: RawNode,
+    role: u32,
+    source: u16,
+    flags: u16,
+    event_index: u32,
+}
+
+const _: () = assert!(mem::size_of::<ActionRawV1>() == 20);
+pub(crate) const ACTION_PAYLOAD_V1: u32 = 9;
+const ACTION_MASK_V1: u32 = 1 << ACTION_PAYLOAD_V1;
 
 #[repr(C)]
 struct RawOptions {
@@ -150,12 +194,84 @@ fn resolve() -> Option<DialogApi> {
 impl Error {
     /// The loaded provider lacks retained dialog composition.
     pub const DIALOG_COMPOSITION_UNAVAILABLE: Self = Self(9);
+    /// The loaded provider lacks the optional typed Footer action category.
+    pub const DIALOG_ACTION_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
 }
 
 impl App {
     /// Whether the provider supports configuration, named slots and typed actions.
     pub fn supports_dialog_composition(&self) -> bool {
         api().is_some()
+    }
+
+    /// Check the optional named Footer action category and exact V1 layout.
+    pub fn supports_dialog_action_notifications(&self) -> bool {
+        checked_value_notification_functions_v1()
+            .is_ok_and(|(categories, _)| categories & ACTION_MASK_V1 != 0)
+    }
+
+    /// Consume one shared-queue record with named Footer actions enabled.
+    /// Call `step` first. This poll invokes no callbacks.
+    pub fn poll_dialog_action_notification_v1(&mut self) -> Result<Option<DialogNotificationV1>> {
+        let Some((raw, text)) = self.read_value_notification_v1(ACTION_MASK_V1)? else {
+            return Ok(None);
+        };
+        if raw.payload_kind == ACTION_PAYLOAD_V1 {
+            let notice = self.decode_dialog_action(raw, text)?;
+            return Ok(Some(DialogNotificationV1::Action(notice)));
+        }
+        self.decode_value_notification_v1(raw, text)
+            .map(DialogNotificationV1::Value)
+            .map(Some)
+    }
+
+    fn decode_dialog_action(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<DialogActionNotificationV1> {
+        let wire = unsafe { raw.payload.dialog_action };
+        if raw.kind != 1
+            || raw.node_kind != Kind::Button as u32
+            || raw.node.slot == 0
+            || raw.node.generation == 0
+            || raw.frame == 0
+            || raw.text_length != 0
+            || raw.legacy.checked != 0
+            || raw.legacy.value != 0.
+            || raw.legacy.selected != RawNode::default()
+            || wire.dialog.slot == 0
+            || wire.dialog.generation == 0
+            || wire.dialog == raw.node
+            || wire.flags & !6 != 0
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        let role = match wire.role {
+            1 => DialogAction::Confirm,
+            2 => DialogAction::Cancel,
+            3 => DialogAction::Close,
+            _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+        };
+        let source = match (wire.flags & 4 != 0, wire.source) {
+            (false, 0) => None,
+            (true, 2) => Some(ActivationSourceV1::Pointer),
+            (true, 3) => Some(ActivationSourceV1::Keyboard),
+            (true, 4) => Some(ActivationSourceV1::Accessibility),
+            _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+        };
+        let has_index = wire.flags & 2 != 0;
+        if !has_index && wire.event_index != 0 {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        Ok(DialogActionNotificationV1 {
+            metadata: self.value_metadata_v1(raw, text),
+            dialog_handle: wire.dialog.into(),
+            dialog: self.value_notification_node_v1(wire.dialog),
+            role,
+            source,
+            event_index: has_index.then_some(wire.event_index),
+        })
     }
 
     /// Configure a Dialog or AlertDialog. `None` restores legacy presentation

@@ -9,7 +9,10 @@ pub use button_group::{
 mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
-pub use dialog::{DialogAction, DialogOptions, DialogSlot};
+pub use dialog::{
+    ActivationSourceV1, DialogAction, DialogActionNotificationV1, DialogNotificationV1, DialogOptions,
+    DialogSlot,
+};
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
 mod attachment;
@@ -171,6 +174,7 @@ union NotificationValueRawV1 {
     table: TableNotificationRawV1,
     surface: u32,
     attachment: attachment::ActionRawV1,
+    dialog_action: dialog::ActionRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -455,6 +459,16 @@ fn value_notification_functions_v1() -> Option<(
     ValueNotificationPollV1,
 )> {
     None
+}
+fn checked_value_notification_functions_v1() -> Result<(u32, ValueNotificationPollV1)> {
+    let (size, versions, categories, poll) = value_notification_functions_v1().ok_or(Error(9))?;
+    if unsafe { versions() } & 1 == 0 {
+        return Err(Error(9));
+    }
+    if unsafe { size() } as usize != std::mem::size_of::<NotificationRawV1>() {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    Ok((unsafe { categories() }, poll))
 }
 #[derive(Clone, Debug)]
 pub struct ChangeEvent {
@@ -2514,7 +2528,7 @@ impl App {
     /// Opt-in manual owning values on the same queue; no fallback drain or callbacks.
     /// Static builds pair with their bundled bridge; dynamic exports are optional.
     pub fn poll_value_notification_v1(&mut self) -> Result<Option<ValueNotificationV1>> {
-        let Some((raw, text)) = self.read_value_notification_v1(false)? else {
+        let Some((raw, text)) = self.read_value_notification_v1(0)? else {
             return Ok(None);
         };
         self.decode_value_notification_v1(raw, text).map(Some)
@@ -2523,7 +2537,7 @@ impl App {
     /// Poll the shared queue with typed Attachment actions enabled. Requires
     /// the optional action producer. Existing poll and dispatch paths are unchanged.
     pub fn poll_component_notification_v1(&mut self) -> Result<Option<ComponentNotificationV1>> {
-        let Some((raw, text)) = self.read_value_notification_v1(true)? else {
+        let Some((raw, text)) = self.read_value_notification_v1(attachment::ACTION_MASK_V1)? else {
             return Ok(None);
         };
         if raw.payload_kind == attachment::ACTION_PAYLOAD_V1 {
@@ -2537,28 +2551,14 @@ impl App {
 
     fn read_value_notification_v1(
         &self,
-        with_attachment: bool,
+        required: u32,
     ) -> Result<Option<(NotificationRawV1, String)>> {
-        let (size, versions, categories, poll) =
-            value_notification_functions_v1().ok_or(Error(9))?;
-        if unsafe { versions() } & 1 == 0 {
-            return Err(Error(9));
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if required == attachment::ACTION_MASK_V1 && !attachment::action_setter_available() {
+            return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
         }
-        if unsafe { size() } as usize != std::mem::size_of::<NotificationRawV1>() {
-            return Err(NOTIFICATION_PROTOCOL_ERROR);
-        }
-        let mut mask = 28;
-        let categories = unsafe { categories() };
-        if with_attachment {
-            if !attachment::action_setter_available()
-                || categories & attachment::ACTION_MASK_V1 == 0
-            {
-                return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
-            }
-            mask |= attachment::ACTION_MASK_V1;
-        }
-        let enabled = categories & mask;
-        if enabled == 0 {
+        let enabled = categories & (28 | required);
+        if enabled == 0 || enabled & required != required {
             return Err(Error(9));
         }
         let mut required_copy = 0;
@@ -2598,7 +2598,8 @@ impl App {
             || !(1..=3).contains(&raw.kind)
             || ((raw.flags & 1 != 0) != (raw.frame != 0))
             || (((2..=4).contains(&raw.payload_kind)
-                || raw.payload_kind == attachment::ACTION_PAYLOAD_V1)
+                || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
+                || raw.payload_kind == dialog::ACTION_PAYLOAD_V1)
                 && enabled & (1 << raw.payload_kind) == 0)
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);

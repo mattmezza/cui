@@ -394,8 +394,8 @@ Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
 Run a side effect from either its Click or its typed action view. Use the
 owner CLOSE when the side effect depends on a completed dismissal. Manual typed
 polling is also available in [Python](#read-named-footer-actions-in-python),
-[JavaScript and TypeScript](#read-named-footer-actions-in-javascript-and-typescript)
-and [Go](#read-named-footer-actions-in-go).
+[JavaScript and TypeScript](#read-named-footer-actions-in-javascript-and-typescript),
+[Go](#read-named-footer-actions-in-go) and [Rust](#read-named-footer-actions-in-rust).
 
 This headless example opens an AlertDialog with an authored Footer, confirms
 through its Button, and reads the action and close. Save it as
@@ -569,8 +569,8 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" pyth
 Polling consumes the same queue as `dispatch()`. The manual poll does not
 invoke click or close callbacks. A later `dispatch()` handles only records still
 queued. Choose a single delivery path for each side effect. `app.run()` uses
-ordinary callback delivery. Older libraries and Rust can use the ordinary
-Click and separate Surface CLOSE.
+ordinary callback delivery. Older libraries can use the ordinary Click and
+separate Surface CLOSE.
 
 ### Read named Footer actions in JavaScript and TypeScript
 
@@ -645,3 +645,42 @@ On Linux with a separate build, set `CUI_BRIDGE_LIBRARY` to the absolute
 library path and run `go -C bindings/go run -tags cui_dynamic ./examples/dialog_actions`.
 If an older provider has no typed action category, use ordinary Click and Close
 delivery. `Dispatch()` and `Run()` consume the same queue as the manual poll.
+
+### Read named Footer actions in Rust
+
+Check `app.supports_dialog_action_notifications()` when the app may load an
+older shared bridge. Call `app.step(dt)` to process input, then manually read
+the shared queue.
+
+```rust
+use cui_builders::{DialogNotificationV1, ValueNotificationV1};
+
+while let Some(event) = app.poll_dialog_action_notification_v1()? {
+    match event {
+        DialogNotificationV1::Action(action) => {
+            println!("{:?} {:?} {:?}", action.role, action.dialog_handle, action.source);
+        }
+        DialogNotificationV1::Value(ValueNotificationV1::SurfaceClose(_, result)) => {
+            println!("Close result {result:?}");
+        }
+        _ => {}
+    }
+}
+```
+
+The action's `metadata` carries the Button identity and legacy Click snapshot.
+The dialog handle, role, frame and optional evidence are copied. `dialog`
+is a live owner reference when that exact handle resolves. The separate
+Surface CLOSE reports the outcome. Manual polling and ordinary callback
+dispatch consume the same queue.
+
+Run the [complete Rust reports example](../bindings/rust/examples/dialog_actions.rs)
+from the repository root with the bundled portable bridge on Linux.
+
+```sh
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example dialog_actions
+```
+
+For a matching shared build, point `CUI_BRIDGE_LIB_DIR` and `LD_LIBRARY_PATH`
+to the output directory on Linux. An older provider without the category still
+supports ordinary Click and Close delivery.

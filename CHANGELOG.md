@@ -5,8 +5,8 @@
 - The retained C bridge offers an opt-in typed view of named Dialog and
   AlertDialog Footer Button activations, including the action role, owner
   handle and available input evidence. Existing Click and Close delivery
-  preserves its ordering. Python, JavaScript, TypeScript and Go can opt into
-  copied action records with a capability probe and a manual poll.
+  preserves its ordering. Python, JavaScript, TypeScript, Go and Rust can opt
+  into copied action records with a capability probe and a manual poll.
 
 - Retained C Button groups support horizontal or vertical layouts, shared
   focus paint, and single or multiple selection. A selection change queues a

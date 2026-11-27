@@ -62,9 +62,11 @@ the last live node state would lose queued identity and timing. Reuse the
 existing C transport and add the binding surface without altering those
 paths.
 
-1. Verify the existing C combined poll with actual mixed events, including
-   a ButtonGroup pair alongside non-group notifications, one atomic retry,
-   and the old poll's projection. No new public C ABI is planned.
+1. The [headless C fixture](../../tests/unit/test_bridge_selection_notifications.c)
+   verifies the existing combined poll with a Menu command, Input edit, and
+   ButtonGroup Click and Change, including an atomic capacity retry. It then
+   checks that an old poll still gets the original Menu CHANGE projection.
+   No new public C ABI is planned.
 2. Add the owning stream and capability queries in Python, JavaScript and
    TypeScript. Verify real mixed input and queue behavior on supported,
    partial and older providers.

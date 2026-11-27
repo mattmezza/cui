@@ -347,6 +347,94 @@ static void menu_aggregate_and_lifetime(void) {
     assert(value.payload.menu_command.command.generation == second.generation);
 }
 
+static void combined_notification_views(void) {
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(
+        &(cui_bridge_options){.struct_size = sizeof(cui_bridge_options),
+                              .abi_version = CUI_BRIDGE_ABI_VERSION,
+                              .backend = CUI_BRIDGE_BACKEND_NONE,
+                              .width = 800,
+                              .height = 600},
+        &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, menu, command, field, group, button;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_MENU, "menu", &menu) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, menu, CUI_BRIDGE_ITEM, "command", &command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, menu, "Export") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, command, "CSV") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, "name", &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON_GROUP, "group", &group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_BUTTON, "grid", &button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, button, "Grid") == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1,
+                                                    NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    activate(app, CUI_BRIDGE_MENU, menu, command, 0, CUI_BRIDGE_OK);
+    open(app, field);
+    assert(cui_bridge_queue_text(app, "Report") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    open(app, button);
+
+    const uint32_t mask = CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+    cui_bridge_button_group_notification_v1 note;
+    char text[16];
+    uint32_t bytes, count;
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
+                                                        sizeof text, &bytes, NULL, 0,
+                                                        &count) == CUI_BRIDGE_OK);
+    assert(bytes == 1 && !text[0] && count == 0 && !note.change.mode);
+    check_menu_command(note.notification, CUI_BRIDGE_MENU, menu, command,
+                       CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    uint64_t menu_frame = note.notification.frame_sequence;
+
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
+                                                        sizeof text, &bytes, NULL, 0,
+                                                        &count) == CUI_BRIDGE_OK);
+    assert(note.notification.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
+           note.notification.node.slot == field.slot && note.notification.frame_sequence > menu_frame &&
+           bytes == sizeof("Report") && !strcmp(text, "Report") && count == 0 && !note.change.mode);
+    uint64_t text_frame = note.notification.frame_sequence;
+
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
+                                                        sizeof text, &bytes, NULL, 0,
+                                                        &count) == CUI_BRIDGE_OK);
+    assert(note.notification.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           note.notification.payload_kind == CUI_BRIDGE_PAYLOAD_NONE &&
+           note.notification.node.slot == button.slot &&
+           note.notification.frame_sequence > text_frame && count == 0 && !note.change.mode);
+    uint64_t click_frame = note.notification.frame_sequence;
+
+    unsigned char untouched[sizeof note];
+    memset(untouched, 0xA5, sizeof untouched);
+    memcpy(&note, untouched, sizeof note);
+    text[0] = 'x';
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
+                                                        sizeof text, &bytes, NULL, 0,
+                                                        &count) == CUI_BRIDGE_CAPACITY);
+    assert(bytes == 1 && count == 1 && text[0] == 'x' && !memcmp(&note, untouched, sizeof note));
+    cui_bridge_node selected;
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
+                                                        sizeof text, &bytes, &selected, 1,
+                                                        &count) == CUI_BRIDGE_OK);
+    assert(note.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           note.notification.node.slot == group.slot && note.notification.frame_sequence == click_frame &&
+           note.change.mode == CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1 &&
+           note.change.selected_count == 1 && count == 1 && selected.slot == button.slot &&
+           selected.generation == button.generation);
+    empty(app);
+
+    activate(app, CUI_BRIDGE_MENU, menu, command, 0, CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 old = poll(app, true, 0);
+    assert(old.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
+           old.legacy.selected.generation == command.generation &&
+           old.legacy.selected.slot == command.slot);
+    empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void check_combobox_notice(cui_bridge_notification_v1 value, cui_bridge_node group,
                                   cui_bridge_node selected, uint32_t reason) {
     assert(value.kind == CUI_BRIDGE_NOTIFY_CHANGE && value.node_kind == CUI_BRIDGE_COMBOBOX);
@@ -525,6 +613,7 @@ int main(void) {
     legacy_command_views();
     menu_commands();
     menu_aggregate_and_lifetime();
+    combined_notification_views();
     combobox_legacy_projection();
     combobox_typed_reasons();
     sidebar_focus_carries_into_bridge();

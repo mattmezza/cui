@@ -16,6 +16,7 @@ typedef struct {
     unsigned decisions, closes;
     cui_id focus_on_close;
     cui_surface_result decision_reason, close_reason;
+    cui_dialog_close_evidence close_evidence;
     bool veto, composed;
 } driver;
 static bool decide(void *user, cui_surface_result reason) {
@@ -42,9 +43,11 @@ static void frame(driver *d, bool legacy, unsigned index, cui_surface_options o)
     o.decision_user = d;
     o.on_close = closed;
     o.close_user = d;
-    bool changed = legacy        ? legacy_cui_base_surface_update(d->ui, &d->state, o)
-                   : d->composed ? cui_dialog_surface_update(d->ui, &d->state, o)
-                                 : cui_base_surface_update(d->ui, &d->state, o);
+    d->close_evidence = (cui_dialog_close_evidence){0};
+    bool changed = legacy ? legacy_cui_base_surface_update(d->ui, &d->state, o)
+                   : d->composed
+                       ? cui_dialog_surface_update(d->ui, &d->state, o, &d->close_evidence)
+                       : cui_base_surface_update(d->ui, &d->state, o);
     assert(changed == !d->state.overlay.open);
     cui_begin_box(d->ui, 1, (cui_box){.width = 20, .height = 20});
     cui_interact(d->ui, 1, CUI_ROLE_BUTTON, cui_string("Trigger"), false, false, 0);
@@ -239,12 +242,19 @@ static void composed_route_gate(void) {
     frame(&composed, false, 6, o);
     assert(!composed.state.overlay.open && composed.closes == 1);
     assert(composed.close_reason == CUI_SURFACE_CANCELLED);
+    assert(composed.close_evidence.cause == CUI_DIALOG_CLOSE_CAUSE_ESCAPE &&
+           composed.close_evidence.result == composed.close_reason &&
+           composed.close_evidence.has_event && composed.close_evidence.event_index == 0 &&
+           composed.close_evidence.event_type == CUI_EVENT_KEY_DOWN);
     cui_surface_open(composed.ui, &composed.state, 1);
     frame(&composed, false, 0, o);
     cui_surface_request_close(composed.ui, &composed.state, CUI_SURFACE_ACCEPTED);
     frame(&composed, false, 15, o);
     assert(!composed.state.overlay.open && composed.closes == 2);
     assert(composed.close_reason == CUI_SURFACE_ACCEPTED);
+    assert(composed.close_evidence.cause == CUI_DIALOG_CLOSE_CAUSE_REQUEST &&
+           composed.close_evidence.result == composed.close_reason &&
+           !composed.close_evidence.has_event);
     cui_destroy(old.ui);
     cui_destroy(composed.ui);
     puts("DIALOG_COMPOSED private wheel/action gates; Escape/request timing PASS");

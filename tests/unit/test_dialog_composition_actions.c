@@ -12,6 +12,7 @@ static void actions_and_reopen(bool styled) {
     dialog_fixture f;
     dialog_fixture_init(&f, styled, NULL);
     f.action_footer = true;
+    f.observe_close = styled;
     f.metric[CUI_DIALOG_BODY] = 800;
     f.composition.present = (1u << CUI_DIALOG_BODY) | (1u << CUI_DIALOG_FOOTER);
     dialog_fixture_frame(&f);
@@ -33,6 +34,7 @@ static void actions_and_reopen(bool styled) {
     dialog_fixture_frame(&f);
     assert(f.decisions == 2 && f.closes == 1 && !f.surface.overlay.open);
     assert(f.closed_reason == CUI_SURFACE_ACCEPTED);
+    assert(f.close_evidence.cause == CUI_DIALOG_CLOSE_CAUSE_NONE);
     assert(f.focus_closed == 1);
     assert(cui_dialog_open_v1(f.ui, &f.layout, 1));
     assert(f.surface.body_scroll == 0);
@@ -65,6 +67,7 @@ static void actions_and_reopen(bool styled) {
 static void deferred_request(bool styled) {
     dialog_fixture f;
     dialog_fixture_init(&f, styled, NULL);
+    f.observe_close = styled;
     f.composition.present = 1u << CUI_DIALOG_BODY;
     f.metric[CUI_DIALOG_BODY] = 500;
     dialog_fixture_frame(&f);
@@ -73,6 +76,9 @@ static void deferred_request(bool styled) {
     dialog_fixture_frame(&f);
     assert(!f.surface.overlay.open && f.closes == 1 && f.decisions == 1);
     assert(f.closed_reason == CUI_SURFACE_CANCELLED && f.focus_closed == 1);
+    assert(f.close_evidence.cause ==
+           (styled ? CUI_DIALOG_CLOSE_CAUSE_REQUEST : CUI_DIALOG_CLOSE_CAUSE_NONE));
+    assert(!f.close_evidence.has_event);
     dialog_fixture_destroy(&f);
 }
 
@@ -173,11 +179,51 @@ static void touch_scroll_across_reopen(void) {
     dialog_fixture_destroy(&f);
 }
 
+static void observed_builtin(void) {
+    dialog_fixture f;
+    dialog_fixture_init(&f, true, NULL);
+    f.observe_close = f.action_footer = f.builtin_footer = true;
+    f.options.hide_close = false;
+    f.composition.present = 1u << CUI_DIALOG_FOOTER;
+    dialog_fixture_frame(&f);
+
+    /* Two accepted clicks and an owner veto leave the result and observation empty. */
+    f.veto = true;
+    dialog_fixture_pointer(&f, 101);
+    dialog_fixture_pointer(&f, 101);
+    dialog_fixture_frame(&f);
+    assert(f.actions == 1 && f.decisions == 1 && f.closes == 0 && f.surface.overlay.open);
+    assert(!f.close_evidence.cause && cui_surface_take_result(&f.surface) == CUI_SURFACE_NONE);
+
+    f.veto = false;
+    dialog_fixture_pointer(&f, 101);
+    dialog_fixture_pointer(&f, 101);
+    dialog_fixture_frame(&f);
+    assert(f.actions == 2 && f.decisions == 2 && f.closes == 1 && !f.surface.overlay.open);
+    assert(f.close_evidence.cause == CUI_DIALOG_CLOSE_CAUSE_CONFIRM && !f.close_evidence.has_event);
+    assert(cui_surface_take_result(&f.surface) == CUI_SURFACE_ACCEPTED && f.focus_closed == 1);
+
+    assert(cui_dialog_open_v1(f.ui, &f.layout, 1));
+    dialog_fixture_frame(&f);
+    assert(!f.close_evidence.cause && f.surface.overlay.open);
+    cui_id close = cui_surface_part_id(50, 1);
+    dialog_fixture_pointer(&f, close);
+    dialog_fixture_frame(&f);
+    assert(f.close_evidence.cause == CUI_DIALOG_CLOSE_CAUSE_ICON && f.close_evidence.has_event);
+    assert(f.close_evidence.event_type == CUI_EVENT_POINTER_UP &&
+           f.close_evidence.event_index == 1 && f.close_evidence.result == CUI_SURFACE_CLOSED);
+    assert(f.closes == 2 && f.focus_closed == 1);
+    assert(cui_surface_take_result(&f.surface) == CUI_SURFACE_CLOSED);
+    assert(cui_surface_take_result(&f.surface) == CUI_SURFACE_NONE);
+    dialog_fixture_destroy(&f);
+}
+
 int main(void) {
     actions_and_reopen(false);
     actions_and_reopen(true);
     deferred_request(false);
     deferred_request(true);
+    observed_builtin();
     direct_action_across_reopen();
     touch_scroll_across_reopen();
     const cui_event presses[] = {

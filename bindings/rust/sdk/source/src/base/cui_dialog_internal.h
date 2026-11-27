@@ -2,6 +2,36 @@
 #ifndef CUI_DIALOG_INTERNAL_H
 #define CUI_DIALOG_INTERNAL_H
 #include "cui/cui_surface.h"
-/* Private route: only legacy Body wheel and reserved action reduction differ. */
-bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options);
+typedef enum {
+    CUI_DIALOG_CLOSE_CAUSE_NONE,
+    CUI_DIALOG_CLOSE_CAUSE_CONFIRM,
+    CUI_DIALOG_CLOSE_CAUSE_CANCEL,
+    CUI_DIALOG_CLOSE_CAUSE_ICON,
+    CUI_DIALOG_CLOSE_CAUSE_ESCAPE,
+    CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS,
+    CUI_DIALOG_CLOSE_CAUSE_REQUEST
+} cui_dialog_close_cause;
+
+/* An optional stack-local output for a single retained submission. Event
+ * identity is relative to the frame that completed the close. */
+typedef struct cui_dialog_close_evidence {
+    cui_dialog_close_cause cause;
+    cui_surface_result result;
+    cui_event_type event_type;
+    size_t event_index;
+    bool has_event;
+} cui_dialog_close_evidence;
+
+void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
+                                cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
+                               cui_dialog_close_evidence *);
+bool cui_base_surface_begin_observed(cui_context *, cui_surface_state *, cui_str, cui_str,
+                                     cui_surface_options, cui_popover_outside_focus,
+                                     cui_dialog_close_evidence *);
+bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                                cui_str, cui_surface_options, cui_dialog_close_evidence *);
+void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                               cui_str, cui_str, cui_str, cui_surface_options,
+                               cui_dialog_close_evidence *);
 #endif

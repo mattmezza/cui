@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_surface.h"
+#include "../base/cui_dialog_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_scroll.h"
 #include "cui_popover_paint.h"
@@ -111,7 +112,8 @@ static void cui_surface_body_begin(cui_context *ui, const cui_theme *t, cui_surf
 static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                        cui_str title, cui_str description, cui_surface_options o,
                                        const cui_rect *positioned, const cui_popover_paint *arrow,
-                                       cui_popover_outside_focus outside_focus) {
+                                       cui_popover_outside_focus outside_focus,
+                                       cui_dialog_close_evidence *out) {
     cui_rect bounds = positioned ? *positioned
                       : s        ? cui_surface_geometry(s->kind, o)
                                  : (cui_rect){0};
@@ -136,7 +138,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
         stack = cui_resource_get(ui, CUI_SURFACE_SKIN_OWNER, CUI_SURFACE_SKIN_NAMESPACE,
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
-        !cui_base_surface_begin_with_outside_focus(ui, s, title, description, o, outside_focus))
+        !cui_base_surface_begin_observed(ui, s, title, description, o, outside_focus, out))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -216,8 +218,13 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
 }
 bool cui_surface_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o) {
+    return cui_surface_begin_observed(ui, t, s, title, description, o, NULL);
+}
+bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                cui_str title, cui_str description, cui_surface_options o,
+                                cui_dialog_close_evidence *out) {
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER);
+                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out);
 }
 bool cui_popover_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o, cui_popover_position p) {
@@ -232,7 +239,7 @@ bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, c
         return false;
     if (p.mode == CUI_POPOVER_POSITION_LEGACY)
         return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                          outside_focus);
+                                          outside_focus, NULL);
     cui_rect bounds;
     cui_popover_style style;
     if (!t || !cui_popover_surface_geometry(o, p, &bounds) ||
@@ -242,7 +249,7 @@ bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, c
     if (p.arrow && !cui_popover_paint_build(bounds, o.anchor, o.viewport, p, t, style, o, &paint))
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, &bounds,
-                                      p.arrow ? &paint : NULL, outside_focus);
+                                      p.arrow ? &paint : NULL, outside_focus, NULL);
 }
 void cui_surface_footer_begin(cui_context *ui, const cui_theme *t) {
     if (!ui || !t)
@@ -274,6 +281,11 @@ void cui_surface_end(cui_context *ui) {
 }
 void cui_alert_dialog(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                       cui_str description, cui_str confirm, cui_str cancel, cui_surface_options o) {
+    cui_alert_dialog_observed(ui, t, s, title, description, confirm, cancel, o, NULL);
+}
+void cui_alert_dialog_observed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                               cui_str title, cui_str description, cui_str confirm, cui_str cancel,
+                               cui_surface_options o, cui_dialog_close_evidence *out) {
     if (!s || s->kind != CUI_SURFACE_ALERT)
         return;
     /* An unspecified height follows measured wrapped title, description and
@@ -281,7 +293,7 @@ void cui_alert_dialog(cui_context *ui, const cui_theme *t, cui_surface_state *s,
     if (t && isfinite(o.height) && o.height <= 0 && isfinite(s->body_content.h) &&
         s->body_content.h > 0)
         o.height = s->body_content.h + 2 * fmaxf(0, t->padding);
-    if (!cui_surface_begin(ui, t, s, title, description, o))
+    if (!cui_surface_begin_observed(ui, t, s, title, description, o, out))
         return;
     cui_begin_box(ui, 0,
                   (cui_box){.width = -1, .row = true, .gap = t->gap, .align_x = CUI_ALIGN_END});

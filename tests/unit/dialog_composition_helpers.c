@@ -10,6 +10,9 @@ static void closed(void *user, cui_surface_result result) {
     dialog_fixture *f = user;
     ++f->closes;
     f->closed_reason = result;
+    assert(f->surface.result == result);
+    if (f->close_evidence.cause)
+        assert(f->close_evidence.result == result && cui_frame_sequence(f->ui));
     assert(!f->surface.overlay.open);
     f->focus_closed = cui_focused(f->ui);
 }
@@ -48,6 +51,11 @@ static void slot(cui_context *ui, const cui_dialog_frame *token, void *user) {
                     .activated)
                 ++f->actions;
             cui_end_box(ui);
+        } else if (f->builtin_footer) {
+            if (cui_dialog_builtin_action(ui, token, &f->theme, 101, cui_string("Accept"),
+                                          CUI_DIALOG_CONFIRM,
+                                          (cui_button_options){.width = 100, .height = 24}))
+                ++f->actions;
         } else if (f->styled) {
             if (cui_dialog_action_v1(
                     ui, token, &f->theme, 101, cui_string("Accept"), CUI_DIALOG_CONFIRM,
@@ -133,6 +141,7 @@ const cui_semantic *dialog_semantic(dialog_fixture *f, cui_id id) {
 cui_draw_list dialog_fixture_frame(dialog_fixture *f) {
     f->options.viewport = (cui_rect){0, 0, f->width, f->height};
     memset(f->calls, 0, sizeof f->calls);
+    f->close_evidence = (cui_dialog_close_evidence){0};
     assert(cui_begin_frame(f->ui, f->width, f->height, .016f));
     cui_begin_box(f->ui, 3,
                   (cui_box){.width = f->width,
@@ -146,8 +155,9 @@ cui_draw_list dialog_fixture_frame(dialog_fixture *f) {
     cui_end_box(f->ui);
     if (!f->omit_submit) {
         cui_dialog_submit_result result =
-            f->styled ? cui_dialog_compose_v1(f->ui, &f->theme, &f->layout, f->options, &f->sizing,
-                                              &f->composition)
+            f->styled ? cui_dialog_compose_observed(f->ui, &f->theme, &f->layout, f->options,
+                                                    &f->sizing, &f->composition,
+                                                    f->observe_close ? &f->close_evidence : NULL)
                       : cui_base_dialog_compose_v1(f->ui, &f->layout, f->options, &f->sizing,
                                                    &f->composition);
         if (!f->poison) {

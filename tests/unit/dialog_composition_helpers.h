@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef DIALOG_COMPOSITION_HELPERS_H
 #define DIALOG_COMPOSITION_HELPERS_H
-#include "cui/cui_dialog_composition_styled.h"
+#include "../../src/base/cui_dialog_internal.h"
+#include "../../src/components/cui_dialog_composition_internal.h"
 #include "cui/cui_software.h"
 #include "cui/cui_text.h"
 #include <assert.h>
@@ -21,6 +22,7 @@ struct dialog_fixture {
     cui_dialog_sizing_v1 sizing;
     cui_dialog_refinement_v1 refinement;
     cui_surface_options options;
+    cui_dialog_close_evidence close_evidence;
     cui_theme theme;
     cui_font *font;
     const char *title_text;
@@ -32,8 +34,8 @@ struct dialog_fixture {
     cui_surface_result decision, closed_reason;
     cui_id focus_closed;
     float width, height, ancestor_opacity;
-    bool styled, veto, action_footer, direct_footer, text_title, omit_submit, inert, layout_only,
-        poison;
+    bool styled, veto, action_footer, direct_footer, observe_close, builtin_footer, text_title,
+        omit_submit, inert, layout_only, poison;
 };
 void dialog_fixture_init(dialog_fixture *, bool styled, cui_font *);
 void dialog_fixture_destroy(dialog_fixture *);

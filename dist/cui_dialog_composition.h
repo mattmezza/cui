@@ -169,11 +169,13 @@ typedef struct {
     cui_scrollbar_style scrollbar;
     cui_color thumb, track;
 } cui_dialog_resolved;
+struct cui_dialog_close_evidence;
 struct cui_dialog_frame {
     cui_context *ui;
     cui_dialog_layout_v1 *layout;
     cui_surface_options options;
     const cui_dialog_resolved *resolved;
+    struct cui_dialog_close_evidence *close_evidence;
     float width;
     unsigned wrappers;
     bool active, input_ready, body_input_ready;
@@ -182,17 +184,49 @@ typedef void (*cui_dialog_close_emitter)(cui_context *, const cui_dialog_frame *
 cui_dialog_submit_result
 cui_dialog_compose_resolved(cui_context *, cui_dialog_layout_v1 *, cui_surface_options,
                             const cui_dialog_sizing_v1 *, const cui_dialog_composition_v1 *,
-                            const cui_dialog_resolved *, cui_dialog_close_emitter, const void *);
+                            const cui_dialog_resolved *, cui_dialog_close_emitter, const void *,
+                            struct cui_dialog_close_evidence *);
 bool cui_dialog_resolve(const cui_theme *, const cui_dialog_refinement_v1 *, cui_dialog_resolved *);
-bool cui_dialog_action_reduce(cui_context *, const cui_dialog_frame *, cui_dialog_action_kind);
+bool cui_dialog_action_reduce(cui_context *, const cui_dialog_frame *, cui_dialog_action_kind,
+                              const struct cui_dialog_close_evidence *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_DIALOG_INTERNAL_H
 #define CUI_DIALOG_INTERNAL_H
 
-/* Private route: only legacy Body wheel and reserved action reduction differ. */
-bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options);
+typedef enum {
+    CUI_DIALOG_CLOSE_CAUSE_NONE,
+    CUI_DIALOG_CLOSE_CAUSE_CONFIRM,
+    CUI_DIALOG_CLOSE_CAUSE_CANCEL,
+    CUI_DIALOG_CLOSE_CAUSE_ICON,
+    CUI_DIALOG_CLOSE_CAUSE_ESCAPE,
+    CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS,
+    CUI_DIALOG_CLOSE_CAUSE_REQUEST
+} cui_dialog_close_cause;
+
+/* An optional stack-local output for a single retained submission. Event
+ * identity is relative to the frame that completed the close. */
+typedef struct cui_dialog_close_evidence {
+    cui_dialog_close_cause cause;
+    cui_surface_result result;
+    cui_event_type event_type;
+    size_t event_index;
+    bool has_event;
+} cui_dialog_close_evidence;
+
+void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
+                                cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
+bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
+                               cui_dialog_close_evidence *);
+bool cui_base_surface_begin_observed(cui_context *, cui_surface_state *, cui_str, cui_str,
+                                     cui_surface_options, cui_popover_outside_focus,
+                                     cui_dialog_close_evidence *);
+bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                                cui_str, cui_surface_options, cui_dialog_close_evidence *);
+void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
+                               cui_str, cui_str, cui_str, cui_surface_options,
+                               cui_dialog_close_evidence *);
 #endif
 
 #include <float.h>
@@ -424,7 +458,8 @@ void cui_dialog_slot_end_v1(cui_context *ui, const cui_dialog_frame *f) {
     --((cui_dialog_frame *)f)->wrappers;
 }
 bool cui_dialog_action_reduce(cui_context *ui, const cui_dialog_frame *f,
-                              cui_dialog_action_kind kind) {
+                              cui_dialog_action_kind kind,
+                              const cui_dialog_close_evidence *evidence) {
     if (!cui_dialog_token(ui, f) || (unsigned)kind > CUI_DIALOG_CLOSE)
         return cui_dialog_fail(ui);
     cui_surface_state *s = f->layout->surface;
@@ -435,7 +470,7 @@ bool cui_dialog_action_reduce(cui_context *ui, const cui_dialog_frame *f,
                                                             : CUI_SURFACE_CLOSED;
     if (f->options.decide && !f->options.decide(f->options.decision_user, reason))
         return false;
-    cui_surface_close(ui, s, reason);
+    cui_surface_close_observed(ui, s, reason, f->close_evidence, evidence);
     return !s->overlay.open;
 }
 cui_interaction cui_base_dialog_action_v1(cui_context *ui, const cui_dialog_frame *f, cui_id id,
@@ -448,7 +483,7 @@ cui_interaction cui_base_dialog_action_v1(cui_context *ui, const cui_dialog_fram
     cui_interaction a = cui_interact(ui, id, CUI_ROLE_BUTTON, name,
                                      disabled || !f->layout->surface->overlay.open, false, 0);
     if (a.activated)
-        (void)cui_dialog_action_reduce(ui, f, kind);
+        (void)cui_dialog_action_reduce(ui, f, kind, NULL);
     return a;
 }
 static cui_id cui_dialog_part(const cui_dialog_frame *f, unsigned p) {
@@ -575,7 +610,7 @@ cui_dialog_submit_result
 cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surface_options o,
                             const cui_dialog_sizing_v1 *z, const cui_dialog_composition_v1 *c,
                             const cui_dialog_resolved *r, cui_dialog_close_emitter close,
-                            const void *close_user) {
+                            const void *close_user, cui_dialog_close_evidence *out) {
     cui_dialog_submit_result result = {0};
     if (!ui || !cui_frame_is_submitting(ui) || !cui_dialog_layout_valid(l) ||
         (l->private_flags & CUI_DIALOG_BUSY) || (l->private_context && l->private_context != ui) ||
@@ -624,7 +659,7 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
         cui_surface_options update = o;
         if (!input_ready)
             update.no_escape_dismiss = update.no_outside_dismiss = true;
-        cui_dialog_surface_update(ui, l->surface, update);
+        cui_dialog_surface_update(ui, l->surface, update, out);
     }
     if (!l->surface->overlay.open)
         return result;
@@ -649,6 +684,7 @@ cui_dialog_compose_resolved(cui_context *ui, cui_dialog_layout_v1 *l, cui_surfac
                           .layout = l,
                           .options = o,
                           .resolved = r,
+                          .close_evidence = out,
                           .width = width,
                           .input_ready = input_ready,
                           .body_input_ready = body_input_ready};
@@ -858,7 +894,7 @@ cui_dialog_submit_result cui_base_dialog_compose_v1(cui_context *ui, cui_dialog_
     cui_dialog_resolved r;
     if (!cui_dialog_resolve(NULL, c->refinement, &r))
         return (cui_dialog_submit_result){0};
-    return cui_dialog_compose_resolved(ui, l, o, z, c, &r, NULL, NULL);
+    return cui_dialog_compose_resolved(ui, l, o, z, c, &r, NULL, NULL, NULL);
 }
 
 #endif

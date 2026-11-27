@@ -66,4 +66,4 @@ review of the lifecycle projection. Inferring a cause from close reason, pointer
 coordinates, role at poll time or an adjacent Click would fabricate evidence.
 A second queue or an extra event for a named Footer action would change queue
 capacity, ordering or observable multiplicity. Decorating the existing
-activation avoids those effects and preserves the current decision architecture.
+activation avoids those effects and preserves the current decision architecture. [Close evidence checkpoint](RETAINED_DIALOG_CLOSE_EVIDENCE.md)

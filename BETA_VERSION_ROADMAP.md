@@ -134,6 +134,7 @@ Beta is ready only when all five outcomes below have evidence:
    styling in retained builders. Joined Button groups have typed changes in
    all five bindings. Typed Dialog Footer actions are in C and all five
    bindings. Add built-in dismissal evidence and richer notification content.
+   [Close evidence design](docs/design/RETAINED_DIALOG_CLOSE_EVIDENCE.md)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
    Input, Textarea and Editor now share a focused, editable caret policy,

@@ -4,7 +4,8 @@
 
 - Native C apps with bidi text can opt into missing-glyph placeholders after
   registered fallback attempts. Measurement and paint preserve the rest of
-  the run. Strict coverage remains the default.
+  the run. Retained C, Python, JavaScript, TypeScript, Go and Rust expose the
+  policy on SDL. Strict coverage remains the default.
 - Textarea's growing viewport stays inside the field during resize, including
   with horizontal scrolling. In a fixed-width column with horizontal
   clipping off, it rewraps and updates auto-grow height, selection, caret

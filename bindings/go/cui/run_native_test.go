@@ -75,6 +75,33 @@ func TestNativeRunLifecycle(t *testing.T) {
 			}
 		})
 	}
+	t.Run("font-placeholders", func(t *testing.T) {
+		a, err := New(Options{Native: true, FontPath: os.Getenv("CUI_TEST_FONT"), InitiallyHidden: true})
+		check(t, err)
+		defer a.Close()
+		supported, err := a.SupportsFontPlaceholders()
+		check(t, err)
+		if !supported {
+			t.Fatal("SDL text placeholder support unavailable")
+		}
+		const text = "Before \U0010ffff after"
+		button := Button("gap").Text(text)
+		check(t, a.Mount(Row("root").Children(button)))
+		if a.Step(.016) == nil {
+			t.Fatal("strict mode accepted missing glyph")
+		}
+		check(t, a.SetFontPlaceholders(true))
+		check(t, a.Step(.016))
+		actual, err := a.Text(button)
+		check(t, err)
+		if actual != text {
+			t.Fatalf("placeholder changed source text: %q", actual)
+		}
+		check(t, a.SetFontPlaceholders(false))
+		if a.Step(.016) == nil {
+			t.Fatal("restored strict mode accepted missing glyph")
+		}
+	})
 }
 
 func TestPortableRunLeavesManualLoopAvailable(t *testing.T) {
@@ -83,6 +110,11 @@ func TestPortableRunLeavesManualLoopAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	supported, err := a.SupportsFontPlaceholders()
+	check(t, err)
+	if supported || a.SetFontPlaceholders(true) == nil {
+		t.Fatal("headless app accepted font placeholders")
+	}
 	if err = a.Mount(Row("root")); err != nil {
 		t.Fatal(err)
 	}

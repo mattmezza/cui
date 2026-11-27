@@ -890,6 +890,35 @@ static cui_bridge_status go_text_defaults(cui_bridge_app *a, cui_bridge_node n, 
  return text_defaults(a, n, size, color, custom);
 }
 
+static cui_bridge_status (*font_placeholders_supported)(cui_bridge_app *, uint32_t *);
+static cui_bridge_status (*set_font_placeholders)(cui_bridge_app *, uint32_t);
+static void go_font_placeholders_initialize(void) {
+ if (bridge_lib) {
+  go_load_optional_symbol(&font_placeholders_supported, sizeof font_placeholders_supported,
+                          "cui_bridge_font_placeholders_supported_v1");
+  go_load_optional_symbol(&set_font_placeholders, sizeof set_font_placeholders,
+                          "cui_bridge_set_font_placeholders_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  font_placeholders_supported = cui_bridge_font_placeholders_supported_v1;
+  set_font_placeholders = cui_bridge_set_font_placeholders_v1;
+ }
+#endif
+}
+static cui_bridge_status go_font_placeholders_supported(cui_bridge_app *app, uint32_t *supported) {
+ if (!font_placeholders_supported || !set_font_placeholders) {
+  *supported = 0;
+  return CUI_BRIDGE_OK;
+ }
+ return font_placeholders_supported(app, supported);
+}
+static cui_bridge_status go_set_font_placeholders(cui_bridge_app *app, uint32_t enabled) {
+ if (!font_placeholders_supported || !set_font_placeholders)
+  return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+ return set_font_placeholders(app, enabled);
+}
+
 static cui_bridge_status (*attachment_configure)(cui_bridge_app *, cui_bridge_node,
  const cui_bridge_attachment_config_v1 *);
 static cui_bridge_status (*attachment_preview)(cui_bridge_app *, cui_bridge_node,
@@ -1120,6 +1149,7 @@ static int bridge_open(const char *path) {
  go_virtual_list_initialize();
  go_disclosure_initialize();
  go_text_defaults_initialize();
+ go_font_placeholders_initialize();
  go_button_focus_initialize();
  go_button_group_initialize();
  go_attachment_initialize();
@@ -1171,6 +1201,7 @@ static int bridge_open(const char *path) {
  go_virtual_list_initialize();
  go_disclosure_initialize();
  go_text_defaults_initialize();
+ go_font_placeholders_initialize();
  go_button_focus_initialize();
  go_button_group_initialize();
  go_attachment_initialize();
@@ -2035,6 +2066,30 @@ func (a *App) SetFontFallbacks(paths []string) error {
 	}
 	return result(C.go_set_font_fallbacks(a.ptr, (**C.char)(unsafe.Pointer(&csPaths[0])), C.uint32_t(len(csPaths))))
 }
+
+// SupportsFontPlaceholders reports whether this native SDL app can draw missing-glyph placeholders.
+func (a *App) SupportsFontPlaceholders() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	var supported C.uint32_t
+	err := result(C.go_font_placeholders_supported(a.ptr, &supported))
+	return supported != 0, err
+}
+
+// SetFontPlaceholders enables placeholders after the font fallback chain is exhausted.
+// Call between frames. Passing false restores strict coverage.
+func (a *App) SetFontPlaceholders(enabled bool) error {
+	if err := a.check(); err != nil {
+		return err
+	}
+	var value C.uint32_t
+	if enabled {
+		value = 1
+	}
+	return result(C.go_set_font_placeholders(a.ptr, value))
+}
+
 func keyID(h C.cui_bridge_node) uint64 { return uint64(h.slot)<<32 | uint64(h.generation) }
 func Row(key string) *Node             { return &Node{kind: 1, key: key, size: int(Base)} }
 func Column(key string) *Node          { return &Node{kind: 2, key: key, size: int(Base)} }

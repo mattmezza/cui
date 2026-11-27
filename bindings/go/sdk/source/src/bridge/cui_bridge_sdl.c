@@ -10,6 +10,12 @@ typedef struct {
     cui_sdl3 *host;
 } bridge_native;
 
+static bool bridge_set_font_placeholders(void *user, bool enabled) {
+    bridge_native *native = user;
+    return cui_font_set_missing_glyph_policy(
+        native->font, enabled ? CUI_FONT_MISSING_GLYPH_PLACEHOLDER : CUI_FONT_MISSING_GLYPH_ERROR);
+}
+
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *title,
                                            const char *font_path, cui_config *config,
                                            bool initially_hidden) {
@@ -27,6 +33,8 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
         (cui_sdl3_window_options){.initially_hidden = initially_hidden});
     if (!native->host)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    if (bridge_set_font_placeholders(native, false))
+        app->set_font_placeholders = bridge_set_font_placeholders;
     config->measure = cui_font_measure;
     config->measure_styled = cui_font_measure_styled;
     config->text_capabilities = cui_font_text_capabilities();

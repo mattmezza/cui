@@ -1243,6 +1243,19 @@ class App {
     if(!Array.isArray(paths) || paths.length>32 || paths.some(p=>typeof p!=='string'||!p))throw new TypeError('fallbacks require at most 32 nonempty paths');
     native.setFontFallbacks(this.handle,paths);return this;
   }
+  supports_font_placeholders() {
+    this._alive();
+    return typeof native.fontPlaceholdersSupported === 'function' &&
+        native.fontPlaceholdersSupported(this.handle);
+  }
+  font_placeholders(enabled) {
+    this._alive();
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean');
+    if (typeof native.setFontPlaceholders !== 'function')
+      throw new Error('Font placeholders unavailable');
+    native.setFontPlaceholders(this.handle, enabled);
+    return this;
+  }
   mount(root) {
     this._alive();
     if (this.root) throw new Error('app already has a root');

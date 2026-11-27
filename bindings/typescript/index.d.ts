@@ -393,7 +393,11 @@ export function notification_slot(key: string, role: NotificationSlotRole): Noti
 export interface FocusTrap extends Composite, OpenState {}
 export function focus_trap(key?: string, text?: string): FocusTrap;
 
-export interface App {font_fallbacks(paths: string[]): this}
+export interface App {
+  font_fallbacks(paths: string[]): this;
+  supports_font_placeholders(): boolean;
+  font_placeholders(enabled: boolean): this;
+}
 
 export interface MessageScroller extends Label, Composite {visual_size(width: number,height: number): this; scroll_offset(): number; scroll_to(offset: number): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Carousel extends Group {carousel_adjacent(next?: boolean): Item | undefined; carousel_step(next?: boolean): Item | undefined; carousel_control_sizes(options?: {arrows?: DesignSize; pagination?: DesignSize}): this; carousel_controls(options?: {arrows?: boolean; pagination?: boolean}): this; numeric_part_bounds(part: number): Bounds; carousel_axis(axis: "horizontal" | "vertical"): this; carousel_looping(enabled?: boolean): this; visual_size(width: number,height: number): this}

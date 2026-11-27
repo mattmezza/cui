@@ -1,4 +1,4 @@
-use cui_builders::{App, Error, Kind, Phase};
+use cui_builders::{App, Error, Kind, Phase, WindowOptions};
 #[test]
 fn native_runner_lifecycle() {
     if std::env::var("CUI_TEST_VIRTUAL_DISPLAY").as_deref() != Ok("1") {
@@ -54,7 +54,40 @@ fn native_runner_lifecycle() {
 #[test]
 fn portable_runner_reports_unavailable() {
     let mut app = App::headless(300., 100.).unwrap();
+    assert!(!app.supports_font_placeholders().unwrap());
+    assert!(matches!(
+        app.font_placeholders(true),
+        Err(Error::FONT_PLACEHOLDERS_UNAVAILABLE)
+    ));
     app.root(Kind::Column, "root").unwrap();
     assert_eq!(app.run(), Err(Error(9)));
     assert!(app.step(0.016).is_ok());
+}
+
+#[test]
+fn native_font_placeholders() {
+    if std::env::var("CUI_TEST_VIRTUAL_DISPLAY").as_deref() != Ok("1") {
+        return;
+    }
+    assert!(std::env::var("DISPLAY").is_ok_and(|d| d.split('.').next() != Some(":0")));
+    assert!(std::env::var("WAYLAND_DISPLAY").is_err());
+    let font = std::env::var("CUI_TEST_FONT").unwrap();
+    let mut app = App::sdl_with_window_options(
+        300.,
+        100.,
+        "Rust font placeholders",
+        &font,
+        WindowOptions {
+            initially_hidden: true,
+        },
+    )
+    .unwrap();
+    assert!(app.supports_font_placeholders().unwrap());
+    let root = app.root(Kind::Row, "root").unwrap();
+    let button = app.child(root, Kind::Button, "gap").unwrap();
+    app.text(button, "Before \u{10ffff} after").unwrap();
+    assert_eq!(app.step(0.016), Err(Error(10)));
+    app.font_placeholders(true).unwrap().step(0.016).unwrap();
+    app.font_placeholders(false).unwrap();
+    assert_eq!(app.step(0.016), Err(Error(10)));
 }

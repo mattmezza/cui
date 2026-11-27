@@ -40,4 +40,16 @@ for mode in ('close', 'destroy', 'error', 'nested', 'resize'):
             except BridgeError as exc: assert exc.code == 2
             else: raise AssertionError('runner did not terminate app')
     finally: app.close()
+
+with App(backend='sdl', font_path=font, initially_hidden=True) as app:
+    app.mount(row().children(button('gap').label('Before \U0010FFFF after')))
+    assert app.supports_font_placeholders()
+    for allow in (False, True, False):
+        assert app.font_placeholders(allow) is app
+        try:
+            app.step()
+        except BridgeError as error:
+            assert not allow and error.code == 10, error
+        else:
+            assert allow
 print('Python native callback run lifecycle PASS')

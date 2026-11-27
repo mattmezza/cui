@@ -99,9 +99,11 @@ without bidi reject the policy setter and keep legacy rendering. Invalid
 text, failed font loads and other render errors still propagate.
 
 Software and the SDL software host have headless coverage for contextual
-text with placeholders. The setter is available to native C callers. WASM
-Canvas uses browser font stacks. Bridge and language builder support remains
-open. [Font fallback](BIDI_SHAPING.md#explicit-caller-registered-font-fallback)
+text with placeholders. Retained apps can use the same policy from C, Python,
+JavaScript, TypeScript, Go or Rust. The bridge invalidates text metrics after
+changing the policy or registering fallbacks. WASM Canvas uses browser font
+stacks. [Binding setup](BINDING_BUILDERS.md#keep-native-frames-rendering-with-missing-glyphs) ·
+[Font fallback](BIDI_SHAPING.md#explicit-caller-registered-font-fallback)
 
 ## Embed fonts in a native executable
 

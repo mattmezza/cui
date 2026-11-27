@@ -2324,6 +2324,9 @@ if(TARGET cui_bridge AND TARGET cui_sdl3 AND CUI_TEST_FONT)
   add_test(NAME bridge_run_${mode} COMMAND test_bridge_run ${mode} ${CUI_TEST_FONT})
   set_tests_properties(bridge_run_${mode} PROPERTIES TIMEOUT 20)
  endforeach()
+ add_test(NAME bridge_run_font_placeholders COMMAND test_bridge_run font_placeholders
+   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/inter/Inter-Regular.otf)
+ set_tests_properties(bridge_run_font_placeholders PROPERTIES TIMEOUT 20 SKIP_RETURN_CODE 77)
 endif()
 
 if(TARGET cui_native_starter AND CUI_TEST_FONT)

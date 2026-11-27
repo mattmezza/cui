@@ -749,8 +749,8 @@ at the start of this guide.
 
 ## Native fonts and fallback faces
 
-Pass an existing font file that covers your text. Missing glyphs cause a render
-error. Python and JavaScript/TypeScript let you replace the SDL font's ordered,
+Pass an existing font file that covers your text. Strict coverage is the
+default. Python and JavaScript/TypeScript let you replace the SDL font's ordered,
 owned fallback chain with `app.font_fallbacks(["/absolute/path/symbols.ttf"])`.
 The chain accepts at most 32 paths; `[]` clears it. Configure it before frames.
 Go provides `Options.FontFallbacks` and `SetFontFallbacks`; Rust provides
@@ -758,6 +758,43 @@ Go provides `Options.FontFallbacks` and `SetFontFallbacks`; Rust provides
 the fallback faces and rejects an invalid replacement without discarding the
 previous chain. Fallback registration requires SDL; headless mode reports that
 the backend is unavailable. It does not scan your machine for fonts.
+
+### Keep native frames rendering with missing glyphs
+
+On SDL builds with bidi text, opt into the primary font's missing-glyph
+placeholder. A complete registered fallback always takes priority. Source text
+stays intact. Configure the app between frames. The bridge refreshes layout
+after a policy change or a successful fallback registration. Pass false to
+restore strict coverage.
+
+| Language | Query support | Enable |
+| --- | --- | --- |
+| Retained C | `cui_bridge_font_placeholders_supported_v1(app, &supported)` | `cui_bridge_set_font_placeholders_v1(app, 1)` |
+| Python | `app.supports_font_placeholders()` | `app.font_placeholders(True)` |
+| JavaScript and TypeScript | `app.supports_font_placeholders()` | `app.font_placeholders(true)` |
+| Go | `supported, err := app.SupportsFontPlaceholders()` | `app.SetFontPlaceholders(true)` |
+| Rust | `app.supports_font_placeholders()?` | `app.font_placeholders(true)?` |
+
+The query returns false in headless apps, on SDL builds without bidi text, and
+with earlier bridge providers. On those hosts, calling the setter reports that
+the backend is unavailable. For example, with the native bridge installed and
+`CUI_FONT_PATH` set to an absolute font file, run this Python app.
+
+```python
+import os
+from cui_bridge import App, label, row
+
+with App(backend="sdl", font_path=os.environ["CUI_FONT_PATH"], title="Workspace") as app:
+    caption = "Shared notes"
+    if app.supports_font_placeholders():
+        app.font_placeholders(True)
+        caption = "Shared notes — 写真"
+    app.mount(row().children(label(caption)))
+    app.run()
+```
+
+[Native font guide](TEXT.md#keep-rendering-when-a-glyph-is-missing) ·
+[C bridge declarations](../include/cui/cui_bridge.h)
 
 ## Sidebar navigation with editable pages
 

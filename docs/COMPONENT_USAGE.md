@@ -373,7 +373,7 @@ API: `cui_kbd`, `cui_kbd_format`, `cui_kbd_ex`, `cui_kbd_format_stroke`, `cui_kb
 
 **Interaction:** Optional semantic control association; presentation has no action callback.
 
-**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon. Native C hosts can opt into missing-glyph placeholders on their font.
+**Usage:** Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon. Native C and retained SDL apps can opt into missing-glyph placeholders with bidi text.
 
 API: `cui_label`, `cui_label_source`, `cui_label_prepare`. [Public header](../include/cui/cui_components.h); [guide](COMPONENTS.md); [guide](TYPOGRAPHY.md); [guide](LABEL.md).
 

@@ -222,6 +222,7 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
+    bool (*set_font_placeholders)(void *native, bool enabled);
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */

@@ -426,6 +426,12 @@ CUI_BRIDGE_LIB_DIR="$PWD/build-bridge" CUI_TEST_FONT=/path/to/font.ttf CUI_RUST_
 
 The SDL workspace also accepts `CUI_FONT_FALLBACK=/path/to/another.ttf`, which calls `App::font_fallbacks` with an explicit fallback font path. The smoke path rejects a missing virtual-display marker. It exercises SDL construction and rendering for three frames; the deterministic `--headless` path verifies interaction.
 
+Use `App::supports_font_placeholders` to query the current SDL app and provider.
+`app.font_placeholders(true)?` keeps rendering unavailable glyphs with the
+primary font's placeholder after registered fallback attempts. Call on the
+app's thread between frames.
+[Font setup](BINDING_BUILDERS.md#keep-native-frames-rendering-with-missing-glyphs)
+
 For a Rust SDL clipboard round trip under an invisible Linux display, use an explicit font and the virtual-display marker:
 
 ```sh

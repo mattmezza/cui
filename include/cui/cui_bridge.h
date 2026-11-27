@@ -1995,6 +1995,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_queue_scroll(cui_bridge_app *, float
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *,
                                                                const char *const *paths_utf8,
                                                                uint32_t count);
+/* Query support on this app. SDL with bidi text supports placeholders. Headless
+ * apps report 0. Errors preserve out_supported. Call on the owning UI thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(
+    cui_bridge_app *, uint32_t *out_supported);
+/* Enable (1) the primary font's missing-glyph placeholder after all whole-run
+ * fallback attempts, or restore strict coverage (0, the default). Call between
+ * frames on the owning UI thread. Success invalidates affected text layout.
+ * Other values are invalid. Unsupported hosts return BACKEND_UNAVAILABLE. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_font_placeholders_v1(cui_bridge_app *,
+                                                                     uint32_t enabled);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_resizable_handle_bounds(cui_bridge_app *,
                                                                     cui_bridge_node group,
                                                                     cui_bridge_node preceding_item,

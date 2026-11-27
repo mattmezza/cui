@@ -603,6 +603,9 @@ Native C hosts with bidi can use `cui_font_set_missing_glyph_policy` to opt into
 the primary font's missing-glyph placeholder after registered fallback attempts.
 Use the same font for layout and paint. When changing the policy between frames,
 call `cui_text_metrics_changed` on each affected context. See `docs/TEXT.md`.
+Retained SDL apps with bidi can opt in using `font_placeholders` in Python,
+JavaScript, TypeScript and Rust or `SetFontPlaceholders` in Go. Probe support
+first. The bridge updates metrics itself. See `docs/BINDING_BUILDERS.md`.
 
 For Spinner, read `docs/SPINNER.md`. Immediate C `cui_spinner_ex` supports
 decorative custom painting and finite easing turns, including reduced ease(0).

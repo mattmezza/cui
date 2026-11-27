@@ -4916,7 +4916,33 @@ cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *app, const char 
     }
     if (app->backend != CUI_BRIDGE_BACKEND_SDL)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-    return cui_bridge_native_set_font_fallbacks(app, paths, count);
+    status = cui_bridge_native_set_font_fallbacks(app, paths, count);
+    if (status == CUI_BRIDGE_OK)
+        cui_text_metrics_changed(app->ui);
+    return status;
+}
+cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *app,
+                                                           uint32_t *out_supported) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out_supported)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out_supported = app->set_font_placeholders != NULL;
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_set_font_placeholders_v1(cui_bridge_app *app, uint32_t enabled) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!app->set_font_placeholders)
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    if (!app->set_font_placeholders(app->native, enabled != 0))
+        return CUI_BRIDGE_CORE_ERROR;
+    cui_text_metrics_changed(app->ui);
+    return CUI_BRIDGE_OK;
 }
 _Static_assert(sizeof(cui_bridge_dialog_action_notice_v1) ==
                    sizeof(cui_bridge_attachment_action_v1) &&

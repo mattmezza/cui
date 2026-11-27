@@ -315,7 +315,7 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_text_defaults"],
           "symbols": ["cui_set_text_defaults", "cui_get_text_defaults"],
-          "note": "The direct submission-box functions are immediate C. Retained Label inherits size and foreground from Row and Column defaults through the optional bridge setter."
+          "note": "The direct submission-box functions are immediate C. Retained Label inherits size and foreground from Row and Column defaults through the optional bridge setter. Retained apps in all five languages can opt into shared missing-glyph placeholders on SDL builds with bidi text."
         }
       ]
     },

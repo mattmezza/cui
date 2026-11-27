@@ -6,6 +6,9 @@ const tree=c.tree('files').visual_size(240,180).children(parent,c.item('child','
 const dialog=c.dialog('dialog','Edit').detail('Edit details').children(c.input('name','Alex'),save).on_close(event=>console.log(event.result));
 const picker=c.date_picker('birthday').date_value(1980,1,1).open();
 const app=new c.App({backend:'headless'}).mount(c.column().children(calendar,tree,dialog,picker,c.image('photo').image_rgba(new Uint8Array(16),2,2)));
+if (app.supports_font_placeholders()) app.font_placeholders(true).font_placeholders(false);
+// @ts-expect-error Font placeholders take a boolean.
+app.font_placeholders(1);
 app.scroll(5,5,0,-80).step();
 const radio = c.radio('option', 'Option').animate_selection(app.supports_radio_motion()).checked();
 if (app.supports_radio_tooltip()) radio.radio_tooltip('Save a copy', 350).checked();

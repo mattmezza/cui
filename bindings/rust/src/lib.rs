@@ -18,6 +18,7 @@ pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
 mod attachment;
 mod notification_action;
 mod notification_auto_hide;
+mod font_placeholders;
 mod notification_card_style;
 pub use notification_card_style::NotificationCardStyle;
 mod notification_close_style;

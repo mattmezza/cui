@@ -144,9 +144,10 @@ Beta is ready only when all five outcomes below have evidence:
    Input, Textarea and Editor now share a focused, editable caret policy,
    including steady carets under reduced motion. Check host-specific blink
    scheduling as part of the remaining input performance work. Native C can
-   opt into placeholders when configured fonts lack coverage. Private X11 and
-   software rendering verify that the rest of the frame still presents.
-   Foreign host configuration and automatic family discovery remain open.
+   opt into placeholders when configured fonts lack coverage. The retained C
+   bridge and all five language bindings expose the same policy on SDL with
+   bidi text. Private X11 and software rendering verify that the rest of the
+   frame still presents. Automatic family discovery remains open.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
 3. **Native platforms.** Verify live resize, high-DPI rendering, hidden windows
    and renderer recovery on supported systems. Complete native video and audio
@@ -166,7 +167,7 @@ subsets. Detailed ledgers and headers remain authoritative.
 | [ ] | Component parity | Audit all 78 families against the frozen baseline; complete missing behavior, styling, lifecycle and documented exceptions. See the family breakdown below. |
 | [ ] | Responsive layout and speed | Native starter and dashboard pass continuous resize on private X11. The SDL software inbox verifies same-frame hover in 1,000 and 10,000 rows. Single-line Input follows each resolved width for caret, selection and IME. Growing Textarea rewraps during resize in fixed-width columns with horizontal clipping off. Physical input-to-display latency, resize on other hosts, intrinsic sizing, overflow and same-frame multiline rewrap at widths determined by siblings remain open. [Inbox measurements](docs/PERFORMANCE.md#native-datatable-inbox) |
 | [ ] | Shadows and backgrounds | Complete root, nested-part and popup shadow ownership across components/bindings; finish gradients and renderer support, clipping, opacity, resource limits and failure behavior. Preserve legacy rendering. |
-| [ ] | Typography and design tokens | Complete font-family/provider, weights/stretch/axes, tracking, line-height, wrapping and alignment coverage. The native C missing-glyph policy is verified with software and SDL software V1/V2. Expose it through the bridge and language builders. Verify sizes, spacing, rounding and gradient text across advertised hosts and bindings. |
+| [ ] | Typography and design tokens | Complete font-family/provider, weights/stretch/axes, tracking, line-height, wrapping and alignment coverage. The native C missing-glyph policy is verified with software and SDL software V1/V2. Retained C, Python, JS/TS, Go and Rust can configure it on SDL with bidi text. Verify sizes, spacing, rounding and gradient text across advertised hosts and bindings. |
 | [ ] | Events and async UX | All 78 C families have a documented event disposition and compatibility contract. The optional Linux async example has offline worker and transport tests. Extend foreign bindings and platform/accessibility proof within the documented contracts. [Event coverage](docs/design/COMPONENT_EVENTS_REMAINING.md) · [Async example](examples/async_fetch/README.md) |
 | [ ] | Touch, states and scrollbars | Verify pointer/keyboard/touch, cancellation, nested scrolling, optional scrollbar styles, pan/pinch, custom cursors, disabled/loading/inert and hover/pressed/focus states wherever applicable. |
 | [ ] | Accessibility and preferences | Complete semantic/adapter gaps and native system theme/contrast/reduced-motion observation. Real assistive-technology acceptance remains separate from semantic snapshot tests. |

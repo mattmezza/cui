@@ -38,4 +38,16 @@ try {
 } finally {
   app.dispose();
 }
+const glyphApp = new App({backend: 'sdl', fontPath: process.env.CUI_TEST_FONT, initiallyHidden: true});
+try {
+  glyphApp.mount(row().children(button('gap').label('Before \u{10ffff} after')));
+  assert.equal(glyphApp.supports_font_placeholders(), true);
+  assert.throws(() => glyphApp.step(), /Core error/);
+  assert.equal(glyphApp.font_placeholders(true), glyphApp);
+  glyphApp.step();
+  glyphApp.font_placeholders(false);
+  assert.throws(() => glyphApp.step(), /Core error/);
+} finally {
+  glyphApp.dispose();
+}
 console.log('Node native callback run lifecycle PASS');

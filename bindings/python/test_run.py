@@ -6,6 +6,15 @@ from cui_bridge import App, BridgeError, row
 
 
 class RunTests(unittest.TestCase):
+    def test_font_placeholders_require_native_text(self):
+        with App() as app:
+            self.assertFalse(app.supports_font_placeholders())
+            with self.assertRaises(TypeError):
+                app.font_placeholders(1)
+            with self.assertRaises(BridgeError) as error:
+                app.font_placeholders(True)
+            self.assertEqual(error.exception.code, 9)
+
     def test_portable_and_invalid_timing_leave_manual_loop_available(self):
         with App() as app:
             app.mount(row())

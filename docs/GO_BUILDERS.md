@@ -30,6 +30,12 @@ The native example opens an SDL window and uses an existing TTF font. A finite n
 
 For SDL glyph coverage, `Options.FontFallbacks` takes up to 32 absolute UTF-8 TTF paths, or call `App.SetFontFallbacks(paths)` to replace or clear the chain. Font loading is transactional: a failed replacement leaves the previous chain active. Font fallbacks require the native SDL backend. The finite smoke example installs its primary font as a fallback to exercise this API.
 
+Use `App.SupportsFontPlaceholders()` to check the current SDL app and provider.
+`App.SetFontPlaceholders(true)` keeps rendering unavailable glyphs with the
+primary font's placeholder after registered fallback attempts. Call on the
+app's thread between frames.
+[Font setup](BINDING_BUILDERS.md#keep-native-frames-rendering-with-missing-glyphs)
+
 ```go
 app, err := cui.New(cui.Options{})
 if err != nil { panic(err) }

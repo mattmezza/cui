@@ -1055,6 +1055,43 @@ static napi_value set_font_fallbacks(napi_env env, napi_callback_info info) {
         free(paths[i]);
     return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
 }
+typedef struct {
+    cui_bridge_status (*supported)(cui_bridge_app *, uint32_t *);
+    cui_bridge_status (*set)(cui_bridge_app *, uint32_t);
+} js_font_placeholders;
+static bool font_placeholders_api(js_font_placeholders *api) {
+    return optional_bridge_symbol(&api->supported, sizeof api->supported,
+                                  "cui_bridge_font_placeholders_supported_v1") &&
+           optional_bridge_symbol(&api->set, sizeof api->set, "cui_bridge_set_font_placeholders_v1");
+}
+static napi_value font_placeholders_supported(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    js_font_placeholders api;
+    uint32_t supported = 0;
+    if (font_placeholders_api(&api)) {
+        cui_bridge_status code = api.supported(app->bridge, &supported);
+        if (code != CUI_BRIDGE_OK)
+            return status(env, code);
+    }
+    return napi_get_boolean(env, supported != 0, &result) == napi_ok ? result : NULL;
+}
+static napi_value set_font_placeholders(napi_env env, napi_callback_info info) {
+    napi_value v[2];
+    js_app *app;
+    bool enabled;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    if (napi_get_value_bool(env, v[1], &enabled) != napi_ok)
+        return fail(env, "enabled must be boolean");
+    js_font_placeholders api;
+    if (!font_placeholders_api(&api))
+        return status(env, CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    cui_bridge_status code = api.set(app->bridge, enabled);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
 static napi_value set_image(napi_env env, napi_callback_info info) {
     napi_value v[6];
     js_app *app;
@@ -3614,6 +3651,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("setWindowVisible", set_window_visible, 0);
     EXPORT("getWindowVisible", get_window_visible, 0);
     EXPORT("setFontFallbacks", set_font_fallbacks, 0);
+    EXPORT("fontPlaceholdersSupported", font_placeholders_supported, 0);
+    EXPORT("setFontPlaceholders", set_font_placeholders, 0);
     EXPORT("setTime", set_temporal, 1);
     EXPORT("getTime", get_temporal, 1);
     EXPORT("setDate", set_temporal, 2);

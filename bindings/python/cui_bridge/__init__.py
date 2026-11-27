@@ -327,6 +327,13 @@ class _API:
         self.speech_report = bind("speech_report",C.c_int,C.c_void_p,_Handle,C.c_char_p,C.c_uint32)
         self.speech_transcript = bind("speech_transcript",C.c_int,C.c_void_p,_Handle,C.c_void_p,C.c_uint32,C.POINTER(C.c_uint32))
         self.set_font_fallbacks = bind("set_font_fallbacks", C.c_int, C.c_void_p, C.POINTER(C.c_char_p), C.c_uint32)
+        self.font_placeholders_supported = self.set_font_placeholders = None
+        if all(hasattr(lib, "cui_bridge_" + name) for name in
+               ("font_placeholders_supported_v1", "set_font_placeholders_v1")):
+            self.font_placeholders_supported = bind("font_placeholders_supported_v1", C.c_int,
+                                                    C.c_void_p, C.POINTER(C.c_uint32))
+            self.set_font_placeholders = bind("set_font_placeholders_v1", C.c_int,
+                                              C.c_void_p, C.c_uint32)
         self.abi_version = bind("abi_version", C.c_uint32)
         self.options_size = bind("options_size", C.c_uint32)
         self.status_message = bind("status_message", C.c_char_p, C.c_int)
@@ -2720,6 +2727,28 @@ class App:
         if any(not path for path in encoded): raise ValueError("font paths cannot be empty")
         array = (C.c_char_p * len(encoded))(*encoded)
         self._api.check(self._api.set_font_fallbacks(self._ptr,array,len(encoded)))
+        return self
+
+    def supports_font_placeholders(self) -> bool:
+        """Whether this app can display missing-glyph placeholders."""
+        self._ensure_open()
+        query = self._api.font_placeholders_supported
+        if query is None:
+            return False
+        supported = C.c_uint32()
+        self._api.check(query(self._ptr, C.byref(supported)))
+        return bool(supported.value)
+
+    def font_placeholders(self, enabled: bool) -> "App":
+        """Enable missing-glyph placeholders on native SDL with bidi text."""
+        self._ensure_open()
+        if not isinstance(enabled, bool):
+            raise TypeError("enabled must be bool")
+        setter = self._api.set_font_placeholders
+        if setter is None:
+            self._api.check(9)  # CUI_BRIDGE_BACKEND_UNAVAILABLE
+        else:
+            self._api.check(setter(self._ptr, int(enabled)))
         return self
 
     def mount(self, tree: Widget) -> "App":

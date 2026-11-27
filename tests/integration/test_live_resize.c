@@ -14,6 +14,10 @@ int main(void) {
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "root", &root) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_run(app, NULL, NULL) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    uint32_t supported = 1;
+    assert(cui_bridge_font_placeholders_supported_v1(app, &supported) == CUI_BRIDGE_OK);
+    assert(!supported);
+    assert(cui_bridge_set_font_placeholders_v1(app, 1) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     cui_bridge_destroy(app);
     return 0;
@@ -54,6 +58,36 @@ static Uint32 SDLCALL close_timer(void *user, SDL_TimerID timer, Uint32 interval
     assert(SDL_PushEvent(&event));
     return 0;
 }
+static int test_font_placeholders(cui_bridge_app *app, cui_bridge_node button) {
+    uint32_t supported = 99;
+    assert(cui_bridge_font_placeholders_supported_v1(NULL, &supported) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(supported == 99);
+    assert(cui_bridge_font_placeholders_supported_v1(app, NULL) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_font_placeholders_supported_v1(app, &supported) == CUI_BRIDGE_OK);
+    if (!supported) {
+        assert(cui_bridge_set_font_placeholders_v1(app, 1) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
+        return 77;
+    }
+    const char *text = "Before " "\xf4\x8f\xbf\xbf" " after";
+    assert(cui_bridge_set_text(app, button, text) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    cui_bridge_rect strict_bounds, placeholder_bounds;
+    assert(cui_bridge_node_bounds(app, button, &strict_bounds) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_font_placeholders_v1(app, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_font_placeholders_v1(app, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, button, &placeholder_bounds) == CUI_BRIDGE_OK);
+    assert(placeholder_bounds.width > strict_bounds.width);
+    char saved[64];
+    uint32_t required = 0;
+    assert(cui_bridge_get_text(app, button, saved, sizeof saved, &required) == CUI_BRIDGE_OK);
+    assert(!strcmp(saved, text));
+    assert(cui_bridge_set_font_placeholders_v1(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(cui_bridge_set_text(app, button, "Available again") == CUI_BRIDGE_OK);
+    return 0;
+}
 int main(int argc, char **argv) {
     assert(argc == 3 || argc == 4);
     if (!strcmp(argv[1], "unicode") && (argc != 4 || !argv[3][0] || strstr(argv[3], "-NOTFOUND")))
@@ -66,7 +100,9 @@ int main(int argc, char **argv) {
                                   .height = 160,
                                   .font_path_utf8 = argv[2]};
     probe p = {.mode = argv[1]};
-    p.app = cui_bridge_create(&options, &status);
+    bool placeholders = !strcmp(p.mode, "font_placeholders");
+    cui_bridge_window_options window = {cui_bridge_window_options_size(), 1, 1};
+    p.app = cui_bridge_create_with_window_options(&options, placeholders ? &window : NULL, &status);
     assert(p.app && status == CUI_BRIDGE_OK);
     cui_bridge_node root;
     assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "root", &root) ==
@@ -75,6 +111,13 @@ int main(int argc, char **argv) {
     assert(cui_bridge_node_create(p.app, root, CUI_BRIDGE_BUTTON, "save", &button) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(p.app, button, "Save changes") == CUI_BRIDGE_OK);
+    if (placeholders) {
+        int result = test_font_placeholders(p.app, button);
+        if (result) {
+            cui_bridge_destroy(p.app);
+            return result;
+        }
+    }
     if (!strcmp(p.mode, "unicode")) {
         assert(argc == 4);
         const char *fallbacks[] = {argv[3]};

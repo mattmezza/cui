@@ -1,6 +1,14 @@
 import * as c from './index';
 const save=c.button('save').label('Save').primary().rounded_md().on_click(event => event.node.label('Saved'));
 const calendar=c.calendar('calendar').date_value(1980,1,1).on_change(event=>console.log(event.text));
+const inputLayout: c.InputLayout = {width: -1, design_size: 'xl', text_align: 'end', readonly: true};
+c.input('city').input_layout(inputLayout).placeholder('Enter a city').input_layout(null).placeholder('');
+// @ts-expect-error Built-in text alignment has three values.
+c.input('city').input_layout({text_align: 'middle'});
+// @ts-expect-error Input layout belongs to the single-line widget.
+c.textarea('notes').input_layout({width: -1});
+const hasInputLayout = (app: c.App) => app.supports_input_layout();
+void hasInputLayout;
 const textLayout: c.TextareaLayout = {width: -1, auto_grow: true, min_rows: 3, max_rows: 8, no_indent: true};
 const notes = c.textarea('notes').detail('Write a note').textarea_layout(textLayout)
   .on_change(event => console.log(event.text));

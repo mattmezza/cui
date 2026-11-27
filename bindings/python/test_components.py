@@ -12,6 +12,81 @@ class Components(unittest.TestCase):
         app.queue_pointer('up',x+w/2,y+h/2)
         app.step()
 
+    def test_input_layout_and_placeholder_keep_edit_queue(self):
+        changes = []
+        with App(width=640, height=400) as app:
+            self.assertTrue(app.supports_input_layout())
+            field = (input("city").placeholder("Enter a city")
+                     .input_layout(width=180, design_size="xs", readonly=True, text_align="center")
+                     .on_change(changes.append))
+            app.mount(column().children(field)).step()
+            laid_out = app.bounds(field)
+            self.assertEqual(laid_out[2:], (180, 20))
+            self.press(app, field)
+            app.queue_text("ignored")
+            app.step()
+            self.assertEqual(field.current_text(), "")
+            self.assertEqual(app.dispatch(), 0)
+            for options in (dict(width=float("nan")), dict(height=-1), dict(width=1e-60),
+                            dict(design_size="medium"), dict(text_align="middle"), dict(readonly=1)):
+                with self.assertRaises((TypeError, ValueError)):
+                    field.input_layout(**options)
+            for invalid in ("bad\0hint", "é" * 2049):
+                with self.assertRaises(ValueError):
+                    field.placeholder(invalid)
+            app.step()
+            self.assertEqual(app.bounds(field), laid_out)
+            self.assertEqual(field._input_placeholder, b"Enter a city")
+
+            field.input_layout(width=-1, height=56, design_size="xl", text_align="end")
+            app.queue_text("Z")
+            app.queue_text("ürich")
+            app.step()
+            self.assertEqual(app.bounds(field)[2:], (608, 56))
+            field.input_layout()
+            app.step()
+            self.assertEqual(app.bounds(field)[2:], (280, 32))
+            self.assertEqual(app.dispatch(), 1)
+            self.assertIs(changes[0].node, field)
+            self.assertEqual(changes[0].text, "Zürich")
+            self.assertEqual(field.current_text(), "Zürich")
+            self.assertEqual(field._input_placeholder, b"Enter a city")
+            field.placeholder("")
+            self.assertEqual(app.dispatch(), 0)
+            with self.assertRaises(TypeError):
+                textarea("note").placeholder("Use detail")
+        with self.assertRaises(RuntimeError):
+            field.input_layout()
+
+    def check_older_input_provider(self, app):
+        self.assertFalse(app.supports_input_layout())
+        field = input("city").placeholder("Enter a city").input_layout(width=-1)
+        root = column().children(field)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_input_set_placeholder_v1"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        field.placeholder("")
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_input_configure_layout_v1"):
+            app.mount(root)
+        field.input_layout()
+        app.mount(root).step()
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_input_set_placeholder_v1"):
+            field.placeholder("Enter a city")
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_input_configure_layout_v1"):
+            field.input_layout(readonly=True)
+        self.press(app, field)
+        app.queue_text("Legacy")
+        app.step()
+        self.assertEqual(field.current_text(), "Legacy")
+
+    def test_older_input_provider(self):
+        with App() as app, patch.object(app._api, "set_input_placeholder", None):
+            self.check_older_input_provider(app)
+        legacy = os.environ.get("CUI_INPUT_LEGACY_LIBRARY")
+        if legacy:
+            with App(library=legacy) as app:
+                self.check_older_input_provider(app)
+
     def test_textarea_layout_keeps_text_events_and_tab_routing(self):
         text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         changes = []

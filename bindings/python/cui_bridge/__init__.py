@@ -52,6 +52,16 @@ class _Handle(C.Structure):
     _fields_ = [("slot", C.c_uint32), ("generation", C.c_uint32)]
 
 
+_INPUT_ALIGN = {"start": 0, "center": 1, "end": 2}
+_INPUT_OPTIONS_UNAVAILABLE = "Input options require cui_bridge_input_configure_layout_v1 and cui_bridge_input_set_placeholder_v1"
+
+
+class _InputLayoutV1(C.Structure):
+    _fields_ = [("struct_size", C.c_uint32), ("schema_version", C.c_uint32),
+                ("width", C.c_float), ("height", C.c_float), ("design_size", C.c_uint32),
+                ("flags", C.c_uint32), ("text_align", C.c_uint32), ("reserved", C.c_uint32)]
+
+
 class _TextareaLayoutV1(C.Structure):
     _fields_ = [("struct_size", C.c_uint32), ("schema_version", C.c_uint32),
                 ("width", C.c_float), ("height", C.c_float), ("rows", C.c_uint32),
@@ -183,6 +193,13 @@ class _API:
         bind_spinner_api(self, bind)
         from .popover_options import bind_api as bind_popover_api
         bind_popover_api(self, bind)
+        self.configure_input_layout = self.set_input_placeholder = None
+        if all(hasattr(lib, "cui_bridge_" + name) for name in
+               ("input_configure_layout_v1", "input_set_placeholder_v1")):
+            self.configure_input_layout = bind("input_configure_layout_v1", C.c_int,
+                                               C.c_void_p, _Handle, C.POINTER(_InputLayoutV1))
+            self.set_input_placeholder = bind("input_set_placeholder_v1", C.c_int,
+                                               C.c_void_p, _Handle, C.c_char_p)
         self.configure_textarea_layout = (
             bind("textarea_configure_layout_v1", C.c_int, C.c_void_p, _Handle,
                  C.POINTER(_TextareaLayoutV1))
@@ -707,6 +724,8 @@ class Widget:
         self._kbd_style = None
         self._radio_tooltip: tuple[bytes, int] | None = None
         self._detail = ""
+        self._input_layout = None
+        self._input_placeholder = b""
         self._textarea_layout = None
         self._open = False
         self._open_set = False
@@ -1211,6 +1230,51 @@ class Widget:
                 self._app._require_textarea_layout()
             self._change("set_detail", value)
         self._detail = text
+        return self
+
+    def input_layout(
+        self, *, width: float = 0, height: float = 0,
+        design_size: str = "inherit", readonly: bool = False, text_align: str = "start",
+    ) -> "Widget":
+        """Replace single-line Input layout. Omit arguments to restore defaults."""
+        if self.kind != "input":
+            raise TypeError("input_layout requires Input")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if type(width) not in (int, float) or not (width == -1 or 0 <= width <= 4096):
+            raise ValueError("width must be -1 or in [0, 4096]")
+        if type(height) not in (int, float) or not 0 <= height <= 4096:
+            raise ValueError("height must be in [0, 4096]")
+        if not isinstance(design_size, str) or design_size not in _SIZE:
+            raise ValueError("invalid Input design size")
+        if not isinstance(text_align, str) or text_align not in _INPUT_ALIGN:
+            raise ValueError("text_align must be start, center or end")
+        if type(readonly) is not bool:
+            raise TypeError("readonly must be bool")
+        size, align = _SIZE[design_size], _INPUT_ALIGN[text_align]
+        layout = None
+        if width or height or size or readonly or align:
+            layout = _InputLayoutV1(C.sizeof(_InputLayoutV1), 1, width, height,
+                                     size, int(readonly), align, 0)
+            if (width and not layout.width) or (height and not layout.height):
+                raise ValueError("dimensions must fit a bridge float")
+        if self._app is not None and (layout is not None or self._input_layout is not None):
+            self._app._require_input_layout()
+            self._change("configure_input_layout", C.byref(layout) if layout is not None else None)
+        self._input_layout = layout
+        return self
+
+    def placeholder(self, text: str) -> "Widget":
+        """Copy a single-line Input hint. An empty string clears it."""
+        if self.kind != "input":
+            raise TypeError("placeholder requires Input")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        value = _utf8(text)
+        if self._app is not None and (value or self._input_placeholder):
+            self._app._require_input_layout()
+            self._change("set_input_placeholder", value)
+        self._input_placeholder = value
         return self
 
     def textarea_layout(
@@ -2830,6 +2894,10 @@ class App:
                 raise RuntimeError("text defaults unavailable in this bridge")
             seen.add(id(node))
             popover_preflight(node, self)
+            if node._input_layout is not None or node._input_placeholder:
+                if any(ancestor.kind == "settings" for ancestor in lineage):
+                    raise ValueError("Input options are unavailable for built-in Settings fields")
+                self._require_input_layout()
             if node.kind == "textarea" and (node._textarea_layout is not None or node._detail):
                 self._require_textarea_layout()
             from .dialog_composition import preflight as dialog_preflight
@@ -3103,6 +3171,10 @@ class App:
                     node._change("set_open", int(node._open))
                 if node.kind in _DETAIL and (node.kind != "textarea" or node._detail):
                     node._change("set_detail", _utf8(node._detail))
+                if node._input_layout is not None:
+                    node._change("configure_input_layout", C.byref(node._input_layout))
+                if node._input_placeholder:
+                    node._change("set_input_placeholder", node._input_placeholder)
                 if node._textarea_layout is not None:
                     node._change("configure_textarea_layout", C.byref(node._textarea_layout))
                 if node._stepper_wrapped_fill is not None:
@@ -3720,6 +3792,16 @@ class App:
     def supports_popover_options(self) -> bool:
         from .popover_options import supported
         return supported(self)
+
+    def supports_input_layout(self) -> bool:
+        """Report retained single-line Input layout and placeholder support."""
+        self._ensure_open()
+        return (self._api.configure_input_layout is not None and
+                self._api.set_input_placeholder is not None)
+
+    def _require_input_layout(self) -> None:
+        if not self.supports_input_layout():
+            raise RuntimeError(_INPUT_OPTIONS_UNAVAILABLE)
 
     def supports_textarea_layout(self) -> bool:
         """Report retained Textarea layout and placeholder support."""

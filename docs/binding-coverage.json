@@ -682,7 +682,7 @@
       },
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query.",
-        "Retained Input layout, read-only mode, alignment and placeholder configuration are currently available through the C bridge."
+        "Retained Input layout, read-only mode, alignment and placeholder configuration are tested in C, Python, JavaScript and TypeScript. The Go and Rust builders do not yet expose these options."
       ]
     },
     {

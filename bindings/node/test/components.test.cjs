@@ -20,6 +20,85 @@ for(const name of ['input','textarea']) {
   assert.equal(f.current_text(),'é✓');assert.deepEqual(events,['é','é✓']);assert.throws(()=>app.text_input('bad\0text'));app.dispose();assert.throws(()=>f.current_text());
 }
 
+function checkOlderInputProvider() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_input_layout(), false);
+    const field = c.input('city').placeholder('Enter a city').input_layout({width: -1});
+    const root = c.column().children(field);
+    assert.throws(() => app.mount(root), /cui_bridge_input_set_placeholder_v1/);
+    field.placeholder('');
+    assert.throws(() => app.mount(root), /cui_bridge_input_configure_layout_v1/);
+    field.input_layout(null);
+    app.mount(root).step();
+    assert.throws(() => field.placeholder('Enter a city'), /cui_bridge_input_set_placeholder_v1/);
+    assert.throws(() => field.input_layout({readonly: true}), /cui_bridge_input_configure_layout_v1/);
+    press(app, field);
+    app.text_input('Legacy').step();
+    assert.equal(field.current_text(), 'Legacy');
+  } finally {
+    app.dispose();
+  }
+}
+
+if (process.env.CUI_EXPECT_LEGACY_INPUT === '1') {
+  checkOlderInputProvider();
+  console.log('PASS legacy provider keeps Input editing');
+  process.exit(0);
+}
+
+{
+  const app = new c.App({width: 640, height: 400}), changes = [];
+  try {
+    assert.equal(app.supports_input_layout(), true);
+    const options = {width: 180, design_size: 'xs', readonly: true, text_align: 'center'};
+    const field = c.input('city').placeholder('Enter a city').input_layout(options)
+      .on_change(event => changes.push(event));
+    options.width = 200;
+    app.mount(c.column().children(field)).step();
+    const laidOut = field.bounds();
+    assert.equal(laidOut.width, 180);
+    assert.equal(laidOut.height, 20);
+    press(app, field);
+    assert.equal(app.text_input('ignored').step(), 0);
+    assert.equal(field.current_text(), '');
+    for (const invalid of [{width: NaN}, {height: -1}, {width: 1e-60}, {design_size: 'medium'},
+                            {text_align: 'middle'}, {readonly: 1}, {unexpected: 1}])
+      assert.throws(() => field.input_layout(invalid));
+    for (const invalid of ['bad\0hint', 'é'.repeat(2049)])
+      assert.throws(() => field.placeholder(invalid));
+    assert.equal(app.step(), 0);
+    assert.deepEqual(field.bounds(), laidOut);
+
+    field.input_layout({width: -1, height: 56, design_size: 'xl', text_align: 'end'});
+    assert.equal(app.text_input('Z').text_input('ürich').step(), 1);
+    assert.equal(field.bounds().width, 608);
+    assert.equal(field.bounds().height, 56);
+    field.input_layout(null);
+    assert.equal(app.step(), 0);
+    assert.equal(field.bounds().width, 280);
+    assert.equal(field.bounds().height, 32);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].node, field);
+    assert.equal(changes[0].text, 'Zürich');
+    assert.equal(field.current_text(), 'Zürich');
+    field.placeholder('');
+    assert.equal(app.step(), 0);
+    assert.throws(() => c.textarea('note').placeholder('Use detail'));
+  } finally {
+    app.dispose();
+  }
+}
+{
+  const supports = c.App.prototype.supports_input_layout;
+  try {
+    c.App.prototype.supports_input_layout = () => false;
+    checkOlderInputProvider();
+  } finally {
+    c.App.prototype.supports_input_layout = supports;
+  }
+}
+
 function checkOlderTextareaProvider() {
   const app = new c.App();
   try {

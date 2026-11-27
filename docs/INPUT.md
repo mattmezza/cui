@@ -137,5 +137,63 @@ step.
 
 The built-in Settings renderer owns its text fields and uses detail text as
 the field title. Its fields return `CUI_BRIDGE_INVALID_STATE` from these
-functions. Python, JavaScript, TypeScript, Go and Rust currently expose
-the existing retained Input editing API.
+functions.
+
+## Configure an Input in Python, JavaScript or TypeScript
+
+`input_layout` copies replacement options. In Python call it with keyword
+arguments or with no arguments to restore defaults. In JavaScript or
+TypeScript pass an options object, `null`, or omit the argument. Use
+`placeholder("")` to clear the hint independently. It accepts up to 4096
+UTF-8 bytes. `on_change` continues to deliver the copied text for each step
+that changes the value. On older providers the standard Input can still
+be edited. Probe `supports_input_layout()` before using the optional layout
+or placeholder.
+
+This City form fills its column and updates a Label when you edit the
+value. Follow the [binding setup guide](BINDING_BUILDERS.md) to install your
+language binding. Set `CUI_FONT` to a local TTF or OTF font to open an SDL
+window. With that variable unset the examples run one headless step.
+
+```python
+import os
+from cui_bridge import App, column, input, label
+
+font = os.environ.get("CUI_FONT")
+with App(backend="sdl" if font else "none", font_path=font,
+         width=520, height=220, title="City form") as app:
+    status = label("No city entered")
+    city = input("city").on_change(lambda event: status.label(event.text or "No city entered"))
+    if app.supports_input_layout():
+        city.input_layout(width=-1, design_size="lg").placeholder("Enter a city")
+    app.mount(column().gap(12).children(label("City"), city, status))
+    if font:
+        app.run()
+    else:
+        app.step()
+```
+
+```javascript
+const { App, column, input, label } = require('@cui/native');
+
+const font = process.env.CUI_FONT;
+const app = new App({
+  backend: font ? 'sdl' : 'headless', fontPath: font,
+  width: 520, height: 220, title: 'City form',
+});
+try {
+  const status = label('No city entered');
+  const city = input('city').on_change(event => status.label(event.text || 'No city entered'));
+  if (app.supports_input_layout()) {
+    city.input_layout({width: -1, design_size: 'lg'}).placeholder('Enter a city');
+  }
+  app.mount(column().gap(12).children(label('City'), city, status));
+  if (font) app.run();
+  else app.step();
+} finally {
+  app.dispose();
+}
+```
+
+The TypeScript definitions expose `InputLayout` for the options object.
+Go and Rust currently expose the existing retained Input editing API.

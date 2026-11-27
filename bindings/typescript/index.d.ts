@@ -165,7 +165,22 @@ export function toggle(key?: string, text?: string): BooleanControl;
 export function slider(key?: string): Slider & PartShadowStyled<0|1|3>;
 export function progress(key?: string): NumericControl;
 export function badge(key?: string, text?: string): Label & ShadowStyled & PartShadowStyled<0|1>;
-export function input(key?: string, text?: string): Input & ShadowStyled & PartShadowStyled<0|1>;
+export interface InputLayout {
+  /** Logical pixels. -1 fills the available width, 0 uses 280. */
+  width?: number;
+  /** Logical pixels. 0 follows design_size. */
+  height?: number;
+  design_size?: DesignSize;
+  readonly?: boolean;
+  text_align?: 'start' | 'center' | 'end';
+}
+export interface SingleLineInput extends Input {
+  /** Replace options. Omit the argument or pass null to restore defaults. */
+  input_layout(options?: Readonly<InputLayout> | null): this;
+  /** Copy an empty-field hint. An empty string clears it. */
+  placeholder(text: string): this;
+}
+export function input(key?: string, text?: string): SingleLineInput & ShadowStyled & PartShadowStyled<0|1>;
 export interface TextareaLayout {
   /** Logical pixels. -1 fills the available width, 0 uses 280. */
   width?: number;
@@ -744,6 +759,7 @@ export interface App {
   supports_rating_options(): boolean;
   supports_dialog_composition(): boolean;
   supports_popover_options(): boolean;
+  supports_input_layout(): boolean;
   supports_textarea_layout(): boolean;
   supports_popover_secondary_trigger(): boolean;
   supports_pagination_options(): boolean;

@@ -12,6 +12,8 @@ const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
 const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2xl":7,"3xl":8,"4xl":9,"5xl":10,"6xl":11,"7xl":12,"8xl":13,"9xl":14});
 const NODE = Symbol('CUI node');
+const INPUT_LAYOUT = Symbol('Input layout');
+const INPUT_PLACEHOLDER = Symbol('Input placeholder');
 const TEXTAREA_LAYOUT = Symbol('Textarea layout');
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
@@ -186,6 +188,9 @@ function requestsRadioMotion(node) {
 const stepperWrappedFillUnavailable = 'Stepper wrapped Fill requires cui_bridge_set_stepper_wrapped_fill_v1';
 const stepperCenteredFillUnavailable = 'Stepper centered Fill requires cui_bridge_set_stepper_centered_fill_v1';
 const stepperFillUnavailable = 'Stepper Fill requires cui_bridge_set_stepper_fill';
+const inputLayoutUnavailable = 'Input options require cui_bridge_input_configure_layout_v1 and cui_bridge_input_set_placeholder_v1';
+const inputAlign = Object.freeze({start: 0, center: 1, end: 2});
+const inputOptionNames = new Set(['width', 'height', 'design_size', 'readonly', 'text_align']);
 const textareaLayoutUnavailable = 'Textarea options require cui_bridge_textarea_configure_layout_v1';
 const textareaFlagNames = ['auto_grow', 'no_wrap', 'readonly', 'no_indent'];
 const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
@@ -194,6 +199,11 @@ const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
   if (node.textDefaultsValue && !app.supports_text_defaults()) {
     throw new Error('text defaults unavailable in this bridge');
+  }
+  if (node[INPUT_LAYOUT] || node[INPUT_PLACEHOLDER]) {
+    for (let parent = node.parent; parent; parent = parent.parent)
+      if (parent.kind === 80) throw new TypeError('Input options are unavailable for built-in Settings fields');
+    if (!app.supports_input_layout()) throw new Error(inputLayoutUnavailable);
   }
   if (node.kind === 13 && (node[TEXTAREA_LAYOUT] || node.detailValue) &&
       !app.supports_textarea_layout()) throw new Error(textareaLayoutUnavailable);
@@ -645,6 +655,57 @@ class Node {
       }
     }
     this.detailValue = text;
+    return this;
+  }
+  input_layout(options = null) {
+    if (this.kind !== 12) throw new TypeError('input_layout requires Input');
+    let layout = null;
+    if (options !== null) {
+      if (typeof options !== 'object' || (Object.getPrototypeOf(options) !== Object.prototype &&
+          Object.getPrototypeOf(options) !== null))
+        throw new TypeError('expected an Input layout object or null');
+      for (const name of Object.keys(options))
+        if (!inputOptionNames.has(name)) throw new TypeError(`unknown Input option ${name}`);
+      const {width = 0, height = 0, design_size = 'inherit', readonly = false,
+        text_align = 'start'} = options;
+      if (!Number.isFinite(width) || !(width === -1 || (width >= 0 && width <= 4096)) ||
+          (width && !Math.fround(width)))
+        throw new RangeError('width must be -1 or in [0, 4096] and fit a bridge float');
+      if (!Number.isFinite(height) || height < 0 || height > 4096 ||
+          (height && !Math.fround(height)))
+        throw new RangeError('height must be in [0, 4096] and fit a bridge float');
+      if (typeof design_size !== 'string' || !Object.hasOwn(designSizes, design_size))
+        throw new TypeError('invalid Input design size');
+      if (typeof text_align !== 'string' || !Object.hasOwn(inputAlign, text_align))
+        throw new TypeError('text_align must be start, center or end');
+      if (typeof readonly !== 'boolean') throw new TypeError('readonly must be boolean');
+      const size = designSizes[design_size], align = inputAlign[text_align];
+      if (width || height || size || readonly || align)
+        layout = [width, height, size, Number(readonly), align];
+    }
+    if (this.owner) {
+      this.owner._alive();
+      if (layout || this[INPUT_LAYOUT]) {
+        if (!this.owner.supports_input_layout()) throw new Error(inputLayoutUnavailable);
+        native.inputLayout(this.owner.handle, layout ? 1 : 2, this[NODE], ...(layout ?? []));
+      }
+    }
+    this[INPUT_LAYOUT] = layout;
+    return this;
+  }
+  placeholder(text) {
+    if (this.kind !== 12 || typeof text !== 'string')
+      throw new TypeError('placeholder requires Input and a string');
+    if (text.includes('\0') || Buffer.byteLength(text) > 4096)
+      throw new RangeError('Input placeholder must fit 4096 UTF-8 bytes with no NUL');
+    if (this.owner) {
+      this.owner._alive();
+      if (text || this[INPUT_PLACEHOLDER]) {
+        if (!this.owner.supports_input_layout()) throw new Error(inputLayoutUnavailable);
+        native.inputLayout(this.owner.handle, 3, this[NODE], text);
+      }
+    }
+    this[INPUT_PLACEHOLDER] = text;
     return this;
   }
   textarea_layout(options = null) {
@@ -1395,6 +1456,8 @@ class App {
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if (detailKinds.has(node.kind) || (node.kind === 13 && node.detailValue))
         native.setDetail(this.handle, node[NODE], node.detailValue);
+      if (node[INPUT_LAYOUT]) native.inputLayout(this.handle, 1, node[NODE], ...node[INPUT_LAYOUT]);
+      if (node[INPUT_PLACEHOLDER]) native.inputLayout(this.handle, 3, node[NODE], node[INPUT_PLACEHOLDER]);
       if (node[TEXTAREA_LAYOUT]) native.textareaLayout(this.handle, 1, node[NODE], ...node[TEXTAREA_LAYOUT]);
       if(node.kind===52)native.setAttachmentStatus(this.handle,node[NODE],node.attachmentValue);
       if(node.imageValue)native.setImage(this.handle,node[NODE],...node.imageValue);
@@ -1811,6 +1874,10 @@ class App {
   supports_rating_options() { return ratingOptions.supports(this); }
   supports_dialog_composition() { return dialogs.supports(this); }
   supports_popover_options() { return popoverOptions.supports(this); }
+  supports_input_layout() {
+    this._alive();
+    return typeof native.inputLayout === 'function' && native.inputLayout(this.handle, 0);
+  }
   supports_textarea_layout() {
     this._alive();
     return typeof native.textareaLayout === 'function' && native.textareaLayout(this.handle, 0);

@@ -1288,10 +1288,25 @@ class App {
     return this._poll_value_notification_v1(true);
   }
   poll_value_notification_v1() { return this._poll_value_notification_v1(false); }
+  supports_dialog_action_notifications() {
+    this._alive();
+    return typeof native.dialogActionNotifications === 'function' &&
+      typeof native.pollDialogActionNotificationV1 === 'function' &&
+      native.dialogActionNotifications(this.handle);
+  }
+  poll_dialog_action_notification_v1() {
+    this._alive();
+    if (typeof native.pollDialogActionNotificationV1 !== 'function')
+      throw new Error('Dialog action notifications unavailable');
+    return this._value_notification_v1(native.pollDialogActionNotificationV1(this.handle));
+  }
   _poll_value_notification_v1(actions) {
     this._alive();
     if (typeof native.pollValueNotificationV1 !== 'function') throw new Error('V1 notification addon unavailable');
     const raw = actions ? native.pollComponentNotificationV1(this.handle) : native.pollValueNotificationV1(this.handle);
+    return this._value_notification_v1(raw);
+  }
+  _value_notification_v1(raw) {
     if (raw === undefined) return undefined;
     const handle = Object.freeze({slot: raw.slot, generation: raw.generation});
     const selectedHandle = Object.freeze({slot: raw.selectedSlot, generation: raw.selectedGeneration});
@@ -1305,6 +1320,14 @@ class App {
         part: ['unknown','card','remove','media-retry','description-retry'][raw.part],
         source: raw.actionFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.actionFlags & 2 ? raw.eventIndex : undefined});
+      case 9: {
+        const dialogHandle = Object.freeze({slot: raw.dialogSlot, generation: raw.dialogGeneration});
+        return Object.freeze({...common, kind: 'dialog-action', dialogHandle,
+          dialog: this.nodes.get(keyFor(dialogHandle)),
+          role: ['confirm', 'cancel', 'close'][raw.role - 1],
+          source: raw.actionFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.actionFlags & 2 ? raw.eventIndex : undefined});
+      }
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
       case 2: return Object.freeze({...common, kind: 'scalar-change', value: raw.value});

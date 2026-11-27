@@ -392,8 +392,9 @@ outside clicks and explicit owner closure retain the existing CLOSE view.
 Both pollers consume the same event once. Without the new mask, the named
 Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
 Run a side effect from either its Click or its typed action view. Use the
-owner CLOSE when the side effect depends on a completed dismissal. Python
-can also [read the typed action in a manual frame loop](#read-named-footer-actions-in-python).
+owner CLOSE when the side effect depends on a completed dismissal. Manual typed
+polling is also available in [Python](#read-named-footer-actions-in-python) and
+[JavaScript and TypeScript](#read-named-footer-actions-in-javascript-and-typescript).
 
 This headless example opens an AlertDialog with an authored Footer, confirms
 through its Button, and reads the action and close. Save it as
@@ -567,5 +568,38 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" pyth
 Polling consumes the same queue as `dispatch()`. The manual poll does not
 invoke click or close callbacks. A later `dispatch()` handles only records still
 queued. Choose a single delivery path for each side effect. `app.run()` uses
-ordinary callback delivery. Older libraries and the JavaScript, TypeScript, Go
-and Rust builders can use the ordinary Click and separate Surface CLOSE.
+ordinary callback delivery. Older libraries, Go and Rust can use the ordinary
+Click and separate Surface CLOSE.
+
+### Read named Footer actions in JavaScript and TypeScript
+
+Check `app.supports_dialog_action_notifications()` for the capability of the
+loaded addon and bridge. Use `app.step_only()` to advance a manually drained
+frame.
+
+```js
+app.step_only();
+for (let event; (event = app.poll_dialog_action_notification_v1()) !== undefined;) {
+  if (event.kind === 'dialog-action') {
+    console.log(event.role, event.dialogHandle, event.source, event.eventIndex);
+  } else if (event.kind === 'surface-close') {
+    console.log('Close result', event.result);
+  }
+}
+```
+
+The Button is the event's `node`. The optional `dialog` points to the live
+owner. Its copied `dialogHandle` retains the owner identity after disposal.
+The frame is a `bigint`. The separate Surface CLOSE carries the result. Use it
+for application work that depends on acceptance. `step()` and `run()` use the
+ordinary callback delivery path. Choose one shared queue path for a side effect.
+
+Run the [JavaScript](../bindings/node/examples/dialog-actions.cjs) or
+[TypeScript](../bindings/typescript/examples/dialog_actions.ts) reports example
+headlessly with the addon built above. The TypeScript command uses Node 22.18
+or later for type stripping.
+
+```sh
+node bindings/node/examples/dialog-actions.cjs
+node bindings/typescript/examples/dialog_actions.ts
+```

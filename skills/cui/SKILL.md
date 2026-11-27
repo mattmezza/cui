@@ -686,9 +686,10 @@ Retained C can opt into `CUI_BRIDGE_VALUE_DIALOG_ACTION_V1` when polling named
 Footer Button activations. Read the copied role and owner, check input evidence
 flags, and handle the separate Surface CLOSE for the result. Python probes
 `app.supports_dialog_action_notifications()` and uses
-`app.poll_dialog_action_notifications_v1()` in a manual frame loop. Choose one
-shared queue path per side effect. JS/TS, Go and Rust use ordinary Click and
-CLOSE. See `docs/DIALOG_COMPOSITION.md#read-named-footer-actions-in-python`.
+`app.poll_dialog_action_notifications_v1()` in a manual frame loop. JS/TS
+use the same probe with `step_only()` and `poll_dialog_action_notification_v1()`.
+Choose one shared queue path per side effect. Go and Rust use ordinary Click
+and CLOSE. See the language examples in `docs/DIALOG_COMPOSITION.md`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

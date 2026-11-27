@@ -60,8 +60,9 @@ owner handle and available input evidence. With the bit off, it projects to
 `PAYLOAD_NONE` as an ordinary activation. Surface CLOSE stays a separate
 lifecycle notification. [C example](DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c)
 
-Python provides a capability probe and a manual poll that enables this same
-category. [Python example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-python)
+Python, JavaScript and TypeScript provide a capability probe and manual poll
+for the same category. [Python example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-python) ·
+[JavaScript and TypeScript examples](DIALOG_COMPOSITION.md#read-named-footer-actions-in-javascript-and-typescript)
 
 ## Backward compatibility and failures
 

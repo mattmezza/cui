@@ -1235,6 +1235,13 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.attachment_action.source);
         NOTIFY_UINT("actionFlags", event->payload.attachment_action.flags);
         NOTIFY_UINT("eventIndex", event->payload.attachment_action.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION) {
+        NOTIFY_UINT("dialogSlot", event->payload.dialog_action.dialog.slot);
+        NOTIFY_UINT("dialogGeneration", event->payload.dialog_action.dialog.generation);
+        NOTIFY_UINT("role", event->payload.dialog_action.role);
+        NOTIFY_UINT("source", event->payload.dialog_action.source);
+        NOTIFY_UINT("actionFlags", event->payload.dialog_action.flags);
+        NOTIFY_UINT("eventIndex", event->payload.dialog_action.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1373,20 +1380,45 @@ static bool strict_utf8(const char *text, uint32_t length) {
     }
     return true;
 }
-static int optional_bridge_symbol(void *target, size_t size, const char *name);
-static bool attachment_actions_supported(void) {
+typedef cui_bridge_status (*value_notification_poll_fn)(cui_bridge_app *, uint32_t, uint32_t,
+                                                         cui_bridge_notification_v1 *, char *,
+                                                         uint32_t, uint32_t *);
+
+static const char *value_notification_api(value_notification_poll_fn *poll, uint32_t *categories) {
     uint32_t (*size)(void) = NULL, (*versions)(void) = NULL, (*payloads)(void) = NULL;
-    cui_bridge_status (*set)(cui_bridge_app *, cui_bridge_node, uint32_t) = NULL;
-    void (*poll)(void) = NULL;
-    return optional_bridge_symbol(&set, sizeof set, "cui_bridge_attachment_set_actions_v1") &&
-           optional_bridge_symbol(&size, sizeof size, "cui_bridge_notification_v1_size") &&
-           optional_bridge_symbol(&versions, sizeof versions, "cui_bridge_notification_versions") &&
-           optional_bridge_symbol(&payloads, sizeof payloads,
-                                  "cui_bridge_notification_value_payloads_v1") &&
-           optional_bridge_symbol(&poll, sizeof poll, "cui_bridge_poll_value_notification_v1") &&
-           size() == sizeof(cui_bridge_notification_v1) && (versions() & 1u) &&
-           (payloads() & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1);
+    if (!optional_bridge_symbol(&size, sizeof size, "cui_bridge_notification_v1_size") ||
+        !optional_bridge_symbol(&versions, sizeof versions, "cui_bridge_notification_versions") ||
+        !optional_bridge_symbol(&payloads, sizeof payloads,
+                                "cui_bridge_notification_value_payloads_v1") ||
+        !optional_bridge_symbol(poll, sizeof *poll, "cui_bridge_poll_value_notification_v1"))
+        return "V1 notification symbols unavailable";
+    if (!(versions() & 1u) || size() != sizeof(cui_bridge_notification_v1))
+        return "V1 notification capability/layout mismatch";
+    *categories = payloads();
+    return NULL;
 }
+
+static bool attachment_actions_supported(void) {
+    cui_bridge_status (*set)(cui_bridge_app *, cui_bridge_node, uint32_t) = NULL;
+    value_notification_poll_fn poll;
+    uint32_t categories;
+    return optional_bridge_symbol(&set, sizeof set, "cui_bridge_attachment_set_actions_v1") &&
+           !value_notification_api(&poll, &categories) &&
+           (categories & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1);
+}
+
+static napi_value dialog_action_notifications(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    value_notification_poll_fn poll;
+    uint32_t categories;
+    bool supported = !value_notification_api(&poll, &categories) &&
+                     (categories & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
+    return napi_get_boolean(env, supported, &result) == napi_ok ? result : NULL;
+}
+
 static napi_value attachment_actions(napi_env env, napi_callback_info info) {
     napi_value v[3], result;
     js_app *app;
@@ -1413,48 +1445,35 @@ static napi_value attachment_actions(napi_env env, napi_callback_info info) {
     cui_bridge_status code = set(app->bridge, node->node, mask);
     return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
 }
-static napi_value poll_component_values(napi_env env, napi_callback_info info, bool actions) {
-    if (actions && !attachment_actions_supported())
+static bool valid_action_evidence(uint32_t source, uint32_t flags, uint32_t event_index) {
+    bool known_source = source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 ||
+                        source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 ||
+                        source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
+    return !(flags & ~(CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1)) &&
+           ((flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1)
+                ? known_source
+                : source == CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1) &&
+           ((flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) || event_index == 0);
+}
+
+static napi_value poll_component_values(napi_env env, napi_callback_info info, uint32_t category) {
+    if (category == CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 && !attachment_actions_supported())
         return fail(env, "Attachment actions unavailable");
     napi_value args_value[1];
     js_app *app;
     if (!args(env, info, 1, args_value) || !app_arg(env, args_value[0], &app))
         return NULL;
-    typedef uint32_t (*query_fn)(void);
-    typedef cui_bridge_status (*poll_fn)(cui_bridge_app *, uint32_t, uint32_t,
-                                         cui_bridge_notification_v1 *, char *, uint32_t,
-                                         uint32_t *);
-    query_fn size_query = NULL, versions_query = NULL, payloads_query = NULL;
-    poll_fn poll_query = NULL;
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("cui_bridge.dll");
-    FARPROC size_symbol = module ? GetProcAddress(module, "cui_bridge_notification_v1_size") : NULL;
-    FARPROC versions_symbol =
-        module ? GetProcAddress(module, "cui_bridge_notification_versions") : NULL;
-    FARPROC poll_symbol =
-        module ? GetProcAddress(module, "cui_bridge_poll_value_notification_v1") : NULL;
-    FARPROC payloads_symbol =
-        module ? GetProcAddress(module, "cui_bridge_notification_value_payloads_v1") : NULL;
-#else
-    void *size_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_notification_v1_size");
-    void *versions_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_notification_versions");
-    void *poll_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_poll_value_notification_v1");
-    void *payloads_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_notification_value_payloads_v1");
-#endif
-    if (!payloads_symbol || !size_symbol || !versions_symbol || !poll_symbol)
-        return fail(env, "V1 notification symbols unavailable");
-    memcpy(&payloads_query, &payloads_symbol, sizeof payloads_query);
-    memcpy(&size_query, &size_symbol, sizeof size_query);
-    memcpy(&versions_query, &versions_symbol, sizeof versions_query);
-    memcpy(&poll_query, &poll_symbol, sizeof poll_query);
-    if (!(versions_query() & 1u) || size_query() != sizeof(cui_bridge_notification_v1))
-        return fail(env, "V1 notification capability/layout mismatch");
-    uint32_t enabled =
-        payloads_query() &
-        ((CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1) |
-         (actions ? CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 : 0u));
-    if (!enabled || (actions && !(enabled & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1)))
-        return fail(env, "V1 value notification categories unavailable");
+    value_notification_poll_fn poll_query;
+    uint32_t categories;
+    const char *error = value_notification_api(&poll_query, &categories);
+    if (error)
+        return fail(env, error);
+    uint32_t enabled = categories & (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+                                     CUI_BRIDGE_VALUE_SELECTION_V1 | category);
+    if (!enabled || (enabled & category) != category)
+        return fail(env, category == CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
+                             ? "Dialog action notifications unavailable"
+                             : "V1 value notification categories unavailable");
     uint32_t capacity = 4097, required = 0;
     char *text = malloc(capacity);
     if (!text)
@@ -1498,9 +1517,10 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, b
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind >
-            (actions ? CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION : CUI_BRIDGE_PAYLOAD_LEGACY) ||
-        (event.payload_kind >= 2u && event.payload_kind <= 4u &&
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
+        (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
+           event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
+          event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
          !(enabled & (1u << event.payload_kind))) ||
         (event.payload_kind == 0u && event.kind != 1u) ||
         (event.payload_kind >= 1u && event.payload_kind <= 5u && event.kind != 2u) ||
@@ -1529,11 +1549,7 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, b
                        (a.action == CUI_BRIDGE_ATTACHMENT_RETRY_V1 &&
                         (a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_MEDIA_RETRY_V1 ||
                          a.part == CUI_BRIDGE_ATTACHMENT_ACTION_PART_DESCRIPTION_RETRY_V1));
-        bool source_ok = a.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 ||
-                         a.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 ||
-                         a.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1;
-        if (!(enabled & CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1) ||
-            event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_ATTACHMENT ||
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_ATTACHMENT ||
             !event.node.slot || !event.node.generation || !event.frame_sequence ||
             event.text_length || event.legacy.checked || event.legacy.selected.slot ||
             event.legacy.selected.generation ||
@@ -1541,14 +1557,23 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, b
              a.action != CUI_BRIDGE_ATTACHMENT_REMOVE_V1 &&
              a.action != CUI_BRIDGE_ATTACHMENT_RETRY_V1) ||
             event.legacy.value != a.action || !part_ok ||
-            (a.flags &
-             ~(CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1)) ||
-            ((a.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) != 0) != source_ok ||
-            (!(a.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) &&
-             a.source != CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1) ||
-            (!(a.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) && a.event_index != 0)) {
+            !valid_action_evidence(a.source, a.flags, a.event_index)) {
             free(text);
             return fail(env, "invalid Attachment action evidence");
+        }
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION) {
+        const cui_bridge_dialog_action_notice_v1 a = event.payload.dialog_action;
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE || event.node_kind != CUI_BRIDGE_BUTTON ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            !a.dialog.slot || !a.dialog.generation ||
+            (a.dialog.slot == event.node.slot && a.dialog.generation == event.node.generation) ||
+            event.text_length || event.legacy.checked || event.legacy.value != 0 ||
+            event.legacy.selected.slot || event.legacy.selected.generation ||
+            a.role < CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1 ||
+            a.role > CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1 ||
+            !valid_action_evidence(a.source, a.flags, a.event_index)) {
+            free(text);
+            return fail(env, "invalid Dialog action evidence");
         }
     }
     napi_value result = notification_object(env, &event, text);
@@ -1556,10 +1581,13 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, b
     return result;
 }
 static napi_value poll_value_notification_v1(napi_env env, napi_callback_info info) {
-    return poll_component_values(env, info, false);
+    return poll_component_values(env, info, 0);
 }
 static napi_value poll_component_notification_v1(napi_env env, napi_callback_info info) {
-    return poll_component_values(env, info, true);
+    return poll_component_values(env, info, CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1);
+}
+static napi_value poll_dialog_action_notification_v1(napi_env env, napi_callback_info info) {
+    return poll_component_values(env, info, CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
 }
 #ifdef CUI_NODE_NOTIFICATION_TESTS
 /* Conversion-only fixture: roundtrip a uint64, without inventing UI evidence. */
@@ -3334,6 +3362,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollValueNotificationV1", poll_value_notification_v1, 0);
     EXPORT("pollComponentNotificationV1", poll_component_notification_v1, 0);
     EXPORT("attachmentActions", attachment_actions, 0);
+    EXPORT("dialogActionNotifications", dialog_action_notifications, 0);
+    EXPORT("pollDialogActionNotificationV1", poll_dialog_action_notification_v1, 0);
 #ifdef CUI_NODE_NOTIFICATION_TESTS
     EXPORT("testNotificationFrame", notification_frame_fixture, 0);
 #endif

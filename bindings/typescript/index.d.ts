@@ -76,6 +76,9 @@ export class App {
   poll_value_notification_v1(): ValueNotificationV1 | undefined;
   poll_component_notification_v1(): ComponentNotificationV1 | undefined;
   supports_attachment_actions(): boolean;
+  supports_dialog_action_notifications(): boolean;
+  /** Consume the shared FIFO with named Footer action snapshots enabled. */
+  poll_dialog_action_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | undefined;
 
   constructor(options?: AppOptions);
   set_window_visible(visible: boolean): this;
@@ -194,6 +197,15 @@ export interface CloseEvent { node: Node; frame: number; result: 1 | 2 | 3 }
 export interface OpenState extends Node {open(value?: boolean): this; is_open(): boolean}
 export interface Surface extends Label, OpenState {detail(text: string): this; on_close(callback: (event: CloseEvent) => void): this}
 export type DialogAction = 'none' | 'confirm' | 'cancel' | 'close';
+export interface DialogActionNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'dialog-action';
+  readonly node?: Button;
+  readonly dialogHandle: NotificationHandleV1;
+  readonly dialog?: Dialog | AlertDialog;
+  readonly role: Exclude<DialogAction, 'none'>;
+  readonly source: 'pointer' | 'keyboard' | 'accessibility' | undefined;
+  readonly eventIndex: number | undefined;
+}
 export type DialogSlotRole = 'header' | 'title' | 'description' | 'content' | 'body' | 'footer';
 /** Zero dimensions use default width, automatic height and default margin. */
 export interface DialogOptions {

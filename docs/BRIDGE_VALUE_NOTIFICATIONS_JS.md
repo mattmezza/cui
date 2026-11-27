@@ -57,6 +57,34 @@ malformed tags/kinds, frame/legacy mismatches, flags, scalar values, selection h
 UTF-8 or termination cause a protocol error and cannot roll that record back. No
 unavailable source, activation or input-index evidence is fabricated.
 
+## Named Dialog action activations
+
+Check `app.supports_dialog_action_notifications()` before opting in with
+`app.poll_dialog_action_notification_v1()`. It returns one copied
+`ValueNotificationV1 | DialogActionNotificationV1` record or `undefined` when
+the queue is empty. The capability requires a matching addon, V1 wire layout
+and advertised Dialog action category. Unavailable calls fail before consuming
+a record. The manual poll enables the new category and the supported scalar,
+text and selection categories. The value poll and Attachment component poll
+keep their original result types and project named Footer Buttons as ordinary
+activations.
+
+A `kind: 'dialog-action'` record carries `role` (`confirm`, `cancel` or
+`close`), frozen `dialogHandle` and optional live `dialog`. Its `node` is the
+activating Button. `source` and `eventIndex` are separately optional, and zero
+is a valid index. Exact copied frame and handle data survive app disposal.
+The close result is delivered separately. [Runnable reports examples](DIALOG_COMPOSITION.md#read-named-footer-actions-in-javascript-and-typescript)
+
+Use `step_only()` with the manual poll. All reads consume one shared FIFO.
+Ordinary callback dispatch, `step()` and `run()` keep their existing behavior.
+
+The Node fixture drives actual pointer and keyboard input, multiple activations,
+disabled Footer and removal. The Linux protocol fixture checks isolated wire
+conversion and validation, including optional source and index independently.
+Configure with `-DCUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY=/path/to/libcui_bridge.so`
+to include the compatibility case with an actual older composed Dialog
+provider. The focused Node CTest set is `^node_dialog_action_notifications`.
+
 ## Validation and reproduction
 
 `bindings/node/test/value-notifications-v1.test.cjs` uses actual queued input for

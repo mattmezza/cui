@@ -180,7 +180,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C and Python can observe named Footer action identity, input evidence and role on the existing Click. Typed decoding in JS/TS, Go and Rust, built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript and TypeScript can observe named Footer action identity, input evidence and role on the existing Click. Typed decoding in Go and Rust, built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -264,9 +264,11 @@
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "bindings/python/test_dialog_action_notifications.py",
+            "bindings/node/test/dialog-action-notifications.test.cjs",
+            "bindings/node/test/dialog-action-notifications.types.ts",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. Python offers a copied manual poll with current/older provider checks. JS/TS, Go and Rust decoders and built-in dismissal evidence remain open."
+          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. Python and JS/TS offer copied manual polls with current and older provider checks. Go and Rust decoders and built-in dismissal evidence remain open."
         }
       ],
       "upstream_doc": {
@@ -6374,7 +6376,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C and Python can observe named Footer action identity, input evidence and role on the existing Click. Typed decoding in JS/TS, Go and Rust, built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript and TypeScript can observe named Footer action identity, input evidence and role on the existing Click. Typed decoding in Go and Rust, built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -6459,9 +6461,11 @@
           "evidence": [
             "tests/unit/test_bridge_dialog_composition.c",
             "bindings/python/test_dialog_action_notifications.py",
+            "bindings/node/test/dialog-action-notifications.test.cjs",
+            "bindings/node/test/dialog-action-notifications.types.ts",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. Python offers a copied manual poll with current/older provider checks. JS/TS, Go and Rust decoders and built-in dismissal evidence remain open."
+          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. Python and JS/TS offer copied manual polls with current and older provider checks. Go and Rust decoders and built-in dismissal evidence remain open."
         }
       ],
       "upstream_doc": {

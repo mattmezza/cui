@@ -805,3 +805,43 @@ if(CUI_NODE_TSC_EXECUTABLE)
   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-composition.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_composition.ts)
 endif()
+
+add_test(NAME node_dialog_action_notifications COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-action-notifications.test.cjs)
+add_test(NAME node_dialog_action_notifications_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/dialog-actions.cjs)
+if(CUI_NODE_TSC_EXECUTABLE)
+ add_test(NAME node_dialog_action_notifications_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-action-notifications.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_actions.ts)
+endif()
+if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
+ add_test(NAME node_dialog_action_notifications_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_actions.ts)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_library(cui_node_dialog_action_provider SHARED test/dialog-action-notifications-provider.c)
+ target_include_directories(cui_node_dialog_action_provider PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
+ target_compile_options(cui_node_dialog_action_provider PRIVATE -Wall -Wextra -Wpedantic -Werror)
+ foreach(mode valid index-only source-only bad-role bad-source extra-flags unflagged-index
+              same-owner zero-generation bad-origin legacy-value unrequested)
+  add_test(NAME node_dialog_action_notifications_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
+   LD_PRELOAD=$<TARGET_FILE:cui_node_dialog_action_provider> CUI_DIALOG_ACTION_FIXTURE=${mode}
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-action-notifications-protocol.test.cjs)
+ endforeach()
+ set(CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Existing composed Dialog bridge without typed action notices")
+ if(CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  add_test(NAME node_dialog_action_notifications_legacy COMMAND ${CMAKE_COMMAND} -E env
+   LD_PRELOAD=${CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-action-notifications.test.cjs)
+ endif()
+endif()

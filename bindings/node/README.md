@@ -76,6 +76,12 @@ the optional motion setting. The delivery form runs headlessly or opens a native
 window and updates an arrival estimate in its existing selection callback.
 [Radio motion and delivery examples](../../docs/BRIDGE_COMPONENTS.md#animate-retained-radio-selection-from-c)
 
+Named retained Dialog Footer Buttons can be read as typed activation snapshots.
+Check `app.supports_dialog_action_notifications()`, advance with
+`app.step_only()`, and drain `app.poll_dialog_action_notification_v1()`.
+The separate Surface CLOSE carries the outcome. Use one queue consumer per
+action. [JavaScript and TypeScript reports examples](../../docs/DIALOG_COMPOSITION.md#read-named-footer-actions-in-javascript-and-typescript)
+
 ## Controlled Single/Range Slider (unreleased)
 
 Read [the Node/TypeScript controlled guide](../../docs/NODE_SLIDER_MODEL.md)

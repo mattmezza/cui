@@ -700,8 +700,9 @@ and index flags independently. In Python, probe
 JavaScript and TypeScript use the same probe and
 `app.poll_dialog_notification_v1()` after `app.step_only()`. Go uses
 `SupportsDialogCloseNotifications` and `PollDialogNotificationV1` after `Step`.
-Rust currently uses the ordinary Surface result for built-in closes. See
-`docs/DIALOG_COMPOSITION.md` for runnable examples.
+Rust uses `supports_dialog_close_notifications` and
+`poll_dialog_notification_v1` after `step`. See `docs/DIALOG_COMPOSITION.md`
+for runnable examples.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

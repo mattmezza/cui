@@ -63,12 +63,38 @@ pub struct DialogActionNotificationV1 {
     pub event_index: Option<u32>,
 }
 
-/// Owning view of one shared-queue record with named Footer actions enabled.
+/// Cause of a completed built-in dismissal or accepted programmatic request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DialogCloseCause {
+    Confirm,
+    Cancel,
+    CloseIcon,
+    Escape,
+    OutsidePress,
+    Request,
+}
+
+/// Copied close result, cause and available input evidence.
+#[derive(Clone, Debug)]
+pub struct DialogCloseNotificationV1 {
+    /// Dialog or AlertDialog identity and legacy CLOSE snapshot.
+    pub metadata: MetadataV1,
+    pub result: SurfaceResultV1,
+    pub cause: DialogCloseCause,
+    pub source: Option<ActivationSourceV1>,
+    /// Index in the triggering frame, when available.
+    pub event_index: Option<u32>,
+}
+
+/// Owning view of one shared-queue record. The named-action-only poll returns
+/// `Action` or `Value`. The combined poll can also return `Close`.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum DialogNotificationV1 {
     Value(ValueNotificationV1),
     Action(DialogActionNotificationV1),
+    Close(DialogCloseNotificationV1),
 }
 
 #[repr(C)]
@@ -84,6 +110,20 @@ pub(crate) struct ActionRawV1 {
 const _: () = assert!(mem::size_of::<ActionRawV1>() == 20);
 pub(crate) const ACTION_PAYLOAD_V1: u32 = 9;
 const ACTION_MASK_V1: u32 = 1 << ACTION_PAYLOAD_V1;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct CloseRawV1 {
+    result: u32,
+    cause: u32,
+    source: u32,
+    flags: u32,
+    event_index: u32,
+}
+
+const _: () = assert!(mem::size_of::<CloseRawV1>() == 20);
+pub(crate) const CLOSE_PAYLOAD_V1: u32 = 10;
+const CLOSE_MASK_V1: u32 = 1 << CLOSE_PAYLOAD_V1;
 
 #[repr(C)]
 struct RawOptions {
@@ -196,6 +236,8 @@ impl Error {
     pub const DIALOG_COMPOSITION_UNAVAILABLE: Self = Self(9);
     /// The loaded provider lacks the optional typed Footer action category.
     pub const DIALOG_ACTION_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
+    /// The loaded provider lacks the optional typed built-in close category.
+    pub const DIALOG_CLOSE_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
 }
 
 impl App {
@@ -216,13 +258,43 @@ impl App {
         let Some((raw, text)) = self.read_value_notification_v1(ACTION_MASK_V1)? else {
             return Ok(None);
         };
-        if raw.payload_kind == ACTION_PAYLOAD_V1 {
-            let notice = self.decode_dialog_action(raw, text)?;
-            return Ok(Some(DialogNotificationV1::Action(notice)));
+        self.decode_dialog_notification(raw, text).map(Some)
+    }
+
+    /// Check the optional built-in close category and exact V1 layout.
+    pub fn supports_dialog_close_notifications(&self) -> bool {
+        checked_value_notification_functions_v1()
+            .is_ok_and(|(categories, _)| categories & CLOSE_MASK_V1 != 0)
+    }
+
+    /// Consume one shared-queue record with known close causes and supported
+    /// named Footer actions enabled. Call `step` first. This invokes no callbacks.
+    /// A missing close category leaves pending records available to other polls.
+    pub fn poll_dialog_notification_v1(&mut self) -> Result<Option<DialogNotificationV1>> {
+        let Some((raw, text)) =
+            self.read_value_notification_categories_v1(CLOSE_MASK_V1, ACTION_MASK_V1)?
+        else {
+            return Ok(None);
+        };
+        self.decode_dialog_notification(raw, text).map(Some)
+    }
+
+    fn decode_dialog_notification(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<DialogNotificationV1> {
+        match raw.payload_kind {
+            ACTION_PAYLOAD_V1 => self
+                .decode_dialog_action(raw, text)
+                .map(DialogNotificationV1::Action),
+            CLOSE_PAYLOAD_V1 => self
+                .decode_dialog_close(raw, text)
+                .map(DialogNotificationV1::Close),
+            _ => self
+                .decode_value_notification_v1(raw, text)
+                .map(DialogNotificationV1::Value),
         }
-        self.decode_value_notification_v1(raw, text)
-            .map(DialogNotificationV1::Value)
-            .map(Some)
     }
 
     fn decode_dialog_action(
@@ -243,7 +315,6 @@ impl App {
             || wire.dialog.slot == 0
             || wire.dialog.generation == 0
             || wire.dialog == raw.node
-            || wire.flags & !6 != 0
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);
         }
@@ -253,24 +324,59 @@ impl App {
             3 => DialogAction::Close,
             _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
         };
-        let source = match (wire.flags & 4 != 0, wire.source) {
-            (false, 0) => None,
-            (true, 2) => Some(ActivationSourceV1::Pointer),
-            (true, 3) => Some(ActivationSourceV1::Keyboard),
-            (true, 4) => Some(ActivationSourceV1::Accessibility),
-            _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
-        };
-        let has_index = wire.flags & 2 != 0;
-        if !has_index && wire.event_index != 0 {
-            return Err(NOTIFICATION_PROTOCOL_ERROR);
-        }
+        let (source, event_index) =
+            decode_dialog_evidence(wire.source.into(), wire.flags.into(), wire.event_index)?;
         Ok(DialogActionNotificationV1 {
             metadata: self.value_metadata_v1(raw, text),
             dialog_handle: wire.dialog.into(),
             dialog: self.value_notification_node_v1(wire.dialog),
             role,
             source,
-            event_index: has_index.then_some(wire.event_index),
+            event_index,
+        })
+    }
+
+    fn decode_dialog_close(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<DialogCloseNotificationV1> {
+        let wire = unsafe { raw.payload.dialog_close };
+        if raw.kind != 3
+            || (raw.node_kind != Kind::Dialog as u32 && raw.node_kind != Kind::AlertDialog as u32)
+            || raw.node.slot == 0
+            || raw.node.generation == 0
+            || raw.frame == 0
+            || raw.text_length != 0
+            || raw.legacy.checked != 0
+            || raw.legacy.selected != RawNode::default()
+            || raw.legacy.value != f64::from(wire.result)
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        let result = match wire.result {
+            1 => SurfaceResultV1::Accepted,
+            2 => SurfaceResultV1::Cancelled,
+            3 => SurfaceResultV1::Closed,
+            _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+        };
+        let cause = match wire.cause {
+            1 => DialogCloseCause::Confirm,
+            2 => DialogCloseCause::Cancel,
+            3 => DialogCloseCause::CloseIcon,
+            4 => DialogCloseCause::Escape,
+            5 => DialogCloseCause::OutsidePress,
+            6 if wire.flags == 0 => DialogCloseCause::Request,
+            _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+        };
+        let (source, event_index) =
+            decode_dialog_evidence(wire.source, wire.flags, wire.event_index)?;
+        Ok(DialogCloseNotificationV1 {
+            metadata: self.value_metadata_v1(raw, text),
+            result,
+            cause,
+            source,
+            event_index,
         })
     }
 
@@ -323,6 +429,25 @@ impl App {
         check(unsafe { (api.set_action)(self.raw, button, action as u32) })?;
         Ok(self)
     }
+}
+
+fn decode_dialog_evidence(
+    source: u32,
+    flags: u32,
+    index: u32,
+) -> Result<(Option<ActivationSourceV1>, Option<u32>)> {
+    let has_index = flags & 2 != 0;
+    if flags & !6 != 0 || (!has_index && index != 0) {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    let source = match (flags & 4 != 0, source) {
+        (false, 0) => None,
+        (true, 2) => Some(ActivationSourceV1::Pointer),
+        (true, 3) => Some(ActivationSourceV1::Keyboard),
+        (true, 4) => Some(ActivationSourceV1::Accessibility),
+        _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
+    };
+    Ok((source, has_index.then_some(index)))
 }
 
 impl<'a> Builder<'a> {

@@ -10,8 +10,8 @@ mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
 pub use dialog::{
-    ActivationSourceV1, DialogAction, DialogActionNotificationV1, DialogNotificationV1, DialogOptions,
-    DialogSlot,
+    ActivationSourceV1, DialogAction, DialogActionNotificationV1, DialogCloseCause,
+    DialogCloseNotificationV1, DialogNotificationV1, DialogOptions, DialogSlot,
 };
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
@@ -175,6 +175,7 @@ union NotificationValueRawV1 {
     surface: u32,
     attachment: attachment::ActionRawV1,
     dialog_action: dialog::ActionRawV1,
+    dialog_close: dialog::CloseRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2553,11 +2554,19 @@ impl App {
         &self,
         required: u32,
     ) -> Result<Option<(NotificationRawV1, String)>> {
+        self.read_value_notification_categories_v1(required, 0)
+    }
+
+    fn read_value_notification_categories_v1(
+        &self,
+        required: u32,
+        optional: u32,
+    ) -> Result<Option<(NotificationRawV1, String)>> {
         let (categories, poll) = checked_value_notification_functions_v1()?;
         if required == attachment::ACTION_MASK_V1 && !attachment::action_setter_available() {
             return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
         }
-        let enabled = categories & (28 | required);
+        let enabled = categories & (28 | required | optional);
         if enabled == 0 || enabled & required != required {
             return Err(Error(9));
         }
@@ -2599,7 +2608,8 @@ impl App {
             || ((raw.flags & 1 != 0) != (raw.frame != 0))
             || (((2..=4).contains(&raw.payload_kind)
                 || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
-                || raw.payload_kind == dialog::ACTION_PAYLOAD_V1)
+                || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
+                || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1)
                 && enabled & (1 << raw.payload_kind) == 0)
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);

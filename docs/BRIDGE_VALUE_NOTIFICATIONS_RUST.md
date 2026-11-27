@@ -97,6 +97,29 @@ without this category, configure
 python scripts/test_local.py --build-dir build -- -R '^bridge_rust_dialog_action_'
 ```
 
+## Built-in Dialog close causes
+
+Check `App::supports_dialog_close_notifications()` before opting in, then
+call `App::poll_dialog_notification_v1()` after `step`. A
+`DialogNotificationV1::Close` holds the copied `DialogCloseNotificationV1`
+with the result, typed cause and any available input evidence. A programmatic
+request has no source or event index. The owner handle and frame live in
+`metadata`, along with the optional live owner and copied legacy snapshot.
+The poll can also return `Action` for supported named Footer activations
+and `Value` for ordinary records, including the owner result after a named
+Footer dismissal. [Complete Reports workspace](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-rust)
+
+An older provider without close causes returns
+`Error::DIALOG_CLOSE_NOTIFICATIONS_UNAVAILABLE` before consuming a queue
+record. The action-only poll, legacy polls and callbacks keep their
+ordinary delivery. Use one shared-queue path for each side effect.
+
+The same CTest set covers bundled and shared Linux providers, the workspace
+example and wire validation. Build `cui_rust_dialog_close_fixture` for the
+synthetic cases. Configure with
+`-DCUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` to include a
+real earlier provider with named Footer activations and without close causes.
+
 ## Evidence and reproduction
 
 `tests/value_notifications_v1.rs` uses actual NumberInput/Input/RadioGroup input in

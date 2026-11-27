@@ -854,10 +854,10 @@ if(CUI_RUST_BUTTON_GROUP_TESTS)
  endif()
 endif()
 
-option(CUI_RUST_DIALOG_ACTION_TESTS "Check typed retained Dialog actions with Rust on Linux" OFF)
+option(CUI_RUST_DIALOG_ACTION_TESTS "Check typed retained Dialog notifications with Rust on Linux" OFF)
 if(CUI_RUST_DIALOG_ACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "Rust Dialog action provider tests currently support Linux only")
+  message(FATAL_ERROR "Rust Dialog notification provider tests currently support Linux only")
  endif()
  find_program(CUI_RUST_DIALOG_ACTION_CARGO cargo REQUIRED)
  set(CUI_RUST_DIALOG_ACTION_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-dialog-action-shared" CACHE PATH "Cargo targets for shared Dialog action tests")
@@ -872,15 +872,19 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
  set(_dialog_action_shared
   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
  cui_rust_dialog_action_test(dynamic "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared};CUI_VALUE_REAL=1"
-  test --offline --locked -j1 --test dialog_actions --test dialog_composition --test attachment
+  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_composition --test attachment
   --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
  cui_rust_dialog_action_test(static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" "CUI_VALUE_REAL=1"
-  test --offline --locked -j1 --test dialog_actions --test dialog_composition --test attachment
+  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_composition --test attachment
   --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
  cui_rust_dialog_action_test(example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
   run --offline --locked -j1 --example dialog_actions)
  cui_rust_dialog_action_test(example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example dialog_actions)
+ cui_rust_dialog_action_test(close_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example dialog_close_causes)
+ cui_rust_dialog_action_test(close_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example dialog_close_causes)
  set(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
  if(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}")
@@ -893,6 +897,18 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
    "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_dialog_action_legacy};CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1"
    test --offline --locked -j1 --test dialog_actions older_composed_provider_preserves_callbacks -- --exact)
  endif()
+ set(CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional Dialog provider with named actions and no close causes")
+ if(CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  set(_dialog_close_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-dialog-close-legacy")
+  file(MAKE_DIRECTORY "${_dialog_close_legacy}")
+  file(CREATE_LINK "${CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY}" "${_dialog_close_legacy}/libcui_bridge.so" SYMBOLIC)
+  cui_rust_dialog_action_test(close_legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_dialog_close_legacy};CUI_EXPECT_LEGACY_DIALOG_CLOSE=1"
+   test --offline --locked -j1 --test dialog_close older_provider_leaves_queued_action_and_on_close_available -- --exact)
+ endif()
  add_library(cui_rust_dialog_action_fixture SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_action_notifications_fixture.c)
  target_include_directories(cui_rust_dialog_action_fixture PRIVATE ${CUI_BRIDGE_ROOT}/include)
  cui_warnings(cui_rust_dialog_action_fixture)
@@ -901,6 +917,15 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   cui_rust_dialog_action_test(protocol_${mode} "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
    "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_rust_dialog_action_fixture>;CUI_DIALOG_ACTION_FIXTURE=${mode}"
    test --offline --locked -j1 --test dialog_actions dialog_action_protocol -- --exact)
+ endforeach()
+ add_library(cui_rust_dialog_close_fixture SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_close_notifications_fixture.c)
+ target_include_directories(cui_rust_dialog_close_fixture PRIVATE ${CUI_BRIDGE_ROOT}/include)
+ cui_warnings(cui_rust_dialog_close_fixture)
+ foreach(mode valid index-only source-only close-only request bad-cause wide-cause bad-source wide-source
+              extra-flags wide-flags unflagged-index bad-request zero-generation bad-origin legacy-value unrequested)
+  cui_rust_dialog_action_test(close_protocol_${mode} "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_rust_dialog_close_fixture>;CUI_DIALOG_CLOSE_FIXTURE=${mode}"
+   test --offline --locked -j1 --test dialog_close dialog_close_protocol -- --exact)
  endforeach()
 endif()
 

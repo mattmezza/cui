@@ -585,9 +585,8 @@ An authored Footer Button still produces its separate Click and an ordinary
 owner CLOSE. Sheet, Popover and other owners use their existing SURFACE
 payload. The ordinary V1 poll, older providers and polls without the new
 mask return the original surface result. These projections read the same
-queue and each record is delivered once. C, Python, JavaScript, TypeScript
-and Go can opt into the cause. Rust currently reads the ordinary Surface
-result for these closes.
+queue and each record is delivered once. Retained C and all five language
+builders can opt into the cause.
 
 ### Read named Footer actions in Python
 
@@ -846,3 +845,38 @@ cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example 
 For a matching shared build, point `CUI_BRIDGE_LIB_DIR` and `LD_LIBRARY_PATH`
 to the output directory on Linux. An older provider without the category still
 supports ordinary Click and Close delivery.
+
+### Read built-in close causes in Rust
+
+Use `app.supports_dialog_close_notifications()` to check whether the provider
+offers close evidence. Call `app.step(dt)` to process input, then read the
+shared FIFO with the combined poll.
+
+```rust
+use cui_builders::DialogNotificationV1;
+
+while let Some(event) = app.poll_dialog_notification_v1()? {
+    if let DialogNotificationV1::Close(close) = event {
+        println!("{:?} {:?} {:?}", close.cause, close.result, close.source);
+    }
+}
+```
+
+`Close` contains a `DialogCloseNotificationV1` with copied metadata, the
+existing `SurfaceResultV1` and a typed `DialogCloseCause`. A live owner can
+be resolved in `metadata.node`. The source and event index are independently
+optional. With the combined poll, `Action` still carries a named Footer
+activation and its separate owner result comes through `Value`. The
+action-only poll and callback delivery preserve their existing behavior.
+When the close category is unavailable, the new poll returns
+`Error::DIALOG_CLOSE_NOTIFICATIONS_UNAVAILABLE` before reading the queue.
+
+Run the [complete Rust Reports workspace](../bindings/rust/examples/dialog_close_causes.rs)
+with the bundled portable bridge from the repository root on Linux.
+
+```sh
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example dialog_close_causes
+```
+
+Set `CUI_BRIDGE_LIB_DIR` and `LD_LIBRARY_PATH` to a matching shared build
+directory to run the same example with a shared bridge.

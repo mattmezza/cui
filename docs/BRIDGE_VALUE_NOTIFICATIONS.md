@@ -79,6 +79,7 @@ activations and the resulting ordinary owner CLOSE remain separate.
 · [Python example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python)
 · [JavaScript and TypeScript examples](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-javascript-and-typescript)
 · [Go example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go)
+· [Rust example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-rust)
 
 ## Backward compatibility and failures
 

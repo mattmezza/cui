@@ -180,7 +180,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C, Python, JavaScript, TypeScript and Go can observe built-in close causes on the existing CLOSE. The Rust close-cause view, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. Broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -288,9 +288,11 @@
             "bindings/typescript/examples/dialog_close_causes.ts",
             "bindings/go/cui/dialog_close_test.go",
             "bindings/go/examples/dialog_close_causes/main.go",
+            "bindings/rust/tests/dialog_close.rs",
+            "bindings/rust/examples/dialog_close_causes.rs",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in C bridge, Python, JavaScript, TypeScript and Go views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node and Go verify current and pre-cause providers. The Rust view and physical accessibility validation remain open."
+          "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
         }
       ],
       "upstream_doc": {
@@ -6398,7 +6400,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C, Python, JavaScript, TypeScript and Go can observe built-in close causes on the existing CLOSE. The Rust close-cause view, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C and all five language builders can observe built-in close causes on the existing CLOSE. Broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -6507,9 +6509,11 @@
             "bindings/typescript/examples/dialog_close_causes.ts",
             "bindings/go/cui/dialog_close_test.go",
             "bindings/go/examples/dialog_close_causes/main.go",
+            "bindings/rust/tests/dialog_close.rs",
+            "bindings/rust/examples/dialog_close_causes.rs",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in C bridge, Python, JavaScript, TypeScript and Go views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node and Go verify current and pre-cause providers. The Rust view and physical accessibility validation remain open."
+          "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
         }
       ],
       "upstream_doc": {

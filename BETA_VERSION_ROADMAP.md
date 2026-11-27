@@ -135,6 +135,8 @@ Beta is ready only when all five outcomes below have evidence:
    Dialog actions and notification content.
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
+   Share focused-editing caret blink behavior across Input, Textarea, Editor
+   and other genuine text fields, with steady carets under reduced motion.
 3. **Native platforms.** Verify live resize, high-DPI rendering, hidden windows
    and renderer recovery on supported systems. Complete native video and audio
    acceptance.

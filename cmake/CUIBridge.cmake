@@ -195,6 +195,35 @@ add_test(NAME bridge_python_icon_badge_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/icon_badge_inbox.py)
 option(CUI_BRIDGE_NATIVE_TESTS "Register opt-in Linux invisible native binding checks" OFF)
+option(CUI_GO_BUTTON_GROUP_TESTS "Check retained ButtonGroup with Go on Linux" OFF)
+if(CUI_GO_BUTTON_GROUP_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Go ButtonGroup provider tests currently support Linux only")
+ endif()
+ find_program(CUI_GO_BUTTON_GROUP_EXECUTABLE go REQUIRED)
+ function(cui_go_button_group_test suffix library legacy)
+  add_test(NAME bridge_go_button_group_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+   CUI_BRIDGE_LIBRARY=${library} CUI_TEST_BUTTON_GROUP_LEGACY=${legacy}
+   ${CUI_GO_BUTTON_GROUP_EXECUTABLE} ${ARGN})
+  set_tests_properties(bridge_go_button_group_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ cui_go_button_group_test(dynamic $<TARGET_FILE:cui_bridge> 0
+  test -tags cui_dynamic ./cui -count=1 -run "^Test(ButtonGroup|ButtonFocus|ClickMutationAndDisabled|KeyboardAndCallbackPanic)")
+ cui_go_button_group_test(static "" 0
+  test ./cui -count=1 -run "^Test(ButtonGroup|ButtonFocus|ClickMutationAndDisabled|KeyboardAndCallbackPanic)")
+ cui_go_button_group_test(example $<TARGET_FILE:cui_bridge> 0
+  run -tags cui_dynamic ./examples/button_group)
+ set(CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY "" CACHE FILEPATH "Optional bridge without retained ButtonGroup")
+ if(CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY must name an existing provider")
+  endif()
+  cui_go_button_group_test(legacy "${CUI_GO_BUTTON_GROUP_LEGACY_LIBRARY}" 1
+   test -tags cui_dynamic ./cui -count=1 -run "^TestButtonGroupLegacyProvider$")
+ endif()
+endif()
 option(CUI_GO_ICON_TESTS "Check owned Icon resources and retained Icon/Badge with Go on Linux" OFF)
 if(CUI_GO_ICON_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

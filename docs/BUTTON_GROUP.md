@@ -114,8 +114,8 @@ queue contract, including stale-handle filtering. Disabling the group
 suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
 for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
-Python, JavaScript and TypeScript also expose these groups. Go and Rust
-builders are pending.
+Python, JavaScript, TypeScript and Go also expose these groups. The Rust
+builder is pending.
 
 ## Retained single and multiple selection in C
 
@@ -277,6 +277,53 @@ reference with its original handle preserved. The JavaScript and TypeScript
 examples show a view updating after a selection.
 [JavaScript](../bindings/node/examples/button-group.cjs) ·
 [TypeScript](../bindings/typescript/examples/button_group.ts)
+
+## Build a retained group in Go
+
+Use `cui.ButtonGroup(key).Children(...)` with direct Buttons. The group starts
+in horizontal Action mode. `ButtonGroupLayout` selects its orientation and
+common focus paint. `ButtonGroupSelection` selects Single or Multiple mode
+and an initial value. Probe Action and layout with
+`app.SupportsButtonGroups()`, and selection with
+`app.SupportsButtonGroupSelection()` when using a shared bridge.
+
+```go
+day := cui.Button("day").Text("Day")
+week := cui.Button("week").Text("Week")
+status := cui.Label("Showing Day")
+ranges := cui.ButtonGroup("range").Children(day, week).
+    ButtonGroupLayout(cui.ButtonGroupHorizontal, cui.ButtonFocusOuterRing).
+    ButtonGroupSelection(cui.ButtonGroupSingle, day).
+    OnButtonGroupChange(func(change cui.ButtonGroupChange) {
+        if len(change.SelectedButtons) == 1 && change.SelectedButtons[0] == week {
+            _ = status.SetText("Showing Week")
+        } else {
+            _ = status.SetText("Showing Day")
+        }
+    })
+err := app.Mount(cui.Column("report").GapUnits(3).Children(ranges, status))
+```
+
+`app.Dispatch()` invokes callbacks after `Step`. For manual delivery, use
+`app.PollButtonGroupEvent()` to consume the same FIFO. Its `Change` field is
+present on typed group snapshots. Existing `PollEvent()` can still consume
+the ordinary projection. A changed activation queues a child Click followed by
+the group Change. A typed `OnButtonGroupChange` handler takes precedence over
+`OnChange` for the group event. Pass `nil` to restore ordinary delivery.
+
+The Change owns its copied selection and the available activation evidence.
+`SelectedButtons` and `ActivatedButton` can contain nil references for removed
+children. The corresponding handles remain available. Use
+`CurrentButtonGroupSelection()` for the latest state and
+`SetButtonGroupSelection(mode, buttons...)` for an atomic, silent update on
+the app goroutine, including from a Go callback.
+
+Run the [complete report](../bindings/go/examples/button_group/main.go) from
+`bindings/go` with `go run ./examples/button_group`. It opens no window and
+verifies a clicked range updates the report. For a native Linux window,
+use `go run -tags cui_native ./examples/button_group --font /path/to/font.ttf`.
+For an existing SDL shared bridge, set `CUI_BRIDGE_LIBRARY` to its absolute
+path and use `-tags cui_dynamic` instead.
 
 ## Base composition
 

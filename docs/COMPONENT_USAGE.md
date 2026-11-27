@@ -208,7 +208,7 @@ API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_co
 
 **Interaction:** Returns true on activation; invoke the application action in that branch.
 
-**Usage:** For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with existing style callbacks. Retained C groups can join action Buttons or own single or multiple selection. Each child queues a Click followed by a group Change when selection changes. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
+**Usage:** For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with style callbacks. Retained C, Python, JavaScript, TypeScript and Go groups join action Buttons or own single or multiple selection. Add direct Button children before setting the mode and selection. Go uses ButtonGroup(key).Children(...) and ButtonGroupSelection(mode, ...). Each changed activation queues a child Click followed by a copied selection Change. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
 
 The `content` callback composes the Button's children.
 
@@ -653,7 +653,7 @@ Optional civil date/time: [DateTime picker guide](DATE_TIME_PICKER.md); `cui/cui
 
 **Interaction:** cui_editor returns edit, selection and scroll results; retained search supports ASCII-insensitive navigation and atomic replacement. Optional multicursor interaction supports adding cursors, measured navigation, selection painting, atomic typing and undo/redo; cui_editor_highlight_fn supplies syntax colors.
 
-**Usage:** Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage.
+**Usage:** Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage. Every insertion caret uses the same focused and editable rule as Input.
 
 API: `cui_editor_state_init`, `cui_editor_multicursor_init`, `cui_editor_matcher_init`, `cui_editor_search_enable_replace`, `cui_editor_find_bar`, `cui_editor_search_open`, `cui_editor`. [Public header](../include/cui/cui_editor.h); [guide](EDITOR.md).
 
@@ -679,7 +679,7 @@ API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
 **Interaction:** cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.
 
-**Usage:** Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame.
+**Usage:** Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
 
@@ -820,7 +820,7 @@ API: `cui_speech_init`, `cui_speech_pump`, `cui_speech_button`, `cui_speech_disp
 
 **Interaction:** cui_textarea_result reports edit events and layout errors. Ctrl+Left/Right and Alt+Left/Right move by word across wrapped rows. Shift extends the selection.
 
-**Usage:** Initialize line storage once and submit the multiline editor each frame.
+**Usage:** Initialize line storage once and submit the multiline editor each frame. The insertion caret uses the same focused and editable rule as Input.
 
 API: `cui_textarea`. [Public header](../include/cui/cui_textarea.h); [guide](TEXTAREA.md).
 

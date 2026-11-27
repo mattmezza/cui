@@ -807,6 +807,61 @@ static cui_bridge_status go_button_focus(cui_bridge_app *a, cui_bridge_node n, u
  return button_focus(a, n, mode);
 }
 
+static uint32_t button_group_versions;
+static cui_bridge_status (*button_group_configure)(cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t);
+static cui_bridge_status (*button_group_set)(cui_bridge_app *, cui_bridge_node, uint32_t, const cui_bridge_node *, uint32_t);
+static cui_bridge_status (*button_group_get)(cui_bridge_app *, cui_bridge_node, uint32_t *, cui_bridge_node *, uint32_t, uint32_t *);
+static cui_bridge_status (*button_group_poll)(cui_bridge_app *, uint32_t, uint32_t,
+    cui_bridge_button_group_notification_v1 *, char *, uint32_t, uint32_t *, cui_bridge_node *, uint32_t, uint32_t *);
+static void go_button_group_initialize(void) {
+ notification_query_fn versions = NULL, size = NULL;
+ if (bridge_lib) {
+#define BUTTON_GROUP_LOAD(dst, name) go_load_optional_symbol(&dst, sizeof dst, "cui_bridge_" #name)
+  BUTTON_GROUP_LOAD(versions, button_group_versions);
+  BUTTON_GROUP_LOAD(size, notification_v1_size);
+  BUTTON_GROUP_LOAD(button_group_configure, button_group_configure_v1);
+  BUTTON_GROUP_LOAD(button_group_set, button_group_set_selection_v1);
+  BUTTON_GROUP_LOAD(button_group_get, button_group_get_selection_v1);
+  BUTTON_GROUP_LOAD(button_group_poll, poll_button_group_notification_v1);
+#undef BUTTON_GROUP_LOAD
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  versions = cui_bridge_button_group_versions;
+  size = cui_bridge_notification_v1_size;
+  button_group_configure = cui_bridge_button_group_configure_v1;
+  button_group_set = cui_bridge_button_group_set_selection_v1;
+  button_group_get = cui_bridge_button_group_get_selection_v1;
+  button_group_poll = cui_bridge_poll_button_group_notification_v1;
+ }
+#endif
+ uint32_t offered = versions ? versions() : 0;
+ if (!button_group_configure || !(offered & CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1)) return;
+ button_group_versions = CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1;
+ if ((offered & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1) && size &&
+     size() == sizeof(cui_bridge_notification_v1) &&
+     button_group_set && button_group_get && button_group_poll)
+  button_group_versions |= CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1;
+}
+static uint32_t go_button_group_versions(void) { return button_group_versions; }
+static cui_bridge_status go_button_group_configure(cui_bridge_app *a, cui_bridge_node n, uint32_t flags, uint32_t focus) {
+ return button_group_configure(a, n, flags, focus);
+}
+static cui_bridge_status go_button_group_set(cui_bridge_app *a, cui_bridge_node n, uint32_t mode,
+    const cui_bridge_node *children, uint32_t count) {
+ return button_group_set(a, n, mode, children, count);
+}
+static cui_bridge_status go_button_group_get(cui_bridge_app *a, cui_bridge_node n, uint32_t *mode,
+    cui_bridge_node *children, uint32_t capacity, uint32_t *required) {
+ return button_group_get(a, n, mode, children, capacity, required);
+}
+static cui_bridge_status go_button_group_poll(cui_bridge_app *a, cui_bridge_button_group_notification_v1 *out,
+    char *text, uint32_t text_capacity, uint32_t *required_text, cui_bridge_node *selected,
+    uint32_t selection_capacity, uint32_t *required_selection) {
+ return button_group_poll(a, sizeof(*out), 0, out, text, text_capacity, required_text,
+                          selected, selection_capacity, required_selection);
+}
+
 static cui_bridge_status (*text_defaults)(cui_bridge_app *, cui_bridge_node, float, uint32_t, uint32_t);
 static void go_text_defaults_initialize(void) {
  if (bridge_lib)
@@ -1018,6 +1073,7 @@ static int bridge_open(const char *path) {
  go_disclosure_initialize();
  go_text_defaults_initialize();
  go_button_focus_initialize();
+ go_button_group_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
  go_kbd_stroke_initialize();
@@ -1068,6 +1124,7 @@ static int bridge_open(const char *path) {
  go_disclosure_initialize();
  go_text_defaults_initialize();
  go_button_focus_initialize();
+ go_button_group_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
  go_kbd_stroke_initialize();
@@ -1119,6 +1176,12 @@ import (
 	"unsafe"
 )
 
+const (
+	buttonKind             = C.CUI_BRIDGE_BUTTON
+	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
+	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
+)
+
 type App struct {
 	timeEnabled, timeDispatching     bool
 	closeRequested                   bool
@@ -1131,6 +1194,7 @@ type App struct {
 	nodes                            map[uint64]*Node
 	closed                           bool
 	running                          bool
+	buttonGroupEvents                bool
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1148,6 +1212,7 @@ type Node struct {
 
 	notificationAction                   bool
 	buttonFocus                          *ButtonFocusMode
+	buttonGroup                          *buttonGroupState
 	textDefaults                         *TextDefaults
 	notificationAutoHide                 *bool
 	timeLocalized                        *TimeFieldConfig
@@ -1855,6 +1920,9 @@ func (a *App) Close() error {
 	C.go_destroy(a.ptr)
 	for _, n := range a.nodes {
 		n.timeChange = nil
+		if n.buttonGroup != nil {
+			n.buttonGroup.change, n.change = nil, nil
+		}
 		n.iconConfig, n.badgeConfig, n.paginationConfig, n.ratingConfig = nil, nil, nil, nil
 		n.disclosureConfig, n.disclosureStyle = nil, nil
 		n.disclosureHeadings, n.disclosureDivider = disclosureHeadingLayers{}, nil
@@ -1942,7 +2010,7 @@ func (n *Node) RootPadding(padding float32) *Node {
 	return n
 }
 func Label(text string) *Node { return &Node{kind: 3, text: text, size: int(Base)} }
-func Button(key string) *Node { return &Node{kind: 4, key: key, size: int(Base)} }
+func Button(key string) *Node { return &Node{kind: buttonKind, key: key, size: int(Base)} }
 func (n *Node) Key(key string) *Node {
 	if n.err != nil {
 		return n
@@ -2369,7 +2437,7 @@ func (n *Node) Disabled(v bool) *Node {
 	if n.err != nil {
 		return n
 	}
-	if !(n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 4 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || (n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79) {
+	if !(n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 4 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || (n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind) {
 		n.err = errors.New("disabled requires control")
 		return n
 	}
@@ -2432,6 +2500,7 @@ func (a *App) Mount(root *Node) error {
 	keys := map[string]bool{}
 	usesSpinner := false
 	usesResponsiveSkeleton := false
+	usesButtonGroupSelection := false
 	var visit func(*Node, *Node, int, bool, bool) error
 	visit = func(n, parent *Node, d int, content, slotContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
@@ -2441,6 +2510,11 @@ func (a *App) Mount(root *Node) error {
 			return errors.New("Notification cannot be nested inside an Attachment slot")
 		}
 		seen[n] = true
+		if err := a.validateButtonGroup(n, parent); err != nil {
+			return err
+		}
+		usesButtonGroupSelection = usesButtonGroupSelection ||
+			(n.buttonGroup != nil && n.buttonGroup.mode != ButtonGroupAction)
 		if n.buttonFocus != nil && *n.buttonFocus != ButtonFocusLegacy && C.go_button_focus_supported() == 0 {
 			return ErrButtonFocusUnavailable
 		}
@@ -2682,7 +2756,7 @@ func (a *App) Mount(root *Node) error {
 			return errors.New("duplicate key")
 		}
 		keys[n.key] = true
-		if n.kind >= 3 && n.kind != 52 && n.kind != 15 && n.kind != 17 && n.kind != 18 && n.kind != 19 && n.kind != 20 && n.kind != 21 && n.kind != 22 && n.kind != 23 && n.kind != 24 && n.kind != 26 && n.kind != 27 && n.kind != 29 && n.kind != 33 && n.kind != 40 && n.kind != 41 && n.kind != 44 && n.kind != 45 && n.kind != 46 && n.kind != 47 && n.kind != 48 && n.kind != 49 && n.kind != 54 && n.kind != 60 && n.kind != 61 && n.kind != 62 && n.kind != 63 && n.kind != 64 && n.kind != 65 && n.kind != 66 && n.kind != 70 && n.kind != 73 && n.kind != 74 && n.kind != 75 && n.kind != 76 && n.kind != 78 && n.kind != 79 && n.kind != 80 && n.kind != configuredBadgeKind && n.dialogOptions == nil && len(n.children) > 0 {
+		if n.kind >= 3 && n.kind != 52 && n.kind != 15 && n.kind != 17 && n.kind != 18 && n.kind != 19 && n.kind != 20 && n.kind != 21 && n.kind != 22 && n.kind != 23 && n.kind != 24 && n.kind != 26 && n.kind != 27 && n.kind != 29 && n.kind != 33 && n.kind != 40 && n.kind != 41 && n.kind != 44 && n.kind != 45 && n.kind != 46 && n.kind != 47 && n.kind != 48 && n.kind != 49 && n.kind != 54 && n.kind != 60 && n.kind != 61 && n.kind != 62 && n.kind != 63 && n.kind != 64 && n.kind != 65 && n.kind != 66 && n.kind != 70 && n.kind != 73 && n.kind != 74 && n.kind != 75 && n.kind != 76 && n.kind != 78 && n.kind != 79 && n.kind != 80 && n.kind != configuredBadgeKind && n.kind != buttonGroupKind && n.dialogOptions == nil && len(n.children) > 0 {
 			return errors.New("leaf has children")
 		}
 		if (n.kind == 54 || n.kind == 60 || n.kind == 64 || n.kind == 66 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 79) && len(n.children) > 64 {
@@ -3092,7 +3166,8 @@ func (a *App) Mount(root *Node) error {
 			}
 			mountedAttachmentPreviews = append(mountedAttachmentPreviews, n)
 		}
-		if n.buttonFocus != nil && C.go_button_focus_supported() != 0 {
+		parent := a.nodes[keyID(p)]
+		if n.buttonFocus != nil && (parent == nil || parent.buttonGroup == nil) && C.go_button_focus_supported() != 0 {
 			if e := result(C.go_button_focus(a.ptr, h, C.uint32_t(*n.buttonFocus))); e != nil {
 				return e
 			}
@@ -3123,7 +3198,7 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 		}
-		if (n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 81 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || ((n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79)) && n.disabled {
+		if (n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 81 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || ((n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind)) && n.disabled {
 			if err := result(C.go_set_disabled(a.ptr, h, 1)); err != nil {
 				return err
 			}
@@ -3163,6 +3238,16 @@ func (a *App) Mount(root *Node) error {
 		for _, ch := range n.children {
 			if err := add(ch, h); err != nil {
 				return err
+			}
+		}
+		if state := n.buttonGroup; state != nil {
+			if err := n.applyButtonGroupLayout(state.orientation, state.focus); err != nil {
+				return err
+			}
+			if state.mode != ButtonGroupAction {
+				if err := n.applyButtonGroupSelection(state.mode, state.selected); err != nil {
+					return err
+				}
 			}
 		}
 		if n.selected != nil {
@@ -3243,6 +3328,7 @@ func (a *App) Mount(root *Node) error {
 		node.attachmentPreview = nil
 	}
 	a.root = root
+	a.buttonGroupEvents = usesButtonGroupSelection
 	return nil
 }
 func (a *App) Step(dt float32) error {
@@ -3327,12 +3413,17 @@ func (a *App) PollEvent() (Event, bool, error) {
 	if err := result(code); err != nil {
 		return Event{}, false, err
 	}
+	event, err := a.legacyEvent(e, C.GoStringN(dst, C.int(e.text_length)))
+	return event, err == nil, err
+}
+
+func (a *App) legacyEvent(e C.cui_bridge_event_ex, text string) (Event, error) {
 	n := a.nodes[keyID(e.node)]
 	if n == nil {
-		return Event{}, false, errors.New("unknown event node")
+		return Event{}, errors.New("unknown event node")
 	}
 	selected := a.nodes[keyID(e.selected)]
-	return Event{Node: n, Frame: uint64(e.frame_sequence), Type: int(e._type), Checked: e.checked != 0, Value: float64(e.value), Text: C.GoStringN(dst, C.int(e.text_length)), Selected: selected, SelectedHandle: Handle{uint32(e.selected.slot), uint32(e.selected.generation)}, CloseResult: int(e.value)}, true, nil
+	return Event{Node: n, Frame: uint64(e.frame_sequence), Type: int(e._type), Checked: e.checked != 0, Value: float64(e.value), Text: text, Selected: selected, SelectedHandle: Handle{uint32(e.selected.slot), uint32(e.selected.generation)}, CloseResult: int(e.value)}, nil
 }
 
 // NotificationKindV1 identifies the owning payload view. Initial V1 deliberately
@@ -3613,7 +3704,7 @@ func (a *App) Dispatch() (int, error) {
 	}
 	count := 0
 	for {
-		e, ok, err := a.PollEvent()
+		delivery, ok, err := a.pollDispatchEvent()
 		if err != nil {
 			return count, err
 		}
@@ -3632,11 +3723,16 @@ func (a *App) Dispatch() (int, error) {
 			return count, nil
 		}
 		count++
+		e := delivery.Event
 		if e.Type == 1 && e.Node.click != nil {
 			e.Node.click(e)
 		}
-		if e.Type == 2 && e.Node.change != nil {
-			e.Node.change(e)
+		if e.Type == 2 {
+			if delivery.Change != nil && e.Node.buttonGroup.change != nil {
+				e.Node.buttonGroup.change(*delivery.Change)
+			} else if e.Node.change != nil {
+				e.Node.change(e)
+			}
 		}
 		if e.Type == 3 && e.Node.onClose != nil {
 			e.Node.onClose(e)
@@ -3712,6 +3808,9 @@ func (n *Node) Remove() error {
 			x.click = nil
 		}
 		x.timeChange = nil
+		if x.buttonGroup != nil {
+			x.buttonGroup.change, x.change = nil, nil
+		}
 		x.iconConfig, x.badgeConfig, x.paginationConfig, x.ratingConfig = nil, nil, nil, nil
 		x.disclosureConfig, x.disclosureStyle = nil, nil
 		x.disclosureHeadings, x.disclosureDivider = disclosureHeadingLayers{}, nil
@@ -4005,7 +4104,7 @@ func (n *Node) OnChange(fn func(Event)) *Node {
 	if n.err != nil {
 		return n
 	}
-	if !((n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || n.kind == 17 || n.kind == 18 || (n.kind >= 20 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 46 || (n.kind >= 54 && n.kind <= 59) || n.kind == 61 || n.kind == 64 || n.kind == 65 || n.kind == 67 || n.kind == 68 || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == 80) {
+	if !((n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || n.kind == 17 || n.kind == 18 || (n.kind >= 20 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 46 || (n.kind >= 54 && n.kind <= 59) || n.kind == 61 || n.kind == 64 || n.kind == 65 || n.kind == 67 || n.kind == 68 || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == 80 || n.kind == buttonGroupKind) {
 		n.err = errors.New("change requires stateful component")
 		return n
 	}
@@ -7501,4 +7600,205 @@ func (n *Node) ButtonFocus(mode ButtonFocusMode) *Node {
 	}
 	n.buttonFocus = &mode
 	return n
+}
+
+// SupportsButtonGroups probes retained joined action groups.
+func (a *App) SupportsButtonGroups() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_button_group_versions()&C.CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 != 0, nil
+}
+
+// SupportsButtonGroupSelection probes selection and copied group changes.
+func (a *App) SupportsButtonGroupSelection() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_button_group_versions()&C.CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 != 0, nil
+}
+
+func (a *App) validateButtonGroup(n, parent *Node) error {
+	if parent != nil && parent.buttonGroup != nil &&
+		n.buttonFocus != nil && *n.buttonFocus != ButtonFocusLegacy {
+		return errors.New("set shared focus paint on the ButtonGroup")
+	}
+	if n.buttonGroup == nil {
+		return nil
+	}
+	versions := C.go_button_group_versions()
+	if versions&C.CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 == 0 {
+		return ErrButtonGroupUnavailable
+	}
+	if n.buttonGroup.mode != ButtonGroupAction && versions&C.CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 == 0 {
+		return ErrButtonGroupSelectionUnavailable
+	}
+	if len(n.children) > buttonGroupMaxChildren {
+		return errors.New("ButtonGroup supports at most 256 children")
+	}
+	for _, child := range n.children {
+		if child == nil || child.kind != buttonKind {
+			return errors.New("ButtonGroup requires direct Button children")
+		}
+	}
+	return nil
+}
+
+func (n *Node) applyButtonGroupLayout(orientation ButtonGroupOrientation, focus ButtonFocusMode) error {
+	a := n.app
+	supported, err := a.SupportsButtonGroups()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrButtonGroupUnavailable
+	}
+	return result(C.go_button_group_configure(a.ptr, n.handle, C.uint32_t(orientation), C.uint32_t(focus)))
+}
+
+func (n *Node) applyButtonGroupSelection(mode ButtonGroupMode, selected []*Node) error {
+	a := n.app
+	supported, err := a.SupportsButtonGroupSelection()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		if mode == ButtonGroupAction {
+			return nil
+		}
+		return ErrButtonGroupSelectionUnavailable
+	}
+	handles := make([]C.cui_bridge_node, len(selected))
+	for i, child := range selected {
+		handles[i] = child.handle
+	}
+	return result(C.go_button_group_set(a.ptr, n.handle, C.uint32_t(mode), unsafe.SliceData(handles), C.uint32_t(len(handles))))
+}
+
+func (n *Node) nativeButtonGroupSelection() (ButtonGroupSelection, error) {
+	a := n.app
+	supported, err := a.SupportsButtonGroupSelection()
+	if err != nil || !supported {
+		return ButtonGroupSelection{}, err
+	}
+	var mode, count C.uint32_t
+	var raw [buttonGroupMaxChildren]C.cui_bridge_node
+	if err := result(C.go_button_group_get(a.ptr, n.handle, &mode, &raw[0], buttonGroupMaxChildren, &count)); err != nil {
+		return ButtonGroupSelection{}, err
+	}
+	selection := ButtonGroupSelection{Mode: ButtonGroupMode(mode)}
+	_, selection.SelectedButtons, err = a.decodeButtonGroupSelection(selection.Mode, raw[:], count)
+	if err != nil {
+		return ButtonGroupSelection{}, err
+	}
+	for _, child := range selection.SelectedButtons {
+		if child == nil || !slices.Contains(n.children, child) {
+			return ButtonGroupSelection{}, errors.New("invalid live ButtonGroup child")
+		}
+	}
+	return selection, nil
+}
+
+func (a *App) decodeButtonGroupSelection(mode ButtonGroupMode, raw []C.cui_bridge_node, count C.uint32_t) ([]Handle, []*Node, error) {
+	if count > buttonGroupMaxChildren || !buttonGroupCountValid(mode, int(count)) {
+		return nil, nil, errors.New("invalid ButtonGroup selection count or mode")
+	}
+	handles := make([]Handle, count)
+	buttons := make([]*Node, count)
+	seen := make(map[uint32]bool, count)
+	for i, handle := range raw[:count] {
+		id := Handle{uint32(handle.slot), uint32(handle.generation)}
+		if id.Slot == 0 || id.Generation == 0 || seen[id.Slot] {
+			return nil, nil, errors.New("invalid ButtonGroup selected handle")
+		}
+		seen[id.Slot] = true
+		handles[i], buttons[i] = id, a.nodes[keyID(handle)]
+	}
+	return handles, buttons, nil
+}
+
+// PollButtonGroupEvent drains the same FIFO as PollEvent and Dispatch. It
+// returns an owning group Change where available and never invokes callbacks.
+func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
+	return a.pollButtonGroupEvent(true)
+}
+
+func (a *App) pollDispatchEvent() (ButtonGroupEvent, bool, error) {
+	if a != nil && a.buttonGroupEvents {
+		return a.pollButtonGroupEvent(false)
+	}
+	event, ok, err := a.PollEvent()
+	return ButtonGroupEvent{Event: event}, ok, err
+}
+
+func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool, error) {
+	supported, err := a.SupportsButtonGroupSelection()
+	if err != nil {
+		return ButtonGroupEvent{}, false, err
+	}
+	if !supported {
+		return ButtonGroupEvent{}, false, ErrButtonGroupSelectionUnavailable
+	}
+	var raw C.cui_bridge_button_group_notification_v1
+	var selected [buttonGroupMaxChildren]C.cui_bridge_node
+	var count C.uint32_t
+	buffer, err := readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
+		var required C.uint32_t
+		code := C.go_button_group_poll(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])),
+			C.uint32_t(len(buffer)), &required, &selected[0], buttonGroupMaxChildren, &count)
+		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
+			!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
+			return 0, 0, result(code)
+		}
+		if count > buttonGroupMaxChildren {
+			return 0, 0, errors.New("invalid ButtonGroup notification capacity")
+		}
+		return uint32(code), uint32(required), nil
+	})
+	if err != nil || buffer == nil {
+		return ButtonGroupEvent{}, false, err
+	}
+	notification := raw.notification
+	change := raw.change
+	length := notification.text_length
+	if raw.schema_version != 1 || raw.struct_size != C.sizeof_cui_bridge_button_group_notification_v1 ||
+		notification.schema_version != 1 || notification.struct_size != C.sizeof_cui_bridge_notification_v1 ||
+		length >= C.uint32_t(len(buffer)) || notification.legacy.text_length != length ||
+		buffer[length] != 0 || count != change.selected_count {
+		return ButtonGroupEvent{}, false, errors.New("invalid ButtonGroup notification layout")
+	}
+	event, err := a.legacyEvent(notification.legacy, string(buffer[:length]))
+	if err != nil {
+		return ButtonGroupEvent{}, false, err
+	}
+	output := ButtonGroupEvent{Event: event}
+	if change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && count == 0 {
+		return output, true, nil
+	}
+	const sourceFlag = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
+	const indexFlag = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
+	if event.Type != int(C.CUI_BRIDGE_EVENT_CHANGE) || notification.node_kind != buttonGroupKind ||
+		event.Node.buttonGroup == nil || change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 ||
+		change.activated.slot == 0 || change.activated.generation == 0 ||
+		change.flags & ^C.uint32_t(sourceFlag|indexFlag) != 0 ||
+		(change.flags&sourceFlag != 0 && (change.source < C.CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 ||
+			change.source > C.CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1)) {
+		return ButtonGroupEvent{}, false, errors.New("invalid ButtonGroup Change")
+	}
+	mode := ButtonGroupMode(change.mode)
+	handles, buttons, err := a.decodeButtonGroupSelection(mode, selected[:], count)
+	if err != nil {
+		return ButtonGroupEvent{}, false, err
+	}
+	value := &ButtonGroupChange{Event: event, Mode: mode, SelectedHandles: handles, SelectedButtons: buttons,
+		ActivatedHandle: Handle{uint32(change.activated.slot), uint32(change.activated.generation)},
+		ActivatedButton: a.nodes[keyID(change.activated)]}
+	if change.flags&sourceFlag != 0 {
+		value.Source, value.HasSource = ButtonGroupSource(change.source), true
+	}
+	if change.flags&indexFlag != 0 {
+		value.EventIndex, value.HasEventIndex = uint32(change.event_index), true
+	}
+	output.Change = value
+	return output, true, nil
 }

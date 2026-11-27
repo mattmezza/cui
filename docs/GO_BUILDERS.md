@@ -55,6 +55,12 @@ Badge indicators around clickable children.
 
 Select uses a name and placeholder; ComboBox uses a label and editable query. Their options are `Item` children. `App.Text(combo)` reads the current query.
 
+Use `cui.ButtonGroup(key).Children(buttons...)` for joined direct Buttons,
+with optional Single or Multiple selection. `OnButtonGroupChange` delivers
+the captured selection during `Dispatch`. The
+[Go ButtonGroup guide](BUTTON_GROUP.md#build-a-retained-group-in-go) includes
+provider probes, manual event polling and a runnable reporting view.
+
 DropdownButton has separate action and menu areas. Use `App.DropdownPartBounds(button, false)` for the action and `true` for the menu. `OnClick` receives action presses; `OnChange` receives selected `Item` snapshots from menu choices.
 
 Dialog, AlertDialog, Sheet, and Popover have `Open` state and `OnClose` callbacks. `Event.CloseResult` reports accepted, cancelled, or closed. Popover requires `Anchor` with a live node before opening. Dialog, Sheet, and Popover children render inside their surfaces; AlertDialog uses its title and description.

@@ -60,8 +60,10 @@ entry types remain unchanged. Python, JavaScript and TypeScript expose the
 three modes, shared focus and ordered committed snapshots through the existing
 dispatch paths. The JavaScript and TypeScript manual V1 poller preserves exact
 frame sequences and uses the existing V1 projection for other components.
-Probes distinguish an absent provider from an action-only provider. Go and Rust
-builder work remains open.
+Probes distinguish an absent provider from an action-only provider. Go uses
+the existing Dispatch loop for typed callbacks and adds PollButtonGroupEvent
+for manual consumption without changing the existing Event struct. The Rust
+builder remains open.
 
 ## Alternatives and compatibility
 

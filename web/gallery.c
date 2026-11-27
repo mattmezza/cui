@@ -1012,6 +1012,7 @@ static cui_textarea_state textarea_state;
 static cui_textarea_line textarea_lines[256];
 static cui_textarea_result textarea_result;
 static int textarea_rows = 4, textarea_auto_grow, textarea_readonly, textarea_no_wrap;
+static bool textarea_details;
 static void sidebar_toggle(bool collapsed, void *user) {
     (void)user;
     sidebar_collapsed = collapsed;
@@ -4385,9 +4386,21 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 71: {
         cui_label(ui, &t, cui_string("Project notes"));
-        bool fill = width > 48 && width <= 430;
+        float available = fmaxf(1, width - 48);
+        const float gap = 12;
+        const cui_responsive_column columns[] = {{144, 1}, {144, 0}};
+        float panes[2];
+        bool row = textarea_details &&
+                   cui_responsive_columns(cui_responsive_query(available, NULL), columns, 2,
+                                          gap, panes);
+        if (textarea_details)
+            cui_begin_box(ui, cui_id_from(ui, "notes-workspace"),
+                          (cui_box){.width = available, .fixed_width = true, .row = row,
+                                    .gap = gap});
+        bool fill = !textarea_details && width > 48 && width <= 430;
+        float panel = textarea_details ? (row ? panes[0] : available) : width > 430 ? 380 : 1;
         cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
-                      (cui_box){.width = width > 430 ? 380 : 1, .width_percent = fill});
+                      (cui_box){.width = panel, .width_percent = fill});
         textarea_result = cui_textarea(
             ui, cui_id_from(ui, "textarea-preview"), &t, cui_string("Project notes"), textarea_edit,
             &textarea_state,
@@ -4402,6 +4415,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                    .disabled = disabled != 0,
                                    .placeholder = cui_string("Write project notes")});
         cui_end_box(ui);
+        if (textarea_details) {
+            cui_begin_box(ui, cui_id_from(ui, "notes-details"),
+                          (cui_box){.width = row ? panes[1] : available, .fixed_width = true,
+                                    .padding = 12, .gap = 4, .radius = t.radius,
+                                    .background = t.muted_background});
+            cui_label(ui, &t, cui_string("Details"));
+            cui_label(ui, &t, cui_string("Team draft"));
+            cui_end_box(ui);
+            cui_end_box(ui);
+        }
         break;
     }
     case 72: {
@@ -7718,11 +7741,12 @@ float gallery_sidebar_stats(unsigned field) {
         return 0;
     }
 }
-void gallery_textarea_options(int rows, int auto_grow, int readonly, int no_wrap) {
+void gallery_textarea_options(int rows, int auto_grow, int readonly, int no_wrap, int details) {
     textarea_rows = rows >= 1 && rows <= 8 ? rows : 4;
     textarea_auto_grow = auto_grow != 0;
     textarea_readonly = readonly != 0;
     textarea_no_wrap = no_wrap != 0;
+    textarea_details = details != 0;
 }
 float gallery_textarea_stats(unsigned field) {
     cui_edit_state state = cui_edit_get_state(textarea_edit);

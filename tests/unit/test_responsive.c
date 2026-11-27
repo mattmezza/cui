@@ -10,7 +10,36 @@
             exit(1);                                                                               \
         }                                                                                          \
     } while (0)
+static void test_columns(void) {
+    const cui_responsive_column plan[] = {{220, 0}, {160, 2}, {80, 1}};
+    float widths[] = {-1, -1, -1};
+    CHECK(cui_responsive_columns(cui_responsive_query(900, NULL), plan, 3, 10, widths));
+    CHECK(widths[0] == 220 && widths[1] == 440 && widths[2] == 220);
+    CHECK(cui_responsive_columns(cui_responsive_query(480, NULL), plan, 3, 10, widths));
+    CHECK(widths[0] == 220 && widths[1] == 160 && widths[2] == 80);
+    CHECK(!cui_responsive_columns(cui_responsive_query(479, NULL), plan, 3, 10, widths));
+    CHECK(widths[0] == 220 && widths[1] == 160 && widths[2] == 80);
+    CHECK(!cui_responsive_columns(cui_responsive_query(900, NULL), plan, 3, FLT_MAX, widths));
+    CHECK(!cui_responsive_columns(cui_responsive_query(NAN, NULL), plan, 3, 10, widths));
+    CHECK(!cui_responsive_columns(cui_responsive_query(900, NULL), plan, 0, 0, widths));
+    CHECK(!cui_responsive_columns(cui_responsive_query(900, NULL), plan, 3, NAN, widths));
+    CHECK(!cui_responsive_columns(cui_responsive_query(900, NULL), plan, 3, 10, NULL));
+    CHECK(!cui_responsive_columns(cui_responsive_query(900, NULL), NULL, 3, 10, widths));
+    const cui_responsive_column invalid[] = {{220, 0}, {160, -1}};
+    cui_responsive r = cui_responsive_query(1000, NULL);
+    CHECK(!cui_responsive_columns(r, invalid, 2, 10, widths));
+    CHECK(widths[0] == 220 && widths[1] == 160 && widths[2] == 80);
+    const cui_responsive_column fixed[] = {{50, 0}, {65, 0}};
+    CHECK(cui_responsive_columns(r, fixed, 2, 7, widths));
+    CHECK(widths[0] == 50 && widths[1] == 65);
+    const cui_responsive_column equal[] = {{0, FLT_MAX}, {0, FLT_MAX}};
+    CHECK(cui_responsive_columns(r, equal, 2, 7, widths));
+    CHECK(widths[0] == 496.5f && widths[1] == 496.5f);
+    CHECK(cui_responsive_columns(cui_responsive_query(0, NULL), equal, 2, 0, widths));
+    CHECK(widths[0] == 0 && widths[1] == 0);
+}
 int main(void) {
+    test_columns();
     const float thresholds[] = {640, 768, 1024, 1280, 1536};
     for (int i = 0; i < 5; ++i) {
         cui_breakpoint token = (cui_breakpoint)(i + 1);

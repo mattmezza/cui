@@ -80,6 +80,44 @@ This helper supplies width policies, not CSS media-query or browser-layout parit
 The example and tests cover live container resizing, boundary crossings,
 navigation/account callbacks, state preservation, and clicks at removed targets.
 
+## Fixed and flexible columns
+
+Use `cui_responsive_columns` for a row whose children need their widths before
+they submit. Declare each column's minimum width and grow weight. The function
+reserves the gaps and minima, then distributes extra space in proportion to
+the weights. A zero weight makes a column fixed. When every column is fixed,
+any extra space stays available.
+
+```c
+/* row_width is the current inner width, after any outer padding.
+   Keep your text editor and Textarea state across frames. */
+const float gap = 12;
+const cui_responsive_column columns[] = {
+    {.minimum = 240, .grow = 1},
+    {.minimum = 180, .grow = 0},
+};
+float widths[2];
+bool beside = cui_responsive_columns(cui_responsive_query(row_width, NULL),
+                                     columns, 2, gap, widths);
+cui_begin_box(ui, row_id, (cui_box){.width = row_width, .fixed_width = true,
+                                     .row = beside, .gap = gap});
+cui_textarea(ui, notes_id, &theme, cui_string("Notes"), edit, &notes,
+    (cui_textarea_options){.width = beside ? widths[0] : row_width, .auto_grow = true});
+cui_begin_box(ui, details_id, (cui_box){.width = beside ? widths[1] : row_width,
+                                         .fixed_width = true, .padding = 12});
+cui_label(ui, &theme, cui_string("Details"));
+cui_end_box(ui);
+cui_end_box(ui);
+```
+
+This header-only C function writes one width per column into caller-owned
+storage. Invalid inputs or a row narrower than its combined gaps and minima
+leave the output untouched, so the app can stack the panes or open a drawer.
+Use the same gap for the calculation and the row. `cui_box.gap` uses whole
+logical units. The widths are available during submission, so Textarea can
+wrap and choose its height before the details pane is submitted. Pick
+**With details panel** in the Textarea gallery to see both layouts.
+
 ## Build and run
 
 Portable assertions, including repeated resizing without a window:

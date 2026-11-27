@@ -35,6 +35,43 @@ for(const [i,label] of ['Classic focus','Variant focus','Outer focus ring'].entr
 buttonFocusControl.hidden=true;
 buttonFocusControl.addEventListener('change',requestFrame);
 $('button-collection').after(buttonFocusControl);
+const textareaLayout=document.createElement('select');
+textareaLayout.id='textarea-layout';
+textareaLayout.setAttribute('aria-label','Textarea layout');
+textareaLayout.add(new Option('Standalone','0'));
+textareaLayout.add(new Option('With details panel','1'));
+textareaLayout.hidden=true;
+$('textarea-rows').before(textareaLayout);
+const textareaColumnsExample=`#include "cui/cui_components.h"
+#include "cui/cui_responsive.h"
+
+/* Use the available inner width after your outer padding.
+   Retain edit and state between frames. */
+void render_notes(cui_context *ui, const cui_theme *theme, float width,
+                  cui_id row_id, cui_id notes_id, cui_id details_id,
+                  cui_edit *edit, cui_textarea_state *state) {
+    const float gap = 12;
+    const cui_responsive_column columns[] = {{144, 1}, {144, 0}};
+    float panes[2];
+    bool side_by_side = cui_responsive_columns(cui_responsive_query(width, NULL),
+                                                columns, 2, gap, panes);
+    cui_begin_box(ui, row_id, (cui_box){.width = width, .fixed_width = true,
+                                         .row = side_by_side, .gap = gap});
+    cui_textarea(ui, notes_id, theme, cui_string("Project notes"), edit, state,
+        (cui_textarea_options){.width = side_by_side ? panes[0] : width,
+                               .auto_grow = true, .max_rows = 8});
+    cui_begin_box(ui, details_id,
+        (cui_box){.width = side_by_side ? panes[1] : width, .fixed_width = true,
+                   .padding = 12, .background = theme->muted_background});
+    cui_label(ui, theme, cui_string("Details"));
+    cui_label(ui, theme, cui_string("Team draft"));
+    cui_end_box(ui);
+    cui_end_box(ui);
+}`;
+textareaLayout.addEventListener('change',()=>{
+ $('snippet').textContent=textareaLayout.value==='1'?textareaColumnsExample:snippets.Textarea;
+ requestFrame();
+});
 const sliderControls=document.createElement('span');
 sliderControls.id='slider-controls';sliderControls.hidden=true;
 for(const [key,label,choices,initial] of [
@@ -1166,7 +1203,7 @@ function render(){
  wasm.gallery_questionnaire_progress_mode(Number($('questionnaire-progress').value));
  wasm.gallery_questionnaire_presentation_mode(Number(questionnairePresentationControl.value));
  wasm.gallery_sidebar_options(Number($('sidebar-mode').value),Number($('sidebar-side').value),Number($('sidebar-collapsed').checked));
- wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked));
+ wasm.gallery_textarea_options(Number($('textarea-rows').value),Number($('textarea-grow').checked),Number($('textarea-readonly').checked),Number($('textarea-nowrap').checked),Number(textareaLayout.value));
  wasm.gallery_title_options(Number($('title-decoration').value),Number($('title-close').checked),Number($('title-fullscreen').checked));
  wasm.gallery_typography_options(Number($('text-family').value),Number($('text-size').value),Number($('text-weight').value),Number($('text-italic').checked),Number(textPaintControl.value));
  wasm.gallery_effects_options(Number($('effect-angle').value),Number($('effect-opacity').value),Number($('effect-blur').value));
@@ -1683,7 +1720,8 @@ function selectComponent(){
  $('title-decoration').value='0';$('title-close').checked=false;$('title-fullscreen').checked=false;
  for(const id of ['sidebar-mode','sidebar-side','sidebar-collapsed-control'])$(id).hidden=selected.name!=='Sidebar';
  $('sidebar-mode').value='0';$('sidebar-side').value='0';$('sidebar-collapsed').checked=false;
- for(const id of ['textarea-rows','textarea-grow-control','textarea-readonly-control','textarea-nowrap-control'])$(id).hidden=selected.name!=='Textarea';
+ for(const id of ['textarea-layout','textarea-rows','textarea-grow-control','textarea-readonly-control','textarea-nowrap-control'])$(id).hidden=selected.name!=='Textarea';
+ textareaLayout.value='0';
  $('textarea-rows').value='4';$('textarea-grow').checked=false;$('textarea-readonly').checked=false;$('textarea-nowrap').checked=false;
  $('message-scrollbar-control').hidden=selected.name!=='MessageScroller';
  $('message-alignment').value='0';$('message-variant').value='1';$('message-inset').value='0';$('message-avatar').checked=true;$('message-scrollbar').checked=true;

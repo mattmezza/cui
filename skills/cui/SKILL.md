@@ -271,8 +271,10 @@ actually displayed. Read the exact text APIs before implementing font families.
 For native typed Slider accessibility on Linux, read the Numeric Slider actions
 section of `docs/NATIVE_ACCESSIBILITY.md` and `include/cui/cui_accessibility.h`.
 Use the opt-in adapter and keep numeric requests separate from confirmed values.
-For responsive UI, derive available space from the host and use the documented
-layout constraints. See `docs/RESPONSIVE_LAYOUT.md` and the native starter in
+For responsive UI, derive available space from the host. Use
+`cui_responsive_columns` for fixed and flexible column widths before submission,
+including gaps. Pass the resulting width to controls that need to wrap during
+submission, such as Textarea. See `docs/RESPONSIVE_LAYOUT.md` and the native starter in
 `docs/NATIVE_APP_STARTER.md` for a sidebar that becomes a compact drawer while
 preserving page, account and edit state. Use distinct IDs for controls in
 alternate navigation layouts and transfer focus to a visible counterpart when

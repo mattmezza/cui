@@ -44,6 +44,10 @@ For example, a two-pane row with no column gap can use `.width_percent = true`
 and widths of `.75f` and `.25f`. Use padding inside the panes for spacing.
 Visual rows, auto-grow height, selection, caret and IME position update
 in the same frame as the width.
+For a row with a sidebar and a gap, declare
+[fixed and flexible columns](RESPONSIVE_LAYOUT.md#fixed-and-flexible-columns)
+and pass the Textarea pane's planned width. The gallery's **With details panel**
+layout uses this approach and stacks when the panes cannot fit side by side.
 
 When a primary click or drag arrives during a width change, Textarea resolves
 that input against the rows on screen before the resize. The ordered batch

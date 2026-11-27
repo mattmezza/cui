@@ -203,6 +203,67 @@ def check_textarea_pointer_resize(page):
     assert after['rows'] > before['rows'] and after['caretY'] > before['caretY'], (before, after)
 
 
+def check_textarea_details_layout(page):
+    page.keyboard.press('Control+End')
+    page.wait_for_function("""() => {
+        const stat = cuiGallery.exports.gallery_textarea_stats;
+        return stat(2) === stat(0) && stat(0) > 100;
+    }""")
+    page.locator('#textarea-layout').select_option('1')
+    assert 'cui_responsive_columns' in page.locator('#snippet').text_content()
+    samples = page.evaluate("""() => {
+        const canvas = document.querySelector('canvas');
+        const previousWidth = canvas.style.width;
+        const autoGrow = document.querySelector('#textarea-grow');
+        const gallery = cuiGallery, e = gallery.exports, decoder = new TextDecoder();
+        autoGrow.checked = true;
+        try {
+            return [550, 430, 310, 550].map(width => {
+                canvas.style.width = width + 'px';
+                const before = gallery.frame;
+                gallery.render();
+                const clips = [];
+                let details;
+                for (let i = 0; i < e.gallery_count(); i++) {
+                    const type = e.gallery_command(i, 0);
+                    if (type === 3) {
+                        const box = [1, 2, 3, 4].map(n => e.gallery_command(i, n));
+                        if (!clips.some(c => c.every((value, n) => value === box[n])))
+                            clips.push(box);
+                    } else if (type === 2 && e.gallery_command_length(i) === 7) {
+                        const text = decoder.decode(new Uint8Array(e.memory.buffer,
+                            e.gallery_command_text(i), 7));
+                        if (text === 'Details')
+                            details = [1, 2].map(n => e.gallery_command(i, n));
+                    }
+                }
+                return {frames: gallery.frame - before, clips, details,
+                        rows: e.gallery_textarea_stats(1), height: e.gallery_textarea_stats(5),
+                        caret: [0, 1, 2].map(n => e.gallery_ime_rect(n))};
+            });
+        } finally {
+            canvas.style.width = previousWidth;
+            autoGrow.checked = false;
+        }
+    }""")
+    page.locator('#textarea-layout').select_option('0')
+    for sample, width, side in zip(samples, (346, 226, 262, 346), (True, True, False, True)):
+        assert sample['frames'] == 1 and len(sample['clips']) == 2, sample
+        field, viewport = sample['clips']
+        assert field[2] == width, sample
+        detail_x, detail_y = sample['details']
+        if side:
+            assert detail_x == field[0] + width + 24 and detail_y < field[1] + field[3], sample
+        else:
+            assert detail_x == field[0] + 12 and detail_y >= field[1] + field[3] + 24, sample
+        x, y, caret_width = sample['caret']
+        assert viewport[0] <= x and x + caret_width <= viewport[0] + viewport[2] + .02, sample
+        assert viewport[1] <= y < viewport[1] + viewport[3] and caret_width == 1, sample
+    wide, narrow, _, wide_again = samples
+    assert wide['rows'] < narrow['rows'] and wide['height'] < narrow['height'], samples
+    assert (wide['rows'], wide['height']) == (wide_again['rows'], wide_again['height']), samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -270,6 +331,7 @@ def main():
                     check_textarea_word_movement(page, session)
                     check_textarea_resize(page)
                     check_textarea_pointer_resize(page)
+                    check_textarea_details_layout(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')
             page.wait_for_timeout(100)
@@ -309,6 +371,7 @@ def main():
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
     print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')
     print('Textarea used the displayed rows for a drag queued before the resize frame.')
+    print('Textarea reflowed on the first frame beside its details panel and across stacking.')
 
 if __name__=='__main__':
     main()

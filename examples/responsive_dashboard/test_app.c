@@ -49,20 +49,24 @@ int main(void) {
     ui = cui_create((cui_config){.width = 1500, .height = 800});
     CHECK(ui);
     dashboard_init(&app, callback, &app);
-    const float widths[] = {360, 800, 1400, 360, 1024, 767, 1280, 800, 360};
+    const float widths[] = {360, 800, 1400, 360, 1024, 767, 1280.5f, 800, 360};
     for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
         width = widths[i];
         frame();
-        frame();
         cui_rect main = cui_bounds(ui, DASH_MAIN), a = cui_bounds(ui, DASH_SUMMARY);
         cui_rect b = cui_bounds(ui, DASH_ACTIVITY);
+        float inner = width - (width >= 768 ? 48 : 24);
+        CHECK(main.w == inner - (width >= 1024 ? 232 : 0));
         CHECK(a.w > 0 && b.w > 0);
         CHECK(a.x >= main.x && b.x + b.w <= main.x + main.w + 1);
         CHECK(a.y + a.h <= b.y + 1 || a.x + a.w <= b.x + 1);
-        if (width < 532 + 24)
-            CHECK(b.y >= a.y + a.h);
-        else
-            CHECK(b.x >= a.x + a.w && fabsf(a.y - b.y) < 1);
+        if (main.w >= 532) {
+            CHECK(a.w == (main.w - 12) * .5f && a.w == b.w);
+            CHECK(b.x == a.x + a.w + 12 && a.y == b.y);
+        } else {
+            CHECK(a.w == main.w && b.w == main.w);
+            CHECK(a.x == b.x && b.y == a.y + a.h + 12);
+        }
         if (width >= 1024) {
             cui_rect nav = cui_bounds(ui, DASH_NAV);
             CHECK(main.x >= nav.x + nav.w);

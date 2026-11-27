@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- C apps can declare fixed and flexible columns with `cui_responsive_columns`.
+  The dashboard, native starter, and Textarea gallery use it to size panes
+  before submission and switch layouts at narrow widths.
 - Native C apps with bidi text can opt into missing-glyph placeholders after
   registered fallback attempts. Measurement and paint preserve the rest of
   the run. Retained C, Python, JavaScript, TypeScript, Go and Rust expose the

@@ -207,8 +207,9 @@ Menu in compact mode. On widening, Menu focus moves to the current page link;
 focus in the drawer moves to the matching sidebar link or account control.
 The Settings input and Projects tabs keep their focus across layouts. The two
 navigation layouts use different IDs, so a press belongs to the layout where
-it started.
-See [responsive containers](RESPONSIVE_LAYOUT.md).
+it started. The wide layout uses `cui_responsive_columns` to reserve the
+Sidebar's fixed width and pass the remaining width to the main content.
+See [fixed and flexible columns](RESPONSIVE_LAYOUT.md#fixed-and-flexible-columns).
 
 ## Build on the Projects workspace
 

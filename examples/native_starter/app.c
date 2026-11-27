@@ -409,8 +409,8 @@ static void reveal_page_focus(cui_context *ui, starter_app *a, float width, floa
 }
 
 static void main_content(cui_context *ui, const cui_theme *t, starter_app *a, cui_rect viewport,
-                         cui_responsive window, bool wide, const cui_platform *clipboard) {
-    float width = viewport.w - (wide ? sidebar_width : 0);
+                         cui_responsive window, float width, bool wide,
+                         const cui_platform *clipboard) {
     float padding = fminf(width * .125f, cui_responsive_value(window, CUI_BREAKPOINT_MD, 16, 32));
     float gap = wide ? 20 : 12;
     cui_begin_box(ui, STARTER_MAIN,
@@ -458,7 +458,10 @@ cui_draw_list starter_app_frame(cui_context *ui, starter_app *a, float width, fl
     cui_responsive window = cui_responsive_query(width, NULL);
     if (!a || !window.valid || !cui_begin_frame(ui, width, height, dt))
         return (cui_draw_list){0};
-    bool wide = cui_responsive_at_least(window, CUI_BREAKPOINT_MD);
+    const cui_responsive_column columns[] = {{sidebar_width, 0}, {0, 1}};
+    float column_widths[2];
+    bool wide = cui_responsive_at_least(window, CUI_BREAKPOINT_MD) &&
+                cui_responsive_columns(window, columns, 2, 0, column_widths);
     switch_navigation_layout(ui, a, wide);
     /* Process nested dismissal before the drawer or its background controls. */
     cui_overlay_update(ui, &a->account.overlay);
@@ -474,7 +477,7 @@ cui_draw_list starter_app_frame(cui_context *ui, starter_app *a, float width, fl
             .width = -1, .height = -1, .row = wide, .clip = true, .background = t.background});
     if (wide)
         sidebar(ui, &t, a, viewport, dt);
-    main_content(ui, &t, a, viewport, window, wide, clipboard);
+    main_content(ui, &t, a, viewport, window, wide ? column_widths[1] : width, wide, clipboard);
     cui_end_box(ui);
     if (!wide)
         navigation_drawer(ui, &t, a, viewport, dt);

@@ -392,8 +392,8 @@ outside clicks and explicit owner closure retain the existing CLOSE view.
 Both pollers consume the same event once. Without the new mask, the named
 Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
 Run a side effect from either its Click or its typed action view. Use the
-owner CLOSE when the side effect depends on a completed dismissal. Current
-language helpers expose the ordinary Click and CLOSE projections.
+owner CLOSE when the side effect depends on a completed dismissal. Python
+can also [read the typed action in a manual frame loop](#read-named-footer-actions-in-python).
 
 This headless example opens an AlertDialog with an authored Footer, confirms
 through its Button, and reads the action and close. Save it as
@@ -535,3 +535,37 @@ SDL-enabled bridge and addon and pass `--font /path/to/font.ttf` to the Python
 or Node examples, `-font /path/to/font.ttf` to Go, or `-- /path/to/font.ttf`
 after Cargo's example arguments. See the [native setup guide](NATIVE_APP_STARTER.md)
 for build prerequisites.
+
+### Read named Footer actions in Python
+
+Check `app.supports_dialog_action_notifications()` when an app may load an
+older library. A manual frame loop can opt into the copied action after
+`app.step()`.
+
+```python
+from cui_bridge import DialogActionNotificationV1, SurfaceCloseNotificationV1
+
+for event in app.poll_dialog_action_notifications_v1():
+    if isinstance(event, DialogActionNotificationV1):
+        print(event.role, event.dialog_handle, event.source, event.event_index)
+    elif isinstance(event, SurfaceCloseNotificationV1):
+        print("Close result", event.result)
+```
+
+The Button remains the activation's `node`. The `dialog` field resolves the
+owner if it is still live. Any unavailable input source or event index is
+`None`. The Button's role describes activation. Use the subsequent close result
+to decide whether to apply the application action.
+
+Run the [complete reports example](../bindings/python/examples/dialog_actions.py)
+headlessly after building the shared bridge as above.
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" python bindings/python/examples/dialog_actions.py
+```
+
+Polling consumes the same queue as `dispatch()`. The manual poll does not
+invoke click or close callbacks. A later `dispatch()` handles only records still
+queued. Choose a single delivery path for each side effect. `app.run()` uses
+ordinary callback delivery. Older libraries and the JavaScript, TypeScript, Go
+and Rust builders can use the ordinary Click and separate Surface CLOSE.

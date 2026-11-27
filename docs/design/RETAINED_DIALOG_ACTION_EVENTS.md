@@ -55,13 +55,11 @@ evidence for the named action.
    including the typed projection. Copies remain valid after removal or
    shutdown and do not keep a handle live.
 
-The C bridge payload, native regression cases and C usage guide implement
-the first slice. Subsequent independent slices can expose the new poll view in Python,
-JavaScript/TypeScript, Go and Rust using the existing optional category probe.
-All five builders continue to support marking Footer Buttons and receiving
-legacy Click and CLOSE. The proposed typed payload remains a documented
-omission in a binding until implemented and verified there. Existing enum
-projections and callback signatures remain source compatible.
+The C bridge implements the typed view. Python adds a capability probe
+and owning manual poll for the same FIFO. JavaScript/TypeScript, Go and Rust
+typed views remain independent pending slices. All five builders support
+marking Footer Buttons and receiving ordinary Click and CLOSE with existing
+enum projections and callback signatures.
 
 Built-in controls have no Click in the legacy queue. Evidence for their
 completed closes needs separate capture at the surface reducer and a separate

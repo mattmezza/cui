@@ -155,6 +155,14 @@ add_test(NAME bridge_python_dialog_composition COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME bridge_python_dialog_composition_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/dialog_composition.py)
+set(CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
+add_test(NAME bridge_python_dialog_action_notifications COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY=${CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY}
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_dialog_action_notifications.py)
+add_test(NAME bridge_python_dialog_action_notifications_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/dialog_actions.py)
 add_test(NAME bridge_python_pagination COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_pagination_options.py)

@@ -42,6 +42,33 @@ Text starts with4097 bytes including NUL and retries once for a strictly larger 
 
 Payloads are notifications of applied bridge behavior. Reading a record does not invoke its Widget callback; calling `dispatch()` separately drains later records through the existing legacy path. No callback fanout or ownership change is added. The borrowed C text is copied into Python strings before yielding; result reads do not reference a mutable C text buffer.
 
+## Named Dialog action activations
+
+`App.supports_dialog_action_notifications()` checks for the optional
+`DIALOG_ACTION` category and matching V1 layout. On providers that support it,
+`App.poll_dialog_action_notifications_v1()` enables that category together with
+the advertised scalar, text and selection categories. It yields the usual
+`ValueNotificationV1` members plus
+`DialogActionNotificationV1` (`kind="dialog-action"`). An unavailable
+category raises before polling, leaving pending records available to the
+ordinary path.
+
+Each frozen action record contains the activating Button handle, the full
+`dialog_handle`, the optional live `dialog` reference, and the copied
+`role` (`confirm`, `cancel` or `close`). `source` is `pointer`, `keyboard`,
+`accessibility` or `None`. `event_index` is optional and can be zero. The
+following Surface CLOSE carries the outcome. Built-in dismissal controls still
+use only the existing close projection.
+
+Use this poll in a manual frame loop. Existing value and initial V1 polls still
+see the Button as an ordinary activation. All paths drain one FIFO and
+`App.run()` continues to use the ordinary callbacks. The
+[composition guide](DIALOG_COMPOSITION.md#read-named-footer-actions-in-python)
+shows the complete example. The
+[headless fixture](../bindings/python/test_dialog_action_notifications.py)
+exercises repeated actions, keyboard, removal and an older provider when
+configured with `CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY`.
+
 ## Tests and compatibility
 
 [The new Python fixture](../bindings/python/test_value_notifications_v1.py) covers real NumberInput key mutation beyond float precision, copied UTF-8, selection/live and historical generations, old/new shared draining, existing boolean/table views, immutable fields and snapshots surviving app close. Its synthetic Python protocol provider separately checks exact UINT64_MAX frames/uint32 handles, compiled-known capability masking, wrong layout, malformed typed output, large retry and capacity limits. These are conversion/protocol tests, not fabricated UI input evidence. Existing initial V1 and legacy Python suites remain required.

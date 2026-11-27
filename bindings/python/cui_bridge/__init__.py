@@ -86,10 +86,16 @@ class _AttachmentActionV1(C.Structure):
     _fields_ = [(name, C.c_uint32) for name in ("action", "part", "source", "flags", "event_index")]
 
 
+class _DialogActionNoticeV1(C.Structure):
+    _fields_ = [("dialog", _Handle), ("role", C.c_uint32),
+                ("source", C.c_uint16), ("flags", C.c_uint16), ("event_index", C.c_uint32)]
+
+
 class _NotificationValueV1(C.Union):
     _fields_ = [("boolean_value", C.c_uint32), ("scalar_value", C.c_double),
                 ("selected", _Handle), ("table", _TableNotificationV1),
-                ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1)]
+                ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1),
+                ("dialog_action", _DialogActionNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -587,6 +593,23 @@ class AttachmentActionNotificationV1(NotificationV1):
 
 
 ComponentNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1
+
+
+@dataclass(frozen=True)
+class DialogActionNotificationV1(NotificationV1):
+    """Copied activation for a direct named Footer Button."""
+
+    dialog_handle: tuple[int, int]
+    dialog: "Widget | None"
+    role: Literal["confirm", "cancel", "close"]
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["dialog-action"]] = "dialog-action"
+
+
+_ATTACHMENT_ACTION_CATEGORY = 1 << 8
+_DIALOG_ACTION_CATEGORY = 1 << 9
+_VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 
 AttachmentSlotRole = Literal["media", "overlay", "metadata", "actions"]
 _ATTACHMENT_SLOT_ROLES = {"media": 1, "overlay": 2, "metadata": 3, "actions": 4}
@@ -3182,19 +3205,27 @@ class App:
         """Consume owned component snapshots from the shared FIFO, without callbacks."""
         if not self.supports_attachment_actions():
             raise BridgeError(9, "Attachment actions unavailable")
-        yield from self._poll_value_notifications_v1(True)
+        yield from self._poll_value_notifications_v1(_ATTACHMENT_ACTION_CATEGORY)
 
     def poll_value_notifications_v1(self) -> Iterator[ValueNotificationV1]:
         """Drain the shared queue using the original V1 value notification types."""
-        yield from self._poll_value_notifications_v1(False)
+        yield from self._poll_value_notifications_v1(0)
 
-    def _poll_value_notifications_v1(self, attachment_actions: bool):
-        """Owning opt-in value views on the shared queue; never dispatch callbacks.
+    def supports_dialog_action_notifications(self) -> bool:
+        """Check for the named Footer activation category and its exact V1 layout."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _DIALOG_ACTION_CATEGORY)
 
-        Requires optional value symbols and exact V1 layout. Requests only known
-        advertised scalar/text/selection categories. Old libraries fail without
-        fallback draining; text retries once up to 1MiB including NUL.
-        """
+    def poll_dialog_action_notifications_v1(
+        self,
+    ) -> Iterator[ValueNotificationV1 | DialogActionNotificationV1]:
+        """Consume the shared queue with named Footer action snapshots enabled."""
+        yield from self._poll_value_notifications_v1(_DIALOG_ACTION_CATEGORY)
+
+    def _value_notification_api_v1(self):
         self._ensure_open()
         try:
             size = self._api.lib.cui_bridge_notification_v1_size
@@ -3208,13 +3239,18 @@ class App:
             query.restype = C.c_uint32
         if not (versions() & 1) or size() != C.sizeof(_NotificationV1):
             raise BridgeError(8, "V1 value notification capability/layout mismatch")
-        action_category = (1 << 8) if attachment_actions else 0
-        mask = categories() & ((1 << 2) | (1 << 3) | (1 << 4) | action_category)
-        if not mask or (mask & action_category) != action_category:
-            raise BridgeError(9, "V1 value notification categories unavailable")
         poll.restype = C.c_int
         poll.argtypes = [C.c_void_p, C.c_uint32, C.c_uint32, C.POINTER(_NotificationV1),
                          C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32)]
+        return poll, categories()
+
+    def _poll_value_notifications_v1(self, component_category: int):
+        poll, categories = self._value_notification_api_v1()
+        mask = categories & (_VALUE_NOTIFICATION_CATEGORIES | component_category)
+        if component_category == _DIALOG_ACTION_CATEGORY and not mask & _DIALOG_ACTION_CATEGORY:
+            raise BridgeError(9, "Dialog action notifications unavailable")
+        if not mask or mask & component_category != component_category:
+            raise BridgeError(9, "V1 value notification categories unavailable")
         while self._ptr:
             raw = _NotificationV1()
             capacity = 4097
@@ -3252,11 +3288,10 @@ class App:
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
             tag = raw.payload_kind
-            if ((tag == 0 and raw.kind != 1) or
+            if (tag > 9 or (tag in (0, 8, 9) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5) and raw.kind != 2) or
-                    (tag == 6 and raw.kind != 3) or tag not in range(9 if attachment_actions else 8) or
-                    (tag == 8 and (not mask & (1 << 8) or raw.kind != 1)) or
-                    (tag in (2, 3, 4) and not mask & (1 << tag))):
+                    (tag == 6 and raw.kind != 3) or
+                    (tag in (2, 3, 4, 8, 9) and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             if tag == 8:
                 a = raw.payload.attachment_action
@@ -3273,6 +3308,23 @@ class App:
                     ("unknown", "card", "remove", "media-retry", "description-retry")[a.part],
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(a.source),
                     a.event_index if a.flags & 2 else None)
+            elif tag == 9:
+                action = raw.payload.dialog_action
+                dialog_handle = (action.dialog.slot, action.dialog.generation)
+                if (raw.node_kind != _KIND["button"] or not all(handle) or
+                        not all(dialog_handle) or dialog_handle == handle or not raw.flags & 1 or
+                        raw.text_length or raw.legacy.checked or raw.legacy.value != 0 or
+                        selected != (0, 0) or action.role not in (1, 2, 3) or action.flags & ~6 or
+                        (bool(action.flags & 4) != (action.source in (2, 3, 4))) or
+                        (not action.flags & 4 and action.source != 0) or
+                        (not action.flags & 2 and action.event_index != 0)):
+                    raise BridgeError(8, "invalid Dialog action evidence")
+                yield DialogActionNotificationV1(
+                    *common, dialog_handle, self._by_handle.get(dialog_handle),
+                    ("confirm", "cancel", "close")[action.role - 1],
+                    {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(action.source),
+                    action.event_index if action.flags & 2 else None,
+                )
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -3681,7 +3733,8 @@ __all__ += _spinner_exports
 from . import popover_options as _popover_options
 
 from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, DialogAction
-__all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction"]
+__all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
+            "DialogActionNotificationV1"]
 
 from .button_group import ButtonGroup, ButtonGroupChange, ButtonGroupMode, button_group
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "button_group"]

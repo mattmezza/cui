@@ -60,6 +60,9 @@ owner handle and available input evidence. With the bit off, it projects to
 `PAYLOAD_NONE` as an ordinary activation. Surface CLOSE stays a separate
 lifecycle notification. [C example](DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c)
 
+Python provides a capability probe and a manual poll that enables this same
+category. [Python example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-python)
+
 ## Backward compatibility and failures
 
 Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY or NONE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION and DIALOG_ACTION only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
@@ -68,7 +71,7 @@ Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wr
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-`node` remains uint32 slot/generation identity; frame sequence remains exact uint64 and only HAS_FRAME is available. No input index, source, pointer/key/accessibility snapshot or Core `cui_id` is inferred. Do not convert uint64 frame identities to a lossy JS Number in future wrappers; the scalar's double representation is unrelated to frame/handle precision.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Named Dialog and Attachment activations carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

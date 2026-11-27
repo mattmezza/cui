@@ -393,8 +393,9 @@ Both pollers consume the same event once. Without the new mask, the named
 Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
 Run a side effect from either its Click or its typed action view. Use the
 owner CLOSE when the side effect depends on a completed dismissal. Manual typed
-polling is also available in [Python](#read-named-footer-actions-in-python) and
-[JavaScript and TypeScript](#read-named-footer-actions-in-javascript-and-typescript).
+polling is also available in [Python](#read-named-footer-actions-in-python),
+[JavaScript and TypeScript](#read-named-footer-actions-in-javascript-and-typescript)
+and [Go](#read-named-footer-actions-in-go).
 
 This headless example opens an AlertDialog with an authored Footer, confirms
 through its Button, and reads the action and close. Save it as
@@ -568,7 +569,7 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" pyth
 Polling consumes the same queue as `dispatch()`. The manual poll does not
 invoke click or close callbacks. A later `dispatch()` handles only records still
 queued. Choose a single delivery path for each side effect. `app.run()` uses
-ordinary callback delivery. Older libraries, Go and Rust can use the ordinary
+ordinary callback delivery. Older libraries and Rust can use the ordinary
 Click and separate Surface CLOSE.
 
 ### Read named Footer actions in JavaScript and TypeScript
@@ -603,3 +604,44 @@ or later for type stripping.
 node bindings/node/examples/dialog-actions.cjs
 node bindings/typescript/examples/dialog_actions.ts
 ```
+
+### Read named Footer actions in Go
+
+Check `app.SupportsDialogActionNotifications()` when selecting a bridge.
+Call `app.Step(dt)` to process input before manually reading the shared
+queue with `app.PollDialogActionNotificationV1()`.
+
+```go
+for {
+    event, ok, err := app.PollDialogActionNotificationV1()
+    if err != nil {
+        return err
+    }
+    if !ok {
+        break
+    }
+    if action := event.Action; action != nil {
+        fmt.Println(action.Role, action.DialogHandle, action.Source)
+    } else if close := event.Value.Surface; close != nil {
+        fmt.Println("Close result", close.Result)
+    }
+}
+```
+
+The record owns the role, the Button and dialog handles, and available input
+evidence. `Node` and `Dialog` are optional live references. `Source` is
+`ActivationSourceUnknownV1` when unavailable. `EventIndex` can be nil or
+point to zero. Use the separate close result for work that depends on a
+completed dismissal.
+
+Run the [complete Go reports example](../bindings/go/examples/dialog_actions/main.go)
+from the repository root. The default Linux build uses the bundled portable bridge.
+
+```sh
+go -C bindings/go run ./examples/dialog_actions
+```
+
+On Linux with a separate build, set `CUI_BRIDGE_LIBRARY` to the absolute
+library path and run `go -C bindings/go run -tags cui_dynamic ./examples/dialog_actions`.
+If an older provider has no typed action category, use ordinary Click and Close
+delivery. `Dispatch()` and `Run()` consume the same queue as the manual poll.

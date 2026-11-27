@@ -824,7 +824,7 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_actions.ts)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
- add_library(cui_node_dialog_action_provider SHARED test/dialog-action-notifications-provider.c)
+ add_library(cui_node_dialog_action_provider SHARED ../tests/dialog_action_notifications_fixture.c)
  target_include_directories(cui_node_dialog_action_provider PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
  target_compile_options(cui_node_dialog_action_provider PRIVATE -Wall -Wextra -Wpedantic -Werror)
  foreach(mode valid index-only source-only bad-role bad-source extra-flags unflagged-index

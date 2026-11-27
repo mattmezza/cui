@@ -79,6 +79,12 @@ Icon takes a catalog name such as `check` and optional `VisualSize`; an unknown 
 
 Attachment renders status and progress from a title, description, `AttachmentStatus`, `Value(0..1)`, and optional width. `AttachmentActions` enables built-in Open, Remove and Retry requests. File operations belong to the application. Use `AttachmentSlot` to mount normal child controls in the card. [Attachment examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
 
+Compose a Dialog with `DialogOptions`, `DialogSlot` and `DialogAction` on
+direct Footer Buttons. For copied role and input evidence, check
+`SupportsDialogActionNotifications` and use `PollDialogActionNotificationV1`
+in a manual frame loop. The close result arrives separately.
+[Go dialog example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-go)
+
 Image accepts decoded RGBA8 pixels with `RGBA(pixels, width, height, stride)` and optional display `VisualSize`. Go copies the input immediately; the bridge copies it again for rendering, so callers may reuse their byte slice. Dimensions must be 1–2048 pixels, stride at least four bytes per pixel, and the exact buffer at most 16 MiB. `SetRGBA` replaces pixels on a mounted image. File decoding remains the application's responsibility.
 
 Tree accepts up to 64 flat `Item` children in preorder. `Item.Depth(0..63)` sets indentation and `Item.Checked(true)` starts an item expanded. `Tree.Selected(item)` chooses an Item; `App.Selected(tree)` and `App.Checked(item)` read live state. `Tree.OnChange` receives selection snapshots from pointer or keyboard input. `VisualSize` sets the tree viewport; disabling Tree suppresses interaction.

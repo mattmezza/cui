@@ -27,7 +27,7 @@ const (
 	DialogFooter
 )
 
-// DialogAction specifies the result of activating a direct Footer Button.
+// DialogAction identifies the role of a direct Footer Button.
 type DialogAction uint32
 
 const (
@@ -36,6 +36,42 @@ const (
 	DialogActionCancel
 	DialogActionClose
 )
+
+// ActivationSourceV1 records the source of accepted input when available.
+type ActivationSourceV1 uint16
+
+const (
+	ActivationSourceUnknownV1       ActivationSourceV1 = 0
+	ActivationSourcePointerV1       ActivationSourceV1 = 2
+	ActivationSourceKeyboardV1      ActivationSourceV1 = 3
+	ActivationSourceAccessibilityV1 ActivationSourceV1 = 4
+)
+
+// DialogActionNotificationV1 owns the captured role, handles and evidence.
+// Node and Dialog are optional live references. EventIndex is local to Frame
+// and nil when unavailable. The Surface CLOSE carries the dismissal result.
+type DialogActionNotificationV1 struct {
+	Handle       Handle
+	Node         *Node
+	DialogHandle Handle
+	Dialog       *Node
+	Role         DialogAction
+	Source       ActivationSourceV1
+	EventIndex   *uint32
+	Frame        uint64
+	Legacy       LegacySnapshotV1
+}
+
+// DialogNotificationV1 contains either an ordinary value notification or a
+// named Footer action. Exactly one field is nonnil after a successful poll.
+type DialogNotificationV1 struct {
+	Value  *ValueNotificationV1
+	Action *DialogActionNotificationV1
+}
+
+// ErrDialogActionNotificationsUnavailable indicates a provider without the
+// matching named Footer action poll capability.
+var ErrDialogActionNotificationsUnavailable = errors.New("typed Dialog action notifications require a compatible CUI bridge")
 
 func (n *Node) isDialog() bool { return n.kind == 24 || n.kind == 25 }
 

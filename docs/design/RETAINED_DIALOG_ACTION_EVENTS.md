@@ -55,9 +55,9 @@ evidence for the named action.
    including the typed projection. Copies remain valid after removal or
    shutdown and do not keep a handle live.
 
-The C bridge implements the typed view. Python and JavaScript/TypeScript
-add capability probes and owning manual polls for the same FIFO. Go and Rust
-typed views remain independent pending slices. All five builders support
+The C bridge implements the typed view. Python, JavaScript/TypeScript and
+Go add capability probes and owning manual polls for the same FIFO. Rust
+typed polling remains an independent pending slice. All five builders support
 marking Footer Buttons and receiving ordinary Click and CLOSE with existing
 enum projections and callback signatures.
 

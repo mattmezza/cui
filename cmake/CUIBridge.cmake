@@ -232,6 +232,50 @@ if(CUI_GO_BUTTON_GROUP_TESTS)
    test -tags cui_dynamic ./cui -count=1 -run "^TestButtonGroupLegacyProvider$")
  endif()
 endif()
+option(CUI_GO_DIALOG_ACTION_TESTS "Check typed retained Dialog actions with Go on Linux" OFF)
+if(CUI_GO_DIALOG_ACTION_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Go Dialog action provider tests currently support Linux only")
+ endif()
+ find_program(CUI_GO_DIALOG_ACTION_EXECUTABLE go REQUIRED)
+ function(cui_go_dialog_action_test suffix provider)
+  add_test(NAME bridge_go_dialog_action_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+   CUI_BRIDGE_LIBRARY=${provider} ${CUI_GO_DIALOG_ACTION_EXECUTABLE} ${ARGN})
+  set_tests_properties(bridge_go_dialog_action_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ cui_go_dialog_action_test(dynamic $<TARGET_FILE:cui_bridge>
+  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|Composition)|AttachmentActions|ValueNotificationV1)")
+ set_tests_properties(bridge_go_dialog_action_dynamic PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
+ cui_go_dialog_action_test(static ""
+  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|Composition)|AttachmentActions|ValueNotificationV1)")
+ set_tests_properties(bridge_go_dialog_action_static PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
+ cui_go_dialog_action_test(example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/dialog_actions)
+ cui_go_dialog_action_test(example_static ""
+  run ./examples/dialog_actions)
+ set(CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
+ if(CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  cui_go_dialog_action_test(legacy "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}"
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDialogActionNotificationLegacyProvider$")
+  set_tests_properties(bridge_go_dialog_action_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1")
+ endif()
+ add_library(cui_go_dialog_action_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_action_notifications_fixture.c)
+ target_link_options(cui_go_dialog_action_provider PRIVATE "LINKER:--no-as-needed")
+ target_link_libraries(cui_go_dialog_action_provider PRIVATE cui_bridge)
+ cui_warnings(cui_go_dialog_action_provider)
+ foreach(mode valid index-only source-only bad-role bad-source extra-flags unflagged-index
+              same-owner zero-generation bad-origin legacy-value unrequested)
+  cui_go_dialog_action_test(protocol_${mode} $<TARGET_FILE:cui_go_dialog_action_provider>
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDialogActionNotificationProtocol$")
+  set_tests_properties(bridge_go_dialog_action_protocol_${mode} PROPERTIES
+   ENVIRONMENT "CUI_DIALOG_ACTION_FIXTURE=${mode}")
+ endforeach()
+endif()
 option(CUI_GO_ICON_TESTS "Check owned Icon resources and retained Icon/Badge with Go on Linux" OFF)
 if(CUI_GO_ICON_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

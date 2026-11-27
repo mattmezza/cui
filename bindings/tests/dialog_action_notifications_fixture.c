@@ -1,4 +1,4 @@
-/* Synthetic wire records for Node conversion tests. */
+/* Synthetic wire records for binding conversion tests. */
 #include "cui/cui_bridge.h"
 #include <stdlib.h>
 #include <string.h>

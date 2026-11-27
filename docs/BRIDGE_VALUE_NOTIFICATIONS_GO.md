@@ -68,6 +68,35 @@ roll the record back. Decode checks include genuine frame presence, legacy ident
 consistency, finite scalar values, full selection identity and negotiated tags.
 No source/input-index/activation metadata is fabricated.
 
+## Named Dialog action activations
+
+`SupportsDialogActionNotifications()` checks the matching optional category.
+`PollDialogActionNotificationV1()` consumes one record and returns
+`(DialogNotificationV1, bool, error)`. The record has either `Action` for an
+owned `DialogActionNotificationV1` or `Value` for an ordinary
+`ValueNotificationV1`. The old value and Attachment polls keep their existing
+types and see the named action as an ordinary Button Click. An unsupported
+provider returns `ErrDialogActionNotificationsUnavailable` before a queue
+record is consumed.
+
+The copied action contains the full Button and `DialogHandle` identities,
+`Role`, `Source`, optional `EventIndex`, exact `Frame` and legacy snapshot.
+`Node` and `Dialog` resolve live objects by full handle. `Source` uses
+`ActivationSourceUnknownV1` for missing evidence. A nil `EventIndex` denotes
+unavailable evidence. Use the separate Surface CLOSE notification to observe
+the outcome. [Reports example and build instructions](DIALOG_COMPOSITION.md#read-named-footer-actions-in-go)
+
+The Linux headless suite covers the bundled bridge, an explicitly loaded
+current bridge, and synthetic evidence validation. Configure with
+`-DCUI_GO_DIALOG_ACTION_TESTS=ON` and build `cui_bridge` and
+`cui_go_dialog_action_provider`. The optional
+`-DCUI_GO_DIALOG_ACTION_LEGACY_LIBRARY=/path/to/libcui_bridge.so` includes a
+real composed Dialog provider that lacks the new category.
+
+```sh
+python scripts/test_local.py --build-dir build -- -R '^bridge_go_dialog_action_'
+```
+
 ## Evidence and reproduction
 
 `bindings/go/cui/value_notifications_v1_test.go` exercises real queued NumberInput,

@@ -286,6 +286,15 @@ static uint32_t go_notification_surface(const cui_bridge_notification_v1 *n) { r
 static cui_bridge_attachment_action_v1 go_notification_attachment(const cui_bridge_notification_v1 *n) {
  return n->payload.attachment_action;
 }
+static cui_bridge_dialog_action_notice_v1 go_notification_dialog_action(const cui_bridge_notification_v1 *n) {
+ return n->payload.dialog_action;
+}
+static int go_dialog_action_notifications_supported(void) {
+ notification_value_poll_fn poll;
+ uint32_t enabled;
+ const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+ return go_value_notification_setup(mask, mask, &poll, &enabled) == CUI_BRIDGE_OK;
+}
 static int bridge_initialized;
 _Static_assert(sizeof(cui_bridge_box_shadow_v1)==24, "shadow V1 layer size");
 _Static_assert(sizeof(cui_bridge_box_shadows_v1)==224, "shadow V1 style size");
@@ -3499,6 +3508,14 @@ func readNotificationTextV1(read func([]byte) (uint32, uint32, error)) ([]byte, 
 	panic("unreachable")
 }
 
+func copyLegacySnapshotV1(raw C.cui_bridge_event_ex, text string) LegacySnapshotV1 {
+	return LegacySnapshotV1{
+		Type: uint32(raw._type), Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
+		Frame: uint64(raw.frame_sequence), CheckedRaw: uint32(raw.checked), Value: float64(raw.value),
+		Text: text, SelectedHandle: Handle{uint32(raw.selected.slot), uint32(raw.selected.generation)},
+	}
+}
+
 // PollNotificationV1 manually drains the same FIFO as PollEvent/Dispatch. It
 // invokes no handlers. Unsupported old libraries fail without legacy fallback.
 func (a *App) PollNotificationV1() (NotificationV1, bool, error) {
@@ -3524,9 +3541,8 @@ func (a *App) PollNotificationV1() (NotificationV1, bool, error) {
 	if !utf8.ValidString(text) {
 		return NotificationV1{}, false, errors.New("invalid notification V1 UTF-8")
 	}
-	old := raw.legacy
 	out := NotificationV1{Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind), Frame: uint64(raw.frame_sequence), HasFrame: raw.flags&1 != 0,
-		Legacy: LegacySnapshotV1{Type: uint32(old._type), Handle: Handle{uint32(old.node.slot), uint32(old.node.generation)}, Frame: uint64(old.frame_sequence), CheckedRaw: uint32(old.checked), Value: float64(old.value), Text: text, SelectedHandle: Handle{uint32(old.selected.slot), uint32(old.selected.generation)}}}
+		Legacy: copyLegacySnapshotV1(raw.legacy, text)}
 	switch raw.payload_kind {
 	case C.CUI_BRIDGE_PAYLOAD_NONE:
 		if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE {
@@ -3635,7 +3651,10 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 		raw.kind < 1 || raw.kind > 3 || ((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
 		return raw, "", false, errors.New("invalid value notification V1 metadata")
 	}
-	if ((raw.payload_kind >= 2 && raw.payload_kind <= 4) || raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) && uint32(enabled)&(1<<uint32(raw.payload_kind)) == 0 {
+	tag := raw.payload_kind
+	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
+		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION
+	if optional && enabled&(1<<tag) == 0 {
 		return raw, "", false, errors.New("unnegotiated value notification V1 payload")
 	}
 	text := string(buffer[:int(raw.text_length)])
@@ -3648,7 +3667,7 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 func (a *App) decodeValueNotificationV1(raw C.cui_bridge_notification_v1, text string) (ValueNotificationV1, bool, error) {
 	old := raw.legacy
 	out := ValueNotificationV1{Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind), Frame: uint64(raw.frame_sequence), HasFrame: raw.flags&1 != 0,
-		Legacy: LegacySnapshotV1{Type: uint32(old._type), Handle: Handle{uint32(old.node.slot), uint32(old.node.generation)}, Frame: uint64(old.frame_sequence), CheckedRaw: uint32(old.checked), Value: float64(old.value), Text: text, SelectedHandle: Handle{uint32(old.selected.slot), uint32(old.selected.generation)}}}
+		Legacy: copyLegacySnapshotV1(raw.legacy, text)}
 	switch raw.payload_kind {
 	case C.CUI_BRIDGE_PAYLOAD_NONE:
 		if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE {
@@ -7476,6 +7495,75 @@ func (n *Node) configurePopover(o *PopoverOptions) error {
 		c.offset = C.float(o.Offset)
 	}
 	return result(C.go_popover_configure(n.app.ptr, n.handle, &c))
+}
+
+// SupportsDialogActionNotifications checks the optional category and exact V1 layout.
+func (a *App) SupportsDialogActionNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_dialog_action_notifications_supported() != 0, nil
+}
+
+// PollDialogActionNotificationV1 consumes one record from the shared FIFO with
+// named Footer actions enabled. Step before polling. The poll invokes no handlers.
+func (a *App) PollDialogActionNotificationV1() (DialogNotificationV1, bool, error) {
+	var notice DialogNotificationV1
+	supported, err := a.SupportsDialogActionNotifications()
+	if err != nil {
+		return notice, false, err
+	}
+	if !supported {
+		return notice, false, ErrDialogActionNotificationsUnavailable
+	}
+	raw, text, present, err := a.readValueNotificationV1(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+	if !present || err != nil {
+		return notice, false, err
+	}
+	if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION {
+		action, err := a.decodeDialogActionNotificationV1(raw)
+		if err != nil {
+			return notice, false, err
+		}
+		notice.Action = &action
+		return notice, true, nil
+	}
+	value, present, err := a.decodeValueNotificationV1(raw, text)
+	if err == nil && present {
+		notice.Value = &value
+	}
+	return notice, present, err
+}
+
+func (a *App) decodeDialogActionNotificationV1(raw C.cui_bridge_notification_v1) (DialogActionNotificationV1, error) {
+	wire := C.go_notification_dialog_action(&raw)
+	role, source := DialogAction(wire.role), ActivationSourceV1(wire.source)
+	const hasIndex = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
+	const hasSource = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE || raw.node_kind != C.CUI_BRIDGE_BUTTON ||
+		raw.frame_sequence == 0 || raw.node.slot == 0 || raw.node.generation == 0 ||
+		wire.dialog.slot == 0 || wire.dialog.generation == 0 || wire.dialog == raw.node ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) || role < DialogActionConfirm || role > DialogActionClose {
+		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 metadata")
+	}
+	knownSource := source >= ActivationSourcePointerV1 && source <= ActivationSourceAccessibilityV1
+	if wire.flags & ^C.uint16_t(hasIndex|hasSource) != 0 ||
+		((wire.flags&hasSource != 0) != knownSource) ||
+		(wire.flags&hasSource == 0 && source != ActivationSourceUnknownV1) ||
+		(wire.flags&hasIndex == 0 && wire.event_index != 0) {
+		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 evidence")
+	}
+	action := DialogActionNotificationV1{
+		Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)],
+		DialogHandle: Handle{uint32(wire.dialog.slot), uint32(wire.dialog.generation)}, Dialog: a.nodes[keyID(wire.dialog)],
+		Role: role, Source: source, Frame: uint64(raw.frame_sequence), Legacy: copyLegacySnapshotV1(raw.legacy, ""),
+	}
+	if wire.flags&hasIndex != 0 {
+		index := uint32(wire.event_index)
+		action.EventIndex = &index
+	}
+	return action, nil
 }
 
 // SupportsDialogComposition reports all three operations for the retained layout.

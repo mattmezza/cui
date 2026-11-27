@@ -4606,13 +4606,18 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "opt-in retained C query and selection change reasons",
+          "name": "opt-in retained query and selection change reasons",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_value_notifications_v1.py",
+            "bindings/node/test/value-notifications-v1.test.cjs",
+            "bindings/typescript/components.typecheck.ts",
+            "bindings/go/cui/value_notifications_v1_test.go",
+            "bindings/rust/tests/value_notifications_v1.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Existing applied aggregate records preserve copied query, old/new historical selections and same-step ordering. Legacy polling keeps its previous projection. Language wrappers currently use the legacy view."
+          "scope": "Retained C, Python, JavaScript, TypeScript, Go and Rust keep copied queries, historical selections and same-step ordering. Capability probes and manual polls preserve the legacy view and callback behavior."
         },
         {
           "name": "filter/single/multiple selection",

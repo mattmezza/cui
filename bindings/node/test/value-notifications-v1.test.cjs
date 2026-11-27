@@ -53,4 +53,53 @@ if (!process.env.CUI_EXPECT_OLD) {
   assert(Object.isFrozen(historical.selectedHandle));
  } finally {app.dispose();}
 }
+if (!process.env.CUI_EXPECT_OLD) {
+  const app = new c.App({width: 800, height: 800});
+  let query, selection;
+  try {
+    const first = c.item('first', 'First'), second = c.item('second', 'Second');
+    const group = c.combobox('group').children(first, second).select(first);
+    const callbacks = [];
+    group.on_change(event => callbacks.push(event));
+    app.mount(c.column().children(group)).step_only();
+    click(app, group);
+    app.text_input('S').text_input('ec').key('down', 'enter').step_only();
+    if (process.env.CUI_EXPECT_OLD_COMBOBOX) {
+      assert.equal(app.supports_combobox_notifications(), false);
+      assert.throws(() => app.poll_combobox_notification_v1(), /ComboBox notifications unavailable/);
+      query = app.poll_value_notification_v1();
+      assert.equal(query.kind, 'legacy');
+      assert.equal(query.selectedNode, first);
+      assert.equal(query.legacy.text, 'Sec');
+      assert.equal(app._dispatch(), 1);
+      assert.notDeepEqual(callbacks[0].selectedHandle, query.legacy.selectedHandle);
+      assert.equal(callbacks[0].text, 'Sec');
+    } else {
+      assert.equal(app.supports_combobox_notifications(), true);
+      second.remove();
+      query = app.poll_combobox_notification_v1();
+      selection = app.poll_combobox_notification_v1();
+      assert.equal(query.kind, 'combobox-change');
+      assert.equal(selection.kind, 'combobox-change');
+      assert.equal(query.reason, 'query');
+      assert.equal(selection.reason, 'selection');
+      assert.equal(query.node, group);
+      assert.equal(query.selectedNode, first);
+      assert.equal(selection.selectedNode, undefined);
+      assert.notEqual(selection.selectedHandle.slot, query.selectedHandle.slot);
+      assert.deepEqual(selection.selectedHandle, selection.legacy.selectedHandle);
+      assert.equal(query.frame, selection.frame);
+      assert(Object.isFrozen(selection.selectedHandle));
+      assert.equal(app.poll_combobox_notification_v1(), undefined);
+      assert.equal(app._dispatch(), 0);
+      assert.deepEqual(callbacks, []);
+    }
+  } finally {
+    app.dispose();
+  }
+  if (selection) {
+    assert.equal(query.query, 'Sec');
+    assert.equal(selection.query, 'Sec');
+  }
+}
 console.log('owning value notifications real queue PASS');

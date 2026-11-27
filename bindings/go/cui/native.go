@@ -294,7 +294,10 @@ static cui_bridge_dialog_action_notice_v1 go_notification_dialog_action(const cu
 static cui_bridge_dialog_close_notice_v1 go_notification_dialog_close(const cui_bridge_notification_v1 *n) {
  return n->payload.dialog_close;
 }
-static int go_dialog_notifications_supported(uint32_t mask) {
+static cui_bridge_combobox_notice_v1 go_notification_combobox(const cui_bridge_notification_v1 *n) {
+ return n->payload.combobox;
+}
+static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
  return go_value_notification_setup(mask, mask, &poll, &enabled) == CUI_BRIDGE_OK;
@@ -3826,6 +3829,59 @@ func (a *App) PollValueNotificationV1() (ValueNotificationV1, bool, error) {
 	return a.decodeValueNotificationV1(raw, text)
 }
 
+// SupportsComboBoxNotifications checks the optional reason category and exact V1 layout.
+func (a *App) SupportsComboBoxNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_COMBOBOX_V1) != 0, nil
+}
+
+// PollComboBoxNotificationV1 consumes one record from the shared FIFO after
+// Step. It invokes no handlers. A missing category leaves the queue intact.
+func (a *App) PollComboBoxNotificationV1() (ComboBoxNotificationV1, bool, error) {
+	supported, err := a.SupportsComboBoxNotifications()
+	if err != nil {
+		return ComboBoxNotificationV1{}, false, err
+	}
+	if !supported {
+		return ComboBoxNotificationV1{}, false, ErrComboBoxNotificationsUnavailable
+	}
+	raw, query, present, err := a.readValueNotificationV1(C.CUI_BRIDGE_VALUE_COMBOBOX_V1)
+	if !present || err != nil {
+		return ComboBoxNotificationV1{}, false, err
+	}
+	if raw.payload_kind != C.CUI_BRIDGE_PAYLOAD_COMBOBOX {
+		value, ok, err := a.decodeValueNotificationV1(raw, query)
+		if !ok || err != nil {
+			return ComboBoxNotificationV1{}, false, err
+		}
+		return ComboBoxNotificationV1{Value: &value}, true, nil
+	}
+	wire := C.go_notification_combobox(&raw)
+	selected := wire.selected
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != C.CUI_BRIDGE_COMBOBOX ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.text_length > 4096 || raw.legacy.checked != 0 ||
+		float64(raw.legacy.value) != float64(selected.slot) || selected != raw.legacy.selected ||
+		((selected.slot == 0) != (selected.generation == 0)) ||
+		(wire.reason != C.CUI_BRIDGE_COMBOBOX_QUERY_V1 && wire.reason != C.CUI_BRIDGE_COMBOBOX_SELECTION_V1) ||
+		(wire.reason == C.CUI_BRIDGE_COMBOBOX_SELECTION_V1 && selected.slot == 0) {
+		return ComboBoxNotificationV1{}, false, errors.New("invalid ComboBox change notification")
+	}
+	change := &ComboBoxChangeNotificationV1{
+		Handle:         Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
+		Node:           a.nodes[keyID(raw.node)],
+		Frame:          uint64(raw.frame_sequence),
+		Legacy:         copyLegacySnapshotV1(raw.legacy, query),
+		Reason:         ComboBoxChangeReason(wire.reason),
+		Query:          query,
+		SelectedHandle: Handle{uint32(selected.slot), uint32(selected.generation)},
+		SelectedNode:   a.nodes[keyID(selected)],
+	}
+	return ComboBoxNotificationV1{Change: change}, true, nil
+}
+
 func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_notification_v1, string, bool, error) {
 	var raw C.cui_bridge_notification_v1
 	if err := a.check(); err != nil {
@@ -3856,7 +3912,7 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	tag := raw.payload_kind
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
 		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
-		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE
+		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE || tag == C.CUI_BRIDGE_PAYLOAD_COMBOBOX
 	if optional && enabled&(1<<tag) == 0 {
 		return raw, "", false, errors.New("unnegotiated value notification V1 payload")
 	}
@@ -7906,7 +7962,7 @@ func (a *App) SupportsDialogActionNotifications() (bool, error) {
 	if err := a.check(); err != nil {
 		return false, err
 	}
-	return C.go_dialog_notifications_supported(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1) != 0, nil
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1) != 0, nil
 }
 
 // PollDialogActionNotificationV1 consumes one record from the shared FIFO with
@@ -7928,7 +7984,7 @@ func (a *App) SupportsDialogCloseNotifications() (bool, error) {
 	if err := a.check(); err != nil {
 		return false, err
 	}
-	return C.go_dialog_notifications_supported(C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1) != 0, nil
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1) != 0, nil
 }
 
 // PollDialogNotificationV1 consumes one record from the shared FIFO with known

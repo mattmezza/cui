@@ -1,9 +1,84 @@
 package cui
 
 import (
+	"errors"
 	"os"
 	"testing"
 )
+
+func TestComboBoxNotificationV1(t *testing.T) {
+	old := os.Getenv("CUI_EXPECT_OLD_COMBOBOX") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !old {
+		t.Skip("explicit bridge library required")
+	}
+	a := app(t)
+	first, second := Item("first", "First"), Item("second", "Second")
+	var callbacks []Event
+	group := ComboBox("region", "").Children(first, second).Selected(first).
+		OnChange(func(event Event) { callbacks = append(callbacks, event) })
+	check(t, a.Mount(Column("root").Children(group)))
+	check(t, a.Step(.016))
+	press(t, a, group)
+	check(t, a.QueueText("S"))
+	check(t, a.QueueText("ec"))
+	check(t, a.QueueKey(KeyDown, Enter, 0, false))
+	check(t, a.Step(.016))
+
+	supported, err := a.SupportsComboBoxNotifications()
+	check(t, err)
+	if supported == old {
+		t.Fatalf("unexpected capability %v", supported)
+	}
+	firstHandle := Handle{uint32(first.handle.slot), uint32(first.handle.generation)}
+	secondHandle := Handle{uint32(second.handle.slot), uint32(second.handle.generation)}
+	if old {
+		_, ok, err := a.PollComboBoxNotificationV1()
+		if ok || !errors.Is(err, ErrComboBoxNotificationsUnavailable) {
+			t.Fatalf("old bridge gave %v, %v", ok, err)
+		}
+		query, ok, err := a.PollValueNotificationV1()
+		check(t, err)
+		if !ok || query.Kind != ValueNotificationLegacyV1 ||
+			query.Legacy.Text != "Sec" || query.Legacy.SelectedHandle != firstHandle {
+			t.Fatalf("old queue lost its query record: %+v", query)
+		}
+		_, err = a.Dispatch()
+		check(t, err)
+		if len(callbacks) != 1 || callbacks[0].Selected != second || callbacks[0].Text != "Sec" {
+			t.Fatalf("old selection callback: %+v", callbacks)
+		}
+		return
+	}
+
+	check(t, group.SetText("later"))
+	check(t, second.Remove())
+	query, ok, err := a.PollComboBoxNotificationV1()
+	check(t, err)
+	if !ok || query.Change == nil || query.Value != nil ||
+		query.Change.Reason != ComboBoxQueryChange || query.Change.Query != "Sec" ||
+		query.Change.Node != group || query.Change.SelectedNode != first ||
+		query.Change.SelectedHandle != firstHandle {
+		t.Fatalf("unexpected typed query: %+v", query.Change)
+	}
+	selection, ok, err := a.PollComboBoxNotificationV1()
+	check(t, err)
+	if !ok || selection.Change == nil || selection.Value != nil ||
+		selection.Change.Reason != ComboBoxSelectionChange ||
+		selection.Change.Frame != query.Change.Frame || selection.Change.SelectedNode != nil ||
+		selection.Change.SelectedHandle != secondHandle ||
+		selection.Change.SelectedHandle != selection.Change.Legacy.SelectedHandle {
+		t.Fatalf("unexpected typed selection: %+v", selection.Change)
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || len(callbacks) != 0 {
+		t.Fatal("manual polls replayed callbacks")
+	}
+	check(t, a.Close())
+	if selection.Change.Query != "Sec" {
+		t.Fatal("query was not retained after close")
+	}
+}
 
 func TestValueNotificationV1RealQueue(t *testing.T) {
 	if os.Getenv("CUI_VALUE_REAL") == "" {

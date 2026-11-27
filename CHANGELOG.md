@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Retained C can opt into distinct ComboBox query and selection reasons on
-  its existing queued Change records.
+- Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into
+  distinct ComboBox query and selection reasons on existing queued Change
+  records. Callback behavior stays the same.
 - Retained Input adds opt-in width, height, design size, read-only mode,
   alignment and a copied placeholder in C, Python, JavaScript, TypeScript,
   Go and Rust. Existing edit queues keep the same behavior.

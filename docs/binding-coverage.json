@@ -611,7 +611,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The opt-in ComboBox query and selection change reasons are currently available through retained C polling. Language builders still use the previous generic ComboBox snapshots."
+        "Retained C and all five language builders can poll for copied aggregate query and selection changes. Existing callbacks retain the generic snapshots. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence."
       ]
     },
     {

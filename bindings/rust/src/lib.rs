@@ -6,6 +6,10 @@ pub use button_group::{
     ButtonGroupChange, ButtonGroupMode, ButtonGroupNotificationV1, ButtonGroupOrientation,
     ButtonGroupSelection, ButtonGroupSource,
 };
+mod combobox_notifications;
+pub use combobox_notifications::{
+    ComboBoxChangeNotificationV1, ComboBoxChangeReason, ComboBoxNotificationV1,
+};
 mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
@@ -189,6 +193,7 @@ union NotificationValueRawV1 {
     attachment: attachment::ActionRawV1,
     dialog_action: dialog::ActionRawV1,
     dialog_close: dialog::CloseRawV1,
+    combobox: combobox_notifications::ChangeRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2622,7 +2627,8 @@ impl App {
             || (((2..=4).contains(&raw.payload_kind)
                 || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
                 || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
-                || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1)
+                || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1
+                || raw.payload_kind == combobox_notifications::PAYLOAD_V1)
                 && enabled & (1 << raw.payload_kind) == 0)
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);

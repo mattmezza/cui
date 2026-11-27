@@ -82,6 +82,9 @@ export class App {
   supports_dialog_close_notifications(): boolean;
   /** Consume the shared FIFO with built-in close causes and supported named Footer activations. */
   poll_dialog_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1 | undefined;
+  supports_combobox_notifications(): boolean;
+  /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
+  poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
 
   constructor(options?: AppOptions);
   set_window_visible(visible: boolean): this;
@@ -223,6 +226,14 @@ export interface Select extends Group, Label {detail(text: string): this}
 export interface ComboBox extends Select {current_text(): string}
 export function select(key?: string, text?: string): Select;
 export function combobox(key?: string, text?: string): ComboBox;
+export interface ComboBoxChangeNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'combobox-change';
+  readonly node?: ComboBox;
+  readonly reason: 'query' | 'selection';
+  readonly query: string;
+  readonly selectedHandle: NotificationHandleV1;
+  readonly selectedNode?: Item;
+}
 
 export interface DropdownButton extends Group, Label {on_click(callback: (event: ClickEvent<DropdownButton>) => void): this; part_bounds(part: 'action' | 'menu'): Bounds}
 export function dropdown_button(key?: string, text?: string): DropdownButton;

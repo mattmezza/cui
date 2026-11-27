@@ -24,6 +24,16 @@ const picker=c.date_picker('birthday').date_value(1980,1,1).open();
 const app=new c.App({backend:'headless'}).mount(c.column().children(calendar,tree,dialog,picker,c.image('photo').image_rgba(new Uint8Array(16),2,2)));
 if (app.supports_font_placeholders()) app.font_placeholders(true).font_placeholders(false);
 if (app.supports_textarea_layout()) notes.textarea_layout({height: 120});
+if (app.supports_combobox_notifications()) {
+  const event = app.poll_combobox_notification_v1();
+  if (event?.kind === 'combobox-change') {
+    const reason: 'query' | 'selection' = event.reason;
+    const selected: c.Item | undefined = event.selectedNode;
+    console.log(reason, event.query, selected, event.selectedHandle.generation);
+    // @ts-expect-error A retained aggregate has no event-specific input source.
+    console.log(event.source);
+  }
+}
 // @ts-expect-error Font placeholders take a boolean.
 app.font_placeholders(1);
 app.scroll(5,5,0,-80).step();

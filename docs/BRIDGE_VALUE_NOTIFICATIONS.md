@@ -123,9 +123,66 @@ origin, input index and per-edit history are unavailable at this seam.
 
 Request the bit only if your application implements the typed branch. Older
 polls and masks excluding ComboBox return the same two LEGACY views with all
-the previous text and selected fields. Existing Python, JavaScript,
-TypeScript, Go and Rust callbacks and manual polls still expose those legacy
-ComboBox snapshots.
+the previous text and selected fields. Existing callbacks still receive those
+snapshots.
+
+### Read ComboBox changes from the language builders
+
+Use the opt-in poll after stepping without automatic dispatch. Each call
+consumes the next record from the same FIFO and can return an ordinary value
+notification. A typed ComboBox record contains the reason, the captured query
+and the historical selected Item handle. The optional Item reference resolves
+only when the full handle is still live. The copied query and handle survive
+node removal and app close. Keep using legacy dispatch if it suits your app.
+If the provider lacks the category, a typed poll leaves the queue intact.
+
+| Builder | Capability probe | Manual poll after step |
+| --- | --- | --- |
+| Python | `supports_combobox_notifications()` | `poll_combobox_notifications_v1()` yields records; use `isinstance(event, ComboBoxChangeNotificationV1)` |
+| JavaScript and TypeScript | `supports_combobox_notifications()` | `poll_combobox_notification_v1()` returns one record; narrow on `event.kind === 'combobox-change'` |
+| Go | `SupportsComboBoxNotifications()` | `PollComboBoxNotificationV1()` returns one record with `Change` or `Value` |
+| Rust | `supports_combobox_notifications()` | `poll_combobox_notification_v1()` returns one `ComboBoxNotificationV1::Change` or `::Value` |
+
+This runnable Python example builds a region picker and drives it headlessly.
+In an application, route real input through your host and use the same poll
+after each step. A query handler can refresh suggestions, and a selection
+handler can apply the choice to the rest of the application.
+
+```python
+import cui_bridge as cui
+
+with cui.App(width=600, height=400) as app:
+    europe = cui.item("europe", "Europe")
+    americas = cui.item("americas", "Americas")
+    region = cui.combobox("region").detail("Choose a region").children(europe, americas)
+    app.mount(cui.column().children(cui.label("Deployment region"), region))
+    if not app.supports_combobox_notifications():
+        raise SystemExit("Use a CUI bridge with typed ComboBox notifications.")
+
+    app.step()
+    x, y, width, height = app.bounds(region)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+    app.queue_text("Am")
+    app.queue_key("down", "enter")
+    app.step()
+
+    for event in app.poll_combobox_notifications_v1():
+        if isinstance(event, cui.ComboBoxChangeNotificationV1):
+            if event.reason == "query":
+                print("Suggest regions for", event.query)
+            else:
+                print("Apply selected region", event.selected_handle)
+```
+
+Use `event.selectedHandle` and `event.selectedNode` in JS/TS,
+`change.SelectedHandle` and `change.SelectedNode` in Go, and
+`change.selected_handle` and `change.selected_node` in Rust. Read the query
+with `event.query`, `change.Query` or `change.query()`, respectively.
+Frame and legacy metadata are available in every binding. Poll once per
+record and route the result by type. Automatic dispatch does not replay
+records that manual polling consumed.
 
 ## Backward compatibility and failures
 

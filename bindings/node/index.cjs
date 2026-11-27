@@ -1627,6 +1627,18 @@ class App {
       throw new Error('Dialog close notifications unavailable');
     return this._value_notification_v1(native.pollDialogNotificationV1(this.handle));
   }
+  supports_combobox_notifications() {
+    this._alive();
+    return typeof native.comboboxNotifications === 'function' &&
+      typeof native.pollComboboxNotificationV1 === 'function' &&
+      native.comboboxNotifications(this.handle);
+  }
+  poll_combobox_notification_v1() {
+    this._alive();
+    if (typeof native.pollComboboxNotificationV1 !== 'function')
+      throw new Error('ComboBox notifications unavailable');
+    return this._value_notification_v1(native.pollComboboxNotificationV1(this.handle));
+  }
   _poll_value_notification_v1(actions) {
     this._alive();
     if (typeof native.pollValueNotificationV1 !== 'function') throw new Error('V1 notification addon unavailable');
@@ -1659,6 +1671,9 @@ class App {
         cause: ['confirm', 'cancel', 'close-icon', 'escape', 'outside-press', 'request'][raw.cause - 1],
         source: raw.closeFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.closeFlags & 2 ? raw.eventIndex : undefined});
+      case 11: return Object.freeze({...common, kind: 'combobox-change',
+        reason: raw.reason === 1 ? 'query' : 'selection', query: raw.text, selectedHandle,
+        selectedNode: this.nodes.get(keyFor(selectedHandle))});
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
       case 2: return Object.freeze({...common, kind: 'scalar-change', value: raw.value});

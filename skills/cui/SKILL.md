@@ -485,9 +485,12 @@ Rust uses `textarea_layout` and `detail_text` with `supports_textarea_layout`.
 See `docs/TEXTAREA.md` for working examples and provider compatibility.
 
 Use `CUI_BRIDGE_VALUE_COMBOBOX_V1` with the retained C value poll to
-distinguish aggregate query edits and confirmed selections. Both share the
-existing queue and copy the query. The language wrappers use legacy ComboBox
-change snapshots. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
+distinguish aggregate query edits and confirmed selections. Python uses
+`poll_combobox_notifications_v1`, JS/TS and Rust use
+`poll_combobox_notification_v1`, and Go uses `PollComboBoxNotificationV1`.
+Probe with `supports_combobox_notifications` or Go's
+`SupportsComboBoxNotifications`. Each typed poll copies the query and drains
+the same queue as legacy handlers. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field

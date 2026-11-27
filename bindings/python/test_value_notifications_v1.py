@@ -4,6 +4,7 @@ from dataclasses import FrozenInstanceError
 import os
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import cui_bridge as c
 
 
@@ -15,6 +16,83 @@ def click(app, node):
 
 
 class ValueNotifications(unittest.TestCase):
+    def combobox_changes(self, app):
+        first, second = c.item('first', 'First'), c.item('second', 'Second')
+        group = c.combobox('group').children(first, second).select(first)
+        callbacks = []
+        group.on_change(callbacks.append)
+        app.mount(c.column().children(group))
+        app.step()
+        click(app, group)
+        app.queue_text('S')
+        app.queue_text('ec')
+        app.queue_key('down', 'enter')
+        app.step()
+        return group, first, second, callbacks
+
+    def test_combobox_owned_reasons_without_replay(self):
+        with c.App(width=800, height=800) as app:
+            self.assertTrue(app.supports_combobox_notifications())
+            group, first, second, callbacks = self.combobox_changes(app)
+            group.label('later')
+            query, selection = app.poll_combobox_notifications_v1()
+            self.assertIsInstance(query, c.ComboBoxChangeNotificationV1)
+            self.assertIsInstance(selection, c.ComboBoxChangeNotificationV1)
+            self.assertEqual((query.reason, selection.reason), ('query', 'selection'))
+            self.assertIs(query.node, group)
+            self.assertIs(query.selected_node, first)
+            self.assertIs(selection.selected_node, second)
+            self.assertEqual(query.frame_sequence, selection.frame_sequence)
+            self.assertEqual(selection.selected_handle, selection.legacy.selected_handle)
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(callbacks, [])
+        self.assertEqual((query.query, selection.query), ('Sec', 'Sec'))
+        with self.assertRaises(FrozenInstanceError):
+            query.reason = 'selection'
+
+    def test_combobox_missing_category_preserves_legacy_fifo(self):
+        library = os.environ.get('CUI_COMBOBOX_OLD_LIBRARY')
+        with c.App(library=library, width=800, height=800) as app:
+            _, first, second, callbacks = self.combobox_changes(app)
+            poll, categories = app._value_notification_api_v1()
+            if library:
+                self.assertFalse(categories & c._COMBOBOX_CATEGORY)
+            with patch.object(app, '_value_notification_api_v1',
+                              return_value=(poll, categories & ~c._COMBOBOX_CATEGORY)):
+                self.assertFalse(app.supports_combobox_notifications())
+                with self.assertRaisesRegex(c.BridgeError, 'ComboBox notifications unavailable'):
+                    next(app.poll_combobox_notifications_v1())
+                query = next(app.poll_value_notifications_v1())
+                self.assertIsInstance(query, c.LegacyNotificationV1)
+                self.assertIs(query.selected_node, first)
+                self.assertEqual(query.legacy.text, 'Sec')
+                self.assertEqual(app.dispatch(), 1)
+                self.assertEqual(callbacks[0].selected_handle,
+                                 (second._handle.slot, second._handle.generation))
+                self.assertEqual(callbacks[0].text, 'Sec')
+
+    def test_combobox_rejects_malformed_wire_payload(self):
+        with c.App() as app:
+            for reason, slot, generation in [(0, 4, 2), (1, 4, 0), (2, 0, 0), (2, 4, 3)]:
+                def poll(_app, size, _mask, out, _buffer, _capacity, required):
+                    raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+                    raw.struct_size, raw.schema_version = size, 1
+                    raw.kind = raw.legacy.type = 2
+                    raw.node_kind = c._KIND['combobox']
+                    raw.flags, raw.payload_kind = 1, 11
+                    raw.frame_sequence = raw.legacy.frame_sequence = 7
+                    raw.node = raw.legacy.node = c._Handle(3, 1)
+                    raw.legacy.selected = c._Handle(slot, 2 if slot else 0)
+                    raw.legacy.value = slot
+                    raw.payload.combobox = c._ComboBoxNoticeV1(reason, c._Handle(slot, generation))
+                    C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+                    return 0
+                with self.subTest(reason=reason, slot=slot, generation=generation), \
+                        patch.object(app, '_value_notification_api_v1',
+                                     return_value=(poll, 28 | c._COMBOBOX_CATEGORY)):
+                    with self.assertRaisesRegex(c.BridgeError, 'invalid ComboBox change'):
+                        next(app.poll_combobox_notifications_v1())
+
     def test_real_scalar_text_selection_shared_queue(self):
         with c.App(width=800, height=800) as app:
             number = c.number_input('number').range(0, 100000000, .25).value(16777216.25)

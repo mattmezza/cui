@@ -11,6 +11,73 @@ fn real() -> bool {
     std::env::var_os("CUI_VALUE_REAL").is_some()
 }
 #[test]
+fn real_combobox_notification_v1() {
+    let old = std::env::var_os("CUI_EXPECT_OLD_COMBOBOX").is_some();
+    if !real() && !old {
+        return;
+    }
+    let mut a = App::headless(800., 800.).unwrap();
+    let root = a.root(Kind::Column, "root").unwrap();
+    let group = a.child(root, Kind::ComboBox, "region").unwrap();
+    let first = a.child(group, Kind::Item, "first").unwrap();
+    let second = a.child(group, Kind::Item, "second").unwrap();
+    a.text(first, "First").unwrap();
+    a.text(second, "Second").unwrap();
+    a.select(group, first).unwrap();
+    let callbacks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let retained = callbacks.clone();
+    a.on_change_event(group, move |event| {
+        retained
+            .borrow_mut()
+            .push((event.text.clone(), event.selected));
+    })
+    .unwrap();
+    a.step(0.016).unwrap();
+    press(&mut a, group);
+    a.queue_text("S").unwrap();
+    a.queue_text("ec").unwrap();
+    a.key(true, Key::Enter, 0, false).unwrap();
+    a.step(0.016).unwrap();
+
+    assert_eq!(a.supports_combobox_notifications(), !old);
+    if old {
+        assert!(matches!(a.poll_combobox_notification_v1(), Err(Error(9))));
+        match a.poll_value_notification_v1().unwrap().unwrap() {
+            ValueNotificationV1::Legacy(meta) => assert_eq!(meta.legacy.text, "Sec"),
+            unexpected => panic!("{unexpected:?}"),
+        }
+        assert_eq!(a.dispatch().unwrap(), 1);
+        assert_eq!(*callbacks.borrow(), vec![("Sec".to_owned(), Some(second))]);
+        return;
+    }
+
+    a.text(group, "later").unwrap();
+    a.remove(second).unwrap();
+    let next_change = |app: &mut App| match app.poll_combobox_notification_v1().unwrap().unwrap() {
+        ComboBoxNotificationV1::Change(change) => change,
+        other => panic!("{other:?}"),
+    };
+    let query = next_change(&mut a);
+    let selection = next_change(&mut a);
+    assert_eq!(query.reason, ComboBoxChangeReason::Query);
+    assert_eq!(selection.reason, ComboBoxChangeReason::Selection);
+    assert_eq!(query.metadata.node, Some(group));
+    assert_eq!(query.metadata.frame, selection.metadata.frame);
+    assert_eq!(query.selected_node, Some(first));
+    assert_ne!(query.selected_handle, selection.selected_handle);
+    assert_eq!(
+        selection.selected_handle,
+        selection.metadata.legacy.selected_handle
+    );
+    assert_eq!(selection.selected_node, None);
+    assert!(a.poll_combobox_notification_v1().unwrap().is_none());
+    assert_eq!(a.dispatch().unwrap(), 0);
+    assert!(callbacks.borrow().is_empty());
+    drop(a);
+    assert_eq!((query.query(), selection.query()), ("Sec", "Sec"));
+}
+
+#[test]
 fn real_scalar_precision_silence_and_lifetime() {
     if !real() {
         return;

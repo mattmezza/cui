@@ -1351,11 +1351,12 @@
         "cui_choice_item"
       ],
       "state_ownership": "Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.",
-      "interaction": "cui_combobox_result distinguishes query and selection behavior. The retained C bridge can opt into matching reasons in its existing aggregate CHANGE queue.",
+      "interaction": "cui_combobox_result distinguishes query and selection behavior. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue.",
       "usage": "Retain the query editor and popup; filter application choices using the query and process returned changes.",
       "docs": [
         "docs/CHOICE.md",
-        "docs/COMBOBOX_EVENTS.md"
+        "docs/COMBOBOX_EVENTS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
       ],
       "callback_symbols": [
         "cui_choice_render_fn"

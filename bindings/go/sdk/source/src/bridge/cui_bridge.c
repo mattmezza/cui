@@ -8,6 +8,7 @@
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
+#include "cui/cui_command_events.h"
 #include "cui/cui_dialog_composition_styled.h"
 #include "cui/cui_kbd.h"
 #include "cui/cui_media.h"
@@ -5158,11 +5159,12 @@ typedef struct {
     uint32_t slot, dialog_action;
     cui_bridge_node dialog;
 } bridge_click_binding;
-static void bridge_enqueue_click(cui_bridge_app *app, uint32_t slot, uint64_t frame,
-                                 cui_bridge_event_payload payload) {
+static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint32_t slot,
+                                                      uint64_t frame,
+                                                      cui_bridge_event_payload payload) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
-        return;
+        return NULL;
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     uint32_t tail = (app->event_head + app->event_count) % app->max_events;
@@ -5171,6 +5173,7 @@ static void bridge_enqueue_click(cui_bridge_app *app, uint32_t slot, uint64_t fr
     app->events[tail] = (cui_bridge_event){
         .type = CUI_BRIDGE_EVENT_CLICK, .node = {slot, node->generation}, .frame_sequence = frame};
     app->event_count++;
+    return &app->event_payloads[tail];
 }
 static uint32_t bridge_button_evidence(const cui_button_click_event *event, uint32_t *source,
                                        uint32_t *index) {
@@ -5228,11 +5231,12 @@ bridge_menu_notice(const cui_menu_command *command, cui_bridge_node selected, ui
     return notice;
 }
 
-static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
-                             uint32_t combobox_reason, const cui_menu_command *command) {
+static cui_bridge_event_payload *bridge_change_at(cui_bridge_app *app, uint32_t slot,
+                                                  uint64_t frame, uint32_t combobox_reason,
+                                                  const cui_menu_command *command) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
-        return;
+        return NULL;
     }
     uint32_t tail = (app->event_head + app->event_count) % app->max_events;
     cui_bridge_node_record *node = &app->nodes[slot];
@@ -5287,7 +5291,7 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         payload.text = malloc(value.length + 1);
         if (!payload.text) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return;
+            return NULL;
         }
         memcpy(payload.text, value.data, value.length);
         payload.text[value.length] = 0;
@@ -5307,12 +5311,12 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         size_t length = cui_time_format(node->time, true, formatted, sizeof formatted);
         if (!length) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return;
+            return NULL;
         }
         payload.text = malloc(length + 1);
         if (!payload.text) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return;
+            return NULL;
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
@@ -5324,12 +5328,12 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         size_t length = cui_color_format_hex(node->color, true, formatted, sizeof formatted);
         if (!length) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return;
+            return NULL;
         }
         payload.text = malloc(length + 1);
         if (!payload.text) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return;
+            return NULL;
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
@@ -5346,7 +5350,7 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
                      (unsigned)owned->state.complete);
         if (written < 0 || (size_t)written >= sizeof snapshot) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return;
+            return NULL;
         }
         size_t length = (size_t)written;
         bool separator = false;
@@ -5357,14 +5361,14 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
                                        separator ? "," : "", (unsigned)c + 1);
                     if (written < 0 || (size_t)written >= sizeof snapshot - length) {
                         app->frame_error = CUI_BRIDGE_CORE_ERROR;
-                        return;
+                        return NULL;
                     }
                     length += (size_t)written;
                     separator = true;
                 }
         if (sizeof snapshot - length < 3) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return;
+            return NULL;
         }
         snapshot[length++] = ']';
         snapshot[length++] = '}';
@@ -5372,7 +5376,7 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
         payload.text = malloc(length + 1);
         if (!payload.text) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return;
+            return NULL;
         }
         memcpy(payload.text, snapshot, length + 1);
         payload.text_length = (uint32_t)length;
@@ -5382,12 +5386,12 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
             cui_date_format_locale(node->date_selection.start, NULL, formatted, sizeof formatted);
         if (!length || length >= sizeof formatted) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
-            return;
+            return NULL;
         }
         payload.text = malloc(length + 1);
         if (!payload.text) {
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
-            return;
+            return NULL;
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
@@ -5400,6 +5404,7 @@ static void bridge_change_at(cui_bridge_app *app, uint32_t slot, uint64_t frame,
                                            .node = {slot, app->nodes[slot].generation},
                                            .frame_sequence = frame};
     app->event_count++;
+    return &app->event_payloads[tail];
 }
 static void bridge_change(cui_bridge_app *app, uint32_t slot) {
     bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0, NULL);
@@ -6896,28 +6901,113 @@ static void bridge_render_plot(cui_bridge_app *app, cui_bridge_node_record *node
         app->frame_error =
             result == CUI_PLOT_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_CORE_ERROR;
 }
-static void bridge_command_select(cui_command_index index, void *user) {
-    cui_bridge_node_record *node = user;
+_Static_assert(sizeof(cui_bridge_command_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_command_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Command must preserve the V1 payload union");
+_Static_assert((unsigned)CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC ==
+                   CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1,
+               "Command must project the programmatic source");
+typedef struct {
+    cui_bridge_node_record *node;
+    cui_bridge_event_payload *enqueued;
+    cui_component_event_metadata query;
+} bridge_command_binding;
+
+static void bridge_command_evidence(cui_bridge_command_notice_v1 *notice, uint64_t frame,
+                                    const cui_component_event_metadata *event) {
+    if (event->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) {
+        notice->source = (uint16_t)event->source;
+        notice->flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    }
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_INDEX) && event->frame_sequence == frame &&
+        event->event_index <= UINT32_MAX) {
+        notice->event_index = (uint32_t)event->event_index;
+        notice->flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    }
+}
+static cui_bridge_event_payload *bridge_command_change(cui_bridge_node_record *node,
+                                                       uint32_t reason) {
+    cui_bridge_app *app = node->owner;
+    cui_bridge_event_payload *payload =
+        bridge_change_at(app, node->own_slot, cui_frame_sequence(app->ui), 0, NULL);
+    if (payload) {
+        payload->payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
+        payload->notification.command =
+            (cui_bridge_command_notice_v1){.reason = reason, .related = payload->selected};
+    }
+    return payload;
+}
+static cui_bridge_node bridge_command_item(const cui_bridge_node_record *node,
+                                           cui_command_index index) {
     if (index.section || index.row >= 64)
-        return;
+        return (cui_bridge_node){0};
     uint32_t slot = node->command_slots[index.row];
     if (!slot || !node->owner->nodes[slot].live)
+        return (cui_bridge_node){0};
+    return (cui_bridge_node){slot, node->owner->nodes[slot].generation};
+}
+static void bridge_command_select(cui_command_index index, void *user) {
+    bridge_command_binding *binding = user;
+    cui_bridge_node_record *node = binding->node;
+    binding->enqueued = NULL;
+    cui_bridge_node item = bridge_command_item(node, index);
+    if (!item.slot)
         return;
-    node->value = slot;
-    bridge_change(node->owner, node->own_slot);
+    node->value = item.slot;
+    binding->enqueued = bridge_command_change(node, CUI_BRIDGE_COMMAND_SELECTION_V1);
 }
 static void bridge_command_confirm(cui_command_index index, void *user) {
-    cui_bridge_node_record *node = user;
-    if (index.section || index.row >= 64)
-        return;
-    uint32_t slot = node->command_slots[index.row];
-    if (slot && node->owner->nodes[slot].live)
-        bridge_click_simple(node->owner, slot);
+    bridge_command_binding *binding = user;
+    cui_bridge_node_record *node = binding->node;
+    binding->enqueued = NULL;
+    cui_bridge_node item = bridge_command_item(node, index);
+    if (item.slot) {
+        cui_bridge_event_payload payload = {
+            .payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND,
+            .notification.command = {.related = {node->own_slot, node->generation},
+                                     .reason = CUI_BRIDGE_COMMAND_ACTIVATE_V1}};
+        binding->enqueued = bridge_enqueue_click(node->owner, item.slot,
+                                                 cui_frame_sequence(node->owner->ui), payload);
+    }
 }
 static void bridge_command_query(cui_str query, void *user) {
     (void)query;
-    cui_bridge_node_record *node = user;
-    bridge_change(node->owner, node->own_slot);
+    bridge_command_binding *binding = user;
+    cui_bridge_node_record *node = binding->node;
+    cui_bridge_event_payload *payload = bridge_command_change(node, CUI_BRIDGE_COMMAND_QUERY_V1);
+    if (payload) {
+        /* A query can remove the selection without a select hook. The old
+         * snapshot still carries the last bridge value until submission ends. */
+        cui_command_index selected;
+        payload->notification.command.related =
+            cui_command_selected(&node->command_state, &selected)
+                ? bridge_command_item(node, selected)
+                : (cui_bridge_node){0};
+        bridge_command_evidence(&payload->notification.command, cui_frame_sequence(node->owner->ui),
+                                &binding->query);
+    }
+    binding->query = (cui_component_event_metadata){0};
+}
+static void bridge_command_observe_query(void *user, const cui_command_query_change *query) {
+    bridge_command_binding *binding = user;
+    binding->query = query->event;
+}
+/* Selection and confirmation observers immediately follow their legacy hooks.
+ * Only the record successfully enqueued by that hook is eligible. */
+static void bridge_command_annotate(bridge_command_binding *binding,
+                                    const cui_component_event_metadata *event) {
+    if (binding->enqueued)
+        bridge_command_evidence(&binding->enqueued->notification.command,
+                                cui_frame_sequence(binding->node->owner->ui), event);
+    binding->enqueued = NULL;
+}
+static void bridge_command_observe_selection(void *user,
+                                             const cui_command_selection_change *change) {
+    bridge_command_annotate(user, &change->event);
+}
+static void bridge_command_observe_activation(void *user, const cui_command_activation *action) {
+    bridge_command_annotate(user, &action->event);
 }
 static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
     size_t count = 0;
@@ -6941,9 +7031,15 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
     options.on_select = bridge_command_select;
     options.on_confirm = bridge_command_confirm;
     options.on_query = bridge_command_query;
-    options.user = node;
-    if (!cui_command(app->ui, node->id, &app->theme, &node->command_state, node->command_entries,
-                     count, options))
+    bridge_command_binding binding = {.node = node};
+    options.user = &binding;
+    cui_command_event_handler handler = {.on_selection = bridge_command_observe_selection,
+                                         .on_query = bridge_command_observe_query,
+                                         .on_activate = bridge_command_observe_activation,
+                                         .user = &binding};
+    if (!cui_command_events(app->ui, node->id, &app->theme, &node->command_state,
+                            node->command_entries, count, options, handler)
+             .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     cui_command_index selected;
     if (cui_command_selected(&node->command_state, &selected) && !selected.section &&
@@ -8857,9 +8953,9 @@ uint32_t cui_bridge_notification_versions(void) {
      CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
      CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
 
-static const uint32_t bridge_supported_value_payloads = BRIDGE_LEGACY_PROJECTION_PAYLOADS |
-                                                        CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
-                                                        CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
+static const uint32_t bridge_supported_value_payloads =
+    BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
+    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMMAND_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -8908,6 +9004,10 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
             (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)
                 ? CUI_BRIDGE_PAYLOAD_LEGACY
                 : payload.payload_kind;
+        if (value.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
+            !(enabled_payloads & CUI_BRIDGE_VALUE_COMMAND_V1))
+            value.payload_kind = event.type == CUI_BRIDGE_EVENT_CLICK ? CUI_BRIDGE_PAYLOAD_NONE
+                                                                      : CUI_BRIDGE_PAYLOAD_LEGACY;
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_ACTION &&
             !(enabled_payloads & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1))
             value.payload_kind = CUI_BRIDGE_PAYLOAD_NONE;
@@ -8924,7 +9024,9 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
             !(enabled_payloads & CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)) {
             value.payload_kind = CUI_BRIDGE_PAYLOAD_SURFACE;
             value.payload.surface_result = payload.notification.dialog_close.result;
-        } else if (value.payload_kind != CUI_BRIDGE_PAYLOAD_LEGACY)
+        } else if (value.payload_kind != CUI_BRIDGE_PAYLOAD_LEGACY &&
+                   !(payload.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
+                     value.payload_kind == CUI_BRIDGE_PAYLOAD_NONE))
             value.payload = payload.notification;
         value.legacy = (cui_bridge_event_ex){.type = event.type,
                                              .node = event.node,

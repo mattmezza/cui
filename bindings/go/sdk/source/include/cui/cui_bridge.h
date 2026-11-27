@@ -959,6 +959,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATE 13u             /* opt-in Calendar or DatePicker change */
 #define CUI_BRIDGE_PAYLOAD_TIME 14u             /* opt-in default TimeField change */
 #define CUI_BRIDGE_PAYLOAD_COLOR_RGBA 15u       /* opt-in ColorPicker change */
+#define CUI_BRIDGE_PAYLOAD_COMMAND 16u          /* opt-in Command change or Item activation */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1038,6 +1039,25 @@ typedef struct {
     cui_bridge_node command;
     uint32_t source, flags, event_index;
 } cui_bridge_menu_command_notice_v1;
+enum {
+    CUI_BRIDGE_COMMAND_QUERY_V1 = 1,
+    CUI_BRIDGE_COMMAND_SELECTION_V1,
+    CUI_BRIDGE_COMMAND_ACTIVATE_V1
+};
+#define CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1 1u
+/* QUERY and SELECTION are Command CHANGE records. related and the separate
+ * text buffer contain the selected Item (possibly empty for QUERY) and the
+ * query at enqueue. ACTIVATE is an Item CLICK with the historical Command as
+ * related, and empty text. Source and event_index require the existing
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags. An index belongs to the enclosing frame.
+ * PROGRAMMATIC has no index. The enclosing frame is the enqueue frame. A
+ * query that clears selection can still carry the prior Item in legacy.selected. */
+typedef struct {
+    cui_bridge_node related;
+    uint32_t reason;
+    uint16_t source, flags;
+    uint32_t event_index;
+} cui_bridge_command_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1052,6 +1072,7 @@ typedef union {
     cui_bridge_date date;  /* Gregorian year, month and day */
     cui_bridge_time time;  /* Hour 0..23, minute and second 0..59 */
     uint32_t color_rgba;   /* RRGGBBAA, red in the high byte */
+    cui_bridge_command_notice_v1 command;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1092,6 +1113,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE)
 #define CUI_BRIDGE_VALUE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_TIME)
 #define CUI_BRIDGE_VALUE_COLOR_RGBA_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
+#define CUI_BRIDGE_VALUE_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_COMMAND)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1112,6 +1134,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * LEGACY, including text and scalar fields. Setters do not enqueue. Aggregate
  * records have no per-input source or index. Configured TimeField uses its
  * separately enabled change FIFO and publishes no duplicate here.
+ * COMMAND: opt-in reasons and metadata on the existing root changes and
+ * Item clicks. Without the bit, changes are LEGACY and activations are NONE.
+ * A query setter can trigger a change on the next submission. No cancel record.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

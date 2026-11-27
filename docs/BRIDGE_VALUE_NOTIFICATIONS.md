@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME and COLOR_RGBA. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA and COMMAND. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
 
 ## Complete scalar producer allowlist
 
@@ -49,7 +49,9 @@ Existing validation captures a nonzero selection only for a live direct child. A
 
 The enqueue count and final-state aggregation remain unchanged. List can enqueue the same selected Item again on activation. Select's existing final comparison can suppress a complete frame that returns to its initial item; direct C's newer per-transition observer does not cause bridge records to appear. Delayed delivery preserves the captured generation after selected-item removal/reuse; it never resolves a historical slot to a replacement. Origin-staleness cleanup remains the existing poll policy.
 
-Menu and DropdownButton Item activations use their own opt-in command category. ComboBox uses its own category for query and selection reasons. Tree, Carousel, Command, Sidebar, Dock and Settings retain LEGACY.
+Menu and DropdownButton Item activations have their own opt-in category.
+ComboBox and Command each have a category for query and selection reasons.
+Tree, Carousel, Sidebar, Dock and Settings retain LEGACY.
 
 ## Named Dialog action activations
 
@@ -280,6 +282,54 @@ for unrelated family-specific categories. In retained C you can combine
 supported categories in one mask. Immediate C applications can observe every
 accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
 
+## Command query, selection and activation
+
+Retained C can request `CUI_BRIDGE_VALUE_COMMAND_V1`. Probe that bit in
+`cui_bridge_notification_value_payloads_v1()` after checking the V1 version
+and size. The query and selection records belong to the Command. The
+activation record belongs to the confirmed Item, including repeated
+confirmation of the same Item.
+
+| `payload.command.reason` | Notification and origin | `payload.command.related` | Separate text |
+| --- | --- | --- | --- |
+| `CUI_BRIDGE_COMMAND_QUERY_V1` | CHANGE, Command | Selected Item or `{0,0}` | Raw query at enqueue |
+| `CUI_BRIDGE_COMMAND_SELECTION_V1` | CHANGE, Command | Newly selected Item | Query at enqueue |
+| `CUI_BRIDGE_COMMAND_ACTIVATE_V1` | ACTIVATE, Item | Owning Command | Empty |
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status next_palette_event(cui_bridge_app *app,
+                                     cui_bridge_notification_v1 *event,
+                                     char *text, uint32_t capacity,
+                                     uint32_t *required) {
+    if (!(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1))
+        return CUI_BRIDGE_INVALID_STATE;
+    return cui_bridge_poll_value_notification_v1(app, sizeof(*event),
+        CUI_BRIDGE_VALUE_COMMAND_V1, event, text, capacity, required);
+}
+```
+
+Handle other payloads returned by this shared poll too. Use the typed reason
+for dispatch and inspect `related` on that branch. The handle is a historical
+slot and generation. Query edits that move selection emit Selection, then
+Query. If a query removes selection, its typed related handle is empty even
+when the legacy fields still report the previous Item. Setters do not enqueue
+directly. Changing the query with a setter can produce a programmatic change
+at the next step. An empty-query Escape and model-only selection loss have no
+separate retained record.
+
+The `CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
+`CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` bits qualify `source` and `event_index`.
+Confirmations can carry genuine pointer, keyboard or accessibility evidence.
+Typing and hover selection can be aggregate. Programmatic changes have a
+source and no input index. The enclosing frame is the step that enqueued the
+record. Text and handles are copied when polled. Unrequested records retain
+the original root CHANGE/LEGACY or Item ACTIVATE/NONE projection. The same
+queue delivers each record once. Existing foreign-language handlers still
+receive their original Change and Click. Typed Command views in
+Python, JS/TS, Go and Rust are pending.
+
 ## Typed picker changes
 
 | Retained producer | Optional mask | Value captured at enqueue |
@@ -459,7 +509,7 @@ Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wr
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text, selection and picker payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text, selection and picker payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, classified Dialog closes, and Command notifications can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

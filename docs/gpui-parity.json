@@ -8689,6 +8689,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_command.c",
+        "tests/unit/test_bridge_command_notifications.c",
         "tests/web/test_choice_panel_width.py"
       ],
       "status": "tested",
@@ -8728,6 +8729,12 @@
           "evidence": [
             "tests/unit/test_command.c"
           ]
+        },
+        {
+          "name": "retained Command query, selection and Item activation notifications",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "docs/BRIDGE_VALUE_NOTIFICATIONS.md"],
+          "scope": "C bridge snapshots preserve the original queue and provide proven input source and index. Language builders retain legacy Change and Click."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

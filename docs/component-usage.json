@@ -2603,18 +2603,21 @@
         "cui_command_select_events",
         "cui_command_move_events",
         "cui_command_confirm_events",
-        "cui_command_events"
+        "cui_command_events",
+        "cui_bridge_notification_value_payloads_v1",
+        "cui_bridge_poll_value_notification_v1"
       ],
       "state_types": [
         "cui_command_state",
         "cui_command_row"
       ],
       "state_ownership": "Caller retains command state, row workspace, cui_edit query and command descriptors.",
-      "interaction": "on_select/on_query/on_confirm/on_cancel observe synchronous interaction; command item action invokes application work.",
+      "interaction": "on_select/on_query/on_confirm/on_cancel observe synchronous interaction; command item action invokes application work. Retained C can opt into distinct Query, Selection and Item activation notifications on the existing queue. Foreign Command callbacks use their existing projections.",
       "usage": "Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in an unclipped column with a fixed or resolvable percentage width. When layout still needs to allocate the width, heights settle on a follow-up frame.",
       "docs": [
         "docs/COMMAND.md",
-        "docs/COMMAND_EVENTS.md"
+        "docs/COMMAND_EVENTS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
       ],
       "callback_symbols": [
         "on_select",
@@ -2628,7 +2631,8 @@
       "public_header": "include/cui/cui_command.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_command_events.h"
+        "include/cui/cui_command_events.h",
+        "include/cui/cui_bridge.h"
       ],
       "handler_types": [
         "cui_command_event_handler"

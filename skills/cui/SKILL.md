@@ -505,6 +505,13 @@ or Go's `SupportsMenuCommandNotifications`. The typed record is ACTIVATE and
 its legacy snapshot is CHANGE. The poll drains the shared queue, so use one
 path per side effect. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
+Retained C Command uses `CUI_BRIDGE_VALUE_COMMAND_V1` for query, selection
+and Item confirmation. Probe the bit and drain the existing queue. Query
+and selection belong to the Command. Confirmation belongs to the Item.
+Use the source/index flags to interpret input evidence. Foreign builders
+still use their legacy Change and Item Click for Command. See
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
+
 Check `interaction_notification_categories_v1` before reading the shared typed
 stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use
 `poll_interaction_notification_v1`. Go uses `InteractionNotificationCategoriesV1`

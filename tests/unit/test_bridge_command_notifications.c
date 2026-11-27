@@ -1,0 +1,225 @@
+/* SPDX-License-Identifier: MIT */
+#define CUI_BRIDGE_BUILD 1
+#include "../../src/bridge/cui_bridge.c"
+#include <assert.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node command, first, second;
+} palette;
+
+static bool same(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+static palette create(uint32_t events) {
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 640,
+                                  .height = 480,
+                                  .max_events = events};
+    cui_bridge_status status;
+    palette p = {.app = cui_bridge_create(&options, &status)};
+    assert(p.app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, root, CUI_BRIDGE_COMMAND, "actions", &p.command) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "open", &p.first) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "resume", &p.second) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, p.first, "Open") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, p.second, "Résumé") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    return p;
+}
+static cui_bridge_status poll(const palette *p, uint32_t mask, cui_bridge_notification_v1 *event,
+                              char *text, uint32_t capacity, uint32_t *required) {
+    if (!mask)
+        return cui_bridge_poll_notification_v1(p->app, sizeof *event, event, text, capacity,
+                                               required);
+    return cui_bridge_poll_value_notification_v1(p->app, sizeof *event, mask, event, text, capacity,
+                                                 required);
+}
+static cui_bridge_notification_v1 next(const palette *p, uint32_t mask, const char *query) {
+    cui_bridge_notification_v1 event;
+    char text[4097];
+    uint32_t required;
+    assert(poll(p, mask, &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.text_length == strlen(query) && event.legacy.text_length == event.text_length);
+    assert(required == event.text_length + 1 && !strcmp(text, query));
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence);
+    assert(event.frame_sequence == event.legacy.frame_sequence);
+    assert(same(event.node, event.legacy.node));
+    return event;
+}
+static void empty(const palette *p) {
+    cui_bridge_notification_v1 event;
+    char text[1];
+    uint32_t required;
+    assert(poll(p, CUI_BRIDGE_VALUE_COMMAND_V1, &event, text, sizeof text, &required) ==
+           CUI_BRIDGE_EMPTY);
+}
+static void payload(cui_bridge_notification_v1 event, uint32_t reason, cui_bridge_node origin,
+                    cui_bridge_node related, uint16_t source, uint32_t index) {
+    bool activate = reason == CUI_BRIDGE_COMMAND_ACTIVATE_V1;
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND);
+    assert(event.kind == (activate ? CUI_BRIDGE_NOTIFY_ACTIVATE : CUI_BRIDGE_NOTIFY_CHANGE));
+    assert(event.legacy.type == (activate ? CUI_BRIDGE_EVENT_CLICK : CUI_BRIDGE_EVENT_CHANGE));
+    assert(event.node_kind == (activate ? CUI_BRIDGE_ITEM : CUI_BRIDGE_COMMAND));
+    cui_bridge_command_notice_v1 command = event.payload.command;
+    assert(same(event.node, origin) && command.reason == reason && same(command.related, related));
+    assert(command.source == source);
+    uint16_t flags = source ? CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 : 0;
+    if (index != UINT32_MAX)
+        flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    assert(command.flags == flags && command.event_index == (index == UINT32_MAX ? 0 : index));
+    assert(same(event.legacy.selected, activate ? (cui_bridge_node){0} : related));
+    assert(event.legacy.value == (activate ? 0 : related.slot));
+}
+static void key(const palette *p, cui_bridge_key k) {
+    assert(cui_bridge_queue_key(p->app, CUI_BRIDGE_KEY_DOWN, k, 0, 0) == CUI_BRIDGE_OK);
+}
+static void focus_query(const palette *p) {
+    cui_focus(p->app->ui, cui_command_input_id(p->app->nodes[p->command.slot].id));
+    assert(cui_bridge_step(p->app, .016f) == CUI_BRIDGE_OK);
+}
+static void query_order_and_lifetime(void) {
+    const char *query = "  résumé ";
+    palette p = create(8);
+    empty(&p);
+    assert(cui_bridge_set_text(p.app, p.command, query) == CUI_BRIDGE_OK);
+    empty(&p);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+
+    cui_bridge_notification_v1 untouched, output;
+    memset(&untouched, 0xab, sizeof untouched);
+    memcpy(&output, &untouched, sizeof output);
+    char tiny[] = "x";
+    uint32_t required = 0;
+    assert(poll(&p, CUI_BRIDGE_VALUE_COMMAND_V1, &output, tiny, sizeof tiny, &required) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(!memcmp(&output, &untouched, sizeof output) && !strcmp(tiny, "x") &&
+           required == strlen(query) + 1);
+
+    /* Reuse the selected slot before consuming either record. The old Item
+     * generation and the raw query must survive independently of live state. */
+    assert(cui_bridge_node_remove(p.app, p.second) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement;
+    assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "replacement", &replacement) ==
+           CUI_BRIDGE_OK);
+    assert(replacement.slot == p.second.slot && !same(replacement, p.second));
+    assert(cui_bridge_set_text(p.app, p.command, "new") == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 selection = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, query);
+    payload(selection, CUI_BRIDGE_COMMAND_SELECTION_V1, p.command, p.second,
+            CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1, UINT32_MAX);
+    cui_bridge_notification_v1 change = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, query);
+    payload(change, CUI_BRIDGE_COMMAND_QUERY_V1, p.command, p.second,
+            CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1, UINT32_MAX);
+    assert(selection.frame_sequence == change.frame_sequence);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
+static void keyboard_and_old_polls(void) {
+    palette p = create(8);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_DOWN_ARROW);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 selection = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "");
+    payload(selection, CUI_BRIDGE_COMMAND_SELECTION_V1, p.command, p.second,
+            CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    cui_bridge_notification_v1 first = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "");
+    payload(first, CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.second, p.command,
+            CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
+    cui_bridge_notification_v1 old = next(&p, CUI_BRIDGE_VALUE_SELECTION_V1, "");
+    assert(old.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && old.payload_kind == CUI_BRIDGE_PAYLOAD_NONE &&
+           !old.payload.command.reason && !old.payload.command.related.slot);
+    assert(old.frame_sequence == first.frame_sequence &&
+           first.frame_sequence == selection.frame_sequence);
+    assert(old.legacy.type == CUI_BRIDGE_EVENT_CLICK && same(old.node, p.second));
+    empty(&p);
+
+    assert(cui_bridge_queue_text(p.app, "open") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    old = next(&p, 0, "open");
+    assert(old.kind == CUI_BRIDGE_NOTIFY_CHANGE && old.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
+           same(old.node, p.command) && same(old.legacy.selected, p.first));
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "open"), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
+            p.first, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
+            p.first, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+
+    assert(cui_bridge_set_text(p.app, p.command, "no match") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 miss = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "no match");
+    assert(miss.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
+           miss.payload.command.reason == CUI_BRIDGE_COMMAND_QUERY_V1);
+    assert(same(miss.payload.command.related, (cui_bridge_node){0}));
+    assert(same(miss.legacy.selected, p.first) && miss.legacy.value == p.first.slot);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+
+static void pointer_and_accessibility(void) {
+    palette p = create(8);
+    cui_bridge_rect rect;
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.second, &rect) == CUI_BRIDGE_OK);
+    float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
+    assert(cui_bridge_queue_pointer(p.app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(p.app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            p.second, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.second,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+
+    cui_id row = cui_command_row_id(p.app->nodes[p.command.slot].id, (cui_command_index){0, 0});
+    assert(cui_queue_accessibility_action(p.app->ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            p.first, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.first,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+
+    assert(cui_bridge_set_disabled(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+static void full_queue_and_stale_origin(void) {
+    palette p = create(1);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_DOWN_ARROW);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_CAPACITY);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            p.second, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty(&p);
+
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(p.app, p.second) == CUI_BRIDGE_OK);
+    empty(&p);
+    cui_bridge_destroy(p.app);
+}
+int main(void) {
+    assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
+    assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
+    query_order_and_lifetime();
+    keyboard_and_old_polls();
+    pointer_and_accessibility();
+    full_queue_and_stale_origin();
+}

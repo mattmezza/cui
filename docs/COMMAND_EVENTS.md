@@ -103,5 +103,12 @@ busy presentation and does not suppress existing nonempty-row confirmation.
 No submission emits nothing and registers no callback. Command rows retain OPTION with the existing pointer_activatable detail; actual
 accessibility FOCUS and ACTIVATE are supported without a role remap. This does not
 claim broader foreign/platform accessibility parity. Custom content, matching and binding
-callbacks remain separate APIs. Native synchronous observers do not add bridge or
-Python/Node/Go/Rust event categories.
+callbacks remain separate APIs.
+
+## Retained Command
+
+The retained C bridge separately exposes opt-in notifications for edits,
+selection and Item confirmation after submission. The C bridge drains its
+existing queue with the same legacy ordering. The immediate callbacks above
+remain synchronous and include the empty-query cancel request. See
+[retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation).

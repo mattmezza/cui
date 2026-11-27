@@ -8733,8 +8733,8 @@
         {
           "name": "retained Command query, selection and Item activation notifications",
           "status": "tested",
-          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/python/test_value_notifications_v1.py", "bindings/node/test/value-notifications-v1.test.cjs", "docs/BRIDGE_VALUE_NOTIFICATIONS.md"],
-          "scope": "C, Python and JS/TS snapshots preserve the original queue and provide proven input source and index. Go and Rust retain legacy Change and Click."
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/python/test_value_notifications_v1.py", "bindings/node/test/value-notifications-v1.test.cjs", "bindings/go/cui/value_notifications_v1_test.go", "bindings/rust/tests/value_notifications_v1.rs", "scripts/test_notification_bindings.py", "docs/BRIDGE_VALUE_NOTIFICATIONS.md"],
+          "scope": "Retained C and all five language builders distinguish Query, Selection and Item activation on the shared queue. Snapshots copy the query and include input source and index when available. Go and Rust exercise bundled, shared and older compatible bridges."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

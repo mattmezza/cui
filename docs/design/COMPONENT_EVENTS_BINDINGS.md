@@ -436,7 +436,7 @@ representation. **No notification emission promise is inferred from membership.*
 | ComboBox, Menu, DropdownButton | Retained C and all five language builders can opt into copied ComboBox changes and Menu or DropdownButton activations on the regular queue. |
 | Image, Kbd, Label, Marker, Message, MessageScroller, Progress, Shimmer, Skeleton, Spinner, Tag, Tooltip | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 | Form, OtpInput, Questionnaire, Speech, Carousel, DescriptionList, Dock, Resizable, Root View, Scrollable | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
-| Command | Retained C, Python, JS and TS can distinguish query, selection and Item activation with optional input evidence. Go and Rust still use legacy records. Immediate cancellation requests remain a native C API. |
+| Command | Retained C and all five language builders can distinguish query, selection and Item activation with optional input evidence. Immediate cancellation requests remain a native C API. |
 | Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, Tree, VirtualList, Chart, Plot, Table, TextView | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. |
 
 Toolbar, Sidebar, Scrollable, HoverCard and Tooltip in that remainder now have direct-C typed facades,

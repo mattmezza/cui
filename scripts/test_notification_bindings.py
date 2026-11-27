@@ -165,29 +165,38 @@ def main():
         add('rust_interactions_' + mode,
             rust + ['--test', 'value_notifications_v1', 'interaction_notification_negotiation', '--', '--exact'],
             {**rust_value_dynamic, 'LD_PRELOAD': rust_value_fixture, 'CUI_VALUE_FIXTURE': mode})
-    # These picker fixtures describe the same V1 bytes for all runtimes.
-    picker_fixture = build / 'libcui_picker_value_fixture.so'
+    # These component fixtures describe the same V1 bytes for all runtimes.
+    component_fixture = build / 'libcui_component_value_fixture.so'
     run([env.get('CC', 'cc'), '-std=c11', '-Wall', '-Wextra', '-Werror', '-pedantic',
          '-fPIC', '-shared', '-I' + str(source / 'include'),
          source / 'bindings/node/test/value-notifications-provider.c', '-Wl,--no-as-needed',
-         library, '-Wl,-rpath,' + str(library.parent), '-o', picker_fixture], source, env)
+         library, '-Wl,-rpath,' + str(library.parent), '-o', component_fixture], source, env)
     for mode in ('picker-subset', 'picker-bad-date', 'picker-bad-time', 'picker-bad-color',
                  'picker-unadvertised'):
         add('go_' + mode,
             go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestPickerNotificationV1Protocol$', '-count=1'],
-            {'CUI_BRIDGE_LIBRARY': picker_fixture, 'CUI_VALUE_FIXTURE': mode})
+            {'CUI_BRIDGE_LIBRARY': component_fixture, 'CUI_VALUE_FIXTURE': mode})
         add('rust_' + mode,
             rust + ['--test', 'value_notifications_v1', 'picker_notification_protocol', '--', '--exact'],
-            {**dynamic, 'LD_PRELOAD': picker_fixture, 'CUI_VALUE_FIXTURE': mode})
+            {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': mode})
+    add('go_command_invalid_index',
+        go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestCommandNotificationV1Protocol$', '-count=1'],
+        {'CUI_BRIDGE_LIBRARY': component_fixture, 'CUI_VALUE_FIXTURE': 'command-bad-index'})
+    add('rust_command_invalid_index',
+        rust + ['--test', 'value_notifications_v1', 'command_notification_protocol', '--', '--exact'],
+        {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': 'command-bad-index'})
     if partial:
         add('go_interactions_partial_provider',
-            go + ['-tags', 'cui_dynamic', './cui', '-run', '^(TestInteractionNotificationV1MixedFIFO|TestPickerInteractionV1)$', '-count=1'],
+            go + ['-tags', 'cui_dynamic', './cui', '-run', '^(TestInteractionNotificationV1MixedFIFO|TestPickerInteractionV1|TestCommandInteractionV1)$', '-count=1'],
             {'CUI_BRIDGE_LIBRARY': partial, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_interaction_notification_v1_mixed_fifo', '--', '--exact'],
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_picker_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_picker_interactions', '--', '--exact'],
+            {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
+        add('rust_command_interactions_partial_provider',
+            rust + ['--test', 'value_notifications_v1', 'real_command_interactions', '--', '--exact'],
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
     if value_older:
         add('go_value_older_library',

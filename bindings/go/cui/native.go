@@ -299,6 +299,9 @@ static cui_bridge_menu_command_notice_v1 go_notification_menu_command(const cui_
 static cui_bridge_date go_notification_date(const cui_bridge_notification_v1 *n) { return n->payload.date; }
 static cui_bridge_time go_notification_time(const cui_bridge_notification_v1 *n) { return n->payload.time; }
 static uint32_t go_notification_color(const cui_bridge_notification_v1 *n) { return n->payload.color_rgba; }
+static cui_bridge_command_notice_v1 go_notification_command(const cui_bridge_notification_v1 *n) {
+ return n->payload.command;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -4008,7 +4011,7 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_COMMAND)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -8554,6 +8557,7 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_DATE_V1, InteractionDateChangeV1},
 	{C.CUI_BRIDGE_VALUE_TIME_V1, InteractionTimeChangeV1},
 	{C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1, InteractionColorChangeV1},
+	{C.CUI_BRIDGE_VALUE_COMMAND_V1, InteractionCommandV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -8680,6 +8684,10 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		notice.MenuCommand = &value
 	case C.CUI_BRIDGE_PAYLOAD_DATE, C.CUI_BRIDGE_PAYLOAD_TIME, C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
 		return a.decodePickerNotificationV1(raw, text)
+	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
+		var value CommandNotificationV1
+		value, err = a.decodeCommandNotificationV1(raw, text)
+		notice.Command = &value
 	default:
 		value, present, err := a.decodeValueNotificationV1(raw, text)
 		if !present || err != nil {
@@ -8691,6 +8699,55 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		return InteractionNotificationV1{}, false, err
 	}
 	return notice, true, nil
+}
+
+func (a *App) decodeCommandNotificationV1(raw C.cui_bridge_notification_v1, text string) (CommandNotificationV1, error) {
+	wire := C.go_notification_command(&raw)
+	related, selected := wire.related, raw.legacy.selected
+	if raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.legacy.checked != 0 || (related.slot == 0) != (related.generation == 0) ||
+		(selected.slot == 0) != (selected.generation == 0) || related == raw.node {
+		return CommandNotificationV1{}, errors.New("invalid Command notification")
+	}
+
+	reason := CommandReasonV1(wire.reason)
+	var query *string
+	switch reason {
+	case CommandQueryV1, CommandSelectionV1:
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != C.CUI_BRIDGE_COMMAND ||
+			raw.text_length > 4096 || (reason == CommandSelectionV1 &&
+			(related.slot == 0 || related != selected || raw.legacy.value != C.double(related.slot))) {
+			return CommandNotificationV1{}, errors.New("invalid Command change notification")
+		}
+		query = &text
+	case CommandActivateV1:
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE || raw.node_kind != C.CUI_BRIDGE_ITEM ||
+			related.slot == 0 || raw.text_length != 0 || selected.slot != 0 || raw.legacy.value != 0 {
+			return CommandNotificationV1{}, errors.New("invalid Command activation notification")
+		}
+	default:
+		return CommandNotificationV1{}, errors.New("invalid Command notification reason")
+	}
+
+	validEvidence := validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index)
+	if wire.source == C.CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1 {
+		validEvidence = reason != CommandActivateV1 && wire.flags == C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 && wire.event_index == 0
+	}
+	if !validEvidence {
+		return CommandNotificationV1{}, errors.New("invalid Command notification evidence")
+	}
+	n := CommandNotificationV1{
+		Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)}, Node: a.nodes[keyID(raw.node)],
+		NodeKind: uint32(raw.node_kind), Frame: uint64(raw.frame_sequence),
+		Legacy: copyLegacySnapshotV1(raw.legacy, text), Reason: reason, Query: query,
+		RelatedHandle: Handle{uint32(related.slot), uint32(related.generation)},
+		RelatedNode:   a.nodes[keyID(related)], Source: CommandSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		n.EventIndex = &index
+	}
+	return n, nil
 }
 
 func (a *App) decodePickerNotificationV1(raw C.cui_bridge_notification_v1, text string) (InteractionNotificationV1, bool, error) {

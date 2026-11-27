@@ -2,11 +2,12 @@
 use cui_builders::*;
 
 fn main() -> Result<()> {
-    let mut app = App::headless(600., 540.)?;
+    let mut app = App::headless(600., 700.)?;
     let categories = app.interaction_notification_categories_v1()?;
     assert!(categories.contains(&InteractionNotificationCategoryV1::MenuCommand));
     assert!(categories.contains(&InteractionNotificationCategoryV1::ButtonGroupChange));
     assert!(categories.contains(&InteractionNotificationCategoryV1::DateChange));
+    assert!(categories.contains(&InteractionNotificationCategoryV1::Command));
 
     let root = app
         .build_root(Kind::Column, "reports")?
@@ -34,6 +35,17 @@ fn main() -> Result<()> {
         day,
     };
     app.date(calendar, february(27))?;
+    let palette = app
+        .build_child(root, Kind::Command, "actions")?
+        .visual_size(300., 110.)?
+        .finish();
+    app.build_child(palette, Kind::Item, "open-report")?
+        .text("Open report")?
+        .finish();
+    let export_report = app
+        .build_child(palette, Kind::Item, "export-report")?
+        .text("Export report")?
+        .finish();
     let status = app
         .build_child(root, Kind::Label, "status")?
         .text("Ready to export")?
@@ -51,6 +63,10 @@ fn main() -> Result<()> {
         click(&mut app, bounds)?;
     }
     let bounds = app.calendar_day_bounds(calendar, february(29))?;
+    click(&mut app, bounds)?;
+    app.text(palette, "export")?;
+    app.step(0.016)?;
+    let bounds = app.command_item_bounds(palette, export_report)?;
     click(&mut app, bounds)?;
     while let Some(event) = app.poll_interaction_notification_v1()? {
         match event {
@@ -75,6 +91,13 @@ fn main() -> Result<()> {
                 );
                 println!("{message}");
                 app.text(status, &message)?;
+            }
+            InteractionNotificationV1::Command(event)
+                if event.reason == CommandReasonV1::Activate
+                    && event.metadata.node == Some(export_report) =>
+            {
+                println!("Command palette: Export report");
+                app.text(status, "Report export requested")?;
             }
             _ => {}
         }

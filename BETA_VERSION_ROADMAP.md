@@ -139,9 +139,8 @@ Beta is ready only when all five outcomes below have evidence:
    all five bindings can read their supported typed categories in one stream.
    Retained C and all five language bindings expose typed date, time and RGBA
    changes for Calendar, DatePicker, default TimeField and ColorPicker.
-   Retained C, Python, JavaScript and TypeScript distinguish Command query
+   Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
-   Go and Rust support for typed Command remains open.
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and

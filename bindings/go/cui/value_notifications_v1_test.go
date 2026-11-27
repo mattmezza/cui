@@ -297,6 +297,107 @@ func TestValueNotificationV1Protocol(t *testing.T) {
 	}
 }
 
+func TestCommandInteractionV1(t *testing.T) {
+	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
+		t.Skip("explicit bridge library required")
+	}
+	a := app(t)
+	first, second := Item("open", "Open"), Item("resume", "Résumé")
+	clicks, changes := 0, 0
+	second.OnClick(func(Event) { clicks++ })
+	palette := Command("actions").Children(first, second).OnChange(func(Event) { changes++ })
+	save := Button("save").Text("Save")
+	check(t, a.Mount(Column("root").Children(palette, save)))
+	check(t, a.Step(0))
+	check(t, palette.SetText("  résumé "))
+	check(t, a.Step(0))
+	bounds, err := a.CommandItemBounds(palette, second)
+	check(t, err)
+	clickRect(t, a, bounds)
+	press(t, a, save)
+	next := func() InteractionNotificationV1 {
+		t.Helper()
+		n, ok, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if !ok {
+			t.Fatal("missing interaction record")
+		}
+		return n
+	}
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if slices.Contains(categories, InteractionCommandV1) == partial {
+		t.Fatalf("Command category: %v", categories)
+	}
+
+	firstRecord, secondRecord, thirdRecord, other := next(), next(), next(), next()
+	if partial {
+		for _, record := range []InteractionNotificationV1{firstRecord, secondRecord} {
+			if record.Value == nil || record.Value.Kind != ValueNotificationLegacyV1 ||
+				record.Value.Legacy.Text != "  résumé " || record.Value.Node != palette {
+				t.Fatalf("legacy Command change: %+v", record)
+			}
+		}
+		if thirdRecord.Value == nil || thirdRecord.Value.Kind != ValueNotificationActivationV1 ||
+			thirdRecord.Value.Node != second {
+			t.Fatalf("legacy Command Item Click: %+v", thirdRecord)
+		}
+	} else {
+		selection, query, activation := firstRecord.Command, secondRecord.Command, thirdRecord.Command
+		if selection == nil || selection.Reason != CommandSelectionV1 || selection.Source != CommandSourceProgrammaticV1 ||
+			selection.Query == nil || *selection.Query != "  résumé " || selection.Node != palette ||
+			selection.RelatedNode != second || selection.EventIndex != nil {
+			t.Fatalf("typed Command selection: %+v", selection)
+		}
+		if query == nil || query.Reason != CommandQueryV1 || query.Frame != selection.Frame ||
+			query.Query == nil || *query.Query != *selection.Query || query.RelatedHandle != selection.RelatedHandle {
+			t.Fatalf("typed Command query: %+v", query)
+		}
+		if activation == nil || activation.Reason != CommandActivateV1 || activation.Node != second ||
+			activation.RelatedNode != palette || activation.Handle != selection.RelatedHandle ||
+			activation.Source != CommandSourcePointerV1 || activation.EventIndex == nil ||
+			*activation.EventIndex != 1 || activation.Query != nil || activation.Frame <= query.Frame {
+			t.Fatalf("typed Command activation: %+v", activation)
+		}
+	}
+	if other.Value == nil || other.Value.Kind != ValueNotificationActivationV1 || other.Value.Node != save {
+		t.Fatalf("ordinary Click in mixed queue: %+v", other)
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || changes != 0 || clicks != 0 {
+		t.Fatal("manual poll replayed handlers")
+	}
+	clickRect(t, a, bounds)
+	count, err = a.Dispatch()
+	check(t, err)
+	if count != 1 || clicks != 1 {
+		t.Fatal("legacy callback did not receive fresh Item Click")
+	}
+	if !partial {
+		check(t, a.Close())
+		if *secondRecord.Command.Query != "  résumé " {
+			t.Fatal("copied query lost after closing")
+		}
+	}
+}
+
+func TestCommandNotificationV1Protocol(t *testing.T) {
+	if os.Getenv("CUI_VALUE_FIXTURE") != "command-bad-index" {
+		t.Skip("requires synthetic Command protocol fixture")
+	}
+	a := app(t)
+	got, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if !slices.Equal(got, []InteractionNotificationCategoryV1{InteractionCommandV1}) {
+		t.Fatalf("synthetic categories: %v", got)
+	}
+	if _, ok, err := a.PollInteractionNotificationV1(); ok || err == nil {
+		t.Fatal("accepted programmatic Command evidence with an input index")
+	}
+}
+
 func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
 	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
@@ -329,7 +430,7 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	want := append(base, InteractionAttachmentActionV1, InteractionDialogActionV1,
 		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
 		InteractionDateChangeV1, InteractionTimeChangeV1, InteractionColorChangeV1,
-		InteractionButtonGroupChangeV1)
+		InteractionCommandV1, InteractionButtonGroupChangeV1)
 	if !slices.Equal(categories, want) {
 		t.Fatalf("current provider categories: %v", categories)
 	}

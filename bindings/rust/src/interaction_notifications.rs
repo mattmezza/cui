@@ -1,9 +1,10 @@
 use crate::{
-    attachment, checked_value_notification_functions_v1, combobox_notifications, dialog,
-    menu_command_notifications, App, AttachmentActionNotificationV1, ButtonGroupChange,
-    ComboBoxChangeNotificationV1, Date, DialogActionNotificationV1, DialogCloseNotificationV1,
-    Kind, MenuCommandNotificationV1, MetadataV1, NotificationRawV1, RawNode, Result, Time,
-    ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
+    attachment, checked_value_notification_functions_v1, combobox_notifications,
+    command_notifications, dialog, menu_command_notifications, App, AttachmentActionNotificationV1,
+    ButtonGroupChange, ComboBoxChangeNotificationV1, CommandNotificationV1, Date,
+    DialogActionNotificationV1, DialogCloseNotificationV1, Kind, MenuCommandNotificationV1,
+    MetadataV1, NotificationRawV1, RawNode, Result, Time, ValueNotificationV1,
+    NOTIFICATION_PROTOCOL_ERROR,
 };
 
 const DATE_PAYLOAD: u32 = 13;
@@ -29,6 +30,7 @@ pub enum InteractionNotificationCategoryV1 {
     DateChange,
     TimeChange,
     ColorChange,
+    Command,
     ButtonGroupChange,
 }
 
@@ -46,6 +48,7 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         (1 << DATE_PAYLOAD, DateChange),
         (1 << TIME_PAYLOAD, TimeChange),
         (1 << COLOR_PAYLOAD, ColorChange),
+        (1 << command_notifications::PAYLOAD_V1, Command),
     ]
 };
 
@@ -70,6 +73,7 @@ pub enum InteractionNotificationV1 {
     TimeChange(MetadataV1, Time),
     /// An unsigned packed RRGGBBAA from a ColorPicker.
     ColorChange(MetadataV1, u32),
+    Command(CommandNotificationV1),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -127,6 +131,7 @@ impl App {
                 self.decode_menu_command(raw, text).map(MenuCommand)
             }
             DATE_PAYLOAD | TIME_PAYLOAD | COLOR_PAYLOAD => self.decode_picker(raw, text),
+            command_notifications::PAYLOAD_V1 => self.decode_command(raw, text).map(Command),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }

@@ -9,15 +9,16 @@ import (
 )
 
 func main() {
-	app, err := cui.New(cui.Options{Title: "Reports", Width: 600, Height: 540})
+	app, err := cui.New(cui.Options{Title: "Reports", Width: 600, Height: 700})
 	must(err)
 	defer app.Close()
 	categories, err := app.InteractionNotificationCategoriesV1()
 	must(err)
 	if !slices.Contains(categories, cui.InteractionMenuCommandV1) ||
 		!slices.Contains(categories, cui.InteractionButtonGroupChangeV1) ||
-		!slices.Contains(categories, cui.InteractionDateChangeV1) {
-		panic("this example requires Menu, ButtonGroup and Date notifications")
+		!slices.Contains(categories, cui.InteractionDateChangeV1) ||
+		!slices.Contains(categories, cui.InteractionCommandV1) {
+		panic("this example requires Menu, ButtonGroup, Date and Command notifications")
 	}
 
 	csv := cui.Item("csv", "CSV")
@@ -25,8 +26,11 @@ func main() {
 	grid := cui.Button("grid").Text("Grid")
 	layout := cui.ButtonGroup("layout").Children(grid).ButtonGroupSelection(cui.ButtonGroupMultiple)
 	calendar := cui.Calendar("schedule").Date(cui.Date{Year: 2024, Month: 2, Day: 27})
+	exportReport := cui.Item("export-report", "Export report")
+	palette := cui.Command("actions").VisualSize(300, 110).
+		Children(cui.Item("open-report", "Open report"), exportReport)
 	status := cui.Label("Ready to export")
-	must(app.Mount(cui.Column("reports").GapPx(12).Children(export, layout, calendar, status)))
+	must(app.Mount(cui.Column("reports").GapPx(12).Children(export, layout, calendar, palette, status)))
 	must(app.Step(.016))
 
 	click := func(bounds cui.Rect) {
@@ -41,6 +45,11 @@ func main() {
 		click(bounds)
 	}
 	bounds, err := app.CalendarDayBounds(calendar, cui.Date{Year: 2024, Month: 2, Day: 29})
+	must(err)
+	click(bounds)
+	must(palette.SetText("export"))
+	must(app.Step(.016))
+	bounds, err = app.CommandItemBounds(palette, exportReport)
 	must(err)
 	click(bounds)
 	for {
@@ -60,6 +69,10 @@ func main() {
 			message := fmt.Sprintf("Run date: %04d-%02d-%02d", date.Year, date.Month, date.Day)
 			fmt.Println(message)
 			must(status.SetText(message))
+		case event.Command != nil && event.Command.Reason == cui.CommandActivateV1 &&
+			event.Command.Node == exportReport:
+			fmt.Println("Command palette: Export report")
+			must(status.SetText("Report export requested"))
 		}
 	}
 	must(app.Step(.016))

@@ -15,6 +15,7 @@ const (
 	InteractionDateChangeV1        InteractionNotificationCategoryV1 = "date-change"
 	InteractionTimeChangeV1        InteractionNotificationCategoryV1 = "time-change"
 	InteractionColorChangeV1       InteractionNotificationCategoryV1 = "color-change"
+	InteractionCommandV1           InteractionNotificationCategoryV1 = "command"
 	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
 )
 
@@ -46,6 +47,44 @@ type ColorChangeNotificationV1 struct {
 	RGBA uint32
 }
 
+// CommandReasonV1 distinguishes a query edit, an Item selection and an Item invocation.
+type CommandReasonV1 uint32
+
+const (
+	CommandQueryV1 CommandReasonV1 = iota + 1
+	CommandSelectionV1
+	CommandActivateV1
+)
+
+// CommandSourceV1 identifies the available origin of a retained Command event.
+type CommandSourceV1 uint16
+
+const (
+	CommandSourceUnknownV1 CommandSourceV1 = iota
+	CommandSourceProgrammaticV1
+	CommandSourcePointerV1
+	CommandSourceKeyboardV1
+	CommandSourceAccessibilityV1
+)
+
+// CommandNotificationV1 owns a Command or Item event from the shared queue.
+// For Query and Selection, RelatedHandle identifies the selected Item or is zero
+// when a query leaves no selection. For Activate it identifies the owning Command.
+// Query is present for both change reasons. EventIndex is present only when known.
+type CommandNotificationV1 struct {
+	Handle        Handle
+	Node          *Node
+	NodeKind      uint32
+	Frame         uint64
+	Legacy        LegacySnapshotV1
+	Reason        CommandReasonV1
+	RelatedHandle Handle
+	RelatedNode   *Node
+	Query         *string
+	Source        CommandSourceV1
+	EventIndex    *uint32
+}
+
 // ButtonGroupNotificationV1 adds the historical owner and legacy snapshot to
 // the copied selection change.
 type ButtonGroupNotificationV1 struct {
@@ -66,5 +105,6 @@ type InteractionNotificationV1 struct {
 	DateChange        *DateChangeNotificationV1
 	TimeChange        *TimeChangeNotificationV1
 	ColorChange       *ColorChangeNotificationV1
+	Command           *CommandNotificationV1
 	ButtonGroupChange *ButtonGroupNotificationV1
 }

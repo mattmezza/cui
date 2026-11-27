@@ -336,7 +336,7 @@ polling. Python returns a `CommandNotificationV1` with `related_handle` and
 optional `related_node`. In JavaScript or TypeScript the fields are
 `relatedHandle` and `relatedNode`. Query and Selection carry the copied query
 and selected Item. Activate carries the Command as its related node and
-has no query. Go and Rust currently use the legacy projection.
+has no query.
 
 This example mounts a palette and a status label. It filters the palette
 and clicks the resulting Item using its rendered bounds. Run it headlessly
@@ -402,6 +402,21 @@ try {
 Both print `Export selected`. See the [binding setup guide](BINDING_BUILDERS.md)
 for installation. Callback dispatch consumes the same records. Use a manual
 step and poll if you handle the action through a typed notification.
+
+### Read Command events from Go and Rust
+
+In Go, check for `InteractionCommandV1` and read the `Command` field of
+`InteractionNotificationV1`. The record has a typed `Reason`, the
+`RelatedHandle` and optional `RelatedNode`, and an optional copied `Query`.
+In Rust, check for `InteractionNotificationCategoryV1::Command` and match
+`InteractionNotificationV1::Command`. The record has a typed `reason`,
+the `related_handle` and optional `related_node`, and `query()` borrows
+from the owned event. An empty query on a Query or Selection event is a
+present empty string. Activation has no query. Both bindings report a typed
+source and an optional frame-local input index.
+
+The [shared stream examples below](#read-one-typed-interaction-stream) use
+these records to filter a palette and invoke its Item.
 
 ## Typed picker changes
 
@@ -522,10 +537,11 @@ the same records and manual polling invokes no callbacks.
 
 Runnable [Go](../bindings/go/examples/interaction_notifications/main.go) and
 [Rust](../bindings/rust/examples/interaction_notifications.rs) examples build an
-export toolbar and Calendar. They supply pointer input to each control and
+export toolbar, Calendar and Command palette. They supply pointer input to each control and
 use the typed events to update a status label. Run from the indicated binding
-directory with a current bundled or shared provider. The expected output is
-`Export CSV`, `Grid selected: true`, and `Run date: 2024-02-29`.
+directory with a current bundled or shared provider. The examples print
+`Export CSV`, `Grid selected: true`, `Run date: 2024-02-29`, and
+`Command palette: Export report`.
 
 ```sh
 # bindings/go

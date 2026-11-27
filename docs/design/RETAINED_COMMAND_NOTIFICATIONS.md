@@ -61,7 +61,7 @@ the query string would leave selection indistinguishable from an edit.
    streams, old providers, and dispatch coexistence. Legacy polls stay callable.
 3. Add the equivalent Go and Rust snapshots and verify bundled/shared providers.
 
-The initial C slice leaves foreign typed Command snapshots omitted. Their
-existing Command setters, Change and Item Click continue through the legacy
-projection. Tree selection/checked mutations and Sidebar reselection have
+The language builders expose the copied snapshots through their shared typed
+poll. Existing Command setters, Change and Item Click continue through the
+legacy projection. Tree selection/checked mutations and Sidebar reselection have
 different producer rules and require separate coverage and design.

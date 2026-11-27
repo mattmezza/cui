@@ -398,6 +398,115 @@ fn real_initial_boolean_and_table_views() {
 }
 
 #[test]
+fn real_command_interactions() {
+    use InteractionNotificationV1::{Command, Value};
+    let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
+    if !real() && !partial {
+        return;
+    }
+    let mut app = App::headless(640., 480.).unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    let palette = app.child(root, Kind::Command, "actions").unwrap();
+    let first = app.child(palette, Kind::Item, "open").unwrap();
+    let second = app.child(palette, Kind::Item, "resume").unwrap();
+    let save = app.child(root, Kind::Button, "save").unwrap();
+    app.text(first, "Open").unwrap();
+    app.text(second, "Résumé").unwrap();
+    app.text(save, "Save").unwrap();
+    let clicks = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = clicks.clone();
+    app.on_click(second, move || count.set(count.get() + 1))
+        .unwrap();
+    app.on_change_event(palette, |_| panic!("replayed Command change"))
+        .unwrap();
+
+    app.step(0.).unwrap();
+    app.text(palette, "  résumé ").unwrap();
+    app.step(0.).unwrap();
+    let bounds = app.command_item_bounds(palette, second).unwrap();
+    press_bounds(&mut app, bounds, 0.5);
+    press(&mut app, save);
+
+    let categories = app.interaction_notification_categories_v1().unwrap();
+    assert_eq!(
+        categories.contains(&InteractionNotificationCategoryV1::Command),
+        !partial
+    );
+    let mut next = || app.poll_interaction_notification_v1().unwrap().unwrap();
+    let records = (next(), next(), next(), next());
+    let mut saved = None;
+    match records {
+        (
+            Value(ValueNotificationV1::Legacy(selection)),
+            Value(ValueNotificationV1::Legacy(query)),
+            Value(ValueNotificationV1::Activation(activation)),
+            Value(ValueNotificationV1::Activation(other)),
+        ) if partial => {
+            assert_eq!(selection.legacy.text, "  résumé ");
+            assert_eq!(query.legacy.text, "  résumé ");
+            assert_eq!(query.node, Some(palette));
+            assert_eq!(activation.node, Some(second));
+            assert_eq!(other.node, Some(save));
+        }
+        (
+            Command(selection),
+            Command(query),
+            Command(activation),
+            Value(ValueNotificationV1::Activation(other)),
+        ) if !partial => {
+            assert_eq!(selection.reason, CommandReasonV1::Selection);
+            assert_eq!(selection.source, Some(CommandSourceV1::Programmatic));
+            assert_eq!(selection.query(), Some("  résumé "));
+            assert_eq!(selection.event_index, None);
+            assert_eq!(selection.metadata.node, Some(palette));
+            assert_eq!(selection.related_node, Some(second));
+
+            assert_eq!(query.reason, CommandReasonV1::Query);
+            assert_eq!(query.query(), selection.query());
+            assert_eq!(query.related_handle, selection.related_handle);
+            assert_eq!(query.metadata.frame, selection.metadata.frame);
+
+            assert_eq!(activation.reason, CommandReasonV1::Activate);
+            assert_eq!(activation.metadata.node, Some(second));
+            assert_eq!(activation.metadata.handle, selection.related_handle);
+            assert_eq!(activation.related_node, Some(palette));
+            assert_eq!(activation.source, Some(CommandSourceV1::Pointer));
+            assert_eq!(activation.event_index, Some(1));
+            assert_eq!(activation.query(), None);
+            assert!(activation.metadata.frame > query.metadata.frame);
+            assert_eq!(other.node, Some(save));
+            saved = Some(query);
+        }
+        _ => panic!("unexpected Command queue order or categories"),
+    }
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert_eq!(clicks.get(), 0);
+    press_bounds(&mut app, bounds, 0.5);
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(clicks.get(), 1);
+    drop(app);
+    if let Some(query) = saved {
+        assert_eq!(query.query(), Some("  résumé "));
+    }
+}
+
+#[test]
+fn command_notification_protocol() {
+    if std::env::var("CUI_VALUE_FIXTURE").as_deref() != Ok("command-bad-index") {
+        return;
+    }
+    let mut app = App::headless(640., 480.).unwrap();
+    assert_eq!(
+        app.interaction_notification_categories_v1().unwrap(),
+        [InteractionNotificationCategoryV1::Command]
+    );
+    assert!(matches!(
+        app.poll_interaction_notification_v1(),
+        Err(NOTIFICATION_PROTOCOL_ERROR)
+    ));
+}
+
+#[test]
 fn real_interaction_notification_v1_mixed_fifo() {
     use InteractionNotificationCategoryV1::*;
     let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
@@ -435,6 +544,7 @@ fn real_interaction_notification_v1_mixed_fifo() {
             DateChange,
             TimeChange,
             ColorChange,
+            Command,
             ButtonGroupChange
         ]
     );

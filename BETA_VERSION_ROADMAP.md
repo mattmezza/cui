@@ -137,7 +137,8 @@ Beta is ready only when all five outcomes below have evidence:
    spacing and wrapping, and text gradients across supported renderers.
    Input, Textarea and Editor now share a focused, editable caret policy,
    including steady carets under reduced motion. Check host-specific blink
-   scheduling as part of the remaining input performance work.
+   scheduling as part of the remaining input performance work. Verify that a
+   native app can keep rendering when its configured font lacks a glyph.
 3. **Native platforms.** Verify live resize, high-DPI rendering, hidden windows
    and renderer recovery on supported systems. Complete native video and audio
    acceptance.

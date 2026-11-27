@@ -15,7 +15,7 @@ save = button('save').primary().rounded_md().hover_color('#ff0000').label('Save 
     lambda event: clicks.append(event.frame_sequence))
 with App(backend='sdl', width=480, height=240, font_path=font,
          title='CUI Bridge Native Probe') as app:
-    app.mount(row().gap_units(2).children(save, label('Ready ✓')))
+    app.mount(row().gap_units(2).children(save, label('Ready')))
     app.step()
     x, y, w, h = app.bounds(save)
     assert w > 0 and h > 0

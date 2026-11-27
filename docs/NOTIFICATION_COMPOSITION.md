@@ -200,7 +200,7 @@ node bindings/typescript/examples/notification_composition.ts
 For the native JavaScript workspace, build with `-DCUI_BUILD_NATIVE=ON`
 and append `--font /path/to/font.ttf` to its command.
 
-## Style the card surface in Python, JavaScript and TypeScript
+## Style the card surface in the language builders
 
 Use the same method before mounting or on a mounted Notification between
 frames. Theme colors remain available for any omitted field. Test
@@ -231,6 +231,45 @@ Use `fill_rgba` in Python and `fillRgba` in JavaScript or TypeScript to set the
 fill. Use `None` in Python or `null` in JavaScript and TypeScript to restore
 the theme. The override is copied and replaced as a whole. It persists
 across close and reopen. Use the independent shadow API to change shadow layers.
+
+In Go and Rust, author style before the first frame or update it between
+frames. The Go pointer fields distinguish explicit zero from a missing field.
+
+```go
+paint, err := app.SupportsNotificationCardStyle()
+if err != nil {
+    return err
+}
+if paint {
+    color, width := uint32(0x8a9cb4ff), uint32(2)
+    if err := card.SetNotificationCardStyle(&cui.NotificationCardStyle{
+        BorderRGBA: &color, BorderWidth: &width,
+        Corners: &cui.CornerRadii{TopLeft: 10, TopRight: 10},
+    }); err != nil {
+        return err
+    }
+}
+```
+
+```rust
+if app.supports_notification_card_style() {
+    app.set_notification_card_style(card, Some(&NotificationCardStyle {
+        border_rgba: Some(0x8a9cb4ff),
+        border_width: Some(2),
+        corners: Some(CornerRadii {
+            top_left: 10., top_right: 10.,
+            ..CornerRadii::default()
+        }),
+        ..NotificationCardStyle::default()
+    }))?;
+}
+```
+
+Go's `card.NotificationCardStyle(style)` and Rust's
+`builder.notification_card_style(&style)?` offer fluent authoring. Pass
+`nil` to Go's setter or `None` to Rust's setter to restore the theme.
+The Go and Rust Reports workspace examples below run with bundled and
+matching shared bridge builds.
 
 ## Go Reports workspace
 

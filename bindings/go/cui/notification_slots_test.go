@@ -207,3 +207,71 @@ func TestNotificationCompositionProvider(t *testing.T) {
 		t.Fatal("missing legacy action")
 	}
 }
+
+func TestNotificationCompositionCardStyle(t *testing.T) {
+	a := app(t)
+	supported, err := a.SupportsNotificationCardStyle()
+	check(t, err)
+	if expected, set := os.LookupEnv("CUI_EXPECT_NOTIFICATION_CARD_STYLE"); set && supported != (expected == "1") {
+		t.Fatalf("card style capability = %t, expected %s", supported, expected)
+	}
+
+	fill, border, width := uint32(0), uint32(0x8a9cb4ff), uint32(2)
+	radii := CornerRadii{TopLeft: 9.5, BottomLeft: 7, BottomRight: 3}
+	style := NotificationCardStyle{FillRGBA: &fill, BorderRGBA: &border, BorderWidth: &width, Corners: &radii}
+	card := Notification("card", "Report ready", "").NotificationCardStyle(style)
+	check(t, card.Err())
+	width = 4097
+	radii.TopLeft = -1
+	record := card.notificationCardStyle
+	if record.fields != 15 || record.fillRGBA != 0 || record.borderRGBA != border ||
+		record.borderWidth != 2 || record.corners.TopLeft != 9.5 {
+		t.Fatalf("incorrect retained card record: %+v", record)
+	}
+	if err := card.SetNotificationCardStyle(&style); err == nil || card.notificationCardStyle != record {
+		t.Fatal("invalid width changed the authored style")
+	}
+	width = 2
+	if err := card.SetNotificationCardStyle(&style); err == nil || card.notificationCardStyle != record {
+		t.Fatal("invalid corner changed the authored style")
+	}
+	if Column("wrong").SetNotificationCardStyle(&style) == nil {
+		t.Fatal("style accepted on wrong component kind")
+	}
+
+	root := Column("root").Children(card)
+	if !supported {
+		if err := a.Mount(root); !errors.Is(err, ErrNotificationCardStyleUnavailable) {
+			t.Fatalf("unsupported mount: %v", err)
+		}
+		if root.app != nil || card.app != nil || len(a.nodes) != 0 {
+			t.Fatal("unsupported provider allocated part of the tree")
+		}
+		check(t, card.SetNotificationCardStyle(nil))
+		check(t, a.Mount(root))
+		width = 0
+		if err := card.SetNotificationCardStyle(&NotificationCardStyle{BorderWidth: &width}); !errors.Is(err, ErrNotificationCardStyleUnavailable) {
+			t.Fatalf("unsupported live style: %v", err)
+		}
+	} else {
+		check(t, a.Mount(root))
+		width = 0
+		check(t, card.SetNotificationCardStyle(&NotificationCardStyle{BorderWidth: &width}))
+		if card.notificationCardStyle.fields != 4 {
+			t.Fatal("replacement did not clear earlier fields")
+		}
+		check(t, card.SetNotificationCardStyle(&NotificationCardStyle{}))
+		if card.notificationCardStyle != nil {
+			t.Fatal("reset retained an override")
+		}
+	}
+	check(t, card.Open(true).Err())
+	check(t, a.Step(.4))
+	open, err := a.Open(card)
+	check(t, err)
+	_, present, err := a.PollEvent()
+	check(t, err)
+	if !open || present {
+		t.Fatal("style altered card visibility or queued an event")
+	}
+}

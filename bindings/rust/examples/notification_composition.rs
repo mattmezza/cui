@@ -1,7 +1,7 @@
 //! A Reports workspace. Pass a TTF or OTF font path to launch an SDL window.
 use cui_builders::{
-    App, CornerRadii, Error, Kind, Node, NotificationSlot, Phase, Result, ShadowPart, ShadowPreset,
-    Variant,
+    App, CornerRadii, Error, Kind, Node, NotificationCardStyle, NotificationSlot, Phase, Result,
+    ShadowPart, ShadowPreset, Variant,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -54,6 +54,21 @@ fn main() -> Result<()> {
         .text("Weekly report ready")?
         .detail_text("Your team's draft is ready for feedback.")?
         .finish();
+
+    if app.supports_notification_card_style() {
+        let surface = NotificationCardStyle {
+            border_rgba: Some(0x8a9cb4ff),
+            border_width: Some(2),
+            corners: Some(CornerRadii {
+                top_left: 10.,
+                top_right: 10.,
+                bottom_left: 10.,
+                bottom_right: 10.,
+            }),
+            ..NotificationCardStyle::default()
+        };
+        app.set_notification_card_style(card, Some(&surface))?;
+    }
 
     let body = app.create_notification_slot(card, NotificationSlot::Body, "draft-content")?;
     app.build_child(body, Kind::Label, "visibility")?

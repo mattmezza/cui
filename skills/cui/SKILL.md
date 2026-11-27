@@ -724,9 +724,12 @@ Empty suppresses the default and reset restores it. See
 Retained C sets card fill, border color and width, and four corners via
 `cui_bridge_notification_set_card_style_v1`. In Python, JavaScript and
 TypeScript check `app.supports_notification_card_style()` and use
-`card.set_card_style(style)` to copy a `NotificationCardStyle`. Omitted fields
-use the theme. Pass size zero with NULL in C, None in Python, or null in Node
-to reset independently of the card shadow. See `docs/NOTIFICATION_COMPOSITION.md`.
+`card.set_card_style(style)`. Go uses `app.SupportsNotificationCardStyle()`
+and `card.SetNotificationCardStyle(&style)`. Rust uses
+`app.supports_notification_card_style()` and
+`app.set_notification_card_style(card, Some(&style))`. All copy the style.
+Omitted fields use the theme. Passing no style resets the surface
+independently of the shadow. See `docs/NOTIFICATION_COMPOSITION.md`.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

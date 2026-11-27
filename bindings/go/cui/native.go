@@ -898,6 +898,13 @@ static cui_bridge_status (*attachment_slot_create)(cui_bridge_app *, cui_bridge_
 static cui_bridge_status (*notification_action_create)(cui_bridge_app *, cui_bridge_node, const char *, cui_bridge_node *);
 static cui_bridge_status (*notification_slot_create)(cui_bridge_app *, cui_bridge_node, uint32_t, const char *, cui_bridge_node *);
 static cui_bridge_status (*notification_auto_hide)(cui_bridge_app *, cui_bridge_node, uint32_t);
+static cui_bridge_status (*notification_card_style)(cui_bridge_app *, cui_bridge_node, uint32_t,
+ const cui_bridge_notification_card_style_v1 *);
+static int go_notification_card_style_supported(void) { return notification_card_style != NULL; }
+static cui_bridge_status go_notification_card_style_set(cui_bridge_app *a, cui_bridge_node n,
+ const cui_bridge_notification_card_style_v1 *style) {
+ return notification_card_style(a, n, style ? sizeof *style : 0, style);
+}
 static int go_notification_auto_hide_supported(void) { return notification_auto_hide != NULL; }
 static cui_bridge_status go_notification_auto_hide(cui_bridge_app *a, cui_bridge_node n, uint32_t enabled) { return notification_auto_hide(a,n,enabled); }
 static int go_notification_action_supported(void) { return notification_action_create != NULL; }
@@ -913,6 +920,11 @@ static cui_bridge_status (*attachment_set_actions)(cui_bridge_app *, cui_bridge_
 
 static void go_attachment_initialize(void) {
  if (bridge_lib) {
+  uint32_t (*card_style_size)(void) = NULL;
+  go_load_optional_symbol(&card_style_size, sizeof card_style_size, "cui_bridge_notification_card_style_v1_size");
+  if (card_style_size && card_style_size() == sizeof(cui_bridge_notification_card_style_v1))
+   go_load_optional_symbol(&notification_card_style, sizeof notification_card_style,
+                           "cui_bridge_notification_set_card_style_v1");
   go_load_optional_symbol(&notification_auto_hide, sizeof notification_auto_hide, "cui_bridge_notification_set_auto_hide_v1");
   go_load_optional_symbol(&notification_action_create, sizeof notification_action_create, "cui_bridge_notification_action_create_v1");
   go_load_optional_symbol(&notification_slot_create, sizeof notification_slot_create,
@@ -927,6 +939,7 @@ static void go_attachment_initialize(void) {
  }
 #if defined(CUI_GO_STATIC)
  else {
+  notification_card_style = cui_bridge_notification_set_card_style_v1;
   notification_auto_hide = cui_bridge_notification_set_auto_hide_v1;
   notification_action_create = cui_bridge_notification_action_create_v1;
   notification_slot_create = cui_bridge_notification_slot_create_v1;
@@ -1238,6 +1251,7 @@ type Node struct {
 	buttonGroup                          *buttonGroupState
 	textDefaults                         *TextDefaults
 	notificationAutoHide                 *bool
+	notificationCardStyle                *notificationCardStyleWire
 	timeLocalized                        *TimeFieldConfig
 	spinnerIconResource                  *IconResource
 	spinnerConfig                        *SpinnerConfig
@@ -2545,6 +2559,9 @@ func (a *App) Mount(root *Node) error {
 		if n.textDefaults != nil && C.go_text_defaults_supported() == 0 {
 			return ErrTextDefaultsUnavailable
 		}
+		if n.notificationCardStyle != nil && C.go_notification_card_style_supported() == 0 {
+			return ErrNotificationCardStyleUnavailable
+		}
 		if n.notificationAutoHide != nil && C.go_notification_auto_hide_supported() == 0 {
 			return ErrNotificationAutoHideUnavailable
 		}
@@ -3204,6 +3221,11 @@ func (a *App) Mount(root *Node) error {
 		if n.textDefaults != nil {
 			color, custom := n.textDefaults.rawColor()
 			if e := result(C.go_text_defaults(a.ptr, h, C.float(n.textDefaults.FontSize), C.uint32_t(color), C.uint32_t(custom))); e != nil {
+				return e
+			}
+		}
+		if n.notificationCardStyle != nil {
+			if e := a.applyNotificationCardStyle(h, n.notificationCardStyle); e != nil {
 				return e
 			}
 		}
@@ -7453,6 +7475,36 @@ func (a *App) SupportsNotificationSlots() (bool, error) {
 		return false, err
 	}
 	return C.go_notification_slots_supported() != 0, nil
+}
+
+// SupportsNotificationCardStyle reports whether compatible retained card paint is available.
+func (a *App) SupportsNotificationCardStyle() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_notification_card_style_supported() != 0, nil
+}
+
+func (a *App) applyNotificationCardStyle(node C.cui_bridge_node, w *notificationCardStyleWire) error {
+	if C.go_notification_card_style_supported() == 0 {
+		return ErrNotificationCardStyleUnavailable
+	}
+	var record *C.cui_bridge_notification_card_style_v1
+	if w != nil {
+		record = &C.cui_bridge_notification_card_style_v1{
+			struct_size:    C.sizeof_cui_bridge_notification_card_style_v1,
+			schema_version: 1,
+			fields:         C.uint32_t(w.fields),
+			fill_rgba:      C.uint32_t(w.fillRGBA),
+			border_rgba:    C.uint32_t(w.borderRGBA),
+			border_width:   C.uint32_t(w.borderWidth),
+			top_left:       C.float(w.corners.TopLeft),
+			top_right:      C.float(w.corners.TopRight),
+			bottom_left:    C.float(w.corners.BottomLeft),
+			bottom_right:   C.float(w.corners.BottomRight),
+		}
+	}
+	return result(C.go_notification_card_style_set(a.ptr, node, record))
 }
 
 // SupportsNotificationAutoHide reports whether optional timed Notification dismissal is available.

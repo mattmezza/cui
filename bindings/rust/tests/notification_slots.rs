@@ -1,5 +1,9 @@
-use cui_builders::{App, Error, Kind, Node, NotificationSlot, Phase};
-use std::{cell::Cell, rc::Rc};
+use cui_builders::{
+    App, CornerRadii, Error, Kind, Node, NotificationCardStyle, NotificationSlot, Phase,
+};
+use std::{cell::Cell, rc::Rc, sync::Mutex};
+
+static RUN: Mutex<()> = Mutex::new(());
 
 fn click(app: &mut App, node: Node) {
     let bounds = app.bounds(node).unwrap();
@@ -17,6 +21,7 @@ fn click(app: &mut App, node: Node) {
 
 #[test]
 fn slot_ownership_keeps_one_action_position() {
+    let _guard = RUN.lock().unwrap();
     let mut app = App::headless(320., 450.).unwrap();
     if !app.supports_notification_slots() {
         return;
@@ -62,6 +67,7 @@ fn slot_ownership_keeps_one_action_position() {
 
 #[test]
 fn slot_children_can_interact_reopen_and_be_removed() {
+    let _guard = RUN.lock().unwrap();
     let mut app = App::headless(300., 450.).unwrap();
     if !app.supports_notification_slots() {
         return;
@@ -195,6 +201,7 @@ fn slot_children_can_interact_reopen_and_be_removed() {
 
 #[test]
 fn provider_capability_and_single_button_fallback() {
+    let _guard = RUN.lock().unwrap();
     let mut app = App::headless(320., 450.).unwrap();
     let supported = app.supports_notification_slots();
     if let Ok(expected) = std::env::var("CUI_EXPECT_NOTIFICATION_SLOTS") {
@@ -230,4 +237,86 @@ fn provider_capability_and_single_button_fallback() {
     click(&mut app, action);
     assert_eq!(app.dispatch().unwrap(), 1);
     assert!(clicked.get() && app.is_open(card).unwrap());
+}
+
+#[test]
+fn card_style_supports_copied_values_and_older_providers() {
+    let _guard = RUN.lock().unwrap();
+    let mut app = App::headless(320., 450.).unwrap();
+    let supported = app.supports_notification_card_style();
+    if let Ok(expected) = std::env::var("CUI_EXPECT_NOTIFICATION_CARD_STYLE") {
+        assert_eq!(supported, expected == "1");
+    }
+    let root = app.root(Kind::Column, "root").unwrap();
+    let style = NotificationCardStyle {
+        fill_rgba: Some(0),
+        border_rgba: Some(0x8a9cb4ff),
+        border_width: Some(2),
+        corners: Some(CornerRadii {
+            top_left: 9.5,
+            bottom_left: 7.,
+            bottom_right: 3.,
+            ..CornerRadii::default()
+        }),
+    };
+    let builder = app
+        .build_child(root, Kind::Notification, "card")
+        .unwrap()
+        .text("Report ready")
+        .unwrap();
+    let card = if supported {
+        builder.notification_card_style(&style).unwrap().finish()
+    } else {
+        builder.finish()
+    };
+    assert!(!app.is_open(card).unwrap());
+    if supported {
+        assert_eq!(
+            app.set_notification_card_style(root, Some(&style)).err(),
+            Some(Error(8))
+        );
+        for invalid in [
+            NotificationCardStyle {
+                border_width: Some(4097),
+                ..style
+            },
+            NotificationCardStyle {
+                corners: Some(CornerRadii {
+                    top_left: f64::NAN,
+                    ..CornerRadii::default()
+                }),
+                ..style
+            },
+        ] {
+            assert_eq!(
+                app.set_notification_card_style(card, Some(&invalid)).err(),
+                Some(Error(3))
+            );
+        }
+        let replacement = NotificationCardStyle {
+            border_width: Some(0),
+            ..NotificationCardStyle::default()
+        };
+        app.set_notification_card_style(card, Some(&replacement))
+            .unwrap();
+        app.set_notification_card_style(card, Some(&NotificationCardStyle::default()))
+            .unwrap();
+        app.set_notification_card_style(card, None).unwrap();
+    } else {
+        assert_eq!(
+            app.set_notification_card_style(card, Some(&style)).err(),
+            Some(Error::NOTIFICATION_CARD_STYLE_UNAVAILABLE),
+        );
+    }
+    app.open(card, true).unwrap();
+    app.step(0.4).unwrap();
+    assert!(app.is_open(card).unwrap());
+    assert_eq!(app.dispatch().unwrap(), 0);
+    app.remove(card).unwrap();
+    if supported {
+        assert_eq!(
+            app.set_notification_card_style(card, Some(&style)).err(),
+            Some(Error(4))
+        );
+    }
 }

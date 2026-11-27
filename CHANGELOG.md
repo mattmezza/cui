@@ -3,9 +3,9 @@
 ## Unreleased
 
 - Retained Notification cards support per-card fill, border color and width,
-  and four corner radii in C, Python, JavaScript and TypeScript. Omitted fields
-  use theme defaults. The override fades with the card and shapes its default
-  shadows.
+  and four corner radii in C, Python, JavaScript, TypeScript, Go and Rust.
+  Omitted fields use theme defaults. The override fades with the card and
+  shapes its default shadows.
 - Retained Notification cards can replace or suppress their default shadow
   with copied DROP and INSET layers that follow the card's transition.
   C, Python, JavaScript, TypeScript, Go and Rust expose the typed card target.

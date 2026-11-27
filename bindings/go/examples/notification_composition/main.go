@@ -49,6 +49,16 @@ func main() {
 	show := cui.Button("show").Text("Show draft").OnClick(func(cui.Event) {
 		must(card.Open(true).Err())
 	})
+	paint, err := app.SupportsNotificationCardStyle()
+	must(err)
+	if paint {
+		border, width := uint32(0x8a9cb4ff), uint32(2)
+		surface := cui.NotificationCardStyle{
+			BorderRGBA: &border, BorderWidth: &width,
+			Corners: &cui.CornerRadii{TopLeft: 10, TopRight: 10, BottomLeft: 10, BottomRight: 10},
+		}
+		must(card.SetNotificationCardStyle(&surface))
+	}
 	must(app.Mount(cui.Column("reports").GapPx(12).Children(
 		cui.Label("Reports workspace"), status, show, card,
 	)))

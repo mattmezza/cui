@@ -59,6 +59,8 @@ def source_files(root):
                  'bindings/python/cui_bridge/dialog_composition.py',
                  'bindings/python/cui_bridge/button_group.py',
                  'bindings/python/cui_bridge/notification_card_style.py',
+                 'bindings/go/cui/notification_card_style.go',
+                 'bindings/rust/src/notification_card_style.rs',
                  'bindings/node/button-groups.cjs',
                  'bindings/node/dialog-composition.cjs',
                  'bindings/go/cui/dialog.go', 'bindings/rust/src/dialog.rs',

@@ -313,6 +313,36 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
    ENVIRONMENT "CUI_DIALOG_CLOSE_FIXTURE=${mode}")
  endforeach()
 endif()
+option(CUI_GO_NOTIFICATION_TESTS "Check retained Notification composition with Go on Linux" OFF)
+if(CUI_GO_NOTIFICATION_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Go Notification provider tests currently support Linux only")
+ endif()
+ find_program(CUI_GO_NOTIFICATION_EXECUTABLE go REQUIRED)
+ function(cui_go_notification_test suffix provider expect_slots)
+  add_test(NAME bridge_go_notification_${suffix} COMMAND ${CMAKE_COMMAND} -E env
+   GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+   CUI_BRIDGE_LIBRARY=${provider} CUI_EXPECT_NOTIFICATION_SLOTS=${expect_slots}
+   CUI_EXPECT_NOTIFICATION_ACTION=1 ${CUI_GO_NOTIFICATION_EXECUTABLE} ${ARGN})
+  set_tests_properties(bridge_go_notification_${suffix} PROPERTIES
+   WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
+ endfunction()
+ set(notification_go_tests "^TestNotification(Action|AutoHide|Composition)")
+ cui_go_notification_test(dynamic $<TARGET_FILE:cui_bridge> 1
+  test -tags cui_dynamic ./cui -count=1 -run "${notification_go_tests}")
+ cui_go_notification_test(static "" 1 test ./cui -count=1 -run "${notification_go_tests}")
+ cui_go_notification_test(example $<TARGET_FILE:cui_bridge> 1
+  run -tags cui_dynamic ./examples/notification_composition)
+ cui_go_notification_test(example_static "" 1 run ./examples/notification_composition)
+ set(CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY "" CACHE FILEPATH "Existing Go bridge with a single Notification action and without named slots")
+ if(CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  cui_go_notification_test(legacy "${CUI_GO_NOTIFICATION_SLOT_LEGACY_LIBRARY}" 0
+   test -tags cui_dynamic ./cui -count=1 -run "^TestNotification(CompositionProvider|Action)$")
+ endif()
+endif()
 option(CUI_GO_ICON_TESTS "Check owned Icon resources and retained Icon/Badge with Go on Linux" OFF)
 if(CUI_GO_ICON_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")

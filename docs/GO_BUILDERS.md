@@ -101,7 +101,14 @@ Form accepts up to 64 `Item` children. Each Item's text and detail become a fiel
 
 InputGroup combines an editable value with `Item` button addons. Set its placeholder with `Detail`, width with `VisualSize`, initial value with `Text`, and read edits with `App.Text` or copied `OnChange` snapshots. Each addon may use `StepStatus(0..3)` for inline start/end or block start/end and `OnClick` for its native action. Disabling the group suppresses editor and addon input.
 
-Notification creates one retained in-app card from a title and message. `Open(true)` presents it; `App.Open` reads its state. `OnClick` receives a card press, and `OnClose` receives its completed close transition. The bridge does not deliver OS notifications or provide action buttons or automatic hiding.
+`Notification` creates an in-app card from a title and message. `Open(true)`
+presents it and `App.Open` reads its state. `OnClick` receives a card press
+and `OnClose` receives its completed close transition. A compatible provider
+supports `Action(button)`, `AutoHide(true)` and named Body and Actions columns.
+Check `App.SupportsNotificationSlots()` before mounting a slot tree. Use
+`NotificationSlot(key, role)` with `NotificationSlotBody` or
+`NotificationSlotActions` and ordinary child callbacks. Delivery remains in-app.
+[Runnable Reports workspace](NOTIFICATION_COMPOSITION.md#go-reports-workspace)
 
 FocusTrap contains arbitrary child nodes. `Open(true)` activates a native modal focus scope that blocks pointer interaction outside its subtree; `Open(false)` restores ordinary input. `App.Open` reads its live state. It does not create a visual dialog surface by itself.
 

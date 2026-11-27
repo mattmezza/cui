@@ -896,11 +896,17 @@ static cui_bridge_status (*attachment_preview)(cui_bridge_app *, cui_bridge_node
  const uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t);
 static cui_bridge_status (*attachment_slot_create)(cui_bridge_app *, cui_bridge_node, uint32_t, const char *, float, cui_bridge_node *);
 static cui_bridge_status (*notification_action_create)(cui_bridge_app *, cui_bridge_node, const char *, cui_bridge_node *);
+static cui_bridge_status (*notification_slot_create)(cui_bridge_app *, cui_bridge_node, uint32_t, const char *, cui_bridge_node *);
 static cui_bridge_status (*notification_auto_hide)(cui_bridge_app *, cui_bridge_node, uint32_t);
 static int go_notification_auto_hide_supported(void) { return notification_auto_hide != NULL; }
 static cui_bridge_status go_notification_auto_hide(cui_bridge_app *a, cui_bridge_node n, uint32_t enabled) { return notification_auto_hide(a,n,enabled); }
 static int go_notification_action_supported(void) { return notification_action_create != NULL; }
 static cui_bridge_status go_notification_action_create(cui_bridge_app *a, cui_bridge_node n, const char *key, cui_bridge_node *out) { return notification_action_create(a,n,key,out); }
+static int go_notification_slots_supported(void) { return notification_slot_create != NULL; }
+static cui_bridge_status go_notification_slot_create(cui_bridge_app *a, cui_bridge_node parent,
+ uint32_t role, const char *key, cui_bridge_node *out) {
+ return notification_slot_create(a, parent, role, key, out);
+}
 static int go_attachment_slots_supported(void) { return attachment_slot_create != NULL; }
 static cui_bridge_status go_attachment_slot_create(cui_bridge_app *a, cui_bridge_node n, uint32_t role, const char *key, float width, cui_bridge_node *out) { return attachment_slot_create(a,n,role,key,width,out); }
 static cui_bridge_status (*attachment_set_actions)(cui_bridge_app *, cui_bridge_node, uint32_t);
@@ -909,6 +915,8 @@ static void go_attachment_initialize(void) {
  if (bridge_lib) {
   go_load_optional_symbol(&notification_auto_hide, sizeof notification_auto_hide, "cui_bridge_notification_set_auto_hide_v1");
   go_load_optional_symbol(&notification_action_create, sizeof notification_action_create, "cui_bridge_notification_action_create_v1");
+  go_load_optional_symbol(&notification_slot_create, sizeof notification_slot_create,
+                          "cui_bridge_notification_slot_create_v1");
   go_load_optional_symbol(&attachment_slot_create, sizeof attachment_slot_create, "cui_bridge_attachment_slot_create_v1");
   go_load_optional_symbol(&attachment_configure, sizeof attachment_configure,
                           "cui_bridge_attachment_configure_v1");
@@ -921,6 +929,7 @@ static void go_attachment_initialize(void) {
  else {
   notification_auto_hide = cui_bridge_notification_set_auto_hide_v1;
   notification_action_create = cui_bridge_notification_action_create_v1;
+  notification_slot_create = cui_bridge_notification_slot_create_v1;
   attachment_slot_create = cui_bridge_attachment_slot_create_v1;
   attachment_configure = cui_bridge_attachment_configure_v1;
   attachment_preview = cui_bridge_attachment_set_preview_rgba_v1;
@@ -1224,6 +1233,7 @@ type Node struct {
 	dialogAction   DialogAction
 
 	notificationAction                   bool
+	notificationSlot                     NotificationSlotRole
 	buttonFocus                          *ButtonFocusMode
 	buttonGroup                          *buttonGroupState
 	textDefaults                         *TextDefaults
@@ -2450,7 +2460,8 @@ func (n *Node) Disabled(v bool) *Node {
 	if n.err != nil {
 		return n
 	}
-	if !(n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 4 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || (n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind) {
+	if !(n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.notificationSlot != 0 ||
+		n.kind == 52 || n.kind == 4 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || (n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind) {
 		n.err = errors.New("disabled requires control")
 		return n
 	}
@@ -2514,12 +2525,12 @@ func (a *App) Mount(root *Node) error {
 	usesSpinner := false
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
-	var visit func(*Node, *Node, int, bool, bool) error
-	visit = func(n, parent *Node, d int, content, slotContent bool) error {
+	var visit func(*Node, *Node, int, bool, bool, bool) error
+	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
 			return errors.New("invalid or reused node")
 		}
-		if slotContent && n.kind == int(C.CUI_BRIDGE_NOTIFICATION) {
+		if attachmentContent && n.kind == int(C.CUI_BRIDGE_NOTIFICATION) {
 			return errors.New("Notification cannot be nested inside an Attachment slot")
 		}
 		seen[n] = true
@@ -2537,7 +2548,7 @@ func (a *App) Mount(root *Node) error {
 		if n.notificationAutoHide != nil && C.go_notification_auto_hide_supported() == 0 {
 			return ErrNotificationAutoHideUnavailable
 		}
-		if err := a.validateNotificationAction(n, parent); err != nil {
+		if err := a.validateNotificationContent(n, parent, notificationContent); err != nil {
 			return err
 		}
 		if err := a.validateDialogComposition(n, parent); err != nil {
@@ -2783,13 +2794,14 @@ func (a *App) Mount(root *Node) error {
 			}
 		}
 		for _, ch := range n.children {
-			if err := visit(ch, n, d+1, content || n.radioContent || n.carouselSlot != 0, slotContent || n.attachmentSlot != 0); err != nil {
+			if err := visit(ch, n, d+1, content || n.radioContent || n.carouselSlot != 0,
+				attachmentContent || n.attachmentSlot != 0, notificationContent || n.notificationSlot != 0); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := visit(root, nil, 1, false, false); err != nil {
+	if err := visit(root, nil, 1, false, false, false); err != nil {
 		return err
 	}
 	if usesSpinner && C.go_spinner_supported() == 0 {
@@ -2812,6 +2824,10 @@ func (a *App) Mount(root *Node) error {
 		var h C.cui_bridge_node
 		if n.notificationAction {
 			if e := result(C.go_notification_action_create(a.ptr, p, key, &h)); e != nil {
+				return e
+			}
+		} else if n.notificationSlot != 0 {
+			if e := result(C.go_notification_slot_create(a.ptr, p, C.uint32_t(n.notificationSlot), key, &h)); e != nil {
 				return e
 			}
 		} else if n.dialogSlot != 0 {
@@ -3211,7 +3227,8 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 		}
-		if (n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.kind == 52 || n.kind == 81 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || ((n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind)) && n.disabled {
+		if (n.dialogSlot != 0 || n.dialogOptions != nil || n.attachmentSlot != 0 || n.notificationSlot != 0 ||
+			n.kind == 52 || n.kind == 81 || n.kind == configuredBadgeKind || (n.kind >= 5 && n.kind <= 9) || (n.kind >= 12 && n.kind <= 15) || ((n.kind >= 17 && n.kind <= 23) || n.kind == 28 || n.kind == 29 || (n.kind >= 40 && n.kind <= 44) || n.kind == 48 || (n.kind >= 54 && n.kind <= 61) || (n.kind >= 65 && n.kind <= 69) || n.kind == 71 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 77 || n.kind == 78 || n.kind == 79 || n.kind == buttonGroupKind)) && n.disabled {
 			if err := result(C.go_set_disabled(a.ptr, h, 1)); err != nil {
 				return err
 			}
@@ -3910,6 +3927,18 @@ func radioContentKind(kind int) bool {
 		return true
 	}
 	return false
+}
+
+func notificationInlineKind(kind int) bool {
+	switch kind {
+	case int(C.CUI_BRIDGE_BUTTON), buttonGroupKind, int(C.CUI_BRIDGE_CHECKBOX),
+		int(C.CUI_BRIDGE_SWITCH), int(C.CUI_BRIDGE_TOGGLE), int(C.CUI_BRIDGE_SLIDER),
+		int(C.CUI_BRIDGE_PROGRESS), int(C.CUI_BRIDGE_INPUT), int(C.CUI_BRIDGE_TEXTAREA),
+		int(C.CUI_BRIDGE_NUMBER_INPUT), int(C.CUI_BRIDGE_SPINNER), int(C.CUI_BRIDGE_SKELETON),
+		configuredBadgeKind:
+		return true
+	}
+	return radioContentKind(kind)
 }
 
 // ErrRadioTooltipUnavailable indicates the selected bridge lacks retained Radio hints.
@@ -7416,6 +7445,14 @@ func (a *App) SupportsNotificationAction() (bool, error) {
 		return false, err
 	}
 	return C.go_notification_action_supported() != 0, nil
+}
+
+// SupportsNotificationSlots reports whether the provider has Body and Actions columns.
+func (a *App) SupportsNotificationSlots() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_notification_slots_supported() != 0, nil
 }
 
 // SupportsNotificationAutoHide reports whether optional timed Notification dismissal is available.

@@ -108,3 +108,14 @@ place. TypeScript exposes the two roles and types direct children as
 and [TypeScript example](../../bindings/typescript/examples/notification_composition.ts)
 exercise the same Pin, Review and Archive workspace. Tests run headlessly and
 verify the legacy Button with a real older shared provider on Linux.
+
+## Implemented Go slice
+
+`NotificationSlot` accepts a typed role. The builder preflights the optional
+factory and validates the complete card subtree before mounting. `Dispatch`
+delivers existing callbacks after `Step`. Headless tests exercise slot
+geometry, inert children, closing and reopening, subtree removal with queued
+events, and a Body beside a single Button. The
+[Reports workspace](../../bindings/go/examples/notification_composition/main.go)
+runs with bundled and shared providers. A real older shared bridge verifies
+the single-Button fallback.

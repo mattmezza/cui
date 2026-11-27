@@ -72,6 +72,7 @@ def source_files(root):
                  'bindings/go/cui/skeleton_presentation.go', 'bindings/go/cui/pagination.go',
                  'bindings/go/cui/rating.go', 'bindings/go/cui/disclosure.go',
                  'bindings/go/cui/icon_resources.go', 'bindings/go/cui/button_group.go',
+                 'bindings/go/cui/notification_slots.go',
                  'bindings/rust/src/button_group.rs',
                  'bindings/go/cui/icon_presentation.go', 'bindings/go/cui/badge_configured.go',
                  'bindings/rust/src/time_localized.rs', 'bindings/rust/src/skeleton_presentation.rs',

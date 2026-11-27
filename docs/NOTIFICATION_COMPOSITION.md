@@ -129,6 +129,43 @@ node bindings/typescript/examples/notification_composition.ts
 For the native JavaScript workspace, build with `-DCUI_BUILD_NATIVE=ON`
 and append `--font /path/to/font.ttf` to its command.
 
+## Go Reports workspace
+
+Build the card with `cui.NotificationSlot` and the typed roles
+`cui.NotificationSlotBody` and `cui.NotificationSlotActions`. The slots
+use ordinary Column methods. Child callbacks run when `app.Dispatch()`
+drains the queue after `app.Step(dt)`. The managed runner dispatches for
+you. Attach slots before `app.Mount`. After mounting, `slot.Remove()`
+removes the slot subtree.
+
+```go
+card := cui.Notification("draft", "Weekly report ready", "Ready for review.")
+archive := cui.Button("archive").Text("Archive").OnClick(func(cui.Event) {
+    if err := card.Open(false).Err(); err != nil {
+        panic(err)
+    }
+})
+card.Children(
+    cui.NotificationSlot("actions", cui.NotificationSlotActions).Children(archive),
+).Open(true)
+```
+
+Check `app.SupportsNotificationSlots()` before mounting when using more than
+one provider version. Older bridges may still provide `card.Action(archive)`
+through `app.SupportsNotificationAction()`. See the complete
+[Go workspace](../bindings/go/examples/notification_composition/main.go)
+for Pin, Review and Archive callbacks and an example status label.
+
+```sh
+cd bindings/go
+go run ./examples/notification_composition
+```
+
+The bundled Go build runs headlessly by default. On Linux, use the
+`cui_native` build tag and pass `-font /path/to/font.ttf` to open the app.
+To use an existing shared bridge, set `CUI_BRIDGE_LIBRARY` to its absolute
+path and use `-tags cui_dynamic`. See the [Go build guide](GO_BUILDERS.md).
+
 ## Ownership and older providers
 
 The bridge copies slot keys and owns both columns and their descendants.
@@ -145,7 +182,7 @@ also return a state error. A failed factory leaves its output handle intact.
 
 Shared-library consumers can probe for
 `cui_bridge_notification_slot_create_v1`. An older provider can use the
-existing single Button or a text-only notification. Python, JavaScript and
-TypeScript support both named slots as well as the original action and timer.
-Go and Rust currently expose the single Button and optional auto-hide.
+existing single Button or a text-only notification. Python, JavaScript,
+TypeScript and Go support both named slots as well as the original action
+and timer. Rust currently exposes the single Button and optional auto-hide.
 [Binding examples](BINDING_BUILDERS.md#notification-cards)

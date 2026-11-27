@@ -710,8 +710,9 @@ and Actions columns for ordinary inline controls. Use the single Button or
 the Actions column for the action position. Child events retain their own
 targets. Python, JavaScript and TypeScript probe
 `app.supports_notification_slots()` and attach `notification_slot(key, role)`
-with `notice.children(...)` before mounting. Go and Rust offer the optional
-single Button.
+with `notice.children(...)` before mounting. Go uses
+`app.SupportsNotificationSlots()` and `cui.NotificationSlot(key, role)` in
+`notice.Children(...)`. Rust offers the optional single Button.
 See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
 
 For a pinned navigation header/footer with body-only scrolling, use

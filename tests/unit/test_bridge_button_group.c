@@ -18,17 +18,22 @@ static bool capture_draw(cui_software *renderer, const cui_draw_list *draw, cui_
 #define CUI_BRIDGE_TEST_RENDER capture_draw
 #include "../fixtures/bridge_step_software.h"
 
-static cui_bridge_app *create(uint32_t max_nodes) {
+static cui_bridge_app *create_with_events(uint32_t max_nodes, uint32_t max_events) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend = CUI_BRIDGE_BACKEND_SDL,
                                   .width = 480,
                                   .height = 320,
-                                  .max_nodes = max_nodes};
+                                  .max_nodes = max_nodes,
+                                  .max_events = max_events};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     return app;
+}
+
+static cui_bridge_app *create(uint32_t max_nodes) {
+    return create_with_events(max_nodes, 0);
 }
 
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
@@ -58,14 +63,28 @@ static const cui_semantic *semantic(cui_bridge_app *app, cui_bridge_node node) {
     return semantic_id(app, app->nodes[node.slot].id);
 }
 
+static bool matches_box(cui_rect paint, cui_bridge_rect button) {
+    return fabsf(paint.x - button.x) < .02f && fabsf(paint.y - button.y) < .02f &&
+           fabsf(paint.w - button.width) < .02f && fabsf(paint.h - button.height) < .02f;
+}
+
 static bool joined_border(cui_bridge_rect button, bool vertical) {
     for (size_t i = 0; i < rendered.count; ++i) {
         const cui_draw_command *draw = &rendered.commands[i];
         if (draw->type == CUI_DRAW_BORDER && draw->custom_border_edges &&
-            fabsf(draw->bounds.x - button.x) < .02f && fabsf(draw->bounds.y - button.y) < .02f &&
-            fabsf(draw->bounds.w - button.width) < .02f &&
-            fabsf(draw->bounds.h - button.height) < .02f)
+            matches_box(draw->bounds, button))
             return vertical ? draw->border_edges.top == 0 : draw->border_edges.left == 0;
+    }
+    return false;
+}
+
+static bool has_fill(cui_bridge_rect button, cui_color color) {
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *draw = &rendered.commands[i];
+        if (draw->type == CUI_DRAW_RECT && matches_box(draw->bounds, button) &&
+            draw->color.r == color.r && draw->color.g == color.g && draw->color.b == color.b &&
+            draw->color.a == color.a)
+            return true;
     }
     return false;
 }
@@ -124,7 +143,9 @@ static void expect_empty(cui_bridge_app *app) {
 
 static void test_group(void) {
     cui_bridge_app *app = create(32);
-    assert(cui_bridge_button_group_versions() == 1 && !app->button_group_workspace);
+    assert(cui_bridge_button_group_versions() ==
+           (CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1));
+    assert(!app->button_group_workspace);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range");
     cui_button_group_style_workspace *workspace = app->button_group_workspace;
@@ -254,8 +275,231 @@ static void test_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static bool same(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+static void expect_selection(cui_bridge_app *app, cui_bridge_node group, uint32_t mode,
+                             const cui_bridge_node *expected, uint32_t count) {
+    uint32_t selected_mode = UINT32_MAX, required = UINT32_MAX;
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN];
+    assert(cui_bridge_button_group_get_selection_v1(app, group, &selected_mode,
+                                                    count ? selected : NULL, count,
+                                                    &required) == CUI_BRIDGE_OK);
+    assert(selected_mode == mode && required == count);
+    for (uint32_t i = 0; i < count; ++i)
+        assert(same(selected[i], expected[i]));
+}
+
+static cui_bridge_status poll_group(cui_bridge_app *app,
+                                    cui_bridge_button_group_notification_v1 *notification,
+                                    cui_bridge_node *selected, uint32_t capacity,
+                                    uint32_t *required) {
+    char text[1];
+    uint32_t text_required = 0;
+    cui_bridge_status status = cui_bridge_poll_button_group_notification_v1(
+        app, sizeof(*notification), CUI_BRIDGE_VALUE_SELECTION_V1, notification, text, sizeof text,
+        &text_required, selected, capacity, required);
+    if (status == CUI_BRIDGE_OK)
+        assert(text_required == 1 && text[0] == 0);
+    return status;
+}
+
+static uint32_t expect_change(cui_bridge_app *app, cui_bridge_node group, cui_bridge_node cause,
+                              uint32_t mode, uint32_t origin, const cui_bridge_node *expected,
+                              uint32_t count) {
+    cui_bridge_button_group_notification_v1 notification;
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN];
+    uint32_t required = UINT32_MAX;
+    assert(poll_group(app, &notification, selected, count, &required) == CUI_BRIDGE_OK);
+    assert(notification.struct_size == sizeof notification && notification.schema_version == 1);
+    assert(required == count && notification.change.selected_count == count &&
+           notification.change.mode == mode && same(notification.change.activated, cause));
+    assert(notification.change.source == origin &&
+           notification.change.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    const cui_bridge_notification_v1 *outer = &notification.notification;
+    assert(outer->kind == CUI_BRIDGE_NOTIFY_CHANGE && outer->node_kind == CUI_BRIDGE_BUTTON_GROUP &&
+           outer->frame_sequence == app->last_core_frame && same(outer->node, group) &&
+           outer->legacy.type == CUI_BRIDGE_EVENT_CHANGE && outer->legacy.value == count);
+    assert(mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1
+               ? count == 1 && same(outer->legacy.selected, expected[0])
+               : outer->legacy.selected.slot == 0);
+    for (uint32_t i = 0; i < count; ++i)
+        assert(same(selected[i], expected[i]));
+    return notification.change.event_index;
+}
+
+static void test_selection(void) {
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "ranges");
+    cui_bridge_node day = add(app, group, CUI_BRIDGE_BUTTON, "day");
+    cui_bridge_node week = add(app, group, CUI_BRIDGE_BUTTON, "week");
+    cui_bridge_node month = add(app, group, CUI_BRIDGE_BUTTON, "month");
+    cui_bridge_node outside = add(app, root, CUI_BRIDGE_BUTTON, "outside");
+    assert(cui_bridge_set_text(app, day, "Day") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, week, "Week") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, month, "Month") == CUI_BRIDGE_OK);
+    const uint32_t action = CUI_BRIDGE_BUTTON_GROUP_ACTION_V1;
+    const uint32_t single = CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
+    const uint32_t multiple = CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1;
+    cui_color selected_fill = {17, 91, 203, 255};
+    app->theme.buttons[CUI_THEME_BUTTON_PRIMARY].active = selected_fill;
+
+    expect_selection(app, group, action, NULL, 0);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, single, &day, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, multiple, &outside, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node duplicate[] = {day, day};
+    assert(cui_bridge_button_group_set_selection_v1(app, group, multiple, duplicate, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, action, &day, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    uint32_t mode = UINT32_MAX, required = UINT32_MAX;
+    cui_bridge_node untouched = outside;
+    assert(cui_bridge_button_group_get_selection_v1(app, group, &mode, &untouched, 0, &required) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(mode == UINT32_MAX && required == 1 && same(untouched, outside));
+    expect_selection(app, group, single, &day, 1);
+    step(app);
+    assert(semantic(app, day)->checked && !semantic(app, week)->checked);
+    assert(has_fill(bounds(app, day), selected_fill));
+    assert(!semantic(app, group)->details.pointer_activatable);
+    expect_empty(app);
+
+    click(app, day);
+    click(app, week);
+    click(app, month);
+    step(app);
+    assert(!semantic(app, day)->checked && !semantic(app, week)->checked &&
+           semantic(app, month)->checked);
+    assert(has_fill(bounds(app, month), selected_fill));
+    assert(!has_fill(bounds(app, day), selected_fill));
+    expect_selection(app, group, single, &month, 1);
+    expect_click(app, day);
+
+    /* A normal Click and typed Changes share one queue, including capacity retry. */
+    cui_bridge_button_group_notification_v1 note;
+    assert(poll_group(app, &note, NULL, 0, &required) == CUI_BRIDGE_OK);
+    assert(note.notification.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           same(note.notification.node, week) && note.change.mode == 0 && required == 0);
+    cui_bridge_button_group_notification_v1 untouched_note = note;
+    char text[1] = {'!'};
+    uint32_t required_text = UINT32_MAX;
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, 0, &note, text,
+                                                        sizeof text, &required_text, &untouched, 0,
+                                                        &required) == CUI_BRIDGE_CAPACITY);
+    assert(note.notification.kind == untouched_note.notification.kind &&
+           same(note.notification.node, untouched_note.notification.node) && required == 1 &&
+           required_text == 1 && text[0] == '!' && same(untouched, outside));
+    uint32_t first =
+        expect_change(app, group, week, single, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &week, 1);
+    expect_click(app, month);
+    uint32_t second = expect_change(app, group, month, single,
+                                    CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &month, 1);
+    assert(first < second);
+    expect_empty(app);
+    expect_selection(app, group, single, &month, 1);
+
+    cui_bridge_node reverse[] = {month, day};
+    cui_bridge_node ordered[] = {day, month};
+    assert(cui_bridge_button_group_set_selection_v1(app, group, multiple, reverse, 2) ==
+           CUI_BRIDGE_OK);
+    expect_selection(app, group, multiple, ordered, 2);
+    cui_focus(app->ui, app->nodes[month.slot].id);
+    press(app, CUI_BRIDGE_KEY_SPACE);
+    assert(accessibility_activate(app, week));
+    step(app);
+    expect_click(app, month);
+    expect_change(app, group, month, multiple, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, &day, 1);
+    expect_click(app, week);
+    cui_bridge_node both[] = {day, week};
+    expect_change(app, group, week, multiple, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, both,
+                  2);
+    expect_empty(app);
+
+    assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+    click(app, day);
+    step(app);
+    expect_empty(app);
+    expect_selection(app, group, multiple, both, 2);
+    assert(cui_bridge_set_disabled(app, group, 0) == CUI_BRIDGE_OK);
+    step(app);
+    touch(app, day, true);
+    touch(app, month, false);
+    step(app);
+    assert(cui_bridge_node_remove(app, month) == CUI_BRIDGE_OK);
+    cui_bridge_node other = add(app, group, CUI_BRIDGE_BUTTON, "other");
+    assert(other.slot == month.slot && other.generation != month.generation);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, single, &month, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    expect_selection(app, group, multiple, both, 2);
+    const cui_bridge_node historical[] = {day, week, month};
+    expect_change(app, group, month, multiple, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, historical,
+                  3);
+    expect_empty(app);
+
+    /* Old typed pollers consume the same snapshot with their scalar projection. */
+    assert(cui_bridge_button_group_set_selection_v1(app, group, single, &week, 1) == CUI_BRIDGE_OK);
+    click(app, day);
+    step(app);
+    expect_click(app, day);
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && same(legacy.node, group) &&
+           same(legacy.selected, day) && legacy.value == 1);
+    expect_empty(app);
+    click(app, week);
+    step(app);
+    assert(cui_bridge_node_remove(app, group) == CUI_BRIDGE_OK);
+    assert(poll_group(app, &note, NULL, 0, &required) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
+static void test_selection_capacity(void) {
+    cui_bridge_app *app = create_with_events(8, 2);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node outside = add(app, root, CUI_BRIDGE_BUTTON, "outside");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "group");
+    cui_bridge_node a = add(app, group, CUI_BRIDGE_BUTTON, "a");
+    cui_bridge_node b = add(app, group, CUI_BRIDGE_BUTTON, "b");
+    const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1;
+    assert(cui_bridge_button_group_set_selection_v1(app, group, mode, &a, 1) == CUI_BRIDGE_OK);
+    step(app);
+    click(app, outside);
+    step(app);
+
+    click(app, b);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    expect_selection(app, group, mode, &a, 1);
+    assert(semantic(app, a)->checked && !semantic(app, b)->checked);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK && same(event.node, outside));
+    expect_empty(app);
+
+    click(app, a);
+    step(app);
+    expect_selection(app, group, mode, NULL, 0);
+    expect_click(app, a);
+    expect_change(app, group, a, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, NULL, 0);
+    expect_empty(app);
+
+    /* Click-only polling skips the selection notification as before. */
+    click(app, b);
+    step(app);
+    expect_click(app, b);
+    expect_empty(app);
+    expect_selection(app, group, mode, &b, 1);
+    click(app, a);
+    step(app); /* Leave a live snapshot queued for app destruction. */
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_group();
     test_capacity();
+    test_selection();
+    test_selection_capacity();
     return 0;
 }

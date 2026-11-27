@@ -402,6 +402,11 @@ Read matching typed modules `bindings/go/cui/part_shadows.go` and
 outside these bounded mappings. Python deferred CSS/preset requests
 normalize through the owning App's selected library at mount/update.
 
+For retained C ButtonGroup, use `docs/BUTTON_GROUP.md` to choose Action,
+Single or Multiple and copy queued selection snapshots. The live getter
+reflects the latest value and the polling API reports each committed change in
+order. The language group builders are pending.
+
 ## Compose and verify
 
 CUI's C API composes visible UI every frame; application data and explicit models

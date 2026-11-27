@@ -1831,6 +1831,16 @@ cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app *app, cui_brid
         }
     return CUI_BRIDGE_INVALID_STATE;
 }
+static void bridge_free_event_payload(cui_bridge_event_payload *payload) {
+    free(payload->text);
+    free(payload->button_group);
+}
+static void bridge_consume_event(cui_bridge_app *app) {
+    bridge_free_event_payload(&app->event_payloads[app->event_head]);
+    app->event_payloads[app->event_head] = (cui_bridge_event_payload){0};
+    app->event_head = (app->event_head + 1) % app->max_events;
+    --app->event_count;
+}
 void cui_bridge_destroy(cui_bridge_app *app) {
     if (!app)
         return;
@@ -1849,7 +1859,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     cui_bridge_native_destroy(app);
     if (app->event_payloads)
         for (uint32_t i = 0; i < app->max_events; i++)
-            free(app->event_payloads[i].text);
+            bridge_free_event_payload(&app->event_payloads[i]);
     free(app->event_payloads);
     free(app->events);
     free(app->notification_entries);
@@ -4434,7 +4444,7 @@ _Static_assert((int)CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN == (int)CUI_BUTTON_GROU
                "Retained ButtonGroup child limit");
 
 uint32_t cui_bridge_button_group_versions(void) {
-    return 1u;
+    return CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1;
 }
 cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t flags, uint32_t focus_mode) {
@@ -4450,6 +4460,64 @@ cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_
     node->button_group_vertical = (flags & CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1) != 0;
     node->button_focus_mode = (uint8_t)focus_mode;
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_button_group_set_selection_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle, uint32_t mode,
+                                                           const cui_bridge_node *selected,
+                                                           uint32_t count) {
+    cui_bridge_node_record *group;
+    cui_bridge_status status = bridge_valid_node(app, handle, &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (group->kind != CUI_BRIDGE_BUTTON_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (mode > CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1 ||
+        count > CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN || (count && !selected) ||
+        (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && count) ||
+        (mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && count > 1))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    for (uint32_t i = 0; i < count; ++i) {
+        const cui_bridge_node_record *node = bridge_node(app, selected[i]);
+        if (!node)
+            return CUI_BRIDGE_STALE_HANDLE;
+        if (node->parent != handle.slot)
+            return CUI_BRIDGE_INVALID_STATE;
+        for (uint32_t j = 0; j < i; ++j)
+            if (selected[i].slot == selected[j].slot)
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+    }
+    group->button_group_mode = (uint8_t)mode;
+    for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling)
+        app->nodes[slot].checked = false;
+    for (uint32_t i = 0; i < count; ++i)
+        app->nodes[selected[i].slot].checked = true;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_button_group_get_selection_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle, uint32_t *mode,
+                                                           cui_bridge_node *selected,
+                                                           uint32_t capacity,
+                                                           uint32_t *required_count) {
+    cui_bridge_node_record *group;
+    cui_bridge_status status = bridge_valid_node(app, handle, &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (group->kind != CUI_BRIDGE_BUTTON_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!mode || !required_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    uint32_t count = 0;
+    for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling)
+        count += app->nodes[slot].checked;
+    *required_count = count;
+    if (count && (!selected || capacity < count))
+        return CUI_BRIDGE_CAPACITY;
+    for (uint32_t slot = group->first_child, i = 0; slot; slot = app->nodes[slot].next_sibling)
+        if (app->nodes[slot].checked)
+            selected[i++] = (cui_bridge_node){slot, app->nodes[slot].generation};
+    *mode = group->button_group_mode;
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *app, cui_bridge_node handle,
@@ -6885,26 +6953,101 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
     else
         (void)cui_button_focus_ex(app->ui, node->id, &app->theme, label, options, focus_mode);
 }
+typedef struct {
+    cui_bridge_node_record *group;
+    uint32_t slots[CUI_BUTTON_GROUP_MAX_ITEMS];
+    bool selected[CUI_BUTTON_GROUP_MAX_ITEMS];
+    size_t count;
+} bridge_button_group_frame;
+typedef struct {
+    bridge_button_group_frame *frame;
+    size_t index;
+} bridge_button_group_click_binding;
+
+static void bridge_button_group_click(void *user, const cui_button_click_event *event) {
+    const bridge_button_group_click_binding *binding = user;
+    bridge_button_group_frame *frame = binding->frame;
+    const cui_bridge_node_record *group = frame->group;
+    cui_bridge_app *app = group->owner;
+    size_t index = binding->index;
+    uint32_t slot = frame->slots[index], mode = group->button_group_mode;
+    cui_bridge_event_payload click = {.payload_kind = CUI_BRIDGE_PAYLOAD_NONE};
+    if (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 ||
+        (mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && frame->selected[index])) {
+        bridge_enqueue_click(app, slot, event->frame_sequence, click);
+        return;
+    }
+    if (app->max_events - app->event_count < 2) {
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+        return;
+    }
+    bool single = mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
+    bool proposed[CUI_BUTTON_GROUP_MAX_ITEMS];
+    uint32_t count = 0;
+    for (size_t i = 0; i < frame->count; ++i) {
+        proposed[i] = single ? i == index : frame->selected[i] != (i == index);
+        count += proposed[i];
+    }
+    bridge_button_group_snapshot *snapshot =
+        malloc(sizeof(*snapshot) + (size_t)count * sizeof(*snapshot->selected));
+    if (!snapshot) {
+        app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+        return;
+    }
+    snapshot->change = (cui_bridge_button_group_change_v1){
+        .activated = {slot, app->nodes[slot].generation}, .mode = mode, .selected_count = count};
+    cui_component_event_metadata activation;
+    if (event->has_evidence && cui_component_event_from_activation(
+                                   &activation, CUI_COMPONENT_EVENT_ACTIVATE, &event->evidence)) {
+        snapshot->change.source = (uint32_t)activation.source;
+        snapshot->change.flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+        if (activation.event_index <= UINT32_MAX) {
+            snapshot->change.event_index = (uint32_t)activation.event_index;
+            snapshot->change.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        }
+    }
+    for (size_t i = 0, n = 0; i < frame->count; ++i) {
+        uint32_t child = frame->slots[i];
+        frame->selected[i] = app->nodes[child].checked = proposed[i];
+        if (proposed[i])
+            snapshot->selected[n++] = (cui_bridge_node){child, app->nodes[child].generation};
+    }
+    bridge_enqueue_click(app, slot, event->frame_sequence, click);
+    uint32_t tail = (app->event_head + app->event_count) % app->max_events;
+    app->event_payloads[tail] = (cui_bridge_event_payload){
+        .node_kind = CUI_BRIDGE_BUTTON_GROUP,
+        .payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY,
+        .value = count,
+        .selected = single ? snapshot->selected[0] : (cui_bridge_node){0},
+        .button_group = snapshot};
+    app->events[tail] = (cui_bridge_event){.type = CUI_BRIDGE_EVENT_CHANGE,
+                                           .node = {group->own_slot, group->generation},
+                                           .frame_sequence = event->frame_sequence};
+    ++app->event_count;
+}
+
 static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
     cui_button_group_style_workspace *workspace = app->button_group_workspace;
-    bridge_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
-    bool selected[CUI_BUTTON_GROUP_MAX_ITEMS] = {0};
-    size_t count = 0;
+    bridge_button_group_frame frame = {.group = group};
+    bridge_button_group_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
     for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
         cui_bridge_node_record *child = &app->nodes[slot];
-        bindings[count] = (bridge_click_binding){app, slot};
+        size_t index = frame.count++;
+        frame.slots[index] = slot;
+        frame.selected[index] = child->checked;
+        bindings[index] = (bridge_button_group_click_binding){&frame, index};
         cui_button_options options = bridge_button_options(app, child, 0, child->disabled);
-        options.on_click_event = bridge_click;
-        options.action_user = &bindings[count];
-        workspace->items[count++] = (cui_button_group_styled_item){
+        options.on_click_event = bridge_button_group_click;
+        options.action_user = &bindings[index];
+        workspace->items[index] = (cui_button_group_styled_item){
             .id = child->id, .label = cui_string(child->text), .options = options};
     }
     cui_button_group_style_options options = {
         .behavior = {.disabled = group->disabled,
                      .vertical = group->button_group_vertical,
                      .accessibility_label = cui_string(group->text)}};
-    if (!cui_button_group_focus_ex(app->ui, group->id, &app->theme, workspace->items, selected,
-                                   count, workspace, options,
+    if (!cui_button_group_focus_ex(app->ui, group->id, &app->theme, workspace->items,
+                                   frame.selected, frame.count, workspace, options,
                                    (cui_button_focus_mode)group->button_focus_mode, NULL)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
@@ -7818,10 +7961,7 @@ cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *o
         return CUI_BRIDGE_INVALID_ARGUMENT;
     while (app->event_count) {
         cui_bridge_event event = app->events[app->event_head];
-        free(app->event_payloads[app->event_head].text);
-        app->event_payloads[app->event_head] = (cui_bridge_event_payload){0};
-        app->event_head = (app->event_head + 1) % app->max_events;
-        app->event_count--;
+        bridge_consume_event(app);
         if (!bridge_node(app, event.node) || event.type != CUI_BRIDGE_EVENT_CLICK)
             continue;
         *out_event = event;
@@ -7842,10 +7982,7 @@ cui_bridge_status cui_bridge_poll_event_ex(cui_bridge_app *app, cui_bridge_event
         cui_bridge_event event = app->events[index];
         cui_bridge_event_payload payload = app->event_payloads[index];
         if (!bridge_node(app, event.node)) {
-            free(payload.text);
-            app->event_payloads[index] = (cui_bridge_event_payload){0};
-            app->event_head = (index + 1) % app->max_events;
-            app->event_count--;
+            bridge_consume_event(app);
             continue;
         }
         uint32_t required = payload.text_length + 1;
@@ -7864,10 +8001,7 @@ cui_bridge_status cui_bridge_poll_event_ex(cui_bridge_app *app, cui_bridge_event
                                            .value = payload.value,
                                            .text_length = payload.text_length,
                                            .selected = payload.selected};
-        free(payload.text);
-        app->event_payloads[index] = (cui_bridge_event_payload){0};
-        app->event_head = (index + 1) % app->max_events;
-        app->event_count--;
+        bridge_consume_event(app);
         return CUI_BRIDGE_OK;
     }
     return CUI_BRIDGE_EMPTY;
@@ -8026,10 +8160,17 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
     CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1;
 
-static cui_bridge_status bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
-                                                     cui_bridge_notification_v1 *out, char *text,
-                                                     uint32_t capacity, uint32_t *required_capacity,
-                                                     uint32_t enabled_payloads) {
+typedef struct {
+    cui_bridge_button_group_change_v1 *change;
+    cui_bridge_node *selected;
+    uint32_t capacity, *required_count;
+} bridge_notification_group_output;
+
+static cui_bridge_status
+bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
+                            cui_bridge_notification_v1 *out, char *text, uint32_t capacity,
+                            uint32_t *required_capacity, uint32_t enabled_payloads,
+                            const bridge_notification_group_output *group) {
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
@@ -8041,14 +8182,16 @@ static cui_bridge_status bridge_poll_notification_v1(cui_bridge_app *app, uint32
         cui_bridge_event event = app->events[index];
         cui_bridge_event_payload payload = app->event_payloads[index];
         if (!bridge_node(app, event.node)) {
-            free(payload.text);
-            app->event_payloads[index] = (cui_bridge_event_payload){0};
-            app->event_head = (index + 1) % app->max_events;
-            --app->event_count;
+            bridge_consume_event(app);
             continue;
         }
         uint32_t required = payload.text_length + 1;
-        if (!text || capacity < required) {
+        const bridge_button_group_snapshot *snapshot = group ? payload.button_group : NULL;
+        uint32_t count = snapshot ? snapshot->change.selected_count : 0;
+        if (group)
+            *group->required_count = count;
+        if (!text || capacity < required ||
+            (count && (!group->selected || group->capacity < count))) {
             *required_capacity = required;
             return CUI_BRIDGE_CAPACITY;
         }
@@ -8085,10 +8228,12 @@ static cui_bridge_status bridge_poll_notification_v1(cui_bridge_app *app, uint32
         text[payload.text_length] = 0;
         *required_capacity = required;
         *out = value;
-        free(payload.text);
-        app->event_payloads[index] = (cui_bridge_event_payload){0};
-        app->event_head = (index + 1) % app->max_events;
-        --app->event_count;
+        if (group) {
+            *group->change = snapshot ? snapshot->change : (cui_bridge_button_group_change_v1){0};
+            if (count)
+                memcpy(group->selected, snapshot->selected, count * sizeof(*group->selected));
+        }
+        bridge_consume_event(app);
         return CUI_BRIDGE_OK;
     }
     return CUI_BRIDGE_EMPTY;
@@ -8100,7 +8245,8 @@ uint32_t cui_bridge_notification_value_payloads_v1(void) {
 cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                                                   cui_bridge_notification_v1 *out, char *text,
                                                   uint32_t capacity, uint32_t *required_capacity) {
-    return bridge_poll_notification_v1(app, struct_size, out, text, capacity, required_capacity, 0);
+    return bridge_poll_notification_v1(app, struct_size, out, text, capacity, required_capacity, 0,
+                                       NULL);
 }
 cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                                                         uint32_t enabled_payloads,
@@ -8108,5 +8254,26 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
                                                         uint32_t capacity,
                                                         uint32_t *required_capacity) {
     return bridge_poll_notification_v1(app, struct_size, out, text, capacity, required_capacity,
-                                       enabled_payloads);
+                                       enabled_payloads, NULL);
+}
+cui_bridge_status cui_bridge_poll_button_group_notification_v1(
+    cui_bridge_app *app, uint32_t struct_size, uint32_t enabled_payloads,
+    cui_bridge_button_group_notification_v1 *out, char *text, uint32_t text_capacity,
+    uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
+    uint32_t *required_selection_count) {
+    cui_bridge_status status = bridge_ready(app);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out || struct_size != sizeof(*out) || !required_selection_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_button_group_notification_v1 value = {.struct_size = sizeof(value),
+                                                     .schema_version = 1};
+    bridge_notification_group_output group = {&value.change, selected, selection_capacity,
+                                              required_selection_count};
+    status = bridge_poll_notification_v1(app, sizeof(value.notification), &value.notification, text,
+                                         text_capacity, required_text_capacity, enabled_payloads,
+                                         &group);
+    if (status == CUI_BRIDGE_OK)
+        *out = value;
+    return status;
 }

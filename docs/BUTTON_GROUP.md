@@ -80,7 +80,7 @@ cui_bridge_status add_week_button(cui_bridge_app *app, cui_bridge_node parent,
                                   cui_bridge_node *week) {
     if (!week)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (!(cui_bridge_button_group_versions() & 1u))
+    if (!(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1))
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     cui_bridge_node group;
     cui_bridge_status status =
@@ -114,9 +114,84 @@ queue contract, including stale-handle filtering. Disabling the group
 suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
 for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
-Retained selection and Python, JavaScript, TypeScript, Go and Rust
-group builders are pending. The immediate C API supports controlled
-single and multiple selection.
+Python, JavaScript, TypeScript, Go and Rust group builders are pending.
+
+## Retained single and multiple selection in C
+
+Use `cui_bridge_button_group_set_selection_v1` to set the mode and the initial
+value after creating the children. Single selection allows zero or one child.
+Activating a different child selects it and clears the previous choice.
+Activating a selected child in Multiple mode toggles it off. Each accepted
+activation queues the ordinary Button Click. When the value changes, the group
+queues a Change immediately after that Click. Action mode is the default. It
+still queues only child clicks. Activating the group background has no effect.
+
+Pass complete live child handles when setting the value. The setter is silent
+and replaces the selection after validating every handle. Removing a child also
+updates the live selection silently. `cui_bridge_button_group_get_selection_v1`
+copies the current value in the order of the children. It can be newer than a
+Change notification already in the queue.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status choose_initial_range(cui_bridge_app *app, cui_bridge_node group,
+                                       cui_bridge_node day) {
+    if (!(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_bridge_button_group_set_selection_v1(
+        app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &day, 1);
+}
+
+static int same_node(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+/* Call after each step. This example owns the app's only event drain. */
+cui_bridge_status handle_range_changes(cui_bridge_app *app, cui_bridge_node group,
+                                       cui_bridge_node day, cui_bridge_node status_label) {
+    cui_bridge_button_group_notification_v1 event;
+    cui_bridge_node selection[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN];
+    char text[4097];
+    uint32_t text_required, count;
+    for (;;) {
+        cui_bridge_status status = cui_bridge_poll_button_group_notification_v1(
+            app, sizeof event, 0, &event, text, sizeof text, &text_required,
+            selection, CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+        if (status == CUI_BRIDGE_EMPTY)
+            return CUI_BRIDGE_OK;
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        if (event.change.mode && same_node(event.notification.node, group) && count == 1) {
+            status = cui_bridge_set_text(app, status_label,
+                same_node(selection[0], day) ? "Showing today" : "Showing this week");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+        }
+        /* Dispatch other notifications here in larger applications. */
+    }
+}
+```
+
+The retained value commits during submission. Use the Change to apply a side
+effect such as updating a filtered view. The Click can still serve independent
+button actions. The immediate C API remains available for synchronous approval
+or rejection of a selection request.
+
+The typed poller returns copied child handles in presentation order and includes
+the initiating child, selection mode, frame, and available source and event
+index. Those handles can outlive their positions in the tree. A pending
+notification for a removed group is discarded. If text or selection capacity
+is too small, the two required sizes are reported and the live event stays
+queued. The fixed-size V1 pollers can still consume a group Change. Their legacy
+view exposes the count and the selected handle for Single mode. The click-only
+poller skips Change.
+
+A changed activation commits only if the queue has room for both entries and
+the copy can be allocated. `cui_bridge_step` reports capacity or out-of-memory
+on rejection. Earlier admitted activations keep their committed values and
+queued events. Snapshot storage is bounded by the app's event limit and 256
+handles per snapshot. Draining or discarding an event releases its copy.
 
 ## Base composition
 

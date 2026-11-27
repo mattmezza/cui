@@ -1045,16 +1045,63 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui
                                                         cui_bridge_kind kind, const char *key_utf8,
                                                         cui_bridge_node *out_node);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node node);
-/* Action-only joined Button children, limited to 256 per group. Create with
+/* Joined Button children, limited to 256 per group. Create with
  * cui_bridge_node_create. Default orientation is horizontal and focus is LEGACY.
  * Each accepted child activation queues the ordinary Button Click. Group
  * background does not activate. The group owns focus paint for its children. */
 enum { CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN = 256, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1 = 1u };
+#define CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 1u
+#define CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 2u
 CUI_BRIDGE_API uint32_t cui_bridge_button_group_versions(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *,
                                                                       cui_bridge_node group,
                                                                       uint32_t flags,
                                                                       uint32_t focus_mode);
+enum {
+    CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 = 0,
+    CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 = 1,
+    CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1 = 2
+};
+/* Action is the default. Setting mode and selected children is atomic and silent.
+ * Supply distinct live direct-child handles from this app, in any order. Single
+ * permits zero or one. Action requires zero. Removing a child silently clears
+ * its live selection. Disabled children can be selected programmatically.
+ * Get copies live handles in child order. CAPACITY writes only required_count.
+ * Success also writes mode. A zero-length selection permits a NULL destination.
+ * Inputs and outputs must be valid, mutually disjoint storage. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_button_group_set_selection_v1(cui_bridge_app *, cui_bridge_node group, uint32_t mode,
+                                         const cui_bridge_node *selected, uint32_t count);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_get_selection_v1(
+    cui_bridge_app *, cui_bridge_node group, uint32_t *mode, cui_bridge_node *selected,
+    uint32_t capacity, uint32_t *required_count);
+
+typedef struct {
+    cui_bridge_node activated;
+    uint32_t mode, selected_count, source, flags, event_index;
+} cui_bridge_button_group_change_v1;
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_notification_v1 notification;
+    cui_bridge_button_group_change_v1 change;
+} cui_bridge_button_group_notification_v1;
+/* Drain the same FIFO as other pollers and opt into the same value_payload mask.
+ * On a selection change, notification is the legacy CHANGE with the group handle,
+ * selected count in legacy.value and (in Single) the selected handle. Change
+ * holds the activation and mode. Flags qualify source/index. Selected receives
+ * the committed handles in child order, even if a child was later removed.
+ * The child Click comes immediately before its Change. Queue capacity or a
+ * snapshot allocation failure rejects that activation's entire pair and value.
+ * Other notifications copy zero change fields and require no selection buffer.
+ * CAPACITY updates both required sizes without consuming the live event or
+ * touching other outputs. EMPTY and errors other than CAPACITY preserve outputs.
+ * Buffers, outputs and app storage must be valid and mutually disjoint. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_button_group_notification_v1(
+    cui_bridge_app *, uint32_t struct_size, uint32_t enabled_payloads,
+    cui_bridge_button_group_notification_v1 *out, char *text, uint32_t text_capacity,
+    uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
+    uint32_t *required_selection_count);
+
 /* Lifecycle/handle validation precedes kind then record validation. Unsupported
  * kinds and invalid records return INVALID_ARGUMENT without replacing old state.
  * Empty/NONE suppress both kinds each frame; reset restores component defaults.

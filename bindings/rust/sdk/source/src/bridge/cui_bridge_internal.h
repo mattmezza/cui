@@ -179,15 +179,20 @@ typedef struct {
     float pagination_custom_size;
     int radio_tab_index;
     cui_text_defaults text_defaults;
-    uint8_t button_focus_mode;
+    uint8_t button_focus_mode, button_group_mode;
     bool button_group_vertical;
 } cui_bridge_node_record;
+typedef struct {
+    cui_bridge_button_group_change_v1 change;
+    cui_bridge_node selected[];
+} bridge_button_group_snapshot;
 typedef struct {
     uint32_t node_kind, payload_kind;
     cui_bridge_notification_value_v1 notification;
     uint32_t checked;
     double value;
     char *text;
+    bridge_button_group_snapshot *button_group;
     uint32_t text_length;
     cui_bridge_node selected;
 } cui_bridge_event_payload;

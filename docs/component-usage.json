@@ -292,6 +292,9 @@
         "cui_bridge_set_button_focus_v1",
         "cui_bridge_button_group_versions",
         "cui_bridge_button_group_configure_v1",
+        "cui_bridge_button_group_set_selection_v1",
+        "cui_bridge_button_group_get_selection_v1",
+        "cui_bridge_poll_button_group_notification_v1",
         "cui_set_outline_offset"
       ],
       "state_types": [
@@ -303,7 +306,7 @@
       ],
       "state_ownership": "Caller owns application data and options. Button style callbacks/user are borrowed through submission; surface shadow arrays are copied by value, bounded to eight layers; no callback/list persists across frames.",
       "interaction": "Returns true on activation; invoke the application action in that branch.",
-      "usage": "For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with existing style callbacks. For retained C action groups, cui_bridge_button_group_configure_v1 sets shared orientation and focus, and the joined children queue ordinary Button clicks.",
+      "usage": "For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with existing style callbacks. Retained C groups can join action Buttons or own single or multiple selection. Set orientation and focus with cui_bridge_button_group_configure_v1, and selection mode and initial state with cui_bridge_button_group_set_selection_v1. Each child queues a Click followed by a group Change when selection changes.",
       "docs": [
         "docs/BUTTON.md",
         "docs/BUTTON_GROUP.md",

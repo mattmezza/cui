@@ -48,6 +48,16 @@ existing event limit and the group child limit. An undersized caller buffer
 must leave the event available for a retry. A change event represents an applied
 value, and reading it neither requests nor repeats that change.
 
+## Implementation status
+
+The retained C presentation and selection slices are implemented. Selection
+uses the styled group's existing typed child callbacks, so the toolbar keeps
+its ordinary background and focus behavior. Each child callback can apply
+the next selection before painting and enqueue the pair in the existing FIFO.
+The expanded poller also drains ordinary notifications and delegates all
+existing value masks to the V1 poller implementation. Legacy structs and queue
+entry types remain unchanged. The language builder slice is open.
+
 ## Alternatives and compatibility
 
 Existing single-selection payloads hold one handle. Reusing that field alone

@@ -11,6 +11,7 @@ const (
 	ShadowIndicator
 	ShadowTrack
 	ShadowThumb
+	ShadowCard
 )
 
 // ShadowTargetInfo reports declared owner capability, not current-frame presence.
@@ -20,6 +21,10 @@ type ShadowTargetInfo struct {
 }
 
 func (i ShadowTargetInfo) Supported() bool { return i.Flags&1 != 0 }
+
+// ConditionalSubmission reports whether the painter can omit a supported target.
+func (i ShadowTargetInfo) ConditionalSubmission() bool { return i.Flags&4 != 0 }
+
 func canonicalPart(kind int, part ShadowPart) (ShadowPart, error) {
 	main := ShadowRoot
 	supported := part == ShadowRoot
@@ -37,6 +42,9 @@ func canonicalPart(kind int, part ShadowPart) (ShadowPart, error) {
 		supported = part == ShadowRoot || part == ShadowMain || part == ShadowTrack
 	case kind == 17:
 		supported = part == ShadowRoot
+	case kind == 62: // Notification
+		main = ShadowCard
+		supported = part == ShadowMain || part == ShadowCard
 	default:
 		supported = false
 	}
@@ -50,7 +58,7 @@ func canonicalPart(kind int, part ShadowPart) (ShadowPart, error) {
 }
 
 // PartShadows owns a copied list; empty suppresses defaults, reset restores them.
-// A generic ITEM requires a RadioGroup parent at mount; other owner paths reject.
+// A generic ITEM requires a RadioGroup parent at mount. Notification supports CARD and its MAIN alias.
 func (n *Node) PartShadows(part ShadowPart, style ShadowStyle) *Node {
 	if n.err != nil {
 		return n

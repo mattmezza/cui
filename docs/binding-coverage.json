@@ -1138,7 +1138,7 @@
       "include/cui/cui_status.h",
       "include/cui/cui_media.h"
     ],
-    "language_builder_targets": "Compound-specific language targets remain pending. Retained C supports Notification CARD through part_shadow_authoring_v1.",
+    "language_builder_targets": "Retained C and all five language builders support Notification CARD through part_shadow_authoring_v1. Other compound-specific targets remain pending.",
     "guide": "docs/COMPOUND_SHADOW_PARTS.md"
   },
   "part_shadow_authoring_v1": {
@@ -1171,6 +1171,10 @@
         "ROOT",
         "MAIN=INDICATOR",
         "INDICATOR"
+      ],
+      "Notification": [
+        "MAIN=CARD",
+        "CARD (conditional submission)"
       ]
     },
     "languages": [
@@ -1180,19 +1184,13 @@
       "go",
       "rust"
     ],
-    "topology": "Only app root/direct dispatch through Row/Column ancestors; RadioGroup directly owns ITEM. Existing six-root API unchanged.",
+    "topology": "App root or Row/Column ancestry. RadioGroup directly owns ITEM. Notification CARD paints in the shared overlay stack. The original six-root API keeps its scope.",
     "ownership": "Copied <=8 layers per independent physical target; MAIN aliases one slot. Empty suppresses, reset restores defaults. Whole group names every peer when any ITEM indicator is authored, even empty; last reset/removal restores legacy anonymity.",
-    "retained_c_only_targets": {
-      "Notification": [
-        "MAIN=CARD",
-        "CARD (conditional submission)"
-      ]
-    },
     "limits": [
       "No Slider thumb/fill, Settings fields, other ITEM owners, panel callbacks or unlisted portal targets.",
-      "Notification ROOT is unsupported. The CARD subset is tested in retained C and pending in the language builders.",
+      "Notification ROOT is unsupported. Use MAIN to discover CARD when loading an older shared provider with semantic part shadows.",
       "Capability query is not presence; actual paint missing a mandatory part remains an error.",
-      "Native software/facade checks only; static package closure and other platforms use CI; browser/GPU proof pending."
+      "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. Renderer-specific pixels and other platforms for CARD remain unverified."
     ],
     "memory": "Measured Linux x86-64 idle pointer8 bytes/node, full node73136; active payload232/456 excluding allocator metadata.",
     "docs": [

@@ -2,8 +2,10 @@
 import unittest
 from unittest.mock import patch
 import ctypes as C
+import os
 from cui_bridge import _API
 from cui_bridge import App, BoxShadow, ShadowPart as P, ShadowPreset, CornerRadii, checkbox, radio, switch as switch_control, slider, column, radio_group, item, tabs, button
+from cui_bridge import notification
 
 class PartShadows(unittest.TestCase):
     def test_owned_aliases_geometry_and_capability(self):
@@ -49,6 +51,49 @@ class PartShadows(unittest.TestCase):
             node.reset_part_shadows(P.MAIN)
             self.assertIsNone(node._shadow_style)
             app.step()
+
+    def test_notification_card_shadow(self):
+        layers = [BoxShadow(sigma=2)]
+        card = notification('reports', 'Reports ready').part_shadows(P.MAIN, layers)
+        layers.clear()
+        with App() as app:
+            app.mount(column().children(card))
+            info = card.shadow_target(P.MAIN)
+            self.assertTrue(info.supported and info.conditional_submission)
+            self.assertEqual(info.canonical_part, P.CARD)
+            self.assertEqual(info, card.shadow_target(P.CARD))
+            self.assertFalse(card.shadow_target(P.ROOT).supported)
+            self.assertFalse(card.is_open())
+            self.assertEqual(len(card._part_shadow_styles[P.CARD].layers), 1)
+            card.open()
+            app.step(.4)
+            app.step(.016)
+            bounds = app.bounds(card)
+            self.assertGreater(bounds[3], 0)
+            card.part_shadows(P.CARD, [])
+            self.assertEqual(card._part_shadow_styles[P.CARD].layers, ())
+            card.reset_part_shadows(P.MAIN)
+            self.assertEqual(card._part_shadow_styles, {})
+            app.step(.016)
+            self.assertEqual(app.bounds(card), bounds)
+            with self.assertRaises(ValueError):
+                card.part_shadows(P.ROOT, [])
+
+    @unittest.skipUnless(os.environ.get('CUI_EXPECT_LEGACY_NOTIFICATION_CARD_SHADOW') == '1',
+                         'requires a bridge with part targets but no card role')
+    def test_notification_card_legacy_bridge(self):
+        card = notification('reports', 'Reports ready')
+        with App() as app:
+            app.mount(column().children(card))
+            info = card.shadow_target(P.MAIN)
+            self.assertFalse(info.supported or info.conditional_submission)
+            self.assertIsNone(info.canonical_part)
+            with self.assertRaisesRegex(Exception, 'invalid argument'):
+                card.part_shadows(P.MAIN, [])
+            self.assertEqual(card._part_shadow_styles, {})
+            card.open()
+            app.step(.4)
+            self.assertGreater(app.bounds(card)[3], 0)
 
     def test_group_items_and_wrong_owner_mount_rollback(self):
         a=item('a').label('A').part_shadows(P.MAIN,[])

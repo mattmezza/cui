@@ -353,7 +353,7 @@ export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled
   readonly [notificationSlotBrand]: true;
   disabled(value?: boolean): this;
 }
-export interface Notification extends Surface {
+export interface Notification extends Surface, PartShadowStyled<1 | 5> {
   /** Configure before opening. Changes while visible apply on the next open. */
   auto_hide(enabled?: boolean): this;
   action(button: Button): this;
@@ -534,9 +534,15 @@ export interface ShadowStyled {
  reset_box_shadows():this;
 }
 
-export const ShadowPart:Readonly<{ROOT:0;MAIN:1;INDICATOR:2;TRACK:3;THUMB:4}>;
-export type ShadowPart=0|1|2|3|4;
-export interface ShadowTargetInfo {readonly canonicalPart:ShadowPart|null;readonly flags:number;readonly supported:boolean}
+export const ShadowPart:Readonly<{ROOT:0;MAIN:1;INDICATOR:2;TRACK:3;THUMB:4;CARD:5}>;
+export type ShadowPart=0|1|2|3|4|5;
+export interface ShadowTargetInfo {
+ readonly canonicalPart: ShadowPart | null;
+ readonly flags: number;
+ readonly supported: boolean;
+ /** A supported part can be absent in a given frame. */
+ readonly conditionalSubmission: boolean;
+}
 export interface PartShadowStyled<P extends ShadowPart> {
  part_shadows(part:P,layers:readonly BoxShadow[]|ShadowStyle,radii?:CornerRadii):this;
  part_shadow_preset(part:P,preset:0|1|2|3|4|5|6|7,radii?:CornerRadii):this;

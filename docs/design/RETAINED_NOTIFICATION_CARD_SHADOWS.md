@@ -70,3 +70,14 @@ cover mouse, touch, keyboard, accessibility, close timing and child removal.
 | C target and painter | Compare actual card draw commands with defaults and explicit suppression. Verify independent sibling cards, animated and hidden paint, current bounds, alias/reset, copied ownership, removal and invalid input. Retain immediate and bridge event regressions. |
 | Language bindings | Verify the typed role, capability query, empty and reset operations, and older-provider behavior for Python, JavaScript, TypeScript, Go and Rust. |
 | Remaining card styling | Define and verify surface fill, border and Close/content part composition separately. System notification appearance remains host-owned. |
+
+## Implemented paths
+
+The C target and all five binding facades use the existing V1 getters and
+setters with the added role. The language builders expose the conditional
+submission flag. A matching shared provider and the bundled Go and Rust
+providers exercise the retained override and alias. A real older provider
+with the target functions returns an unsupported `MAIN`. The Reports
+examples apply the preset before user interaction. Other card style
+properties and renderer-specific pixel checks remain open.
+[Consumer guide](../NOTIFICATION_COMPOSITION.md#style-the-card-shadow-in-the-language-builders)

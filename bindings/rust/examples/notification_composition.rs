@@ -1,5 +1,8 @@
 //! A Reports workspace. Pass a TTF or OTF font path to launch an SDL window.
-use cui_builders::{App, Error, Kind, Node, NotificationSlot, Phase, Result, Variant};
+use cui_builders::{
+    App, CornerRadii, Error, Kind, Node, NotificationSlot, Phase, Result, ShadowPart, ShadowPreset,
+    Variant,
+};
 use std::{cell::RefCell, rc::Rc};
 
 enum Update {
@@ -105,6 +108,19 @@ fn main() -> Result<()> {
         }
         Ok(())
     };
+    if app.shadow_target(card, ShadowPart::Main)?.supported() {
+        app.part_shadow_preset(
+            card,
+            ShadowPart::Card,
+            ShadowPreset::MD,
+            CornerRadii {
+                top_left: 10.,
+                top_right: 10.,
+                bottom_left: 10.,
+                bottom_right: 10.,
+            },
+        )?;
+    }
     app.open(card, true)?;
     if font.is_some() {
         return app.run_with(apply);

@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Retained C Notification cards can replace or suppress their default shadow
+- Retained Notification cards can replace or suppress their default shadow
   with copied DROP and INSET layers that follow the card's transition.
+  C, Python, JavaScript, TypeScript, Go and Rust expose the typed card target.
 - Retained C Notification cards can mount Body and Actions columns with
   ordinary child controls. The action controls keep their existing events
   and the card retains its independent Close and timer.

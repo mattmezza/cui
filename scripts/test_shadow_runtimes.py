@@ -50,7 +50,8 @@ def main():
 
     test('shadow_node', ['node', ROOT / ('bindings/node/test/part-shadows.test.cjs' if args.parts else 'bindings/node/test/shadows.test.cjs')], ROOT,
          {'CUI_NODE_ADDON': addon})
-    test('shadow_go', ['go', 'test', '-tags', 'cui_dynamic', '-p', '1', '-count=1', '-run', '^TestPartShadowAuthoring$' if args.parts else '^TestShadowAuthoring$', './cui'],
+    go_match = '^TestPartShadow(Authoring|NotificationCard)$' if args.parts else '^TestShadowAuthoring$'
+    test('shadow_go', ['go', 'test', '-tags', 'cui_dynamic', '-p', '1', '-count=1', '-run', go_match, './cui'],
          ROOT / 'bindings/go', {'CUI_BRIDGE_LIBRARY': library, 'GOMAXPROCS': 1, 'GOPROXY': 'off'})
     rust = ['cargo', 'test', '--offline', '--locked', '-j1', '--test', 'part_shadows' if args.parts else 'shadows']
     rust_env = {'CUI_BRIDGE_LIB_DIR': build, 'CARGO_TARGET_DIR': checks / 'rust',

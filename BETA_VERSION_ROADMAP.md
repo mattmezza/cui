@@ -135,9 +135,9 @@ Beta is ready only when all five outcomes below have evidence:
    all five bindings. Typed Dialog Footer actions are in C and all five
    bindings. C and all five bindings report known built-in dismissal causes on
    existing CLOSE records. Retained C and all five language bindings support
-   Notification Body and Actions slots. Retained C can replace the card's shadow.
-   Language exposure, card fill and border, and further part styling remain open.
-   [Notification composition](docs/NOTIFICATION_COMPOSITION.md#style-the-card-shadow-in-retained-c)
+   Notification Body and Actions slots and can replace the card's shadow.
+   Card fill and border, and further part styling remain open.
+   [Notification composition](docs/NOTIFICATION_COMPOSITION.md#style-the-card-shadow-in-the-language-builders)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
    Input, Textarea and Editor now share a focused, editable caret policy,

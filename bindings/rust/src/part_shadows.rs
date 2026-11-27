@@ -11,6 +11,7 @@ pub enum ShadowPart {
     Indicator = 2,
     Track = 3,
     Thumb = 4,
+    Card = 5,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShadowTargetInfo {
@@ -20,6 +21,11 @@ pub struct ShadowTargetInfo {
 impl ShadowTargetInfo {
     pub fn supported(self) -> bool {
         self.flags & 1 != 0
+    }
+
+    /// A supported target may be absent from a particular frame.
+    pub fn conditional_submission(self) -> bool {
+        self.flags & 4 != 0
     }
 }
 #[repr(C)]
@@ -169,6 +175,7 @@ impl App {
             2 => Some(ShadowPart::Indicator),
             3 => Some(ShadowPart::Track),
             4 => Some(ShadowPart::Thumb),
+            5 => Some(ShadowPart::Card),
             _ => None,
         };
         Ok(ShadowTargetInfo {

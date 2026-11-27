@@ -52,6 +52,12 @@ func main() {
 	must(app.Mount(cui.Column("reports").GapPx(12).Children(
 		cui.Label("Reports workspace"), status, show, card,
 	)))
+	target, err := card.ShadowTarget(cui.ShadowMain)
+	must(err)
+	if target.Supported() {
+		radii := cui.CornerRadii{TopLeft: 10, TopRight: 10, BottomLeft: 10, BottomRight: 10}
+		must(card.PartShadowPreset(cui.ShadowCard, cui.ShadowMD, radii).Err())
+	}
 	if *font != "" {
 		must(app.Run(.016))
 		return

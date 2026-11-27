@@ -716,9 +716,11 @@ with `notice.children(...)` before mounting. Go uses
 `app.create_notification_slot(notice, NotificationSlot::Body, key)` or
 `build_notification_slot` for a fluent Column.
 See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
-For retained C card shadows, query Notification `MAIN` for the conditional
-`CARD` target, then set a copied style. Empty suppresses the default and reset
-restores it. Notification has no `ROOT` target. See `docs/BRIDGE_PART_SHADOWS.md`.
+For retained card shadows, query Notification `MAIN` for the conditional
+`CARD` target in C or any of the five builders. This query works while closed
+and detects an older part-shadow provider. Set a copied style or preset.
+Empty suppresses the default and reset restores it. See
+`docs/BRIDGE_PART_SHADOWS.md` for the typed roles and mounting rules.
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus

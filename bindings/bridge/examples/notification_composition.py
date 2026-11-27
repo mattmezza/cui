@@ -1,7 +1,8 @@
 """Run a Reports workspace with a pin control and two notification actions."""
 import argparse
 
-from cui_bridge import App, button, checkbox, column, label, notification, notification_slot
+from cui_bridge import (App, CornerRadii, ShadowPart, ShadowPreset, button, checkbox,
+                        column, label, notification, notification_slot)
 
 
 def tap(app, widget):
@@ -59,6 +60,8 @@ def main():
         if not app.supports_notification_slots():
             parser.error("this example requires a bridge with Notification slots")
         app.mount(reports)
+        if card.shadow_target(ShadowPart.MAIN).supported:
+            card.part_shadow_preset(ShadowPart.CARD, ShadowPreset.MD, CornerRadii(10, 10, 10, 10))
         if args.font:
             app.run()
             return

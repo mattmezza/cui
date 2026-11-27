@@ -97,3 +97,66 @@ func TestPartShadowOldLibraryDefaults(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestPartShadowNotificationCard(t *testing.T) {
+	a := app(t)
+	legacy := os.Getenv("CUI_EXPECT_LEGACY_NOTIFICATION_CARD_SHADOW") == "1"
+	card := Notification("reports", "Reports ready", "")
+	layers := []BoxShadow{{Sigma: 2, RGBA: 0x33446680}}
+	if !legacy {
+		card.PartShadows(ShadowMain, ShadowStyle{Layers: layers})
+	}
+	layers[0].Sigma = 0
+	if err := a.Mount(Column("root").Children(card)); err != nil {
+		t.Fatal(err)
+	}
+	info, err := card.ShadowTarget(ShadowMain)
+	if err != nil || info.Supported() == legacy || info.ConditionalSubmission() == legacy {
+		t.Fatal(info, err)
+	}
+	root, err := card.ShadowTarget(ShadowRoot)
+	if err != nil || root.Supported() {
+		t.Fatal(root, err)
+	}
+	if !legacy {
+		explicit, err := card.ShadowTarget(ShadowCard)
+		if err != nil || explicit != info || explicit.CanonicalPart != ShadowCard {
+			t.Fatal(explicit, err)
+		}
+		if card.partShadows[ShadowCard].Layers[0].Sigma != 2 {
+			t.Fatal("card shadow retained the caller's slice")
+		}
+	}
+	card.Open(true)
+	if err := card.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Step(.4); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Step(.016); err != nil {
+		t.Fatal(err)
+	}
+	before, err := a.Bounds(card)
+	if err != nil || before.Height <= 0 {
+		t.Fatal(before, err)
+	}
+	if legacy {
+		card.PartShadows(ShadowMain, ShadowStyle{})
+		if card.Err() == nil || len(card.partShadows) != 0 {
+			t.Fatal("legacy bridge accepted a new override")
+		}
+	} else {
+		card.PartShadows(ShadowCard, ShadowStyle{}).ResetPartShadows(ShadowMain)
+		if card.Err() != nil || len(card.partShadows) != 0 {
+			t.Fatal("alias reset retained state", card.Err())
+		}
+	}
+	if err := a.Step(.016); err != nil {
+		t.Fatal(err)
+	}
+	after, err := a.Bounds(card)
+	if err != nil || before != after {
+		t.Fatal(after, err)
+	}
+}

@@ -46,6 +46,9 @@ try {
     c.button('show-draft').label('Show draft').on_click(() => card.open()),
     card,
   ));
+  if (card.shadow_target(c.ShadowPart.MAIN).supported) {
+    card.part_shadow_preset(c.ShadowPart.CARD, c.ShadowPreset.MD, new c.CornerRadii(10, 10, 10, 10));
+  }
 
   if (font) {
     app.run();

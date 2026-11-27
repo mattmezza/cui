@@ -663,6 +663,10 @@ starts dismissal. Close emits only the Close event after the exit animation.
 wait for its Close event. The bridge supports in-app delivery. The immediate C
 manager also accepts custom rendering and hooks for host-managed OS delivery.
 
+Each retained binding exposes the in-app card's shadow through `MAIN` and
+`CARD`. Query `MAIN` on the mounted card before applying an override when
+loading a shared provider. [Reports examples](NOTIFICATION_COMPOSITION.md#style-the-card-shadow-in-the-language-builders)
+
 Enable wrapping and a separate Close control before hover for the app's shared
 stack. The option applies from the next step, including cards that are already
 open. Pass false to restore the default presentation. Check support first with

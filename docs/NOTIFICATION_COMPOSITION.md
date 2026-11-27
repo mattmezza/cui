@@ -80,8 +80,7 @@ radii. The layers replace the default and fade with the card. A style with
 `count = 0` suppresses the default. Reset restores it. A closed or hidden
 card keeps its authored style for the next paint. Notification has no
 `ROOT` shadow target. The card fill, border, and native system notification
-appearance are outside this API. The new card target is available directly
-in the C bridge. [Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
+appearance are outside this API. [Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
 [Runnable C example](../bindings/bridge/examples/notification_composition.c)
 
 ## Python Reports workspace
@@ -238,6 +237,37 @@ cargo run --offline --locked --example notification_composition
 The bundled build runs headlessly by default. On Linux, enable
 `--features native` and pass a TTF or OTF path after `--` to open the workspace.
 See the [Rust build guide](RUST_BUILDERS.md) for loading a shared bridge.
+
+## Style the card shadow in the language builders
+
+After mounting the card, query its `MAIN` role. This works before the
+first frame and while the card is closed. A current provider returns the
+canonical `CARD` role and marks it as conditionally submitted. An older
+bridge with the semantic shadow API reports the role as unsupported.
+Apply the preset or copied DROP and INSET layers when the query succeeds
+with support.
+
+| Language | Query | Set or reset |
+| --- | --- | --- |
+| Python | `card.shadow_target(ShadowPart.MAIN)` | `part_shadows`, `part_shadow_preset`, `reset_part_shadows` |
+| JavaScript and TypeScript | `card.shadow_target(ShadowPart.MAIN)` | `part_shadows`, `part_shadow_preset`, `reset_part_shadows` |
+| Go | `card.ShadowTarget(cui.ShadowMain)` | `PartShadows`, `PartShadowPreset`, `ResetPartShadows` |
+| Rust | `app.shadow_target(card, ShadowPart::Main)` | `App::part_box_shadows`, `App::part_shadow_preset`, `App::reset_part_box_shadows` |
+
+```python
+from cui_bridge import CornerRadii, ShadowPart, ShadowPreset
+
+if card.shadow_target(ShadowPart.MAIN).supported:
+    card.part_shadow_preset(ShadowPart.CARD, ShadowPreset.MD, CornerRadii(10, 10, 10, 10))
+```
+
+Use either spelling to change the same override. Set an empty style to
+suppress the default and reset to restore it. A query reports capability
+even when the stack omits the card. Its conditional-submission accessor
+describes that lifetime. TypeScript accepts only `MAIN` and `CARD` for
+setting or resetting a Notification shadow. The Reports workspace examples
+above apply a preset, then exercise Pin, Review and Archive with the
+styled card.
 
 ## Ownership and older providers
 

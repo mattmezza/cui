@@ -468,9 +468,10 @@ keyed literals remain source compatible; unkeyed literals need the new field.
 
 See [typed root shadow authoring](BRIDGE_SHADOWS.md) for the six-kind implementation, owned values, canonical CSS/preset factories and explicit clear/reset behavior. Focused portable runtime tests cover this subset; integration remains pending. This does not expose compound parts or portals.
 
-For bounded semantic ROOT/MAIN/indicator/track/thumb authoring, read
-[typed part shadows](BRIDGE_PART_SHADOWS.md). Slider has no thumb; owner topology,
-whole-group naming and separate reset are explicit parts of that contract.
+The typed part API covers root, main, indicator, track, thumb and Notification
+card roles. For a Notification, query `card.ShadowTarget(cui.ShadowMain)` and
+apply a style through `cui.ShadowCard` when supported. The part guide gives
+the exact supported role and ownership for each control. [Typed part shadows](BRIDGE_PART_SHADOWS.md)
 
 ## Responsive loading placeholders
 

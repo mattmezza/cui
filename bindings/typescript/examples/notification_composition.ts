@@ -1,5 +1,6 @@
 import {
-  App, button, checkbox, column, label, notification, notification_slot,
+  App, CornerRadii, ShadowPart, ShadowPreset, button, checkbox, column, label,
+  notification, notification_slot,
   type NotificationSlot, type Node,
 } from '../../node/index.cjs';
 
@@ -27,6 +28,9 @@ try {
   const actions = notification_slot('draft-actions', 'actions').gap(6).children(review, archive);
   card.children(body, actions).open();
   app.mount(column().gap(12).children(label('Reports workspace'), status, card));
+  if (card.shadow_target(ShadowPart.MAIN).supported) {
+    card.part_shadow_preset(ShadowPart.CARD, ShadowPreset.MD, new CornerRadii(10, 10, 10, 10));
+  }
   app.step_only(.4).step_only();
 
   function tap(widget: Node) {

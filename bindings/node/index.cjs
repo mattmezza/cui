@@ -305,7 +305,14 @@ class Node {
   }
   part_shadow_preset(part,preset,radii=new CornerRadii()){return this.part_shadows(part,ShadowStyle.preset(preset,radii));}
   reset_part_shadows(part){const role=canonicalPart(this.kind,part);if(this.owner)native.resetPartShadows(this.owner.handle,this[NODE],part);this.partShadowStyles.delete(role);if(role===0)this.shadowStyleValue=null;return this;}
-  shadow_target(part){if(!this.owner)throw new Error('capability query requires a mounted node');const info=native.shadowTarget(this.owner.handle,this[NODE],part);return Object.freeze({canonicalPart:info.canonicalPart===0xffffffff?null:info.canonicalPart,flags:info.flags,supported:!!(info.flags&1)});}
+  shadow_target(part) {
+    if (!this.owner) throw new Error('capability query requires a mounted node');
+    const {canonicalPart, flags} = native.shadowTarget(this.owner.handle, this[NODE], part);
+    const info = {canonicalPart: canonicalPart === 0xffffffff ? null : canonicalPart,
+                  flags, supported: Boolean(flags & 1)};
+    Object.defineProperty(info, 'conditionalSubmission', {value: Boolean(flags & 4)});
+    return Object.freeze(info);
+  }
   key(value) {
     if (this.owner) throw new Error('key cannot change after mount');
     if (typeof value !== 'string' || !value) throw new TypeError('key must be a nonempty string');

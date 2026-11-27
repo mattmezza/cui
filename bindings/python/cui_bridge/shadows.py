@@ -153,6 +153,7 @@ class ShadowPart(IntEnum):
     INDICATOR = 2
     TRACK = 3
     THUMB = 4
+    CARD = 5
 
 @dataclass(frozen=True)
 class ShadowTargetInfo:
@@ -162,6 +163,11 @@ class ShadowTargetInfo:
     @property
     def supported(self):
         return bool(self.flags & 1)
+
+    @property
+    def conditional_submission(self) -> bool:
+        """The target can be absent, even when its owner supports styling."""
+        return bool(self.flags & 4)
 
 class _Target(C.Structure):
     _fields_ = [(n,C.c_uint32) for n in ('struct_size','schema_version','role','reserved')]
@@ -186,6 +192,9 @@ def canonical_part(kind,part):
         allowed={ShadowPart.ROOT,ShadowPart.MAIN,ShadowPart.TRACK};main=ShadowPart.TRACK
     elif kind=='radio_group':
         allowed={ShadowPart.ROOT};main=None
+    elif kind == 'notification':
+        allowed = {ShadowPart.MAIN, ShadowPart.CARD}
+        main = ShadowPart.CARD
     else:
         allowed=set();main=None
     if part not in allowed:raise ValueError('unsupported shadow part')

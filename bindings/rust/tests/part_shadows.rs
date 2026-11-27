@@ -1,7 +1,12 @@
 use cui_builders::*;
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, sync::Mutex};
+
+// CUI layout calls share Clay's current context across independent apps.
+static UI: Mutex<()> = Mutex::new(());
+
 #[test]
 fn semantic_parts() {
+    let _ui = UI.lock().unwrap();
     let mut app = App::headless(360., 240.).unwrap();
     let root = app.root(Kind::Column, "root").unwrap();
     let check = app.child(root, Kind::Checkbox, "check").unwrap();
@@ -94,6 +99,7 @@ fn optional_old_library_defaults() {
     if std::env::var("CUI_TEST_OLD_SHADOW_BRIDGE").ok().as_deref() != Some("1") {
         return;
     }
+    let _ui = UI.lock().unwrap();
     let mut app = App::headless(300., 200.).unwrap();
     let root = app.root(Kind::Column, "root").unwrap();
     let check = app.child(root, Kind::Checkbox, "plain").unwrap();
@@ -104,4 +110,57 @@ fn optional_old_library_defaults() {
         Some(Error(9))
     );
     app.step(0.016).unwrap();
+}
+
+#[test]
+fn semantic_parts_notification_card() {
+    let _ui = UI.lock().unwrap();
+    let legacy = std::env::var("CUI_EXPECT_LEGACY_NOTIFICATION_CARD_SHADOW").as_deref() == Ok("1");
+    let mut app = App::headless(360., 300.).unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    let card = app.child(root, Kind::Notification, "reports").unwrap();
+    app.text(card, "Reports ready").unwrap();
+    let info = app.shadow_target(card, ShadowPart::Main).unwrap();
+    assert_eq!(info.supported(), !legacy);
+    assert_eq!(info.conditional_submission(), !legacy);
+    assert!(!app
+        .shadow_target(card, ShadowPart::Root)
+        .unwrap()
+        .supported());
+    assert!(!app.is_open(card).unwrap());
+    let empty = ShadowStyle::new(&[], CornerRadii::default()).unwrap();
+    if legacy {
+        assert_eq!(info.canonical_part, None);
+        assert_eq!(
+            app.part_box_shadows(card, ShadowPart::Main, &empty).err(),
+            Some(Error(3))
+        );
+    } else {
+        assert_eq!(info.canonical_part, Some(ShadowPart::Card));
+        assert_eq!(app.shadow_target(card, ShadowPart::Card).unwrap(), info);
+        app.part_shadow_preset(
+            card,
+            ShadowPart::Main,
+            ShadowPreset::SM,
+            CornerRadii::default(),
+        )
+        .unwrap();
+    }
+    app.open(card, true).unwrap();
+    app.step(0.4).unwrap();
+    app.step(0.016).unwrap();
+    let before = app.bounds(card).unwrap();
+    assert!(before.height > 0.);
+    if !legacy {
+        app.part_box_shadows(card, ShadowPart::Card, &empty)
+            .unwrap()
+            .reset_part_box_shadows(card, ShadowPart::Main)
+            .unwrap();
+    }
+    app.step(0.016).unwrap();
+    let after = app.bounds(card).unwrap();
+    assert_eq!(
+        (before.x, before.y, before.width, before.height),
+        (after.x, after.y, after.width, after.height)
+    );
 }

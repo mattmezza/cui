@@ -57,6 +57,7 @@ def source_files(root):
                  'bindings/python/cui_bridge/disclosure.py',
                  'bindings/python/cui_bridge/attachment_options.py',
                  'bindings/python/cui_bridge/dialog_composition.py',
+                 'bindings/python/cui_bridge/button_group.py',
                  'bindings/node/dialog-composition.cjs',
                  'bindings/go/cui/dialog.go', 'bindings/rust/src/dialog.rs',
                  'bindings/node/attachment-options.cjs',

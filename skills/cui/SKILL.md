@@ -379,11 +379,10 @@ examples. Immediate C joined groups use `cui_button_group_focus_ex`; see
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies
-to the structural border. Retained C can join action Buttons with
-`CUI_BRIDGE_BUTTON_GROUP` and set orientation and shared focus using
-`cui_bridge_button_group_configure_v1`. The children produce ordinary
-queued Click events. Controlled selection remains available in immediate C.
-Retained selection, group builders and language style callbacks remain open.
+to the structural border. Retained C and Python support joined action and
+selection groups, with shared orientation and focus paint. Immediate C can
+request synchronous selection approval. JavaScript, TypeScript, Go and Rust
+group builders and binding style callbacks remain open.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`
@@ -402,10 +401,11 @@ Read matching typed modules `bindings/go/cui/part_shadows.go` and
 outside these bounded mappings. Python deferred CSS/preset requests
 normalize through the owning App's selected library at mount/update.
 
-For retained C ButtonGroup, use `docs/BUTTON_GROUP.md` to choose Action,
-Single or Multiple and copy queued selection snapshots. The live getter
-reflects the latest value and the polling API reports each committed change in
-order. The language group builders are pending.
+Use `docs/BUTTON_GROUP.md` for retained Action, Single and Multiple groups. In
+Python, check `app.supports_button_group_selection()`, then set direct Buttons
+with `button_group(key).children(*buttons)` before setting `selection`. Read
+the committed snapshot through `on_change` with `app.dispatch()` or consume
+`app.poll_events()` yourself. `current_selection()` reads the latest live value.
 
 ## Compose and verify
 

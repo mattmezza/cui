@@ -177,6 +177,8 @@ class _API:
         bind_disclosure_api(self, bind)
         from .attachment_options import bind_api as bind_attachment_api
         bind_attachment_api(self, bind)
+        from .button_group import bind_api as bind_button_group_api
+        bind_button_group_api(self, bind)
         self.create_carousel_slot = None
         if hasattr(lib, "cui_bridge_carousel_slot_create_v1"):
             self.create_carousel_slot = bind("carousel_slot_create_v1", C.c_int, C.c_void_p,
@@ -448,6 +450,7 @@ _BOOLEAN = {"checkbox", "radio", "switch", "toggle"}
 _NUMERIC = {"slider", "progress", "number_input", "pagination", "rating"}
 _KIND["slider_model"] = 81
 _KIND["configured_badge"] = 82
+_KIND["button_group"] = 83
 _RADIO_CONTENT_KINDS = {"row", "column", "label", "badge", "avatar", "kbd", "tag",
                         "icon", "image"}
 _EDITABLE = {"input", "textarea", "number_input", "combobox"}
@@ -465,11 +468,12 @@ _VISUAL |= {"settings", "dock", "questionnaire", "sidebar", "command", "virtual_
 _DISABLED |= {"dock", "questionnaire", "speech", "sidebar", "command", "virtual_list", "chart", "data_table", "tree", "time_field", "color_picker", "calendar", "date_picker", "otp_input", "toolbar", "form", "input_group", "carousel", "resizable", "text_view", "editor"}
 _SELECTED = {"sidebar","radio_group", "tabs", "select", "combobox", "dropdown_button", "list_view", "menu", "stepper", "tree", "carousel"}
 _SURFACE |= {"notification"}
+_DISABLED.add("button_group")
 _CHANGE = (_DISABLED - {"button", "accordion", "form"}) | {"message_scroller", "settings"}
 _DISABLED.add("slider_model")  # No legacy CHANGE callback for the controlled route.
 _DISABLED.add("configured_badge")
 _CONSTRUCTOR_CONTAINER = {"root_view","row", "column", "collapsible", "item", "dialog", "alert_dialog", "sheet", "popover", "hover_card", "group_box", "scrollable", "focus_trap"}
-_CONTAINER = _CONSTRUCTOR_CONTAINER | _GROUP | {"configured_badge"}
+_CONTAINER = _CONSTRUCTOR_CONTAINER | _GROUP | {"configured_badge", "button_group"}
 _VARIANT = {"primary": 0, "secondary": 1, "outline": 2, "ghost": 3}
 _ROUND = {"theme": 0, "none": 1, "small": 2, "large": 3, "custom": 4}
 
@@ -2404,6 +2408,7 @@ class App:
         self._slider_dispatching = False
         self._time_field_enabled = False
         self._time_field_dispatching = False
+        self._button_group_events = False
 
     def _ensure_open(self) -> None:
         if not self._ptr:
@@ -2418,6 +2423,15 @@ class App:
     def supports_text_defaults(self) -> bool:
         self._ensure_open()
         return self._api.set_text_defaults is not None
+
+    def supports_button_groups(self) -> bool:
+        """Whether the bridge supports retained joined action groups."""
+        self._ensure_open()
+        return self._api.configure_button_group is not None
+
+    def supports_button_group_selection(self) -> bool:
+        """Whether retained groups support selection and copied Change events."""
+        return self.supports_button_groups() and self._api.poll_button_group is not None
 
     def supports_keyed_data_table(self) -> bool:
         """Report whether the loaded bridge exports keyed DataTable replacement."""
@@ -2621,6 +2635,12 @@ class App:
             attachment_preflight(node, self)
             from .attachment_actions import preflight as actions_preflight
             actions_preflight(node, self)
+            if node.kind == "button_group":
+                if not isinstance(node, ButtonGroup):
+                    raise TypeError("use button_group() for retained Button groups")
+                node._preflight(self)
+            if isinstance(parent, ButtonGroup) and node._button_focus != "legacy":
+                raise ValueError("set a grouped Button's focus treatment on its ButtonGroup")
             if node._carousel_slot is not None:
                 expected = "item" if node._carousel_slot == 3 else "carousel"
                 if parent is None or parent.kind != expected or (expected == "item" and
@@ -2912,6 +2932,8 @@ class App:
                     node._change("set_open", 1)
                 if node._selected is not None:
                     node._change("set_selected", node._selected._handle)
+                if isinstance(node, ButtonGroup):
+                    node._mount_group()
         except Exception:
             if created:
                 self._api.node_remove(self._ptr, created[0]._handle)
@@ -2920,6 +2942,8 @@ class App:
             self._by_handle.clear()
             raise
         self._root = tree
+        self._button_group_events = any(isinstance(node, ButtonGroup) and
+                                        node._mode != "action" for node, _, _ in order)
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
             attachment_finish_mount(node)
@@ -3058,23 +3082,37 @@ class App:
         return rect.x,rect.y,rect.width,rect.height
 
     def poll_events(self) -> Iterator[Event]:
+        """Drain ordinary events and opted-in ButtonGroupChange snapshots once."""
+        from .button_group import _GroupPoll
+
         self._ensure_open()
+        buffer = C.create_string_buffer(4097)
+        required = C.c_uint32()
+        raw = _EventEx()
+        group_poll = None
         while True:
             if not self._ptr:
                 return
-            raw = _EventEx()
-            buffer = C.create_string_buffer(4097)
-            required = C.c_uint32()
-            status = self._api.poll_event_ex(self._ptr, C.byref(raw), buffer, 4097,
-                                             C.byref(required))
+            if self._button_group_events:
+                if group_poll is None:
+                    group_poll = _GroupPoll()
+                status = group_poll.poll(self, buffer, required)
+                raw = group_poll.wire.notification.legacy
+            else:
+                status = self._api.poll_event_ex(self._ptr, C.byref(raw), buffer, len(buffer),
+                                                 C.byref(required))
             if status in (1, 2):
                 return
             self._api.check(status)
             node = self._by_handle.get((raw.node.slot, raw.node.generation))
             if node is not None:
-                yield Event({1:"click", 2:"change", 3:"close"}[raw.type], node, raw.frame_sequence,
-                            bool(raw.checked), raw.value, buffer.value.decode("utf-8"),
-                            (raw.selected.slot, raw.selected.generation))
+                args = ({1:"click", 2:"change", 3:"close"}[raw.type], node, raw.frame_sequence,
+                        bool(raw.checked), raw.value, buffer.value.decode("utf-8"),
+                        (raw.selected.slot, raw.selected.generation))
+                if group_poll is not None and group_poll.wire.change.mode:
+                    yield group_poll.decode(self, args)
+                else:
+                    yield Event(*args)
 
     def poll_notifications_v1(self) -> Iterator[NotificationV1]:
         """Consume owning V1 snapshots without callbacks; shares the legacy queue.
@@ -3644,3 +3682,6 @@ from . import popover_options as _popover_options
 
 from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, DialogAction
 __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction"]
+
+from .button_group import ButtonGroup, ButtonGroupChange, ButtonGroupMode, button_group
+__all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "button_group"]

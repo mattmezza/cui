@@ -116,13 +116,13 @@
           "header": "include/cui/cui_button_styles.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "symbols": ["cui_button_group_focus_ex"],
-          "note": "The controlled ButtonGroup is immediate C. Retained C has joined action, single selection and multiple selection groups. All five builders support focus on standalone Buttons."
+          "note": "Synchronous controlled ButtonGroup requests use immediate C. Retained C and Python offer joined action, single selection and multiple selection groups with committed changes. All five builders support focus on standalone Buttons."
         },
         {
           "header": "include/cui/cui_bridge.h",
-          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "languages": ["javascript", "typescript", "go", "rust"],
           "symbols": ["cui_bridge_button_group_versions", "cui_bridge_button_group_configure_v1", "cui_bridge_button_group_set_selection_v1", "cui_bridge_button_group_get_selection_v1", "cui_bridge_poll_button_group_notification_v1"],
-          "note": "The retained group and typed selection snapshots are available through C. Language builders are pending."
+          "note": "Retained C and Python support joined groups and typed selection snapshots. Python exposes them through poll_events and dispatch."
         }
       ]
     },

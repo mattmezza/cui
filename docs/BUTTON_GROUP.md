@@ -114,7 +114,8 @@ queue contract, including stale-handle filtering. Disabling the group
 suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
 for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
-Python, JavaScript, TypeScript, Go and Rust group builders are pending.
+Python also exposes these groups. JavaScript, TypeScript, Go and Rust builders
+are pending.
 
 ## Retained single and multiple selection in C
 
@@ -192,6 +193,50 @@ the copy can be allocated. `cui_bridge_step` reports capacity or out-of-memory
 on rejection. Earlier admitted activations keep their committed values and
 queued events. Snapshot storage is bounded by the app's event limit and 256
 handles per snapshot. Draining or discarding an event releases its copy.
+
+## Build a retained group in Python
+
+Add direct Buttons with `children` before setting the selection. Use
+`orientation("vertical")` for a vertical group and set the shared
+`focus_treatment` on the group. The default `"action"` mode leaves each Button
+responsible for its own `on_click`. In `"single"` or `"multiple"` mode,
+`on_change` receives a `ButtonGroupChange` after the native frame returns.
+
+```python
+from cui_bridge import App, button, button_group, column, label
+
+day, week = button("Day"), button("Week")
+status = label("Showing Day")
+
+def update_range(event):
+    status.label(f"Showing {event.selected_buttons[0].key}")
+
+ranges = (button_group("range").children(day, week)
+          .focus_treatment("outer-ring").selection("single", day)
+          .on_change(update_range))
+
+with App() as app:
+    app.mount(column().gap(12).children(ranges, status))
+    app.step()
+    app.dispatch()
+```
+
+Use either `app.dispatch()` for callbacks or `app.poll_events()` to consume the
+same events yourself. A changed activation queues the child Click immediately
+before the group Change. The Change contains a copied tuple of full handles
+and the corresponding Buttons in child order. A stale child has its original
+handle and a `None` Button reference. `activated_handle`, `activated_button`,
+`source` and `event_index` identify the activation when available.
+`current_selection()` returns `(mode, buttons)` for the live value. Replace it
+silently with `selection(mode, *buttons)`, including inside a Python callback.
+The callback observes a committed value. Use the immediate C route for
+synchronous approval or rejection.
+
+Use `app.supports_button_groups()` for Action presentation and
+`app.supports_button_group_selection()` for Single and Multiple support.
+The [runnable example](../bindings/python/examples/button_group.py) steps
+headlessly by default. Pass `--font /path/to/font.ttf` to open the SDL reporting
+view with a compatible native build.
 
 ## Base composition
 

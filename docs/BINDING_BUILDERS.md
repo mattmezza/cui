@@ -551,6 +551,20 @@ instructions for the chosen language above or in its linked guide.
 [Go](../bindings/go/examples/button_focus/main.go) ·
 [Rust](../bindings/rust/examples/button_focus.rs)
 
+## Join Buttons and observe selection in Python
+
+Use `button_group(key).children(*buttons)` for joined actions or call
+`selection("single", initial_button)` or `selection("multiple", *initial_buttons)`
+to retain selected state. Set orientation and focus paint on the group. Child
+`on_click` callbacks still run. Group `on_change` receives a typed snapshot of
+each committed selection in child order. Check `app.supports_button_groups()`
+and `app.supports_button_group_selection()` if you select the library at runtime.
+
+The [ButtonGroup guide](BUTTON_GROUP.md#build-a-retained-group-in-python) and
+[reporting range example](../bindings/python/examples/button_group.py) show
+how to update a view from a selection. JavaScript, TypeScript, Go and Rust
+currently expose standalone Button focus options.
+
 ## Form controls and copied change events
 
 `on_change` receives a snapshot captured when the C component changed. Read

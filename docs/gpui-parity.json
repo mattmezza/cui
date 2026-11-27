@@ -1501,13 +1501,14 @@
           ]
         },
         {
-          "name": "opt-in retained C Item command activation",
+          "name": "opt-in retained Item command activation",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_value_notifications_v1.py",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Pointer and keyboard command evidence is copied. Old masks keep the aggregate Change, and the primary Click is separate. The owning builder poll remains pending."
+          "scope": "Retained C and all five language builders can poll for copied Item activations. Pointer and keyboard evidence is tested. Old masks keep the aggregate Change, and the primary Click is separate."
         },
         {
           "name": "keyboard opening and focus restore",
@@ -6927,13 +6928,16 @@
           ]
         },
         {
-          "name": "opt-in retained C Item command activation",
+          "name": "opt-in retained Item command activation",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/node/test/value-notifications-v1.test.cjs",
+            "bindings/go/cui/value_notifications_v1_test.go",
+            "bindings/rust/tests/value_notifications_v1.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "The final accepted Item and available input metadata are copied on the existing aggregate queue. Legacy callers keep Change records and the language builders still use that projection."
+          "scope": "An opt-in poll in retained C and all five builders copies the final accepted Item and its available input evidence on the existing aggregate queue. Legacy callbacks keep Change records. Immediate C observers can report every accepted command."
         },
         {
           "name": "nested popup collision",

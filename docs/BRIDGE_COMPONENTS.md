@@ -28,7 +28,7 @@ event layout, and functions are unchanged. New kinds are appended.
 | Item | Composite descriptor | label, disabled, optional panel children | Must belong to group |
 | Select | `cui_select` | selected Item, change, disabled | Up to 64 Items; viewport is app surface |
 | ComboBox | `cui_combobox` | query edit model, selected Item, change, disabled. Opt-in [query and selection reasons](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons) in retained C and the builders. | Up to 64 Items, 4096 UTF-8 query bytes |
-| DropdownButton | `cui_dropdown_button` | action click, selected menu Item, change, disabled. Opt-in [Item activation](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations) in retained C. | Up to 64 leaf menu actions |
+| DropdownButton | `cui_dropdown_button` | action click, selected menu Item, change, disabled. Retained C and all five bindings can opt into [Item activations](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations). | Up to 64 leaf menu actions |
 | Dialog | `cui_surface_begin`, `cui_dialog_compose_v1` | open, close result, child body, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
 | AlertDialog | `cui_alert_dialog`, `cui_dialog_compose_v1` | open, accept/cancel/close result, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
 | Sheet | `cui_surface_begin` | open, close result, child body | Default right edge |
@@ -46,7 +46,7 @@ event layout, and functions are unchanged. New kinds are appended.
 | Marker | `cui_marker` | copied text, retained state | Single text child |
 | Shimmer | `cui_shimmer_text` | copied text, retained state | Single line |
 | List | `cui_list` | selected Item, change, disabled | Up to 64 Items |
-| Menu | `cui_menu` | menu Item action, change, disabled | Up to 64 leaf actions |
+| Menu | `cui_menu` | menu Item action, change, disabled. Retained C and all five bindings can opt into [Item activations](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations). | Up to 64 leaf actions |
 | Pagination | `cui_pagination` | current page, total, change, disabled | One-based page, total <= 1,000,000. The retained bridge and language bindings add sizing, wrapping, page budgets, jump menus and localized navigation. [C](#configure-a-retained-pager-from-c) · [Python](BINDING_BUILDERS.md#configure-pagination-from-python) · [JS/TS](BINDING_BUILDERS.md#configure-pagination-from-javascript-and-typescript) · [Go](GO_BUILDERS.md#configure-pagination-from-go) · [Rust](RUST_BUILDERS.md#configure-pagination-from-rust). |
 | Rating | `cui_rating`, `cui_rating_present` | Value, maximum, queued change and disabled. Opt in to half steps, shared sizing, color and SVG masks. | Maximum 10. [Retained C example](#configure-a-retained-rating-from-c). |
 | Stepper | `cui_stepper`, `cui_stepper_visual_navigation`, `cui_stepper_present` | Selected Item, status, aggregate change, disabled, shared size and copied RGBA Item icons. Choose fixed connectors, Fill, Wrapped Fill or Centered Fill with an explicit axis. | Up to 64 Items. Visual selection paints on the next submission. Synchronous controlled requests and custom indicator palettes use the immediate C API. |

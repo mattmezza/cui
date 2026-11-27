@@ -325,7 +325,7 @@ impl App {
             _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
         };
         let (source, event_index) =
-            decode_dialog_evidence(wire.source.into(), wire.flags.into(), wire.event_index)?;
+            decode_activation_evidence_v1(wire.source.into(), wire.flags.into(), wire.event_index)?;
         Ok(DialogActionNotificationV1 {
             metadata: self.value_metadata_v1(raw, text),
             dialog_handle: wire.dialog.into(),
@@ -370,7 +370,7 @@ impl App {
             _ => return Err(NOTIFICATION_PROTOCOL_ERROR),
         };
         let (source, event_index) =
-            decode_dialog_evidence(wire.source, wire.flags, wire.event_index)?;
+            decode_activation_evidence_v1(wire.source, wire.flags, wire.event_index)?;
         Ok(DialogCloseNotificationV1 {
             metadata: self.value_metadata_v1(raw, text),
             result,
@@ -431,7 +431,7 @@ impl App {
     }
 }
 
-fn decode_dialog_evidence(
+pub(crate) fn decode_activation_evidence_v1(
     source: u32,
     flags: u32,
     index: u32,

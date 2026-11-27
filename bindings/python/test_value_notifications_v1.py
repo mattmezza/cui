@@ -9,13 +9,90 @@ import cui_bridge as c
 
 
 def click(app, node):
-    x, y, w, h = app.bounds(node)
+    click_bounds(app, app.bounds(node))
+
+
+def click_bounds(app, bounds):
+    x, y, w, h = bounds
     app.queue_pointer('down', x + w / 2, y + h / 2)
     app.queue_pointer('up', x + w / 2, y + h / 2)
     app.step()
 
 
 class ValueNotifications(unittest.TestCase):
+    def test_dropdown_command_activation_and_primary_click(self):
+        with c.App(width=800, height=800) as app:
+            self.assertTrue(app.supports_menu_command_notifications())
+            first, second = c.item('first', 'First'), c.item('second', 'Second')
+            callbacks = []
+            group = c.dropdown_button('group', 'Actions').children(first, second).select(first)
+            group.on_change(callbacks.append).on_click(callbacks.append)
+            app.mount(c.column().children(group))
+            app.step()
+            click_bounds(app, app.dropdown_bounds(group, 'action'))
+            click_bounds(app, app.dropdown_bounds(group, 'menu'))
+            click(app, second)
+            action, command = app.poll_menu_command_notifications_v1()
+            self.assertIsInstance(action, c.ActivationNotificationV1)
+            self.assertIsInstance(command, c.MenuCommandNotificationV1)
+            self.assertIs(action.node, group)
+            self.assertIs(command.node, group)
+            self.assertIs(command.command_node, second)
+            self.assertEqual(command.command_handle, command.legacy.selected_handle)
+            self.assertEqual(command.legacy.type, 2)
+            self.assertEqual((command.source, command.event_index), ('pointer', 1))
+            self.assertGreater(command.frame_sequence, action.frame_sequence)
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(callbacks, [])
+        with self.assertRaises(FrozenInstanceError):
+            command.command_handle = (0, 0)
+
+    def test_menu_missing_category_keeps_change_callback(self):
+        library = os.environ.get('CUI_MENU_COMMAND_OLD_LIBRARY')
+        with c.App(library=library, width=800, height=800) as app:
+            first = c.item('first', 'First')
+            callbacks = []
+            group = c.menu('group', 'Commands').children(first).on_change(callbacks.append)
+            app.mount(c.column().children(group))
+            app.step()
+            click(app, group)
+            app.queue_key('down', 'enter')
+            app.step()
+            poll, categories = app._value_notification_api_v1()
+            if library:
+                self.assertFalse(categories & c._MENU_COMMAND_CATEGORY)
+            with patch.object(app, '_value_notification_api_v1',
+                              return_value=(poll, categories & ~c._MENU_COMMAND_CATEGORY)):
+                self.assertFalse(app.supports_menu_command_notifications())
+                with self.assertRaisesRegex(c.BridgeError, 'Menu command notifications unavailable'):
+                    next(app.poll_menu_command_notifications_v1())
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual(callbacks[0].selected_handle,
+                             (first._handle.slot, first._handle.generation))
+
+    def test_menu_rejects_invalid_envelope_and_evidence(self):
+        with c.App() as app:
+            for legacy_type, generation, source, flags in [(1, 2, 2, 4), (2, 3, 2, 4), (2, 2, 2, 0)]:
+                def poll(_app, size, _mask, out, _buffer, _capacity, required):
+                    raw = C.cast(out, C.POINTER(c._NotificationV1)).contents
+                    raw.struct_size, raw.schema_version = size, 1
+                    raw.kind, raw.legacy.type = 1, legacy_type
+                    raw.node_kind = c._KIND['menu']
+                    raw.flags, raw.payload_kind = 1, 12
+                    raw.frame_sequence = raw.legacy.frame_sequence = 7
+                    raw.node = raw.legacy.node = c._Handle(3, 1)
+                    raw.legacy.selected, raw.legacy.value = c._Handle(4, 2), 4
+                    raw.payload.menu_command = c._MenuCommandNoticeV1(
+                        c._Handle(4, generation), source, flags, 0)
+                    C.cast(required, C.POINTER(C.c_uint32))[0] = 1
+                    return 0
+
+                with self.subTest(legacy_type=legacy_type, generation=generation, flags=flags), \
+                        patch.object(app, '_value_notification_api_v1',
+                                     return_value=(poll, 28 | c._MENU_COMMAND_CATEGORY)):
+                    with self.assertRaisesRegex(c.BridgeError, 'invalid'):
+                        next(app.poll_menu_command_notifications_v1())
+
     def combobox_changes(self, app):
         first, second = c.item('first', 'First'), c.item('second', 'Second')
         group = c.combobox('group').children(first, second).select(first)

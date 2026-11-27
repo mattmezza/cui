@@ -6,6 +6,61 @@ import (
 	"testing"
 )
 
+func TestMenuCommandNotificationV1(t *testing.T) {
+	old := os.Getenv("CUI_EXPECT_OLD_MENU_COMMAND") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !old {
+		t.Skip("explicit bridge library required")
+	}
+	a := app(t)
+	first := Item("first", "First")
+	var callbacks []Event
+	menu := Menu("menu").Text("Commands").Children(first).Selected(first).
+		OnChange(func(event Event) { callbacks = append(callbacks, event) })
+	check(t, a.Mount(Column("root").Children(menu)))
+	check(t, a.Step(.016))
+	press(t, a, menu)
+	press(t, a, first)
+
+	supported, err := a.SupportsMenuCommandNotifications()
+	check(t, err)
+	if supported == old {
+		t.Fatalf("unexpected Menu capability %v", supported)
+	}
+	if old {
+		_, ok, err := a.PollMenuCommandNotificationV1()
+		if ok || !errors.Is(err, ErrMenuCommandNotificationsUnavailable) {
+			t.Fatalf("old provider returned %v, %v", ok, err)
+		}
+		count, err := a.Dispatch()
+		check(t, err)
+		if count != 1 || len(callbacks) != 1 || callbacks[0].Selected != first {
+			t.Fatalf("legacy Menu callback: %+v", callbacks)
+		}
+		return
+	}
+
+	handle := Handle{uint32(first.handle.slot), uint32(first.handle.generation)}
+	check(t, first.Remove())
+	notification, ok, err := a.PollMenuCommandNotificationV1()
+	check(t, err)
+	command := notification.Command
+	if !ok || command == nil || notification.Value != nil || command.CommandNode != nil ||
+		command.Node != menu || command.CommandHandle != handle ||
+		command.Legacy.SelectedHandle != handle || command.Source != ActivationSourcePointerV1 ||
+		command.EventIndex == nil || *command.EventIndex != 1 || command.Frame == 0 {
+		t.Fatalf("unexpected typed Menu command: %+v", command)
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || len(callbacks) != 0 {
+		t.Fatal("manual poll replayed callbacks")
+	}
+	check(t, a.Close())
+	if command.CommandHandle != handle {
+		t.Fatal("historical Item handle was lost after closing")
+	}
+}
+
 func TestComboBoxNotificationV1(t *testing.T) {
 	old := os.Getenv("CUI_EXPECT_OLD_COMBOBOX") != ""
 	if os.Getenv("CUI_VALUE_REAL") == "" && !old {

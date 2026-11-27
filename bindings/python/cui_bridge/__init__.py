@@ -115,12 +115,17 @@ class _ComboBoxNoticeV1(C.Structure):
     _fields_ = [("reason", C.c_uint32), ("selected", _Handle)]
 
 
+class _MenuCommandNoticeV1(C.Structure):
+    _fields_ = [("command", _Handle), ("source", C.c_uint32), ("flags", C.c_uint32),
+                ("event_index", C.c_uint32)]
+
+
 class _NotificationValueV1(C.Union):
     _fields_ = [("boolean_value", C.c_uint32), ("scalar_value", C.c_double),
                 ("selected", _Handle), ("table", _TableNotificationV1),
                 ("surface_result", C.c_uint32), ("attachment_action", _AttachmentActionV1),
                 ("dialog_action", _DialogActionNoticeV1), ("dialog_close", _DialogCloseNoticeV1),
-                ("combobox", _ComboBoxNoticeV1)]
+                ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -683,6 +688,17 @@ class ComboBoxChangeNotificationV1(NotificationV1):
     kind: ClassVar[Literal["combobox-change"]] = "combobox-change"
 
 
+@dataclass(frozen=True)
+class MenuCommandNotificationV1(NotificationV1):
+    """Copied Item activation from a retained Menu or DropdownButton."""
+
+    command_handle: tuple[int, int]
+    command_node: "Widget | None"
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["menu-command"]] = "menu-command"
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -690,6 +706,7 @@ _ATTACHMENT_ACTION_CATEGORY = 1 << 8
 _DIALOG_ACTION_CATEGORY = 1 << 9
 _DIALOG_CLOSE_CATEGORY = 1 << 10
 _COMBOBOX_CATEGORY = 1 << 11
+_MENU_COMMAND_CATEGORY = 1 << 12
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 
 AttachmentSlotRole = Literal["media", "overlay", "metadata", "actions"]
@@ -3548,6 +3565,20 @@ class App:
         """Drain the shared FIFO with ComboBox reasons after step, without callbacks."""
         yield from self._poll_value_notifications_v1(_COMBOBOX_CATEGORY)
 
+    def supports_menu_command_notifications(self) -> bool:
+        """Check the optional Menu command category and exact V1 layout."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _MENU_COMMAND_CATEGORY)
+
+    def poll_menu_command_notifications_v1(
+        self,
+    ) -> Iterator[ValueNotificationV1 | MenuCommandNotificationV1]:
+        """Drain the shared FIFO with Menu command activations enabled, without callbacks."""
+        yield from self._poll_value_notifications_v1(_MENU_COMMAND_CATEGORY)
+
     def _value_notification_api_v1(self):
         self._ensure_open()
         try:
@@ -3576,6 +3607,8 @@ class App:
             raise BridgeError(9, "Dialog close notifications unavailable")
         if component_category == _COMBOBOX_CATEGORY and not mask & _COMBOBOX_CATEGORY:
             raise BridgeError(9, "ComboBox notifications unavailable")
+        if component_category == _MENU_COMMAND_CATEGORY and not mask & _MENU_COMMAND_CATEGORY:
+            raise BridgeError(9, "Menu command notifications unavailable")
         if not mask or mask & component_category != component_category:
             raise BridgeError(9, "V1 value notification categories unavailable")
         while self._ptr:
@@ -3594,6 +3627,8 @@ class App:
             if status in (1, 2):
                 return
             self._api.check(status)
+            tag = raw.payload_kind
+            legacy_type = 2 if tag == 12 else raw.kind
             if (raw.schema_version != 1 or raw.struct_size != C.sizeof(raw) or
                     raw.text_length >= capacity or buffer.raw[raw.text_length] != 0 or
                     raw.flags & ~1 or bool(raw.flags & 1) != bool(raw.frame_sequence) or
@@ -3602,7 +3637,7 @@ class App:
                     raw.legacy.frame_sequence != raw.frame_sequence or
                     (raw.node.slot, raw.node.generation) !=
                     (raw.legacy.node.slot, raw.legacy.node.generation) or
-                    raw.kind not in (1, 2, 3) or raw.legacy.type != raw.kind):
+                    raw.kind not in (1, 2, 3) or raw.legacy.type != legacy_type):
                 raise BridgeError(8, "invalid V1 value notification output")
             try:
                 text = bytes(buffer.raw[:raw.text_length]).decode("utf-8")
@@ -3614,11 +3649,10 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            tag = raw.payload_kind
-            if (tag > 11 or (tag in (0, 8, 9) and raw.kind != 1) or
+            if (tag > 12 or (tag in (0, 8, 9, 12) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
-                    (tag in (2, 3, 4, 8, 9, 10, 11) and not mask & (1 << tag))):
+                    (tag in (2, 3, 4, 8, 9, 10, 11, 12) and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             if tag == 8:
                 a = raw.payload.attachment_action
@@ -3681,6 +3715,22 @@ class App:
                 yield ComboBoxChangeNotificationV1(
                     *common, "query" if change.reason == 1 else "selection",
                     text, selected, self._by_handle.get(selected),
+                )
+            elif tag == 12:
+                notice = raw.payload.menu_command
+                command = (notice.command.slot, notice.command.generation)
+                if (raw.node_kind not in (_KIND["menu"], _KIND["dropdown_button"]) or
+                        not all(handle) or not all(command) or not raw.flags & 1 or
+                        raw.text_length or raw.legacy.checked or raw.legacy.value != command[0] or
+                        command != selected or notice.flags & ~6 or
+                        (bool(notice.flags & 4) != (notice.source in (2, 3, 4))) or
+                        (not notice.flags & 4 and notice.source != 0) or
+                        (not notice.flags & 2 and notice.event_index != 0)):
+                    raise BridgeError(8, "invalid Menu command notification")
+                yield MenuCommandNotificationV1(
+                    *common, command, self._by_handle.get(command),
+                    {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                    notice.event_index if notice.flags & 2 else None,
                 )
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
@@ -4130,7 +4180,7 @@ from . import popover_options as _popover_options
 from .dialog_composition import dialog_slot, DialogOptions, DialogSlotRole, DialogAction
 __all__ += ["dialog_slot", "DialogOptions", "DialogSlotRole", "DialogAction",
             "DialogActionNotificationV1", "DialogCloseNotificationV1", "DialogCloseCause"]
-__all__ += ["ComboBoxChangeNotificationV1"]
+__all__ += ["ComboBoxChangeNotificationV1", "MenuCommandNotificationV1"]
 
 from .button_group import ButtonGroup, ButtonGroupChange, ButtonGroupMode, button_group
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "button_group"]

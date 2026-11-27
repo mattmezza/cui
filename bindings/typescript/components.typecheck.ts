@@ -34,6 +34,16 @@ if (app.supports_combobox_notifications()) {
     console.log(event.source);
   }
 }
+if (app.supports_menu_command_notifications()) {
+  const event = app.poll_menu_command_notification_v1();
+  if (event?.kind === 'menu-command') {
+    const command: c.Item | undefined = event.commandNode;
+    const index: number | undefined = event.eventIndex;
+    console.log(command, event.commandHandle.generation, index, event.source);
+    // @ts-expect-error A command is an activation, with no editable query.
+    console.log(event.query);
+  }
+}
 // @ts-expect-error Font placeholders take a boolean.
 app.font_placeholders(1);
 app.scroll(5,5,0,-80).step();

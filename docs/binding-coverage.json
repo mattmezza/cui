@@ -163,7 +163,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Item command activation has an opt-in retained C poll. The language builders expose the legacy Change snapshot and separate primary Click.",
+        "An opt-in poll returns the final Item command in a step and its available input evidence. The shared queue also carries the separate primary Click. Existing builders keep their Change callbacks.",
         {
           "header": "include/cui/cui_dropdown_button_styles.h",
           "languages": [
@@ -858,7 +858,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Item command activation has an opt-in retained C poll. The language builders expose the legacy Change snapshot. Synchronous per-command callbacks are immediate C."
+        "An opt-in poll returns the final Item command in a step and its available input evidence. Synchronous per-command callbacks are immediate C."
       ]
     },
     {

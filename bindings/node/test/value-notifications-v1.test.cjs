@@ -102,4 +102,50 @@ if (!process.env.CUI_EXPECT_OLD) {
     assert.equal(selection.query, 'Sec');
   }
 }
+if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX) {
+  const app = new c.App({width: 800, height: 800});
+  const callbacks = [];
+  let historic;
+  try {
+    const first = c.item('first', 'First');
+    const menu = c.menu('menu', 'Commands').children(first).select(first)
+      .on_change(event => callbacks.push(event));
+    app.mount(c.column().children(menu)).step_only();
+    click(app, menu);
+    app.key('down', 'enter').step_only();
+    if (process.env.CUI_EXPECT_OLD_MENU_COMMAND) {
+      assert.equal(app.supports_menu_command_notifications(), false);
+      assert.throws(() => app.poll_menu_command_notification_v1(), /Menu command notifications unavailable/);
+      assert.equal(app._dispatch(), 1);
+      assert.equal(callbacks.length, 1);
+      assert(callbacks[0].selectedHandle.slot > 0);
+    } else {
+      assert.equal(app.supports_menu_command_notifications(), true);
+      const command = app.poll_menu_command_notification_v1();
+      assert.equal(command.kind, 'menu-command');
+      assert.equal(command.node, menu);
+      assert.equal(command.commandNode, first);
+      assert.equal(command.legacy.type, 2);
+      assert.equal(command.source, 'keyboard');
+      assert.equal(command.eventIndex, 0);
+      click(app, menu);
+      click(app, first);
+      first.remove();
+      historic = app.poll_menu_command_notification_v1();
+      assert.equal(historic.kind, 'menu-command');
+      assert.equal(historic.source, 'pointer');
+      assert.equal(historic.eventIndex, 1);
+      assert.equal(historic.commandNode, undefined);
+      assert.deepEqual(historic.commandHandle, command.commandHandle);
+      assert.deepEqual(historic.commandHandle, historic.legacy.selectedHandle);
+      assert(historic.frame > command.frame);
+      assert.equal(app.poll_menu_command_notification_v1(), undefined);
+      assert.equal(app._dispatch(), 0);
+      assert.deepEqual(callbacks, []);
+    }
+  } finally {
+    app.dispose();
+  }
+  if (historic) assert(Object.isFrozen(historic.commandHandle));
+}
 console.log('owning value notifications real queue PASS');

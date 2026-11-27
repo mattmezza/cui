@@ -10,6 +10,74 @@ fn press(a: &mut App, n: Node) {
 fn real() -> bool {
     std::env::var_os("CUI_VALUE_REAL").is_some()
 }
+
+#[test]
+fn real_menu_command_notification_v1() {
+    let old = std::env::var_os("CUI_EXPECT_OLD_MENU_COMMAND").is_some();
+    if !real() && !old {
+        return;
+    }
+    let mut app = App::headless(800., 800.).unwrap();
+    let root = app.root(Kind::Column, "root").unwrap();
+    let menu = app.child(root, Kind::Menu, "menu").unwrap();
+    let item = app.child(menu, Kind::Item, "first").unwrap();
+    app.text(menu, "Commands").unwrap();
+    app.text(item, "First").unwrap();
+    app.select(menu, item).unwrap();
+    let callbacks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = callbacks.clone();
+    app.on_change_event(menu, move |event| {
+        seen.borrow_mut().push(event.selected);
+    })
+    .unwrap();
+    app.step(0.016).unwrap();
+    press(&mut app, menu);
+    app.key(true, Key::Enter, 0, false).unwrap();
+    app.step(0.016).unwrap();
+    assert_eq!(app.supports_menu_command_notifications(), !old);
+    if old {
+        assert!(matches!(
+            app.poll_menu_command_notification_v1(),
+            Err(Error(9))
+        ));
+        assert_eq!(app.dispatch().unwrap(), 1);
+        assert_eq!(*callbacks.borrow(), vec![Some(item)]);
+        return;
+    }
+
+    let Some(MenuNotificationV1::Command(command)) =
+        app.poll_menu_command_notification_v1().unwrap()
+    else {
+        panic!("missing typed command");
+    };
+    assert_eq!(command.metadata.node, Some(menu));
+    assert_eq!(command.metadata.legacy.kind, 2);
+    assert_eq!(command.command_node, Some(item));
+    assert_eq!(command.source, Some(ActivationSourceV1::Keyboard));
+    assert_eq!(command.event_index, Some(0));
+
+    press(&mut app, menu);
+    press(&mut app, item);
+    app.remove(item).unwrap();
+    let Some(MenuNotificationV1::Command(historic)) =
+        app.poll_menu_command_notification_v1().unwrap()
+    else {
+        panic!("missing repeated command");
+    };
+    assert_eq!(historic.command_node, None);
+    assert_eq!(historic.source, Some(ActivationSourceV1::Pointer));
+    assert_eq!(historic.event_index, Some(1));
+    assert!(historic.metadata.frame > command.metadata.frame);
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert!(callbacks.borrow().is_empty());
+    drop(app);
+    assert_eq!(historic.command_handle, command.command_handle);
+    assert_eq!(
+        historic.command_handle,
+        historic.metadata.legacy.selected_handle
+    );
+}
+
 #[test]
 fn real_combobox_notification_v1() {
     let old = std::env::var_os("CUI_EXPECT_OLD_COMBOBOX").is_some();

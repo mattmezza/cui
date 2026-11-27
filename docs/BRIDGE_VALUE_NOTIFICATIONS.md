@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE and COMBOBOX. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX and MENU_COMMAND. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
 
 ## Complete scalar producer allowlist
 
@@ -224,10 +224,61 @@ selection do not produce command records. Item removal preserves a copied
 command handle. Removing the owner before polling follows the ordinary
 stale-origin rule.
 
-C tests drive the typed and legacy paths with pointer and keyboard input.
-The language builders currently expose the original queued Change records.
-C applications that need synchronous per-command observers can use the
-immediate component APIs. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
+### Read command activations in the language builders
+
+Probe support after creating the App. Step the UI before polling. Each poll
+can return an Item activation or an ordinary notification, such as the
+DropdownButton's primary action.
+
+| Binding | Capability probe | Poll |
+| --- | --- | --- |
+| Python | `supports_menu_command_notifications()` | `poll_menu_command_notifications_v1()` iterator |
+| JavaScript and TypeScript | `supports_menu_command_notifications()` | `poll_menu_command_notification_v1()` |
+| Go | `SupportsMenuCommandNotifications()` | `PollMenuCommandNotificationV1()` |
+| Rust | `supports_menu_command_notifications()` | `poll_menu_command_notification_v1()` |
+
+This runnable Python example opens a retained Menu and selects CSV by pointer.
+The example uses the headless backend, so it works without a display.
+
+```python
+import cui_bridge as cui
+
+
+def click(app, node):
+    x, y, width, height = app.bounds(node)
+    app.queue_pointer("down", x + width / 2, y + height / 2)
+    app.queue_pointer("up", x + width / 2, y + height / 2)
+    app.step()
+
+
+pdf = cui.item("pdf", "PDF")
+csv = cui.item("csv", "CSV")
+menu = cui.menu("export", "Export").children(pdf, csv)
+
+with cui.App(width=600, height=400) as app:
+    app.mount(cui.column().children(menu))
+    if not app.supports_menu_command_notifications():
+        raise RuntimeError("This example needs a CUI bridge with Menu command support")
+    app.step()
+    click(app, menu)
+    click(app, csv)
+    for event in app.poll_menu_command_notifications_v1():
+        if isinstance(event, cui.MenuCommandNotificationV1):
+            assert event.command_node is csv
+            print(f"Export CSV via {event.source}")
+```
+
+The record owns the Item's historical slot and generation. The optional Item
+reference uses that exact generation. Source and event index may be absent.
+Existing change callbacks continue to receive the original CHANGE record,
+including when using a provider without the optional category.
+
+These pollers consume the same FIFO as the existing dispatcher and the other
+family-specific pollers. Handle each side effect through one path. Choose the
+Menu poller when this is the typed category you need. It uses legacy projections
+for unrelated family-specific categories. In retained C you can combine
+supported categories in one mask. Immediate C applications can observe every
+accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
 
 ## Backward compatibility and failures
 
@@ -237,7 +288,7 @@ Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wr
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Named Dialog and Attachment activations and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Menu commands, named Dialog and Attachment activations, and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

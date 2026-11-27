@@ -85,6 +85,9 @@ export class App {
   supports_combobox_notifications(): boolean;
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
+  supports_menu_command_notifications(): boolean;
+  /** Consume the shared FIFO with Menu and DropdownButton Item activations enabled. */
+  poll_menu_command_notification_v1(): ValueNotificationV1 | MenuCommandNotificationV1 | undefined;
 
   constructor(options?: AppOptions);
   set_window_visible(visible: boolean): this;
@@ -237,6 +240,14 @@ export interface ComboBoxChangeNotificationV1 extends NotificationBaseV1 {
 
 export interface DropdownButton extends Group, Label {on_click(callback: (event: ClickEvent<DropdownButton>) => void): this; part_bounds(part: 'action' | 'menu'): Bounds}
 export function dropdown_button(key?: string, text?: string): DropdownButton;
+export interface MenuCommandNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'menu-command';
+  readonly node?: Group | DropdownButton;
+  readonly commandHandle: NotificationHandleV1;
+  readonly commandNode?: Item;
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
 
 /** Close result: 1 accepted, 2 cancelled, 3 closed. Callbacks run after the C frame. */
 export interface CloseEvent { node: Node; frame: number; result: 1 | 2 | 3 }

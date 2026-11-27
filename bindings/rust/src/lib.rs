@@ -10,6 +10,8 @@ mod combobox_notifications;
 pub use combobox_notifications::{
     ComboBoxChangeNotificationV1, ComboBoxChangeReason, ComboBoxNotificationV1,
 };
+mod menu_command_notifications;
+pub use menu_command_notifications::{MenuCommandNotificationV1, MenuNotificationV1};
 mod text_defaults;
 pub use text_defaults::TextDefaults;
 mod dialog;
@@ -194,6 +196,7 @@ union NotificationValueRawV1 {
     dialog_action: dialog::ActionRawV1,
     dialog_close: dialog::CloseRawV1,
     combobox: combobox_notifications::ChangeRawV1,
+    menu_command: menu_command_notifications::CommandRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -2617,18 +2620,24 @@ impl App {
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);
         }
+        let legacy_kind = if raw.payload_kind == menu_command_notifications::PAYLOAD_V1 {
+            2
+        } else {
+            raw.kind
+        };
         if required_copy != raw.text_length + 1
             || raw.legacy.text_length != raw.text_length
             || raw.legacy.frame != raw.frame
             || raw.legacy.node != raw.node
-            || raw.legacy.kind != raw.kind
+            || raw.legacy.kind != legacy_kind
             || !(1..=3).contains(&raw.kind)
             || ((raw.flags & 1 != 0) != (raw.frame != 0))
             || (((2..=4).contains(&raw.payload_kind)
                 || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
                 || raw.payload_kind == dialog::ACTION_PAYLOAD_V1
                 || raw.payload_kind == dialog::CLOSE_PAYLOAD_V1
-                || raw.payload_kind == combobox_notifications::PAYLOAD_V1)
+                || raw.payload_kind == combobox_notifications::PAYLOAD_V1
+                || raw.payload_kind == menu_command_notifications::PAYLOAD_V1)
                 && enabled & (1 << raw.payload_kind) == 0)
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);

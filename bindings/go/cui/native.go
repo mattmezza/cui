@@ -297,6 +297,9 @@ static cui_bridge_dialog_close_notice_v1 go_notification_dialog_close(const cui_
 static cui_bridge_combobox_notice_v1 go_notification_combobox(const cui_bridge_notification_v1 *n) {
  return n->payload.combobox;
 }
+static cui_bridge_menu_command_notice_v1 go_notification_menu_command(const cui_bridge_notification_v1 *n) {
+ return n->payload.menu_command;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -3882,6 +3885,61 @@ func (a *App) PollComboBoxNotificationV1() (ComboBoxNotificationV1, bool, error)
 	return ComboBoxNotificationV1{Change: change}, true, nil
 }
 
+// SupportsMenuCommandNotifications checks the optional command category and exact V1 layout.
+func (a *App) SupportsMenuCommandNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1) != 0, nil
+}
+
+// PollMenuCommandNotificationV1 consumes one record after Step without dispatching
+// handlers. An unavailable category leaves the shared FIFO intact.
+func (a *App) PollMenuCommandNotificationV1() (MenuNotificationV1, bool, error) {
+	supported, err := a.SupportsMenuCommandNotifications()
+	if err != nil {
+		return MenuNotificationV1{}, false, err
+	}
+	if !supported {
+		return MenuNotificationV1{}, false, ErrMenuCommandNotificationsUnavailable
+	}
+	raw, text, present, err := a.readValueNotificationV1(C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
+	if !present || err != nil {
+		return MenuNotificationV1{}, false, err
+	}
+	if raw.payload_kind != C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND {
+		value, ok, err := a.decodeValueNotificationV1(raw, text)
+		if !ok || err != nil {
+			return MenuNotificationV1{}, false, err
+		}
+		return MenuNotificationV1{Value: &value}, true, nil
+	}
+	wire := C.go_notification_menu_command(&raw)
+	command := wire.command
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE ||
+		(raw.node_kind != C.CUI_BRIDGE_MENU && raw.node_kind != C.CUI_BRIDGE_DROPDOWN_BUTTON) ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != C.double(command.slot) ||
+		command.slot == 0 || command.generation == 0 || command != raw.legacy.selected ||
+		!validActivationEvidenceV1(wire.source, wire.flags, wire.event_index) {
+		return MenuNotificationV1{}, false, errors.New("invalid Menu command notification")
+	}
+	notice := &MenuCommandNotificationV1{
+		Handle:        Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
+		Node:          a.nodes[keyID(raw.node)],
+		Frame:         uint64(raw.frame_sequence),
+		Legacy:        copyLegacySnapshotV1(raw.legacy, text),
+		CommandHandle: Handle{uint32(command.slot), uint32(command.generation)},
+		CommandNode:   a.nodes[keyID(command)],
+		Source:        ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		notice.EventIndex = &index
+	}
+	return MenuNotificationV1{Command: notice}, true, nil
+}
+
 func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_notification_v1, string, bool, error) {
 	var raw C.cui_bridge_notification_v1
 	if err := a.check(); err != nil {
@@ -3904,15 +3962,20 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	if raw.struct_size != C.sizeof_cui_bridge_notification_v1 || raw.schema_version != 1 || uint64(raw.text_length) >= uint64(len(buffer)) || buffer[int(raw.text_length)] != 0 || raw.flags & ^C.uint32_t(1) != 0 {
 		return raw, "", false, errors.New("invalid notification V1 layout/text/flags")
 	}
+	tag := raw.payload_kind
+	legacyType := raw.kind
+	if tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND {
+		legacyType = C.CUI_BRIDGE_EVENT_CHANGE
+	}
 	if requiredCopy != uint32(raw.text_length)+1 || raw.legacy.text_length != raw.text_length ||
-		raw.legacy.frame_sequence != raw.frame_sequence || raw.legacy.node != raw.node || C.uint32_t(raw.legacy._type) != raw.kind ||
+		raw.legacy.frame_sequence != raw.frame_sequence || raw.legacy.node != raw.node || C.uint32_t(raw.legacy._type) != legacyType ||
 		raw.kind < 1 || raw.kind > 3 || ((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
 		return raw, "", false, errors.New("invalid value notification V1 metadata")
 	}
-	tag := raw.payload_kind
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
 		tag == C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION || tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION ||
-		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE || tag == C.CUI_BRIDGE_PAYLOAD_COMBOBOX
+		tag == C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE || tag == C.CUI_BRIDGE_PAYLOAD_COMBOBOX ||
+		tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND
 	if optional && enabled&(1<<tag) == 0 {
 		return raw, "", false, errors.New("unnegotiated value notification V1 payload")
 	}
@@ -8040,7 +8103,7 @@ func (a *App) decodeDialogActionNotificationV1(raw C.cui_bridge_notification_v1)
 		raw.legacy.selected != (C.cui_bridge_node{}) || role < DialogActionConfirm || role > DialogActionClose {
 		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 metadata")
 	}
-	if !validDialogInputEvidence(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+	if !validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
 		return DialogActionNotificationV1{}, errors.New("invalid Dialog action V1 evidence")
 	}
 	action := DialogActionNotificationV1{
@@ -8067,7 +8130,7 @@ func (a *App) decodeDialogCloseNotificationV1(raw C.cui_bridge_notification_v1) 
 		return DialogCloseNotificationV1{}, errors.New("invalid Dialog close V1 metadata")
 	}
 	if (cause == DialogCloseRequest && wire.flags != 0) ||
-		!validDialogInputEvidence(wire.source, wire.flags, wire.event_index) {
+		!validActivationEvidenceV1(wire.source, wire.flags, wire.event_index) {
 		return DialogCloseNotificationV1{}, errors.New("invalid Dialog close V1 evidence")
 	}
 	close := DialogCloseNotificationV1{
@@ -8082,7 +8145,7 @@ func (a *App) decodeDialogCloseNotificationV1(raw C.cui_bridge_notification_v1) 
 	return close, nil
 }
 
-func validDialogInputEvidence(source, flags, index C.uint32_t) bool {
+func validActivationEvidenceV1(source, flags, index C.uint32_t) bool {
 	const hasIndex = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
 	const hasSource = C.CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1
 	knownSource := source >= C.CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&

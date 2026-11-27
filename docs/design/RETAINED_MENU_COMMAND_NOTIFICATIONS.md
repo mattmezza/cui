@@ -6,7 +6,7 @@ DropdownButton command producers in `bridge_render_group`. Immediate
 already expose synchronous activation observers. The broader
 [component event coverage](COMPONENT_EVENTS_REMAINING.md) tracks other families.
 The [retained C view](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
-is implemented. The owning builder views remain proposed.
+and owning manual views in Python, JavaScript, TypeScript, Go and Rust are implemented.
 
 | Interaction | State owner and timing | Current result and dispatch |
 | --- | --- | --- |
@@ -59,13 +59,13 @@ projection keeps all of those contracts and adds no per-event allocation.
    retry and queue overflow. The immediate C suites cover accessibility
    acceptance. The retained public fixture drives the pointer and keyboard
    input that the bridge exposes.
-2. Add owning manual views in Python, JavaScript, TypeScript, Go and Rust.
-   These views are proposed. Existing builders keep queued CHANGE callbacks
-   and the primary Click. New decoders will validate the opt-in envelope
-   exception for this exact tag. Test against a provider without the bit as
-   well as the current provider. Immediate synchronous callbacks, additional
-   host input fields and per-command rather than per-step delivery remain C
-   features or explicit follow-up work.
+2. The owning manual views preserve queued CHANGE callbacks and the primary
+   Click. Decoders require the opt-in bit and validate the ACTIVATE/CHANGE
+   envelope for this exact tag. Tests exercise pointer and keyboard evidence,
+   historical handles and providers with and without the bit. The language
+   pollers select the Menu category on the shared FIFO. A single typed stream
+   combining unrelated optional categories remains follow-up work. Immediate
+   C still supplies synchronous per-command callbacks.
 
 Commit and verify each slice separately. Update the consumer guide, source
 metadata, binding coverage and applicable generated artifacts with each

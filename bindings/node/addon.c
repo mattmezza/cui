@@ -1506,6 +1506,10 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("eventIndex", event->payload.dialog_close.event_index);
     } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX) {
         NOTIFY_UINT("reason", event->payload.combobox.reason);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+        NOTIFY_UINT("source", event->payload.menu_command.source);
+        NOTIFY_UINT("commandFlags", event->payload.menu_command.flags);
+        NOTIFY_UINT("eventIndex", event->payload.menu_command.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1694,6 +1698,9 @@ static napi_value dialog_close_notifications(napi_env env, napi_callback_info in
 static napi_value combobox_notifications(napi_env env, napi_callback_info info) {
     return value_notification_category_supported(env, info, CUI_BRIDGE_VALUE_COMBOBOX_V1);
 }
+static napi_value menu_command_notifications(napi_env env, napi_callback_info info) {
+    return value_notification_category_supported(env, info, CUI_BRIDGE_VALUE_MENU_COMMAND_V1);
+}
 static napi_value attachment_actions(napi_env env, napi_callback_info info) {
     napi_value v[3], result;
     js_app *app;
@@ -1755,6 +1762,8 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
             return fail(env, "Dialog close notifications unavailable");
         if (category == CUI_BRIDGE_VALUE_COMBOBOX_V1)
             return fail(env, "ComboBox notifications unavailable");
+        if (category == CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
+            return fail(env, "Menu command notifications unavailable");
         return fail(env, "V1 value notification categories unavailable");
     }
     uint32_t capacity = 4097, required = 0;
@@ -1790,17 +1799,20 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
         free(text);
         return status(env, code);
     }
+    uint32_t legacy_type = event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND
+                               ? CUI_BRIDGE_EVENT_CHANGE
+                               : event.kind;
     if (event.schema_version != 1 || event.struct_size != sizeof event ||
         event.text_length >= capacity || text[event.text_length] != '\0' ||
         !strict_utf8(text, event.text_length) || required != event.text_length + 1u ||
         (event.flags & ~CUI_BRIDGE_NOTIFY_HAS_FRAME) ||
         ((event.flags & CUI_BRIDGE_NOTIFY_HAS_FRAME) != 0) != (event.frame_sequence != 0) ||
-        event.kind < 1u || event.kind > 3u || event.legacy.type != event.kind ||
+        event.kind < 1u || event.kind > 3u || event.legacy.type != legacy_type ||
         event.legacy.node.slot != event.node.slot ||
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_COMBOBOX ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_MENU_COMMAND ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1888,6 +1900,19 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
             free(text);
             return fail(env, "invalid ComboBox change notification");
         }
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND) {
+        const cui_bridge_menu_command_notice_v1 command = event.payload.menu_command;
+        if (event.kind != CUI_BRIDGE_NOTIFY_ACTIVATE ||
+            (event.node_kind != CUI_BRIDGE_MENU && event.node_kind != CUI_BRIDGE_DROPDOWN_BUTTON) ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.text_length || event.legacy.checked || !command.command.slot ||
+            !command.command.generation || event.legacy.value != command.command.slot ||
+            event.legacy.selected.slot != command.command.slot ||
+            event.legacy.selected.generation != command.command.generation ||
+            !valid_action_evidence(command.source, command.flags, command.event_index)) {
+            free(text);
+            return fail(env, "invalid Menu command notification");
+        }
     }
     napi_value result = notification_object(env, &event, text);
     free(text);
@@ -1907,6 +1932,9 @@ static napi_value poll_dialog_notification_v1(napi_env env, napi_callback_info i
 }
 static napi_value poll_combobox_notification_v1(napi_env env, napi_callback_info info) {
     return poll_component_values(env, info, CUI_BRIDGE_VALUE_COMBOBOX_V1);
+}
+static napi_value poll_menu_command_notification_v1(napi_env env, napi_callback_info info) {
+    return poll_component_values(env, info, CUI_BRIDGE_VALUE_MENU_COMMAND_V1);
 }
 #ifdef CUI_NODE_NOTIFICATION_TESTS
 /* Conversion-only fixture: roundtrip a uint64, without inventing UI evidence. */
@@ -3693,6 +3721,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollDialogNotificationV1", poll_dialog_notification_v1, 0);
     EXPORT("comboboxNotifications", combobox_notifications, 0);
     EXPORT("pollComboboxNotificationV1", poll_combobox_notification_v1, 0);
+    EXPORT("menuCommandNotifications", menu_command_notifications, 0);
+    EXPORT("pollMenuCommandNotificationV1", poll_menu_command_notification_v1, 0);
 #ifdef CUI_NODE_NOTIFICATION_TESTS
     EXPORT("testNotificationFrame", notification_frame_fixture, 0);
 #endif

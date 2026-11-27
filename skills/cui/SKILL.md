@@ -494,10 +494,13 @@ Probe with `supports_combobox_notifications` or Go's
 the same queue as legacy handlers. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 For retained C Menu and DropdownButton Item activations, request
-`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after probing the capability. Poll once
-from the shared queue. The typed record is ACTIVATE and its legacy snapshot
-is CHANGE. The language builders still use their existing Change records.
-See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
+`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after probing the capability. Python uses
+`poll_menu_command_notifications_v1`, JS/TS and Rust use
+`poll_menu_command_notification_v1`, and Go uses
+`PollMenuCommandNotificationV1`. Probe `supports_menu_command_notifications`
+or Go's `SupportsMenuCommandNotifications`. The typed record is ACTIVATE and
+its legacy snapshot is CHANGE. The poll drains the shared queue, so use one
+path per side effect. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field

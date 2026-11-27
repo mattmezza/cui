@@ -656,10 +656,22 @@ static void cui_status_notification_icon(cui_context *ui, cui_id id, const cui_t
         (cui_icon_options){
             .size = CUI_ICON_CUSTOM, .custom_size = size, .custom_color = true, .color = color});
 }
+static void cui_status_notification_slot(cui_context *ui, cui_id id, float width, float alpha,
+                                         cui_notification_retained_slot_fn render, void *user) {
+    cui_begin_box(ui, id,
+                  (cui_box){.width = width,
+                            .fixed_width = true,
+                            .clip = true,
+                            .custom_opacity = true,
+                            .opacity = alpha});
+    render(user, width);
+    cui_end_box(ui);
+}
 static void cui_status_notification_body(cui_context *ui, cui_id card, const cui_theme *t,
                                          const cui_theme *theme, const cui_notification *n,
                                          float alpha, float card_width,
-                                         cui_notification_retained_action_fn retained_action) {
+                                         cui_notification_retained_slot_fn retained_body,
+                                         cui_notification_retained_slot_fn retained_action) {
     float row_width = fmaxf(1, card_width - 2 * CUI_STATUS_NOTIFICATION_PADDING -
                                    CUI_STATUS_NOTIFICATION_CLOSE_LANE);
     bool has_icon = n->kind != CUI_NOTIFICATION_UNTYPED || n->icon.length;
@@ -701,19 +713,16 @@ static void cui_status_notification_body(cui_context *ui, cui_id card, const cui
                                        (cui_text_style){0}, true, NULL, 0);
         cui_end_box(ui);
     }
-    if (n->content)
+    if (retained_body)
+        cui_status_notification_slot(ui, cui_status_child_id(card, 319), content_width, alpha,
+                                     retained_body, n->content_user);
+    else if (n->content)
         n->content(ui, cui_status_child_id(card, 303), n->content_user, t->font_size, theme->text,
                    alpha);
     cui_end_box(ui);
     if (retained_action) {
-        cui_begin_box(ui, cui_status_child_id(card, 317),
-                      (cui_box){.width = body_width,
-                                .fixed_width = true,
-                                .clip = true,
-                                .custom_opacity = true,
-                                .opacity = alpha});
-        retained_action(n->action_user, body_width);
-        cui_end_box(ui);
+        cui_status_notification_slot(ui, cui_status_child_id(card, 317), body_width, alpha,
+                                     retained_action, n->action_user);
     } else if (action_width > 0) {
         action_width = action_below && n->action ? body_width : fminf(action_width, body_width);
         cui_begin_box(ui, cui_status_child_id(card, 317),
@@ -790,9 +799,11 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     cui_status_spacer(ui, cui_status_child_id(card, 312), 2);
 }
 
-static cui_notification_advance cui_status_notifications_render(
-    cui_context *ui, cui_id id, const cui_theme *t, cui_notification_state *s, cui_rect viewport,
-    double now, bool responsive, cui_notification_retained_action_fn action, bool *submitted) {
+static cui_notification_advance
+cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
+                                cui_notification_state *s, cui_rect viewport, double now,
+                                bool responsive, cui_notification_retained_slot_fn body,
+                                cui_notification_retained_slot_fn action, bool *submitted) {
     cui_notification_advance result = {0};
     if (!ui || !t || !s || !isfinite(now) || now < 0 || !isfinite(viewport.x) ||
         !isfinite(viewport.y) || !isfinite(viewport.w) || viewport.w <= 0 ||
@@ -972,8 +983,9 @@ static cui_notification_advance cui_status_notifications_render(
             float card_x = x + (width - card_width) / 2;
             float card_y = y + e->motion_y + slide;
             bool ending = e->phase == CUI_NOTIFICATION_ENDING;
-            cui_notification_retained_action_fn retained_action = n.action_user ? action : NULL;
-            bool responsive_card = responsive || retained_action;
+            cui_notification_retained_slot_fn retained_body = n.content_user ? body : NULL;
+            cui_notification_retained_slot_fn retained_action = n.action_user ? action : NULL;
+            bool responsive_card = responsive || retained_body || retained_action;
             cui_begin_portal(ui, card,
                              (cui_box){.width = card_width,
                                        .height = n.height,
@@ -1011,7 +1023,7 @@ static cui_notification_advance cui_status_notifications_render(
                 cui_set_semantic_details(ui, card, (cui_semantic_details){.description = n.title});
             if (responsive_card)
                 cui_status_notification_body(ui, card, t, &theme, &n, alpha, card_width,
-                                             retained_action);
+                                             retained_body, retained_action);
             else
                 cui_status_notification_legacy_body(ui, card, t, &theme, n, alpha, card_width);
             bool close = false;
@@ -1091,7 +1103,8 @@ static cui_notification_advance cui_status_notifications_render(
 
 bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_notification_state *state, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_action_fn action,
+                                bool responsive, cui_notification_retained_slot_fn body,
+                                cui_notification_retained_slot_fn action,
                                 cui_notification_advance *out) {
     if (!ui || !theme || !state || !out || !state->entries || !state->capacity ||
         state->capacity > CUI_NOTIFICATION_MAX_ITEMS || state->count > state->capacity ||
@@ -1118,7 +1131,7 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
     }
     bool submitted = true;
     cui_notification_advance next = cui_status_notifications_render(
-        ui, id, theme, state, viewport, now, responsive, action, &submitted);
+        ui, id, theme, state, viewport, now, responsive, body, action, &submitted);
     if (!submitted)
         return false;
     *out = next;
@@ -1127,12 +1140,12 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
 bool cui_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
                                cui_notification_state *state, cui_rect viewport, double now,
                                cui_notification_advance *out) {
-    return cui_notifications_retained(ui, id, theme, state, viewport, now, false, NULL, out);
+    return cui_notifications_retained(ui, id, theme, state, viewport, now, false, NULL, NULL, out);
 }
 bool cui_notifications_responsive(cui_context *ui, cui_id id, const cui_theme *theme,
                                   cui_notification_state *state, cui_rect viewport, double now,
                                   cui_notification_advance *out) {
-    return cui_notifications_retained(ui, id, theme, state, viewport, now, true, NULL, out);
+    return cui_notifications_retained(ui, id, theme, state, viewport, now, true, NULL, NULL, out);
 }
 cui_notification_advance cui_notifications(cui_context *ui, cui_id id, const cui_theme *theme,
                                            cui_notification_state *state, cui_rect viewport,

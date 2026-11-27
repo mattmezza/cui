@@ -704,6 +704,13 @@ Rust uses `supports_dialog_close_notifications` and
 `poll_dialog_notification_v1` after `step`. See `docs/DIALOG_COMPOSITION.md`
 for runnable examples.
 
+For retained Notification composition in C, probe
+`cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body
+and Actions columns for ordinary inline controls. Use the single Button or
+the Actions column for the action position. Child events retain their own
+targets. The five language builders still use the optional single Button.
+See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and an example.
+
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus
 reveal mounted controls using the previous completed geometry. Pass a

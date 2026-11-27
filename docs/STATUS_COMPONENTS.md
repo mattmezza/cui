@@ -57,6 +57,10 @@ are bounded by the existing core text API; custom content can provide its own la
 
 ## Notification
 
+Retained C applications can place inline controls in named Body and Actions
+columns. The slots keep the existing stack and control events.
+[Retained composition guide](NOTIFICATION_COMPOSITION.md)
+
 Initialize `cui_notification_state` with application-owned entry storage (1–128
 entries), settings, and optional host hooks. Initialize each descriptor with
 `cui_notification_default`, assign a nonzero `{type,key}` ID, then push it with

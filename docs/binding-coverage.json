@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards per app, attach one Button action and opt into five-second auto-hide. These APIs are optional with older providers. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain outside the API."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards per app, attach one Button action and opt into five-second auto-hide. These APIs are optional with older providers. Retained C supports named Body and Actions columns for a bounded set of inline controls. Language slot authoring, general custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {

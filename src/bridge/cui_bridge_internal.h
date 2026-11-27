@@ -73,6 +73,7 @@ typedef struct {
     cui_bridge_button_rounding rounding;
     bool disabled, custom_hover, radio_item_content, radio_custom_tab_index;
     bool notification_auto_hide;
+    uint8_t notification_slot_role;
     cui_color hover;
     cui_bridge_box_shadows_v1 shadows;
     bridge_part_shadows *part_shadows;

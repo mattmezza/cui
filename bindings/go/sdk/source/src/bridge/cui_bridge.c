@@ -683,6 +683,26 @@ static bool bridge_passive_content_kind(cui_bridge_kind kind) {
     }
 }
 
+static bool bridge_notification_content_kind(cui_bridge_kind kind) {
+    switch (kind) {
+    case CUI_BRIDGE_BUTTON:
+    case CUI_BRIDGE_BUTTON_GROUP:
+    case CUI_BRIDGE_CHECKBOX:
+    case CUI_BRIDGE_SWITCH:
+    case CUI_BRIDGE_TOGGLE:
+    case CUI_BRIDGE_SLIDER:
+    case CUI_BRIDGE_PROGRESS:
+    case CUI_BRIDGE_INPUT:
+    case CUI_BRIDGE_TEXTAREA:
+    case CUI_BRIDGE_NUMBER_INPUT:
+    case CUI_BRIDGE_SPINNER:
+    case CUI_BRIDGE_SKELETON:
+        return true;
+    default:
+        return bridge_passive_content_kind(kind);
+    }
+}
+
 static bool bridge_radio_content_children(const cui_bridge_app *app,
                                           const cui_bridge_node_record *parent) {
     for (uint32_t slot = parent->first_child; slot; slot = app->nodes[slot].next_sibling) {
@@ -1881,6 +1901,8 @@ void cui_bridge_destroy(cui_bridge_app *app) {
 /* Tags used only by the versioned factories. Attachment owns values 1–4. */
 enum {
     BRIDGE_NOTIFICATION_ACTION = 5,
+    BRIDGE_NOTIFICATION_BODY = 6,
+    BRIDGE_NOTIFICATION_ACTIONS = 7,
     BRIDGE_CAROUSEL_SLOT_BASE = 8,
     BRIDGE_DIALOG_SLOT_BASE = 16
 };
@@ -1901,8 +1923,11 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     uint32_t carousel_role = !dialog_role && slot_tag > BRIDGE_CAROUSEL_SLOT_BASE
                                  ? slot_tag - BRIDGE_CAROUSEL_SLOT_BASE
                                  : 0;
-    bool notification_action = slot_tag == BRIDGE_NOTIFICATION_ACTION;
-    uint32_t attachment_role = carousel_role || notification_action || dialog_role ? 0 : slot_tag;
+    bool notification_child =
+        slot_tag >= BRIDGE_NOTIFICATION_ACTION && slot_tag <= BRIDGE_NOTIFICATION_ACTIONS;
+    uint32_t notification_role = notification_child ? slot_tag - BRIDGE_NOTIFICATION_ACTION : 0;
+    uint32_t attachment_role = carousel_role || notification_child || dialog_role ? 0 : slot_tag;
+    bool notification_descendant = false;
     cui_bridge_node_record *p = NULL;
     if (root) {
         if (app->root ||
@@ -1946,7 +1971,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             p->kind != CUI_BRIDGE_DOCK && p->kind != CUI_BRIDGE_SETTINGS &&
             p->kind != CUI_BRIDGE_BADGE_CONFIGURED && p->kind != CUI_BRIDGE_BUTTON_GROUP &&
             !(p->kind == CUI_BRIDGE_ATTACHMENT && attachment_role) &&
-            !(p->kind == CUI_BRIDGE_NOTIFICATION && notification_action) &&
+            !(p->kind == CUI_BRIDGE_NOTIFICATION && notification_child) &&
             !(p->kind == CUI_BRIDGE_ALERT_DIALOG && dialog_role))
             return CUI_BRIDGE_INVALID_STATE;
         if (p->kind == CUI_BRIDGE_BUTTON_GROUP) {
@@ -2035,7 +2060,10 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                 return CUI_BRIDGE_INVALID_STATE;
             if (app->nodes[ancestor].attachment_role && kind == CUI_BRIDGE_NOTIFICATION)
                 return CUI_BRIDGE_INVALID_STATE; /* Notifications use the app-wide stack. */
+            notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         }
+        if (notification_descendant && !bridge_notification_content_kind(kind))
+            return CUI_BRIDGE_INVALID_STATE;
     }
     size_t length = 0;
     if (!bridge_utf8(key_utf8, &length) || !length)
@@ -2112,6 +2140,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .attachment_role = attachment_role,
         .carousel_slot_role = carousel_role,
         .dialog_slot_role = (uint8_t)dialog_role,
+        .notification_slot_role = (uint8_t)notification_role,
         .gap = dialog_role == CUI_BRIDGE_DIALOG_FOOTER_V1 ? 8 : 0,
         .owner = app,
         .own_slot = slot,
@@ -2258,6 +2287,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         p->first_child = slot;
     if (p)
         p->last_child = slot;
+    if (notification_descendant)
+        cui_invalidate(app->ui);
     *out_node = (cui_bridge_node){slot, generation};
     return CUI_BRIDGE_OK;
 }
@@ -2266,6 +2297,30 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
                                          cui_bridge_node *out_node) {
     return bridge_node_create(app, parent, kind, key_utf8, 0, out_node);
 }
+
+static uint32_t bridge_notification_slot(const cui_bridge_node_record *owner, uint32_t role) {
+    const cui_bridge_app *app = owner->owner;
+    for (uint32_t slot = owner->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        uint32_t child_role = app->nodes[slot].notification_slot_role;
+        if (child_role == role || (!child_role && role == CUI_BRIDGE_NOTIFICATION_ACTIONS_V1))
+            return slot;
+    }
+    return 0;
+}
+static void bridge_notification_use_slots(cui_notification *note, cui_bridge_node_record *owner) {
+    note->content_user =
+        bridge_notification_slot(owner, CUI_BRIDGE_NOTIFICATION_BODY_V1) ? owner : NULL;
+    note->action_user =
+        bridge_notification_slot(owner, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1) ? owner : NULL;
+}
+static void bridge_notification_slots_changed(cui_bridge_node_record *owner) {
+    cui_bridge_app *app = owner->owner;
+    cui_notification_entry *entry = bridge_notification_entry(app, owner->id);
+    if (entry)
+        bridge_notification_use_slots(&entry->notification, owner);
+    cui_invalidate(app->ui);
+}
+
 cui_bridge_status cui_bridge_notification_action_create_v1(cui_bridge_app *app,
                                                            cui_bridge_node handle,
                                                            const char *key_utf8,
@@ -2274,16 +2329,32 @@ cui_bridge_status cui_bridge_notification_action_create_v1(cui_bridge_app *app,
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_NOTIFICATION || node->first_child)
+    if (node->kind != CUI_BRIDGE_NOTIFICATION ||
+        bridge_notification_slot(node, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1))
         return CUI_BRIDGE_INVALID_STATE;
     status = bridge_node_create(app, handle, CUI_BRIDGE_BUTTON, key_utf8,
                                 BRIDGE_NOTIFICATION_ACTION, out_button);
-    if (status == CUI_BRIDGE_OK) {
-        cui_notification_entry *entry = bridge_notification_entry(app, node->id);
-        if (entry)
-            entry->notification.action_user = node;
-        cui_invalidate(app->ui);
-    }
+    if (status == CUI_BRIDGE_OK)
+        bridge_notification_slots_changed(node);
+    return status;
+}
+cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle, uint32_t role,
+                                                         const char *key_utf8,
+                                                         cui_bridge_node *out_slot) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (role != CUI_BRIDGE_NOTIFICATION_BODY_V1 && role != CUI_BRIDGE_NOTIFICATION_ACTIONS_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->kind != CUI_BRIDGE_NOTIFICATION || bridge_notification_slot(node, role))
+        return CUI_BRIDGE_INVALID_STATE;
+    uint32_t tag = role == CUI_BRIDGE_NOTIFICATION_BODY_V1 ? BRIDGE_NOTIFICATION_BODY
+                                                           : BRIDGE_NOTIFICATION_ACTIONS;
+    status = bridge_node_create(app, handle, CUI_BRIDGE_COLUMN, key_utf8, tag, out_slot);
+    if (status == CUI_BRIDGE_OK)
+        bridge_notification_slots_changed(node);
     return status;
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
@@ -2334,21 +2405,18 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_DOCK &&
         app->nodes[node->parent].dock && app->nodes[node->parent].dock->initialized)
         return CUI_BRIDGE_INVALID_STATE;
-    for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent)
+    bool notification_descendant = false;
+    for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent) {
         if ((app->nodes[ancestor].kind == CUI_BRIDGE_QUESTIONNAIRE &&
              app->nodes[ancestor].questionnaire &&
              app->nodes[ancestor].questionnaire->state.initialized) ||
             (app->nodes[ancestor].kind == CUI_BRIDGE_SETTINGS && app->nodes[ancestor].settings &&
              app->nodes[ancestor].settings->initialized))
             return CUI_BRIDGE_INVALID_STATE;
+        notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
+    }
     if (node->parent) {
         cui_bridge_node_record *parent = &app->nodes[node->parent];
-        if (parent->kind == CUI_BRIDGE_NOTIFICATION) {
-            cui_notification_entry *entry = bridge_notification_entry(app, parent->id);
-            if (entry)
-                entry->notification.action_user = NULL;
-            cui_invalidate(app->ui);
-        }
         if (node->kind == CUI_BRIDGE_ITEM &&
             (parent->kind == CUI_BRIDGE_RADIO_GROUP || parent->kind == CUI_BRIDGE_TABS ||
              parent->kind == CUI_BRIDGE_SELECT || parent->kind == CUI_BRIDGE_COMBOBOX ||
@@ -2367,9 +2435,11 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
             for (uint32_t i = parent->first_child; i; i = app->nodes[i].next_sibling)
                 parent->last_child = i;
         }
+        if (parent->kind == CUI_BRIDGE_NOTIFICATION)
+            bridge_notification_slots_changed(parent);
     } else
         app->root = 0;
-    if (node->attachment_role || node->carousel_slot_role)
+    if (node->attachment_role || node->carousel_slot_role || notification_descendant)
         cui_invalidate(app->ui);
     bridge_remove_subtree(app, handle.slot);
     return CUI_BRIDGE_OK;
@@ -3490,7 +3560,7 @@ cui_bridge_status cui_bridge_set_open(cui_bridge_app *app, cui_bridge_node handl
         note.message = cui_string(node->detail);
         note.autohide = node->notification_auto_hide;
         note.user = node;
-        note.action_user = node->first_child ? node : NULL;
+        bridge_notification_use_slots(&note, node);
         note.on_click = bridge_notification_click;
         note.on_close = bridge_notification_close;
         return cui_notification_push(app->notifications, note, app->now_seconds)
@@ -3840,7 +3910,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
             app->nodes[ancestor].questionnaire &&
             app->nodes[ancestor].questionnaire->state.initialized)
             return CUI_BRIDGE_INVALID_STATE;
-    if (!node->attachment_role && !node->dialog_slot_role && !node->dialog &&
+    if (!node->attachment_role && !node->dialog_slot_role && !node->notification_slot_role &&
+        !node->dialog &&
         (node->kind < CUI_BRIDGE_BUTTON ||
          (node->kind > CUI_BRIDGE_SLIDER && node->kind != CUI_BRIDGE_INPUT &&
           node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT &&
@@ -3869,7 +3940,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->disabled = disabled != 0;
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
-        node->dialog)
+        node->notification_slot_role || node->dialog)
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table)
         bridge_data_table_clear_load_more(node->data_table);
@@ -7140,16 +7211,38 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
     for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling)
         bridge_apply_shadows(app, &app->nodes[slot]);
 }
-static void bridge_render_notification_action(void *user, float width) {
-    cui_bridge_node_record *card = user;
+static void bridge_render_notification_slot(cui_bridge_node_record *card, uint32_t role,
+                                            float width) {
     cui_bridge_app *app = card->owner;
-    uint32_t slot = card->first_child;
-    cui_bridge_node_record *button = &app->nodes[slot];
-    bool disabled = button->disabled;
+    uint32_t slot = bridge_notification_slot(card, role);
+    if (!slot)
+        return;
+    cui_bridge_node_record *child = &app->nodes[slot];
+    bool disabled = child->disabled;
     for (uint32_t ancestor = card->own_slot; ancestor; ancestor = app->nodes[ancestor].parent)
         disabled = disabled || app->nodes[ancestor].disabled;
-    bridge_render_button(app, slot, button, width, disabled, NULL);
-    bridge_apply_shadows(app, button);
+    if (!child->notification_slot_role) {
+        bridge_render_button(app, slot, child, width, disabled, NULL);
+    } else {
+        bool previous = app->render_disabled;
+        app->render_disabled = previous || disabled;
+        cui_begin_box(
+            app->ui, child->id,
+            (cui_box){.width = width, .fixed_width = true, .gap = child->gap, .inert = disabled});
+        if (child->text_defaults.font_size || child->text_defaults.custom_color)
+            (void)cui_set_text_defaults(app->ui, child->text_defaults);
+        for (uint32_t at = child->first_child; at; at = app->nodes[at].next_sibling)
+            bridge_render_node(app, at);
+        cui_end_box(app->ui);
+        app->render_disabled = previous;
+    }
+    bridge_apply_shadows(app, child);
+}
+static void bridge_render_notification_body(void *user, float width) {
+    bridge_render_notification_slot(user, CUI_BRIDGE_NOTIFICATION_BODY_V1, width);
+}
+static void bridge_render_notification_action(void *user, float width) {
+    bridge_render_notification_slot(user, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1, width);
 }
 typedef struct {
     cui_bridge_node_record *owner;
@@ -8002,6 +8095,7 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         cui_notification_advance advance;
         if (cui_notifications_retained(app->ui, scope, &app->theme, app->notifications, viewport,
                                        app->now_seconds, app->responsive_notifications,
+                                       bridge_render_notification_body,
                                        bridge_render_notification_action, &advance))
             app->notification_wake_seconds = advance.next_wake_seconds;
     }

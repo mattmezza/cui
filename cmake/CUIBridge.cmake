@@ -56,6 +56,11 @@ add_executable(test_bridge_notification_action ${CUI_BRIDGE_ROOT}/tests/unit/tes
 target_link_libraries(test_bridge_notification_action PRIVATE cui)
 cui_warnings(test_bridge_notification_action)
 add_test(NAME bridge_notification_action COMMAND test_bridge_notification_action)
+add_executable(bridge_notification_composition_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/notification_composition.c)
+target_link_libraries(bridge_notification_composition_example PRIVATE cui_bridge)
+cui_warnings(bridge_notification_composition_example)
+add_test(NAME bridge_notification_composition_example COMMAND bridge_notification_composition_example)
 add_executable(bridge_attachment_slots_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/attachment_slots.c)
 target_link_libraries(bridge_attachment_slots_example PRIVATE cui_bridge)

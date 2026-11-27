@@ -683,6 +683,9 @@ presentation for its other cards. The action delivers a normal Button click with
 the Button as its event target. It leaves the card open so your handler can update
 the view or dismiss the card explicitly. Removing the card removes the Button.
 Removing the Button in the C bridge frees the slot for a replacement.
+Retained C also supports separate Body and Actions columns for composed cards.
+The language builders use the single Button path below.
+[Retained C composition](NOTIFICATION_COMPOSITION.md)
 
 | Binding | Probe | Create a Review action |
 | --- | --- | --- |

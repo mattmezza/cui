@@ -80,7 +80,10 @@ ordinary callback or poll handler after stepping.
 | Go and Rust | Expose matching capability and slot authoring. Run the example and queue/lifetime checks against bundled and shared providers, plus the older-provider fallback case. |
 | Retained card styling | Establish a separate per-part style contract and verify painted identity, transition opacity and omission across the adapters. |
 
-At this checkpoint the new factory and language APIs are proposals. The
-existing bindings expose the single Button and optional auto-hide. The
-slot feature applies to in-app retained cards. Immediate custom descriptors,
-OS delivery and host callback ownership keep their existing contracts.
+## Implemented C slice
+
+The optional C factory and inline renderer implement the proposed slots.
+The supported kinds, build example and status of language authoring are in
+the [consumer guide](../NOTIFICATION_COMPOSITION.md). The existing language
+builders expose the single Button and optional auto-hide. Immediate custom
+descriptors, OS delivery and host callback ownership keep their contracts.

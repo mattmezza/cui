@@ -1066,6 +1066,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_responsive_notifications_v1(cui_
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_notification_action_create_v1(cui_bridge_app *, cui_bridge_node notification,
                                          const char *key_utf8, cui_bridge_node *out_button);
+enum { CUI_BRIDGE_NOTIFICATION_BODY_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIONS_V1 = 2 };
+/* Create an optional Column below the wrapped message (BODY) or below the
+ * complete body (ACTIONS). One of each is allowed. ACTIONS and the single
+ * Button factory share one position. The bridge copies the key and owns the
+ * slot and descendants. Errors leave out_slot unchanged. Closing the card
+ * preserves the slots. Children use their normal events and styling. See
+ * NOTIFICATION_COMPOSITION.md for supported inline descendants and layout. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
+    cui_bridge_app *, cui_bridge_node notification, uint32_t role, const char *key_utf8,
+    cui_bridge_node *out_slot);
 /* Configure the next opening of an in-app Notification. 0 is persistent
  * (the default) and 1 opts into five seconds of unpaused visible time after
  * entrance. Changing this setting while open leaves that lifetime intact.

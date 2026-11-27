@@ -766,7 +766,8 @@
         "cui_notification_push",
         "cui_notifications",
         "cui_notifications_responsive",
-        "cui_notification_part_id"
+        "cui_notification_part_id",
+        "cui_bridge_notification_slot_create_v1"
       ],
       "state_types": [
         "cui_notification_state",
@@ -774,10 +775,11 @@
       ],
       "state_ownership": "Caller retains cui_notification_state, entry storage, notification content/user pointers and host binding.",
       "interaction": "cui_notification_callback handles click/close/action; cui_notification_send_fn delegates system delivery to host.",
-      "usage": "Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover.",
+      "usage": "Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C can compose Body and Actions with cui_bridge_notification_slot_create_v1. Slot controls keep their ordinary events and styling. Language builders still expose the single Button action and optional timer.",
       "docs": [
         "docs/STATUS_COMPONENTS.md",
-        "docs/COMPOUND_SHADOW_PARTS.md"
+        "docs/COMPOUND_SHADOW_PARTS.md",
+        "docs/NOTIFICATION_COMPOSITION.md"
       ],
       "callback_symbols": [
         "cui_notification_callback",
@@ -786,7 +788,10 @@
       "scope": "styled frame component",
       "name": "Notification",
       "public_header": "include/cui/cui_status.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

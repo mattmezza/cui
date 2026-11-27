@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Notification cards can mount Body and Actions columns with
+  ordinary child controls. The action controls keep their existing events
+  and the card retains its independent Close and timer.
+
 - Retained C can opt into a typed Dialog or AlertDialog CLOSE payload with the
   built-in dismissal cause and any available input evidence. Existing polls
   retain their surface result and queue behavior. Python, JavaScript,

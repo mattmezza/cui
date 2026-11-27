@@ -822,7 +822,7 @@ API: `cui_speech_init`, `cui_speech_pump`, `cui_speech_button`, `cui_speech_disp
 
 **Interaction:** cui_textarea_result reports edit events and layout errors. Ctrl+Left/Right and Alt+Left/Right move by word across wrapped rows. Shift extends the selection.
 
-**Usage:** Initialize line storage once and submit the multiline editor each frame. Pass the current width or use width = -1 in a fixed-width column with horizontal clipping off for same-frame rewrap. When width depends on layout allocation, the viewport fits immediately and visual rows use the completed width on the next redraw. The insertion caret uses the same focused and editable rule as Input.
+**Usage:** Initialize line storage once and submit the multiline editor each frame. Pass the current width or use width = -1 in an unclipped column with a fixed or resolvable percentage width for same-frame rewrap. When width depends on layout allocation, the viewport fits immediately and visual rows use the completed width on the next redraw. The insertion caret uses the same focused and editable rule as Input.
 
 API: `cui_textarea`. [Public header](../include/cui/cui_textarea.h); [guide](TEXTAREA.md).
 
@@ -1143,7 +1143,7 @@ The gallery custom tooltip toggle uses `cui_chart_tooltip_build_fn` with copied 
 
 **Interaction:** on_select/on_query/on_confirm/on_cancel observe synchronous interaction; command item action invokes application work.
 
-**Usage:** Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in a fixed-width column. When layout still needs to allocate the width, heights settle on a follow-up frame.
+**Usage:** Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in an unclipped column with a fixed or resolvable percentage width. When layout still needs to allocate the width, heights settle on a follow-up frame.
 
 API: `cui_command_init`, `cui_command`. [Public header](../include/cui/cui_command.h); [guide](COMMAND.md).
 

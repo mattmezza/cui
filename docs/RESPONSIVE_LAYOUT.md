@@ -56,6 +56,13 @@ when adding large finite dimensions. Breakpoints select policy; normal CUI GROW
 queries each frame, including when only a nested container changes width. Width
 queries do not read a window, multiply by display density, or schedule work.
 
+A pane can use `.width_percent = true` with a fraction of its parent's inner
+width. When the chain of percentages leads to an explicit width or the
+viewport, [Textarea wrapping](TEXTAREA.md#resize-with-the-container) and
+[custom Command row heights](COMMAND.md) can update in the
+same frame. Keep horizontal gaps at zero along that chain and use padding
+inside panes to space their contents.
+
 The `examples/responsive_dashboard` fixture keeps one `dashboard_app` state while
 resizing: navigation stays beside content at LG, becomes a Menu disclosure below
 LG, and the cards stack when their minimum widths no longer fit. The disclosure

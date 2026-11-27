@@ -99,18 +99,20 @@ space as well.
 Built-in labels use a clipped single line. For custom wrapping or variable
 heights, supply `measure` and `content` callbacks. The measure callback receives
 the available row width and font size and returns the complete outer height.
-Inside a fixed-width, unclipped column such as a Dialog body, a growing
-palette measures against the current width on opening and resizing. The
+Inside an unclipped column with a fixed width or a percentage width that can
+be resolved during submission, a growing palette measures against the current
+width on opening and resizing. A Dialog body with a fixed width and a
+percentage-width pane in a row with no gap are two examples. The
 scrollbar gutter and list insets still apply. When a short viewport narrows the
 scrollbar track, the custom row keeps its measured width by reserving the gutter
 at `max_height`. The viewport still fits its content up to that maximum. A hidden
 scrollbar reserves no space. Custom headers may extend wider than the list within
 the palette's clip.
 
-When a parent still needs to resolve the width, such as a row with other
-growing siblings, Command starts with its scaled default width and then uses
-the last allocation. The row width follows layout and a follow-up frame
-updates custom heights.
+When a parent still needs to resolve the width, such as a row with growing
+siblings or percentage-width children separated by gaps, Command starts with
+its scaled default width and then uses the last allocation. The row width
+follows layout and a follow-up frame updates custom heights.
 
 When heights change, the virtual
 list keeps a previously fully visible selection in view. Scrolling the

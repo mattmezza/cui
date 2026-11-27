@@ -37,13 +37,17 @@ available space. The text, selection and caret use that width in the current
 frame. Returning to zero selects the default width and rewraps immediately.
 When reflow starts with a visible focused caret, it keeps that caret in view
 at the new width. Scrolling can still move the viewport away from the caret.
-Use `.width = -1` to fill a column. In a fixed-width column with horizontal
-clipping off, Textarea uses the column's current inner width after padding.
-Visual rows, auto-grow height, selection, caret and IME position all update
-in the same frame, including when the column's width changes during resize.
+Use `.width = -1` to fill a column with horizontal clipping off. Textarea
+uses the column's current inner width after padding when that width is fixed
+or resolves through percentage widths back to a fixed width or the viewport.
+For example, a two-pane row with no column gap can use `.width_percent = true`
+and widths of `.75f` and `.25f`. Use padding inside the panes for spacing.
+Visual rows, auto-grow height, selection, caret and IME position update
+in the same frame as the width.
 
 When the width depends on sibling allocation or intrinsic sizing, the viewport
-fits the parent in the current frame, including in no-wrap mode. Visual rows
+fits the parent in the current frame, including in no-wrap mode. A percentage
+in a row with a nonzero gap also depends on the final sibling count. Visual rows
 use the last completed width or estimate it from the 280-pixel default on the
 first submission. A changed viewport requests another frame through
 `cui_needs_redraw`. That frame uses the tracked width. Hosts that render on

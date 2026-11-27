@@ -50,7 +50,7 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
     const float default_width = 280;
     float outer_width = options.width != 0 ? options.width : default_width;
     float available_width =
-        outer_width < 0 ? cui_core_fixed_column_inner_width(ui) : outer_width;
+        outer_width < 0 ? cui_core_definite_column_inner_width(ui) : outer_width;
     float width = (available_width > 0 ? available_width : default_width) - 2 * px;
     if (available_width == 0 && state->viewport.w > 0)
         width = state->viewport.w;

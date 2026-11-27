@@ -4385,9 +4385,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 71: {
         cui_label(ui, &t, cui_string("Project notes"));
+        bool fill = width > 48 && width <= 430;
         cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
-                      (cui_box){.width = fmaxf(1, width > 430 ? 380 : width - 48),
-                                .fixed_width = true});
+                      (cui_box){.width = width > 430 ? 380 : 1, .width_percent = fill});
         textarea_result = cui_textarea(
             ui, cui_id_from(ui, "textarea-preview"), &t, cui_string("Project notes"), textarea_edit,
             &textarea_state,

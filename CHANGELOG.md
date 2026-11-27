@@ -7,11 +7,12 @@
   the run. Retained C, Python, JavaScript, TypeScript, Go and Rust expose the
   policy on SDL. Strict coverage remains the default.
 - Textarea's growing viewport stays inside the field during resize, including
-  with horizontal scrolling. In a fixed-width column with horizontal
-  clipping off, it rewraps and updates auto-grow height, selection, caret
-  and IME position in the same frame. Returning to the default width also
-  rewraps immediately. Reflow
-  keeps a visible focused caret in view and honors explicit scrolling.
+  with horizontal scrolling. In an unclipped column with a fixed or
+  resolvable percentage width, it updates wrapping, auto-grow height,
+  selection, caret and IME position in the same frame. Custom Command rows
+  also remeasure at these widths. Returning to the default Textarea width
+  rewraps immediately. Reflow keeps a visible focused caret in view and
+  honors explicit scrolling.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can style a Notification's
   Close Button fills, focus, corners, cursor and embedded icon without
   changing dismissal timing. Notification card and Close styles also work

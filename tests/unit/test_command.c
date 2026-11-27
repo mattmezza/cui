@@ -517,6 +517,25 @@ static void test_grow_custom_measure(void) {
     row = cui_bounds(ui, row_id);
     assert(fabsf(row.w - measured_width) < .01f && row.h == 60 && !cui_needs_redraw(ui));
     assert(row.w == 234);
+    const cui_theme theme = cui_theme_light();
+    const float widths[] = {1040, 520, 1040};
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        assert(cui_begin_frame(ui, widths[i], 400, .016f));
+        cui_begin_box(ui, 43, (cui_box){.width = 1, .width_percent = true, .row = true});
+        cui_begin_box(ui, 41, (cui_box){.width = .5f, .width_percent = true, .padding = 8});
+        assert(cui_command(ui, 42, &theme, &state, &entry, 1, options));
+        cui_end_box(ui);
+        cui_begin_box(ui, 44, (cui_box){.width = .5f, .width_percent = true});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        cui_rect palette = cui_bounds(ui, 42);
+        row = cui_bounds(ui, row_id);
+        assert(palette.w == widths[i] * .5f - 16);
+        assert(row.w == measured_width && row.h == (i == 1 ? 60 : 32));
+        assert(!cui_needs_redraw(ui));
+    }
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

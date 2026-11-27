@@ -2373,19 +2373,43 @@ static Clay_SizingAxis cui_core_box_axis(float n, bool fixed, float maximum, boo
 static uint16_t cui_core_scalar(float x) {
     return !isfinite(x) || x < 0 ? 0 : x > 65535 ? 65535 : (uint16_t)x;
 }
-float cui_core_fixed_column_inner_width(cui_context *ui) {
+static float cui_core_layout_padding_x(const Clay_LayoutConfig *layout) {
+    return (float)(layout->padding.left + layout->padding.right);
+}
+static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutElement *element,
+                                         int32_t index) {
+    const Clay_SizingAxis width = element->config.layout.sizing.width;
+    if (width.type == CLAY__SIZING_TYPE_FIXED && isfinite(width.size.minMax.min) &&
+        width.size.minMax.min == width.size.minMax.max)
+        return width.size.minMax.min;
+    if (width.type != CLAY__SIZING_TYPE_PERCENT || index <= 1 ||
+        element->config.floating.attachTo != CLAY_ATTACH_TO_NONE)
+        return 0;
+
+    int32_t parent_index = Clay__int32_tArray_GetValue(&clay->openLayoutElementStack, index - 1);
+    const Clay_LayoutElement *parent = Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
+    const Clay_LayoutConfig *layout = &parent->config.layout;
+    /* A row subtracts all child gaps before assigning percentage widths.
+       Later siblings can add gaps, so the available width is still unknown. */
+    if (layout->layoutDirection == CLAY_LEFT_TO_RIGHT && layout->childGap)
+        return 0;
+    float inner =
+        cui_core_open_element_width(clay, parent, index - 1) - cui_core_layout_padding_x(layout);
+    return inner > 0 ? inner * width.size.percent : 0;
+}
+float cui_core_definite_column_inner_width(cui_context *ui) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1] || ui->clay->booleanWarnings.maxElementsExceeded)
         return 0;
     cui_core_select_context(ui);
     const Clay_LayoutElement *parent = Clay__GetOpenLayoutElement();
     const Clay_LayoutConfig *layout = &parent->config.layout;
-    const Clay_SizingAxis width = layout->sizing.width;
-    if (layout->layoutDirection != CLAY_TOP_TO_BOTTOM || parent->config.clip.horizontal ||
-        width.type != CLAY__SIZING_TYPE_FIXED || !isfinite(width.size.minMax.min) ||
-        width.size.minMax.min != width.size.minMax.max)
+    if (layout->layoutDirection != CLAY_TOP_TO_BOTTOM || parent->config.clip.horizontal)
         return 0;
-    return fmaxf(0, width.size.minMax.min - layout->padding.left - layout->padding.right);
+    /* The open stack is bounded by the CUI box-depth limit and Clay's root. */
+    float outer =
+        cui_core_open_element_width(ui->clay, parent, ui->clay->openLayoutElementStack.length - 1);
+    return fmaxf(0, outer - cui_core_layout_padding_x(layout));
 }
 static void cui_core_begin_box(cui_context *ui, cui_id id, cui_box b, const cui_rect *portal,
                                int16_t layer, bool absolute) {

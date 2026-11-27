@@ -148,11 +148,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         return false;
     float inset = truncf(4 * density), font = 14 * density;
     float frame_border = o.bordered ? 2 : 0;
-    float fixed_parent_width = grow_width ? cui_core_fixed_column_inner_width(ui) : 0;
+    float parent_width = grow_width ? cui_core_definite_column_inner_width(ui) : 0;
     /* Below this width, the existing GROW layout can clip the row's insets
      * and scrollbar. Leave that layout to Core. */
-    bool definite_width = fixed_parent_width >= frame_border + 2 * inset + 1;
-    float width = definite_width ? fixed_parent_width : grow_width ? cui_bounds(ui, id).w : o.width;
+    bool definite_width = parent_width >= frame_border + 2 * inset + 1;
+    float width = definite_width ? parent_width : grow_width ? cui_bounds(ui, id).w : o.width;
     if (width <= 0)
         width = 380 * density;
     cui_scroll_options scroll = {.width = fmaxf(1, width - frame_border),

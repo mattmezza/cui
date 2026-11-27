@@ -537,6 +537,88 @@ static void test_flexible_row_rewrap(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_percentage_column_rewrap(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    const cui_theme theme = cui_theme_light();
+    assert(cui_textarea_state_init(&state, lines, 32));
+    cui_set_reduced_motion(ui, true);
+    assert(cui_edit_select(edit, 0, 20) == CUI_EDIT_OK);
+    const float widths[] = {688, 416, 672, 416, 416};
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        float viewport = widths[i];
+        assert(cui_begin_frame(ui, viewport, 300, .016f));
+        cui_begin_box(ui, 20, (cui_box){.width = 1, .width_percent = true, .padding = 8,
+                                       .row = true});
+        cui_begin_box(ui, 21, (cui_box){.width = .75f, .width_percent = true,
+                                       .custom_padding = true,
+                                       .padding_edges = {.left = 7, .right = 13}, .gap = 4});
+        cui_begin_box(ui, 22, (cui_box){.width = .5f, .width_percent = true, .padding = 4});
+        assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
+                            (cui_textarea_options){.width = -1, .auto_grow = true})
+                   .error == CUI_TEXTAREA_OK);
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_begin_box(ui, 23, (cui_box){.width = .25f, .width_percent = true});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        cui_rect field = cui_bounds(ui, 10);
+        assert(field.w == ((viewport - 16) * .75f - 20) * .5f - 8);
+        assert(cui_bounds(ui, 23).w == (viewport - 16) * .25f);
+        size_t rows = viewport == 416 ? 2 : 1;
+        assert(state.viewport.w == field.w - 22 && state.wrap_width == state.viewport.w);
+        assert(state.count == rows && field.h == rows * 20 + 18);
+        if (i == 0) {
+            cui_focus(ui, 10);
+        } else {
+            cui_rect ime;
+            assert(cui_text_input_rect(ui, &ime));
+            assert(ime.y == state.viewport.y + (rows - 1) * 20);
+            assert(ime.x >= state.viewport.x &&
+                   ime.x + ime.w <= state.viewport.x + state.viewport.w);
+        }
+        assert(cui_needs_redraw(ui) == (i + 1 < sizeof widths / sizeof widths[0]));
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+static void test_percentage_row_gap_follows_completed_layout(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    const cui_theme theme = cui_theme_light();
+    assert(cui_textarea_state_init(&state, lines, 32));
+    const float widths[] = {198, 198, 168, 168};
+    for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        cui_begin_box(ui, 20, (cui_box){.width = 440, .row = true, .gap = 60});
+        cui_begin_box(ui, 21, (cui_box){.width = .5f, .width_percent = true});
+        assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
+                            (cui_textarea_options){.width = -1, .rows = 3})
+                   .error == CUI_TEXTAREA_OK);
+        cui_end_box(ui);
+        if (i >= 2) {
+            cui_begin_box(ui, 22, (cui_box){.width = 40});
+            cui_end_box(ui);
+        }
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(state.viewport.w == widths[i]);
+        assert(state.wrap_width == (i == 0 ? 258 : widths[i - 1]));
+        assert(state.count == (i == 0 ? 1 : 2));
+        assert(cui_needs_redraw(ui) == (i % 2 == 0));
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_default_width_rewrap(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     char buffer[64] = "01234567890123456789";
@@ -1395,6 +1477,8 @@ static void test_overlay_scrollbars(void) {
 int main(void) {
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
+    test_percentage_column_rewrap();
+    test_percentage_row_gap_follows_completed_layout();
     test_default_width_rewrap();
     test_resize_keeps_visible_caret();
     test_wrap_edge_caret();

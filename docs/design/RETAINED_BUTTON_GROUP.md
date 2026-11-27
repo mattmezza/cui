@@ -56,10 +56,12 @@ its ordinary background and focus behavior. Each child callback can apply
 the next selection before painting and enqueue the pair in the existing FIFO.
 The expanded poller also drains ordinary notifications and delegates all
 existing value masks to the V1 poller implementation. Legacy structs and queue
-entry types remain unchanged. Python exposes the three modes, shared focus
-and ordered committed snapshots through the existing dispatch path. Probes
-distinguish an absent provider from an action-only provider. JavaScript,
-TypeScript, Go and Rust builder work remains open.
+entry types remain unchanged. Python, JavaScript and TypeScript expose the
+three modes, shared focus and ordered committed snapshots through the existing
+dispatch paths. The JavaScript and TypeScript manual V1 poller preserves exact
+frame sequences and uses the existing V1 projection for other components.
+Probes distinguish an absent provider from an action-only provider. Go and Rust
+builder work remains open.
 
 ## Alternatives and compatibility
 

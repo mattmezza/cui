@@ -477,19 +477,23 @@ static napi_value carousel_slot(napi_env env, napi_callback_info info) {
     }
     return expose_node(env, v[0], node);
 }
+static napi_value handle_object(napi_env env, cui_bridge_node node) {
+    napi_value result, x;
+    if (napi_create_object(env, &result) != napi_ok ||
+        napi_create_uint32(env, node.slot, &x) != napi_ok ||
+        napi_set_named_property(env, result, "slot", x) != napi_ok ||
+        napi_create_uint32(env, node.generation, &x) != napi_ok ||
+        napi_set_named_property(env, result, "generation", x) != napi_ok)
+        return NULL;
+    return result;
+}
 static napi_value node_id(napi_env env, napi_callback_info info) {
-    napi_value v[1], result, x;
+    napi_value v[1];
     js_node *node;
     if (!args(env, info, 1, v) || !tagged(env, v[0], &node_tag) ||
         napi_get_value_external(env, v[0], (void **)&node) != napi_ok || !node)
         return fail(env, "invalid node");
-    if (napi_create_object(env, &result) != napi_ok ||
-        napi_create_uint32(env, node->node.slot, &x) != napi_ok ||
-        napi_set_named_property(env, result, "slot", x) != napi_ok ||
-        napi_create_uint32(env, node->node.generation, &x) != napi_ok ||
-        napi_set_named_property(env, result, "generation", x) != napi_ok)
-        return NULL;
-    return result;
+    return handle_object(env, node->node);
 }
 static napi_value remove_node(napi_env env, napi_callback_info info) {
     napi_value v[2];
@@ -1171,20 +1175,8 @@ static napi_value run_app(napi_env env, napi_callback_info info) {
         return status(env, code);
     return undefined(env);
 }
-static napi_value poll(napi_env env, napi_callback_info info) {
-    napi_value v[1], result, x;
-    js_app *app;
-    cui_bridge_event_ex event;
-    char text[4097];
-    uint32_t required;
-    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
-        return NULL;
-    cui_bridge_status code =
-        cui_bridge_poll_event_ex(app->bridge, &event, text, sizeof text, &required);
-    if (code == CUI_BRIDGE_EMPTY)
-        return undefined(env);
-    if (code != CUI_BRIDGE_OK)
-        return status(env, code);
+static napi_value legacy_event_object(napi_env env, cui_bridge_event_ex event, const char *text) {
+    napi_value result, x;
     if (napi_create_object(env, &result) != napi_ok ||
         napi_create_uint32(env, (uint32_t)event.type, &x) != napi_ok ||
         napi_set_named_property(env, result, "type", x) != napi_ok ||
@@ -1206,6 +1198,22 @@ static napi_value poll(napi_env env, napi_callback_info info) {
         napi_set_named_property(env, result, "selectedGeneration", x) != napi_ok)
         return NULL;
     return result;
+}
+static napi_value poll(napi_env env, napi_callback_info info) {
+    napi_value v[1];
+    js_app *app;
+    cui_bridge_event_ex event;
+    char text[4097];
+    uint32_t required;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    cui_bridge_status code =
+        cui_bridge_poll_event_ex(app->bridge, &event, text, sizeof text, &required);
+    if (code == CUI_BRIDGE_EMPTY)
+        return undefined(env);
+    if (code != CUI_BRIDGE_OK)
+        return status(env, code);
+    return legacy_event_object(env, event, text);
 }
 /* Manual V1 view only: legacy poll/dispatch and ABI remain unchanged. */
 static napi_value notification_frame(napi_env env, uint64_t frame) {
@@ -3144,6 +3152,7 @@ static void wire_big_out(unsigned char *wire, const void *record, size_t at) {
 #include "rating_options_internal.h"
 #include "attachment_options_internal.h"
 #include "disclosure_internal.h"
+#include "button_group_internal.h"
 // clang-format on
 
 /* Optional pair: ordinary VirtualList remains usable on earlier providers. */
@@ -3244,6 +3253,11 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("notificationAutoHide", notification_auto_hide, 0);
     EXPORT("supportsButtonFocus", supports_button_focus, 0);
     EXPORT("setButtonFocus", set_button_focus, 0);
+    EXPORT("buttonGroupVersions", button_group_versions, 0);
+    EXPORT("configureButtonGroup", configure_button_group, 0);
+    EXPORT("setButtonGroupSelection", set_button_group_selection, 0);
+    EXPORT("getButtonGroupSelection", get_button_group_selection, 0);
+    EXPORT("pollButtonGroup", poll_button_group_notification, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);

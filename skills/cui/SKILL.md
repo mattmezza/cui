@@ -379,9 +379,9 @@ examples. Immediate C joined groups use `cui_button_group_focus_ex`; see
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies
-to the structural border. Retained C and Python support joined action and
-selection groups, with shared orientation and focus paint. Immediate C can
-request synchronous selection approval. JavaScript, TypeScript, Go and Rust
+to the structural border. Retained C, Python, JavaScript and TypeScript
+support joined action and selection groups, with shared orientation and focus
+paint. Immediate C can request synchronous selection approval. Go and Rust
 group builders and binding style callbacks remain open.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
@@ -405,7 +405,9 @@ Use `docs/BUTTON_GROUP.md` for retained Action, Single and Multiple groups. In
 Python, check `app.supports_button_group_selection()`, then set direct Buttons
 with `button_group(key).children(*buttons)` before setting `selection`. Read
 the committed snapshot through `on_change` with `app.dispatch()` or consume
-`app.poll_events()` yourself. `current_selection()` reads the latest live value.
+`app.poll_events()` yourself. JavaScript and TypeScript use `app.step()` for
+callbacks or `step_only()` with `poll_button_group_notification_v1()`.
+`current_selection()` reads the latest live value.
 
 ## Compose and verify
 

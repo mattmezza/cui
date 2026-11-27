@@ -29,13 +29,50 @@ export function row(): Row & ShadowStyled & PartShadowStyled<0|1>;
 export function column(): Column & ShadowStyled & PartShadowStyled<0|1>;
 export function label(text?: string): Label & ShadowStyled & PartShadowStyled<0|1>;
 export function button(key?: string): Button & ShadowStyled & PartShadowStyled<0|1>;
+export type ButtonGroupMode = 'action' | 'single' | 'multiple';
+export interface ButtonGroupSelection {
+  readonly mode: ButtonGroupMode;
+  readonly selectedButtons: readonly Button[];
+}
+export interface ButtonGroupChange {
+  readonly kind: 'button-group-change';
+  readonly mode: 'single' | 'multiple';
+  readonly selectedHandles: readonly NotificationHandleV1[];
+  readonly selectedButtons: readonly (Button | undefined)[];
+  readonly activatedHandle: NotificationHandleV1;
+  readonly activatedButton: Button | undefined;
+  readonly source: 'pointer' | 'keyboard' | 'accessibility' | undefined;
+  readonly eventIndex: number | undefined;
+}
+export interface ButtonGroupChangeEvent extends ChangeEvent, ButtonGroupChange {
+  readonly node: ButtonGroup;
+}
+export interface ButtonGroupNotificationV1 extends NotificationBaseV1, ButtonGroupChange {
+  readonly node?: ButtonGroup;
+}
+export interface ButtonGroup extends Node {
+  label(value: string): this;
+  disabled(value?: boolean): this;
+  children(...buttons: (Button | Button[])[]): this;
+  orientation(value: 'horizontal' | 'vertical'): this;
+  focus_treatment(mode: ButtonFocus): this;
+  /** Replace the mode and selected direct children silently. */
+  selection(mode: ButtonGroupMode, ...buttons: Button[]): this;
+  current_selection(): ButtonGroupSelection;
+  on_change(callback: (event: ButtonGroupChangeEvent) => void): this;
+}
+export function button_group(key?: string): ButtonGroup;
 export class App {
   supports_button_focus(): boolean;
+  supports_button_groups(): boolean;
+  supports_button_group_selection(): boolean;
   supportsVirtualListAxis(): boolean;
   supportsVirtualListRows(): boolean;
   /** Submit without dispatch. Caller owns draining the shared queue. */
   step_only(dt?: number): this;
   poll_notification_v1(): NotificationV1 | undefined;
+  /** Drain the same FIFO as step() and the other notification pollers. */
+  poll_button_group_notification_v1(): NotificationV1 | ButtonGroupNotificationV1 | undefined;
   poll_value_notification_v1(): ValueNotificationV1 | undefined;
   poll_component_notification_v1(): ComponentNotificationV1 | undefined;
   supports_attachment_actions(): boolean;

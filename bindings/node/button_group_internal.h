@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: MIT */
+/* Included after the N-API and optional bridge helpers. */
+typedef struct {
+    cui_bridge_status (*configure)(cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t);
+    cui_bridge_status (*set)(cui_bridge_app *, cui_bridge_node, uint32_t, const cui_bridge_node *,
+                             uint32_t);
+    cui_bridge_status (*get)(cui_bridge_app *, cui_bridge_node, uint32_t *, cui_bridge_node *,
+                             uint32_t, uint32_t *);
+    cui_bridge_status (*poll)(cui_bridge_app *, uint32_t, uint32_t,
+                              cui_bridge_button_group_notification_v1 *, char *, uint32_t,
+                              uint32_t *, cui_bridge_node *, uint32_t, uint32_t *);
+} js_button_group_api;
+
+static uint32_t resolve_button_group(js_button_group_api *api) {
+    uint32_t (*versions)(void) = NULL;
+    uint32_t (*size)(void) = NULL;
+    if (!optional_bridge_symbol(&versions, sizeof versions, "cui_bridge_button_group_versions"))
+        return 0;
+    uint32_t advertised = versions();
+    if (!(advertised & CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1) ||
+        !optional_bridge_symbol(&api->configure, sizeof api->configure,
+                                "cui_bridge_button_group_configure_v1"))
+        return 0;
+    uint32_t available = CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1;
+    if ((advertised & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1) &&
+        optional_bridge_symbol(&size, sizeof size, "cui_bridge_notification_v1_size") &&
+        size() == sizeof(cui_bridge_notification_v1) &&
+        optional_bridge_symbol(&api->set, sizeof api->set,
+                               "cui_bridge_button_group_set_selection_v1") &&
+        optional_bridge_symbol(&api->get, sizeof api->get,
+                               "cui_bridge_button_group_get_selection_v1") &&
+        optional_bridge_symbol(&api->poll, sizeof api->poll,
+                               "cui_bridge_poll_button_group_notification_v1"))
+        available |= CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1;
+    return available;
+}
+
+static napi_value button_group_versions(napi_env env, napi_callback_info info) {
+    napi_value result;
+    js_button_group_api api = {0};
+    (void)info;
+    return napi_create_uint32(env, resolve_button_group(&api), &result) == napi_ok ? result : NULL;
+}
+
+static napi_value configure_button_group(napi_env env, napi_callback_info info) {
+    napi_value v[4];
+    js_app *app;
+    js_node *group;
+    uint32_t flags, focus;
+    if (!args(env, info, 4, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &group) ||
+        !uint_arg(env, v[2], &flags) || !uint_arg(env, v[3], &focus))
+        return NULL;
+    js_button_group_api api = {0};
+    if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1))
+        return fail(env, "ButtonGroup requires a compatible bridge");
+    cui_bridge_status code = api.configure(app->bridge, group->node, flags, focus);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
+
+static napi_value set_button_group_selection(napi_env env, napi_callback_info info) {
+    napi_value v[4];
+    js_app *app;
+    js_node *group;
+    uint32_t mode, count;
+    if (!args(env, info, 4, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &group) ||
+        !uint_arg(env, v[2], &mode) ||
+        !array_count(env, v[3], CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count))
+        return NULL;
+    js_button_group_api api = {0};
+    if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+        return fail(env, "ButtonGroup selection requires a compatible bridge");
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN];
+    for (uint32_t i = 0; i < count; i++) {
+        napi_value value;
+        js_node *node;
+        if (napi_get_element(env, v[3], i, &value) != napi_ok || !node_arg(env, value, app, &node))
+            return NULL;
+        selected[i] = node->node;
+    }
+    cui_bridge_status code =
+        api.set(app->bridge, group->node, mode, count ? selected : NULL, count);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
+
+static bool button_group_selection_valid(uint32_t mode, const cui_bridge_node *selected,
+                                         uint32_t count) {
+    if (mode > CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1 ||
+        count > CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN ||
+        (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && count) ||
+        (mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && count > 1))
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!selected[i].slot || !selected[i].generation)
+            return false;
+        for (uint32_t j = 0; j < i; j++)
+            if (selected[i].slot == selected[j].slot)
+                return false;
+    }
+    return true;
+}
+
+static bool button_group_selection_object(napi_env env, napi_value object, uint32_t mode,
+                                          const cui_bridge_node *selected, uint32_t count) {
+    napi_value value, array;
+    if (napi_create_uint32(env, mode, &value) != napi_ok ||
+        napi_set_named_property(env, object, "groupMode", value) != napi_ok ||
+        napi_create_array_with_length(env, count, &array) != napi_ok)
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        value = handle_object(env, selected[i]);
+        if (!value || napi_set_element(env, array, i, value) != napi_ok)
+            return false;
+    }
+    return napi_set_named_property(env, object, "groupSelected", array) == napi_ok;
+}
+
+static napi_value get_button_group_selection(napi_env env, napi_callback_info info) {
+    napi_value v[2], result;
+    js_app *app;
+    js_node *group;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &group))
+        return NULL;
+    js_button_group_api api = {0};
+    if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+        return fail(env, "ButtonGroup selection requires a compatible bridge");
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
+    uint32_t mode = UINT32_MAX, count = 0;
+    cui_bridge_status code = api.get(app->bridge, group->node, &mode, selected,
+                                     CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    if (code != CUI_BRIDGE_OK)
+        return status(env, code);
+    if (!button_group_selection_valid(mode, selected, count))
+        return fail(env, "invalid live ButtonGroup selection");
+    return napi_create_object(env, &result) == napi_ok &&
+                   button_group_selection_object(env, result, mode, selected, count)
+               ? result
+               : NULL;
+}
+
+static napi_value button_group_event_object(napi_env env,
+                                            const cui_bridge_button_group_notification_v1 *event,
+                                            const char *text, uint32_t capacity,
+                                            const cui_bridge_node *selected, uint32_t count,
+                                            bool manual) {
+    const cui_bridge_button_group_change_v1 *change = &event->change;
+    const cui_bridge_notification_v1 *notification = &event->notification;
+    if (event->schema_version != 1 || event->struct_size != sizeof *event ||
+        notification->schema_version != 1 || notification->struct_size != sizeof *notification ||
+        notification->text_length >= capacity ||
+        notification->legacy.text_length != notification->text_length ||
+        text[notification->text_length] != 0 || count != change->selected_count ||
+        !button_group_selection_valid(change->mode, selected, count))
+        return fail(env, "invalid ButtonGroup notification");
+    if (change->mode && (notification->kind != CUI_BRIDGE_NOTIFY_CHANGE ||
+                         notification->legacy.type != CUI_BRIDGE_EVENT_CHANGE ||
+                         notification->node_kind != CUI_BRIDGE_BUTTON_GROUP ||
+                         !change->activated.slot || !change->activated.generation ||
+                         (change->flags & ~(uint32_t)(CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 |
+                                                      CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1)) ||
+                         ((change->flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) &&
+                          (change->source < CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 ||
+                           change->source > CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1))))
+        return fail(env, "invalid ButtonGroup Change");
+    napi_value object = manual ? notification_object(env, notification, text)
+                               : legacy_event_object(env, notification->legacy, text);
+    if (!change->mode)
+        return object;
+    if (!object || !button_group_selection_object(env, object, change->mode, selected, count))
+        return NULL;
+    napi_value activated = handle_object(env, change->activated);
+    napi_value source, flags, index;
+    if (!activated || napi_create_uint32(env, change->source, &source) != napi_ok ||
+        napi_create_uint32(env, change->flags, &flags) != napi_ok ||
+        napi_create_uint32(env, change->event_index, &index) != napi_ok ||
+        napi_set_named_property(env, object, "activatedHandle", activated) != napi_ok ||
+        napi_set_named_property(env, object, "groupSource", source) != napi_ok ||
+        napi_set_named_property(env, object, "groupFlags", flags) != napi_ok ||
+        napi_set_named_property(env, object, "groupEventIndex", index) != napi_ok)
+        return NULL;
+    return object;
+}
+
+static napi_value poll_button_group_notification(napi_env env, napi_callback_info info) {
+    napi_value v[2];
+    js_app *app;
+    bool manual;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    if (napi_get_value_bool(env, v[1], &manual) != napi_ok)
+        return fail(env, "expected an explicit notification format");
+    js_button_group_api api = {0};
+    if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+        return fail(env, "ButtonGroup selection requires a compatible bridge");
+    cui_bridge_button_group_notification_v1 event = {0};
+    cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
+    char small[4097] = {0}, *text = small;
+    uint32_t capacity = sizeof small, required = 0, count = 0;
+    cui_bridge_status code =
+        api.poll(app->bridge, sizeof event, 0, &event, text, capacity, &required, selected,
+                 CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    if (code == CUI_BRIDGE_CAPACITY && manual && required > capacity && required <= 1024u * 1024u &&
+        count <= CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN) {
+        capacity = required;
+        text = malloc(capacity);
+        if (!text)
+            return status(env, CUI_BRIDGE_OUT_OF_MEMORY);
+        code = api.poll(app->bridge, sizeof event, 0, &event, text, capacity, &required, selected,
+                        CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    }
+    napi_value result;
+    if (code == CUI_BRIDGE_EMPTY || code == CUI_BRIDGE_CLOSED)
+        result = undefined(env);
+    else if (code != CUI_BRIDGE_OK)
+        result = status(env, code);
+    else
+        result = button_group_event_object(env, &event, text, capacity, selected, count, manual);
+    if (text != small)
+        free(text);
+    return result;
+}

@@ -49,7 +49,9 @@
     "disclosure_internal.h",
     "rating_options_internal.h",
     "attachment-options.cjs",
-    "attachment_options_internal.h"
+    "attachment_options_internal.h",
+    "button-groups.cjs",
+    "button_group_internal.h"
   ],
   "os": [
     "linux"

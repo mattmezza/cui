@@ -37,6 +37,12 @@ else()
 endif()
 
 enable_testing()
+add_test(NAME node_button_group COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/button-group.test.cjs)
+add_test(NAME node_button_group_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/button-group.cjs)
 add_test(NAME node_binding COMMAND ${CMAKE_COMMAND} -E env CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE} --expose-gc ${CMAKE_CURRENT_SOURCE_DIR}/test/binding.test.cjs)
 add_test(NAME node_addon_safety COMMAND ${CMAKE_COMMAND} -E env CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE} --expose-gc ${CMAKE_CURRENT_SOURCE_DIR}/test/addon.test.cjs)
 set_tests_properties(node_binding node_addon_safety PROPERTIES DEPENDS bridge_core)
@@ -207,6 +213,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 find_program(CUI_NODE_TSC_EXECUTABLE tsc)
 if(CUI_NODE_TSC_EXECUTABLE)
+ add_test(NAME node_button_group_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
+  --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/button_group.ts)
  add_test(NAME node_notification_auto_hide_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
   --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
   ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-auto-hide.types.ts)
@@ -597,6 +606,9 @@ endif()
 execute_process(COMMAND "${NODE_EXECUTABLE}" -p "process.versions.node"
  OUTPUT_VARIABLE CUI_NODE_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
+ add_test(NAME node_button_group_types_runtime COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/button_group.ts)
  add_test(NAME node_radio_motion_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/radio_delivery.ts)

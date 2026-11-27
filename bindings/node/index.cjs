@@ -140,7 +140,8 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
       throw new TypeError('radio_tooltip requires a direct RadioGroup Item');
     if (!app.supports_radio_tooltip()) throw new Error(radioTooltipUnavailable);
   }
-  if (node.buttonFocusValue !== 'legacy' && !app.supports_button_focus())
+  buttonGroups.preflight(app, node);
+  if (node.kind === 4 && node.buttonFocusValue !== 'legacy' && !app.supports_button_focus())
     throw new Error('Button focus requires cui_bridge_set_button_focus_v1');
   if (node.radioTabIndexValue !== null && !app.supports_radio_tab_index())
     throw new Error(radioTabIndexUnavailable);
@@ -1052,10 +1053,14 @@ const paginationOptions = require('./pagination-options.cjs')(native, Node, NODE
 const ratingOptions = require('./rating-options.cjs')(native, Node, NODE, icons, designSizes);
 const attachments = require('./attachment-options.cjs')(native, Node, NODE, attachmentStatuses);
 const disclosures = require('./disclosure.cjs')(native, Node, NODE, designSizes);
+const buttonGroups = require('./button-groups.cjs')(native, Node, NODE, keyFor, buttonFocusModes);
+containers.add(buttonGroups.kind);
+disabledKinds.add(buttonGroups.kind);
 class App {
   constructor(options = {}) {
     if (options.initiallyHidden !== undefined && typeof options.initiallyHidden !== "boolean") throw new TypeError("initiallyHidden must be boolean");
     this.disposed = false; this.closed = false; this.nodes = new Map(); this.root = null; this.timer = null;
+    this.buttonGroupEvents = false;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1189,6 +1194,7 @@ class App {
     try { attach(root, null);
       for(const node of this.nodes.values())if(node.anchorValue){if(node.anchorValue.owner!==this)throw new Error('foreign/unmounted anchor');native.setAnchor(this.handle,node[NODE],node.anchorValue[NODE]);}
       for(const node of this.nodes.values()){if((surfaces.has(node.kind)||[58,63].includes(node.kind))&&node.openValue)native.setOpen(this.handle,node[NODE],1);if(node.selectedValue)native.setSelected(this.handle,node[NODE],node.selectedValue[NODE]);}
+      for (const node of this.nodes.values()) buttonGroups.mount(this, node);
       this.root = root;
       for (const node of this.nodes.values()) attachments.finishMount(node);
     } catch (error) { this.dispose(); throw error; }
@@ -1200,7 +1206,10 @@ class App {
     const clear = current => { localizedTimes.release(current); iconBadges.release(current); ratingOptions.release(current); if(current.kind===81)current.requestValue=null; this.nodes.delete(keyFor(native.nodeId(current[NODE]))); current.owner = null; for (const child of current.childrenValue) clear(child); };
     clear(node);
     if (node === this.root) this.root = null;
-    if (node.parent) node.parent.childrenValue = node.parent.childrenValue.filter(child => child !== node);
+    if (node.parent) {
+      node.parent.childrenValue = node.parent.childrenValue.filter(child => child !== node);
+      buttonGroups.removeChild(node.parent, node);
+    }
   }
   pointer(phase, x, y, button = 'primary') {
     this._alive();
@@ -1248,7 +1257,14 @@ class App {
   poll_notification_v1() {
     this._alive();
     if (typeof native.pollNotificationV1 !== 'function') throw new Error('V1 notification addon unavailable');
-    const raw = native.pollNotificationV1(this.handle);
+    return this._notification_v1(native.pollNotificationV1(this.handle));
+  }
+  poll_button_group_notification_v1() {
+    if (!this.supports_button_group_selection())
+      throw new Error('ButtonGroup selection requires a compatible bridge');
+    return this._notification_v1(native.pollButtonGroup(this.handle, true));
+  }
+  _notification_v1(raw) {
     if (raw === undefined) return undefined;
     const handle = Object.freeze({slot: raw.slot, generation: raw.generation});
     const selectedHandle = Object.freeze({slot: raw.selectedSlot, generation: raw.selectedGeneration});
@@ -1256,6 +1272,7 @@ class App {
       text: raw.text, selectedHandle});
     const common = {schemaVersion: 1, handle, node: this.nodes.get(keyFor(handle)),
       frame: raw.frame, hasFrame: raw.hasFrame, nodeKind: raw.nodeKind, legacy};
+    if (raw.groupMode) return Object.freeze({...common, ...buttonGroups.change(this, raw)});
     switch (raw.payloadKind) {
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
@@ -1303,12 +1320,22 @@ class App {
   _dispatch() {
     if(this.sliderDispatching)throw new Error('nested controlled Slider dispatch unavailable');
     if(this.localizedTimeDispatching)throw new Error('nested localized TimeField dispatch unavailable');
-    let event; let delivered = 0;
-    while ((event = native.poll(this.handle)) !== undefined) {
+    let delivered = 0;
+    while (true) {
+      const event = this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
+      if (event === undefined) break;
       const node = this.nodes.get(keyFor(event));
-      if (event.type === 1 && node && node.clickValue) { node.clickValue({node, frame: event.frame}); delivered++; }
-      if (event.type === 2 && node && node.changeValue) { node.changeValue({node,frame:event.frame,checked:event.checked,value:event.value,text:event.text,selectedHandle:{slot:event.selectedSlot,generation:event.selectedGeneration}}); delivered++; }
-      if(event.type===3 && node && node.closeValue){node.closeValue({node,frame:event.frame,result:event.value});delivered++;}
+      const frame = event.frame;
+      if (event.type === 1 && node?.clickValue) { node.clickValue({node, frame}); delivered++; }
+      if (event.type === 2 && node?.changeValue) {
+        const change = {node, frame, checked: event.checked,
+          value: event.value, text: event.text,
+          selectedHandle: {slot: event.selectedSlot, generation: event.selectedGeneration}};
+        node.changeValue(event.groupMode ? Object.freeze({...change,
+          selectedHandle: Object.freeze(change.selectedHandle), ...buttonGroups.change(this, event)}) : change);
+        delivered++;
+      }
+      if (event.type === 3 && node?.closeValue) { node.closeValue({node, frame, result: event.value}); delivered++; }
       if (this.disposed || this.closed) break;
     }
     if(this.sliderEnabled && !this.closed && !this.disposed)delivered+=sliderModels.dispatch(this);
@@ -1414,6 +1441,14 @@ class App {
     this._alive();
     return typeof native.supportsButtonFocus === 'function' &&
       typeof native.setButtonFocus === 'function' && native.supportsButtonFocus(this.handle);
+  }
+  supports_button_groups() {
+    this._alive();
+    return Boolean(buttonGroups.versions() & 1);
+  }
+  supports_button_group_selection() {
+    this._alive();
+    return Boolean(buttonGroups.versions() & 2);
   }
   supports_radio_tab_index() {
     this._alive();
@@ -1526,6 +1561,7 @@ class App {
 module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,ShadowPart,BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,App,row,column,label,button,checkbox,radio,switch: switch_control,switch_control,toggle,slider,progress,badge,input,textarea,number_input,collapsible,alert,radio_group,tabs,accordion,item,select,combobox,dropdown_button,dialog,alert_dialog,sheet,popover,tooltip,hover_card,avatar,bubble,empty_view,group_box,kbd,kbdStroke,skeleton,spinner,tag,marker,shimmer,list_view,menu,pagination,rating,stepper,description_list,scrollable,status_bar,toolbar,title_bar,icon,message,attachment,attachment_slot,image,tree,time_field,color_picker,calendar,date_picker,otp_input,form,input_group,notification,focus_trap,message_scroller,carousel,resizable,text_view,editor,chart,table,data_table,plot,command,virtual_list,sidebar,root_view,speech,questionnaire,dock,settings};
 
 Object.assign(module.exports, sliderModels.exports);
+module.exports.button_group = buttonGroups.buttonGroup;
 
 Object.assign(module.exports, localizedTimes.exports, skeletons.exports, icons.exports, iconBadges.exports);
 module.exports.RotatingSpinner = spinners.exports.RotatingSpinner;

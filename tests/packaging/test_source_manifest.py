@@ -217,7 +217,10 @@ class SourceManifest(unittest.TestCase):
                              'package/types/examples/virtual_list_inbox.ts',
                              'package/disclosure.cjs', 'package/disclosure_internal.h',
                              'package/_source/bindings/node/examples/workspace-preferences.cjs',
-                             'package/types/examples/workspace_preferences.ts'):
+                             'package/types/examples/workspace_preferences.ts',
+                             'package/button-groups.cjs', 'package/button_group_internal.h',
+                             'package/_source/bindings/node/examples/button-group.cjs',
+                             'package/types/examples/button_group.ts'):
                     self.assertIsNotNone(archive.getmember(path))
             python = producer.stage('python', directory)
             self.assertTrue((python / 'cui_bridge/rating_options.py').is_file())

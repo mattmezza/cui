@@ -114,8 +114,8 @@ queue contract, including stale-handle filtering. Disabling the group
 suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
 for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
-Python also exposes these groups. JavaScript, TypeScript, Go and Rust builders
-are pending.
+Python, JavaScript and TypeScript also expose these groups. Go and Rust
+builders are pending.
 
 ## Retained single and multiple selection in C
 
@@ -237,6 +237,46 @@ Use `app.supports_button_groups()` for Action presentation and
 The [runnable example](../bindings/python/examples/button_group.py) steps
 headlessly by default. Pass `--font /path/to/font.ttf` to open the SDL reporting
 view with a compatible native build.
+
+## Build a retained group in JavaScript or TypeScript
+
+Use `button_group(key).children(...buttons)`. Choose Action, Single or Multiple
+with `selection(mode, ...buttons)`. Check `app.supports_button_groups()` for
+joined actions and `app.supports_button_group_selection()` for selection.
+
+```javascript
+const {App, button, button_group, column, label} = require('./bindings/node/index.cjs');
+
+const app = new App();
+try {
+  const day = button('day').label('Day');
+  const week = button('week').label('Week');
+  const status = label('Showing Day');
+  const ranges = button_group('range').children(day, week)
+    .focus_treatment('outer-ring').selection('single', day)
+    .on_change(event => status.label(event.selectedButtons[0] === week ? 'Showing Week' : 'Showing Day'));
+  app.mount(column().gap(12).children(ranges, status)).step();
+} finally {
+  app.dispose();
+}
+```
+
+`app.step()` dispatches after the native frame. The initiating Button's
+`on_click` comes immediately before the group `on_change` if the selection
+changes. A group callback receives a `ButtonGroupChangeEvent` with copied
+`selectedHandles`, `selectedButtons`, and the available activation evidence.
+`current_selection()` reads the live `{mode, selectedButtons}` and may be
+newer than a pending event. `selection()` applies programmatic changes silently.
+
+For manual dispatch, pair `app.step_only()` with
+`app.poll_button_group_notification_v1()`. That poller drains the same queue
+as `step()` and the other notification pollers. It returns ordinary V1
+notifications and adds the `kind: 'button-group-change'` snapshot with its exact
+`bigint` frame sequence. A removed child can appear as an `undefined` Button
+reference with its original handle preserved. The JavaScript and TypeScript
+examples show a view updating after a selection.
+[JavaScript](../bindings/node/examples/button-group.cjs) ·
+[TypeScript](../bindings/typescript/examples/button_group.ts)
 
 ## Base composition
 

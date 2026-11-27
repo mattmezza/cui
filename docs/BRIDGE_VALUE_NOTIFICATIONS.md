@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION and DIALOG_ACTION. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
+Dynamic consumers must resolve the two new optional symbols before calling them. Older libraries lack these symbols; retain old APIs or report unavailable without draining through another poll. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION and DIALOG_CLOSE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions) [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md) and [JavaScript/TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md) and [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md) owning value polling are implemented separately. Rust static builds require the paired SDK; dynamic exports are negotiated. Existing V1 manual methods retain their initial typed allowlist. The new component polls take the same events with typed Attachment actions enabled. Bundled Go/Rust SDK source snapshots include the C API.
 
 ## Complete scalar producer allowlist
 
@@ -66,15 +66,26 @@ manual polls for the same category. [Python example](DIALOG_COMPOSITION.md#read-
 [Go example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-go) ·
 [Rust example](DIALOG_COMPOSITION.md#read-named-footer-actions-in-rust)
 
+## Built-in Dialog close causes
+
+The retained C bridge accepts `CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1`. A completed
+Dialog or AlertDialog CLOSE with a known built-in cause keeps its existing
+owner, frame and result and adds optional input evidence. The cause and result
+describe the same transition. An admitted programmatic close request and an
+ambiguous aggregate Button activation have no event-specific evidence.
+Unrequested and unclassified closes still project to SURFACE. Named Footer
+activations and the resulting ordinary owner CLOSE remain separate.
+[Usage and supported causes](DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
+
 ## Backward compatibility and failures
 
-Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY or NONE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION and DIALOG_ACTION only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
+Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION and DIALOG_CLOSE only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
 
 Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wrong struct size, null fixed-output or null required-capacity pointer fail INVALID_ARGUMENT before stale cleanup or queue consumption, with outputs intact. This check does not modify the legacy poll contract. Existing stale origin/generation cleanup still happens during a valid poll. CAPACITY changes only `required_capacity`, preserving fixed/text output and the live record; preceding stale cleanup is not rolled back. Empty text requires capacity1 for NUL. Exact-capacity retry retrieves the same captured scalar. EMPTY and other failures preserve outputs. Caller storage extents must be valid and disjoint as required by V1.
 
 The poll allocates nothing, adds no text cap, truncates nothing and introduces no queue or per-event typed allocation. Existing queue-full behavior is unchanged: a control may already have mutated before enqueue fails, and prior records remain queued. No rollback is implied. Copied scalar/metadata records survive later frames, origin removal and app destruction while caller storage survives; handles do not own live nodes.
 
-The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Named Dialog and Attachment activations carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
+The origin `node` retains its full uint32 slot/generation identity. `HAS_FRAME` indicates whether the exact uint64 frame sequence is available. Scalar, text and selection payloads carry no input source or index. Named Dialog and Attachment activations and classified Dialog closes can carry optional source and index in their payloads. Preserve frame identities as exact integers in language wrappers.
 
 ## Proof and validation
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C can opt into a typed Dialog or AlertDialog CLOSE payload with the
+  built-in dismissal cause and any available input evidence. Existing polls
+  retain their surface result and queue behavior.
+
 - The retained C bridge offers an opt-in typed view of named Dialog and
   AlertDialog Footer Button activations, including the action role, owner
   handle and available input evidence. Existing Click and Close delivery

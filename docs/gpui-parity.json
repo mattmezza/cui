@@ -180,7 +180,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C can observe built-in close causes on the existing CLOSE. Language coverage for those causes, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -270,7 +270,18 @@
             "bindings/rust/tests/dialog_actions.rs",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. All five language builders offer copied manual polls with current and older provider checks. Built-in dismissal evidence remains open."
+          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. All five language builders offer copied manual polls with current and older provider checks."
+        },
+        {
+          "name": "retained built-in dismissal cause notification",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/unit/test_dialog_composition_actions.c",
+            "tests/unit/test_dialog_surface_legacy.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Opt-in C bridge payload on the existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Language-specific typed views and physical accessibility validation remain open."
         }
       ],
       "upstream_doc": {
@@ -6378,7 +6389,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Built-in dismiss evidence, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling and pinned footer composition are tested. Styled C Root mounts six-slot dialogs with shared stack ordering. Retained C, Python, JavaScript, TypeScript, Go and Rust can observe named Footer action identity, input evidence and role on the existing Click. Retained C can observe built-in close causes on the existing CLOSE. Language coverage for those causes, broader host and language authoring, body focus reveal, custom backdrop, exact default margins and transitions remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -6469,7 +6480,18 @@
             "bindings/rust/tests/dialog_actions.rs",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. All five language builders offer copied manual polls with current and older provider checks. Built-in dismissal evidence remains open."
+          "scope": "The C bridge captures the role, full owner handle and optional activation source and event index on the existing child Click. Tested with repeated pointer activation, keyboard, accessibility, removal and capacity. All five language builders offer copied manual polls with current and older provider checks."
+        },
+        {
+          "name": "retained built-in dismissal cause notification",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/unit/test_dialog_composition_actions.c",
+            "tests/unit/test_dialog_surface_legacy.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Opt-in C bridge payload on the existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Language-specific typed views and physical accessibility validation remain open."
         }
       ],
       "upstream_doc": {

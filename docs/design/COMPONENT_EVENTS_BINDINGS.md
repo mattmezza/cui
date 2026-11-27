@@ -424,7 +424,8 @@ representation. **No notification emission promise is inferred from membership.*
 | Button | Initial ACTIVATE/NONE for existing CLICK; native accepted pointer/key evidence and per-input handler semantics are not exported. |
 | Checkbox, Switch, Toggle | Initial applied BOOLEAN; native controlled request/readonly/entry snapshot facades are not exported. |
 | DataTable | Initial TABLE at existing selection/sort enqueues only; newer native set/span workspace, per-transition multiplicity, stable uint64 keys, column width/move, activation/context/mode requests are not exported. |
-| AlertDialog, Dialog, Sheet, Popover, Notification | Initial SURFACE at existing CLOSE enqueues; not the retained native completed-CLOSED observer registration/update/lifetime contract, synchronous decide/veto or general lifecycle stream. |
+| AlertDialog, Dialog | SURFACE at existing CLOSE enqueues. Retained C can opt into DIALOG_CLOSE with a known built-in or programmatic cause. C and the five language builders can opt into DIALOG_ACTION for a named Footer Button Click. The language builders use ordinary Surface results for built-in closes. |
+| Sheet, Popover, Notification | SURFACE at existing CLOSE enqueues. The retained native observer registration, synchronous decision and general lifecycle stream remain outside this view. |
 | Slider, NumberInput, Rating, Pagination | Opt-in SCALAR only; native phases/reasons/before-after/counts/commit policies are not exported. |
 | Input, Textarea, Editor, Input Group | Opt-in aggregate plain TEXT only; native per-edit payloads/selection/redaction, Input Group addon observer details and submit/commit are not exported. |
 | Radio, Tabs, Select, List, Stepper | Opt-in SELECTION applies only to the bridge's RadioGroup producer (catalog Radio), Tabs, Select, single List and Stepper; not every radio item, Listmulti/ToggleGroup arrays or native per-transition facade. |
@@ -439,8 +440,9 @@ as do numerous other families audited in their guides. That does not add foreign
 handlers, direct-C synchronous execution timing or callback veto. Tree activation,
 retained surface completion, Command early query/confirmed-path semantics, Toolbar
 aggregate ambiguity and Sidebar collapse details all remain native contracts.
-Shared C metadata's input source/index/activation evidence is absent from bridge V1
-beyond captured frame presence. No capture/bubble/default-prevention layer, foreign
+Bridge V1 supplies optional input source and event index for classified Dialog closes,
+named Footer Clicks and Attachment actions. These views carry selected evidence
+from the existing C handling path. Full Core activation snapshots remain in native C. No capture/bubble/default-prevention layer, foreign
 controlled request, synchronous lifecycle veto or async completion protocol is
 implied. Native render/match/content and retained lifecycle callbacks additionally
 have distinct lifetime rules that cannot be replaced by a queued notification.

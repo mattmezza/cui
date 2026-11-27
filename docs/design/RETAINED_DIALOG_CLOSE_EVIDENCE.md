@@ -86,5 +86,7 @@ cause. The queue can already run out of capacity after the owner has closed.
    headless tests and examples in each binding. Update source metadata, skill
    resources and the roadmap only for supported coverage.
 
-This checkpoint is a proposal. The shipped named activation payload and ordinary
-CLOSE behavior remain the implemented contracts.
+The private capture path and optional C bridge projection are implemented.
+[The usage guide](../DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
+describes the current contract. The language-specific close views are planned.
+The named activation payload remains available independently.

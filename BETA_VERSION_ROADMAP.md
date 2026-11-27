@@ -133,8 +133,9 @@ Beta is ready only when all five outcomes below have evidence:
 1. **Component APIs and bindings.** Extend typed interactions and compound
    styling in retained builders. Joined Button groups have typed changes in
    all five bindings. Typed Dialog Footer actions are in C and all five
-   bindings. Add built-in dismissal evidence and richer notification content.
-   [Close evidence design](docs/design/RETAINED_DIALOG_CLOSE_EVIDENCE.md)
+   bindings. The C bridge reports built-in dismissal causes on existing CLOSE
+   records. Add typed language views for those causes and richer notification
+   content. [Close causes](docs/DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.
    Input, Textarea and Editor now share a focused, editable caret policy,

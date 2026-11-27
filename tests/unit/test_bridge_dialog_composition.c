@@ -80,6 +80,9 @@ static cui_bridge_event_ex expect_close(cui_bridge_app *app, cui_bridge_node nod
            event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE);
     assert(event.node.slot == node.slot && event.node.generation == node.generation);
     assert(event.payload.surface_result == reason && event.legacy.value == reason);
+    const unsigned char *wire = (const unsigned char *)&event.payload;
+    for (size_t i = sizeof(event.payload.surface_result); i < sizeof(event.payload); ++i)
+        assert(wire[i] == 0);
     assert(!is_open(app, node));
     return event.legacy;
 }
@@ -88,9 +91,45 @@ static bool same_node(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
 
+static cui_bridge_notification_v1 close_notice(cui_bridge_app *app, cui_bridge_node owner,
+                                               uint32_t result, uint32_t cause, uint32_t source,
+                                               uint32_t event_index) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
+    assert((cui_bridge_notification_value_payloads_v1() & mask) == mask);
+    cui_bridge_notification_v1 event;
+    memset(&event, 0xa5, sizeof event);
+    unsigned char previous[sizeof event];
+    memcpy(previous, &event, sizeof event);
+    char text[8] = "guard";
+    uint32_t required = 99;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, 0,
+                                                 &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && memcmp(previous, &event, sizeof event) == 0);
+    assert(strcmp(text, "guard") == 0);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(required == 1 && text[0] == 0 && !event.text_length);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE);
+    assert(event.node_kind == app->nodes[owner.slot].kind &&
+           (event.node_kind == CUI_BRIDGE_DIALOG || event.node_kind == CUI_BRIDGE_ALERT_DIALOG));
+    assert(same_node(event.node, owner) && same_node(event.legacy.node, owner));
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence &&
+           event.legacy.frame_sequence == event.frame_sequence);
+    assert(event.legacy.type == CUI_BRIDGE_EVENT_CLOSE && event.legacy.value == result &&
+           !event.legacy.checked && !event.legacy.selected.slot);
+    const cui_bridge_dialog_close_notice_v1 *close = &event.payload.dialog_close;
+    assert(close->result == result && close->cause == cause);
+    assert(close->source == source && close->event_index == event_index);
+    assert(close->flags ==
+           (source ? CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 : 0));
+    assert(!is_open(app, owner));
+    return event;
+}
+
 static cui_bridge_notification_v1 action_notice(cui_bridge_app *app, cui_bridge_node button,
-                                                   cui_bridge_node dialog, uint32_t role,
-                                                   uint16_t source) {
+                                                cui_bridge_node dialog, uint32_t role,
+                                                uint16_t source) {
     const uint32_t mask = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
     assert(cui_bridge_notification_value_payloads_v1() & mask);
     cui_bridge_notification_v1 event;
@@ -316,7 +355,8 @@ static void test_nested_escape(cui_bridge_app *app, cui_bridge_node root, cui_br
     set_open(app, child, true);
     assert(bounds(app, child).width == 260);
     key(app, CUI_BRIDGE_KEY_ESCAPE);
-    expect_close(app, child, CUI_BRIDGE_SURFACE_CANCELLED);
+    close_notice(app, child, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
     assert(is_open(app, parent) && cui_focused(app->ui) == app->nodes[launch.slot].id);
     key(app, CUI_BRIDGE_KEY_ESCAPE);
     expect_close(app, parent, CUI_BRIDGE_SURFACE_CANCELLED);
@@ -328,8 +368,7 @@ static void test_dialog_actions(cui_bridge_app *app, cui_bridge_node root) {
     cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Delete draft?");
     const cui_bridge_dialog_config_v1 config = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1};
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
-    cui_bridge_node footer =
-        make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "dialog actions");
+    cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "dialog actions");
     cui_bridge_node action = make_node(app, footer, CUI_BRIDGE_BUTTON, "Delete draft");
     assert(cui_bridge_dialog_set_action_v1(app, action, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
            CUI_BRIDGE_OK);
@@ -350,7 +389,8 @@ static void test_dialog_actions(cui_bridge_app *app, cui_bridge_node root) {
         action_notice(app, action, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,
                       CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
     assert(confirmed.frame_sequence == second_activation.frame_sequence &&
-           confirmed.payload.dialog_action.event_index < second_activation.payload.dialog_action.event_index);
+           confirmed.payload.dialog_action.event_index <
+               second_activation.payload.dialog_action.event_index);
     assert(confirmed.frame_sequence ==
            expect_close(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED).frame_sequence);
     expect_empty(app);
@@ -362,7 +402,8 @@ static void test_dialog_actions(cui_bridge_app *app, cui_bridge_node root) {
     cui_bridge_notification_v1 legacy;
     assert(cui_bridge_poll_notification_v1(app, sizeof legacy, &legacy, text, sizeof text,
                                            &required) == CUI_BRIDGE_OK);
-    assert(legacy.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && legacy.payload_kind == CUI_BRIDGE_PAYLOAD_NONE &&
+    assert(legacy.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           legacy.payload_kind == CUI_BRIDGE_PAYLOAD_NONE &&
            legacy.legacy.type == CUI_BRIDGE_EVENT_CLICK && same_node(legacy.node, action));
     assert(legacy.frame_sequence ==
            expect_close(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED).frame_sequence);
@@ -383,14 +424,125 @@ static void test_dialog_actions(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_node_remove(app, action) == CUI_BRIDGE_OK);
     cui_bridge_notification_v1 close;
     assert(cui_bridge_poll_value_notification_v1(
-               app, sizeof close, CUI_BRIDGE_VALUE_DIALOG_ACTION_V1, &close, text, sizeof text,
-               &required) == CUI_BRIDGE_OK);
-    assert(close.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && close.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE &&
-           same_node(close.node, dialog) && close.payload.surface_result == CUI_BRIDGE_SURFACE_CLOSED);
+               app, sizeof close,
+               CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, &close, text,
+               sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(close.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           close.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE && same_node(close.node, dialog) &&
+           close.payload.surface_result == CUI_BRIDGE_SURFACE_CLOSED);
     assert(same_node(confirmed.node, action) &&
            confirmed.payload.dialog_action.role == CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1);
     expect_empty(app);
     assert(cui_bridge_node_remove(app, dialog) == CUI_BRIDGE_OK);
+}
+
+static void test_builtin_dismissals(cui_bridge_app *app, cui_bridge_node root, bool composed) {
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    const uint32_t keyboard = CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
+    cui_bridge_node alert = make_node(app, root, CUI_BRIDGE_ALERT_DIALOG, "Publish report?");
+    const cui_bridge_dialog_config_v1 config = {.flags =
+                                                    CUI_BRIDGE_ALERT_DIALOG_SHOW_CLOSE_V1 |
+                                                    CUI_BRIDGE_ALERT_DIALOG_OUTSIDE_DISMISS_V1};
+    if (composed)
+        assert(cui_bridge_dialog_configure_v1(app, alert, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_id id = app->nodes[alert.slot].surface_state.overlay.id;
+    set_open(app, alert, true);
+    cui_rect confirm = cui_bounds(app->ui, cui_surface_part_id(id, 2));
+    assert(confirm.w > 0 && confirm.h > 0);
+    click_at(app, confirm.x + confirm.w * .5f, confirm.y + confirm.h * .5f);
+    cui_bridge_notification_v1 copied = close_notice(
+        app, alert, CUI_BRIDGE_SURFACE_ACCEPTED, CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1, pointer, 1);
+    expect_empty(app);
+
+    set_open(app, alert, true);
+    cui_id cancel = cui_surface_part_id(id, 3);
+    assert(cui_bounds(app->ui, cancel).w > 0);
+    cui_focus(app->ui, cancel);
+    assert(cui_focus_within(app->ui, id));
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    close_notice(app, alert, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1,
+                 keyboard, 0);
+    expect_empty(app);
+
+    set_open(app, alert, true);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(is_open(app, alert));
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    close_notice(app, alert, CUI_BRIDGE_SURFACE_CANCELLED, CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
+                 keyboard, 0);
+    expect_empty(app);
+
+    if (composed) {
+        set_open(app, alert, true);
+        cui_id close = cui_surface_part_id(id, 1);
+        assert(cui_queue_accessibility_action(app->ui, close, CUI_ACCESSIBILITY_ACTIVATE));
+        step(app);
+        close_notice(app, alert, CUI_BRIDGE_SURFACE_CLOSED, CUI_BRIDGE_DIALOG_CLOSE_ICON_V1,
+                     CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+        expect_empty(app);
+
+        set_open(app, alert, true);
+        click_at(app, 2, 2);
+        close_notice(app, alert, CUI_BRIDGE_SURFACE_CANCELLED,
+                     CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1, pointer, 0);
+        expect_empty(app);
+
+        set_open(app, alert, true);
+        confirm = cui_bounds(app->ui, cui_surface_part_id(id, 2));
+        float x = confirm.x + confirm.w * .5f, y = confirm.y + confirm.h * .5f;
+        for (unsigned i = 0; i < 2; ++i) {
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+            assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        }
+        step(app);
+        close_notice(app, alert, CUI_BRIDGE_SURFACE_ACCEPTED, CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1, 0,
+                     0);
+        expect_empty(app);
+
+        set_open(app, alert, true);
+        assert(cui_bridge_set_disabled(app, alert, 1) == CUI_BRIDGE_OK);
+        step(app);
+        key(app, CUI_BRIDGE_KEY_ESCAPE);
+        click_at(app, 2, 2);
+        assert(is_open(app, alert));
+        expect_empty(app);
+        assert(cui_bridge_set_disabled(app, alert, 0) == CUI_BRIDGE_OK);
+    }
+
+    set_open(app, alert, true);
+    assert(cui_bridge_set_open(app, alert, 0) == CUI_BRIDGE_OK && is_open(app, alert));
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    close_notice(app, alert, CUI_BRIDGE_SURFACE_CLOSED, CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1, 0, 0);
+    expect_empty(app);
+    set_open(app, alert, true);
+    set_open(app, alert, false);
+    assert(cui_bridge_node_remove(app, alert) == CUI_BRIDGE_OK);
+    expect_empty(app);
+    assert(same_node(copied.node, alert) &&
+           copied.payload.dialog_close.cause == CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1);
+}
+
+static void test_unclassified_dismissals(cui_bridge_app *app, cui_bridge_node root,
+                                         cui_bridge_node trigger) {
+    for (cui_bridge_kind kind = CUI_BRIDGE_SHEET; kind <= CUI_BRIDGE_POPOVER; ++kind) {
+        cui_bridge_node node = make_node(app, root, kind, "Temporary surface");
+        if (kind == CUI_BRIDGE_POPOVER)
+            assert(cui_bridge_set_anchor(app, node, trigger) == CUI_BRIDGE_OK);
+        set_open(app, node, true);
+        set_open(app, node, false);
+        cui_bridge_notification_v1 event;
+        uint32_t required;
+        char text[1];
+        assert(cui_bridge_poll_value_notification_v1(app, sizeof event,
+                                                     CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1, &event, text,
+                                                     sizeof text, &required) == CUI_BRIDGE_OK);
+        assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE && same_node(event.node, node) &&
+               event.payload.surface_result == CUI_BRIDGE_SURFACE_CLOSED);
+        assert(cui_bridge_node_remove(app, node) == CUI_BRIDGE_OK);
+    }
 }
 
 static cui_bridge_app *create_app(uint32_t max_events) {
@@ -425,6 +577,18 @@ static void test_action_capacity(void) {
     action_notice(app, action, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,
                   CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
     expect_empty(app);
+
+    set_open(app, dialog, true);
+    set_open(app, dialog, false);
+    uint64_t first_close_frame = app->last_core_frame;
+    set_open(app, dialog, true);
+    assert(cui_bridge_set_open(app, dialog, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(!is_open(app, dialog));
+    assert(close_notice(app, dialog, CUI_BRIDGE_SURFACE_CLOSED, CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1,
+                        0, 0)
+               .frame_sequence == first_close_frame);
+    expect_empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -436,6 +600,18 @@ int main(void) {
     test_alert(app, root);
     test_nested_escape(app, root, trigger);
     test_dialog_actions(app, root);
+    test_builtin_dismissals(app, root, false);
+    test_builtin_dismissals(app, root, true);
+    test_unclassified_dismissals(app, root, trigger);
+    cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Legacy icon");
+    set_open(app, dialog, true);
+    cui_id dialog_id = app->nodes[dialog.slot].surface_state.overlay.id;
+    cui_rect icon = cui_bounds(app->ui, cui_surface_part_id(dialog_id, 1));
+    assert(icon.w > 0 && icon.h > 0);
+    click_at(app, icon.x + icon.w * .5f, icon.y + icon.h * .5f);
+    close_notice(app, dialog, CUI_BRIDGE_SURFACE_CLOSED, CUI_BRIDGE_DIALOG_CLOSE_ICON_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    expect_empty(app);
     cui_bridge_destroy(app);
     test_action_capacity();
 }

@@ -894,7 +894,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_SURFACE 6u
 #define CUI_BRIDGE_PAYLOAD_LEGACY 7u
 #define CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION 8u /* opt-in activation snapshot */
-#define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u      /* opt-in named Footer Button activation */
+#define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u     /* opt-in named Footer Button activation */
+#define CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE 10u     /* opt-in built-in Dialog dismissal */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -938,6 +939,21 @@ typedef struct {
     uint16_t source, flags;
     uint32_t event_index;
 } cui_bridge_dialog_action_notice_v1;
+enum {
+    CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 = 1,
+    CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1,
+    CUI_BRIDGE_DIALOG_CLOSE_ICON_V1,
+    CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
+    CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1,
+    CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1
+};
+/* Existing completed CLOSE with an observed built-in cause. The enclosing
+ * node is the Dialog or AlertDialog. Result is a cui_bridge_surface_result.
+ * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event_index.
+ * Requests to close and ambiguous aggregate activations carry neither flag. */
+typedef struct {
+    uint32_t result, cause, source, flags, event_index;
+} cui_bridge_dialog_close_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -946,6 +962,7 @@ typedef union {
     uint32_t surface_result;
     cui_bridge_attachment_action_v1 attachment_action;
     cui_bridge_dialog_action_notice_v1 dialog_action;
+    cui_bridge_dialog_close_notice_v1 dialog_close;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -974,12 +991,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
                                                                  char *text, uint32_t capacity,
                                                                  uint32_t *required_capacity);
 /* Opt-in categories for the SAME queue and unchanged V1 layout. Old V1 polling
- * retains each category's original NONE or LEGACY projection. */
+ * retains each category's original NONE, LEGACY or SURFACE projection. */
 #define CUI_BRIDGE_VALUE_SCALAR_V1 (1u << CUI_BRIDGE_PAYLOAD_SCALAR)
 #define CUI_BRIDGE_VALUE_TEXT_V1 (1u << CUI_BRIDGE_PAYLOAD_TEXT)
 #define CUI_BRIDGE_VALUE_SELECTION_V1 (1u << CUI_BRIDGE_PAYLOAD_SELECTION)
 #define CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION)
 #define CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_ACTION)
+#define CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -987,7 +1005,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * with the same retained handle, frame and action code in legacy.value.
  * DIALOG_ACTION: named composed Footer Button ACTIVATE. Unrequested events
  * retain payload NONE, with the original Button Click and unchanged fields.
- * Built-in dismiss controls and completed CLOSE keep their existing views.
+ * DIALOG_CLOSE: optional built-in or programmatic Dialog/AlertDialog CLOSE
+ * with a known cause. Unrequested or unclassified CLOSE retains SURFACE with
+ * its original result. No extra event or evidence for an authored Footer.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

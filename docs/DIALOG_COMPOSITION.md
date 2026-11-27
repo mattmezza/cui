@@ -386,8 +386,9 @@ roles apply the existing close policy during submission. A full event queue
 can still drop either notification and report `CUI_BRIDGE_CAPACITY`; close
 state follows the same policy as before. The role is captured at activation
 and survives later changes. Removing the origin Button discards its queued
-activation. Copies already delivered remain valid. Built-in buttons, Escape,
-outside clicks and explicit owner closure retain the existing CLOSE view.
+activation. Copies already delivered remain valid. See the
+[built-in close causes](#observe-a-built-in-close-from-retained-c) for the
+separate lifecycle payload.
 
 Both pollers consume the same event once. Without the new mask, the named
 Button's notification keeps its existing `PAYLOAD_NONE` activation projection.
@@ -537,6 +538,57 @@ SDL-enabled bridge and addon and pass `--font /path/to/font.ttf` to the Python
 or Node examples, `-font /path/to/font.ttf` to Go, or `-- /path/to/font.ttf`
 after Cargo's example arguments. See the [native setup guide](NATIVE_APP_STARTER.md)
 for build prerequisites.
+
+### Observe a built-in close from retained C
+
+Retained Dialog and AlertDialog can report a known cause on their existing
+CLOSE lifecycle record. Request `CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1` after
+checking the category query. `payload.dialog_close` contains the result and one
+of `CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1`, `CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1`,
+`CUI_BRIDGE_DIALOG_CLOSE_ICON_V1`, `CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1`,
+`CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1`, or `CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1`.
+The notification's node is the owner.
+
+```c
+/* After stepping a retained app using a provider with V1 value polling. */
+uint32_t mask = cui_bridge_notification_value_payloads_v1() &
+                (CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1);
+cui_bridge_notification_v1 notice;
+char text[4097];
+uint32_t required;
+cui_bridge_status status = cui_bridge_poll_value_notification_v1(
+    app, sizeof notice, mask, &notice, text, sizeof text, &required);
+if (status == CUI_BRIDGE_OK && notice.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE) {
+    if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
+        const cui_bridge_dialog_close_notice_v1 *close = &notice.payload.dialog_close;
+        /* Use close->result for the outcome and close->cause for its origin. */
+        if (close->flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1)
+            printf("Close input source %u\n", (unsigned)close->source);
+        if (close->flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1)
+            printf("Close event index %u\n", (unsigned)close->event_index);
+    } else if (notice.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE) {
+        /* Existing result for older providers and unclassified dismissals. */
+        printf("Surface result %u\n", (unsigned)notice.payload.surface_result);
+    }
+}
+```
+
+Default Confirm and Cancel refer to AlertDialog's built-in Footer. A
+programmatic request comes from `cui_bridge_set_open(app, dialog, 0)` and has
+no input source or index. A composed built-in Button with multiple accepted
+activations can name the control and omits the individual event evidence.
+Check the source and index flags independently. An index is local to the
+completion frame. These observations describe a completed close. Application
+input consumption and platform defaults have their own contracts.
+
+An authored Footer Button still produces its separate Click and an ordinary
+owner CLOSE. Sheet, Popover and other owners use their existing SURFACE
+payload. The ordinary V1 poll, older providers and polls without the new
+mask return the original surface result. These projections read the same
+queue and each record is delivered once. Python, JavaScript, TypeScript, Go
+and Rust currently expose the existing Surface result and the named Footer
+activation view. Typed built-in close causes are available through the C
+bridge.
 
 ### Read named Footer actions in Python
 

@@ -116,7 +116,13 @@
           "header": "include/cui/cui_button_styles.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "symbols": ["cui_button_group_focus_ex"],
-          "note": "The joined controlled ButtonGroup focus route is immediate C. Retained focus support applies to individual Button nodes."
+          "note": "The controlled ButtonGroup is immediate C. Retained C has joined action ButtonGroup, and all five builders support focus on standalone Button nodes."
+        },
+        {
+          "header": "include/cui/cui_bridge.h",
+          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "symbols": ["cui_bridge_button_group_versions", "cui_bridge_button_group_configure_v1"],
+          "note": "The retained action group is available through C. The language builders do not expose it yet."
         }
       ]
     },

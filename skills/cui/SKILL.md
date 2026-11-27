@@ -379,7 +379,11 @@ examples. Immediate C joined groups use `cui_button_group_focus_ex`; see
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies
-to the structural border. Retained groups and style callbacks remain open.
+to the structural border. Retained C can join action Buttons with
+`CUI_BRIDGE_BUTTON_GROUP` and set orientation and shared focus using
+`cui_bridge_button_group_configure_v1`. The children produce ordinary
+queued Click events. Controlled selection remains available in immediate C.
+Retained selection, group builders and language style callbacks remain open.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Retained C can join action Buttons in a horizontal or vertical group with
+  shared keyboard focus paint. Each child keeps its ordinary queued Click.
+
 ## 0.1.0-alpha.17
 
 - Box-scoped text defaults set a fallback size and solid color for Labels

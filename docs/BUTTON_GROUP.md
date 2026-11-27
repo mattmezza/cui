@@ -65,6 +65,59 @@ the group. The Button gallery applies the focus selector to all collection
 layouts and includes the selected mode in the copied example. The grouped
 focus entry point is immediate C.
 
+## Retained action groups in C
+
+Create a `CUI_BRIDGE_BUTTON_GROUP` under a retained container and add direct
+`CUI_BRIDGE_BUTTON` children. The group joins them horizontally by default.
+Use its ordinary text setter to name the toolbar for accessibility. Each
+child keeps its own label, size, variant, disabled state and supported Button
+shadows. Configure orientation and a shared focus treatment on the group.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_week_button(cui_bridge_app *app, cui_bridge_node parent,
+                                  cui_bridge_node *week) {
+    if (!week)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!(cui_bridge_button_group_versions() & 1u))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    cui_bridge_node group;
+    cui_bridge_status status =
+        cui_bridge_node_create(app, parent, CUI_BRIDGE_BUTTON_GROUP, "range-actions", &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_text(app, group, "Time range");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_button_group_configure_v1(
+            app, group, 0, CUI_BRIDGE_BUTTON_FOCUS_VARIANT_V1);
+    cui_bridge_node day, child;
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, group, CUI_BRIDGE_BUTTON, "show-day", &day);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, day, "Day");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, group, CUI_BRIDGE_BUTTON, "show-week", &child);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, child, "Week");
+    if (status == CUI_BRIDGE_OK)
+        *week = child;
+    else
+        (void)cui_bridge_node_remove(app, group);
+    return status;
+}
+```
+
+Step the app and handle the ordinary queued Click events for the child
+handles. Mouse, keyboard and accessibility activation follow the Button
+queue contract, including stale-handle filtering. Disabling the group
+suppresses its child actions. Set `CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1`
+for vertical joins. The group supports up to 256 children and uses a
+single workspace per app, allocated when its first group is created.
+Retained selection and Python, JavaScript, TypeScript, Go and Rust
+group builders are pending. The immediate C API supports controlled
+single and multiple selection.
+
 ## Base composition
 
 For Base composition, open the actual group box, call `cui_base_button_group_begin`, open each stable child box and call `cui_base_button_group_item` once, then call `cui_base_button_group_end` before closing the group. Missing/duplicate registration, stale frames, cross-context workspace reuse and reentrant dispatch reject without application callbacks. Partial Core registration is not rolled back; retain ordinary Core error handling. Reset abandoned workspaces before reuse, context recreation, or a complete 64-bit frame-sequence cycle.

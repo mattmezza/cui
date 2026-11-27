@@ -133,6 +133,13 @@ Click before reducing the owner action and queuing the Close result.
 [Button focus paint](BUTTON_STYLES.md#choose-how-keyboard-focus-appears) ·
 [Language examples](BINDING_BUILDERS.md#choose-button-focus-paint)
 
+### Compose retained Button actions
+
+Create a `CUI_BRIDGE_BUTTON_GROUP` with direct Button children and set its
+orientation and focus treatment through `cui_bridge_button_group_configure_v1`.
+Each child queues its ordinary Click for the owner thread to handle.
+[Retained C example and limits](BUTTON_GROUP.md#retained-action-groups-in-c)
+
 ### Animate retained Radio selection from C
 
 Pass a Radio or RadioGroup handle to `cui_bridge_radio_set_motion_v1` to enable

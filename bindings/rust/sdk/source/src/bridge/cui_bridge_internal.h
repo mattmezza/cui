@@ -180,6 +180,7 @@ typedef struct {
     int radio_tab_index;
     cui_text_defaults text_defaults;
     uint8_t button_focus_mode;
+    bool button_group_vertical;
 } cui_bridge_node_record;
 typedef struct {
     uint32_t node_kind, payload_kind;
@@ -226,6 +227,7 @@ struct cui_bridge_app {
     cui_id dialog_focus_restore;
     double notification_wake_seconds;
     bool popover_anchor_requested;
+    cui_button_group_style_workspace *button_group_workspace;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

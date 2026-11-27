@@ -171,8 +171,9 @@ typedef enum {
     CUI_BRIDGE_QUESTIONNAIRE,
     CUI_BRIDGE_DOCK,
     CUI_BRIDGE_SETTINGS,
-    CUI_BRIDGE_SLIDER_MODEL = 81,    /* Additive controlled route; use versioned factory. */
-    CUI_BRIDGE_BADGE_CONFIGURED = 82 /* Use the Badge V1 factory. */
+    CUI_BRIDGE_SLIDER_MODEL = 81,     /* Additive controlled route; use versioned factory. */
+    CUI_BRIDGE_BADGE_CONFIGURED = 82, /* Use the Badge V1 factory. */
+    CUI_BRIDGE_BUTTON_GROUP = 83
 } cui_bridge_kind;
 /* Optional responsive presentation for the existing Skeleton kind35.
  * Without explicit configuration, legacy construction and visual size apply. */
@@ -1044,6 +1045,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui
                                                         cui_bridge_kind kind, const char *key_utf8,
                                                         cui_bridge_node *out_node);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node node);
+/* Action-only joined Button children, limited to 256 per group. Create with
+ * cui_bridge_node_create. Default orientation is horizontal and focus is LEGACY.
+ * Each accepted child activation queues the ordinary Button Click. Group
+ * background does not activate. The group owns focus paint for its children. */
+enum { CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN = 256, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1 = 1u };
+CUI_BRIDGE_API uint32_t cui_bridge_button_group_versions(void);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *,
+                                                                      cui_bridge_node group,
+                                                                      uint32_t flags,
+                                                                      uint32_t focus_mode);
 /* Lifecycle/handle validation precedes kind then record validation. Unsupported
  * kinds and invalid records return INVALID_ARGUMENT without replacing old state.
  * Empty/NONE suppress both kinds each frame; reset restores component defaults.

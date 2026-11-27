@@ -2657,6 +2657,11 @@ target_link_libraries(test_bridge_button_focus PRIVATE cui_software)
 cui_warnings(test_bridge_button_focus)
 add_test(NAME bridge_button_focus COMMAND test_bridge_button_focus)
 
+add_executable(test_bridge_button_group tests/unit/test_bridge_button_group.c)
+target_link_libraries(test_bridge_button_group PRIVATE cui_software)
+cui_warnings(test_bridge_button_group)
+add_test(NAME bridge_button_group COMMAND test_bridge_button_group)
+
 add_executable(test_bridge_popover tests/unit/test_bridge_popover.c)
 target_link_libraries(test_bridge_popover PRIVATE cui)
 cui_warnings(test_bridge_popover)

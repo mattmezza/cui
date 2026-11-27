@@ -1863,6 +1863,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     free(app->pagination);
     free(app->radio_motions);
     free(app->radio_tooltips);
+    free(app->button_group_workspace);
     free(app);
 }
 /* Tags used only by the versioned factories. Attachment owns values 1–4. */
@@ -1879,7 +1880,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         return status;
     if (kind == CUI_BRIDGE_SLIDER_MODEL)
         return CUI_BRIDGE_INVALID_STATE; /* Versioned factory supplies atomic config+pair. */
-    if (!out_node || kind < CUI_BRIDGE_ROW || kind > CUI_BRIDGE_SETTINGS)
+    if (!out_node || kind < CUI_BRIDGE_ROW ||
+        (kind > CUI_BRIDGE_SETTINGS && kind != CUI_BRIDGE_BUTTON_GROUP))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bool root = parent.slot == 0 && parent.generation == 0;
     uint32_t dialog_role =
@@ -1930,11 +1932,20 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             p->kind != CUI_BRIDGE_TABLE && p->kind != CUI_BRIDGE_COMMAND &&
             p->kind != CUI_BRIDGE_VIRTUAL_LIST && p->kind != CUI_BRIDGE_SIDEBAR &&
             p->kind != CUI_BRIDGE_DOCK && p->kind != CUI_BRIDGE_SETTINGS &&
-            p->kind != CUI_BRIDGE_BADGE_CONFIGURED &&
+            p->kind != CUI_BRIDGE_BADGE_CONFIGURED && p->kind != CUI_BRIDGE_BUTTON_GROUP &&
             !(p->kind == CUI_BRIDGE_ATTACHMENT && attachment_role) &&
             !(p->kind == CUI_BRIDGE_NOTIFICATION && notification_action) &&
             !(p->kind == CUI_BRIDGE_ALERT_DIALOG && dialog_role))
             return CUI_BRIDGE_INVALID_STATE;
+        if (p->kind == CUI_BRIDGE_BUTTON_GROUP) {
+            if (kind != CUI_BRIDGE_BUTTON)
+                return CUI_BRIDGE_INVALID_STATE;
+            uint32_t count = 0;
+            for (uint32_t child = p->first_child; child; child = app->nodes[child].next_sibling)
+                ++count;
+            if (count == CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN)
+                return CUI_BRIDGE_CAPACITY;
+        }
         if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
             app->nodes[p->parent].kind == CUI_BRIDGE_ITEM &&
             app->nodes[app->nodes[p->parent].parent].kind == CUI_BRIDGE_SETTINGS &&
@@ -2219,6 +2230,14 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                          : kind == CUI_BRIDGE_ALERT_DIALOG ? CUI_SURFACE_ALERT
                          : kind == CUI_BRIDGE_SHEET        ? CUI_SURFACE_SHEET
                                                            : CUI_SURFACE_POPOVER);
+    if (kind == CUI_BRIDGE_BUTTON_GROUP && !app->button_group_workspace) {
+        app->button_group_workspace = calloc(1, sizeof(*app->button_group_workspace));
+        if (!app->button_group_workspace) {
+            bridge_free_node_resources(node);
+            *node = (cui_bridge_node_record){.generation = generation - 1};
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+    }
     if (root)
         app->root = slot;
     else if (p->last_child)
@@ -3831,7 +3850,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
           node->kind != CUI_BRIDGE_COMMAND && node->kind != CUI_BRIDGE_VIRTUAL_LIST &&
           node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_SPEECH &&
           node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
-          node->kind != CUI_BRIDGE_BADGE_CONFIGURED && node->kind != CUI_BRIDGE_ATTACHMENT)))
+          node->kind != CUI_BRIDGE_BADGE_CONFIGURED && node->kind != CUI_BRIDGE_ATTACHMENT &&
+          node->kind != CUI_BRIDGE_BUTTON_GROUP)))
         return CUI_BRIDGE_INVALID_STATE;
     if (disabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -4402,9 +4422,33 @@ cui_bridge_status cui_bridge_set_button_focus_v1(cui_bridge_app *app, cui_bridge
     cui_bridge_status status = bridge_button(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
+    if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_BUTTON_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
     if (mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->button_focus_mode = (uint8_t)mode;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+_Static_assert((int)CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN == (int)CUI_BUTTON_GROUP_MAX_ITEMS,
+               "Retained ButtonGroup child limit");
+
+uint32_t cui_bridge_button_group_versions(void) {
+    return 1u;
+}
+cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       uint32_t flags, uint32_t focus_mode) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_BUTTON_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
+    if ((flags & ~((uint32_t)CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1)) ||
+        focus_mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->button_group_vertical = (flags & CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1) != 0;
+    node->button_focus_mode = (uint8_t)focus_mode;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -6802,8 +6846,8 @@ static void bridge_render_questionnaire(cui_bridge_app *app, uint32_t slot,
     node->checked = owned->state.complete;
     (void)slot;
 }
-static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
-                                 float width, bool disabled, const cui_dialog_frame *dialog) {
+static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_node_record *node,
+                                                float width, bool disabled) {
     cui_button_options options = {.variant = (cui_button_variant)node->variant,
                                   .size = CUI_CONTROL_MEDIUM,
                                   .design_size = (cui_design_size)node->size,
@@ -6812,9 +6856,6 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
                                   .width = width,
                                   .disabled = disabled,
                                   .state = &node->button_state};
-    bridge_click_binding binding = {app, slot};
-    options.on_click_event = bridge_click;
-    options.action_user = &binding;
     if (node->custom_hover) {
         cui_theme_button_kind kind =
             node->variant == CUI_BRIDGE_BUTTON_SECONDARY ? CUI_THEME_BUTTON_SECONDARY
@@ -6827,6 +6868,14 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
         else
             options.colors.hover = node->hover;
     }
+    return options;
+}
+static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
+                                 float width, bool disabled, const cui_dialog_frame *dialog) {
+    cui_button_options options = bridge_button_options(app, node, width, disabled);
+    bridge_click_binding binding = {app, slot};
+    options.on_click_event = bridge_click;
+    options.action_user = &binding;
     cui_str label = cui_string(node->text);
     cui_button_focus_mode focus_mode = (cui_button_focus_mode)node->button_focus_mode;
     if (dialog && node->dialog_action)
@@ -6835,6 +6884,33 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
                                          focus_mode);
     else
         (void)cui_button_focus_ex(app->ui, node->id, &app->theme, label, options, focus_mode);
+}
+static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
+    cui_button_group_style_workspace *workspace = app->button_group_workspace;
+    bridge_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
+    bool selected[CUI_BUTTON_GROUP_MAX_ITEMS] = {0};
+    size_t count = 0;
+    for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        cui_bridge_node_record *child = &app->nodes[slot];
+        bindings[count] = (bridge_click_binding){app, slot};
+        cui_button_options options = bridge_button_options(app, child, 0, child->disabled);
+        options.on_click_event = bridge_click;
+        options.action_user = &bindings[count];
+        workspace->items[count++] = (cui_button_group_styled_item){
+            .id = child->id, .label = cui_string(child->text), .options = options};
+    }
+    cui_button_group_style_options options = {
+        .behavior = {.disabled = group->disabled,
+                     .vertical = group->button_group_vertical,
+                     .accessibility_label = cui_string(group->text)}};
+    if (!cui_button_group_focus_ex(app->ui, group->id, &app->theme, workspace->items, selected,
+                                   count, workspace, options,
+                                   (cui_button_focus_mode)group->button_focus_mode, NULL)) {
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        return;
+    }
+    for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling)
+        bridge_apply_shadows(app, &app->nodes[slot]);
 }
 static void bridge_render_notification_action(void *user, float width) {
     cui_bridge_node_record *card = user;
@@ -7586,6 +7662,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             node->value = value;
             bridge_change(app, slot);
         }
+    } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
+        bridge_render_button_group(app, node);
     } else {
         bridge_render_button(app, slot, node, 0, node->disabled, NULL);
     }

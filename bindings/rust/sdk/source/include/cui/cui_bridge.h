@@ -1084,6 +1084,29 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_slot_create_v1(
  * Auto-hide emits the existing queued Close after exit and no body Click. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_auto_hide_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t enabled);
+enum {
+    CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 = 1u << 0,
+    CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 = 1u << 1,
+    CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1 = 1u << 2,
+    CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1 = 1u << 3
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields, reserved;
+    uint32_t fill_rgba, border_rgba, border_width, reserved_tail;
+    float top_left, top_right, bottom_left, bottom_right;
+} cui_bridge_notification_card_style_v1;
+/* Copied appearance on the in-app CARD, with app-root or Row/Column ancestry.
+ * Exact 48-byte schema 1. Reserved words are zero. Numeric RGBA is 0xRRGGBBAA.
+ * Active border width is integer [0,4096] logical pixels. Active corners are
+ * finite [0,16384]. Unset fields inherit the current theme. An empty mask or
+ * NULL with size 0 restores defaults. Each successful set replaces the whole
+ * override, including while closed. Errors preserve the old value.
+ * The card's resolved corners shape default shadows. Authored shadow styles,
+ * content, Close and card events keep their own contracts. */
+CUI_BRIDGE_API uint32_t cui_bridge_notification_card_style_v1_size(void);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_card_style_v1(
+    cui_bridge_app *, cui_bridge_node notification, uint32_t style_size,
+    const cui_bridge_notification_card_style_v1 *);
 CUI_BRIDGE_API void cui_bridge_destroy(cui_bridge_app *app);
 /* Zero parent creates the single root. Keys are copied, unique among live nodes;
  * stale handles never alias a replacement node within an app. Handle provenance

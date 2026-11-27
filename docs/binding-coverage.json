@@ -359,7 +359,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory. Card-level styling, general custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
+        "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Card fill, border and corners have a retained C API and await language builders. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open."
       ]
     },
     {
@@ -1141,6 +1141,16 @@
     "language_builder_targets": "Retained C and all five language builders support Notification CARD through part_shadow_authoring_v1. Other compound-specific targets remain pending.",
     "guide": "docs/COMPOUND_SHADOW_PARTS.md"
   },
+  "notification_card_style_v1": {
+    "scope": "Retained C per-card fill, border color and width, and four corner radii. Each call replaces the copied record. Unset fields follow the current theme.",
+    "symbols": [
+      "cui_bridge_notification_card_style_v1_size",
+      "cui_bridge_notification_set_card_style_v1"
+    ],
+    "omissions": "Python, JavaScript, TypeScript, Go and Rust do not yet expose this surface API. Close chrome, additional slot descendants and system presentation remain outside this slice.",
+    "docs": ["docs/NOTIFICATION_COMPOSITION.md"],
+    "tests": ["tests/unit/test_bridge_notification_action.c"]
+  },
   "part_shadow_authoring_v1": {
     "status": "tested_subset_pending_integration",
     "roles": {
@@ -1190,7 +1200,7 @@
       "No Slider thumb/fill, Settings fields, other ITEM owners, panel callbacks or unlisted portal targets.",
       "Notification ROOT is unsupported. Use MAIN to discover CARD when loading an older shared provider with semantic part shadows.",
       "Capability query is not presence; actual paint missing a mandatory part remains an error.",
-      "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. Renderer-specific pixels and other platforms for CARD remain unverified."
+      "Headless C and facade checks for authored shadows. Go/Rust Notification tests include bundled source. A software check samples an authored DROP shadow. Canvas, native GPU and authored INSET pixels for CARD remain unverified."
     ],
     "memory": "Measured Linux x86-64 idle pointer8 bytes/node, full node73136; active payload232/456 excluding allocator metadata.",
     "docs": [

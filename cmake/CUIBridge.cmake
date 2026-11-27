@@ -53,7 +53,7 @@ target_link_libraries(test_bridge_attachment_slots PRIVATE cui)
 cui_warnings(test_bridge_attachment_slots)
 add_test(NAME bridge_attachment_slots COMMAND test_bridge_attachment_slots)
 add_executable(test_bridge_notification_action ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_notification_action.c)
-target_link_libraries(test_bridge_notification_action PRIVATE cui)
+target_link_libraries(test_bridge_notification_action PRIVATE cui cui_software)
 cui_warnings(test_bridge_notification_action)
 add_test(NAME bridge_notification_action COMMAND test_bridge_notification_action)
 add_executable(bridge_notification_composition_example

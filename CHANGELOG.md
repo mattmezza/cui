@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Notification cards support per-card fill, border color and width,
+  and four corner radii. The override uses theme defaults for omitted fields
+  and fades with the card. Default shadows follow the resulting shape.
 - Retained Notification cards can replace or suppress their default shadow
   with copied DROP and INSET layers that follow the card's transition.
   C, Python, JavaScript, TypeScript, Go and Rust expose the typed card target.

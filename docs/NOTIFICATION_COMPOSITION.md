@@ -48,6 +48,42 @@ slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
 
+## Style the card surface in retained C
+
+Set `cui_bridge_notification_set_card_style_v1` on a Notification at the app
+root or under Row/Column ancestors. Each selected field overrides the current
+theme for that card. In the following example the border and corners still
+follow the theme.
+
+```c
+cui_bridge_notification_card_style_v1 style = {
+    .struct_size = sizeof style,
+    .schema_version = 1,
+    .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1,
+    .fill_rgba = 0xf3f6ffff,
+};
+cui_bridge_status status =
+    cui_bridge_notification_set_card_style_v1(app, card, sizeof style, &style);
+```
+
+Colors use numeric `0xRRGGBBAA`. Choose colors with enough contrast against the
+card's themed text. Use `CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1` to set
+`border_rgba`, `CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1` to set
+`border_width`, and `CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1` to set all four
+corner radii. Border width is 0–4096 whole logical pixels. Corner radii accept
+0–16384 logical pixels, including fractions. An explicit transparent color,
+zero width or zero radius is a valid override.
+
+The setter replaces the previous field mask and copies the values, including
+while the card is closed. Pass an empty mask or `0, NULL` to restore the
+current theme. Default shadows follow the resolved card corners. Explicit
+shadow layers use the caster radii supplied with those layers. The override
+covers the in-app card surface. Style its children with their component APIs.
+Use the setter and `cui_bridge_notification_card_style_v1_size()` as capability
+symbols when loading older shared providers. This surface API is currently
+available in retained C. The [runnable C example](../bindings/bridge/examples/notification_composition.c)
+sets all four fields and handles its action Button.
+
 ## Style the card shadow in retained C
 
 Use `CUI_BRIDGE_SHADOW_MAIN` or `CUI_BRIDGE_SHADOW_CARD` to style the
@@ -79,8 +115,9 @@ The bridge copies up to eight DROP and INSET layers with explicit caster
 radii. The layers replace the default and fade with the card. A style with
 `count = 0` suppresses the default. Reset restores it. A closed or hidden
 card keeps its authored style for the next paint. Notification has no
-`ROOT` shadow target. The card fill, border, and native system notification
-appearance are outside this API. [Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
+`ROOT` shadow target. The shadow API affects the in-app card. For its fill and
+border, see [card surface styling](#style-the-card-surface-in-retained-c).
+[Part shadow contract](BRIDGE_PART_SHADOWS.md#notification-card)
 [Runnable C example](../bindings/bridge/examples/notification_composition.c)
 
 ## Python Reports workspace

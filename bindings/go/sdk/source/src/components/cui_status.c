@@ -604,8 +604,8 @@ static void cui_status_notification_spring(float *position, float *velocity, flo
         *velocity = 0;
     }
 }
-static void cui_status_notification_shadow(cui_context *ui, cui_id id, cui_rect b, float radius,
-                                           float opacity, int16_t layer) {
+static void cui_status_notification_shadow(cui_context *ui, cui_id id, cui_rect b,
+                                           cui_corner_radii corners, float opacity, int16_t layer) {
     for (size_t shadow = 0; shadow < 2; shadow++)
         for (size_t ring = 0; ring < 8; ring++) {
             float blur = shadow ? 3 : 7.5f, spread = shadow ? -4 : -3, offset = shadow ? 4 : 10,
@@ -619,7 +619,12 @@ static void cui_status_notification_shadow(cui_context *ui, cui_id id, cui_rect 
             cui_begin_portal(ui, cui_status_child_id(id, shadow * 8 + ring),
                              (cui_box){.width = width,
                                        .height = height,
-                                       .radius = fmaxf(0, radius + extent),
+                                       .custom_corners = true,
+                                       .corner_radii = {
+                                           fmaxf(0, corners.top_left + extent),
+                                           fmaxf(0, corners.top_right + extent),
+                                           fmaxf(0, corners.bottom_left + extent),
+                                           fmaxf(0, corners.bottom_right + extent)},
                                        .background = ink,
                                        .inert = true},
                              (cui_rect){b.x - extent, b.y - extent + offset, width, height}, layer);
@@ -973,16 +978,6 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             alpha *= e->visibility;
             cui_theme theme = cui_status_notification_theme(t, alpha);
             cui_id card = cui_status_notification_element(id, n.id);
-            cui_notification_card_shadows shadows;
-            bool custom_shadow = hooks.card_shadows && (!hidden || e->visibility > 0) &&
-                                 cui_frame_paint_enabled(ui) && hooks.card_shadows(n.user, &shadows);
-            if (!custom_shadow && !hidden &&
-                s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_LEGACY)
-                cui_status_notification_shadow(
-                    ui, cui_status_child_id(card, 320),
-                    (cui_rect){x + (width - e->motion_width) / 2, y + e->motion_y + slide,
-                               e->motion_width, heights[position]},
-                    t->radius_lg, alpha * alpha * alpha, (int16_t)(21 + position));
             float card_width = e->motion_width;
             float card_x = x + (width - card_width) / 2;
             float card_y = y + e->motion_y + slide;
@@ -990,17 +985,41 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
             cui_notification_retained_slot_fn retained_body = n.content_user ? hooks.body : NULL;
             cui_notification_retained_slot_fn retained_action = n.action_user ? hooks.action : NULL;
             bool responsive_card = responsive || retained_body || retained_action;
-            cui_begin_portal(ui, card,
-                             (cui_box){.width = card_width,
-                                       .height = n.height,
-                                       .padding = CUI_STATUS_NOTIFICATION_PADDING,
-                                       .row = !responsive_card,
-                                       .radius = t->radius_lg,
-                                       .background = theme.popover,
-                                       .border = theme.border,
-                                       .border_width = 1,
-                                       .layout_only = hidden && e->visibility == 0,
-                                       .inert = hidden || ending},
+            float radius = t->radius_lg;
+            cui_box card_box = {.width = card_width,
+                                .height = n.height,
+                                .padding = CUI_STATUS_NOTIFICATION_PADDING,
+                                .row = !responsive_card,
+                                .custom_corners = true,
+                                .corner_radii = {radius, radius, radius, radius},
+                                .background = theme.popover,
+                                .border = theme.border,
+                                .border_width = 1,
+                                .layout_only = hidden && e->visibility == 0,
+                                .inert = hidden || ending};
+            bool paint_overrides = (hooks.card_style || hooks.card_shadows) &&
+                                   (!hidden || e->visibility > 0) && cui_frame_paint_enabled(ui);
+            cui_notification_card_style style;
+            if (paint_overrides && hooks.card_style && hooks.card_style(n.user, &style)) {
+                if (style.custom_fill)
+                    card_box.background = cui_status_notification_color(style.fill, alpha);
+                if (style.custom_border_color)
+                    card_box.border = cui_status_notification_color(style.border, alpha);
+                if (style.custom_border_width)
+                    card_box.border_width = style.border_width;
+                if (style.custom_corners)
+                    card_box.corner_radii = style.corners;
+            }
+            cui_notification_card_shadows shadows;
+            bool custom_shadow =
+                paint_overrides && hooks.card_shadows && hooks.card_shadows(n.user, &shadows);
+            if (!custom_shadow && !hidden &&
+                s->settings.shadow_policy == CUI_NOTIFICATION_SHADOW_LEGACY)
+                cui_status_notification_shadow(
+                    ui, cui_status_child_id(card, 320),
+                    (cui_rect){card_x, card_y, card_width, heights[position]},
+                    card_box.corner_radii, alpha * alpha * alpha, (int16_t)(21 + position));
+            cui_begin_portal(ui, card, card_box,
                              (cui_rect){card_x, card_y, card_width, n.height},
                              (int16_t)(21 + position));
             if (custom_shadow) {
@@ -1020,9 +1039,7 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                 cui_drop_shadow layers[2] = {
                     {.offset_y = 10, .sigma = 7.5f, .spread = -3, .color = {0, 0, 0, ink}},
                     {.offset_y = 4, .sigma = 3, .spread = -4, .color = {0, 0, 0, ink}}};
-                float radius = t->radius_lg;
-                if (!cui_set_drop_shadows(ui, layers, 2,
-                                          (cui_corner_radii){radius, radius, radius, radius}))
+                if (!cui_set_drop_shadows(ui, layers, 2, card_box.corner_radii))
                     *submitted = false;
             }
             cui_track_bounds(ui, card, &e->bounds);

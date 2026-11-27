@@ -643,7 +643,14 @@ typedef struct {
     cui_corner_radii radii;
 } cui_notification_card_shadows;
 typedef struct {
+    bool custom_fill, custom_border_color, custom_border_width, custom_corners;
+    cui_color fill, border;
+    float border_width;
+    cui_corner_radii corners;
+} cui_notification_card_style;
+typedef struct {
     cui_notification_retained_slot_fn body, action;
+    bool (*card_style)(const void *user, cui_notification_card_style *);
     /* False selects the default. True with count zero suppresses it. */
     bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
 } cui_notification_retained_hooks;

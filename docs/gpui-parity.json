@@ -5965,7 +5965,7 @@
             "tests/unit/test_textarea.c",
             "tests/web/test_ime.py"
           ],
-          "scope": "Headless cases cover same-frame rewrap, auto-grow and IME geometry for growing fields in padded columns of fixed or nested percentage width. They also cover the follow-up redraw when a later sibling determines the width or adds a gap. The switch to default width preserves the selection, painted caret and IME anchor. Resizing at a known width keeps an already-visible caret inside the viewport and honors explicit scrolling. Headless Chromium checks wrapped row counts, auto-grow height, no-wrap clipping and IME placement on successive resize frames."
+          "scope": "Headless cases cover same-frame rewrap, auto-grow and IME geometry for growing fields in padded columns of fixed or nested percentage width. They also cover the follow-up redraw when a later sibling determines the width or adds a gap. The switch to default width preserves the selection, painted caret and IME anchor. Resizing at a known width keeps an already-visible caret inside the viewport and honors explicit scrolling. Headless C and Chromium cases verify that pointer selection uses the previously displayed rows and paints at the new width. Headless C also verifies that a following text event inserts at the clicked byte and notifies once during submission. Headless Chromium checks wrapped row counts, auto-grow height, no-wrap clipping and IME placement on successive resize frames."
         },
         {
           "name": "soft-wrap word modifiers and full-width caret placement",

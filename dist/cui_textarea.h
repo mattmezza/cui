@@ -150,6 +150,11 @@ cui_textarea_result cui_textarea(cui_context *, cui_id, const cui_theme *, cui_s
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Reduce input for a styled viewport, then publish rows at the requested size.
+ * A zero width keeps the caller's Base viewport. */
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -912,9 +917,30 @@ static cui_edit_result cui_textarea_clipboard(cui_edit *edit, cui_event event,
         return CUI_EDIT_CLIPBOARD_UNAVAILABLE;
     return event.key == CUI_KEY_X && !options.readonly ? cui_edit_delete(edit) : CUI_EDIT_OK;
 }
-cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
-                                      cui_textarea_state *state, cui_textarea_options options,
-                                      cui_textarea_metrics metrics) {
+static bool cui_textarea_pointer_uses_previous_rows(cui_context *ui, cui_id id, cui_edit *edit,
+                                                    const cui_textarea_state *state) {
+    if (!state->initialized || state->error != CUI_TEXTAREA_OK || state->layout_model != edit ||
+        state->layout_lines != state->lines || state->layout_capacity != state->capacity ||
+        state->viewport.w <= 0 || state->viewport.h <= 0 || state->wrap_width < 1)
+        return false;
+    bool dragging = state->dragging || cui_pressed(ui, id);
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; i++) {
+        const cui_event *event = &events[i];
+        if (event->pointer_button == CUI_POINTER_PRIMARY &&
+            (event->type == CUI_EVENT_POINTER_DOWN ||
+             (dragging && (event->type == CUI_EVENT_POINTER_MOVE ||
+                           event->type == CUI_EVENT_POINTER_UP))) &&
+            cui_event_target(ui, i) == id && !cui_event_consumed(ui, i))
+            return true;
+    }
+    return false;
+}
+static cui_textarea_result
+cui_base_textarea_in_viewport(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
+                              cui_textarea_state *state, cui_textarea_options options,
+                              cui_textarea_metrics metrics, cui_size viewport) {
     cui_textarea_result result = {0};
     if (!ui || !id || !edit || !state || (name.length && !name.data)) {
         result.error = CUI_TEXTAREA_INVALID;
@@ -936,15 +962,15 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
     bool external =
         state->initialized && (state->revision != before.revision ||
                                state->cursor != before.cursor || state->anchor != before.anchor);
-    external =
-        external ||
-        (state->initialized &&
-         (state->text_style.family != options.text_style.family ||
-          state->text_style.weight != options.text_style.weight ||
-          state->text_style.italic != options.text_style.italic ||
-          state->text_style.monospace != options.text_style.monospace ||
-          state->text_style.letter_spacing != options.text_style.letter_spacing ||
-          state->font_size != metrics.font_size || state->line_height != metrics.line_height));
+    bool style_changed = state->initialized &&
+                         (state->text_style.family != options.text_style.family ||
+                          state->text_style.weight != options.text_style.weight ||
+                          state->text_style.italic != options.text_style.italic ||
+                          state->text_style.monospace != options.text_style.monospace ||
+                          state->text_style.letter_spacing != options.text_style.letter_spacing ||
+                          state->font_size != metrics.font_size ||
+                          state->line_height != metrics.line_height);
+    external |= style_changed;
     if (external) {
         state->preferred_valid = false;
         state->upstream_affinity = false;
@@ -958,7 +984,22 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
     if (state->composition && (options.disabled || options.readonly || cui_focused(ui) != id))
         (void)cui_edit_composition_event(edit, state->composition,
                                          (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}, false);
-    float width = state->viewport.w > 0 ? state->viewport.w : state->wrap_width;
+    /* Pointer events were routed against the last completed bounds. If the
+       rows are about to reflow, reduce the ordered batch in that coordinate
+       space, then reflow the selected text for painting and the IME anchor. */
+    bool pointer_resize =
+        viewport.width > 0 && viewport.width != state->wrap_width && !options.disabled &&
+        !style_changed && state->layout_wrap == !options.no_wrap &&
+        state->revision == before.revision &&
+        state->text_metrics_revision == cui_text_metrics_revision(ui) &&
+        cui_textarea_pointer_uses_previous_rows(ui, id, edit, state);
+    if (viewport.width > 0 && !pointer_resize) {
+        state->viewport.w = viewport.width;
+        state->viewport.h = viewport.height;
+    }
+    float width = state->wrap_width;
+    if (!pointer_resize && state->viewport.w > 0)
+        width = state->viewport.w;
     bool keep_caret = !external && !options.disabled && cui_focused(ui) == id &&
                       cui_textarea_keep_caret_on_resize(ui, edit, state, width);
     result.error = cui_textarea_layout_ex(ui, edit, state, metrics, width, !options.no_wrap,
@@ -1198,13 +1239,20 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
             break;
         reveal |= move;
     }
+    size_t input_row = state->caret_line;
+    if (pointer_resize && result.error == CUI_TEXTAREA_OK) {
+        state->viewport.w = viewport.width;
+        state->viewport.h = viewport.height;
+        result.error = cui_textarea_layout_ex(ui, edit, state, metrics, viewport.width,
+                                              !options.no_wrap, options.text_style);
+    }
     if (result.error == CUI_TEXTAREA_OK && reveal)
         cui_textarea_reveal(ui, edit, state);
     cui_edit_state after = cui_edit_get_state(edit);
     result.changed = after.revision != before.revision;
     result.selection_changed = after.cursor != before.cursor || after.anchor != before.anchor ||
                                old_affinity != state->upstream_affinity ||
-                               old_row != state->caret_line;
+                               old_row != input_row;
     result.scrolled = old_x != state->scroll_x || old_y != state->scroll_y;
     cui_update_semantic(ui, id, false, (float)after.length);
     cui_set_semantic_details(
@@ -1227,16 +1275,23 @@ cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, 
     return result;
 }
 
-cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, cui_str name,
-                                                    cui_edit *edit, cui_textarea_state *state,
-                                                    cui_textarea_options options,
-                                                    cui_textarea_metrics metrics,
-                                                    cui_component_text_handler handler) {
+cui_textarea_result cui_base_textarea(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
+                                      cui_textarea_state *state, cui_textarea_options options,
+                                      cui_textarea_metrics metrics) {
+    return cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics, (cui_size){0});
+}
+
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *ui, cui_id id, cui_str name, cui_edit *edit, cui_textarea_state *state,
+    cui_textarea_options options, cui_textarea_metrics metrics, cui_component_text_handler handler,
+    cui_size viewport) {
     cui_multiline_event_result result = {0};
-    cui_edit_state before = edit ? cui_edit_get_state(edit) : (cui_edit_state){0};
-    result.control = cui_base_textarea(ui, id, name, edit, state, options, metrics);
-    cui_edit_state after = edit ? cui_edit_get_state(edit) : (cui_edit_state){0};
-    if (ui && edit && handler.callback && before.revision != after.revision) {
+    bool notify = ui && edit && handler.callback;
+    cui_edit_state before = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
+    result.control = cui_base_textarea_in_viewport(ui, id, name, edit, state, options, metrics,
+                                                   viewport);
+    cui_edit_state after = notify ? cui_edit_get_state(edit) : (cui_edit_state){0};
+    if (notify && before.revision != after.revision) {
         cui_component_text_event event = {.event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
                                                     .target = id,
                                                     .source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN,
@@ -1250,6 +1305,15 @@ cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, 
         result.change_count = 1;
     }
     return result;
+}
+
+cui_multiline_event_result cui_base_textarea_events(cui_context *ui, cui_id id, cui_str name,
+                                                    cui_edit *edit, cui_textarea_state *state,
+                                                    cui_textarea_options options,
+                                                    cui_textarea_metrics metrics,
+                                                    cui_component_text_handler handler) {
+    return cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics,
+                                                handler, (cui_size){0});
 }
 
 bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
@@ -1290,6 +1354,11 @@ bool cui_textarea_visual_paint_range(cui_context *ui, cui_id id, cui_str text,
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Reduce input for a styled viewport, then publish rows at the requested size.
+ * A zero width keeps the caller's Base viewport. */
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -1384,18 +1453,16 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
             : cui_textarea_visible_rows(options, state->count) * metrics.line_height + 2 * py;
     if (!isfinite(height) || height > 1000000)
         return result;
-    state->viewport.w = width;
-    state->viewport.h = fmaxf(0, height - 2 * py);
     state->composition =
         cui_base_composition(ui, id, state->composition, &state->composition_owned);
     if (state->composition && state->composition_owned)
         state->composition->grow_view = true;
-    if (events) {
-        *events = cui_base_textarea_events(ui, id, name, edit, state, options, metrics, handler);
-        result = events->control;
-    } else {
-        result = cui_base_textarea(ui, id, name, edit, state, options, metrics);
-    }
+    cui_multiline_event_result input =
+        cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics, handler,
+                                             (cui_size){width, fmaxf(0, height - 2 * py)});
+    if (events)
+        *events = input;
+    result = input.control;
     if (result.error != CUI_TEXTAREA_OK)
         return result;
     height = options.height > 0

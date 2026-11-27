@@ -13,6 +13,9 @@
   also remeasure at these widths. Returning to the default Textarea width
   rewraps immediately. Reflow keeps a visible focused caret in view and
   honors explicit scrolling.
+- Textarea resolves pointer selection against the displayed rows when a resize
+  and pointer input arrive in the same frame. The selection and IME anchor
+  update with the new layout.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can style a Notification's
   Close Button fills, focus, corners, cursor and embedded icon without
   changing dismissal timing. Notification card and Close styles also work

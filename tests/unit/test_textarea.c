@@ -619,6 +619,56 @@ static void test_percentage_row_gap_follows_completed_layout(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_resize_uses_displayed_rows_for_pointer_input(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    cui_set_reduced_motion(ui, true);
+    cui_textarea_options options = {.width = -1, .auto_grow = true};
+    assert(frame_in_panel(ui, edit, &state, options, 242).error == CUI_TEXTAREA_OK);
+    assert(state.count == 1 && state.viewport.w == 200);
+    cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN,
+                         .x = state.viewport.x + 110,
+                         .y = state.viewport.y + 10,
+                         .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_MOVE;
+    pointer.x = state.viewport.x + 140;
+    assert(cui_queue_event(ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    cui_textarea_result result = frame_in_panel(ui, edit, &state, options, 142);
+    assert(result.error == CUI_TEXTAREA_OK && result.selection_changed && !result.changed);
+    cui_edit_state selected = cui_edit_get_state(edit);
+    assert(selected.anchor == 11 && selected.cursor == 14);
+    assert(state.count == 2 && state.caret_line == 1 && state.wrap_width == 100);
+    assert(cui_bounds(ui, 10).h == 58);
+    cui_rect ime;
+    assert(cui_text_input_rect(ui, &ime));
+    assert(ime.x == state.viewport.x + 40 && ime.y == state.viewport.y + 20);
+
+    pointer.type = CUI_EVENT_POINTER_DOWN;
+    pointer.x = state.viewport.x + 20;
+    pointer.y = state.viewport.y + 30;
+    assert(cui_queue_event(ui, pointer));
+    assert(frame_in_panel(ui, edit, &state, options, 142).error == CUI_TEXTAREA_OK);
+    assert(state.dragging && cui_edit_get_state(edit).anchor == 12);
+    pointer.type = CUI_EVENT_POINTER_MOVE;
+    pointer.x = state.viewport.x + 50;
+    assert(cui_queue_event(ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    assert(frame_in_panel(ui, edit, &state, options, 242).error == CUI_TEXTAREA_OK);
+    selected = cui_edit_get_state(edit);
+    assert(!state.dragging && selected.anchor == 12 && selected.cursor == 15);
+    assert(state.count == 1 && cui_text_input_rect(ui, &ime));
+    assert(ime.x == state.viewport.x + 150 && ime.y == state.viewport.y);
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
 static void test_default_width_rewrap(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     char buffer[64] = "01234567890123456789";
@@ -1479,6 +1529,7 @@ int main(void) {
     test_flexible_row_rewrap();
     test_percentage_column_rewrap();
     test_percentage_row_gap_follows_completed_layout();
+    test_resize_uses_displayed_rows_for_pointer_input();
     test_default_width_rewrap();
     test_resize_keeps_visible_caret();
     test_wrap_edge_caret();

@@ -45,6 +45,13 @@ and widths of `.75f` and `.25f`. Use padding inside the panes for spacing.
 Visual rows, auto-grow height, selection, caret and IME position update
 in the same frame as the width.
 
+When a primary click or drag arrives during a width change, Textarea resolves
+that input against the rows on screen before the resize. The ordered batch
+uses those row widths, so typing after a click inserts at the clicked position.
+The selected text, caret and IME anchor then paint at the new width. This
+applies when the document, wrap mode and text metrics stay the same before
+input is processed.
+
 When the width depends on sibling allocation or intrinsic sizing, the viewport
 fits the parent in the current frame, including in no-wrap mode. A percentage
 in a row with a nonzero gap also depends on the final sibling count. Visual rows

@@ -61,18 +61,16 @@ cui_textarea_common(cui_context *ui, cui_id id, const cui_theme *theme, cui_str 
             : cui_textarea_visible_rows(options, state->count) * metrics.line_height + 2 * py;
     if (!isfinite(height) || height > 1000000)
         return result;
-    state->viewport.w = width;
-    state->viewport.h = fmaxf(0, height - 2 * py);
     state->composition =
         cui_base_composition(ui, id, state->composition, &state->composition_owned);
     if (state->composition && state->composition_owned)
         state->composition->grow_view = true;
-    if (events) {
-        *events = cui_base_textarea_events(ui, id, name, edit, state, options, metrics, handler);
-        result = events->control;
-    } else {
-        result = cui_base_textarea(ui, id, name, edit, state, options, metrics);
-    }
+    cui_multiline_event_result input =
+        cui_base_textarea_events_in_viewport(ui, id, name, edit, state, options, metrics, handler,
+                                             (cui_size){width, fmaxf(0, height - 2 * py)});
+    if (events)
+        *events = input;
+    result = input.control;
     if (result.error != CUI_TEXTAREA_OK)
         return result;
     height = options.height > 0

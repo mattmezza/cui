@@ -17,6 +17,7 @@ typedef struct {
 } fixture;
 static void observe(void *user, const cui_component_text_event *event) {
     fixture *f = user;
+    assert(cui_frame_is_submitting(f->ui));
     unsigned i = f->count++;
     assert(i < 16);
     f->events[i] = *event;
@@ -117,7 +118,38 @@ static cui_multiline_event_result pair_frame(fixture *a, fixture *b, bool observ
     equal(a, b, x.control, y.control);
     return y;
 }
+static void test_resize_pointer_then_text(void) {
+    fixture a, b;
+    init(&a);
+    init(&b);
+    pair_event(&a, &b, CUI_EVENT_TEXT, "01234567890123456789");
+    pair_frame(&a, &b, false);
+    assert(a.state.count == 1 && b.state.count == 1);
+    fixture *fixtures[] = {&a, &b};
+    for (size_t i = 0; i < sizeof fixtures / sizeof fixtures[0]; ++i) {
+        fixture *f = fixtures[i];
+        float local_x = cui_textarea_row_x(f->ui, f->edit, &f->state, 0, 11);
+        cui_event click = {.type = CUI_EVENT_POINTER_DOWN,
+                           .pointer_button = CUI_POINTER_PRIMARY,
+                           .x = f->state.viewport.x + local_x,
+                           .y = f->state.viewport.y + 10};
+        assert(cui_queue_event(f->ui, click));
+        click.type = CUI_EVENT_POINTER_UP;
+        assert(cui_queue_event(f->ui, click));
+        f->options.width = 62;
+    }
+    pair_event(&a, &b, CUI_EVENT_TEXT, "!");
+    cui_multiline_event_result result = pair_frame(&a, &b, true);
+    assert(result.control.error == CUI_TEXTAREA_OK && result.control.changed);
+    assert(result.change_count == 1 && b.count == 1 && b.state.count > 1);
+    assert(b.events[0].before.cursor == 20 && b.events[0].after.cursor == 12);
+    assert(!strcmp(b.copies[0], "01234567890!123456789"));
+    assert(!pair_frame(&a, &b, true).change_count);
+    finish(&a);
+    finish(&b);
+}
 int main(void) {
+    test_resize_pointer_then_text();
     fixture a, b;
     init(&a);
     init(&b);

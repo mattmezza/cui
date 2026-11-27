@@ -163,6 +163,46 @@ def check_textarea_resize(page):
             assert (narrow['rows'], narrow['height']) == (narrow_again['rows'], narrow_again['height']), samples
 
 
+def check_textarea_pointer_resize(page):
+    page.keyboard.press('Control+Home')
+    page.wait_for_function('cuiGallery.exports.gallery_textarea_stats(2) === 0')
+    before, after = page.evaluate("""() => {
+        const canvas = document.querySelector('canvas');
+        const previousWidth = canvas.style.width;
+        const gallery = cuiGallery, e = gallery.exports;
+        try {
+            canvas.style.width = '381px';
+            gallery.render();
+            const clips = [];
+            for (let i = 0; i < e.gallery_count(); i++) {
+                if (e.gallery_command(i, 0) === 3)
+                    clips.push([1, 2, 3].map(field => e.gallery_command(i, field)));
+            }
+            const [x, y, w] = clips[1];
+            function select(width) {
+                e.gallery_event(1, x + .7 * w, y + 10, 0, 0, 0, 0, 1);
+                e.gallery_event(0, x + .8 * w, y + 10, 0, 0, 0, 0, 0);
+                e.gallery_event(2, x + .8 * w, y + 10, 0, 0, 0, 0, 1);
+                canvas.style.width = width + 'px';
+                const previousFrame = gallery.frame;
+                gallery.render();
+                return {frameCount: gallery.frame - previousFrame,
+                        rows: e.gallery_textarea_stats(1),
+                        cursor: e.gallery_textarea_stats(2), anchor: e.gallery_textarea_stats(3),
+                        caretY: e.gallery_ime_rect(1), error: e.gallery_error()};
+            }
+            return [select(381), select(248)];
+        } finally {
+            canvas.style.width = previousWidth;
+            gallery.render();
+        }
+    }""")
+    assert before['error'] == after['error'] == 0 and before['frameCount'] == after['frameCount'] == 1
+    assert 0 < before['anchor'] < before['cursor'], before
+    assert (before['anchor'], before['cursor']) == (after['anchor'], after['cursor']), (before, after)
+    assert after['rows'] > before['rows'] and after['caretY'] > before['caretY'], (before, after)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -229,6 +269,7 @@ def main():
                 elif story == 'Textarea':
                     check_textarea_word_movement(page, session)
                     check_textarea_resize(page)
+                    check_textarea_pointer_resize(page)
             page.evaluate('location.hash="Input"')
             page.wait_for_function('cuiGallery.renderedComponent==="Input"')
             page.wait_for_timeout(100)
@@ -267,6 +308,7 @@ def main():
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
     print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')
+    print('Textarea used the displayed rows for a drag queued before the resize frame.')
 
 if __name__=='__main__':
     main()

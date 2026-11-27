@@ -459,8 +459,10 @@ the viewport. Growing single-line Input uses the current layout width. Set
 rewraps in the same frame with an explicit width or with `width = -1` inside
 an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and
-rows with zero gap. If layout still needs to allocate width, Textarea visual
-rows and Command custom heights update on the following redraw. Width zero
+rows with zero gap. During a width-only resize, Textarea resolves pointer
+selection against the displayed rows before reflowing. If layout still needs
+to allocate width, Textarea visual rows and Command custom heights update on
+the following redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and

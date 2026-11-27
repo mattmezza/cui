@@ -219,6 +219,11 @@ cui_textarea_result cui_editor(cui_context *, cui_id, const cui_theme *, cui_str
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Reduce input for a styled viewport, then publish rows at the requested size.
+ * A zero width keeps the caller's Base viewport. */
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,
@@ -1807,6 +1812,11 @@ cui_multiline_event_result cui_base_editor_events(cui_context *ui, cui_id id, cu
 #ifndef CUI_TEXTAREA_GEOMETRY_H
 #define CUI_TEXTAREA_GEOMETRY_H
 
+/* Reduce input for a styled viewport, then publish rows at the requested size.
+ * A zero width keeps the caller's Base viewport. */
+cui_multiline_event_result cui_base_textarea_events_in_viewport(
+    cui_context *, cui_id, cui_str, cui_edit *, cui_textarea_state *, cui_textarea_options,
+    cui_textarea_metrics, cui_component_text_handler, cui_size viewport);
 /* Cached handles are borrowed only until next begin_frame; owned is used outside frames. */
 cui_text_layout_status cui_textarea_visual_geometry(cui_context *, cui_str, cui_textarea_line,
                                                     float, cui_text_style, cui_text_geometry *owned,

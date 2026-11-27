@@ -492,6 +492,12 @@ Probe with `supports_combobox_notifications` or Go's
 `SupportsComboBoxNotifications`. Each typed poll copies the query and drains
 the same queue as legacy handlers. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
+For retained C Menu and DropdownButton Item activations, request
+`CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after probing the capability. Poll once
+from the shared queue. The typed record is ACTIVATE and its legacy snapshot
+is CHANGE. The language builders still use their existing Change records.
+See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
+
 For validated color text, read `docs/COLOR_ENTRY.md` and
 `include/cui/cui_color_entry.h`. ColorEntry is an additive inline byte-RGBA field
 with an address-stable owned draft/editor and explicit preview/commit state.

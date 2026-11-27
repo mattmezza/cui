@@ -31,7 +31,7 @@ Dynamic consumers must resolve the two new optional symbols before calling them.
 
 Read `payload.scalar_value` only for SCALAR. The full `legacy` snapshot is retained, including the same double in `legacy.value`, checked/raw fields, historical selected handle, frame and text length. Typed values are captured beside those fields at enqueue, before later model mutation. Poll does not parse JSON or query current node state. Existing component aggregate counts, input ordering and render traversal stay unchanged; this does not add per-edit/per-input multiplicity or COMMIT/SUBMIT notifications. Programmatic setters and render-only Progress do not acquire notification producers.
 
-All other producers retain their existing classification: initial CLICK/BOOLEAN/TABLE/SURFACE tags are unchanged, and remaining CHANGE producers stay LEGACY. Unaudited selection composites, date/time/color and Menu/Dropdown commands remain LEGACY. No family parity claim is made.
+Initial CLICK/BOOLEAN/TABLE/SURFACE tags retain their original projection. Selection composites outside the allowlist and date/time/color changes retain LEGACY. Menu commands and ComboBox changes have their own opt-in categories below.
 
 ## Complete plain-text producer allowlist
 
@@ -49,7 +49,7 @@ Existing validation captures a nonzero selection only for a live direct child. A
 
 The enqueue count and final-state aggregation remain unchanged. List can enqueue the same selected Item again on activation. Select's existing final comparison can suppress a complete frame that returns to its initial item; direct C's newer per-transition observer does not cause bridge records to appear. Delayed delivery preserves the captured generation after selected-item removal/reuse; it never resolves a historical slot to a replacement. Origin-staleness cleanup remains the existing poll policy.
 
-Menu and DropdownButton commands remain LEGACY even when their old selected field contains an Item handle. ComboBox uses its own opt-in category for its query and selection reasons. Tree/Carousel/Command/Sidebar/Dock/Settings are not classified merely because their value looks like a child slot. No additional manifest family or synchronous foreign callback is introduced.
+Menu and DropdownButton Item activations use their own opt-in command category. ComboBox uses its own category for query and selection reasons. Tree, Carousel, Command, Sidebar, Dock and Settings retain LEGACY.
 
 ## Named Dialog action activations
 
@@ -184,9 +184,54 @@ Frame and legacy metadata are available in every binding. Poll once per
 record and route the result by type. Automatic dispatch does not replay
 records that manual polling consumed.
 
+## Menu and DropdownButton command activations
+
+Retained C hosts can opt into `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after a step.
+With the bit enabled, an Item activation from Menu or DropdownButton has
+`kind == CUI_BRIDGE_NOTIFY_ACTIVATE` and
+`payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND`. The payload's `command`
+contains the historical Item slot and generation. Inspect `flags` before
+reading `source` or `event_index`. The source describes accepted input and
+the index belongs to the enclosing frame.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status poll_menu_commands(cui_bridge_app *app,
+                                     cui_bridge_notification_v1 *notice,
+                                     char *text, uint32_t capacity,
+                                     uint32_t *required) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+    if (!(cui_bridge_notification_value_payloads_v1() & mask))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    return cui_bridge_poll_value_notification_v1(
+        app, sizeof *notice, mask, notice, text, capacity, required);
+}
+```
+
+The selected handle matches `legacy.selected`. A command's `legacy.type`
+is CHANGE, including in the typed ACTIVATE view. Initial V1 polling, extended
+legacy polling and masks without the bit preserve the original CHANGE
+projection. A DropdownButton's primary Click stays an ordinary activation.
+Read the next record by its own tag as the shared queue also carries other
+events.
+
+The bridge emits one Item command record for the aggregate result. If a
+Simple Menu accepts several commands in one step, the record carries the
+last command and its evidence. Repeating a command after reopening still
+produces an activation. Opening, navigation, disabled input and programmatic
+selection do not produce command records. Item removal preserves a copied
+command handle. Removing the owner before polling follows the ordinary
+stale-origin rule.
+
+C tests drive the typed and legacy paths with pointer and keyboard input.
+The language builders currently expose the original queued Change records.
+C applications that need synchronous per-command observers can use the
+immediate component APIs. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
+
 ## Backward compatibility and failures
 
-Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE and COMBOBOX only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
+Existing Go/Rust V1 decoders reject unknown/reserved tags after consuming a record. Therefore `cui_bridge_poll_notification_v1` keeps the original LEGACY, NONE or SURFACE projection, with complete unchanged legacy fields/text and an inactive zeroed union. The new poll with mask0 does the same. The opt-in poll returns SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX and MENU_COMMAND only for explicitly requested categories and their supported producers. Legacy `poll_event_ex` retains its original scalar snapshot; filtered `poll_event` still skips/discards CHANGE while looking for CLICK. Every path drains the **same FIFO**; it never broadcasts duplicate events.
 
 Unsupported mask bits (including bits for NONE/BOOLEAN/TABLE/SURFACE/LEGACY), wrong struct size, null fixed-output or null required-capacity pointer fail INVALID_ARGUMENT before stale cleanup or queue consumption, with outputs intact. This check does not modify the legacy poll contract. Existing stale origin/generation cleanup still happens during a valid poll. CAPACITY changes only `required_capacity`, preserving fixed/text output and the live record; preceding stale cleanup is not rolled back. Empty text requires capacity1 for NUL. Exact-capacity retry retrieves the same captured scalar. EMPTY and other failures preserve outputs. Caller storage extents must be valid and disjoint as required by V1.
 
@@ -204,7 +249,7 @@ python scripts/test_local.py --build-dir build -- -R '^(bridge_selection_notific
 
 [test_bridge_text_notifications.c](../tests/unit/test_bridge_text_notifications.c) additionally drives all four text producers with real UTF-8 input, one aggregate for two queued edits,4096-byte boundary/exact retry, delayed copies, old/masked-out/extended-poll interleaving, unchanged disabled behavior and queue-full mutation without rollback. It does not inject a secure bridge configuration or allocation-failure hook.
 
-[test_bridge_selection_notifications.c](../tests/unit/test_bridge_selection_notifications.c) additionally drives all five selection producers, old/masked-out/extended polling, delayed selected handles, stale selected generations and slot reuse, List repeat, Select return-to-initial suppression, clear-setter silence, disabled controls, exact capacity/error atomicity and overflow without rollback. Real Menu/Dropdown commands remain LEGACY. The same test exercises real pointer selection,
+[test_bridge_selection_notifications.c](../tests/unit/test_bridge_selection_notifications.c) additionally drives all five selection producers, old/masked-out/extended polling, delayed selected handles, stale selected generations and slot reuse, List repeat, Select return-to-initial suppression, clear-setter silence, disabled controls, exact capacity/error atomicity and overflow without rollback. It checks menu command aggregation, source and index, legacy projections and stable Item generations. The same test exercises real pointer selection,
 same-step query and Enter, UTF-8, historical generation reuse, old poll projections,
 exact buffer retry and queue overflow for the new retained ComboBox view.
 

@@ -1501,6 +1501,15 @@
           ]
         },
         {
+          "name": "opt-in retained C Item command activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Pointer and keyboard command evidence is copied. Old masks keep the aggregate Change, and the primary Click is separate. The owning builder poll remains pending."
+        },
+        {
           "name": "keyboard opening and focus restore",
           "status": "tested",
           "evidence": [
@@ -6915,6 +6924,15 @@
           "evidence": [
             "tests/unit/test_choice.c"
           ]
+        },
+        {
+          "name": "opt-in retained C Item command activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "The final accepted Item and available input metadata are copied on the existing aggregate queue. Legacy callers keep Change records and the language builders still use that projection."
         },
         {
           "name": "nested popup collision",

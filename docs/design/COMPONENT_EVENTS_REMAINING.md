@@ -167,7 +167,9 @@ the committed selection and reports source and event index when present.
 The retained [ComboBox view](../BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
 adds an opt-in reason to the existing query and selection records in C and
 all five language builders. The ordinary value polls retain their existing
-LEGACY ComboBox view. Menu/Dropdown, dates/time/color,
+LEGACY ComboBox view. The retained C Menu/DropdownButton command poll provides
+an opt-in ACTIVATE view of the old aggregate CHANGE record. The language
+builders still use the legacy command record. Dates/time/color,
 Tree/Sidebar/Command/Dock/Settings and other unaudited values retain their existing tags. Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise
 about legacy bridge bytes. Future secure support must cover both typed and legacy

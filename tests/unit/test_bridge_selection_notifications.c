@@ -188,7 +188,18 @@ static void lifetime_capacity_overflow(void) {
     cui_bridge_destroy(app);
     assert(value.payload.selected.generation == second.generation);
 }
-static void omitted_commands(void) {
+static void open_commands(cui_bridge_app *app, cui_bridge_kind kind, cui_bridge_node group) {
+    if (kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
+        cui_bridge_rect trigger;
+        assert(cui_bridge_dropdown_part_bounds(app, group, 1, &trigger) == CUI_BRIDGE_OK);
+        queue_click(app, trigger);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    } else {
+        open(app, group);
+    }
+}
+
+static void legacy_command_views(void) {
     cui_bridge_node group, first, second;
     cui_bridge_app *app = create(8, CUI_BRIDGE_MENU, &group, &first, &second);
     activate(app, CUI_BRIDGE_MENU, group, second, 2, CUI_BRIDGE_OK);
@@ -197,16 +208,143 @@ static void omitted_commands(void) {
            value.legacy.selected.slot == second.slot);
     cui_bridge_destroy(app);
     app = create(8, CUI_BRIDGE_DROPDOWN_BUTTON, &group, &first, &second);
-    cui_bridge_rect trigger;
-    assert(cui_bridge_dropdown_part_bounds(app, group, 1, &trigger) == CUI_BRIDGE_OK);
-    queue_click(app, trigger);
-    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    open_commands(app, CUI_BRIDGE_DROPDOWN_BUTTON, group);
     target(app, second);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     value = poll(app, false, CUI_BRIDGE_VALUE_SELECTION_V1);
     assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
            value.legacy.selected.slot == second.slot);
+    open_commands(app, CUI_BRIDGE_DROPDOWN_BUTTON, group);
+    target(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    value = poll(app, true, 0);
+    assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
+           value.legacy.selected.slot == first.slot);
+    open_commands(app, CUI_BRIDGE_DROPDOWN_BUTTON, group);
+    target(app, second);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex legacy;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.selected.slot == second.slot &&
+           legacy.selected.generation == second.generation && legacy.value == second.slot &&
+           legacy.frame_sequence > value.frame_sequence && required == 1 && !text[0]);
+    empty(app);
     cui_bridge_destroy(app);
+}
+
+static cui_bridge_notification_v1 read_menu_notification(cui_bridge_app *app) {
+    cui_bridge_notification_v1 value;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
+                                                 &value, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(value.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && value.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME &&
+           value.frame_sequence && value.frame_sequence == value.legacy.frame_sequence &&
+           required == 1 && !text[0] && !value.text_length && !value.legacy.text_length);
+    return value;
+}
+
+static void check_menu_command(cui_bridge_notification_v1 value, cui_bridge_kind kind,
+                               cui_bridge_node group, cui_bridge_node item, uint32_t source,
+                               uint32_t index) {
+    assert(value.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND && value.node_kind == kind);
+    assert(value.node.slot == group.slot && value.node.generation == group.generation);
+    assert(value.legacy.type == CUI_BRIDGE_EVENT_CHANGE && value.legacy.value == item.slot &&
+           value.legacy.selected.slot == item.slot &&
+           value.legacy.selected.generation == item.generation);
+    assert(value.payload.menu_command.command.slot == item.slot &&
+           value.payload.menu_command.command.generation == item.generation);
+    assert(value.payload.menu_command.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(value.payload.menu_command.source == source && value.payload.menu_command.event_index == index);
+}
+
+static void menu_commands(void) {
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_MENU, CUI_BRIDGE_DROPDOWN_BUTTON};
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+        const cui_bridge_kind kind = kinds[i];
+        cui_bridge_node group, first, second;
+        cui_bridge_app *app = create(8, kind, &group, &first, &second);
+        if (kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
+            cui_bridge_rect action;
+            assert(cui_bridge_dropdown_part_bounds(app, group, 0, &action) == CUI_BRIDGE_OK);
+            queue_click(app, action);
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        }
+        open_commands(app, kind, group);
+        target(app, first); /* Activating the currently stored command must still report it. */
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        if (kind == CUI_BRIDGE_DROPDOWN_BUTTON) {
+            cui_bridge_notification_v1 action = read_menu_notification(app);
+            assert(action.payload_kind == CUI_BRIDGE_PAYLOAD_NONE &&
+                   action.legacy.type == CUI_BRIDGE_EVENT_CLICK && !action.legacy.selected.slot);
+        }
+        check_menu_command(read_menu_notification(app), kind, group, first,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+        empty(app);
+
+        open_commands(app, kind, group);
+        empty(app);
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        check_menu_command(read_menu_notification(app), kind, group, first,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+        empty(app);
+
+        open_commands(app, kind, group);
+        assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+        target(app, second);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        empty(app);
+        assert(cui_bridge_set_selected(app, group, second) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        empty(app);
+        cui_bridge_destroy(app);
+    }
+}
+
+static void menu_aggregate_and_lifetime(void) {
+    cui_bridge_node group, first, second, replacement;
+    cui_bridge_app *app = create(1, CUI_BRIDGE_MENU, &group, &first, &second);
+    open_commands(app, CUI_BRIDGE_MENU, group);
+    target(app, first);
+    target(app, second);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    open_commands(app, CUI_BRIDGE_MENU, group);
+    target(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    cui_bridge_node current;
+    assert(cui_bridge_get_selected(app, group, &current) == CUI_BRIDGE_OK &&
+           current.slot == first.slot);
+    assert(cui_bridge_node_remove(app, second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_ITEM, "replacement", &replacement) ==
+           CUI_BRIDGE_OK);
+    assert(replacement.slot == second.slot && replacement.generation != second.generation);
+
+    cui_bridge_notification_v1 before, value;
+    memset(&before, 0xa5, sizeof before);
+    memcpy(&value, &before, sizeof value);
+    char text = 'x';
+    uint32_t required = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
+                                                 &value, &text, 0,
+                                                 &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && text == 'x' && !memcmp(&value, &before, sizeof value));
+    value = read_menu_notification(app);
+    check_menu_command(value, CUI_BRIDGE_MENU, group, second,
+                       CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3);
+    empty(app);
+    open_commands(app, CUI_BRIDGE_MENU, group);
+    target(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, group) == CUI_BRIDGE_OK);
+    empty(app);
+    cui_bridge_destroy(app);
+    assert(value.payload.menu_command.command.generation == second.generation);
 }
 
 static void check_combobox_notice(cui_bridge_notification_v1 value, cui_bridge_node group,
@@ -378,12 +516,15 @@ static void sidebar_focus_carries_into_bridge(void) {
 int main(void) {
     const uint32_t required_payloads =
         CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1;
+        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+        CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     assert((cui_bridge_notification_value_payloads_v1() & required_payloads) == required_payloads);
     producers();
     repeated_and_aggregate();
     lifetime_capacity_overflow();
-    omitted_commands();
+    legacy_command_views();
+    menu_commands();
+    menu_aggregate_and_lifetime();
     combobox_legacy_projection();
     combobox_typed_reasons();
     sidebar_focus_carries_into_bridge();

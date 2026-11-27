@@ -955,6 +955,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u     /* opt-in named Footer Button activation */
 #define CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE 10u     /* opt-in built-in Dialog dismissal */
 #define CUI_BRIDGE_PAYLOAD_COMBOBOX 11u         /* opt-in ComboBox change reason */
+#define CUI_BRIDGE_PAYLOAD_MENU_COMMAND 12u    /* opt-in Menu or DropdownButton item activation */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1026,6 +1027,14 @@ typedef struct {
     uint32_t reason;
     cui_bridge_node selected;
 } cui_bridge_combobox_notice_v1;
+/* The final accepted Item of a retained Menu or DropdownButton command step.
+ * Command matches legacy.selected. Source and event_index require the
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags. The index belongs to the enclosing frame.
+ * The copied handle survives removal of the Item. */
+typedef struct {
+    cui_bridge_node command;
+    uint32_t source, flags, event_index;
+} cui_bridge_menu_command_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1036,6 +1045,7 @@ typedef union {
     cui_bridge_dialog_action_notice_v1 dialog_action;
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_combobox_notice_v1 combobox;
+    cui_bridge_menu_command_notice_v1 menu_command;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1072,6 +1082,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_ACTION)
 #define CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 (1u << CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE)
 #define CUI_BRIDGE_VALUE_COMBOBOX_V1 (1u << CUI_BRIDGE_PAYLOAD_COMBOBOX)
+#define CUI_BRIDGE_VALUE_MENU_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_MENU_COMMAND)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1084,6 +1095,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * its original result. No extra event or evidence for an authored Footer.
  * COMBOBOX: query and selection reasons on the existing aggregate CHANGE.
  * Unrequested records retain LEGACY, including text and selected Item.
+ * MENU_COMMAND: opt-in ACTIVATE for an Item command from Menu/DropdownButton.
+ * Its legacy.type is CHANGE. Without the bit the record remains CHANGE/LEGACY.
+ * The primary DropdownButton Click remains ACTIVATE/NONE.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

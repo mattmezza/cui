@@ -5,6 +5,8 @@ DropdownButton command producers in `bridge_render_group`. Immediate
 [Simple Menu](../SIMPLE_MENU_EVENTS.md) and [DropdownButton](../DROPDOWN_EVENTS.md)
 already expose synchronous activation observers. The broader
 [component event coverage](COMPONENT_EVENTS_REMAINING.md) tracks other families.
+The [retained C view](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
+is implemented. The owning builder views remain proposed.
 
 | Interaction | State owner and timing | Current result and dispatch |
 | --- | --- | --- |
@@ -19,7 +21,7 @@ longer resolves. The bridge and retained builders still operate on their owner
 thread. They do not invoke user code during polling. Immediate C observer
 payloads remain borrowed for the callback, with pointer-free copies available.
 
-## Proposed contract and alternatives
+## Contract and alternatives
 
 Add the opt-in `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` bit for tag 12. Its
 pointer-free `cui_bridge_menu_command_notice_v1` fits in the existing V1 union.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C can opt into typed Menu and DropdownButton Item activations with
+  the captured command handle and available input evidence. Existing Change
+  callbacks and the separate primary Click preserve their behavior.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into
   distinct ComboBox query and selection reasons on existing queued Change
   records. Callback behavior stays the same.

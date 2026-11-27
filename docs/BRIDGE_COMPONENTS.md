@@ -27,8 +27,8 @@ event layout, and functions are unchanged. New kinds are appended.
 | Accordion | `cui_accordion`, optional `cui_accordion_present` | per-Item open state, change, disabled | Up to 64 Items. [Retained C presentation and opening policy](#style-retained-accordion-and-collapsible-from-c). |
 | Item | Composite descriptor | label, disabled, optional panel children | Must belong to group |
 | Select | `cui_select` | selected Item, change, disabled | Up to 64 Items; viewport is app surface |
-| ComboBox | `cui_combobox` | query edit model, selected Item, change, disabled. Opt-in [query and selection reasons](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons) in retained C. | Up to 64 Items, 4096 UTF-8 query bytes |
-| DropdownButton | `cui_dropdown_button` | action click, selected menu Item, change, disabled | Up to 64 leaf menu actions |
+| ComboBox | `cui_combobox` | query edit model, selected Item, change, disabled. Opt-in [query and selection reasons](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons) in retained C and the builders. | Up to 64 Items, 4096 UTF-8 query bytes |
+| DropdownButton | `cui_dropdown_button` | action click, selected menu Item, change, disabled. Opt-in [Item activation](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations) in retained C. | Up to 64 leaf menu actions |
 | Dialog | `cui_surface_begin`, `cui_dialog_compose_v1` | open, close result, child body, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
 | AlertDialog | `cui_alert_dialog`, `cui_dialog_compose_v1` | open, accept/cancel/close result, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
 | Sheet | `cui_surface_begin` | open, close result, child body | Default right edge |

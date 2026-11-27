@@ -163,6 +163,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
+        "Item command activation has an opt-in retained C poll. The language builders expose the legacy Change snapshot and separate primary Click.",
         {
           "header": "include/cui/cui_dropdown_button_styles.h",
           "languages": [
@@ -855,7 +856,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Item command activation has an opt-in retained C poll. The language builders expose the legacy Change snapshot. Synchronous per-command callbacks are immediate C."
+      ]
     },
     {
       "name": "Popover",

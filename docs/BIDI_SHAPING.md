@@ -156,11 +156,14 @@ a HarfBuzz output cluster. HarfBuzz's REMOVE_DEFAULT_IGNORABLES flag lets joinin
 variation selectors and tags affect shaping without requiring standalone cmap
 entries. Coverage uses actual shaped output, not nominal cmap checks: valid
 normalization/composition can cover combining sequences even when a standalone
-mark has no cmap entry. Every visible shaped glyph must be nonzero.
-No complete covering face, or any shaped glyph zero, yields explicit
+mark has no cmap entry. A face that covers the run has only nonzero shaped
+glyphs. Under the default policy, if no face covers a run, layout returns
 `CUI_TEXT_LAYOUT_MISSING_GLYPH` and preserves the output pointer. Ordinary draw
-returns false with no callbacks if layout/coverage fails; ordinary measure returns
-{0,0}. Missing-glyph tofu is not reported as a successful fallback layout.
+returns false without emitting glyphs. Ordinary measure returns `{0, 0}`.
+Set `CUI_FONT_MISSING_GLYPH_PLACEHOLDER` on the root font to use the primary
+face's shaped run as a last resort. It keeps glyph zero for any coverage gaps
+and retains the original clusters and positions. A complete fallback always
+wins. [Setup and invalidation](TEXT.md#keep-rendering-when-a-glyph-is-missing)
 
 Runs use their selected faces for both HarfBuzz shaping and FreeType rasterization.
 All glyph origins share one baseline. If fallback is actually used, ascent and

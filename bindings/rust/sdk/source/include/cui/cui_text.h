@@ -41,6 +41,17 @@ bool cui_font_set_fallbacks(cui_font *font, cui_font *const *fallbacks, size_t c
 /* Opens and owns every path transactionally. Replacement/close release owned
  * references, while existing layouts retain their actual faces independently. */
 bool cui_font_register_fallbacks(cui_font *font, const char *const *paths, size_t count);
+typedef enum {
+    CUI_FONT_MISSING_GLYPH_ERROR,
+    CUI_FONT_MISSING_GLYPH_PLACEHOLDER
+} cui_font_missing_glyph_policy;
+/* Configure the root font used by measurement and paint. The default is ERROR.
+ * PLACEHOLDER first tries the same complete-run fallbacks, then keeps the primary
+ * run's shaped glyphs, including glyph zero (.notdef) for unavailable coverage.
+ * Requires the bidi text build. Invalid/unsupported settings return false and
+ * preserve the policy. Set between frames, then call cui_text_metrics_changed
+ * on each context using the font. Existing layouts retain their shaped glyphs. */
+bool cui_font_set_missing_glyph_policy(cui_font *, cui_font_missing_glyph_policy);
 /* Selected-face metrics suitable for cui_config.font_metrics. Failure preserves out. */
 bool cui_font_get_metrics(void *font, float size, cui_text_style style, cui_font_metrics *out);
 cui_size cui_font_measure(void *font, cui_str text, float size);
@@ -114,8 +125,9 @@ typedef struct {
  * boundaries. Language is a BCP47 tag or NULL for "und". Layout owns glyph/run
  * data and retains face references; input may be reused after return. Closing
  * fonts or replacing style/fallback registrations does not invalidate a layout.
- * Fallback chooses a complete script/directional subrun; absent coverage returns
- * MISSING_GLYPH, including shaped glyph zero, without publishing a layout.
+ * Fallback chooses a complete script/directional subrun. By default absent
+ * coverage returns MISSING_GLYPH without publishing a layout. With PLACEHOLDER,
+ * uncovered runs can contain primary-face glyph zero.
  * Operations involving fonts are UI-thread confined. Failure preserves *out. */
 cui_text_layout_status cui_font_layout_line(cui_font *font, cui_str paragraph, float size,
                                             cui_text_style style, cui_bidi_direction direction,

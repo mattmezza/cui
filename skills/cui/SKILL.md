@@ -599,6 +599,11 @@ color as its fallback. Explicit component options override the scope. See
 the same defaults through the optional bridge setter and all five language
 builders. Probe support when loading an older provider.
 
+Native C hosts with bidi can use `cui_font_set_missing_glyph_policy` to opt into
+the primary font's missing-glyph placeholder after registered fallback attempts.
+Use the same font for layout and paint. When changing the policy between frames,
+call `cui_text_metrics_changed` on each affected context. See `docs/TEXT.md`.
+
 For Spinner, read `docs/SPINNER.md`. Immediate C `cui_spinner_ex` supports
 decorative custom painting and finite easing turns, including reduced ease(0).
 Retained C and Python, JS/TS, Go and Rust offer an opt-in rotating catalog icon

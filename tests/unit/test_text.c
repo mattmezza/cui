@@ -475,13 +475,59 @@ static void fallback_contracts(const char *primary_path, cui_font *const *fallba
                                 CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL,
                                 &sentinel) == CUI_TEXT_LAYOUT_MISSING_GLYPH &&
            sentinel == layout);
+    const cui_str mixed = string("AB" "\xf4\x8f\xbf\xbf" "CD");
     raster missing = {0};
+    assert(!cui_font_draw(root, mixed, 24, 0, 0, emit, &missing) && missing.count == 0);
     assert(!cui_font_draw(root, string("abc\n\xf4\x8f\xbf\xbf"), 24, 0, 0, emit, &missing) &&
            missing.count == 0);
     cui_size bounds = cui_font_measure(root, string("\xf4\x8f\xbf\xbf"), 24);
     assert(bounds.width == 0 && bounds.height == 0);
     cui_text_layout_destroy(layout);
+
+    const cui_str arabic = string("السَّلَامُ");
+    cui_text_layout *full = NULL;
+    assert(cui_font_layout_line(root, arabic, 24, (cui_text_style){0}, CUI_BIDI_RTL, 0, SIZE_MAX,
+                                NULL, &full) == CUI_TEXT_LAYOUT_OK);
+    assert(cui_text_layout_get(full, &view));
+    size_t covering_face = view.runs[0].face_index;
+    cui_text_layout_destroy(full);
+    assert(!cui_font_set_missing_glyph_policy(NULL, CUI_FONT_MISSING_GLYPH_PLACEHOLDER));
+    assert(cui_font_set_missing_glyph_policy(root, CUI_FONT_MISSING_GLYPH_PLACEHOLDER));
+    assert(!cui_font_set_missing_glyph_policy(root, (cui_font_missing_glyph_policy)-1));
+    assert(cui_font_layout_line(root, mixed, 24, (cui_text_style){0}, CUI_BIDI_LTR, 0, SIZE_MAX,
+                                NULL, &layout) == CUI_TEXT_LAYOUT_OK);
+    assert(cui_text_layout_get(layout, &view));
+    assert(view.run_count == 1 && view.runs[0].face_index == 0 && view.glyph_count == 5);
+    for (size_t i = 0; i < view.glyph_count; ++i)
+        assert((view.glyphs[i].glyph_id == 0) == (i == 2));
+    assert(view.glyphs[2].cluster_byte == 2 && view.glyphs[2].x_advance > 0);
+    cui_text_selection_rect box;
+    size_t selection_count;
+    assert(cui_text_layout_selection(layout, 2, 6, &box, 1, &selection_count) ==
+           CUI_TEXT_LAYOUT_OK);
+    assert(selection_count == 1 && box.bounds.w == view.glyphs[2].x_advance);
+    bounds = cui_font_measure(root, mixed, 24);
+    assert(bounds.width == view.width && bounds.height == view.height);
+    assert(cui_font_draw(root, mixed, 24, 0, 0, emit, &missing) && missing.count == 5);
+
+    /* A full covering fallback still wins while placeholder mode is on. */
+    assert(cui_font_layout_line(root, arabic, 24, (cui_text_style){0}, CUI_BIDI_RTL, 0, SIZE_MAX,
+                                NULL, &full) == CUI_TEXT_LAYOUT_OK);
+    assert(cui_text_layout_get(full, &view));
+    assert(view.runs[0].face_index == covering_face);
+    for (size_t i = 0; i < view.glyph_count; ++i)
+        assert(view.glyphs[i].glyph_id != 0);
+    cui_text_layout_destroy(full);
+    assert(cui_font_layout_line(root, string("\xff"), 24, (cui_text_style){0}, CUI_BIDI_LTR, 0,
+                                SIZE_MAX, NULL, &full) == CUI_TEXT_LAYOUT_INVALID);
+    assert(cui_font_set_missing_glyph_policy(root, CUI_FONT_MISSING_GLYPH_ERROR));
+    assert(cui_font_layout_line(root, mixed, 24, (cui_text_style){0}, CUI_BIDI_LTR, 0, SIZE_MAX,
+                                NULL, &full) == CUI_TEXT_LAYOUT_MISSING_GLYPH);
     cui_font_close(root);
+    raster retained_placeholder = {0};
+    assert(cui_text_layout_draw(layout, 0, 0, emit, &retained_placeholder));
+    assert(retained_placeholder.hash == missing.hash && retained_placeholder.count == missing.count);
+    cui_text_layout_destroy(layout);
     /* Fallback style registration selects a whole actual bold face; layouts
      * retain it even when the style is removed and source fonts are closed. */
     if (needs_arabic) {

@@ -663,11 +663,12 @@
       "state_types": [],
       "state_ownership": "Caller owns label text.",
       "interaction": "Optional semantic control association; presentation has no action callback.",
-      "usage": "Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon.",
+      "usage": "Compose secondary text, Unicode highlights and private scalar masking with cui_label_options. Both immediate Label routes can share scoped size and solid color with an Icon. Native C hosts can opt into missing-glyph placeholders on their font.",
       "docs": [
         "docs/COMPONENTS.md",
         "docs/TYPOGRAPHY.md",
-        "docs/LABEL.md"
+        "docs/LABEL.md",
+        "docs/TEXT.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",

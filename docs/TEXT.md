@@ -65,6 +65,44 @@ when overflow must remain hidden. For strict UTF-8 paragraphs with explicit hard
 breaks and optional color spans, `cui_text_paragraph_colored` selects word wrapping
 with its `wrap` argument.
 
+## Keep rendering when a glyph is missing
+
+With native bidi text enabled, CUI tries the primary face and its registered
+fallbacks in order for each script and direction run. If none covers a run
+completely, the default policy reports `CUI_TEXT_LAYOUT_MISSING_GLYPH`.
+Measurement and rendering of that text can fail.
+
+An app that displays user text can opt into placeholders on its root font
+before creating the context and renderer. Use this same font for layout and
+paint.
+
+```c
+cui_font *font = cui_font_open(font_path);
+if (!font)
+    return false;
+if (!cui_font_set_missing_glyph_policy(font, CUI_FONT_MISSING_GLYPH_PLACEHOLDER)) {
+    cui_font_close(font);
+    return false;
+}
+```
+
+The app still gets its first complete registered fallback. In an uncovered run,
+the primary face's supported glyphs stay visible and its glyph zero
+(`.notdef`) stands in for missing coverage. Its appearance and advance come
+from the font. The original UTF-8 bytes and cluster offsets stay available to
+selection and hit testing. Register fallbacks to supply the actual glyphs.
+
+Use `CUI_FONT_MISSING_GLYPH_ERROR` to restore strict handling. Change policy
+between frames and call `cui_text_metrics_changed(ui)` on each context that
+uses the font. Existing layout snapshots keep their resolved shape. Builds
+without bidi reject the policy setter and keep legacy rendering. Invalid
+text, failed font loads and other render errors still propagate.
+
+Software and the SDL software host have headless coverage for contextual
+text with placeholders. The setter is available to native C callers. WASM
+Canvas uses browser font stacks. Bridge and language builder support remains
+open. [Font fallback](BIDI_SHAPING.md#explicit-caller-registered-font-fallback)
+
 ## Embed fonts in a native executable
 
 `cui_font_open_memory(const void *data, size_t size)` opens the first face in

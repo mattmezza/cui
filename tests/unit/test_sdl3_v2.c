@@ -319,6 +319,51 @@ static void compare_upload(cui_sdl3 *s, cui_software *cpu, cui_draw_list_v2 *lis
                captured[i * 4 + 2] == expected[i * 4 + 2]);
     }
 }
+static void missing_glyph_frame(cui_sdl3 *s, cui_software *cpu, cui_font *font,
+                                cui_render_v2_options options) {
+    if (!cui_font_text_capabilities())
+        return;
+    static const cui_text_color_span span = {1, 5, {0, 0, 240, 255}};
+    cui_str text = cui_string("A" "\xf4\x8f\xbf\xbf" "B");
+    cui_draw_command commands[] = {
+        {.type = CUI_DRAW_TEXT,
+         .bounds = {1, 1, 30, 17},
+         .text = text,
+         .font_size = 13,
+         .color = {220, 0, 0, 255},
+         .text_source = {text, 0, text.length},
+         .text_colors = &span,
+         .text_color_count = 1},
+        {.type = CUI_DRAW_RECT, .bounds = {1, 21, 3, 2}, .color = {0, 220, 0, 255}},
+    };
+    cui_draw_list v1 = {commands, 2, 32, 24};
+    cui_draw_command_v2 v2_commands[] = {legacy(commands[0]), legacy(commands[1])};
+    cui_draw_list_v2 v2 = make_list(v2_commands, 2);
+    const cui_color black = {0, 0, 0, 255};
+    size_t previous_presents = presents;
+    assert(!cui_software_render(cpu, &v1, black));
+    assert(!cui_sdl3_render(s, &v1, black));
+    assert(cui_sdl3_render_v2(s, &v2, black, &options) != CUI_OK);
+    assert(presents == previous_presents);
+    assert(cui_font_set_missing_glyph_policy(font, CUI_FONT_MISSING_GLYPH_PLACEHOLDER));
+
+    assert(cui_software_render(cpu, &v1, black));
+    const unsigned char *pixels = cui_software_pixels(cpu, NULL, NULL);
+    assert(pixels[(22 * 32 + 1) * 4 + 1] == 220);
+    assert(cui_sdl3_render(s, &v1, black));
+    assert(captured[(22 * 32 + 1) * 4 + 1] == 220);
+    bool regular_ink = false, placeholder_ink = false;
+    for (size_t i = 0; i < 20 * 32; ++i) {
+        regular_ink |= captured[i * 4] > 110;
+        placeholder_ink |= captured[i * 4 + 2] > 110;
+    }
+    assert(regular_ink && placeholder_ink);
+    compare_upload(s, cpu, &v2, options);
+    assert(captured[(22 * 32 + 1) * 4 + 1] == 220);
+    assert(presents == previous_presents + 2);
+    active_list = NULL;
+    assert(cui_font_set_missing_glyph_policy(font, CUI_FONT_MISSING_GLYPH_ERROR));
+}
 int main(int argc, char **argv) {
     assert(argc == 2);
     SDL_SetMainReady();
@@ -582,6 +627,10 @@ int main(int argc, char **argv) {
     assert(stats.entries == original.cache.entries &&
            stats.coverage_bytes == original.cache.coverage_bytes &&
            stats.hits == original.cache.hits && stats.misses == original.cache.misses);
+    cpu = cui_software_create(32, 24, font);
+    assert(cpu);
+    missing_glyph_frame(s, cpu, font, info.defaults);
+    cui_software_destroy(cpu);
     cui_sdl3_destroy(s);
     assert(!live);
     cui_font_close(font);

@@ -139,6 +139,9 @@ Keep the old font alive until its outstanding draw lists have been consumed. Fon
 fetch fonts, discover installed families, or synthesize bold or italic faces.
 An unset named-family variant uses that family's regular face. Unknown families
 fall back to the default family's requested style and then its regular face.
+For user text, native C hosts can register script fallbacks and opt into the
+selected primary font's missing-glyph placeholder once those fallbacks are
+exhausted. [Configure glyph coverage](TEXT.md#keep-rendering-when-a-glyph-is-missing)
 
 The native `cui_font_measure`, `cui_font_measure_styled`, and
 `cui_font_get_metrics` functions already accept `void *` as their first

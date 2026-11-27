@@ -43,6 +43,9 @@ struct cui_font {
     struct cui_font **fallbacks;
     size_t fallback_count;
     bool owns_fallbacks;
+#ifdef CUI_TEXT_BIDI
+    cui_font_missing_glyph_policy missing_glyph_policy;
+#endif
 };
 /* Owned-only numeric admission. NULL-owner public paths retain their original
  * casts/limits; V2 source density can reach64 without changing logical shaping. */
@@ -328,6 +331,19 @@ bool cui_font_register_fallbacks(cui_font *font, const char *const *paths, size_
     replace_fallbacks(font, copy, count, true);
     return true;
 }
+bool cui_font_set_missing_glyph_policy(cui_font *font, cui_font_missing_glyph_policy policy) {
+#ifdef CUI_TEXT_BIDI
+    if (!font ||
+        (policy != CUI_FONT_MISSING_GLYPH_ERROR && policy != CUI_FONT_MISSING_GLYPH_PLACEHOLDER))
+        return false;
+    font->missing_glyph_policy = policy;
+    return true;
+#else
+    (void)font;
+    (void)policy;
+    return false;
+#endif
+}
 #ifdef CUI_TEXT_BIDI
 typedef struct text_lines {
     cui_text_layout *layout;
@@ -541,6 +557,7 @@ static cui_text_layout_status font_layout_line_owned(cui_font *font, cui_str tex
     hb_script_t *scripts = NULL;
     cui_bidi_run *bidi_runs = NULL;
     layout_segment *segments = NULL;
+    hb_buffer_t *incomplete_primary = NULL;
     size_t segment_count = 0, glyph_count = 0;
     bool uses_fallback = false;
     cui_text_layout_status status = CUI_TEXT_LAYOUT_MEMORY;
@@ -738,13 +755,22 @@ static cui_text_layout_status font_layout_line_owned(cui_font *font, cui_str tex
                 covered = true;
                 break;
             }
-            hb_buffer_destroy(attempt);
+            if (f == 0 && font->missing_glyph_policy == CUI_FONT_MISSING_GLYPH_PLACEHOLDER)
+                incomplete_primary = attempt;
+            else
+                hb_buffer_destroy(attempt);
             seg->buffer = NULL;
         }
         if (!covered) {
-            status = CUI_TEXT_LAYOUT_MISSING_GLYPH;
-            goto done;
+            if (!incomplete_primary) {
+                status = CUI_TEXT_LAYOUT_MISSING_GLYPH;
+                goto done;
+            }
+            seg->buffer = incomplete_primary;
+        } else if (incomplete_primary) {
+            hb_buffer_destroy(incomplete_primary);
         }
+        incomplete_primary = NULL;
         cui_font *run_face = layout->faces[seg->face_index];
         if (seg->face_index)
             uses_fallback = true;
@@ -885,6 +911,8 @@ static cui_text_layout_status font_layout_line_owned(cui_font *font, cui_str tex
     layout = NULL;
     status = CUI_TEXT_LAYOUT_OK;
 done:
+    if (incomplete_primary)
+        hb_buffer_destroy(incomplete_primary);
     for (size_t i = 0; i < segment_count; ++i)
         if (segments[i].buffer)
             hb_buffer_destroy(segments[i].buffer);

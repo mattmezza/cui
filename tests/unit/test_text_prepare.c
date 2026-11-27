@@ -519,6 +519,9 @@ int main(int argc, char **argv) {
     assert(argc == 4);
     cui_font *font = cui_font_open(argv[1]), *bold = cui_font_open(argv[2]);
     assert(font && bold);
+#if !defined(CUI_TEXT_BIDI) && !defined(CUI_TEXT_BASELINE_CAPTURE)
+    assert(!cui_font_set_missing_glyph_policy(font, CUI_FONT_MISSING_GLYPH_PLACEHOLDER));
+#endif
     assert(cui_font_set_style(font, (cui_text_style){.weight = CUI_TEXT_WEIGHT_BOLD}, bold));
 #ifdef CUI_TEXT_BASELINE_CAPTURE
     baseline(font);

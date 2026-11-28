@@ -1456,6 +1456,41 @@ CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/picker-cal
 CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/picker_callbacks.ts
 ```
 
+### Handle picker changes in Go
+
+Use `OnDateChange` on Calendar or DatePicker, `OnTimeValueChange` on the
+default TimeField, and `OnColorChange` on ColorPicker. Check the individual
+categories with `app.InteractionNotificationCategoriesV1()`. Each handler
+takes the corresponding owned notification by value.
+
+```go
+date.OnDateChange(func(event cui.DateChangeNotificationV1) {
+    value := event.Date
+    label.SetText(fmt.Sprintf("%04d-%02d-%02d", value.Year, value.Month, value.Day))
+})
+```
+
+Handlers run during `Dispatch` or `Run` after the bridge step. Use
+`SetDateChangeHandler`, `SetTimeValueChangeHandler` or
+`SetColorChangeHandler` for checked replacement on a mounted control. Pass
+`nil` to restore ordinary Change. Later records in the same drain use the
+current handler. The stored date, time and color remain readable after
+the owner is removed or the app closes. A configured localized TimeField
+uses `OnTimeFieldChange`. To configure an existing default TimeField for
+localized time, clear its default value handler first.
+
+Run the form with the bundled source or an explicit shared provider.
+With an SDL-enabled shared provider, pass `-font /path/to/font.ttf` for a
+native window.
+[Go build guide](GO_BUILDERS.md) ·
+[Launch settings form source](../bindings/go/examples/picker_callbacks/main.go)
+
+```sh
+cd bindings/go
+go run ./examples/picker_callbacks
+CUI_BRIDGE_LIBRARY="$PWD/../../build/libcui_bridge.so" go run -tags cui_dynamic ./examples/picker_callbacks
+```
+
 ### Read picker changes in the language builders
 
 The shared interaction poll can report `date-change` with `date` as

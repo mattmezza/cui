@@ -324,6 +324,19 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   run -tags cui_dynamic ./examples/command_callbacks)
  cui_go_dialog_action_test(command_callbacks_example_static ""
   run ./examples/command_callbacks)
+ cui_go_dialog_action_test(picker_callbacks $<TARGET_FILE:cui_bridge>
+  test -tags cui_dynamic ./cui -count=1 -run "^TestPickerCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|LocalTimeAndCloseDuringDispatch)$")
+ cui_go_dialog_action_test(picker_callbacks_static ""
+  test ./cui -count=1 -run "^TestPickerCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|LocalTimeAndCloseDuringDispatch)$")
+ cui_go_dialog_action_test(picker_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/picker_callbacks)
+ cui_go_dialog_action_test(picker_callbacks_example_static ""
+  run ./examples/picker_callbacks)
+ if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
+  cui_go_dialog_action_test(picker_callbacks_legacy "${CUI_PICKER_CALLBACKS_LEGACY_LIBRARY}"
+   test -tags cui_dynamic ./cui -count=1 -run "^TestPickerCallbacksLegacyProvider$")
+  set_tests_properties(bridge_go_dialog_action_picker_callbacks_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_OLD_PICKER_CALLBACKS=1")
+ endif()
  cui_go_dialog_action_test(combobox_callbacks_example $<TARGET_FILE:cui_bridge>
   run -tags cui_dynamic ./examples/combobox_callbacks)
  cui_go_dialog_action_test(combobox_callbacks_example_static ""

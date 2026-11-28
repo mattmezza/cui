@@ -252,8 +252,11 @@ func (n *Node) LocalizedTime(c TimeFieldConfig) *Node {
 	return n
 }
 func (n *Node) SetLocalizedTime(c TimeFieldConfig) error {
-	if n == nil || n.kind != 55 || n.removed {
+	if n == nil || n.kind != timeFieldKind || n.removed {
 		return errors.New("localized time requires live TimeField")
+	}
+	if n.pickerCallbacks.time != nil {
+		return errors.New("clear the default TimeField callback before configuring localized time")
 	}
 	b, e := timeWire(c)
 	if e != nil {

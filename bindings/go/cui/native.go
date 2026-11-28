@@ -1390,9 +1390,17 @@ const (
 	comboboxKind           = C.CUI_BRIDGE_COMBOBOX
 	commandKind            = C.CUI_BRIDGE_COMMAND
 	treeKind               = C.CUI_BRIDGE_TREE
+	timeFieldKind          = C.CUI_BRIDGE_TIME_FIELD
+	colorPickerKind        = C.CUI_BRIDGE_COLOR_PICKER
+	calendarKind           = C.CUI_BRIDGE_CALENDAR
+	datePickerKind         = C.CUI_BRIDGE_DATE_PICKER
+	pickerDateMask         = pickerCallbackMask(C.CUI_BRIDGE_VALUE_DATE_V1)
+	pickerTimeMask         = pickerCallbackMask(C.CUI_BRIDGE_VALUE_TIME_V1)
+	pickerColorMask        = pickerCallbackMask(C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
 	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_COMBOBOX_V1 | C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
-		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1
+		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
+		C.CUI_BRIDGE_VALUE_DATE_V1 | C.CUI_BRIDGE_VALUE_TIME_V1 | C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1
 )
 
 type App struct {
@@ -1412,6 +1420,7 @@ type App struct {
 	inputSubmitEvents    bool
 	dialogCallbacks      dialogCallbackCategories
 	comboboxEvents       bool
+	pickerEvents         pickerCallbackMask
 	menuCommandEvents    bool
 	commandEvents        bool
 	treeChangeEvents     bool
@@ -1439,6 +1448,7 @@ type Node struct {
 	dialogActionHandler      func(DialogActionNotificationV1)
 	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
 	comboboxChangeHandler    func(ComboBoxChangeNotificationV1)
+	pickerCallbacks          pickerCallbacks
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
 	commandActivateHandler   func(CommandNotificationV1)
@@ -2173,6 +2183,7 @@ func (a *App) Close() error {
 		n.timeChange, n.onSubmit = nil, nil
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		n.comboboxChangeHandler = nil
+		n.pickerCallbacks = pickerCallbacks{}
 		n.menuCommandHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		n.treeChangeHandler, n.treeActivateHandler = nil, nil
@@ -2789,6 +2800,7 @@ func (a *App) Mount(root *Node) error {
 	usesTreeChanges := false
 	usesTreeActivations := false
 	var dialogCallbacks dialogCallbackCategories
+	var pickerCategories pickerCallbackMask
 	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
 	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
@@ -2863,6 +2875,11 @@ func (a *App) Mount(root *Node) error {
 			return err
 		}
 		dialogCallbacks |= categories
+		picker := n.pickerCallbacks.categories()
+		if err := a.requirePickerCallbacks(picker &^ pickerCategories); err != nil {
+			return err
+		}
+		pickerCategories |= picker
 		if n.comboboxChangeHandler != nil && !usesComboBoxCallbacks {
 			if err := a.requireComboBoxCallbacks(); err != nil {
 				return err
@@ -3732,6 +3749,7 @@ func (a *App) Mount(root *Node) error {
 	a.buttonGroupEvents = usesButtonGroupSelection
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	a.dialogCallbacks |= dialogCallbacks
+	a.pickerEvents |= pickerCategories
 	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
 	a.commandEvents = a.commandEvents || usesCommands
@@ -4284,6 +4302,7 @@ func (a *App) Dispatch() (int, error) {
 	// Newly enabled owner categories participate in the next drain.
 	var dispatchMask C.uint32_t
 	if a != nil {
+		dispatchMask |= C.uint32_t(a.pickerEvents)
 		if a.dialogCallbacks&dialogActionCallbacks != 0 {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
 		}
@@ -4331,6 +4350,12 @@ func (a *App) Dispatch() (int, error) {
 		}
 		count++
 		switch {
+		case delivery.date != nil:
+			delivery.date.Node.pickerCallbacks.date(*delivery.date)
+		case delivery.time != nil:
+			delivery.time.Node.pickerCallbacks.time(*delivery.time)
+		case delivery.color != nil:
+			delivery.color.Node.pickerCallbacks.color(*delivery.color)
 		case delivery.combobox != nil:
 			delivery.combobox.Node.comboboxChangeHandler(*delivery.combobox)
 		case delivery.menuCommand != nil:
@@ -4438,6 +4463,7 @@ func (n *Node) Remove() error {
 		x.timeChange, x.onSubmit = nil, nil
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		x.comboboxChangeHandler = nil
+		x.pickerCallbacks = pickerCallbacks{}
 		x.menuCommandHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		x.treeChangeHandler, x.treeActivateHandler = nil, nil
@@ -8805,6 +8831,9 @@ type retainedDispatchEvent struct {
 	action              *DialogActionNotificationV1
 	close               *DialogCompletedCloseNotificationV1
 	combobox            *ComboBoxChangeNotificationV1
+	date                *DateChangeNotificationV1
+	time                *TimeChangeNotificationV1
+	color               *ColorChangeNotificationV1
 	menuCommand         *MenuCommandNotificationV1
 	palette             *CommandNotificationV1
 	paletteHandler      func(CommandNotificationV1)
@@ -8870,6 +8899,15 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	switch raw.payload_kind {
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		return mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_DATE:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_DATE_V1 != 0 && n != nil && n.pickerCallbacks.date != nil
+	case C.CUI_BRIDGE_PAYLOAD_TIME:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_TIME_V1 != 0 && n != nil && n.pickerCallbacks.time != nil
+	case C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1 != 0 && n != nil && n.pickerCallbacks.color != nil
 	case C.CUI_BRIDGE_PAYLOAD_COMBOBOX:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_COMBOBOX_V1 != 0 && n != nil && n.comboboxChangeHandler != nil
@@ -8898,6 +8936,9 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		submit, err := a.decodeInputSubmit(raw, text)
 		return retainedDispatchEvent{submit: &submit}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DATE, C.CUI_BRIDGE_PAYLOAD_TIME, C.CUI_BRIDGE_PAYLOAD_COLOR_RGBA:
+		notice, present, err := a.decodePickerNotificationV1(raw, text)
+		return retainedDispatchEvent{date: notice.DateChange, time: notice.TimeChange, color: notice.ColorChange}, present, err
 	case C.CUI_BRIDGE_PAYLOAD_COMBOBOX:
 		notice, err := a.decodeComboBoxChangeNotificationV1(raw, text)
 		return retainedDispatchEvent{combobox: &notice}, err == nil, err
@@ -9089,6 +9130,23 @@ func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
 	}
 	code := C.go_interaction_value_categories(wanted, &enabled)
 	return enabled, result(code)
+}
+
+func (a *App) requirePickerCallbacks(requested pickerCallbackMask) error {
+	if requested == 0 {
+		return nil
+	}
+	enabled, err := a.interactionNotificationMaskV1()
+	if err != nil {
+		return err
+	}
+	missing := requested &^ pickerCallbackMask(enabled)
+	for _, category := range interactionValueCategoriesV1 {
+		if missing&pickerCallbackMask(category.mask) != 0 {
+			return fmt.Errorf("%w: %s", ErrPickerCallbacksUnavailable, category.category)
+		}
+	}
+	return nil
 }
 
 func hasInteractionGroupV1() bool {

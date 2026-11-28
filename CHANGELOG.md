@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Calendar, DatePicker, default TimeField and ColorPicker can handle typed
-  applied values after step in Python, JavaScript and TypeScript. Ordinary
+  applied values after step in Python, JavaScript, TypeScript and Go. Ordinary
   Change remains available.
 
 - Python, JavaScript, TypeScript, Go and Rust ComboBox can handle copied

@@ -598,6 +598,8 @@ ColorPicker RGBA with `on_color_change`. Probe Python's shared interaction
 categories or use `picker_callback_categories_v1` in JS/TS. Pass `None` or
 `null` respectively to restore ordinary Change. Configured localized TimeField
 uses `on_time_change` in Python and `on_localized_change` in JS/TS.
+Go uses `OnDateChange`, `OnTimeValueChange` and `OnColorChange`. Clear a
+default Go time handler before configuring its field for localized time.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the launch settings forms.
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,

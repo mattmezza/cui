@@ -177,8 +177,8 @@ optional typed command handler, with the original CHANGE available as a fallback
 The [shared typed stream](../BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
 is available in retained C and all five language builders. It offers opt-in
 typed Calendar and DatePicker dates, default TimeField times and ColorPicker
-RGBA. Python, JavaScript and TypeScript also dispatch them through optional typed
-owner handlers. [Picker callback checkpoint](RETAINED_PICKER_CALLBACKS.md)
+RGBA. Python, JavaScript, TypeScript and Go also dispatch them through optional
+typed owner handlers. [Picker callback checkpoint](RETAINED_PICKER_CALLBACKS.md)
 The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. Each language builder also has
 separate post-step handlers for changes and confirmations, with ordinary

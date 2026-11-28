@@ -60,3 +60,39 @@ ordinary Button event and add another drain path.
 
 The Sidebar family remains partially verified. Hierarchical retained items,
 compact authored regions and physical assistive-technology acceptance are open.
+
+## Compact rail checkpoint
+
+| Path | Current ownership and behavior | Proposed addition |
+| --- | --- | --- |
+| Immediate C | Sidebar sections receive the effective Icon collapse state synchronously. Menu Items can draw caller-authored artwork. The app holds the Item state and callback userdata. | Reuse section and icon-content submission as it exists. |
+| Retained C | The app owns keyed Items and expanded sections. A visible Item queues Sidebar Change then Item Click during step. Pinned Buttons queue only their own Clicks. Applications drain owned records after step. | Allow one decorative Icon child on each Sidebar Item and two independent compact section roles. Keep the event records, ordering and lifetimes. |
+| Python, JavaScript, TypeScript, Go and Rust | Existing flat navigation and events remain supported. | Document compact C slots and Item artwork as C availability. Dedicated language builders remain open. |
+
+Keep the Item's text as its accessible name in both layouts. Its Icon
+draws inside the row and has no independent semantic target or event. Reuse
+the existing retained Icon catalog and owned SVG configuration. An
+unconfigured Icon draws nothing. The app holds the same Item, Icon and
+selection while switching the presentation. There is no new handler,
+userdata ownership, input dispatch, value proposal or propagation behavior.
+
+Extend the existing factory with Compact Header and Compact Footer roles,
+each available once outside the 64-Item body. Only the active pair is
+submitted. Omitted nodes stay live. Normal frame omission withdraws their
+input and accessibility targets. There is no implicit focus transfer between
+a pair of unrelated, app-authored controls. Ordinary removal releases the
+section subtree or the Icon and its resource reference.
+
+Reusing the Icon child preserves the typed SVG presentation API and allows
+custom art and color. A string-only icon property would constrain the rail to
+catalog names. Separate per-mode Columns give the app control of the narrow
+rail geometry. Sharing the expanded Column would require implicit truncation
+or an extra responsive condition on each authored descendant.
+
+1. Extend the existing creation and rendering paths. Preserve the existing
+   numeric roles and ABI. Use the same retained handles and event queue.
+2. Verify layout, visible artwork, one activation for mouse, touch,
+   keyboard and accessibility, disabled and omitted controls, resource
+   ownership, and round-trip collapse behavior.
+3. Demonstrate both rail presentations in the C workspace. Update the guide,
+   binding coverage and generated consumer resources.

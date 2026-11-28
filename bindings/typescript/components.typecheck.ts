@@ -24,6 +24,21 @@ const picker=c.date_picker('birthday').date_value(1980,1,1).open();
 const app=new c.App({backend:'headless'}).mount(c.column().children(calendar,tree,dialog,picker,c.image('photo').image_rgba(new Uint8Array(16),2,2)));
 if (app.supports_font_placeholders()) app.font_placeholders(true).font_placeholders(false);
 if (app.supports_textarea_layout()) notes.textarea_layout({height: 120});
+const editChords = [['a', 2], ['left', 2], ['home', 0]] as const satisfies readonly c.EditKeyChord[];
+if (app.supports_edit_shortcuts()) {
+  c.input('title').suppress_edit_keys(editChords).placeholder('Title');
+  notes.suppress_edit_keys(editChords).textarea_layout();
+  c.editor('editor').suppress_edit_keys(editChords).detail('text');
+  c.input_group('group').suppress_edit_keys(editChords).detail('Title');
+  c.number_input('amount').suppress_edit_keys([['up', 0]]).range(0, 100, 1);
+  app.key('down', 'a', 2).key('down', 'page_down');
+}
+// @ts-expect-error Tab is owned by focus traversal and is outside the editing opt-out.
+notes.suppress_edit_keys([['tab', 0]]);
+// @ts-expect-error Modifier bits are numeric.
+notes.suppress_edit_keys([['a', 'ctrl']]);
+// @ts-expect-error Segmented input has its own keyboard policy.
+c.otp_input('otp').suppress_edit_keys(editChords);
 if (app.supports_combobox_notifications()) {
   const event = app.poll_combobox_notification_v1();
   if (event?.kind === 'combobox-change') {

@@ -456,8 +456,9 @@ movement, Home/End and Shift selection. Immediate C can consume a targeted key
 before submitting the field. Retained C uses
 `cui_bridge_set_suppressed_edit_keys_v1` to replace an exact list of suppressed
 key chords on Input, Textarea, Editor, Input Group and NumberInput. Empty
-restores defaults. The five language builders still require host-side
-filtering. See `docs/INPUT.md#override-a-shortcut-in-retained-c`. Editable NumberInput
+restores defaults. In Python and JS/TS, probe `supports_edit_shortcuts` and
+call `suppress_edit_keys` with key and modifier pairs. Go and Rust still
+require host-side filtering. See `docs/INPUT.md` for runnable examples. Editable NumberInput
 shares horizontal word keys and uses Up/Down to step. Single-line Input keeps
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside

@@ -2158,6 +2158,52 @@ static int array_count(napi_env env, napi_value value, uint32_t limit, uint32_t 
     }
     return 1;
 }
+typedef cui_bridge_status (*edit_shortcuts_setter)(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_key_chord_v1 *, uint32_t);
+
+static edit_shortcuts_setter load_edit_shortcuts(void) {
+    edit_shortcuts_setter setter = NULL;
+    return optional_bridge_symbol(&setter, sizeof setter, "cui_bridge_set_suppressed_edit_keys_v1")
+               ? setter : NULL;
+}
+
+static napi_value supports_edit_shortcuts(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    return napi_get_boolean(env, load_edit_shortcuts() != NULL, &result) == napi_ok ? result : NULL;
+}
+
+static napi_value set_suppressed_edit_keys(napi_env env, napi_callback_info info) {
+    napi_value v[3];
+    js_app *app;
+    js_node *node;
+    uint32_t count;
+    cui_bridge_key_chord_v1 chords[CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1];
+    if (!args(env, info, 3, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &node) ||
+        !array_count(env, v[2], CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1, &count))
+        return NULL;
+    edit_shortcuts_setter setter = load_edit_shortcuts();
+    if (!setter)
+        return fail(env, "Editing shortcuts require cui_bridge_set_suppressed_edit_keys_v1");
+    for (uint32_t i = 0; i < count; i++) {
+        napi_value pair, key, modifiers;
+        uint32_t length;
+        if (napi_get_element(env, v[2], i, &pair) != napi_ok ||
+            !array_count(env, pair, 2, &length))
+            return NULL;
+        if (length != 2)
+            return fail(env, "expected a key and modifier pair");
+        if (napi_get_element(env, pair, 0, &key) != napi_ok ||
+            napi_get_element(env, pair, 1, &modifiers) != napi_ok ||
+            !uint_arg(env, key, &chords[i].key) || !uint_arg(env, modifiers, &chords[i].modifiers))
+            return NULL;
+    }
+    cui_bridge_status code = setter(app->bridge, node->node, count ? chords : NULL, count);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
+
 static napi_value set_chart(napi_env env, napi_callback_info info) {
     napi_value v[3], pair, a, b;
     js_app *app;
@@ -3991,6 +4037,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("spinnerPresentation", spinner_presentation, 0);
     EXPORT("popoverOptions", popover_options, 0);
     EXPORT("inputLayout", input_layout, 0);
+    EXPORT("supportsEditShortcuts", supports_edit_shortcuts, 0);
+    EXPORT("setSuppressedEditKeys", set_suppressed_edit_keys, 0);
     EXPORT("textareaLayout", textarea_layout, 0);
     EXPORT("dialogOptions", dialog_options, 0);
     EXPORT("dialogSlot", dialog_slot, 0);

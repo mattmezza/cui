@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 from cui_bridge import dropdown_button, select, combobox, collapsible, alert, radio_group, tabs, accordion, item, label, App, column, checkbox, radio, switch, toggle, slider, progress, badge, input, textarea, number_input
-from cui_bridge import BridgeError, RadioPaint, RadioPaintLayer, button, tag
+from cui_bridge import BridgeError, RadioPaint, RadioPaintLayer, button, editor, input_group, settings, tag
 
 class Components(unittest.TestCase):
     def press(self, app, node):
@@ -11,6 +11,111 @@ class Components(unittest.TestCase):
         app.queue_pointer('down',x+w/2,y+h/2)
         app.queue_pointer('up',x+w/2,y+h/2)
         app.step()
+
+    def test_edit_shortcut_overrides_keep_exact_keys_and_change_callbacks(self):
+        ctrl, shift, meta = 2, 1, 8
+        for create_field in (input, textarea, editor, input_group):
+            with self.subTest(field=create_field.__name__), App(height=480) as app:
+                self.assertTrue(app.supports_edit_shortcuts())
+                changes = []
+                provided = [["a", ctrl], ["left", ctrl]]
+                field = (create_field("title", "Release notes").suppress_edit_keys(provided)
+                         .on_change(changes.append))
+                other = input("other", "Unchanged")
+                provided[0][1] = meta
+                provided.clear()
+                app.mount(column().children(field, other)).step()
+                self.press(app, field)
+                with self.assertRaises(ValueError):
+                    field.suppress_edit_keys([("end", 0), ("a", 0)])
+                app.queue_key("down", "end")
+                app.queue_key("down", "left", ctrl)
+                app.queue_key("down", "a", ctrl, repeat=True)
+                app.queue_text(" updated")
+                app.step()
+                self.assertEqual(field.current_text(), "Release notes updated")
+                self.assertEqual(app.dispatch(), 1)
+                self.assertIs(changes[0].node, field)
+                self.assertEqual(changes[0].text, "Release notes updated")
+
+                self.press(app, other)
+                app.queue_key("down", "a", ctrl)
+                app.queue_text("Other")
+                app.step()
+                self.assertEqual(other.current_text(), "Other")
+                app.dispatch()
+                self.press(app, field)
+                app.queue_key("down", "a", ctrl | shift)
+                app.queue_text("Shift works")
+                app.step()
+                self.assertEqual(field.current_text(), "Shift works")
+                app.dispatch()
+
+                self.assertIs(field.suppress_edit_keys(), field)
+                app.queue_key("down", "a", ctrl)
+                app.queue_text("Restored")
+                app.step()
+                self.assertEqual(app.dispatch(), 1)
+                self.assertEqual(field.current_text(), "Restored")
+
+    def test_number_shortcuts_and_invalid_controls(self):
+        with App() as app:
+            field = number_input("quantity").range(0, 99, 1).value(12)
+            app.mount(column().children(field)).step()
+            self.press(app, field)
+            field.suppress_edit_keys([("up", 0)])
+            app.queue_key("down", "up")
+            app.step()
+            self.assertEqual(field.current_value(), 12)
+            self.assertEqual(app.dispatch(), 0)
+            field.suppress_edit_keys([])
+            app.queue_key("down", "up")
+            app.step()
+            self.assertEqual(field.current_value(), 13)
+        with self.assertRaises(RuntimeError):
+            field.suppress_edit_keys()
+        for invalid in ([("tab", 0)], [("left", True)], [("end", 16)],
+                        [("home", 0)] * 33, [("a",)]):
+            with self.assertRaises((ValueError, TypeError)):
+                input("invalid").suppress_edit_keys(invalid)
+        with self.assertRaises(TypeError):
+            button("not-a-field").suppress_edit_keys()
+        with App() as app:
+            field = input("field").suppress_edit_keys([("a", 2)])
+            preference = settings("settings").children(
+                item("page").children(item("group").children(field)))
+            with self.assertRaisesRegex(ValueError, "Settings fields"):
+                app.mount(column().children(preference))
+            self.assertIsNone(field._handle)
+
+    def check_older_shortcut_provider(self, app):
+        self.assertFalse(app.supports_edit_shortcuts())
+        field = input("legacy").suppress_edit_keys([("a", 2)])
+        root = column().children(field)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_set_suppressed_edit_keys_v1"):
+            app.mount(root)
+        self.assertIsNone(root._handle)
+        field.suppress_edit_keys()
+        app.mount(root).step()
+        self.assertIs(field.suppress_edit_keys(), field)
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_set_suppressed_edit_keys_v1"):
+            field.suppress_edit_keys([("a", 2)])
+        with self.assertRaisesRegex(RuntimeError, "cui_bridge_set_suppressed_edit_keys_v1"):
+            app.queue_key("down", "end")
+        self.press(app, field)
+        app.queue_text("Legacy")
+        app.queue_key("down", "left")
+        app.queue_text("!")
+        app.step()
+        self.assertEqual(field.current_text(), "Legac!y")
+
+    def test_older_edit_shortcut_provider(self):
+        with App() as app, patch.object(app._api, "set_suppressed_edit_keys", None):
+            self.check_older_shortcut_provider(app)
+        legacy = os.environ.get("CUI_EDIT_SHORTCUTS_LEGACY_LIBRARY")
+        if legacy:
+            with App(library=legacy) as app:
+                self.check_older_shortcut_provider(app)
 
     def test_input_layout_and_placeholder_keep_edit_queue(self):
         changes = []

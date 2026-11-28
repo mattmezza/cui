@@ -2,7 +2,15 @@
 export type Backend = 'headless' | 'sdl';
 export interface AppOptions { initiallyHidden?: boolean; width?: number; height?: number; backend?: Backend; title?: string; fontPath?: string; maxNodes?: number; maxEvents?: number }
 export interface Bounds { x: number; y: number; width: number; height: number }
-export type Key = 'tab' | 'enter' | 'space' | 'escape' | 'left' | 'right' | 'up' | 'down';
+export type Key = 'tab' | 'enter' | 'space' | 'escape' | EditShortcutKey;
+export type EditShortcutKey = 'left' | 'right' | 'up' | 'down' | 'home' | 'end' | 'backspace'
+  | 'delete' | 'a' | 'z' | 'y' | 'c' | 'x' | 'v' | 'page_up' | 'page_down';
+/** Modifier bits are Shift 1, Ctrl 2, Alt 4, Meta 8. */
+export type EditKeyChord = readonly [key: EditShortcutKey, modifiers: number];
+export interface EditShortcutField {
+  /** Replace up to 32 exact editing key chords. Omit the list or pass [] to restore defaults. */
+  suppress_edit_keys(chords?: readonly EditKeyChord[]): this;
+}
 export type KeyPhase = 'down' | 'up';
 export type PointerPhase = 'move' | 'down' | 'up';
 export type PointerButton = 'primary' | 'secondary' | 'middle';
@@ -143,7 +151,7 @@ export interface BooleanControl extends Label {checked(value?: boolean): this; i
 export interface NumericControl extends Node {value(value: number): this; current_value(): number}
 export interface Slider extends NumericControl {range(minimum: number, maximum: number, step?: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Input extends Label {current_text(): string; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface NumberInput extends Input, Slider {}
+export interface NumberInput extends Input, Slider, EditShortcutField {}
 export function checkbox(key?: string, text?: string): BooleanControl & PartShadowStyled<0|1|2>;
 /** Packed colors are numeric 0xRRGGBBAA. Explicit zero remains present.
  * Geometry and text metrics are BASE-only; description fields require direct Items.
@@ -185,7 +193,7 @@ export interface InputLayout {
   readonly?: boolean;
   text_align?: 'start' | 'center' | 'end';
 }
-export interface SingleLineInput extends Input {
+export interface SingleLineInput extends Input, EditShortcutField {
   /** Replace options. Omit the argument or pass null to restore defaults. */
   input_layout(options?: Readonly<InputLayout> | null): this;
   /** Copy an empty-field hint. An empty string clears it. */
@@ -205,7 +213,7 @@ export interface TextareaLayout {
   readonly?: boolean;
   no_indent?: boolean;
 }
-export interface Textarea extends Input {
+export interface Textarea extends Input, EditShortcutField {
   /** Copy replacement options. Omit the argument or pass null to reset. */
   textarea_layout(options?: Readonly<TextareaLayout> | null): this;
 }
@@ -409,7 +417,7 @@ export interface Disclosure {is_open(): boolean}
 /** Item click callbacks are supported for InputGroup addons. */
 export interface Item {on_click(callback: (event: ClickEvent<Item>) => void): this}
 export interface Form extends Visual, Composite {disabled(value?: boolean): this}
-export interface InputGroup extends Input, Composite {detail(text: string): this; visual_size(width: number, height: number): this}
+export interface InputGroup extends Input, Composite, EditShortcutField {detail(text: string): this; visual_size(width: number, height: number): this}
 export type NotificationSlotRole = 'body' | 'actions';
 declare const notificationSlotBrand: unique symbol;
 export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled<0|1> {
@@ -467,7 +475,7 @@ export interface Carousel extends Group {carousel_adjacent(next?: boolean): Item
 export interface Resizable extends Label, Composite {visual_size(width: number,height: number): this; disabled(value?: boolean): this; resizable_handle_bounds(preceding: Item): Bounds}
 export interface Item {panel_size(size: number): this; current_panel_size(): number}
 export interface TextView extends Label {current_text(): string; text_format(format: 'markdown'|'html'|'plain'): this; select_text(anchor: number,cursor: number): this; selection_text(): string; visual_size(width: number,height: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface Editor extends Input {detail(language: string): this; visual_size(width: number,height: number): this}
+export interface Editor extends Input, EditShortcutField {detail(language: string): this; visual_size(width: number,height: number): this}
 export function message_scroller(key?: string,text?: string): MessageScroller;
 export function carousel(key?: string,text?: string): Carousel;
 export function resizable(key?: string,text?: string): Resizable;
@@ -855,6 +863,8 @@ export interface App {
   supports_dialog_composition(): boolean;
   supports_popover_options(): boolean;
   supports_input_layout(): boolean;
+  /** Whether per-field editing overrides and the extended headless key set are available. */
+  supports_edit_shortcuts(): boolean;
   supports_textarea_layout(): boolean;
   supports_popover_secondary_trigger(): boolean;
   supports_pagination_options(): boolean;

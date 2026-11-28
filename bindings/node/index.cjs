@@ -21,12 +21,20 @@ const NODE = Symbol('CUI node');
 const INPUT_LAYOUT = Symbol('Input layout');
 const INPUT_PLACEHOLDER = Symbol('Input placeholder');
 const TEXTAREA_LAYOUT = Symbol('Textarea layout');
+const SUPPRESSED_EDIT_KEYS = Symbol('Suppressed editing shortcuts');
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
 const notificationSlotRoles = Object.freeze({body: 1, actions: 2});
 const attachmentStatuses = Object.freeze({pending:0, uploading:1, processing:2, failed:3, complete:4});
 const buttonFocusModes = Object.freeze({legacy: 0, variant: 1, 'outer-ring': 2});
+const bridgeKeys = Object.freeze({
+  tab: 1, enter: 2, space: 3, escape: 4, left: 5, right: 6, up: 7, down: 8,
+  home: 9, end: 10, backspace: 11, delete: 12, a: 13, z: 14, y: 15,
+  c: 16, x: 17, v: 18, page_up: 19, page_down: 20,
+});
+const editShortcutKinds = new Set([12, 13, 14, 61, 68]);
+const editShortcutsUnavailable = 'Editing shortcuts require cui_bridge_set_suppressed_edit_keys_v1';
 let nextKey = 1;
 const disabledKinds = new Set([4,5,6,7,8,9,12,13,14,15,17,18,19,20,21,22,23,28,29,40,41,42,43,44,48,54,55,56,57,58,59,60,61,65,66,67,68,69,71,73,74,75,77,78,79]);
 const surfaces = new Set([24,25,26,27,62]);
@@ -203,6 +211,11 @@ const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
 const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...textareaFlagNames]);
 
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
+  if (node[SUPPRESSED_EDIT_KEYS]?.length) {
+    for (let parent = node.parent; parent; parent = parent.parent)
+      if (parent.kind === 80) throw new TypeError('Editing shortcuts are unavailable for built-in Settings fields');
+    if (!app.supports_edit_shortcuts()) throw new Error(editShortcutsUnavailable);
+  }
   if (node.treeRowActivationValue && !app.supports_tree_row_activation()) {
     throw new Error('Tree row activation unavailable');
   }
@@ -715,6 +728,35 @@ class Node {
       }
     }
     this[INPUT_PLACEHOLDER] = text;
+    return this;
+  }
+  suppress_edit_keys(chords = []) {
+    if (!editShortcutKinds.has(this.kind))
+      throw new TypeError('suppress_edit_keys requires Input, Textarea, Editor, Input Group or NumberInput');
+    if (!Array.isArray(chords)) throw new TypeError('expected an array of editing key chords');
+    const count = chords.length;
+    if (count > 32) throw new RangeError('at most 32 editing key chords are supported');
+    const codes = [];
+    for (let i = 0; i < count; i++) {
+      const pair = chords[i];
+      if (!Array.isArray(pair) || pair.length !== 2) throw new TypeError('expected [key, modifiers] pairs');
+      const [key, modifiers] = pair;
+      if (typeof key !== 'string' || !Object.hasOwn(bridgeKeys, key) || bridgeKeys[key] < bridgeKeys.left)
+        throw new TypeError('expected an editing key');
+      if (!Number.isInteger(modifiers) || modifiers < 0 || modifiers > 15)
+        throw new RangeError('modifiers must contain only the four supported bits');
+      if (key.length === 1 && !(modifiers & (2 | 8)))
+        throw new RangeError('editing letter chords require Ctrl or Meta');
+      codes.push([bridgeKeys[key], modifiers]);
+    }
+    if (this.owner) {
+      this.owner._alive();
+      if (codes.length || this[SUPPRESSED_EDIT_KEYS]?.length) {
+        if (!this.owner.supports_edit_shortcuts()) throw new Error(editShortcutsUnavailable);
+        native.setSuppressedEditKeys(this.owner.handle, this[NODE], codes);
+      }
+    }
+    this[SUPPRESSED_EDIT_KEYS] = codes;
     return this;
   }
   textarea_layout(options = null) {
@@ -1481,6 +1523,8 @@ class App {
       if (node[INPUT_LAYOUT]) native.inputLayout(this.handle, 1, node[NODE], ...node[INPUT_LAYOUT]);
       if (node[INPUT_PLACEHOLDER]) native.inputLayout(this.handle, 3, node[NODE], node[INPUT_PLACEHOLDER]);
       if (node[TEXTAREA_LAYOUT]) native.textareaLayout(this.handle, 1, node[NODE], ...node[TEXTAREA_LAYOUT]);
+      if (node[SUPPRESSED_EDIT_KEYS]?.length)
+        native.setSuppressedEditKeys(this.handle, node[NODE], node[SUPPRESSED_EDIT_KEYS]);
       if(node.kind===52)native.setAttachmentStatus(this.handle,node[NODE],node.attachmentValue);
       if(node.imageValue)native.setImage(this.handle,node[NODE],...node.imageValue);
       if(node.kind===55)native.setTime(this.handle,node[NODE],...node.timeValue);
@@ -1570,9 +1614,10 @@ class App {
   key(phase, key, modifiers = 0, repeat = false) {
     this._alive();
     const phases = {down: 0, up: 1};
-    const keys = {tab: 1, enter: 2, space: 3, escape: 4, left: 5, right: 6, up: 7, down: 8};
-    if (!Object.hasOwn(phases, phase) || !Object.hasOwn(keys, key)) throw new TypeError('invalid key input');
-    native.key(this.handle, phases[phase], keys[key], modifiers, repeat ? 1 : 0);
+    if (!Object.hasOwn(phases, phase) || !Object.hasOwn(bridgeKeys, key)) throw new TypeError('invalid key input');
+    if (bridgeKeys[key] > bridgeKeys.down && !this.supports_edit_shortcuts())
+      throw new Error(editShortcutsUnavailable);
+    native.key(this.handle, phases[phase], bridgeKeys[key], modifiers, repeat ? 1 : 0);
     return this;
   }
   step(dt = 1 / 60) {
@@ -1988,6 +2033,11 @@ class App {
   supports_input_layout() {
     this._alive();
     return typeof native.inputLayout === 'function' && native.inputLayout(this.handle, 0);
+  }
+  supports_edit_shortcuts() {
+    this._alive();
+    return typeof native.supportsEditShortcuts === 'function' &&
+      typeof native.setSuppressedEditKeys === 'function' && native.supportsEditShortcuts(this.handle);
   }
   supports_textarea_layout() {
     this._alive();

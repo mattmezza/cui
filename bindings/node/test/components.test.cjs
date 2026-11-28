@@ -2,6 +2,34 @@
 const assert=require('node:assert/strict');
 const c=require('../index.cjs');
 function press(app,node) { const {x,y,width,height}=node.bounds();app.pointer('down',x+width/2,y+height/2).pointer('up',x+width/2,y+height/2).step(); }
+
+function checkOlderEditShortcutProvider() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_edit_shortcuts(), false);
+    const field = c.input('legacy').suppress_edit_keys([['a', 2]]);
+    const root = c.column().children(field);
+    assert.throws(() => app.mount(root), /cui_bridge_set_suppressed_edit_keys_v1/);
+    assert.equal(field.owner, null);
+    field.suppress_edit_keys();
+    app.mount(root).step();
+    assert.equal(field.suppress_edit_keys(), field);
+    assert.throws(() => field.suppress_edit_keys([['a', 2]]), /cui_bridge_set_suppressed_edit_keys_v1/);
+    assert.throws(() => app.key('down', 'end'), /cui_bridge_set_suppressed_edit_keys_v1/);
+    press(app, field);
+    app.text_input('Legacy').key('down', 'left').text_input('!').step();
+    assert.equal(field.current_text(), 'Legac!y');
+  } finally {
+    app.dispose();
+  }
+}
+
+if (process.env.CUI_EXPECT_LEGACY_EDIT_SHORTCUTS === '1') {
+  checkOlderEditShortcutProvider();
+  console.log('PASS legacy provider keeps ordinary key input after edit override preflight');
+  process.exit(0);
+}
+
 for(const name of ['checkbox','radio','switch_control','toggle']) {
   const app=new c.App({width:800,height:800}), events=[];
   const first=c[name]('first','First').on_change(e=>events.push(e));
@@ -18,6 +46,87 @@ for(const name of ['input','textarea']) {
   const app=new c.App(),events=[],f=c[name]('field').on_change(e=>events.push(e.text));
   app.mount(c.column().children(f)).step();press(app,f);app.text_input('é').step();app.text_input('✓').step();
   assert.equal(f.current_text(),'é✓');assert.deepEqual(events,['é','é✓']);assert.throws(()=>app.text_input('bad\0text'));app.dispose();assert.throws(()=>f.current_text());
+}
+
+for (const name of ['input', 'textarea', 'editor', 'input_group']) {
+  const app = new c.App({height: 480}), changes = [];
+  const ctrl = 2, shift = 1, meta = 8;
+  try {
+    assert.equal(app.supports_edit_shortcuts(), true);
+    const provided = [['a', ctrl], ['left', ctrl]];
+    const field = c[name]('title', 'Release notes').suppress_edit_keys(provided)
+      .on_change(event => changes.push(event));
+    const other = c.input('other', 'Unchanged');
+    provided[0][1] = meta;
+    provided.length = 0;
+    app.mount(c.column().children(field, other)).step();
+    press(app, field);
+    assert.throws(() => field.suppress_edit_keys([['end', 0], ['a', 0]]), /Ctrl or Meta/);
+    app.key('down', 'end').key('down', 'left', ctrl).key('down', 'a', ctrl, true)
+      .text_input(' updated').step();
+    assert.equal(field.current_text(), 'Release notes updated');
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].node, field);
+    assert.equal(changes[0].text, 'Release notes updated');
+
+    press(app, other);
+    app.key('down', 'a', ctrl).text_input('Other').step();
+    assert.equal(other.current_text(), 'Other');
+    press(app, field);
+    app.key('down', 'a', ctrl | shift).text_input('Shift works').step();
+    assert.equal(field.current_text(), 'Shift works');
+    assert.equal(field.suppress_edit_keys(), field);
+    app.key('down', 'a', ctrl).text_input('Restored').step();
+    assert.equal(field.current_text(), 'Restored');
+    assert.equal(changes.length, 3);
+  } finally {
+    app.dispose();
+  }
+}
+
+{
+  const app = new c.App();
+  const field = c.number_input('quantity').range(0, 99, 1).value(12);
+  try {
+    app.mount(c.column().children(field)).step();
+    press(app, field);
+    field.suppress_edit_keys([['up', 0]]);
+    assert.equal(app.key('down', 'up').step(), 0);
+    assert.equal(field.current_value(), 12);
+    field.suppress_edit_keys([]);
+    app.key('down', 'up').step();
+    assert.equal(field.current_value(), 13);
+  } finally {
+    app.dispose();
+  }
+  assert.throws(() => field.suppress_edit_keys(), /disposed/);
+}
+
+{
+  const app = new c.App();
+  try {
+    const field = c.input('setting').suppress_edit_keys([['a', 2]]);
+    const settings = c.settings('settings').children(
+      c.item('page').children(c.item('group').children(field)));
+    assert.throws(() => app.mount(c.column().children(settings)), /Settings fields/);
+    assert.equal(field.owner, null);
+    for (const invalid of [[['tab', 0]], [['end', 16]], [['left', true]], [['a']],
+                           Array(33).fill(['home', 0]), Array(1), null])
+      assert.throws(() => c.input('invalid').suppress_edit_keys(invalid));
+    assert.throws(() => c.button('not-a-field').suppress_edit_keys(), /requires Input/);
+  } finally {
+    app.dispose();
+  }
+}
+
+{
+  const supports = c.App.prototype.supports_edit_shortcuts;
+  try {
+    c.App.prototype.supports_edit_shortcuts = () => false;
+    checkOlderEditShortcutProvider();
+  } finally {
+    c.App.prototype.supports_edit_shortcuts = supports;
+  }
 }
 
 function checkOlderInputProvider() {

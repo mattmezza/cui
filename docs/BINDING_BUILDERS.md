@@ -21,6 +21,8 @@ Clipboard and Theme are app services; the other families have component builders
 This is language authoring coverage, not complete option or feature parity.
 The [Textarea guide](TEXTAREA.md#configure-a-retained-textarea-in-python-or-javascript)
 shows a runnable notes field with auto-grow, a placeholder and a change handler.
+The [editing shortcuts guide](INPUT.md#override-a-shortcut-from-python-javascript-or-typescript)
+shows an Input with a per-field shortcut override in Python, JavaScript and TypeScript.
 
 ## Dependencies and compiler
 

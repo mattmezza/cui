@@ -55,6 +55,17 @@ class _Handle(C.Structure):
 
 _INPUT_ALIGN = {"start": 0, "center": 1, "end": 2}
 _INPUT_OPTIONS_UNAVAILABLE = "Input options require cui_bridge_input_configure_layout_v1 and cui_bridge_input_set_placeholder_v1"
+_EDIT_SHORTCUTS_UNAVAILABLE = "Editing shortcuts require cui_bridge_set_suppressed_edit_keys_v1"
+_KEY_CODES = {key: code for code, key in enumerate(
+    ("tab", "enter", "space", "escape", "left", "right", "up", "down", "home", "end",
+     "backspace", "delete", "a", "z", "y", "c", "x", "v", "page_up", "page_down"), start=1)}
+_EDIT_SHORTCUT_KINDS = {"input", "textarea", "editor", "input_group", "number_input"}
+EditShortcutKey = Literal["left", "right", "up", "down", "home", "end", "backspace", "delete",
+                          "a", "z", "y", "c", "x", "v", "page_up", "page_down"]
+
+
+class _KeyChordV1(C.Structure):
+    _fields_ = [("key", C.c_uint32), ("modifiers", C.c_uint32)]
 
 
 class _InputLayoutV1(C.Structure):
@@ -233,6 +244,10 @@ class _API:
             bind("textarea_configure_layout_v1", C.c_int, C.c_void_p, _Handle,
                  C.POINTER(_TextareaLayoutV1))
             if hasattr(self.lib, "cui_bridge_textarea_configure_layout_v1") else None)
+        self.set_suppressed_edit_keys = (
+            bind("set_suppressed_edit_keys_v1", C.c_int, C.c_void_p, _Handle,
+                 C.POINTER(_KeyChordV1), C.c_uint32)
+            if hasattr(lib, "cui_bridge_set_suppressed_edit_keys_v1") else None)
         from .dialog_composition import bind_api as bind_dialog_api
         bind_dialog_api(self, bind)
         from .pagination_options import bind_api as bind_pagination_api
@@ -892,6 +907,7 @@ class Widget:
         self._input_layout = None
         self._input_placeholder = b""
         self._textarea_layout = None
+        self._suppressed_edit_keys = None
         self._open = False
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
@@ -1440,6 +1456,35 @@ class Widget:
             self._app._require_input_layout()
             self._change("set_input_placeholder", value)
         self._input_placeholder = value
+        return self
+
+    def suppress_edit_keys(self, chords: Iterable[tuple[EditShortcutKey, int]] = ()) -> "Widget":
+        """Replace exact editing key chords to ignore. An empty iterable restores defaults."""
+        if self.kind not in _EDIT_SHORTCUT_KINDS:
+            raise TypeError("suppress_edit_keys requires Input, Textarea, Editor, Input Group or NumberInput")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        pairs = list(islice(chords, 33))
+        if len(pairs) > 32:
+            raise ValueError("at most 32 editing key chords are supported")
+        codes = []
+        for pair in pairs:
+            if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+                raise TypeError("expected (key, modifiers) pairs")
+            key, modifiers = pair
+            code = _KEY_CODES.get(key, 0) if isinstance(key, str) else 0
+            if code < _KEY_CODES["left"]:
+                raise ValueError("expected an editing key")
+            if type(modifiers) is not int or not 0 <= modifiers <= 15:
+                raise ValueError("modifiers must contain only the four supported bits")
+            if len(key) == 1 and not modifiers & (2 | 8):
+                raise ValueError("editing letter chords require Ctrl or Meta")
+            codes.append(_KeyChordV1(code, modifiers))
+        wire = (_KeyChordV1 * len(codes))(*codes) if codes else None
+        if self._app is not None and (wire is not None or self._suppressed_edit_keys is not None):
+            self._app._require_edit_shortcuts()
+            self._change("set_suppressed_edit_keys", wire, len(codes))
+        self._suppressed_edit_keys = wire
         return self
 
     def textarea_layout(
@@ -3077,6 +3122,10 @@ class App:
                 raise RuntimeError("Tree row activation unavailable in this bridge")
             seen.add(id(node))
             popover_preflight(node, self)
+            if node._suppressed_edit_keys is not None:
+                if any(ancestor.kind == "settings" for ancestor in lineage):
+                    raise ValueError("Editing shortcuts are unavailable for built-in Settings fields")
+                self._require_edit_shortcuts()
             if node._input_layout is not None or node._input_placeholder:
                 if any(ancestor.kind == "settings" for ancestor in lineage):
                     raise ValueError("Input options are unavailable for built-in Settings fields")
@@ -3360,6 +3409,9 @@ class App:
                     node._change("set_input_placeholder", node._input_placeholder)
                 if node._textarea_layout is not None:
                     node._change("configure_textarea_layout", C.byref(node._textarea_layout))
+                if node._suppressed_edit_keys is not None:
+                    node._change("set_suppressed_edit_keys", node._suppressed_edit_keys,
+                                 len(node._suppressed_edit_keys))
                 if node._stepper_wrapped_fill is not None:
                     node._change("set_stepper_wrapped_fill_v1", *node._stepper_wrapped_fill)
                 if node._stepper_centered_fill is not None:
@@ -3462,13 +3514,14 @@ class App:
     def queue_key(self, phase: str, key: str, modifiers: int = 0, repeat: bool = False) -> None:
         self._ensure_open()
         phases = {"down": 0, "up": 1}
-        keys = {"tab": 1, "enter": 2, "space": 3, "escape": 4,
-                "left": 5, "right": 6, "up": 7, "down": 8}
-        if phase not in phases or key not in keys:
+        code = _KEY_CODES.get(key)
+        if phase not in phases or code is None:
             raise ValueError("unsupported key or phase")
         if type(modifiers) is not int or not 0 <= modifiers <= 15:
             raise ValueError("modifiers must contain only the four supported bits")
-        self._api.check(self._api.queue_key(self._ptr, phases[phase], keys[key],
+        if code > _KEY_CODES["down"]:
+            self._require_edit_shortcuts()
+        self._api.check(self._api.queue_key(self._ptr, phases[phase], code,
                                             modifiers, int(repeat)))
 
     def queue_text(self, text: str) -> None:
@@ -4186,6 +4239,15 @@ class App:
         if not self.supports_input_layout():
             raise RuntimeError(_INPUT_OPTIONS_UNAVAILABLE)
 
+    def supports_edit_shortcuts(self) -> bool:
+        """Report per-field shortcut configuration and the extended headless key set."""
+        self._ensure_open()
+        return self._api.set_suppressed_edit_keys is not None
+
+    def _require_edit_shortcuts(self) -> None:
+        if not self.supports_edit_shortcuts():
+            raise RuntimeError(_EDIT_SHORTCUTS_UNAVAILABLE)
+
     def supports_textarea_layout(self) -> bool:
         """Report retained Textarea layout and placeholder support."""
         self._ensure_open()
@@ -4400,6 +4462,7 @@ __all__ += ["ValueNotificationV1", "ScalarChangeNotificationV1", "TextChangeNoti
             "SelectionChangeNotificationV1"]
 
 __all__ += ["ButtonFocus", "DesignSize", "RadioPaint", "RadioPaintLayer"]
+__all__ += ["EditShortcutKey"]
 
 __all__ += ["BoxShadow", "CSSBoxShadow", "ShadowStyle", "PresetShadowStyle", "ShadowKind", "ShadowPreset", "CornerRadii"]
 

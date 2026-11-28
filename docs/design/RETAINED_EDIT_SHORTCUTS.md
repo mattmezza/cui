@@ -3,7 +3,8 @@
 Reviewed against `48c93e5c`. The [Input guide](../INPUT.md) records the
 default editing commands and the immediate C override. This checkpoint
 proposes a retained field setter using the existing frame event target.
-The retained C slice is implemented. Language builder slices remain open.
+Retained C, Python, JavaScript and TypeScript are implemented.
+Go and Rust builder configuration remains open.
 
 ## Existing behavior
 
@@ -72,7 +73,10 @@ event-based override.
    marked composition and input consumption with headless tests. Verify that
    legacy default and notification behavior still apply.
 2. Add optional builder APIs, provider probes and runnable examples for
-   Python and Node/TypeScript with current and older provider tests.
+   Python and Node/TypeScript with current and older provider tests. The
+   builders reject unsupported configuration before mounting. With a
+   mounted older provider an empty override is a no-op, and the original
+   eight headless keys remain available.
 3. Apply the same typed builder configuration in Go and Rust. Verify bundled
    sources and dynamic fallback. Document supported controls and omissions in
    human and agent resources at each slice.

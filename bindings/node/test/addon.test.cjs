@@ -27,6 +27,15 @@ async function main() {
   const other = makeApp();
   assert.throws(() => native.bounds(other, label), /another app/);
   assert.throws(() => native.makeNode(other, root, 3, 'bad'), /another app/);
+  assert.equal(native.supportsEditShortcuts(app), true);
+  const field = native.makeNode(app, root, 12, 'editing-field');
+  native.setSuppressedEditKeys(app, field, [[13, 2]]);
+  assert.throws(() => native.setSuppressedEditKeys(other, field, []), /another app/);
+  assert.throws(() => native.setSuppressedEditKeys(app, field, [[13]]), /modifier pair/);
+  assert.throws(() => native.setSuppressedEditKeys(app, field, Array(33).fill([13, 2])), /array length/);
+  assert.throws(() => native.setSuppressedEditKeys(app, field, [[13, 0]]), /invalid argument/);
+  native.removeNode(app, field);
+  assert.throws(() => native.setSuppressedEditKeys(app, field, []), /stale handle/);
   assert.throws(() => native.setText(app, label, 'before\u0000after'), /embedded NUL/);
   assert.throws(() => native.makeNode(app, root, 3, 'before\u0000after'), /embedded NUL/);
   assert.throws(() => native.makeNode(app, root, 3, 'x'.repeat(4097)), /4096/);

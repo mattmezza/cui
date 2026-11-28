@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Retained C Input, Textarea, Editor, Input Group and NumberInput can suppress
-  exact editing key combinations per field. The C key queue accepts Home/End,
-  Page Up/Down, Backspace/Delete and editing letters for headless hosts.
+- Input, Textarea, Editor, Input Group and NumberInput support exact per-field
+  shortcut overrides in retained C, Python, JavaScript and TypeScript.
+  Their headless hosts can queue Home/End, Page Up/Down, Backspace/Delete and
+  editing letters.
 
 - NumberInput uses the shared word movement and deletion shortcuts. Multicursor
   Editor processes Select All, Undo and Redo in order with typing and navigation.

@@ -264,7 +264,7 @@ Additional event includes: `cui/cui_disclosure_events.h`.
 
 **State:** Caller retains menu tree state and menu entries; style descriptors copy at entry, while pure style callbacks and userdata are synchronously borrowed. Metadata descriptors copy at entry; custom name bytes remain borrowed and immutable through submission, then Core retains frame copies.
 
-**Interaction:** cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility.
+**Interaction:** cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility. Retained C and all five language builders can poll for typed Item activation beside the primary click.
 
 **Usage:** Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps.
 
@@ -593,7 +593,7 @@ Event API: `cui_hover_update_events`, `cui_tooltip_events`.
 
 **Interaction:** cui_calendar_result reports aggregate selection/navigation; live cui_date_disabled_fn excludes dates. Presentation and behavior extensions have no typed observer bridge or binding options; legacy CHANGE remains selection-only.
 
-**Usage:** Initialize caller state and submit each frame. Optional cui_calendar_ex enables month access, host-supplied today and neighboring cells; cui_calendar_with_behavior adds independent range transition, endpoint validation, year destination and recenter policies. Zero options preserve exact legacy behavior. Rebuild with matching headers/library.
+**Usage:** Initialize caller state and submit each frame. Optional cui_calendar_ex enables month access, host-supplied today and neighboring cells; cui_calendar_with_behavior adds independent range transition, endpoint validation, year destination and recenter policies. Zero options preserve exact legacy behavior. Rebuild with matching headers/library. Retained C can poll the copied selected date using CUI_BRIDGE_VALUE_DATE_V1.
 
 API: `cui_calendar_init`, `cui_calendar`, `cui_calendar_events`, `cui_calendar_ex`, `cui_base_calendar_ex`, `cui_calendar_reduce_ex`, `cui_calendar_submit_ex`, `cui_calendar_cell_resolve`, `cui_calendar_month_toggle_id`, `cui_calendar_with_behavior`, `cui_base_calendar_with_behavior`, `cui_calendar_reduce_with_behavior`. [Public header](../include/cui/cui_picker.h); [guide](PICKERS.md).
 
@@ -611,7 +611,7 @@ Behavior extension: `cui/cui_calendar_behavior.h`; [independent selection and na
 
 **Interaction:** Returns true when color changes. Additive ColorEntry separates draft/preview/commit and summarizes accepted Enter commits after submission; owner sync is silent and conflict-aware. Float-HSLA entry preserves owner floats until explicit hex parsing; SELECT requests close without owning a popup.
 
-**Usage:** Submit persistent channel/editor state; use the accepted color in the next frame theme or preview.
+**Usage:** Submit persistent channel/editor state; use the accepted color in the next frame theme or preview. Retained C can poll for the copied packed RGBA change using CUI_BRIDGE_VALUE_COLOR_RGBA_V1.
 
 API: `cui_color_picker`, `cui_color_picker_events`; additive `cui_color_entry`, `cui_base_color_entry` and the ColorEntry model operations. [Picker public header](../include/cui/cui_picker.h); [ColorEntry public header](../include/cui/cui_color_entry.h); [picker guide](PICKERS.md); [entry guide](COLOR_ENTRY.md).
 
@@ -623,7 +623,7 @@ Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEn
 
 **State:** Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.
 
-**Interaction:** cui_combobox_result distinguishes query and selection behavior.
+**Interaction:** cui_combobox_result distinguishes query and selection behavior. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue.
 
 **Usage:** Retain the query editor and popup; filter application choices using the query and process returned changes.
 
@@ -637,7 +637,7 @@ API: `cui_combobox`. [Public header](../include/cui/cui_choice.h); [guide](CHOIC
 
 **Interaction:** Returns final selection changes; live cui_date_disabled_fn restricts dates. The extended API forwards Calendar presentation/behavior and preserves final-queue completion close/focus; legacy CHANGE wrappers do not accept the extension or observe lifecycle.
 
-**Usage:** Initialize stable popup identity once; submit caller state and selection each frame. Optional cui_date_picker_ex forwards month/today/neighbor presentation and independent range/year/recenter policies. Zero extension preserves legacy behavior, including late-error bool; rebuild matching headers/library. The separate date-only actions facade adds bounded presets, an optional clear button and explicit Delete scope with retained child selection; language builders omit it. Optional cui_date_time_picker is a separate single civil date/time model with retained time, explicit assignment, bounded presets/clear and one-reduction Styled composition; Base helpers submit semantics inside caller-owned popup. No timezone/range/chrono parser, typed callback stream or binding facade is provided. The DatePicker gallery has an explicit single-date Date + time mode with desktop/touch segment editing, presets/clear and copyable C11 snippet; turning it off retains the date in legacy/actions modes.
+**Usage:** Initialize stable popup identity once; submit caller state and selection each frame. Optional cui_date_picker_ex forwards month/today/neighbor presentation and independent range/year/recenter policies. Zero extension preserves legacy behavior, including late-error bool; rebuild matching headers/library. The separate date-only actions facade adds bounded presets, an optional clear button and explicit Delete scope with retained child selection; language builders omit it. Optional cui_date_time_picker is a separate single civil date/time model with retained time, explicit assignment, bounded presets/clear and one-reduction Styled composition; Base helpers submit semantics inside caller-owned popup. No timezone/range/chrono parser, typed callback stream or binding facade is provided. The DatePicker gallery has an explicit single-date Date + time mode with desktop/touch segment editing, presets/clear and copyable C11 snippet; turning it off retains the date in legacy/actions modes. Retained C can poll for the copied single-date change using CUI_BRIDGE_VALUE_DATE_V1.
 
 API: `cui_date_picker_init`, `cui_date_picker`, `cui_date_picker_events`, `cui_base_date_picker`, `cui_date_picker_ex`, `cui_base_date_picker_ex`, `cui_date_picker_calendar_id`. [Public header](../include/cui/cui_picker.h); [guide](PICKERS.md).
 
@@ -655,7 +655,7 @@ Optional civil date/time: [DateTime picker guide](DATE_TIME_PICKER.md); `cui/cui
 
 **Interaction:** cui_editor returns edit, selection and scroll results; retained search supports ASCII-insensitive navigation and atomic replacement. Optional multicursor interaction supports adding cursors, measured navigation, selection painting, atomic typing and undo/redo; cui_editor_highlight_fn supplies syntax colors.
 
-**Usage:** Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage. Every insertion caret uses the same focused and editable rule as Input.
+**Usage:** Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage. Every insertion caret uses the same focused and editable rule as Input. Use cui_bridge_set_suppressed_edit_keys_v1 in retained C, or suppress_edit_keys in Python, JavaScript and TypeScript.
 
 API: `cui_editor_state_init`, `cui_editor_multicursor_init`, `cui_editor_matcher_init`, `cui_editor_search_enable_replace`, `cui_editor_find_bar`, `cui_editor_search_open`, `cui_editor`. [Public header](../include/cui/cui_editor.h); [guide](EDITOR.md).
 
@@ -681,7 +681,7 @@ API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
 **Interaction:** cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.
 
-**Usage:** Retain the editor across frames. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit.
+**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right, Home/End and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Use cui_bridge_set_suppressed_edit_keys_v1 in retained C, or suppress_edit_keys in Python, JavaScript and TypeScript.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
 
@@ -693,7 +693,7 @@ API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../inclu
 
 **Interaction:** cui_input_group_result reports edit behavior; cui_input_group_content_fn composes addons.
 
-**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls.
+**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Use cui_bridge_set_suppressed_edit_keys_v1 in retained C, or suppress_edit_keys in Python, JavaScript and TypeScript.
 
 API: `cui_input_group`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
@@ -709,7 +709,7 @@ Additional event includes: `cui/cui_form_events.h`.
 
 **Interaction:** cui_number_result reports changed/submitted/invalid; cui_number_step_fn customizes stepping.
 
-**Usage:** Retain editor draft across frames; consume submitted/changed separately from invalid input.
+**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Use cui_bridge_set_suppressed_edit_keys_v1 in retained C, or suppress_edit_keys in Python, JavaScript and TypeScript.
 
 API: `cui_number_input`. [Public header](../include/cui/cui_numeric.h); [guide](NUMERIC.md).
 
@@ -723,7 +723,7 @@ Additional event includes: `cui/cui_number_events.h`.
 
 **Interaction:** cui_otp_result distinguishes changed and completion events.
 
-**Usage:** Initialize bounded storage once, submit cells each frame and consume the returned completion event.
+**Usage:** Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit.
 
 API: `cui_otp_init`, `cui_otp`. [Public header](../include/cui/cui_otp.h); [guide](OTP.md).
 
@@ -822,7 +822,7 @@ API: `cui_speech_init`, `cui_speech_pump`, `cui_speech_button`, `cui_speech_disp
 
 **Interaction:** cui_textarea_result reports edit events and layout errors. Ctrl+Left/Right and Alt+Left/Right move by word across wrapped rows. Shift extends the selection.
 
-**Usage:** Initialize line storage once and submit the multiline editor each frame. Pass the current width or use width = -1 in an unclipped column with a fixed or resolvable percentage width for same-frame rewrap. When width depends on layout allocation, the viewport fits immediately and visual rows use the completed width on the next redraw. Pointer selection uses the displayed rows during a width-only resize. The insertion caret uses the same focused and editable rule as Input.
+**Usage:** Initialize line storage once and submit the multiline editor each frame. Pass the current width or use width = -1 in an unclipped column with a fixed or resolvable percentage width for same-frame rewrap. When width depends on layout allocation, the viewport fits immediately and visual rows use the completed width on the next redraw. Pointer selection uses the displayed rows during a width-only resize. The insertion caret uses the same focused and editable rule as Input. Use cui_bridge_set_suppressed_edit_keys_v1 in retained C, or suppress_edit_keys in Python, JavaScript and TypeScript.
 
 API: `cui_textarea`. [Public header](../include/cui/cui_textarea.h); [guide](TEXTAREA.md).
 
@@ -836,7 +836,7 @@ Additional event includes: `cui/cui_multiline_events.h`.
 
 **Interaction:** Legacy plain functions return bool after applying edits. V1 returns cui_time_field_result_v1: changed is net value mutation, status is operation outcome and validation is edit validation; optional cui_time_change_fn observes one copied aggregate after Base semantics or Styled submission.
 
-**Usage:** Use the ordinary localized route for per-segment Tab and optional IME. The One stop per field gallery mode uses a direct C roster before dispatch. After frame completion use cui_semantic_text_value_v1 to read the ordered field's localized committed value. An accessibility host can use cui_queue_accessibility_action with CUI_ACCESSIBILITY_FOCUS to select an eligible segment for the following ordered frame while logical focus stays on the field. Use either cui_time_handler or changed for any given side effect. Keep state, options and locale resources alive and check status and validation.
+**Usage:** Use the ordinary localized route for per-segment Tab and optional IME. The One stop per field gallery mode uses a direct C roster before dispatch. After frame completion use cui_semantic_text_value_v1 to read the ordered field's localized committed value. An accessibility host can use cui_queue_accessibility_action with CUI_ACCESSIBILITY_FOCUS to select an eligible segment for the following ordered frame while logical focus stays on the field. Use either cui_time_handler or changed for any given side effect. Keep state, options and locale resources alive and check status and validation. Retained C can poll the copied default TimeField change using CUI_BRIDGE_VALUE_TIME_V1. Localized configured TimeField uses its separate change queue.
 
 API: `cui_time_field`. [Public header](../include/cui/cui_picker.h); [guide](PICKERS.md).
 
@@ -926,7 +926,7 @@ Additional event includes: `cui/cui_list_events.h`.
 
 **State:** Caller retains menu entries and popup/menu-tree state.
 
-**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content.
+**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step.
 
 **Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.
 
@@ -1099,7 +1099,7 @@ Additional event includes: `cui/cui_toolbar_events.h`.
 
 **State:** Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.
 
-**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key.
+**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can opt into typed net selection and expansion changes on the shared queue. The same builders can enable Item Clicks for each row invocation and request a typed activation payload. Older providers deliver legacy changes.
 
 **Usage:** Rebuild preorder data when it changes; submit visible rows each frame and open the activated application item from the result.
 
@@ -1141,7 +1141,7 @@ The gallery custom tooltip toggle uses `cui_chart_tooltip_build_fn` with copied 
 
 **State:** Caller retains command state, row workspace, cui_edit query and command descriptors.
 
-**Interaction:** on_select/on_query/on_confirm/on_cancel observe synchronous interaction; command item action invokes application work.
+**Interaction:** on_select/on_query/on_confirm/on_cancel observe synchronous interaction. A command item's action invokes application work. Retained C and all five language builders can opt into distinct Query, Selection and Item activation notifications on the existing queue. Legacy callbacks continue across all bindings.
 
 **Usage:** Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in an unclipped column with a fixed or resolvable percentage width. When layout still needs to allocate the width, heights settle on a follow-up frame.
 

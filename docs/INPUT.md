@@ -89,8 +89,7 @@ The filter applies to the field that received the event after focus routing.
 It leaves text input, IME, key-up, pointer and accessibility input alone.
 It does not deliver an app shortcut event or intercept OS defaults. To attach
 your own shortcut action, handle the chord in the host that forwards keyboard
-input to CUI. Python, JavaScript, TypeScript, Go and Rust builders currently
-require host-side filtering for an override.
+input to CUI.
 
 This headless example suppresses Ctrl+A on one field and uses the ordinary
 key queue to show the effect. Compile it against the retained C bridge.
@@ -144,6 +143,98 @@ int main(void) {
     cui_bridge_destroy(app);
     return strcmp(text, "Release notes updated") == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
+```
+
+### Override a shortcut from Python, JavaScript or TypeScript
+
+Call `app.supports_edit_shortcuts()` before applying an override or queuing
+an extended key such as `home` or `a`. Call
+`field.suppress_edit_keys(chords)` before mounting or between frames.
+The builder copies the pairs. Omit the list or pass an empty list to restore
+defaults. The app key queue and chord list use the same modifier bits.
+Shift is 1, Ctrl 2, Alt 4 and Meta 8. With an older provider, an empty list keeps
+ordinary editing available. Go and Rust currently require host-side
+filtering for a per-field override.
+
+These examples build an editable title that ignores Ctrl+A and a second
+field that keeps select-all. Run with no arguments for a headless check.
+Pass the path to a font as the first argument to open the window on an
+SDL-enabled build. The binding guide has the build and import commands.
+[Build Python and Node bindings](BINDING_BUILDERS.md#dependencies-and-compiler)
+
+#### Python editing example
+
+```python
+import sys
+
+from cui_bridge import App, column, input, label
+
+CTRL = 2
+font = sys.argv[1] if len(sys.argv) > 1 else None
+with App(backend="sdl" if font else "none", font_path=font, title="Editing shortcuts") as app:
+    if not app.supports_edit_shortcuts():
+        raise RuntimeError("Upgrade the CUI bridge to enable field shortcuts")
+    title = input("title", "Release notes").suppress_edit_keys([("a", CTRL)])
+    notes = input("notes", "General notes")
+    app.mount(column().children(
+        label("Title · Ctrl+A reserved"), title,
+        label("Notes · standard shortcuts"), notes,
+    ))
+    if font:
+        app.run()
+    else:
+        app.step()
+        x, y, _, _ = app.bounds(title)
+        app.queue_pointer("down", x + 10, y + 10)
+        app.queue_pointer("up", x + 10, y + 10)
+        app.queue_key("down", "end")
+        app.queue_key("down", "a", CTRL)
+        app.queue_text(" updated")
+        app.step()
+        assert title.current_text() == "Release notes updated"
+        print(title.current_text())
+```
+
+#### Node editing example
+
+```javascript
+const assert = require('node:assert/strict');
+const {App, column, input, label} = require('@cui/native');
+
+const CTRL = 2;
+const fontPath = process.argv[2];
+const app = new App({backend: fontPath ? 'sdl' : 'headless', fontPath, title: 'Editing shortcuts'});
+try {
+  if (!app.supports_edit_shortcuts()) throw new Error('Upgrade the CUI bridge to enable field shortcuts');
+  const title = input('title', 'Release notes').suppress_edit_keys([['a', CTRL]]);
+  const notes = input('notes', 'General notes');
+  app.mount(column().children(
+    label('Title · Ctrl+A reserved'), title,
+    label('Notes · standard shortcuts'), notes,
+  ));
+  if (fontPath) {
+    app.run();
+  } else {
+    app.step();
+    const {x, y} = title.bounds();
+    app.pointer('down', x + 10, y + 10).pointer('up', x + 10, y + 10)
+      .key('down', 'end').key('down', 'a', CTRL).text_input(' updated').step();
+    assert.equal(title.current_text(), 'Release notes updated');
+    console.log(title.current_text());
+  }
+} finally {
+  app.dispose();
+}
+```
+
+TypeScript uses the same builder with the `EditKeyChord` type for a reusable
+list of exact key and modifier pairs.
+
+```typescript
+import {input, type EditKeyChord} from '@cui/native';
+
+const titleChords: readonly EditKeyChord[] = [['a', 2]];
+export const title = input('title', 'Release notes').suppress_edit_keys(titleChords);
 ```
 
 `tests/unit/test_input.c` checks UTF-8 clipboard round trips, copy failure, invalid paste, readonly and disabled behavior, semantic state, ordered undo/redo, variable-width pointer selection, captured dragging, all four themes, caret/selection draw geometry and horizontal scrolling. Its base-only target links core/base/editor without styled or theme objects. Existing editing property tests continue to exercise history and UTF-8 validity.

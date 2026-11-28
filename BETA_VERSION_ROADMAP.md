@@ -169,9 +169,9 @@ Beta is ready only when all five outcomes below have evidence:
 4. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    Text fields have standard selection and navigation keys by default.
-   Immediate C and retained C can override individual shortcuts. In retained
-   C this covers Input, Textarea, Editor, Input Group and NumberInput. Language
-   builder configuration remains open.
+   Immediate C, retained C, Python, JavaScript and TypeScript can override
+   individual shortcuts. The retained APIs cover Input, Textarea, Editor,
+   Input Group and NumberInput. Go and Rust builder configuration remains open.
    [Keyboard editing guide](docs/INPUT.md#default-keyboard-editing)
 5. **Distribution.** Complete the PyPI, npm and crates.io publication gates and
    keep GitHub release assets and the Go module reproducible.

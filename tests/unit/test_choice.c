@@ -4208,6 +4208,63 @@ static void test_combobox_arrow_open(void) {
     cui_edit_destroy(query);
     cui_destroy(ui);
 }
+static void test_combobox_editing_shortcuts(void) {
+    for (unsigned mode = 3; mode <= 4; mode++) {
+        cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+        cui_choice_popup popup;
+        cui_choice_popup_init(&popup, 9800);
+        char buffer[] = "e";
+        cui_edit *query =
+            cui_edit_create((cui_edit_config){.buffer = buffer, .capacity = sizeof buffer});
+        cui_id selected = 0;
+        bool chosen[3] = {0};
+        assert(ui && query);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        cui_focus(ui, 2);
+        assert(cui_edit_select(query, 0, 0) == CUI_EDIT_OK);
+
+        cui_event event = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN,
+                           .modifiers = CUI_MOD_META};
+        assert(cui_queue_event(ui, event));
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(!popup.overlay.open && cui_edit_get_state(query).cursor == 1);
+
+        key(ui, CUI_KEY_DOWN);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(popup.overlay.open);
+        key(ui, CUI_KEY_END);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(popup.list.active == 30 && cui_edit_get_state(query).cursor == 1);
+
+        const struct {
+            cui_key key;
+            unsigned modifiers;
+            size_t anchor, cursor;
+        } cases[] = {
+            {CUI_KEY_HOME, CUI_MOD_SHIFT, 1, 0},
+            {CUI_KEY_END, CUI_MOD_SHIFT, 1, 1},
+            {CUI_KEY_HOME, CUI_MOD_CTRL, 0, 0},
+            {CUI_KEY_DOWN, CUI_MOD_META | CUI_MOD_SHIFT, 0, 1},
+            {CUI_KEY_END, CUI_MOD_CTRL, 1, 1},
+            {CUI_KEY_UP, CUI_MOD_META, 0, 0},
+        };
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            event.key = cases[i].key;
+            event.modifiers = cases[i].modifiers;
+            assert(cui_queue_event(ui, event));
+            choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+            cui_edit_state state = cui_edit_get_state(query);
+            assert(state.anchor == cases[i].anchor && state.cursor == cases[i].cursor);
+            assert(popup.overlay.open && popup.list.active == 30 && cui_event_consumed(ui, 0));
+        }
+        key(ui, CUI_KEY_HOME);
+        choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
+        assert(popup.list.active == 10 && cui_edit_get_state(query).cursor == 0);
+        assert(!selected && !chosen[0] && !chosen[1] && !chosen[2]);
+        cui_edit_destroy(query);
+        cui_destroy(ui);
+    }
+}
 static void test_choice_trailing_checks(void) {
     for (unsigned mode = 0; mode < 5; mode++) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
@@ -4606,6 +4663,7 @@ int main(void) {
     test_tab_current_frame_baseline();
     test_choice_trailing_checks();
     test_combobox_arrow_open();
+    test_combobox_editing_shortcuts();
     test_menu_check_glyphs();
     test_dropdown_reference_metrics();
     test_dropdown_loading_subtree_opacity();

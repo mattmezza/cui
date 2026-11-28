@@ -4,6 +4,7 @@
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
 #include "cui/cui_icon.h"
+#include "cui_input_private.h"
 #include "cui_scroll_private.h"
 #include <math.h>
 static uint64_t cui_command_hash(cui_str q) {
@@ -212,7 +213,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_command_icon(ui, id ^ UINT64_C(0x701c85), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
-        cui_input_result result = cui_input_ex(
+        cui_input_result result = cui_input_list_query(
             ui, cui_command_input_id(id), t, o.label, s->query, &input,
             (cui_input_options){.width = -1,
                                 .placeholder = o.placeholder.length

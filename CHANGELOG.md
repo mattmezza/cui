@@ -19,8 +19,10 @@
   Editor processes Select All, Undo and Redo in order with typing and navigation.
 
 - Command+Left/Right moves to value or visual row boundaries in text fields.
-  Command+Up/Down goes to value or document boundaries in plain text fields.
-  Shift extends the selection with either chord.
+  Command+Up/Down goes to value or document boundaries, including in Command
+  and ComboBox queries. Shift extends the selection with either chord.
+  In an open ComboBox, modified Home/End edit the query and plain Home/End
+  navigate suggestions.
 
 - Retained C, Python, JavaScript, TypeScript, Go and Rust Trees can opt into
   one Item Click per accepted row invocation, including repeat invocation.

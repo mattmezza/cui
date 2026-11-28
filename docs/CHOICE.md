@@ -180,9 +180,11 @@ application. Allocate filtered scratch for at least the full item count; insuffi
 capacity returns `CUI_EDIT_CAPACITY` before changing query or selection.
 
 Typing opens suggestions and filters label substrings using ASCII case-insensitive
-matching (other bytes match exactly). The input keeps focus while Up/Down and
-Home/End move the suggestion cursor; Enter commits that cursor. Disabled options
-are skipped. Pointer activation commits a suggestion and restores input focus.
+matching (other bytes match exactly). The input keeps focus while plain Up/Down
+and Home/End move the suggestion cursor. Enter commits that cursor. Modified
+Home/End and Command+Up/Down still move the text caret or extend the selection
+with Shift. Disabled options are skipped. Pointer activation commits a
+suggestion and restores input focus.
 Escape or outside clicks dismiss without committing, and an empty filtered result
 renders an explicit message. Single and multi Combobox reuse the Input painter after reducing editor events
 once. The query shows a measured caret and selected text, clips long content and

@@ -1599,6 +1599,21 @@ float cui_core_definite_column_inner_width(cui_context *);
 
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_PRIVATE_H
+#define CUI_INPUT_PRIVATE_H
+
+cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str,
+                                      cui_edit *, cui_input_state *, cui_input_options);
+/* Prepare and reduce once, never paint. Actual behavior owner remains observable
+ * during callbacks; local hit scratch does not escape the synchronous call. */
+cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                cui_edit *, cui_input_state *,
+                                                cui_input_behavior_state *, cui_input_options *,
+                                                cui_base_input_options, cui_rect viewport,
+                                                bool synthetic_hit, cui_component_text_handler);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_SCROLL_PRIVATE_H
 #define CUI_SCROLL_PRIVATE_H
 
@@ -1815,7 +1830,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         cui_command_icon(ui, id ^ UINT64_C(0x701c85), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
-        cui_input_result result = cui_input_ex(
+        cui_input_result result = cui_input_list_query(
             ui, cui_command_input_id(id), t, o.label, s->query, &input,
             (cui_input_options){.width = -1,
                                 .placeholder = o.placeholder.length

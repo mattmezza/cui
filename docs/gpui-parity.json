@@ -4665,6 +4665,13 @@
           ]
         },
         {
+          "name": "modified text boundary shortcuts with suggestions open",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c"
+          ]
+        },
+        {
           "name": "popup focus/dismissal/accessibility",
           "status": "tested",
           "evidence": [
@@ -8866,6 +8873,13 @@
       "features": [
         {
           "name": "grouped filtering and retained original selection paths",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_command.c"
+          ]
+        },
+        {
+          "name": "Command+Up/Down search caret movement and Shift selection",
           "status": "tested",
           "evidence": [
             "tests/unit/test_command.c"

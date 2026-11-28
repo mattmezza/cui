@@ -177,6 +177,10 @@ def generate(name,sources):
         code=code.replace('#include "cui_unicode_grapheme.h"', (ROOT/'src/core/cui_unicode_grapheme.h').read_text(encoding='utf-8'))
         for private_name in ['cui_utf8_internal.h', 'cui_command_unicode.inc', 'cui_edit_key_internal.h']:
             code=code.replace(f'#include "{private_name}"', (ROOT/'src/base'/private_name).read_text(encoding='utf-8'))
+        for prefix in ['', '../base/']:
+            name_included = 'cui_input_list_query_internal.h'
+            code = code.replace(f'#include "{prefix}{name_included}"',
+                                (ROOT/'src/base'/name_included).read_text(encoding='utf-8'))
         for private_include in ['#include "cui_kbd_internal.h"', '#include "../base/cui_kbd_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/base/cui_kbd_internal.h').read_text(encoding='utf-8'))
         code=code.replace('#include "cui_shadow_profile_internal.h"', (ROOT/'src/effects/cui_shadow_profile_internal.h').read_text(encoding='utf-8'))

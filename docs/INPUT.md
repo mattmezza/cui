@@ -43,8 +43,11 @@ The drawing-free edit engine uses logical lines, while styled multiline fields
 use measured rows for Command+Left/Right.
 
 The text fields in Input Group, Form and Settings use the Input defaults.
-Command and ComboBox use Up/Down to navigate their result lists. An open ComboBox
-also uses Home/End for its list. Editable NumberInput shares the horizontal
+Command and ComboBox use plain Up/Down to navigate their result lists. An open
+ComboBox also uses plain Home/End for its list. Shift or Ctrl with Home/End
+edits the query selection or caret, even while suggestions are open.
+Command+Up/Down and Command+Shift+Up/Down act on the query in either control.
+Editable NumberInput shares the horizontal
 navigation and selection keys, and uses Up/Down to step its value. OtpInput and
 TimeField use keyboard navigation specific to their cells or segments.
 
@@ -76,8 +79,9 @@ for (size_t i = 0; i < count; ++i) {
 }
 ```
 
-Compound Input reducers also offer `delegate_up_down` and, at the base level,
-`delegate_home_end` for keys owned by an adjacent list.
+Custom compound Input reducers can use `delegate_up_down` and the base
+`delegate_home_end` option to handle those keys themselves, including
+modified versions.
 
 ### Override a shortcut in retained C
 

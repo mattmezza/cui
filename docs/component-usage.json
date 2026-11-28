@@ -1354,7 +1354,7 @@
         "cui_choice_item"
       ],
       "state_ownership": "Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.",
-      "interaction": "cui_combobox_result distinguishes query and selection behavior. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue.",
+      "interaction": "cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue.",
       "usage": "Retain the query editor and popup; filter application choices using the query and process returned changes.",
       "docs": [
         "docs/CHOICE.md",
@@ -2646,7 +2646,7 @@
         "cui_command_row"
       ],
       "state_ownership": "Caller retains command state, row workspace, cui_edit query and command descriptors.",
-      "interaction": "on_select/on_query/on_confirm/on_cancel observe synchronous interaction. A command item's action invokes application work. Retained C and all five language builders can opt into distinct Query, Selection and Item activation notifications on the existing queue. Legacy callbacks continue across all bindings.",
+      "interaction": "on_select/on_query/on_confirm/on_cancel observe synchronous interaction. Plain Up/Down move between results, while Command+Up/Down move the query caret or extend selection with Shift. A command item's action invokes application work. Retained C and all five language builders can opt into distinct Query, Selection and Item activation notifications on the existing queue. Legacy callbacks continue across all bindings.",
       "usage": "Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in an unclipped column with a fixed or resolvable percentage width. When layout still needs to allocate the width, heights settle on a follow-up frame.",
       "docs": [
         "docs/COMMAND.md",

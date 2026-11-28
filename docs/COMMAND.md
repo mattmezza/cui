@@ -66,7 +66,9 @@ item exists. Empty groups hide their headings. Leading, trailing and repeated
 separators are omitted. Disabled items remain visible and count as matches,
 but cannot be selected or confirmed.
 
-Up/Down wrap through enabled items. Enter invokes the selected action first,
+Plain Up/Down wrap through enabled items. In the focused search field,
+Command+Up/Down jumps to the query edges, and adding Shift extends selection.
+Enter invokes the selected action first,
 then the confirmation callback, including for items with no action. Pointer
 entry changes the highlight without scrolling; a click confirms. Row pointer
 capture is exercised across separate press, movement and release frames.

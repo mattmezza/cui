@@ -1290,10 +1290,11 @@ if(CUI_RUST_NOTIFICATION_TESTS)
  find_program(CUI_RUST_NOTIFICATION_CARGO cargo REQUIRED)
  set(CUI_RUST_NOTIFICATION_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-shared" CACHE PATH "Cargo targets for shared Notification tests")
  set(CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-static" CACHE PATH "Cargo targets for bundled Notification tests")
- function(cui_rust_notification_test suffix target expect_slots env)
+ function(cui_rust_notification_test suffix target expect_slots expect_expanded_slots env)
   add_test(NAME bridge_rust_notification_${suffix} COMMAND ${CMAKE_COMMAND} -E env
    --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH CARGO_TARGET_DIR=${target}
    RUSTFLAGS=-Dwarnings CUI_EXPECT_NOTIFICATION_SLOTS=${expect_slots}
+   CUI_EXPECT_EXPANDED_NOTIFICATION_SLOTS=${expect_expanded_slots}
    CUI_EXPECT_NOTIFICATION_CARD_STYLE=${expect_slots} CUI_EXPECT_NOTIFICATION_CLOSE_STYLE=${expect_slots}
    CUI_EXPECT_NOTIFICATION_ACTION=1
    ${env} ${CUI_RUST_NOTIFICATION_CARGO} ${ARGN})
@@ -1302,13 +1303,13 @@ if(CUI_RUST_NOTIFICATION_TESTS)
  endfunction()
  set(_notification_shared
   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
- cui_rust_notification_test(dynamic "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 "${_notification_shared}"
+ cui_rust_notification_test(dynamic "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 1 "${_notification_shared}"
   test --offline --locked -j1 --test notification_slots --test notification_action --test notification_auto_hide -- --test-threads=1)
- cui_rust_notification_test(static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 ""
+ cui_rust_notification_test(static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 1 ""
   test --offline --locked -j1 --test notification_slots --test notification_action --test notification_auto_hide -- --test-threads=1)
- cui_rust_notification_test(example "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 "${_notification_shared}"
+ cui_rust_notification_test(example "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 1 "${_notification_shared}"
   run --offline --locked -j1 --example notification_composition)
- cui_rust_notification_test(example_static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 ""
+ cui_rust_notification_test(example_static "${CUI_RUST_NOTIFICATION_STATIC_TARGET_DIR}" 1 1 ""
   run --offline --locked -j1 --example notification_composition)
  set(CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY "" CACHE FILEPATH "Existing Rust bridge with a single Notification action and without named slots")
  if(CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY)
@@ -1318,9 +1319,24 @@ if(CUI_RUST_NOTIFICATION_TESTS)
   set(_notification_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-legacy")
   file(MAKE_DIRECTORY "${_notification_legacy}")
   file(CREATE_LINK "${CUI_RUST_NOTIFICATION_SLOT_LEGACY_LIBRARY}" "${_notification_legacy}/libcui_bridge.so" SYMBOLIC)
-  cui_rust_notification_test(legacy "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 0
+  cui_rust_notification_test(legacy "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 0 0
    "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_notification_legacy}"
    test --offline --locked -j1 --test notification_slots -- --test-threads=1)
+ endif()
+ set(CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY "" CACHE FILEPATH "Existing Rust bridge with named Notification slots and no slot-kind query")
+ if(CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY)
+  if(NOT EXISTS "${CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}")
+   message(FATAL_ERROR "CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY must name an existing shared provider")
+  endif()
+  set(_notification_original "${CMAKE_CURRENT_BINARY_DIR}/rust-notification-original")
+  file(MAKE_DIRECTORY "${_notification_original}")
+  file(CREATE_LINK "${CUI_RUST_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}" "${_notification_original}/libcui_bridge.so" SYMBOLIC)
+  set(_notification_original_env
+   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_notification_original}")
+  cui_rust_notification_test(original "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 0 "${_notification_original_env}"
+   test --offline --locked -j1 --test notification_slots -- --test-threads=1)
+  cui_rust_notification_test(example_original "${CUI_RUST_NOTIFICATION_TARGET_DIR}" 1 0 "${_notification_original_env}"
+   run --offline --locked -j1 --example notification_composition)
  endif()
 endif()
 option(CUI_RUST_RADIO_MOTION_TESTS "Check retained Radio presentation with Rust on Linux" OFF)

@@ -107,7 +107,10 @@ A retained Notification uses `text` for its title, `detail_text` for its
 message and `open` for visibility. `on_close_event` fires when the closing
 animation finishes. Use `NotificationSlot::Body` or `NotificationSlot::Actions`
 with `app.create_notification_slot` for ordinary inline controls. Check
-`app.supports_notification_slots()` with shared providers. Delivery stays in-app.
+`app.supports_notification_slots()` with shared providers. Use
+`app.supports_notification_slot_kind(Kind::Rating)` or another ordinary
+`Kind` to check eligibility in either slot before creating the child.
+Delivery stays in-app.
 [Runnable Reports workspace](NOTIFICATION_COMPOSITION.md#rust-reports-workspace)
 
 FocusTrap accepts child nodes and uses `open` to enable a native modal focus

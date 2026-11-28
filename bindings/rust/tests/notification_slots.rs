@@ -1,13 +1,21 @@
 use cui_builders::{
     App, ButtonFocusMode, CornerRadii, Cursor, Error, Kind, Node, NotificationCardStyle,
-    NotificationCloseStyle, NotificationSlot, Phase,
+    NotificationCloseStyle, NotificationSlot, Phase, Rect,
 };
-use std::{cell::Cell, rc::Rc, sync::Mutex};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Mutex,
+};
 
 static RUN: Mutex<()> = Mutex::new(());
 
 fn click(app: &mut App, node: Node) {
     let bounds = app.bounds(node).unwrap();
+    click_bounds(app, bounds);
+}
+
+fn click_bounds(app: &mut App, bounds: Rect) {
     assert!(bounds.width > 0. && bounds.height > 0.);
     for phase in [Phase::Down, Phase::Up] {
         app.pointer(
@@ -201,6 +209,101 @@ fn slot_children_can_interact_reopen_and_be_removed() {
 }
 
 #[test]
+fn expanded_inline_children_dispatch_in_order() {
+    let _guard = RUN.lock().unwrap();
+    let mut app = App::headless(260., 440.).unwrap();
+    let inline_kinds = [Kind::Alert, Kind::GroupBox, Kind::Collapsible, Kind::Rating];
+    let expanded = app.supports_notification_slot_kind(Kind::Rating);
+    if let Ok(expected) = std::env::var("CUI_EXPECT_EXPANDED_NOTIFICATION_SLOTS") {
+        assert_eq!(expanded, expected == "1");
+    }
+    for kind in inline_kinds {
+        assert_eq!(app.supports_notification_slot_kind(kind), expanded);
+    }
+    assert!(!app.supports_notification_slot_kind(Kind::Dialog));
+    if !expanded {
+        return;
+    }
+
+    let root = app.root(Kind::Column, "root").unwrap();
+    let card = app
+        .build_child(root, Kind::Notification, "notice")
+        .unwrap()
+        .text("Report ready")
+        .unwrap()
+        .open(true)
+        .unwrap()
+        .finish();
+    let body = app
+        .create_notification_slot(card, NotificationSlot::Body, "body")
+        .unwrap();
+    let details = app
+        .build_child(body, Kind::Collapsible, "details")
+        .unwrap()
+        .text("Review details")
+        .unwrap()
+        .finish();
+    let checks = app
+        .build_child(details, Kind::GroupBox, "checks")
+        .unwrap()
+        .text("Checks")
+        .unwrap()
+        .finish();
+    let summary = app
+        .build_child(checks, Kind::Alert, "summary")
+        .unwrap()
+        .text("Checks passed")
+        .unwrap()
+        .detail_text("Ready to publish.")
+        .unwrap()
+        .finish();
+    let score = app
+        .build_child(checks, Kind::Rating, "rating")
+        .unwrap()
+        .text("Rate this draft")
+        .unwrap()
+        .total(3)
+        .unwrap()
+        .finish();
+    assert_eq!(
+        app.child(checks, Kind::Dialog, "portal").err(),
+        Some(Error(8))
+    );
+
+    let events = Rc::new(RefCell::new(Vec::new()));
+    app.on_change_event(details, {
+        let events = Rc::clone(&events);
+        move |event| {
+            assert!(event.checked);
+            events.borrow_mut().push((event.node, None));
+        }
+    })
+    .unwrap();
+    app.on_scalar_change(score, {
+        let events = Rc::clone(&events);
+        move |event| {
+            events
+                .borrow_mut()
+                .push((event.metadata.node.unwrap(), Some(event.value)))
+        }
+    })
+    .unwrap();
+    app.step(0.4).unwrap();
+    app.step(0.016).unwrap();
+    assert!(app.numeric_part_bounds(score, 11).is_err());
+    click(&mut app, details);
+    assert!(app.is_checked(details).unwrap());
+    assert!(app.bounds(summary).unwrap().height > 0.);
+    let second_star = app.numeric_part_bounds(score, 11).unwrap();
+    click_bounds(&mut app, second_star);
+    assert!(events.borrow().is_empty());
+    assert_eq!(app.dispatch().unwrap(), 2);
+    assert_eq!(*events.borrow(), [(details, None), (score, Some(2.))]);
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert!(app.is_open(card).unwrap());
+}
+
+#[test]
 fn provider_capability_and_single_button_fallback() {
     let _guard = RUN.lock().unwrap();
     let mut app = App::headless(320., 450.).unwrap();
@@ -209,7 +312,27 @@ fn provider_capability_and_single_button_fallback() {
         assert_eq!(supported, expected == "1");
         assert!(app.supports_notification_action());
     }
+    assert_eq!(
+        app.supports_notification_slot_kind(Kind::Checkbox),
+        supported
+    );
     if supported {
+        if !app.supports_notification_slot_kind(Kind::Rating) {
+            let root = app.root(Kind::Column, "root").unwrap();
+            let card = app.child(root, Kind::Notification, "card").unwrap();
+            let body = app
+                .create_notification_slot(card, NotificationSlot::Body, "body")
+                .unwrap();
+            assert_eq!(
+                app.child(body, Kind::Rating, "candidate").err(),
+                Some(Error(8))
+            );
+            let checkbox = app.child(body, Kind::Checkbox, "candidate").unwrap();
+            app.text(checkbox, "Pin").unwrap().open(card, true).unwrap();
+            app.step(0.4).unwrap();
+            app.step(0.016).unwrap();
+            assert!(app.bounds(checkbox).unwrap().width > 0.);
+        }
         return;
     }
     let root = app.root(Kind::Column, "root").unwrap();

@@ -36,8 +36,8 @@ that need to fit narrow cards.
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
 Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and
-Skeleton. Retained C, Python, JavaScript, TypeScript and Go also accept
-Alert, GroupBox, Collapsible and Rating.
+Skeleton. Retained C and all five language builders also accept Alert,
+GroupBox, Collapsible and Rating with a compatible provider.
 Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
 for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
@@ -470,10 +470,17 @@ let archive = app
 Child callbacks run during `app.dispatch()` after `app.step(dt)`. The managed
 runner dispatches before calling `run_with`'s after-frame hook. The
 [Rust Reports workspace](../bindings/rust/examples/notification_composition.rs)
-uses that hook to apply ordinary Pin, Review and Archive callback updates on
-the app thread. A shared provider can be probed with
-`app.supports_notification_slots()`. The existing `app.notification_action`
-is available when `app.supports_notification_action()` is true.
+uses that hook to apply Pin, Review, Archive and typed Rating updates on the
+app thread. It adds the review details panel when
+`app.supports_notification_slot_kind(kind)` accepts its four ordinary
+`Kind` values. The query checks eligibility for either slot before
+`app.child` or `app.build_child` creates a native node. Specialized factories
+apply their own admission rules.
+
+Use `app.supports_notification_slots()` to probe for named slots. A shared
+provider with the original slot factory supports the original inline kinds.
+Use `app.notification_action` for the single-Button path when
+`app.supports_notification_action()` is true.
 
 ```sh
 cd bindings/rust

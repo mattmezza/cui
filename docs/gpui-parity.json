@@ -2903,7 +2903,7 @@
           "scope": "Pure getters preserve existing IDs; current-frame shadow application is conditional."
         },
         {
-          "name": "expanded retained Notification inline descendants in C, Python, JavaScript, TypeScript and Go",
+          "name": "expanded retained Notification inline descendants in C and all five language builders",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notification_action.c",
@@ -2914,9 +2914,11 @@
             "bindings/node/test/notification-composition.types.ts",
             "bindings/typescript/examples/notification_composition.ts",
             "bindings/go/cui/notification_slots_test.go",
-            "bindings/go/examples/notification_composition/main.go"
+            "bindings/go/examples/notification_composition/main.go",
+            "bindings/rust/tests/notification_slots.rs",
+            "bindings/rust/examples/notification_composition.rs"
           ],
-          "scope": "Retained C, Python, JavaScript, TypeScript and Go admit Alert, GroupBox, Collapsible and Rating in the named slots and query structural eligibility. Headless tests cover narrow geometry, touch disclosure, typed Rating delivery, disabled and omitted controls, ownership and portal rejection. Python, Node and Go preserve the original allowed kinds with an older provider. The expanded capability check remains open in Rust."
+          "scope": "Retained C and all five language builders admit Alert, GroupBox, Collapsible and Rating in the named slots and query structural eligibility. Headless tests cover narrow geometry, touch disclosure, typed Rating delivery, disabled and omitted controls, ownership and portal rejection. Python, Node, Go and Rust preserve the original allowed kinds with an older slot provider."
         },
         {
           "name": "retained Notification card shadow target in C and language builders",

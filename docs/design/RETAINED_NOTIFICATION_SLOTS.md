@@ -196,3 +196,15 @@ predicate. Tests exercise the ordered disclosure and typed Rating callbacks
 with bundled and shared C, and rejection before mounting on a shared provider
 with only the original slot factory. The Reports workspace mounts its review
 details only when the provider reports each kind as eligible.
+
+### Implemented expanded Rust slice
+
+`App::supports_notification_slot_kind(Kind)` resolves the optional query and
+uses the original eligibility set on a shared provider with only the slot
+factory. Rust creates nodes immediately, so the native factory enforces
+admission on each call. The capability check lets callers select eligible
+content before creating nodes. Tests cover ordered Collapsible and typed
+Rating delivery, legacy rejection without reserving the child's key, and
+slot or single-Button fallback on two older shared providers. The Reports
+workspace adds the details panel when all its kinds are eligible and applies
+the typed Rating result after the frame.

@@ -1,7 +1,8 @@
 //! A Reports workspace. Pass a TTF or OTF font path to launch an SDL window.
 use cui_builders::{
-    App, ButtonFocusMode, CornerRadii, Cursor, Error, Kind, Node, NotificationCardStyle,
-    NotificationCloseStyle, NotificationSlot, Phase, Result, ShadowPart, ShadowPreset, Variant,
+    App, ButtonFocusMode, CornerRadii, Cursor, Error, Kind, NotificationCardStyle,
+    NotificationCloseStyle, NotificationSlot, Phase, Rect, Result, ShadowPart, ShadowPreset,
+    Variant,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -10,17 +11,16 @@ enum Update {
     Review,
     Archive,
     Show,
+    Rate(f64),
 }
 
-fn tap(app: &mut App, node: Node) -> Result<()> {
-    let b = app.bounds(node)?;
+fn tap(app: &mut App, b: Rect) -> Result<usize> {
     assert!(b.width > 0. && b.height > 0.);
     for phase in [Phase::Down, Phase::Up] {
         app.pointer(phase, b.x + b.width / 2., b.y + b.height / 2.)?;
     }
     app.step(0.016)?;
-    assert_eq!(app.dispatch()?, 1);
-    Ok(())
+    app.dispatch()
 }
 
 fn main() -> Result<()> {
@@ -97,6 +97,34 @@ fn main() -> Result<()> {
             move |event| updates.borrow_mut().push(Update::Pin(event.checked))
         })?
         .finish();
+    let expanded = [Kind::Collapsible, Kind::GroupBox, Kind::Alert, Kind::Rating]
+        .into_iter()
+        .all(|kind| app.supports_notification_slot_kind(kind));
+    let details = if expanded {
+        let panel = app
+            .build_child(body, Kind::Collapsible, "review-details")?
+            .text("Review details")?
+            .finish();
+        let checks = app
+            .build_child(panel, Kind::GroupBox, "checks")?
+            .text("Checks")?
+            .finish();
+        app.build_child(checks, Kind::Alert, "checks-summary")?
+            .text("Checks passed")?
+            .detail_text("Ready to publish.")?;
+        let score = app
+            .build_child(checks, Kind::Rating, "draft-rating")?
+            .text("Rate this draft")?
+            .total(3)?
+            .on_scalar_change({
+                let updates = Rc::clone(&updates);
+                move |event| updates.borrow_mut().push(Update::Rate(event.value))
+            })?
+            .finish();
+        Some((panel, score))
+    } else {
+        None
+    };
     let actions = app
         .build_notification_slot(card, NotificationSlot::Actions, "draft-actions")?
         .gap_px(6.)?
@@ -134,6 +162,10 @@ fn main() -> Result<()> {
                     app.open(card, true)?;
                     "Weekly report ready"
                 }
+                Update::Rate(value) => {
+                    app.text(status, &format!("Draft rated {value} of 3"))?;
+                    continue;
+                }
             };
             app.text(status, message)?;
         }
@@ -158,17 +190,36 @@ fn main() -> Result<()> {
     }
     app.step(0.4)?;
     app.step(0.016)?;
-    for (control, expected, still_open) in [
-        (pin, "Draft pinned", true),
-        (review, "Reviewing the weekly report", true),
-        (archive, "Archived the weekly report", false),
-    ] {
-        tap(&mut app, control)?;
-        apply(&mut app)?;
+    let check_action = |app: &mut App, bounds: Rect, expected, still_open| -> Result<()> {
+        assert_eq!(tap(app, bounds)?, 1);
+        apply(app)?;
         assert_eq!(app.editable_text(status)?, expected);
         assert_eq!(app.is_open(card)?, still_open);
         println!("{expected}");
+        Ok(())
+    };
+    for (control, expected) in [
+        (pin, "Draft pinned"),
+        (review, "Reviewing the weekly report"),
+    ] {
+        let bounds = app.bounds(control)?;
+        check_action(&mut app, bounds, expected, true)?;
     }
+    if let Some((panel, score)) = details {
+        let bounds = app.bounds(panel)?;
+        assert_eq!(tap(&mut app, bounds)?, 0);
+        assert!(app.is_checked(panel)?);
+        // Rating star part indices start at 10.
+        let second_star = app.numeric_part_bounds(score, 11)?;
+        check_action(&mut app, second_star, "Draft rated 2 of 3", true)?;
+    }
+    let archive_bounds = app.bounds(archive)?;
+    check_action(
+        &mut app,
+        archive_bounds,
+        "Archived the weekly report",
+        false,
+    )?;
     app.step(0.4)?;
     Ok(())
 }

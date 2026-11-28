@@ -952,6 +952,9 @@ In Python, JavaScript and TypeScript, call
 descendants. The builders use the same check before mount. Older shared
 providers with the slot factory retain the original kinds.
 Go uses `app.SupportsNotificationSlotChild(widget)` for the same check.
+Rust calls `app.supports_notification_slot_kind(kind)` with an ordinary
+`Kind` before creating the native child. Specialized factories keep their
+own parent and admission checks.
 See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
 For retained card shadows, query Notification `MAIN` for the conditional
 `CARD` target in C or any of the five builders. This query works while closed

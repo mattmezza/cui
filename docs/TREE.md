@@ -28,3 +28,12 @@ including disabled siblings and siblings outside the virtual window. Parents
 remain logical keyed relations even when their row is unmounted by virtualization;
 a DOM adapter cannot resolve an unmounted parent element directly. Sibling metadata
 is computed during rebuild, without rescanning the hierarchy during rendering.
+
+## Callback delivery
+
+Immediate C observers receive each applied change and row invocation during
+Tree submission. The retained bridge reports net selection and expansion after
+the step and can opt into recording each invocation. Python can register
+change and activation handlers on the Tree. Retained C, JS/TS, Go and Rust can
+read those records from the shared poll. [Immediate C observers](TREE_EVENTS.md)
+· [Python preview and retained polling](BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation)

@@ -923,6 +923,54 @@ poll to `file_to_open`. Open the document mapped to the copied Item handle.
 Dynamic C hosts resolve the setter and check the capability bit before using
 this route. [Tree event model](TREE_EVENTS.md#row-activation)
 
+### Handle Tree events in Python
+
+Register `on_tree_change` on the Tree to update selection or branch expansion.
+Register `on_tree_activate` on the same Tree to open the invoked Item.
+Both handlers run during `app.dispatch()` after `app.step()`, or as part of
+`app.run()`. The change `reason` identifies selection or expansion. Expansion
+and activation originate on an Item and carry its owner as `tree_node`.
+
+```python
+def update_selection(event):
+    if event.reason == "selection" and event.selected_node is notes:
+        detail.label("Selected Release notes")
+    elif event.reason == "expansion":
+        detail.label("Expanded" if event.expanded else "Collapsed")
+
+def open_document(event):
+    if event.node is notes:
+        preview.label("Release notes")
+
+files.on_tree_change(update_selection).on_tree_activate(open_document)
+```
+
+Probe `app.supports_tree_change_notifications()` and
+`app.supports_tree_row_activation()` before opting in. Registering
+`on_tree_activate` enables capture. `files.row_activation(False)` pauses
+future invocation records while preserving the handler and any records
+already queued. Registering a handler again resumes capture.
+
+Pass `None` to restore the corresponding legacy handlers while keeping the
+current capture setting. Selection falls back to the Tree's `on_change`,
+expansion to the branch's `on_change`, and invocation to the Item's
+`on_click`. Both handlers observe already applied state. You can save the
+immutable notification for later use. Its copied handles remain available
+after removal, when the associated widgets can become stale. Manual polls
+consume the same FIFO without dispatching handlers.
+
+Run the [complete document preview](../bindings/python/examples/tree_callbacks.py)
+from the repo root on Linux with a built bridge. It opens Release notes with
+a headless keyboard sequence. Pass `--font /path/to/font.ttf` with an
+SDL-enabled bridge to use the same UI in a window. JavaScript, TypeScript,
+Go and Rust use the manual polls below.
+[Build and load the Python bridge](BINDING_BUILDERS.md#dependencies-and-compiler)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/tree_callbacks.py
+```
+
 ### Open a Tree item from Python
 
 This headless example builds a document picker and simulates a click on the

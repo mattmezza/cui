@@ -854,8 +854,10 @@ _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
 _COMMAND_TAG = 16
 _COMMAND_CATEGORY = 1 << _COMMAND_TAG
-_TREE_CATEGORY = 1 << 17
-_TREE_ACTIVATION_CATEGORY = 1 << 18
+_TREE_TAG = 17
+_TREE_ACTIVATION_TAG = 18
+_TREE_CATEGORY = 1 << _TREE_TAG
+_TREE_ACTIVATION_CATEGORY = 1 << _TREE_ACTIVATION_TAG
 _INPUT_SUBMIT_TAG = 19
 _INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
 _INPUT_SUBMIT_KINDS = {"input", "input_group"}
@@ -979,6 +981,8 @@ class Widget:
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
         self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
         self._command_activate_callback: Callable[[CommandNotificationV1], object] | None = None
+        self._tree_change_callback: Callable[[TreeChangeNotificationV1], object] | None = None
+        self._tree_activate_callback: Callable[[TreeActivationNotificationV1], object] | None = None
         self._attachment_slot: tuple[int, float] | None = None
         self._image = None
         self._time = (0, 0, 0)
@@ -1489,6 +1493,36 @@ class Widget:
         """Observe confirmed Items after step. None restores the Items' on_click."""
         self._enable_command_callback(callback)
         self._command_activate_callback = callback
+        return self
+
+    def _enable_tree_callback(self, callback: Callable[..., object] | None, category: int) -> None:
+        if self.kind != "tree":
+            raise TypeError("Tree callbacks require Tree")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is None:
+            return
+        if not callable(callback):
+            raise TypeError("Tree callbacks require a callable or None")
+        enable_capture = category == _TREE_ACTIVATION_CATEGORY and not self._tree_row_activation
+        if self._app is not None:
+            self._app._require_typed_callbacks(category)
+            if enable_capture:
+                self._change("tree_set_row_activation", 1)
+            self._app._typed_dispatch_categories |= category
+        if enable_capture:
+            self._tree_row_activation = True
+
+    def on_tree_change(self, callback: Callable[[TreeChangeNotificationV1], object] | None) -> "Widget":
+        """Observe net selection and expansion. None restores Tree and branch on_change."""
+        self._enable_tree_callback(callback, _TREE_CATEGORY)
+        self._tree_change_callback = callback
+        return self
+
+    def on_tree_activate(self, callback: Callable[[TreeActivationNotificationV1], object] | None) -> "Widget":
+        """Enable row capture and observe invocations. None restores Item on_click."""
+        self._enable_tree_callback(callback, _TREE_ACTIVATION_CATEGORY)
+        self._tree_activate_callback = callback
         return self
 
     def capture_submit(self, enabled: bool = True) -> "Widget":
@@ -2519,6 +2553,7 @@ class Widget:
             node._disposed = True
             node._menu_command_callback = None
             node._command_change_callback = node._command_activate_callback = None
+            node._tree_change_callback = node._tree_activate_callback = None
             for child in node._children:
                 retire(child)
 
@@ -3258,7 +3293,8 @@ class App:
                 raise ValueError("widget belongs to a disposed App")
             if node._text_defaults is not None and not self.supports_text_defaults():
                 raise RuntimeError("text defaults unavailable in this bridge")
-            if node._tree_row_activation and not self.supports_tree_row_activation():
+            if (node._tree_row_activation and node._tree_activate_callback is None and
+                    not self.supports_tree_row_activation()):
                 raise RuntimeError("Tree row activation unavailable in this bridge")
             seen.add(id(node))
             popover_preflight(node, self)
@@ -3417,6 +3453,10 @@ class App:
                 typed_categories |= _MENU_COMMAND_CATEGORY
             if node._command_change_callback is not None or node._command_activate_callback is not None:
                 typed_categories |= _COMMAND_CATEGORY
+            if node._tree_change_callback is not None:
+                typed_categories |= _TREE_CATEGORY
+            if node._tree_activate_callback is not None:
+                typed_categories |= _TREE_ACTIVATION_CATEGORY
         if typed_categories:
             self._require_typed_callbacks(typed_categories)
         if any(isinstance(node, RotatingSpinner) for node, _, _ in order):
@@ -3807,7 +3847,8 @@ class App:
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories,
-                allow_large_text=bool(mask & ~(_MENU_COMMAND_CATEGORY | _COMMAND_CATEGORY)))
+                allow_large_text=bool(mask & ~(_MENU_COMMAND_CATEGORY | _COMMAND_CATEGORY |
+                                               _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY)))
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3895,6 +3936,14 @@ class App:
         from .attachment_actions import supported
         return supported(self)
 
+    def supports_tree_change_notifications(self) -> bool:
+        """Check for the Tree selection and expansion category and its exact V1 layout."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _TREE_CATEGORY)
+
     def supports_tree_row_activation(self) -> bool:
         """Check for both Tree activation configuration and typed delivery."""
         self._ensure_open()
@@ -3949,6 +3998,12 @@ class App:
             raise BridgeError(9, "Menu command notifications unavailable")
         if mask & _COMMAND_CATEGORY and not available & _COMMAND_CATEGORY:
             raise BridgeError(9, "Command notifications unavailable")
+        if mask & _TREE_CATEGORY and not available & _TREE_CATEGORY:
+            raise BridgeError(9, "Tree change notifications unavailable")
+        if mask & _TREE_ACTIVATION_CATEGORY and (
+            not available & _TREE_ACTIVATION_CATEGORY or self._api.tree_set_row_activation is None
+        ):
+            raise BridgeError(9, "Tree row activation unavailable")
 
     def poll_dialog_notifications_v1(
         self,
@@ -4095,8 +4150,8 @@ class App:
             node = self._by_handle.get(handle)
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
             if (tag > _INPUT_SUBMIT_TAG or
-                    (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, 18) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
+                    (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
+                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
@@ -4109,11 +4164,25 @@ class App:
                         command_callback = owner._command_activate_callback
                 else:
                     command_callback = node._command_change_callback
+            tree_callback = None
+            if legacy_events and node is not None:
+                if tag == _TREE_TAG and typed_dispatch & _TREE_CATEGORY:
+                    notice = raw.payload.tree
+                    owner = (node if notice.reason == 1 else
+                             self._by_handle.get((notice.related.slot, notice.related.generation)))
+                    if owner is not None:
+                        tree_callback = owner._tree_change_callback
+                elif tag == _TREE_ACTIVATION_TAG and typed_dispatch & _TREE_ACTIVATION_CATEGORY:
+                    tree = raw.payload.tree_activation.tree
+                    owner = self._by_handle.get((tree.slot, tree.generation))
+                    if owner is not None:
+                        tree_callback = owner._tree_activate_callback
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
                 typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
                     command_callback is not None or
+                    tree_callback is not None or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
                      typed_dispatch & _DIALOG_CLOSE_CATEGORY and
                      node._close_notification_callback is not None)
@@ -4259,7 +4328,7 @@ class App:
                     {1: "programmatic", 2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
                     notice.event_index if notice.flags & 2 else None,
                 )
-            elif tag == 17:
+            elif tag == _TREE_TAG:
                 notice = raw.payload.tree
                 related = (notice.related.slot, notice.related.generation)
                 if (notice.reason not in (1, 2) or not all(handle) or not raw.frame_sequence or
@@ -4285,7 +4354,7 @@ class App:
                     yield TreeExpansionNotificationV1(
                         *common, *evidence, related, self._by_handle.get(related),
                         bool(raw.legacy.checked))
-            elif tag == 18:
+            elif tag == _TREE_ACTIVATION_TAG:
                 notice = raw.payload.tree_activation
                 tree = (notice.tree.slot, notice.tree.generation)
                 if (raw.node_kind != _KIND["item"] or not all(handle) or not all(tree) or
@@ -4361,6 +4430,12 @@ class App:
             elif isinstance(event, CommandNotificationV1):
                 callback = (event.related_node._command_activate_callback if event.reason == "activate"
                             else event.node._command_change_callback)
+            elif isinstance(event, TreeSelectionNotificationV1):
+                callback = event.node._tree_change_callback
+            elif isinstance(event, TreeExpansionNotificationV1):
+                callback = event.tree_node._tree_change_callback
+            elif isinstance(event, TreeActivationNotificationV1):
+                callback = event.tree_node._tree_activate_callback
             elif isinstance(event, DialogActionNotificationV1):
                 callback = event.node._dialog_action_callback
             elif isinstance(event, (DialogCloseNotificationV1, SurfaceCloseNotificationV1)):
@@ -4678,6 +4753,7 @@ class App:
                 node._close_notification_callback = None
                 node._menu_command_callback = None
                 node._command_change_callback = node._command_activate_callback = None
+                node._tree_change_callback = node._tree_activate_callback = None
                 if isinstance(node, SliderModel):
                     node._request_callback = None
                 if isinstance(node, LocalizedTimeField):

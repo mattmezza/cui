@@ -1023,7 +1023,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C, Python, JavaScript, TypeScript, Go and Rust can request typed net selection and branch expansion changes with historical handles and available input evidence, and opt into typed row activation. Older providers deliver legacy Change records. Item Click callbacks and typed activation consume the same queue. Immediate C alone exposes synchronous per-transition callbacks."
+        "Retained C, Python, JavaScript, TypeScript, Go and Rust can request typed net selection and branch expansion changes with historical handles and available input evidence, and opt into typed row activation. Python dispatches typed Tree-owner handlers after step. Retained C, JS/TS, Go and Rust use the typed poll. Ordinary Change and opted-in Item Clicks share that queue. Immediate C exposes synchronous per-transition callbacks."
       ]
     },
     {

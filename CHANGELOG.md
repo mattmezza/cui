@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python Trees can handle typed net selection, branch expansion and each
+  opted-in Item invocation through the usual post-step dispatch. Ordinary
+  Change and Item Click callbacks remain available.
+
 - Python, JavaScript, TypeScript, Go and Rust Command palettes can opt into
   typed query and selection changes and Item confirmations through the
   existing post-step queue. Ordinary Change and Item Click remain available.

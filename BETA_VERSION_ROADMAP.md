@@ -96,15 +96,20 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 1. **Qualify the accumulated work for the next alpha.** Run integrated
    regressions, check generated files and verify the site and starter on the
    release candidate.
-2. **Close C component and layout gaps.** Reconcile all 78 families with the
-   frozen baseline and reported regressions. Keep examples and human and agent
-   references aligned as APIs land.
-3. **Verify accessibility and input, then Linux native reliability.** Cover
-   keyboard, IME, touch and assistive technology before finishing window,
-   renderer and media acceptance on Linux.
-4. **Qualify and deliver the first beta.** Publish matching library, starter
-   and website artifacts. Continue broader platform coverage, then full
-   language bindings and registry delivery.
+2. **Close C component API gaps.** Reconcile all 78 families with the frozen
+   baseline and reported regressions. Document consistent component events,
+   state and composition in runnable C examples.
+3. **Finish layout and typography.** Verify responsive reflow and text styling
+   in composed C applications and the WASM gallery.
+4. **Verify accessibility and input.** Cover keyboard, IME, touch and assistive
+   technology on the supported Linux and browser paths.
+5. **Finish Linux native reliability.** Verify window lifecycle, live resize,
+   rendering and media on Linux.
+6. **Qualify and deliver the first beta.** Publish matching C library, native
+   starter and gallery artifacts with human and agent references.
+7. **Expand bindings and platform support.** Complete the language bindings and
+   registry delivery after the C API, accessibility and Linux work. Track full
+   macOS and Windows acceptance separately and preserve existing coverage.
 
 ### Active work and acceptance gaps
 

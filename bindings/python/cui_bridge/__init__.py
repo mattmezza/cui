@@ -147,6 +147,11 @@ class _TreeActivationNoticeV1(C.Structure):
                 ("flags", C.c_uint32), ("event_index", C.c_uint32)]
 
 
+class _InputSubmitNoticeV1(C.Structure):
+    _fields_ = [(name, C.c_uint32) for name in
+                ("source", "flags", "event_index", "modifiers")]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
@@ -163,7 +168,8 @@ class _NotificationValueV1(C.Union):
                 ("combobox", _ComboBoxNoticeV1), ("menu_command", _MenuCommandNoticeV1),
                 ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
                 ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1),
-                ("tree_activation", _TreeActivationNoticeV1)]
+                ("tree_activation", _TreeActivationNoticeV1),
+                ("input_submit", _InputSubmitNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -248,6 +254,9 @@ class _API:
             bind("set_suppressed_edit_keys_v1", C.c_int, C.c_void_p, _Handle,
                  C.POINTER(_KeyChordV1), C.c_uint32)
             if hasattr(lib, "cui_bridge_set_suppressed_edit_keys_v1") else None)
+        self.set_input_submit = (
+            bind("input_set_submit_notifications_v1", C.c_int, C.c_void_p, _Handle, C.c_uint32)
+            if hasattr(lib, "cui_bridge_input_set_submit_notifications_v1") else None)
         from .dialog_composition import bind_api as bind_dialog_api
         bind_dialog_api(self, bind)
         from .pagination_options import bind_api as bind_pagination_api
@@ -816,6 +825,18 @@ class TreeActivationNotificationV1(NotificationV1):
     kind: ClassVar[Literal["tree-activation"]] = "tree-activation"
 
 
+@dataclass(frozen=True)
+class InputSubmitNotificationV1(NotificationV1):
+    """Copied value and optional keyboard evidence from an eligible Enter."""
+
+    text: str | None
+    source: Literal["keyboard"] | None
+    event_index: int | None
+    modifiers: int | None
+    kind: ClassVar[Literal["input-submit"]] = "input-submit"
+    type: ClassVar[Literal["submit"]] = "submit"
+
+
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
@@ -830,11 +851,14 @@ _COLOR_CATEGORY = 1 << 15
 _COMMAND_CATEGORY = 1 << 16
 _TREE_CATEGORY = 1 << 17
 _TREE_ACTIVATION_CATEGORY = 1 << 18
+_INPUT_SUBMIT_TAG = 19
+_INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
+_INPUT_SUBMIT_KINDS = {"input", "input_group"}
 _VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-    "command", "tree-change", "tree-activation", "button-group-change",
+    "command", "tree-change", "tree-activation", "input-submit", "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     1 << 2: "scalar",
@@ -851,6 +875,7 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _COMMAND_CATEGORY: "command",
     _TREE_CATEGORY: "tree-change",
     _TREE_ACTIVATION_CATEGORY: "tree-activation",
+    _INPUT_SUBMIT_CATEGORY: "input-submit",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -908,6 +933,8 @@ class Widget:
         self._input_placeholder = b""
         self._textarea_layout = None
         self._suppressed_edit_keys = None
+        self._capture_submit = False
+        self._submit_callback: Callable[[InputSubmitNotificationV1], object] | None = None
         self._open = False
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
@@ -1395,6 +1422,30 @@ class Widget:
         if self.kind not in _CHANGE | {"scrollable", "toolbar"} or not callable(callback):
             raise ValueError("on_change requires an interactive component and callable")
         self._change_callback = callback
+        return self
+
+    def capture_submit(self, enabled: bool = True) -> "Widget":
+        """Enable copied Submit events on an Input or InputGroup."""
+        if self.kind not in _INPUT_SUBMIT_KINDS:
+            raise TypeError("capture_submit requires Input or InputGroup")
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if self._app is not None and (enabled or self._capture_submit):
+            self._app._require_input_submit()
+            self._change("set_input_submit", int(enabled))
+            if enabled:
+                self._app._input_submit_events = True
+        self._capture_submit = enabled
+        return self
+
+    def on_submit(self, callback: Callable[[InputSubmitNotificationV1], object]) -> "Widget":
+        """Enable capture and call the handler after step when dispatch drains each Submit."""
+        if not callable(callback):
+            raise TypeError("on_submit requires a callable")
+        self.capture_submit()
+        self._submit_callback = callback
         return self
 
     def detail(self, text: str) -> "Widget":
@@ -2879,6 +2930,8 @@ class App:
         self._time_field_enabled = False
         self._time_field_dispatching = False
         self._button_group_events = False
+        # Keep draining queued Submit records after a field disables capture.
+        self._input_submit_events = False
 
     def _ensure_open(self) -> None:
         if not self._ptr:
@@ -3126,6 +3179,10 @@ class App:
                 if any(ancestor.kind == "settings" for ancestor in lineage):
                     raise ValueError("Editing shortcuts are unavailable for built-in Settings fields")
                 self._require_edit_shortcuts()
+            if node._capture_submit:
+                if any(ancestor.kind == "settings" for ancestor in lineage):
+                    raise ValueError("Submit capture is unavailable for built-in Settings fields")
+                self._require_input_submit()
             if node._input_layout is not None or node._input_placeholder:
                 if any(ancestor.kind == "settings" for ancestor in lineage):
                     raise ValueError("Input options are unavailable for built-in Settings fields")
@@ -3412,6 +3469,8 @@ class App:
                 if node._suppressed_edit_keys is not None:
                     node._change("set_suppressed_edit_keys", node._suppressed_edit_keys,
                                  len(node._suppressed_edit_keys))
+                if node._capture_submit:
+                    node._change("set_input_submit", 1)
                 if node._stepper_wrapped_fill is not None:
                     node._change("set_stepper_wrapped_fill_v1", *node._stepper_wrapped_fill)
                 if node._stepper_centered_fill is not None:
@@ -3480,6 +3539,7 @@ class App:
         self._root = tree
         self._button_group_events = any(isinstance(node, ButtonGroup) and
                                         node._mode != "action" for node, _, _ in order)
+        self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
             attachment_finish_mount(node)
@@ -3618,11 +3678,29 @@ class App:
         self._api.check(self._api.resizable_bounds(self._ptr,group._handle,preceding._handle,C.byref(rect)))
         return rect.x,rect.y,rect.width,rect.height
 
-    def poll_events(self) -> Iterator[Event]:
-        """Drain ordinary events and opted-in ButtonGroupChange snapshots once."""
+    def _decode_event(self, raw, text: str, group_poll=None):
+        node = self._by_handle.get((raw.node.slot, raw.node.generation))
+        if node is None:
+            return None
+        args = ({1: "click", 2: "change", 3: "close"}[raw.type], node, raw.frame_sequence,
+                bool(raw.checked), raw.value, text, (raw.selected.slot, raw.selected.generation))
+        if group_poll is not None and group_poll.wire.change.mode:
+            return group_poll.decode(self, args)
+        return Event(*args)
+
+    def poll_events(self) -> Iterator[Event | InputSubmitNotificationV1]:
+        """Drain ordinary events, ButtonGroupChanges and opted-in Submit snapshots once."""
         from .button_group import _GroupPoll
 
         self._ensure_open()
+        if self._input_submit_events:
+            poll, categories = self._value_notification_api_v1()
+            if not categories & _INPUT_SUBMIT_CATEGORY:
+                raise BridgeError(9, "Input submit notifications unavailable")
+            group_poll = _GroupPoll() if self._button_group_events else None
+            yield from self._read_value_notifications_v1(
+                poll, _INPUT_SUBMIT_CATEGORY, group_poll=group_poll, legacy_events=True)
+            return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
         raw = _EventEx()
@@ -3641,15 +3719,9 @@ class App:
             if status in (1, 2):
                 return
             self._api.check(status)
-            node = self._by_handle.get((raw.node.slot, raw.node.generation))
-            if node is not None:
-                args = ({1:"click", 2:"change", 3:"close"}[raw.type], node, raw.frame_sequence,
-                        bool(raw.checked), raw.value, buffer.value.decode("utf-8"),
-                        (raw.selected.slot, raw.selected.generation))
-                if group_poll is not None and group_poll.wire.change.mode:
-                    yield group_poll.decode(self, args)
-                else:
-                    yield Event(*args)
+            event = self._decode_event(raw, buffer.value.decode("utf-8"), group_poll)
+            if event is not None:
+                yield event
 
     def poll_notifications_v1(self) -> Iterator[NotificationV1]:
         """Consume owning V1 snapshots without callbacks; shares the legacy queue.
@@ -3847,7 +3919,7 @@ class App:
             raise BridgeError(9, "V1 value notification categories unavailable")
         yield from self._read_value_notifications_v1(poll, mask)
 
-    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None):
+    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None, legacy_events=False):
         while self._ptr:
             raw = _NotificationV1() if group_poll is None else group_poll.wire.notification
             capacity = 4097
@@ -3879,7 +3951,8 @@ class App:
                     raw.legacy.frame_sequence != raw.frame_sequence or
                     (raw.node.slot, raw.node.generation) !=
                     (raw.legacy.node.slot, raw.legacy.node.generation) or
-                    raw.kind not in (1, 2, 3) or raw.legacy.type != legacy_type):
+                    raw.kind not in (1, 2, 3, 4) or raw.legacy.type != legacy_type or
+                    (raw.kind == 4) != (tag == _INPUT_SUBMIT_TAG)):
                 raise BridgeError(8, "invalid V1 value notification output")
             try:
                 text = bytes(buffer.raw[:raw.text_length]).decode("utf-8")
@@ -3891,11 +3964,16 @@ class App:
                                       text, selected)
             common = (handle, self._by_handle.get(handle), raw.frame_sequence,
                       bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > 18 or (tag in (0, 8, 9, 12, 18) and raw.kind != 1) or
+            if (tag > _INPUT_SUBMIT_TAG or (tag in (0, 8, 9, 12, 18) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
                     (tag in (6, 10) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
+            if legacy_events and tag != _INPUT_SUBMIT_TAG:
+                ordinary = self._decode_event(raw.legacy, text, group_poll)
+                if ordinary is not None:
+                    yield ordinary
+                continue
             if group_poll is not None:
                 change = group_poll.decode_notification(self, raw, common)
                 if change is not None:
@@ -4072,6 +4150,20 @@ class App:
                     *common, tree, self._by_handle.get(tree),
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
                     notice.event_index if notice.flags & 2 else None)
+            elif tag == _INPUT_SUBMIT_TAG:
+                notice = raw.payload.input_submit
+                if (raw.node_kind not in (_KIND["input"], _KIND["input_group"]) or
+                        not all(handle) or not raw.frame_sequence or raw.legacy.checked or
+                        raw.legacy.value != 0 or selected != (0, 0) or raw.text_length > 4096 or
+                        notice.flags & ~14 or notice.source != (3 if notice.flags & 4 else 0) or
+                        (not notice.flags & 2 and (notice.event_index or notice.modifiers)) or
+                        notice.modifiers & ~15 or (not notice.flags & 8 and raw.text_length)):
+                    raise BridgeError(8, "invalid Input submit notification")
+                yield InputSubmitNotificationV1(
+                    *common, text if notice.flags & 8 else None,
+                    "keyboard" if notice.flags & 4 else None,
+                    notice.event_index if notice.flags & 2 else None,
+                    notice.modifiers if notice.flags & 2 else None)
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
@@ -4112,8 +4204,11 @@ class App:
             raise RuntimeError("nested controlled Slider dispatch is unavailable")
         count = 0
         for event in self.poll_events():
-            callback = (event.node._callback if event.type == "click" else
-                        event.node._close_callback if event.type == "close" else event.node._change_callback)
+            if isinstance(event, InputSubmitNotificationV1):
+                callback = event.node._submit_callback if event.node is not None else None
+            else:
+                callback = (event.node._callback if event.type == "click" else
+                            event.node._close_callback if event.type == "close" else event.node._change_callback)
             if callback:
                 callback(event)
             count += 1
@@ -4238,6 +4333,21 @@ class App:
     def _require_input_layout(self) -> None:
         if not self.supports_input_layout():
             raise RuntimeError(_INPUT_OPTIONS_UNAVAILABLE)
+
+    def supports_input_submit(self) -> bool:
+        """Report native Submit capture and typed polling support."""
+        self._ensure_open()
+        if self._api.set_input_submit is None:
+            return False
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _INPUT_SUBMIT_CATEGORY)
+
+    def _require_input_submit(self) -> None:
+        if not self.supports_input_submit():
+            raise RuntimeError("Input submit notifications unavailable in this bridge")
 
     def supports_edit_shortcuts(self) -> bool:
         """Report per-field shortcut configuration and the extended headless key set."""
@@ -4542,6 +4652,8 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              MenuCommandNotificationV1 | DateChangeNotificationV1 |
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
                              CommandNotificationV1 | TreeChangeNotificationV1 |
-                             TreeActivationNotificationV1 | ButtonGroupNotificationV1)
+                             TreeActivationNotificationV1 | InputSubmitNotificationV1 |
+                             ButtonGroupNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
-            "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group"]
+            "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group",
+            "InputSubmitNotificationV1"]

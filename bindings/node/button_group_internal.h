@@ -269,7 +269,8 @@ static const char *resolve_interaction(js_interaction_api *api) {
                     CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
                     CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
                     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
-                    CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+                    CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
+                    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
     if (!(resolve_button_group(&api->group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         api->group.poll = NULL;
     return NULL;
@@ -292,7 +293,7 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
     return result;
 }
 
-static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_info info) {
+static napi_value poll_interaction_view(napi_env env, napi_callback_info info, bool submit_only) {
     napi_value v[1];
     js_app *app;
     if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
@@ -301,7 +302,20 @@ static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_i
     const char *error = resolve_interaction(&api);
     if (error)
         return fail(env, error);
+    if (submit_only) {
+        api.enabled &= CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+        if (!api.enabled)
+            return fail(env, "Input submit notifications unavailable in this bridge");
+    }
     if (api.group.poll)
         return read_button_group_notification(env, app, &api.group, api.enabled, true, true);
     return read_value_notification(env, app, api.poll, api.enabled);
+}
+
+static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_info info) {
+    return poll_interaction_view(env, info, false);
+}
+
+static napi_value poll_input_submit_dispatch_event(napi_env env, napi_callback_info info) {
+    return poll_interaction_view(env, info, true);
 }

@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Retained C Input and InputGroup can opt into typed Submit notifications
-  with the text at each eligible Enter. Existing Change delivery is preserved.
+- Retained C, Python, JavaScript and TypeScript can opt into Input and
+  InputGroup Submit notifications with the text at each eligible Enter.
+  Existing Change callbacks keep delivering the final applied text.
 
 - Input, Textarea, Editor, Input Group and NumberInput support exact per-field
   shortcut overrides in retained C, Python, JavaScript, TypeScript, Go and Rust.

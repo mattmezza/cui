@@ -460,8 +460,10 @@ restores defaults. Python, JS/TS and Rust use `supports_edit_shortcuts` and
 `suppress_edit_keys`. Go uses `SupportsEditShortcuts` and `SuppressEditKeys`.
 Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
 examples and the exclusions for composed controls. `docs/INPUT_SUBMIT.md`
-shows how retained C can opt into Submit with text at Enter on Input and
-InputGroup. Submit wrappers are pending in the five language bindings.
+shows how retained C, Python, JS and TS can opt into Submit with text at
+each eligible Enter on Input and InputGroup. Probe the builder's support, opt
+in with `on_submit` or `capture_submit`, then choose automatic callback
+dispatch or manual polling. Submit wrappers for Go and Rust remain open.
 Editable NumberInput
 shares horizontal word keys and uses Up/Down to step. Single-line Input keeps
 its caret in place on Up/Down. Textarea

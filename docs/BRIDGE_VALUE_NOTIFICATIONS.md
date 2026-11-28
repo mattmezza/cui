@@ -43,11 +43,12 @@ The portable key queue supports Backspace, Delete and Ctrl+A. An empty copied st
 
 ## Input and InputGroup submission
 
-Retained C can enable a separate record for each eligible Enter, with the
-text at the moment it was submitted. The existing aggregate Change still
-carries the final text. Request INPUT_SUBMIT in the value poll to receive
-the typed keyboard evidence. The producer is off by default.
-[Enable Submit and run a C example](INPUT_SUBMIT.md)
+Retained C, Python, JavaScript and TypeScript can enable a separate
+record for each eligible Enter with the text at submission. The existing
+aggregate Change still carries the final text. Request INPUT_SUBMIT in the C
+value poll, or read the `input-submit` category in the supported builders.
+The producer is off by default. Go and Rust builders currently expose Change.
+[Enable Submit and run an example](INPUT_SUBMIT.md)
 
 ## Complete selection producer allowlist
 

@@ -1,6 +1,7 @@
 # Submit a retained text field
 
-Input and InputGroup can opt into a separate Submit event in retained C.
+Input and InputGroup can opt into a separate Submit event in retained C,
+Python, JavaScript and TypeScript.
 Use it for search, renaming, or adding a record when the focused field receives
 Enter. Use the existing Change event when you need to react to applied edits.
 A read-only Input can submit its current value. A Form still owns validation
@@ -10,7 +11,7 @@ Call `cui_bridge_input_set_submit_notifications_v1(app, field, 1)` between
 steps. The default is off. Pass zero to stop future capture. A Form uses the
 handle of its actual Input or InputGroup. Settings-owned fields, multiline
 editors and other composed or segmented fields keep their own behavior. The
-Python, JavaScript, TypeScript, Go and Rust submit bindings remain open.
+Go and Rust builders currently expose Change for these fields.
 
 For the typed view, include `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` in the mask
 passed to `cui_bridge_poll_value_notification_v1`. Check the advertised bit
@@ -126,4 +127,106 @@ int main(int argc, char **argv) {
     cui_bridge_destroy(app);
     return EXIT_SUCCESS;
 }
+```
+
+## Handle Submit in Python, JavaScript or TypeScript
+
+Probe once with `app.supports_input_submit()` when supporting more than one
+bridge version. `field.on_submit(handler)` enables capture and retains the
+handler on that field. It runs on the app thread when the builder drains
+the queue after a step. The handler receives the same copied
+`InputSubmitNotificationV1` as a manual poll, including the text at Enter
+and any available keyboard source, frame-local event index and modifiers.
+In Python read `event.event_index` and `event.frame_sequence`. In JS and TS
+read `event.eventIndex` and `event.frame` (a bigint). An empty submission
+contains an empty string.
+
+For manual delivery, use `field.capture_submit()`. After Python `app.step()`,
+iterate `app.poll_interaction_notifications_v1()`. After JS or TS
+`app.step_only()`, call `app.poll_interaction_notification_v1()` until it
+returns `undefined`. Check `event.kind == "input-submit"` to read the typed
+record. Manual and callback drains consume the same records. Use one path
+for each action. `field.capture_submit(false)` (`False` in Python) stops
+future capture while previously queued records remain available.
+
+These examples create a search box and show each submitted query in a status
+label. Start with the [Python or Node build and import instructions](BINDING_BUILDERS.md#dependencies-and-compiler).
+Run either script without arguments for a headless check. Pass a font path as
+the first argument to use an SDL-enabled provider and open the app.
+
+### Python search box
+
+```python
+import sys
+
+from cui_bridge import App, column, input, label
+
+font = sys.argv[1] if len(sys.argv) > 1 else None
+with App(backend="sdl" if font else "none", font_path=font, title="Search") as app:
+    if not app.supports_input_submit():
+        raise RuntimeError("This example requires Input Submit support")
+    status = label("Press Enter to search")
+
+    def submit(event):
+        if event.text is not None:
+            status.label(f"Submitted: {event.text}")
+            print(f"Submitted: {event.text}")
+
+    query = input("query", "Release notes").on_submit(submit)
+    app.mount(column().children(query, status))
+    if font:
+        app.run()
+    else:
+        app.step()
+        x, y, _, h = app.bounds(query)
+        app.queue_pointer("down", x + 10, y + h / 2)
+        app.queue_pointer("up", x + 10, y + h / 2)
+        app.queue_key("down", "enter")
+        app.step()
+        assert app.dispatch() == 1
+```
+
+### JavaScript search box
+
+```javascript
+const assert = require('node:assert/strict');
+const {App, column, input, label} = require('@cui/native');
+
+const fontPath = process.argv[2];
+const app = new App({backend: fontPath ? 'sdl' : 'headless', fontPath, title: 'Search'});
+try {
+  if (!app.supports_input_submit()) throw new Error('This example requires Input Submit support');
+  const status = label('Press Enter to search');
+  const query = input('query', 'Release notes').on_submit(event => {
+    if (event.text !== undefined) {
+      status.label(`Submitted: ${event.text}`);
+      console.log(`Submitted: ${event.text}`);
+    }
+  });
+  app.mount(column().children(query, status));
+  if (fontPath) {
+    app.run();
+  } else {
+    app.step_only();
+    const {x, y, height} = query.bounds();
+    app.pointer('down', x + 10, y + height / 2).pointer('up', x + 10, y + height / 2);
+    assert.equal(app.key('down', 'enter').step(), 1);
+  }
+} finally {
+  app.dispose();
+}
+```
+
+### TypeScript handler
+
+Use the same Node host and replace the field and handler declarations with
+the following. The callback argument is inferred when omitted.
+
+```typescript
+import {input, label, type InputSubmitNotificationV1} from '@cui/native';
+
+const status = label('Press Enter to search');
+const query = input('query', 'Release notes').on_submit((event: InputSubmitNotificationV1) => {
+  if (event.text !== undefined) status.label(`Submitted: ${event.text}`);
+});
 ```

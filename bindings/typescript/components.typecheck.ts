@@ -39,6 +39,22 @@ notes.suppress_edit_keys([['tab', 0]]);
 notes.suppress_edit_keys([['a', 'ctrl']]);
 // @ts-expect-error Segmented input has its own keyboard policy.
 c.otp_input('otp').suppress_edit_keys(editChords);
+if (app.supports_input_submit()) {
+  c.input('search').on_submit(event => {
+    event.node.placeholder('Search');
+    const copied: string | undefined = event.text;
+    console.log(copied, event.modifiers);
+    // @ts-expect-error Submit evidence is immutable.
+    event.eventIndex = 42;
+  }).capture_submit(false);
+  c.input_group('command').on_submit(event => event.node.detail('Command'));
+  const event = app.poll_interaction_notification_v1();
+  if (event?.kind === 'input-submit') console.log(event.node?.current_text(), event.source);
+}
+// @ts-expect-error Textarea uses Enter for multiline editing.
+notes.on_submit(() => {});
+// @ts-expect-error NumberInput has its own submit policy.
+c.number_input('amount').capture_submit();
 if (app.supports_combobox_notifications()) {
   const event = app.poll_combobox_notification_v1();
   if (event?.kind === 'combobox-change') {

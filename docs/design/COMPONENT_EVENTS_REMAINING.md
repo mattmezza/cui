@@ -178,9 +178,9 @@ in retained C and all five language builders. The same runtimes expose
 [Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 Retained C and all five language bindings also expose
 [opt-in Tree row activation](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation).
-[Input and InputGroup submits](../INPUT_SUBMIT.md) are opt-in retained C events.
-Their existing aggregate Change delivery continues. Submit wrappers for the
-five language bindings remain open.
+[Input and InputGroup submits](../INPUT_SUBMIT.md) are opt-in in retained C,
+Python, JavaScript and TypeScript. Existing aggregate Change delivery
+continues. Submit wrappers for Go and Rust remain open.
 Sidebar, Dock, Settings and other unaudited values retain their existing tags.
 [Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes) Plain bridge text has
 no secure/masked model configuration: direct C secure redaction is not a promise

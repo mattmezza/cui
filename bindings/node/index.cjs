@@ -12,7 +12,7 @@ const interactionValueCategories = [
   [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
   [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
-  [17, 'tree-change'], [18, 'tree-activation'],
+  [17, 'tree-change'], [18, 'tree-activation'], [19, 'input-submit'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -22,6 +22,9 @@ const INPUT_LAYOUT = Symbol('Input layout');
 const INPUT_PLACEHOLDER = Symbol('Input placeholder');
 const TEXTAREA_LAYOUT = Symbol('Textarea layout');
 const SUPPRESSED_EDIT_KEYS = Symbol('Suppressed editing shortcuts');
+const CAPTURE_SUBMIT = Symbol('Capture Input Submit');
+const SUBMIT_CALLBACK = Symbol('Input Submit callback');
+const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
@@ -215,6 +218,11 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
     for (let parent = node.parent; parent; parent = parent.parent)
       if (parent.kind === 80) throw new TypeError('Editing shortcuts are unavailable for built-in Settings fields');
     if (!app.supports_edit_shortcuts()) throw new Error(editShortcutsUnavailable);
+  }
+  if (node[CAPTURE_SUBMIT]) {
+    for (let parent = node.parent; parent; parent = parent.parent)
+      if (parent.kind === 80) throw new TypeError('Submit capture is unavailable for built-in Settings fields');
+    if (!app.supports_input_submit()) throw new Error(inputSubmitUnavailable);
   }
   if (node.treeRowActivationValue && !app.supports_tree_row_activation()) {
     throw new Error('Tree row activation unavailable');
@@ -757,6 +765,24 @@ class Node {
       }
     }
     this[SUPPRESSED_EDIT_KEYS] = codes;
+    return this;
+  }
+  capture_submit(enabled = true) {
+    if (this.kind !== 12 && this.kind !== 61)
+      throw new TypeError('capture_submit requires Input or InputGroup');
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean');
+    if (this.owner && (enabled || this[CAPTURE_SUBMIT])) {
+      if (!this.owner.supports_input_submit()) throw new Error(inputSubmitUnavailable);
+      native.setInputSubmit(this.owner.handle, this[NODE], enabled);
+      if (enabled) this.owner.inputSubmitEvents = true;
+    }
+    this[CAPTURE_SUBMIT] = enabled;
+    return this;
+  }
+  on_submit(callback) {
+    if (typeof callback !== 'function') throw new TypeError('on_submit requires a function');
+    this.capture_submit();
+    this[SUBMIT_CALLBACK] = callback;
     return this;
   }
   textarea_layout(options = null) {
@@ -1414,6 +1440,8 @@ class App {
     if (options.initiallyHidden !== undefined && typeof options.initiallyHidden !== "boolean") throw new TypeError("initiallyHidden must be boolean");
     this.disposed = false; this.closed = false; this.nodes = new Map(); this.root = null; this.timer = null;
     this.buttonGroupEvents = false;
+    // Keep this queue view once enabled so pending Submit records survive disabling capture.
+    this.inputSubmitEvents = false;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1517,6 +1545,10 @@ class App {
         native.setNotificationCloseStyle(this.handle, node[NODE], node.notificationCloseStyleWire);
       if(node.notificationAutoHideValue !== undefined) native.setNotificationAutoHide(this.handle,node[NODE],node.notificationAutoHideValue);
       if (node.treeRowActivationValue) native.setTreeRowActivation(this.handle, node[NODE], true);
+      if (node[CAPTURE_SUBMIT]) {
+        native.setInputSubmit(this.handle, node[NODE], true);
+        this.inputSubmitEvents = true;
+      }
       if(node.kind===15 || (node.kind===20 && node.openSet))native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if (detailKinds.has(node.kind) || (node.kind === 13 && node.detailValue))
         native.setDetail(this.handle, node[NODE], node.detailValue);
@@ -1815,6 +1847,11 @@ class App {
           source: raw.treeFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
           eventIndex: raw.treeFlags & 2 ? raw.eventIndex : undefined});
       }
+      case 19: return Object.freeze({...common, kind: 'input-submit',
+        text: raw.submitFlags & 8 ? raw.text : undefined,
+        source: raw.submitFlags & 4 ? 'keyboard' : undefined,
+        eventIndex: raw.submitFlags & 2 ? raw.eventIndex : undefined,
+        modifiers: raw.submitFlags & 2 ? raw.modifiers : undefined});
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
       case 2: return Object.freeze({...common, kind: 'scalar-change', value: raw.value});
@@ -1832,13 +1869,14 @@ class App {
     if(this.localizedTimeDispatching)throw new Error('nested localized TimeField dispatch unavailable');
     let delivered = 0;
     while (true) {
-      const event = this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
+      const event = this.inputSubmitEvents ? native.pollInputSubmitDispatchEvent(this.handle) :
+        this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
       if (event === undefined) break;
       const node = this.nodes.get(keyFor(event));
-      const frame = event.frame;
+      const frame = Number(event.frame);
       if (event.type === 1 && node?.clickValue) { node.clickValue({node, frame}); delivered++; }
       if (event.type === 2 && node?.changeValue) {
-        const change = {node, frame, checked: event.checked,
+        const change = {node, frame, checked: event.checked ?? Boolean(event.checkedRaw),
           value: event.value, text: event.text,
           selectedHandle: {slot: event.selectedSlot, generation: event.selectedGeneration}};
         node.changeValue(event.groupMode ? Object.freeze({...change,
@@ -1846,6 +1884,10 @@ class App {
         delivered++;
       }
       if (event.type === 3 && node?.closeValue) { node.closeValue({node, frame, result: event.value}); delivered++; }
+      if (event.type === 4 && node?.[SUBMIT_CALLBACK]) {
+        node[SUBMIT_CALLBACK](this._value_notification_v1(event));
+        delivered++;
+      }
       if (this.disposed || this.closed) break;
     }
     if(this.sliderEnabled && !this.closed && !this.disposed)delivered+=sliderModels.dispatch(this);
@@ -2038,6 +2080,12 @@ class App {
     this._alive();
     return typeof native.supportsEditShortcuts === 'function' &&
       typeof native.setSuppressedEditKeys === 'function' && native.supportsEditShortcuts(this.handle);
+  }
+  supports_input_submit() {
+    this._alive();
+    return typeof native.supportsInputSubmit === 'function' && typeof native.setInputSubmit === 'function' &&
+      typeof native.pollInteractionNotificationV1 === 'function' &&
+      typeof native.pollInputSubmitDispatchEvent === 'function' && native.supportsInputSubmit(this.handle);
   }
   supports_textarea_layout() {
     this._alive();

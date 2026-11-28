@@ -1471,7 +1471,7 @@ static napi_value poll(napi_env env, napi_callback_info info) {
         return status(env, code);
     return legacy_event_object(env, event, text);
 }
-/* Manual V1 view only: legacy poll/dispatch and ABI remain unchanged. */
+/* V1 preserves the full frame counter; ordinary callbacks use a Number. */
 static napi_value notification_frame(napi_env env, uint64_t frame) {
     napi_value result;
     return napi_create_bigint_uint64(env, frame, &result) == napi_ok ? result : NULL;
@@ -1540,6 +1540,11 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("source", event->payload.tree_activation.source);
         NOTIFY_UINT("treeFlags", event->payload.tree_activation.flags);
         NOTIFY_UINT("eventIndex", event->payload.tree_activation.event_index);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) {
+        NOTIFY_UINT("source", event->payload.input_submit.source);
+        NOTIFY_UINT("submitFlags", event->payload.input_submit.flags);
+        NOTIFY_UINT("eventIndex", event->payload.input_submit.event_index);
+        NOTIFY_UINT("modifiers", event->payload.input_submit.modifiers);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1718,6 +1723,43 @@ static tree_row_activation_fn tree_row_activation_symbol(void) {
     return set;
 }
 
+typedef cui_bridge_status (*input_submit_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+
+static input_submit_fn input_submit_symbol(void) {
+    input_submit_fn set = NULL;
+    value_notification_poll_fn poll;
+    uint32_t categories;
+    if (!optional_bridge_symbol(&set, sizeof set, "cui_bridge_input_set_submit_notifications_v1") ||
+        value_notification_api(&poll, &categories) ||
+        !(categories & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1))
+        return NULL;
+    return set;
+}
+
+static napi_value supports_input_submit(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    return napi_get_boolean(env, input_submit_symbol() != NULL, &result) == napi_ok ? result : NULL;
+}
+
+static napi_value set_input_submit(napi_env env, napi_callback_info info) {
+    napi_value v[3];
+    js_app *app;
+    js_node *node;
+    bool enabled;
+    if (!args(env, info, 3, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &node))
+        return NULL;
+    if (napi_get_value_bool(env, v[2], &enabled) != napi_ok)
+        return fail(env, "expected a Boolean Submit setting");
+    input_submit_fn set = input_submit_symbol();
+    if (!set)
+        return fail(env, "Input submit notifications unavailable in this bridge");
+    const cui_bridge_status code = set(app->bridge, node->node, enabled ? 1u : 0u);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
+
 static napi_value supports_tree_row_activation(napi_env env, napi_callback_info info) {
     napi_value v[1], result;
     js_app *app;
@@ -1882,12 +1924,15 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         !strict_utf8(text, event.text_length) || required != event.text_length + 1u ||
         (event.flags & ~CUI_BRIDGE_NOTIFY_HAS_FRAME) ||
         ((event.flags & CUI_BRIDGE_NOTIFY_HAS_FRAME) != 0) != (event.frame_sequence != 0) ||
-        event.kind < 1u || event.kind > 3u || event.legacy.type != legacy_type ||
+        event.kind < 1u || event.kind > CUI_BRIDGE_NOTIFY_SUBMIT ||
+        event.legacy.type != legacy_type ||
+        ((event.kind == CUI_BRIDGE_NOTIFY_SUBMIT) !=
+         (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)) ||
         event.legacy.node.slot != event.node.slot ||
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -1990,6 +2035,24 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
             event.legacy.selected.generation ||
             !valid_action_evidence(notice.source, notice.flags, notice.event_index))
             return "invalid Tree activation notification";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) {
+        const cui_bridge_input_submit_notice_v1 submit = event.payload.input_submit;
+        const uint32_t flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 |
+                               CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 |
+                               CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1;
+        const uint32_t modifiers = CUI_BRIDGE_MOD_SHIFT | CUI_BRIDGE_MOD_CTRL |
+                                   CUI_BRIDGE_MOD_ALT | CUI_BRIDGE_MOD_META;
+        if ((event.node_kind != CUI_BRIDGE_INPUT && event.node_kind != CUI_BRIDGE_INPUT_GROUP) ||
+            !event.node.slot || !event.node.generation || !event.frame_sequence ||
+            event.legacy.checked || event.legacy.value != 0 || event.legacy.selected.slot ||
+            event.legacy.selected.generation || event.text_length > 4096 ||
+            (submit.flags & ~flags) || (submit.modifiers & ~modifiers) ||
+            submit.source != ((submit.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1)
+                                  ? CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 : 0u) ||
+            (!(submit.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) &&
+             (submit.event_index || submit.modifiers)) ||
+            (!(submit.flags & CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1) && event.text_length))
+            return "invalid Input submit notification";
     } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
             !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||
@@ -3860,6 +3923,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollButtonGroup", poll_button_group_notification, 0);
     EXPORT("interactionNotificationCategories", interaction_notification_categories, 0);
     EXPORT("pollInteractionNotificationV1", poll_interaction_notification_v1, 0);
+    EXPORT("pollInputSubmitDispatchEvent", poll_input_submit_dispatch_event, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);
@@ -3940,6 +4004,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("attachmentActions", attachment_actions, 0);
     EXPORT("supportsTreeRowActivation", supports_tree_row_activation, 0);
     EXPORT("setTreeRowActivation", set_tree_row_activation, 0);
+    EXPORT("supportsInputSubmit", supports_input_submit, 0);
+    EXPORT("setInputSubmit", set_input_submit, 0);
     EXPORT("dialogActionNotifications", dialog_action_notifications, 0);
     EXPORT("pollDialogActionNotificationV1", poll_dialog_action_notification_v1, 0);
     EXPORT("dialogCloseNotifications", dialog_close_notifications, 0);

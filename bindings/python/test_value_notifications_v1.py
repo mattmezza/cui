@@ -49,7 +49,7 @@ class ValueNotifications(unittest.TestCase):
             self.assertEqual(app.interaction_notification_categories_v1(), (
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
                 "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-                "command", "tree-change", "tree-activation", "button-group-change",
+                "command", "tree-change", "tree-activation", "input-submit", "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)

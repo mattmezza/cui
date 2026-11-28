@@ -144,8 +144,9 @@ Beta is ready only when all five outcomes below have evidence:
    Retained C and all five language bindings expose typed Tree selection
    and expansion and can opt into typed Tree row invocation. Existing Item
    Click delivery uses the same queue.
-   Retained C can opt into per-Enter Submit for Input and InputGroup with
-   text at submission. Submit bindings remain open. [Input submits](docs/INPUT_SUBMIT.md)
+   Retained C, Python, JavaScript and TypeScript can opt into per-Enter Submit
+   for Input and InputGroup with text at submission. Go and Rust Submit wrappers
+   remain open. [Input submits](docs/INPUT_SUBMIT.md)
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and

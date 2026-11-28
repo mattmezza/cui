@@ -45,7 +45,7 @@ The drawing-free `cui_base_input_ex` accepts a host-defined pointer-to-byte-offs
 
 Control/Meta+C copies the selection; X removes it only after a successful copy; V validates and inserts the returned UTF-8 text atomically. Missing/rejected clipboard access reports `CUI_EDIT_CLIPBOARD_UNAVAILABLE`, preserving the text. Control/Meta+Z, Shift+Z and Y use bounded editor history. `cui_edit_apply_event` lets other compound inputs preserve their own event ordering. Browser clipboard permissions and asynchronous integration belong to the browser adapter. The separate [IME guide](IME.md) covers preedit, commit and host caret geometry.
 
-For work triggered by Enter, use the [retained C Submit event](INPUT_SUBMIT.md).
+For work triggered by Enter, use the [retained Submit event](INPUT_SUBMIT.md).
 Change continues to report applied edits.
 
 ### Override a shortcut in immediate C

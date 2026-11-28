@@ -3,10 +3,11 @@
 Reviewed against `a9dd65c5`. Immediate C already exposes eligible Enter
 submissions through [Input events](../TEXT_INPUT_STYLED_EVENTS.md) and
 [InputGroup events](../INPUT_GROUP_EVENTS.md). This checkpoint proposes an
-opt-in retained submission notification using the existing queue. The C slice
-is implemented. Language binding slices remain open. [C guide](../INPUT_SUBMIT.md)
+opt-in retained submission notification using the existing queue. Retained C,
+Python, JavaScript and TypeScript implement the contract. Go and Rust remain
+open. [Submit guide](../INPUT_SUBMIT.md)
 
-| Surface | State, results and timing today | Ownership and forwarding |
+| Surface | State, results and timing at checkpoint | Ownership and forwarding |
 | --- | --- | --- |
 | Immediate Input | The caller owns the editor and state. Eligible non-repeated Enter sets the aggregate submitted flag and calls the optional text observer at that input's position in the reducer. A submitted value can be empty or read-only. | The observer borrows UTF-8 until it returns and holds no retained userdata. Masked and password-purpose fields redact event text. |
 | Immediate InputGroup | The nested Input reports the same submit with its own target. Addon callbacks run during the same group submission with independent activation semantics. | The group borrows model, addon descriptors and handler for the call. |

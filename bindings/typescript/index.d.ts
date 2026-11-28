@@ -11,6 +11,12 @@ export interface EditShortcutField {
   /** Replace up to 32 exact editing key chords. Omit the list or pass [] to restore defaults. */
   suppress_edit_keys(chords?: readonly EditKeyChord[]): this;
 }
+export interface SubmitField<T extends Node> {
+  /** Enable or disable Submit capture. Disabling preserves previously queued events. */
+  capture_submit(enabled?: boolean): this;
+  /** Enable capture and handle each Submit after step. */
+  on_submit(callback: (event: InputSubmitNotificationV1 & {readonly node: T}) => void): this;
+}
 export type KeyPhase = 'down' | 'up';
 export type PointerPhase = 'move' | 'down' | 'up';
 export type PointerButton = 'primary' | 'secondary' | 'middle';
@@ -193,7 +199,7 @@ export interface InputLayout {
   readonly?: boolean;
   text_align?: 'start' | 'center' | 'end';
 }
-export interface SingleLineInput extends Input, EditShortcutField {
+export interface SingleLineInput extends Input, EditShortcutField, SubmitField<SingleLineInput> {
   /** Replace options. Omit the argument or pass null to restore defaults. */
   input_layout(options?: Readonly<InputLayout> | null): this;
   /** Copy an empty-field hint. An empty string clears it. */
@@ -417,7 +423,7 @@ export interface Disclosure {is_open(): boolean}
 /** Item click callbacks are supported for InputGroup addons. */
 export interface Item {on_click(callback: (event: ClickEvent<Item>) => void): this}
 export interface Form extends Visual, Composite {disabled(value?: boolean): this}
-export interface InputGroup extends Input, Composite, EditShortcutField {detail(text: string): this; visual_size(width: number, height: number): this}
+export interface InputGroup extends Input, Composite, EditShortcutField, SubmitField<InputGroup> {detail(text: string): this; visual_size(width: number, height: number): this}
 export type NotificationSlotRole = 'body' | 'actions';
 declare const notificationSlotBrand: unique symbol;
 export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled<0|1> {
@@ -665,15 +671,24 @@ export interface TreeActivationNotificationV1 extends NotificationBaseV1 {
   readonly source?: 'pointer' | 'keyboard' | 'accessibility';
   readonly eventIndex?: number;
 }
+export interface InputSubmitNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'input-submit';
+  readonly node?: SingleLineInput | InputGroup;
+  readonly text?: string;
+  readonly source?: 'keyboard';
+  readonly eventIndex?: number;
+  /** Modifier bits are Shift 1, Ctrl 2, Alt 4, Meta 8. */
+  readonly modifiers?: number;
+}
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
   'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'tree-activation' |
-  'button-group-change';
+  'input-submit' | 'button-group-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
   ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 |
-  TreeActivationNotificationV1 | ButtonGroupNotificationV1;
+  TreeActivationNotificationV1 | InputSubmitNotificationV1 | ButtonGroupNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}
@@ -865,6 +880,8 @@ export interface App {
   supports_input_layout(): boolean;
   /** Whether per-field editing overrides and the extended headless key set are available. */
   supports_edit_shortcuts(): boolean;
+  /** Whether the bridge provides retained Input and Input Group Submit capture. */
+  supports_input_submit(): boolean;
   supports_textarea_layout(): boolean;
   supports_popover_secondary_trigger(): boolean;
   supports_pagination_options(): boolean;

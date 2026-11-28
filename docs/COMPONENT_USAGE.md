@@ -681,7 +681,7 @@ API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
 **Interaction:** cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.
 
-**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right, Home/End and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C can opt into one copied Submit per eligible Enter. Submit support in the five language bindings is pending.
+**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right, Home/End and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C, Python, JavaScript and TypeScript can opt into one copied Submit per eligible Enter. Go and Rust Submit wrappers are pending.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
 
@@ -693,7 +693,7 @@ API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../inclu
 
 **Interaction:** cui_input_group_result reports edit behavior; cui_input_group_content_fn composes addons.
 
-**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C can opt into one copied Submit per eligible Enter. Submit support in the five language bindings is pending.
+**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C, Python, JavaScript and TypeScript can opt into one copied Submit per eligible Enter. Go and Rust Submit wrappers are pending.
 
 API: `cui_input_group`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 

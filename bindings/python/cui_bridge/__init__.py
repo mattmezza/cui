@@ -847,7 +847,8 @@ _DIALOG_CLOSE_TAG = 10
 _DIALOG_ACTION_CATEGORY = 1 << _DIALOG_ACTION_TAG
 _DIALOG_CLOSE_CATEGORY = 1 << _DIALOG_CLOSE_TAG
 _COMBOBOX_CATEGORY = 1 << 11
-_MENU_COMMAND_CATEGORY = 1 << 12
+_MENU_COMMAND_TAG = 12
+_MENU_COMMAND_CATEGORY = 1 << _MENU_COMMAND_TAG
 _DATE_CATEGORY = 1 << 13
 _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
@@ -974,6 +975,7 @@ class Widget:
         self._dialog_action_callback: Callable[[DialogActionNotificationV1], object] | None = None
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
+        self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
         self._attachment_slot: tuple[int, float] | None = None
         self._image = None
         self._time = (0, 0, 0)
@@ -1255,8 +1257,8 @@ class Widget:
             if not self._dialog_action:
                 raise ValueError("Configure the Button's dialog_action before registering a handler")
             if self._app is not None:
-                self._app._require_dialog_callbacks(_DIALOG_ACTION_CATEGORY)
-                self._app._dialog_dispatch_categories |= _DIALOG_ACTION_CATEGORY
+                self._app._require_typed_callbacks(_DIALOG_ACTION_CATEGORY)
+                self._app._typed_dispatch_categories |= _DIALOG_ACTION_CATEGORY
         self._dialog_action_callback = callback
         return self
 
@@ -1445,6 +1447,21 @@ class Widget:
         if self.kind not in _CHANGE | {"scrollable", "toolbar"} or not callable(callback):
             raise ValueError("on_change requires an interactive component and callable")
         self._change_callback = callback
+        return self
+
+    def on_menu_command(self, callback: Callable[[MenuCommandNotificationV1], object] | None) -> "Widget":
+        """Observe a Menu or DropdownButton's Item command after step. None restores on_change."""
+        if self.kind not in {"menu", "dropdown_button"}:
+            raise TypeError("on_menu_command requires Menu or DropdownButton")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_menu_command requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_MENU_COMMAND_CATEGORY)
+                self._app._typed_dispatch_categories |= _MENU_COMMAND_CATEGORY
+        self._menu_command_callback = callback
         return self
 
     def capture_submit(self, enabled: bool = True) -> "Widget":
@@ -1782,8 +1799,8 @@ class Widget:
             if not callable(callback):
                 raise TypeError("on_close_notification requires a callable or None")
             if self._app is not None:
-                self._app._require_dialog_callbacks(_DIALOG_CLOSE_CATEGORY)
-                self._app._dialog_dispatch_categories |= _DIALOG_CLOSE_CATEGORY
+                self._app._require_typed_callbacks(_DIALOG_CLOSE_CATEGORY)
+                self._app._typed_dispatch_categories |= _DIALOG_CLOSE_CATEGORY
         self._close_notification_callback = callback
         return self
 
@@ -2473,6 +2490,7 @@ class Widget:
         def retire(node):
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
+            node._menu_command_callback = None
             for child in node._children:
                 retire(child)
 
@@ -2972,7 +2990,7 @@ class App:
         self._button_group_events = False
         # Keep draining queued Submit records after a field disables capture.
         self._input_submit_events = False
-        self._dialog_dispatch_categories = 0
+        self._typed_dispatch_categories = 0
 
     def _ensure_open(self) -> None:
         if not self._ptr:
@@ -3361,14 +3379,16 @@ class App:
                 validate(child, node, f"{path}/{index}", depth + 1, lineage + (node,),
                          radio_content or node._radio_content)
         validate(tree, None, "root", 0)
-        dialog_categories = 0
+        typed_categories = 0
         for node, _, _ in order:
             if node._dialog_action_callback is not None:
-                dialog_categories |= _DIALOG_ACTION_CATEGORY
+                typed_categories |= _DIALOG_ACTION_CATEGORY
             if node._close_notification_callback is not None:
-                dialog_categories |= _DIALOG_CLOSE_CATEGORY
-        if dialog_categories:
-            self._require_dialog_callbacks(dialog_categories)
+                typed_categories |= _DIALOG_CLOSE_CATEGORY
+            if node._menu_command_callback is not None:
+                typed_categories |= _MENU_COMMAND_CATEGORY
+        if typed_categories:
+            self._require_typed_callbacks(typed_categories)
         if any(isinstance(node, RotatingSpinner) for node, _, _ in order):
             from .spinner_presentation import require_api
             require_api(self)
@@ -3589,7 +3609,7 @@ class App:
         self._button_group_events = any(isinstance(node, ButtonGroup) and
                                         node._mode != "action" for node, _, _ in order)
         self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
-        self._dialog_dispatch_categories |= dialog_categories
+        self._typed_dispatch_categories |= typed_categories
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
             attachment_finish_mount(node)
@@ -3742,20 +3762,21 @@ class App:
         """Drain ordinary events, ButtonGroupChanges and opted-in Submit snapshots once."""
         yield from self._poll_events()
 
-    def _poll_events(self, dialog_categories: int = 0):
+    def _poll_events(self, typed_categories: int = 0):
         from .button_group import _GroupPoll
 
         self._ensure_open()
-        mask = dialog_categories | (_INPUT_SUBMIT_CATEGORY if self._input_submit_events else 0)
+        mask = typed_categories | (_INPUT_SUBMIT_CATEGORY if self._input_submit_events else 0)
         if mask:
             poll, categories = self._value_notification_api_v1()
             if self._input_submit_events and not categories & _INPUT_SUBMIT_CATEGORY:
                 raise BridgeError(9, "Input submit notifications unavailable")
-            if dialog_categories:
-                self._require_dialog_callbacks(dialog_categories, categories)
+            if typed_categories:
+                self._require_typed_callbacks(typed_categories, categories)
             group_poll = _GroupPoll() if self._button_group_events else None
             yield from self._read_value_notifications_v1(
-                poll, mask, group_poll=group_poll, legacy_events=True, dialog_dispatch=dialog_categories)
+                poll, mask, group_poll=group_poll, legacy_events=True,
+                typed_dispatch=typed_categories, allow_large_text=mask != _MENU_COMMAND_CATEGORY)
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3886,13 +3907,15 @@ class App:
             return False
         return bool(categories & _DIALOG_CLOSE_CATEGORY)
 
-    def _require_dialog_callbacks(self, mask: int, available: int | None = None) -> None:
+    def _require_typed_callbacks(self, mask: int, available: int | None = None) -> None:
         if available is None:
             _, available = self._value_notification_api_v1()
         if mask & _DIALOG_ACTION_CATEGORY and not available & _DIALOG_ACTION_CATEGORY:
             raise BridgeError(9, "Dialog action notifications unavailable")
         if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
             raise BridgeError(9, "Dialog close notifications unavailable")
+        if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
+            raise BridgeError(9, "Menu command notifications unavailable")
 
     def poll_dialog_notifications_v1(
         self,
@@ -3984,7 +4007,8 @@ class App:
         yield from self._read_value_notifications_v1(poll, mask)
 
     def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None,
-                                     legacy_events=False, dialog_dispatch: int = 0):
+                                     legacy_events=False, typed_dispatch: int = 0,
+                                     allow_large_text: bool = True):
         while self._ptr:
             raw = _NotificationV1() if group_poll is None else group_poll.wire.notification
             capacity = 4097
@@ -3998,7 +4022,7 @@ class App:
                     status = group_poll.poll(self, buffer, required, mask)
                     if status == 5 and group_poll.count.value > len(group_poll.selected):
                         raise BridgeError(8, "invalid ButtonGroup required selection count")
-                if status != 5:
+                if status != 5 or not allow_large_text:
                     break
                 if attempt or required.value <= capacity or required.value > 1024 * 1024:
                     raise BridgeError(5, "V1 value payload exceeds limit or invalid capacity retry")
@@ -4007,7 +4031,7 @@ class App:
                 return
             self._api.check(status)
             tag = raw.payload_kind
-            legacy_type = 2 if tag == 12 else raw.kind
+            legacy_type = 2 if tag == _MENU_COMMAND_TAG else raw.kind
             if (raw.schema_version != 1 or raw.struct_size != C.sizeof(raw) or
                     raw.text_length >= capacity or buffer.raw[raw.text_length] != 0 or
                     raw.flags & ~1 or bool(raw.flags & 1) != bool(raw.frame_sequence) or
@@ -4029,16 +4053,18 @@ class App:
                                       text, selected)
             node = self._by_handle.get(handle)
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > _INPUT_SUBMIT_TAG or (tag in (0, 8, _DIALOG_ACTION_TAG, 12, 18) and raw.kind != 1) or
+            if (tag > _INPUT_SUBMIT_TAG or
+                    (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, 18) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
-                dialog_dispatch and node is not None and (
+                typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
+                    (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
-                     dialog_dispatch & _DIALOG_CLOSE_CATEGORY and
+                     typed_dispatch & _DIALOG_CLOSE_CATEGORY and
                      node._close_notification_callback is not None)
                 )
             ):
@@ -4113,7 +4139,7 @@ class App:
                     *common, "query" if change.reason == 1 else "selection",
                     text, selected, self._by_handle.get(selected),
                 )
-            elif tag == 12:
+            elif tag == _MENU_COMMAND_TAG:
                 notice = raw.payload.menu_command
                 command = (notice.command.slot, notice.command.generation)
                 if (raw.node_kind not in (_KIND["menu"], _KIND["dropdown_button"]) or
@@ -4275,20 +4301,24 @@ class App:
         if self._slider_dispatching:
             raise RuntimeError("nested controlled Slider dispatch is unavailable")
         count = 0
-        events = (self._poll_events(self._dialog_dispatch_categories)
-                  if self._dialog_dispatch_categories else self.poll_events())
+        events = (self._poll_events(self._typed_dispatch_categories)
+                  if self._typed_dispatch_categories else self.poll_events())
         for event in events:
-            dialog_notification = isinstance(event, (DialogActionNotificationV1,
-                                                     DialogCloseNotificationV1, SurfaceCloseNotificationV1))
-            if dialog_notification:
-                callback = (event.node._dialog_action_callback if isinstance(event, DialogActionNotificationV1)
-                            else event.node._close_notification_callback)
+            typed_notification = True
+            if isinstance(event, MenuCommandNotificationV1):
+                callback = event.node._menu_command_callback
+            elif isinstance(event, DialogActionNotificationV1):
+                callback = event.node._dialog_action_callback
+            elif isinstance(event, (DialogCloseNotificationV1, SurfaceCloseNotificationV1)):
+                callback = event.node._close_notification_callback
             elif isinstance(event, InputSubmitNotificationV1):
+                typed_notification = False
                 callback = event.node._submit_callback if event.node is not None else None
             else:
+                typed_notification = False
                 callback = (event.node._callback if event.type == "click" else
                             event.node._close_callback if event.type == "close" else event.node._change_callback)
-            if callback is not None and (dialog_notification or callback):
+            if callback is not None and (typed_notification or callback):
                 callback(event)
             count += 1
         if self._slider_enabled and self._ptr:
@@ -4592,6 +4622,7 @@ class App:
                 node._disposed = True
                 node._dialog_action_callback = None
                 node._close_notification_callback = None
+                node._menu_command_callback = None
                 if isinstance(node, SliderModel):
                     node._request_callback = None
                 if isinstance(node, LocalizedTimeField):

@@ -536,7 +536,7 @@ class ValueNotifications(unittest.TestCase):
             command.command_handle = (0, 0)
 
     def test_menu_missing_category_keeps_change_callback(self):
-        library = os.environ.get('CUI_MENU_COMMAND_OLD_LIBRARY')
+        library = os.environ.get('CUI_MENU_COMMAND_OLD_LIBRARY') or None
         with c.App(library=library, width=800, height=800) as app:
             first = c.item('first', 'First')
             callbacks = []

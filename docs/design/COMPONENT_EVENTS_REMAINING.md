@@ -169,7 +169,10 @@ adds an opt-in reason to the existing query and selection records in C and
 all five language builders. The ordinary value polls retain their existing
 LEGACY ComboBox view. The retained [Menu and DropdownButton poll](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
 provides an opt-in ACTIVATE view of the aggregate CHANGE record in C and all
-five language builders. Existing callbacks keep the original command record.
+five language builders. Python also dispatches this typed view through
+`on_menu_command`, with the original CHANGE available as a fallback.
+JavaScript, TypeScript, Go and Rust keep ordinary Change callbacks and
+manual typed polling.
 The [shared typed stream](../BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
 is available in retained C and all five language builders. It offers opt-in
 typed Calendar and DatePicker dates, default TimeField times and ColorPicker

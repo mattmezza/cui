@@ -289,8 +289,9 @@ with cui.App(width=600, height=400) as app:
 
 The record owns the Item's historical slot and generation. The optional Item
 reference uses that exact generation. Source and event index may be absent.
-Existing change callbacks continue to receive the original CHANGE record,
-including when using a provider without the optional category.
+With ordinary dispatch, the original CHANGE reaches the legacy change
+handler if the owner has no typed handler. Existing legacy handlers work
+with providers that lack the optional category.
 
 These pollers consume the same FIFO as the existing dispatcher and the other
 family-specific pollers. Handle each side effect through one path. Choose the
@@ -298,6 +299,56 @@ Menu poller when this is the typed category you need. It uses legacy projections
 for unrelated family-specific categories. In retained C you can combine
 supported categories in one mask. Immediate C applications can observe every
 accepted command synchronously. [Simple Menu](SIMPLE_MENU_EVENTS.md) · [DropdownButton](DROPDOWN_EVENTS.md)
+
+### Handle commands in Python
+
+Register `on_menu_command(handler)` on a Menu or DropdownButton to receive
+the same copied `MenuCommandNotificationV1` during `app.dispatch()` after a
+step. Keep a DropdownButton's main action in `on_click`. On an Item activation,
+the typed handler takes precedence over the owner's `on_change`.
+`on_menu_command(None)` restores ordinary change delivery.
+
+```python
+from cui_bridge import dropdown_button, item
+
+csv = item("csv", "CSV")
+json = item("json", "JSON")
+
+def export_format(event):
+    if event.command_node is csv:
+        print("Export CSV")
+    elif event.command_node is json:
+        print("Export JSON")
+
+export = (dropdown_button("export", "Export CSV").children(csv, json)
+          .on_click(lambda _event: print("Export CSV"))
+          .on_menu_command(export_format))
+```
+
+Probe `app.supports_menu_command_notifications()` to select a fallback before
+registering. Unsupported providers reject opt-in before changing the mounted
+handler or mounting a tree that requests the category. The app keeps its
+handler until cleared, the widget is removed, or the app closes. Its return
+value has no effect on the applied activation. The command handle survives
+removal of the Item. `command_node` can be absent when the handle no longer
+resolves.
+
+Dispatch counts records drained. A callback can update other widgets and
+replace or clear an existing handler for later records. If the callback
+enables a new category during a drain, the new category applies on the
+next drain. Manual polling consumes records before dispatch can see them,
+so choose one path per side effect. JavaScript, TypeScript, Go and Rust
+currently expose typed commands through manual polling.
+
+The runnable Reports workspace updates its status and the split button's
+preferred export format. Add `--font /path/to/font.ttf` to use an SDL-enabled
+bridge. With no argument the example exercises both actions headlessly.
+[Example source](../bindings/python/examples/menu_callbacks.py)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/menu_callbacks.py
+```
 
 ## Command query, selection and activation
 

@@ -59,6 +59,10 @@ profile UI that replaces loading placeholders with content. See the
 The [Spinner guide](SPINNER.md#use-spinner-from-a-language-builder) shows how
 to add a rotating catalog icon while a callback-driven operation is pending.
 
+The [Reports workspace](BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-python)
+uses a split export button with an ordinary primary click and typed menu
+commands.
+
 The [live inbox example](#keep-a-python-datatables-scroll-position-during-updates)
 shows a keyed DataTable update from a callback.
 

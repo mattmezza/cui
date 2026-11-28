@@ -10,7 +10,7 @@ bounded queue, state model and C ABI stay as documented in
 | Simple Menu in immediate C | The application owns its command result and popup state. A command observer receives an activation for each eligible command. The legacy result retains the aggregate outcome. | The observer runs at the existing reducer seam with submission-borrowed handler/user and a pointer-free payload. |
 | DropdownButton in immediate C | Primary button activation and menu command activation are distinct. Its legacy result reports both fields. The caller supplies the command output and owns the retained popup and button state. | Existing synchronous observers and results preserve primary and menu ordering and the reducer's close policy. |
 | Menu and DropdownButton in retained C | The bridge owns control and popup state. An activating step enqueues one aggregate command on the Menu or DropdownButton, with the last matching Item and available input evidence. The command's legacy snapshot is CHANGE. DropdownButton's primary Click has its own record when present. | The step copies identities and evidence. The shared FIFO can project the command to typed ACTIVATE or legacy CHANGE without changing its position. Removing the owner invalidates pending records; removing an Item preserves its historical handle. |
-| Python, JS/TS, Go and Rust | All five language builders offer manual typed polls and ordinary native-backed change handlers. The command snapshot contains the control, Item handle, frame, optional live Item and available evidence. | Manual polls consume one shared queue and invoke no handlers. Legacy callbacks run after step. Binding-owned copies can outlive dispatch; live references can become stale. |
+| Python, JS/TS, Go and Rust at the checkpoint | All five language builders offer manual typed polls and ordinary native-backed change handlers. The command snapshot contains the control, Item handle, frame, optional live Item and available evidence. | Manual polls consume one shared queue and invoke no handlers. Legacy callbacks run after step. Binding-owned copies can outlive dispatch; live references can become stale. |
 
 ## Proposed callback contract
 
@@ -60,7 +60,7 @@ a synchronous binding callback in the reducers would change lifetime and
 reentrancy. The proposed opt-in dispatch preserves queue production and
 reuses the existing typed decoder and capability probes.
 
-1. Python registers typed Menu handlers and ships a runnable Export
+1. **Implemented.** Python registers typed Menu handlers and provides a runnable Export
    workspace. Verify keyboard and pointer commands, legacy primary Click,
    repeated activation and silent programmatic/disabled paths, manual drains,
    callback replacement and shutdown, and an older provider. Run alongside
@@ -71,7 +71,8 @@ reuses the existing typed decoder and capability probes.
    Preserve each binding's dispatch count, ownership and error conventions.
    Add headless runnable examples and current and older provider proof.
 
-The current implementation remains manual in all five bindings until the
-corresponding callback slices land. Immediate C is the synchronous,
-per-invocation option. Native accessibility and physical host acceptance
-retain their existing verification scopes.
+[Python](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-python) supports
+manual polling and post-step typed callbacks. JavaScript, TypeScript, Go and Rust
+support manual typed polling and ordinary Change callbacks. Immediate C provides
+synchronous per-invocation observers. Native accessibility and physical host
+acceptance retain their existing verification scopes.

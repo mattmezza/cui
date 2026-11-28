@@ -38,7 +38,8 @@ endfunction()
 
 set(_disclosure_go_test test ./cui -count=1 -run
  "^Test(Disclosure(Presentation|HeadingAndDivider|TitleState|Change.*)|InteractionNotificationV1MixedFIFO)$")
-set(_disclosure_rust_test ${CUI_DISCLOSURE_CARGO} test --offline --locked -j1 --test disclosure)
+set(_disclosure_rust_test ${CUI_DISCLOSURE_CARGO} test --offline --locked -j1 --test disclosure
+ -- --test-threads=1)
 set(_disclosure_rust_shared CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>)
 set(_disclosure_rust_dynamic "${CUI_RUST_SKELETON_TARGET_DIR}")
 set(_disclosure_rust_bundled "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}")
@@ -52,6 +53,8 @@ cui_go_disclosure_test(example "" 0 run ./examples/disclosure_preferences)
 cui_go_disclosure_test(example_dynamic $<TARGET_FILE:cui_bridge> 0 run -tags cui_dynamic ./examples/disclosure_preferences)
 cui_rust_disclosure_test(example "${_disclosure_rust_bundled}" 0
  ${CUI_DISCLOSURE_CARGO} run --offline --locked -j1 --example disclosure_preferences)
+cui_rust_disclosure_test(example_dynamic "${_disclosure_rust_dynamic}" 0
+ ${_disclosure_rust_shared} ${CUI_DISCLOSURE_CARGO} run --offline --locked -j1 --example disclosure_preferences)
 
 if(CUI_DISCLOSURE_LEGACY_LIBRARY)
  if(NOT EXISTS "${CUI_DISCLOSURE_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_DISCLOSURE_LEGACY_LIBRARY}")
@@ -65,6 +68,9 @@ if(CUI_DISCLOSURE_LEGACY_LIBRARY)
   run -tags cui_dynamic ./examples/disclosure_preferences)
  cui_rust_disclosure_test(legacy "${_disclosure_rust_dynamic}" 1
   ${_disclosure_rust_shared} LD_LIBRARY_PATH=${_disclosure_legacy} ${_disclosure_rust_test})
+ cui_rust_disclosure_test(example_legacy "${_disclosure_rust_dynamic}" 1 ${_disclosure_rust_shared}
+  LD_LIBRARY_PATH=${_disclosure_legacy} ${CUI_DISCLOSURE_CARGO} run --offline --locked -j1
+  --example disclosure_preferences)
  add_test(NAME bridge_python_disclosure_legacy COMMAND ${CMAKE_COMMAND} -E env
   PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=${CUI_DISCLOSURE_LEGACY_LIBRARY}
   CUI_TEST_LEGACY_DISCLOSURE=1 ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_disclosure.py)

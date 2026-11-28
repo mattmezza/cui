@@ -1,7 +1,170 @@
 // SPDX-License-Identifier: MIT
-//! Optional retained Accordion and Collapsible presentation.
-use crate::{check, App, Builder, DesignSize, Error, Node, RawNode, Result};
+//! Optional retained Accordion and Collapsible presentation and events.
+use crate::{
+    check, checked_value_notification_functions_v1, dialog::decode_activation_evidence_v1,
+    ActivationSourceV1, App, Builder, DesignSize, Error, Kind, MetadataV1, Node, NotificationRawV1,
+    RawHandle, RawNode, Result, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
+};
+use std::collections::HashMap;
 use std::{ffi::c_void, mem, ptr, sync::OnceLock};
+
+pub(super) const PAYLOAD_V1: u32 = 20;
+pub(super) const CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(super) struct ChangeRawV1 {
+    owner: RawNode,
+    event_index: u32,
+    source: u16,
+    flags: u16,
+    previous: u16,
+    expanded: u16,
+}
+
+const _: [(); 20] = [(); mem::size_of::<ChangeRawV1>()];
+
+/// Applied expansion from the retained queue. The origin is the affected
+/// Accordion Item or the Collapsible itself. Clones keep historical handles.
+#[derive(Clone, Debug)]
+pub struct DisclosureChangeNotificationV1 {
+    pub metadata: MetadataV1,
+    pub owner_handle: RawHandle,
+    /// The owning Accordion or Collapsible, if it still resolves.
+    pub owner_node: Option<Node>,
+    pub previous: bool,
+    pub expanded: bool,
+    pub source: Option<ActivationSourceV1>,
+    /// Frame-local index of the last observed write, when available.
+    pub event_index: Option<u32>,
+}
+
+type ChangeHandler = Box<dyn FnMut(&DisclosureChangeNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashMap<RawNode, Kind>,
+    pub(super) callbacks: HashMap<RawNode, ChangeHandler>,
+    poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if matches!(kind, Kind::Accordion | Kind::Collapsible) {
+            self.owners.insert(node, kind);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(|node, _| still_live(node));
+        self.callbacks.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn dispatch_poll(&self) -> Option<ValueNotificationPollV1> {
+        self.poll.filter(|_| !self.callbacks.is_empty())
+    }
+
+    pub(super) fn route(&self, event: &DisclosureChangeNotificationV1) -> Option<RawNode> {
+        event.metadata.node?;
+        let owner = event.owner_node?.raw;
+        self.callbacks.contains_key(&owner).then_some(owner)
+    }
+}
+
+impl Error {
+    /// The provider lacks the exact V1 disclosure change category.
+    pub const DISCLOSURE_CHANGE_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
+}
+
+impl App {
+    /// Check the optional disclosure category and exact V1 layout.
+    pub fn supports_disclosure_change_notifications(&self) -> bool {
+        checked_value_notification_functions_v1()
+            .is_ok_and(|(categories, _)| categories & CATEGORY_V1 != 0)
+    }
+
+    /// Observe applied expansion during dispatch after step. Register on an
+    /// Accordion or Collapsible. This replaces ordinary Change for its
+    /// disclosure records. Clone the snapshot to keep it after the call.
+    pub fn on_disclosure_change(
+        &mut self,
+        owner: Node,
+        handler: impl FnMut(&DisclosureChangeNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let owner = self.disclosure_owner(owner)?;
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & CATEGORY_V1 == 0 {
+            return Err(Error::DISCLOSURE_CHANGE_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.disclosure_callbacks.poll = Some(poll);
+        self.disclosure_callbacks
+            .callbacks
+            .insert(owner, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary Accordion Item or Collapsible Change for this owner.
+    pub fn clear_disclosure_change_handler(&mut self, owner: Node) -> Result<&mut Self> {
+        let owner = self.disclosure_owner(owner)?;
+        self.disclosure_callbacks.callbacks.remove(&owner);
+        Ok(self)
+    }
+
+    fn disclosure_owner(&self, owner: Node) -> Result<RawNode> {
+        let raw = self.check_callback_node(owner)?;
+        if !self.disclosure_callbacks.owners.contains_key(&raw) {
+            return Err(Error(8));
+        }
+        Ok(raw)
+    }
+
+    pub(super) fn decode_disclosure_change(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<DisclosureChangeNotificationV1> {
+        let change = unsafe { raw.payload.disclosure };
+        let standalone = change.owner == raw.node;
+        let (origin, owner) = if standalone {
+            (Kind::Collapsible, Kind::Collapsible)
+        } else {
+            (Kind::Item, Kind::Accordion)
+        };
+        let owner_node = self.value_notification_node_v1(change.owner);
+        if raw.kind != 2
+            || raw.node_kind != origin as u32
+            || raw.node.slot == 0
+            || raw.node.generation == 0
+            || raw.frame == 0
+            || change.owner.slot == 0
+            || change.owner.generation == 0
+            || !text.is_empty()
+            || raw.legacy.selected != RawNode::default()
+            || change.previous > 1
+            || change.expanded > 1
+            || raw.legacy.checked != u32::from(change.expanded)
+            || (!standalone && change.previous == change.expanded)
+            || (owner_node.is_some()
+                && self.disclosure_callbacks.owners.get(&change.owner) != Some(&owner))
+        {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        let (source, event_index) = decode_activation_evidence_v1(
+            u32::from(change.source),
+            u32::from(change.flags),
+            change.event_index,
+        )?;
+        Ok(DisclosureChangeNotificationV1 {
+            metadata: self.value_metadata_v1(raw, text),
+            owner_handle: change.owner.into(),
+            owner_node,
+            previous: change.previous != 0,
+            expanded: change.expanded != 0,
+            source,
+            event_index,
+        })
+    }
+}
 
 /// The C bridge copies these options. Width -1 fills, 0 fits and a positive
 /// value sets logical pixels. Empty icon names use chevrons.
@@ -640,6 +803,14 @@ impl App {
 }
 
 impl Builder<'_> {
+    pub fn on_disclosure_change(
+        self,
+        handler: impl FnMut(&DisclosureChangeNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_disclosure_change(self.node, handler)?;
+        Ok(self)
+    }
+
     /// Apply presentation to the mounted child during a builder chain.
     pub fn disclosure_options(self, config: &DisclosureConfig<'_>) -> Result<Self> {
         self.app.configure_disclosure(self.node, Some(config))?;

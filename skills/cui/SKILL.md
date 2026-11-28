@@ -106,10 +106,10 @@ and request it when polling the shared V1 queue. The record carries the
 historical owner, previous and final expanded values, and available
 input evidence. Accordion keeps net changes in Item order. Collapsible
 retains its aggregate Change even after a net-zero toggle batch. Python, JS/TS
-can probe `supports_disclosure_change_notifications` and register
+and Rust can probe `supports_disclosure_change_notifications` and register
 `on_disclosure_change` on the owner. The typed interaction poll consumes these
 records without dispatch. Go uses `SupportsDisclosureChangeNotifications`
-and `OnDisclosureChange`. Rust uses ordinary Change. See
+and `OnDisclosureChange`. Older providers continue to deliver ordinary Change. See
 `docs/DISCLOSURE_EVENTS.md#retained-expansion-notifications`.
 
 Use `cui_rating_present` for shared Rating sizes, custom SVG masks, colors and

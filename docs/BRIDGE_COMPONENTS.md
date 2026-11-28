@@ -927,6 +927,11 @@ Go provides `OnDisclosureChange` and the mounted-node setter
 `SetDisclosureChangeHandler`. Probe `SupportsDisclosureChangeNotifications`.
 [Go example](DISCLOSURE_EVENTS.md#handle-expansion-in-go)
 
+Rust uses `supports_disclosure_change_notifications()` and
+`on_disclosure_change(owner, handler)`. Dispatch borrows the typed snapshot
+for the call. Clone it to retain the values and historical handles.
+[Rust example](DISCLOSURE_EVENTS.md#handle-expansion-in-rust)
+
 #### Style retained titles for pointer and keyboard
 
 Use `cui_bridge_disclosure_set_title_state_v1` with the same heading record to

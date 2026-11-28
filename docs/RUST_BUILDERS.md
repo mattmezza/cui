@@ -75,7 +75,7 @@ applied `f64` and its metadata during post-step dispatch.
 
 Grouped `Item` handles in RadioGroup, Tabs, Select, and ComboBox can be selected with `select`; `selected` returns `None` before a choice. `detail_text` sets Alert body text, Select placeholder, or DropdownButton menu label; `open` controls disclosure state. `dropdown_part_bounds` locates split action and menu targets for host input.
 
-The [Rust workspace preferences example](BRIDGE_COMPONENTS.md#style-disclosure-from-language-builders) shows optional Accordion and Collapsible presentation and how to take changes into the next frame.
+The Rust workspace preferences example shows Accordion and Collapsible presentation and observes typed expansion during dispatch using `on_disclosure_change`. It updates the next frame from captured application state. [Run the example](DISCLOSURE_EVENTS.md#handle-expansion-in-rust)
 
 Surfaces expose `open`/`is_open`, `on_close_event`, and typed `surface_result()`; Popover, Tooltip, and HoverCard require a live anchor via `anchor`. Hover transitions arrive through `on_change_event`.
 

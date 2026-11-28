@@ -76,9 +76,10 @@ mod disclosure;
 /// Shared retained control pointer shape.
 pub use disclosure::DisclosureCursor as Cursor;
 pub use disclosure::{
-    DisclosureAlignment, DisclosureCard, DisclosureConfig, DisclosureCursor, DisclosureDivider,
-    DisclosureHeading, DisclosureHeadingBox, DisclosureHeadingLayer, DisclosureTitleState,
-    DisclosureTitleStyle, DisclosureTriggerStyle, DisclosureTypography, DisclosureWeight,
+    DisclosureAlignment, DisclosureCard, DisclosureChangeNotificationV1, DisclosureConfig,
+    DisclosureCursor, DisclosureDivider, DisclosureHeading, DisclosureHeadingBox,
+    DisclosureHeadingLayer, DisclosureTitleState, DisclosureTitleStyle, DisclosureTriggerStyle,
+    DisclosureTypography, DisclosureWeight,
 };
 mod icon_resources;
 mod pagination_options;
@@ -230,6 +231,7 @@ union NotificationValueRawV1 {
     tree: tree_notifications::TreeRawV1,
     tree_activation: tree_notifications::TreeActivationRawV1,
     input_submit: input_submit::SubmitRawV1,
+    disclosure: disclosure::ChangeRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -576,7 +578,8 @@ fn decode_value_notification_text_v1(
             || raw.payload_kind == command_notifications::PAYLOAD_V1
             || raw.payload_kind == tree_notifications::PAYLOAD_V1
             || raw.payload_kind == tree_notifications::ACTIVATION_PAYLOAD_V1
-            || raw.payload_kind == input_submit::PAYLOAD_V1)
+            || raw.payload_kind == input_submit::PAYLOAD_V1
+            || raw.payload_kind == disclosure::PAYLOAD_V1)
             && enabled & (1 << raw.payload_kind) == 0)
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);
@@ -1418,6 +1421,7 @@ pub struct App {
     attachment_callbacks: attachment::Handlers,
     command_callbacks: command_notifications::Handlers,
     tree_callbacks: tree_notifications::Handlers,
+    disclosure_callbacks: disclosure::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1625,6 +1629,7 @@ impl App {
             attachment_callbacks: attachment::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
             tree_callbacks: tree_notifications::Handlers::default(),
+            disclosure_callbacks: disclosure::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1676,6 +1681,7 @@ impl App {
         self.attachment_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
         self.tree_callbacks.created(raw, kind);
+        self.disclosure_callbacks.created(raw, kind);
         Ok(Node {
             raw,
             app_id: self.id,
@@ -1708,6 +1714,7 @@ impl App {
         self.attachment_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
         self.tree_callbacks.removed(still_live);
+        self.disclosure_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2906,12 +2913,18 @@ impl App {
         let scalar_poll = self.scalar_callbacks.dispatch_poll();
         let text_poll = self.text_callbacks.dispatch_poll();
         let selection_poll = self.selection_callbacks.dispatch_poll();
-        let applied_values = scalar_poll.or(text_poll).or(selection_poll).map(|poll| {
-            let mask = scalar_poll.map_or(0, |_| scalar_callbacks::CATEGORY_V1)
-                | text_poll.map_or(0, |_| text_callbacks::CATEGORY_V1)
-                | selection_poll.map_or(0, |_| selection_callbacks::CATEGORY_V1);
-            (poll, mask)
-        });
+        let disclosure_poll = self.disclosure_callbacks.dispatch_poll();
+        let applied_values = scalar_poll
+            .or(text_poll)
+            .or(selection_poll)
+            .or(disclosure_poll)
+            .map(|poll| {
+                let mask = scalar_poll.map_or(0, |_| scalar_callbacks::CATEGORY_V1)
+                    | text_poll.map_or(0, |_| text_callbacks::CATEGORY_V1)
+                    | selection_poll.map_or(0, |_| selection_callbacks::CATEGORY_V1)
+                    | disclosure_poll.map_or(0, |_| disclosure::CATEGORY_V1);
+                (poll, mask)
+            });
         let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let attachment_poll = self.attachment_callbacks.dispatch_poll();
@@ -3019,6 +3032,13 @@ impl App {
                 Some(button_group::DispatchEvent::TreeActivation(owner, activation)) => {
                     if let Some(handler) = self.tree_callbacks.activations.get_mut(&owner) {
                         handler(&activation);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DisclosureChange(owner, change)) => {
+                    if let Some(handler) = self.disclosure_callbacks.callbacks.get_mut(&owner) {
+                        handler(&change);
                         count += 1;
                     }
                     continue;
@@ -3152,6 +3172,7 @@ impl App {
         self.attachment_callbacks.callbacks.clear();
         self.command_callbacks.clear();
         self.tree_callbacks.clear();
+        self.disclosure_callbacks.callbacks.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

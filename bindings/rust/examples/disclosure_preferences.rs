@@ -131,12 +131,25 @@ fn main() -> Result<()> {
     }
     let status = app.child(root, Kind::Label, "status")?;
     app.text(status, "Open a section to edit your preferences.")?;
-    let expanded = Rc::new(Cell::new(false));
+    let expanded = Rc::new(Cell::new(None));
     let changed = expanded.clone();
-    app.on_change_event(editor, move |event| changed.set(event.checked))?;
+    if app.supports_disclosure_change_notifications() {
+        app.on_disclosure_change(sections, move |event| {
+            if event.metadata.node == Some(editor) {
+                changed.set(Some(event.expanded));
+            }
+        })?;
+    } else {
+        app.on_change_event(editor, move |event| changed.set(Some(event.checked)))?;
+    }
     let update_status = |app: &mut App| -> Result<()> {
-        if expanded.replace(false) {
-            app.text(status, "Editing workspace preferences.")?;
+        if let Some(open) = expanded.take() {
+            let message = if open {
+                "Editing workspace preferences."
+            } else {
+                "Open a section to edit your preferences."
+            };
+            app.text(status, message)?;
         }
         Ok(())
     };

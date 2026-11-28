@@ -6,7 +6,9 @@ is a separate opt-in owning view over the existing queue. It returns the
 same FIFO read by `poll_notification_v1`, `dispatch` and `run`.
 
 Use `poll_interaction_notification_v1` to receive the supported typed categories together,
-including ButtonGroup changes. [Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
+including ButtonGroup changes and Accordion or Collapsible expansion.
+[Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream) ·
+[Typed expansion and owner handlers](DISCLOSURE_EVENTS.md#handle-expansion-in-rust)
 
 ```rust
 use cui_builders::{App, Kind, ValueNotificationV1};

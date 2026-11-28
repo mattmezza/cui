@@ -1,11 +1,12 @@
 use crate::{
     attachment, checked_value_notification_functions_v1, combobox_notifications,
-    command_notifications, dialog, input_submit, menu_command_notifications, tree_notifications,
-    App, AttachmentActionNotificationV1, ButtonGroupChange, ComboBoxChangeNotificationV1,
-    CommandNotificationV1, Date, DialogActionNotificationV1, DialogCloseNotificationV1,
-    InputSubmitNotificationV1, Kind, MenuCommandNotificationV1, MetadataV1, NotificationRawV1,
-    RawNode, Result, Time, TreeActivationNotificationV1, TreeChangeNotificationV1,
-    ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
+    command_notifications, dialog, disclosure, input_submit, menu_command_notifications,
+    tree_notifications, App, AttachmentActionNotificationV1, ButtonGroupChange,
+    ComboBoxChangeNotificationV1, CommandNotificationV1, Date, DialogActionNotificationV1,
+    DialogCloseNotificationV1, DisclosureChangeNotificationV1, InputSubmitNotificationV1, Kind,
+    MenuCommandNotificationV1, MetadataV1, NotificationRawV1, RawNode, Result, Time,
+    TreeActivationNotificationV1, TreeChangeNotificationV1, ValueNotificationV1,
+    NOTIFICATION_PROTOCOL_ERROR,
 };
 
 pub(super) const DATE_PAYLOAD: u32 = 13;
@@ -35,6 +36,7 @@ pub enum InteractionNotificationCategoryV1 {
     TreeChange,
     TreeActivation,
     InputSubmit,
+    DisclosureChange,
     ButtonGroupChange,
 }
 
@@ -54,8 +56,12 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         (1 << COLOR_PAYLOAD, ColorChange),
         (1 << command_notifications::PAYLOAD_V1, Command),
         (1 << tree_notifications::PAYLOAD_V1, TreeChange),
-        (1 << tree_notifications::ACTIVATION_PAYLOAD_V1, TreeActivation),
+        (
+            1 << tree_notifications::ACTIVATION_PAYLOAD_V1,
+            TreeActivation,
+        ),
         (input_submit::CATEGORY_V1, InputSubmit),
+        (disclosure::CATEGORY_V1, DisclosureChange),
     ]
 };
 
@@ -84,6 +90,7 @@ pub enum InteractionNotificationV1 {
     TreeChange(TreeChangeNotificationV1),
     TreeActivation(TreeActivationNotificationV1),
     InputSubmit(InputSubmitNotificationV1),
+    DisclosureChange(DisclosureChangeNotificationV1),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -148,6 +155,9 @@ impl App {
                 self.decode_tree_activation(raw, text).map(TreeActivation)
             }
             input_submit::PAYLOAD_V1 => self.decode_input_submit(raw, text).map(InputSubmit),
+            disclosure::PAYLOAD_V1 => self
+                .decode_disclosure_change(raw, text)
+                .map(DisclosureChange),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }

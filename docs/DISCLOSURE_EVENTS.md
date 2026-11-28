@@ -115,8 +115,7 @@ and can report capacity after the model has already changed.
 
 The [C workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
 uses the typed queue to update a summary and handles legacy Change records
-with older V1 providers. Rust continues to use ordinary Change for
-disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
+with older V1 providers. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
 
 ## Handle expansion in Python
 
@@ -285,3 +284,57 @@ go run ./examples/disclosure_preferences
 The same example can use a shared provider with the `cui_dynamic` build tag.
 To open a window, use a native-capable provider and pass `-font FONT.ttf`.
 [Go provider setup](GO_BUILDERS.md)
+
+## Handle expansion in Rust
+
+Probe `app.supports_disclosure_change_notifications()` before registering
+`app.on_disclosure_change(owner, handler)`. The fluent builder also accepts
+`.on_disclosure_change(handler)?`. Register on an Accordion or Collapsible.
+The event's `metadata.node` identifies the affected Item or Collapsible.
+`owner_node` identifies its owner if it still resolves. The snapshot includes
+previous and final expanded values and available input evidence.
+
+```rust
+use std::{cell::Cell, rc::Rc};
+
+let editor_expanded = Rc::new(Cell::new(false));
+let state = editor_expanded.clone();
+if app.supports_disclosure_change_notifications() {
+    app.on_disclosure_change(sections, move |event| {
+        if event.metadata.node == Some(editor) {
+            state.set(event.expanded);
+        }
+    })?;
+} else {
+    app.on_change_event(editor, move |event| state.set(event.checked))?;
+}
+
+app.step(0.016)?;
+app.dispatch()?;
+app.text(status, if editor_expanded.get() { "Editing preferences" } else { "Ready" })?;
+```
+
+Run handlers with `dispatch()` after `step()`, or use `frame()` or
+`run_with()`. The handler replaces ordinary Change for records from that
+owner. Use `clear_disclosure_change_handler(owner)` to restore delivery to
+ordinary Item or Collapsible handlers. A callback can update captured app
+model state. Apply CUI changes after dispatch, such as in the `run_with`
+hook, when you have a mutable App borrow. Removing the owner or closing
+the App releases its handler captures.
+
+For manual delivery, match `InteractionNotificationV1::DisclosureChange`
+from `poll_interaction_notification_v1()`. Polling consumes the record once
+without invoking the callback. Callbacks borrow the snapshot for the call.
+Clone it to retain its values and historical handles. A resolved Node is
+only valid while its generation remains live.
+
+Run the [Rust workspace preferences example](../bindings/rust/examples/disclosure_preferences.rs)
+with the bundled provider.
+
+```sh
+cd bindings/rust
+cargo run --locked --example disclosure_preferences
+```
+
+For a native window, use a native-capable provider and pass the TrueType
+font path after `--`. [Rust provider setup](RUST_BUILDERS.md)

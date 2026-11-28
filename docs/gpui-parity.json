@@ -29,7 +29,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained C, Python, JS/TS and Go typed expansion notifications",
+          "name": "retained C and five language builders support typed expansion notifications",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_disclosure.c",
@@ -41,9 +41,11 @@
             "bindings/typescript/examples/workspace_preferences.ts",
             "bindings/go/cui/disclosure_callbacks_test.go",
             "bindings/go/examples/disclosure_preferences/main.go",
+            "bindings/rust/tests/disclosure.rs",
+            "bindings/rust/examples/disclosure_preferences.rs",
             "docs/DISCLOSURE_EVENTS.md"
           ],
-          "scope": "The existing net-changed Item records carry the Accordion handle, previous and final values, and available input evidence. Headless tests cover single-open sibling changes, Item queue order and overflow. Python, JS/TS and Go can poll or dispatch the aggregate snapshot. Rust uses ordinary Change."
+          "scope": "The existing net-changed Item records carry the Accordion handle, previous and final values, and available input evidence. Headless tests cover single-open sibling changes, Item queue order and overflow. Python, JS/TS, Go and Rust can poll or dispatch the aggregate snapshot."
         },
         {
           "name": "single/multiple expanded items",
@@ -1467,7 +1469,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained C, Python, JS/TS and Go typed expansion notifications",
+          "name": "retained C and five language builders support typed expansion notifications",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_disclosure.c",
@@ -1479,9 +1481,11 @@
             "bindings/typescript/examples/workspace_preferences.ts",
             "bindings/go/cui/disclosure_callbacks_test.go",
             "bindings/go/examples/disclosure_preferences/main.go",
+            "bindings/rust/tests/disclosure.rs",
+            "bindings/rust/examples/disclosure_preferences.rs",
             "docs/DISCLOSURE_EVENTS.md"
           ],
-          "scope": "The existing aggregate Change carries the Collapsible handle, previous and final values, and available input evidence. Headless tests cover repeated toggles, child queue order and key navigation. Python, JS/TS and Go can poll or dispatch the aggregate snapshot. Rust uses ordinary Change."
+          "scope": "The existing aggregate Change carries the Collapsible handle, previous and final values, and available input evidence. Headless tests cover repeated toggles, child queue order and key navigation. Python, JS/TS, Go and Rust can poll or dispatch the aggregate snapshot."
         },
         {
           "name": "controlled disclosure",

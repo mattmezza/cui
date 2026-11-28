@@ -1,7 +1,7 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
     attachment, check, combobox_notifications, command_notifications, cui_bridge_get_text,
-    cui_bridge_node_create, dialog, input_submit, interaction_notifications,
+    cui_bridge_node_create, dialog, disclosure, input_submit, interaction_notifications,
     menu_command_notifications, read_notification_text_v1, string, tree_notifications, App,
     Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
     RawNode, Result, SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
@@ -262,6 +262,7 @@ pub(super) enum DispatchEvent {
     PickerChange(RawNode, super::InteractionNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
     AttachmentAction(RawNode, super::AttachmentActionNotificationV1),
+    DisclosureChange(RawNode, super::DisclosureChangeNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
     TreeChange(RawNode, super::TreeChangeNotificationV1),
     TreeActivation(RawNode, super::TreeActivationNotificationV1),
@@ -728,6 +729,13 @@ impl App {
                         None => DispatchEvent::Legacy(raw.legacy, activation.metadata.legacy.text),
                     },
                 ))
+            }
+            disclosure::PAYLOAD_V1 => {
+                let change = self.decode_disclosure_change(raw, text)?;
+                Ok(Some(match self.disclosure_callbacks.route(&change) {
+                    Some(owner) => DispatchEvent::DisclosureChange(owner, change),
+                    None => DispatchEvent::Legacy(raw.legacy, change.metadata.legacy.text),
+                }))
             }
             tag if interaction_notifications::is_picker_payload(tag)
                 && self.picker_callbacks.handles(raw.node, 1 << tag) =>

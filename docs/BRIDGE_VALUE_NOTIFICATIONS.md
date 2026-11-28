@@ -77,8 +77,8 @@ by default.
 
 Retained C can request DISCLOSURE to read the existing aggregate Change with
 its owner, previous and final expanded values, and available frame-local input
-evidence. Python, JavaScript, TypeScript and Go can poll the typed record or
-register an owner handler. Rust uses ordinary Change.
+evidence. Python, JavaScript, TypeScript, Go and Rust can poll the typed record
+or register an owner handler.
 [C and language binding examples](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
 ## Complete selection producer allowlist

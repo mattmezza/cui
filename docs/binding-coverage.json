@@ -685,7 +685,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript and TypeScript also support on_text_change for applied text after step. Go supports OnTextChange."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
@@ -711,7 +711,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript and TypeScript also support on_text_change for applied text after step. Go supports OnTextChange."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout.",
@@ -729,7 +729,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript and TypeScript also support on_text_change for applied text after step. Go supports OnTextChange."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
@@ -819,7 +819,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript and TypeScript also support on_text_change for applied text after step. Go supports OnTextChange."
+        "Retained C and all five language bindings support manual plain TEXT polling. Python, JavaScript, TypeScript and Rust also support on_text_change for applied text after step. Go supports OnTextChange."
       ],
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. Advanced immediate C text presentation and caller-owned edit state remain outside these builders.",

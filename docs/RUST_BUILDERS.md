@@ -10,6 +10,9 @@ Use `on_combobox_change` to handle query edits and applied ComboBox selections.
 Use `on_date_change`, `on_time_value_change` and `on_color_change` for
 applied picker values. [Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-rust)
 
+Use `on_text_change` on Input, Textarea, Editor and InputGroup to handle
+applied text after a frame. [Release draft example](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

@@ -623,11 +623,13 @@ JS/TS for frozen `TextChangeNotificationV1` snapshots after step. Probe
 `supports_text_change_callbacks()`. Pass `None` in Python or `null` in
 JS/TS to restore ordinary Change. Settings Input resets can report the same
 text with no frame. Go uses `SupportsTextChangeCallbacks`, `OnTextChange`
-and `SetTextChangeHandler(nil)` for the same owned snapshots. Retained C and
-Rust support manual TEXT polling.
+and `SetTextChangeHandler(nil)` for the same owned snapshots. In Rust, use
+`on_text_change` and `event.text()`, clone the snapshot to keep it, and clear
+the handler with `clear_text_change_handler`. Retained C uses manual TEXT polling.
 Input and InputGroup also have independent per-Enter Submit. See the
 release drafts in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`,
-`docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md` and `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`.
+`docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`, `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`
+and `docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md`.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and

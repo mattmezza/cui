@@ -106,6 +106,46 @@ cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --features
   --example scalar_callbacks -- third_party/inter/Inter-Regular.otf
 ```
 
+## Handle applied text changes
+
+Call `app.supports_text_change_callbacks()` to check the bundled SDK or loaded
+bridge. Use the builder's `on_text_change` method or
+`app.on_text_change(node, handler)` on an Input, Textarea, Editor or InputGroup.
+Use `clear_text_change_handler(node)` to restore ordinary Change. Providers
+without TEXT support still deliver ordinary Change.
+
+```rust
+let copy = draft.clone(); // Rc<RefCell<String>>
+app.on_text_change(title, move |event| {
+    *copy.borrow_mut() = event.text().to_owned();
+})?;
+```
+
+The callback borrows an owned `TextChangeNotificationV1` during dispatch after
+`step`. `event.text()` reads the copied UTF-8 from the snapshot, including
+an empty value. Clone the event to keep both text and metadata after the call.
+A Settings Input reset between steps has `metadata.has_frame == false`.
+Removal and close release registered handlers.
+
+The typed handler takes precedence over ordinary Change for its record.
+Manual polling consumes the same record. Input and InputGroup can also send
+the independent per-Enter Submit, and addon Click keeps its own order.
+Direct text setters stay silent. TEXT-only dispatch uses the 4097-byte buffer.
+A capacity error leaves the record queued for a manual retry.
+
+The release draft updates a summary from the four fields. Apply updates after
+`dispatch()` or in the `run_with` after-frame hook. The first command runs
+headlessly and prints `Release draft preview updated`. The optional native run
+uses SDL3, FreeType and HarfBuzz.
+[Example source](../bindings/rust/examples/text_callbacks.rs) ·
+[Rust setup](RUST_BUILDERS.md)
+
+```sh
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example text_callbacks
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --features native \
+  --example text_callbacks -- third_party/inter/Inter-Regular.otf
+```
+
 ## Named Dialog action activations
 
 Check `App::supports_dialog_action_notifications()` and call

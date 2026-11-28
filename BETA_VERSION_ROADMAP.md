@@ -170,12 +170,12 @@ Beta is ready only when all five outcomes below have evidence:
    Retained C and all five language bindings can opt into per-Enter Submit
    for Input and InputGroup with text at submission.
    [Input submits](docs/INPUT_SUBMIT.md)
-   Python, JavaScript, TypeScript and Go support typed plain-text Change for
-   Input, Textarea, Editor and InputGroup. Retained C and Rust support
-   manual TEXT polling.
+   All five language builders support typed plain-text Change for Input,
+   Textarea, Editor and InputGroup. Retained C uses manual TEXT polling.
    [Python release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes) ·
    [JavaScript and TypeScript release drafts](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes) ·
-   [Go release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes)
+   [Go release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
+   [Rust release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and

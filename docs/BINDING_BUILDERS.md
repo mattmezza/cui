@@ -642,12 +642,13 @@ the typed applied value after step.
 [Rust order preview](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes)
 
 For Input, Textarea, Editor and InputGroup, use `on_text_change` in Python,
-JavaScript and TypeScript or `OnTextChange` in Go to update a preview from
-the copied text after step. Input and InputGroup can also report per-Enter
-Submit.
+JavaScript, TypeScript and Rust or `OnTextChange` in Go to update a preview
+from the copied text after step. Input and InputGroup can also report
+per-Enter Submit.
 [Python release draft](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes) ·
 [JavaScript and TypeScript release drafts](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes) ·
-[Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes)
+[Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
+[Rust release draft](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
 
 ## Dialogs, trees, images and date entry
 

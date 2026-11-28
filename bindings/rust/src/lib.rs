@@ -3,6 +3,8 @@ mod boolean_callbacks;
 pub use boolean_callbacks::BooleanChangeNotificationV1;
 mod scalar_callbacks;
 pub use scalar_callbacks::ScalarChangeNotificationV1;
+mod text_callbacks;
+pub use text_callbacks::TextChangeNotificationV1;
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
 mod button_group;
@@ -1405,6 +1407,7 @@ pub struct App {
     combobox_callbacks: combobox_notifications::Handlers,
     boolean_callbacks: boolean_callbacks::Handlers,
     scalar_callbacks: scalar_callbacks::Handlers,
+    text_callbacks: text_callbacks::Handlers,
     picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
@@ -1609,6 +1612,7 @@ impl App {
             combobox_callbacks: combobox_notifications::Handlers::default(),
             boolean_callbacks: boolean_callbacks::Handlers::default(),
             scalar_callbacks: scalar_callbacks::Handlers::default(),
+            text_callbacks: text_callbacks::Handlers::default(),
             picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
@@ -1657,6 +1661,7 @@ impl App {
         self.combobox_callbacks.created(raw, kind);
         self.boolean_callbacks.created(raw, kind);
         self.scalar_callbacks.created(raw, kind);
+        self.text_callbacks.created(raw, kind);
         self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
@@ -1686,6 +1691,7 @@ impl App {
         self.combobox_callbacks.removed(still_live);
         self.boolean_callbacks.removed(still_live);
         self.scalar_callbacks.removed(still_live);
+        self.text_callbacks.removed(still_live);
         self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
@@ -2802,7 +2808,7 @@ impl App {
                 meta,
                 scalar_callbacks::notification_value(&raw)?,
             )),
-            3 if raw.kind == 2 => {
+            text_callbacks::PAYLOAD_V1 if raw.kind == 2 => {
                 let value = meta.legacy.text.clone();
                 Ok(ValueNotificationV1::TextChange(meta, value))
             }
@@ -2891,6 +2897,7 @@ impl App {
         let dialog_mask = self.dialog_callbacks.mask();
         let combobox_poll = self.combobox_callbacks.dispatch_poll();
         let scalar_poll = self.scalar_callbacks.dispatch_poll();
+        let text_poll = self.text_callbacks.dispatch_poll();
         let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
@@ -2901,6 +2908,7 @@ impl App {
                 dialog_mask,
                 combobox_poll,
                 scalar_poll,
+                text_poll,
                 picker_poll,
                 menu_poll,
                 command_poll,
@@ -2945,6 +2953,13 @@ impl App {
                 }
                 Some(button_group::DispatchEvent::ScalarChange(node, change)) => {
                     if let Some(handler) = self.scalar_callbacks.callbacks.get_mut(&node) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::TextChange(node, change)) => {
+                    if let Some(handler) = self.text_callbacks.callbacks.get_mut(&node) {
                         handler(&change);
                         count += 1;
                     }
@@ -3101,6 +3116,7 @@ impl App {
         self.combobox_callbacks.callbacks.clear();
         self.boolean_callbacks.callbacks.clear();
         self.scalar_callbacks.callbacks.clear();
+        self.text_callbacks.callbacks.clear();
         self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();

@@ -71,7 +71,7 @@ state-ownership contract.
 | Python | Owning manual TEXT poll and ordinary Change. | Implemented `on_text_change` and `supports_text_change_callbacks` with [headless tests](../../bindings/python/test_text_callbacks.py) and a [runnable release draft](../BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes). |
 | JavaScript and TypeScript | Owning manual TEXT poll and ordinary Change. | Implemented `on_text_change` and `supports_text_change_callbacks` with [headless runtime checks](../../bindings/node/test/text-callbacks.test.cjs), [type checks](../../bindings/node/test/text-callbacks.types.ts) and [runnable release drafts](../BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes). |
 | Go | Owning manual TEXT poll and ordinary Change. | Implemented `OnTextChange`, mounted registration and provider probing with [bundled and shared checks](../../bindings/go/cui/text_callbacks_test.go) and a [runnable release draft](../BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes). |
-| Rust | Owning manual TEXT poll and ordinary Change. | Add `on_text_change` and mounted registration with bundled/shared checks and a runnable UI. |
+| Rust | Owning manual TEXT poll and ordinary Change. | Implemented `on_text_change`, `clear_text_change_handler` and provider probing with [bundled and shared checks](../../bindings/rust/tests/text_callbacks.rs) and a [runnable release draft](../BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes). |
 
 Baseline headless checks passed for the C text, Submit and bridge-component
 groups and Python value, Boolean and SCALAR groups. A separate headless probe

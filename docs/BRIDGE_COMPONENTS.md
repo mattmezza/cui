@@ -923,6 +923,10 @@ or Collapsible after probing `supports_disclosure_change_notifications()`.
 It observes the existing applied Change with the original and final values.
 [Python example](DISCLOSURE_EVENTS.md#handle-expansion-in-python) · [JavaScript and TypeScript examples](DISCLOSURE_EVENTS.md#handle-expansion-in-javascript-and-typescript)
 
+Go provides `OnDisclosureChange` and the mounted-node setter
+`SetDisclosureChangeHandler`. Probe `SupportsDisclosureChangeNotifications`.
+[Go example](DISCLOSURE_EVENTS.md#handle-expansion-in-go)
+
 #### Style retained titles for pointer and keyboard
 
 Use `cui_bridge_disclosure_set_title_state_v1` with the same heading record to

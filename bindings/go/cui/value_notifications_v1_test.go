@@ -662,7 +662,7 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
 		InteractionDateChangeV1, InteractionTimeChangeV1, InteractionColorChangeV1,
 		InteractionCommandV1, InteractionTreeChangeV1, InteractionTreeActivationV1,
-		InteractionInputSubmitV1, InteractionButtonGroupChangeV1)
+		InteractionInputSubmitV1, InteractionDisclosureChangeV1, InteractionButtonGroupChangeV1)
 	if !slices.Equal(categories, want) {
 		t.Fatalf("current provider categories: %v", categories)
 	}

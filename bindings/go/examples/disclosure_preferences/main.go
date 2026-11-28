@@ -21,14 +21,36 @@ func main() {
 	status := cui.Label("Open a section to edit your preferences.")
 	account := cui.Item("account", "Account").Children(cui.Label("Personal details"))
 	editor := cui.Item("editor", "Editor").
-		Children(cui.Label("Auto-save is enabled.")).
-		OnChange(func(event cui.Event) {
+		Children(cui.Label("Auto-save is enabled."))
+	sections := cui.Accordion("sections").Children(account, editor)
+	advanced := cui.Collapsible("advanced").Text("Advanced").Children(cui.Label("Keep local cache"))
+	typed, err := app.SupportsDisclosureChangeNotifications()
+	must(err)
+	if typed {
+		sections.OnDisclosureChange(func(event cui.DisclosureChangeNotificationV1) {
+			if !event.Expanded {
+				return
+			}
+			if event.Node == editor {
+				must(status.SetText("Editing workspace preferences."))
+			} else {
+				must(status.SetText("Editing account details."))
+			}
+		})
+		advanced.OnDisclosureChange(func(event cui.DisclosureChangeNotificationV1) {
+			text := "Advanced preferences are closed."
+			if event.Expanded {
+				text = "Advanced preferences are open."
+			}
+			must(status.SetText(text))
+		})
+	} else {
+		editor.OnChange(func(event cui.Event) {
 			if event.Checked {
 				must(status.SetText("Editing workspace preferences."))
 			}
 		})
-	sections := cui.Accordion("sections").Children(account, editor)
-	advanced := cui.Collapsible("advanced").Text("Advanced").Children(cui.Label("Keep local cache"))
+	}
 	supported, err := app.SupportsDisclosurePresentation()
 	must(err)
 	if supported {

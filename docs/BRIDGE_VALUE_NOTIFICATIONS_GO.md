@@ -255,6 +255,15 @@ the synthetic cases. Configure with
 `-DCUI_GO_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` for a real
 earlier provider with named Footer activations and without close causes.
 
+## Accordion and Collapsible expansion
+
+`app.SupportsDisclosureChangeNotifications()` checks the provider before
+registering `OnDisclosureChange` on an Accordion or Collapsible. The handler
+can read the affected widget, the owner, previous and final expanded values,
+and the available input evidence. The same copied
+`DisclosureChangeNotificationV1` is available through the shared interaction
+poll. [Handler and runnable example](DISCLOSURE_EVENTS.md#handle-expansion-in-go)
+
 ## Evidence and reproduction
 
 `bindings/go/cui/value_notifications_v1_test.go` exercises real queued NumberInput,

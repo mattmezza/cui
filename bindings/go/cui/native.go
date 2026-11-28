@@ -318,6 +318,9 @@ static cui_bridge_tree_activation_notice_v1 go_notification_tree_activation(cons
 static cui_bridge_input_submit_notice_v1 go_notification_input_submit(const cui_bridge_notification_v1 *n) {
  return n->payload.input_submit;
 }
+static cui_bridge_disclosure_notice_v1 go_notification_disclosure(const cui_bridge_notification_v1 *n) {
+ return n->payload.disclosure;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -1439,7 +1442,7 @@ const (
 		C.CUI_BRIDGE_VALUE_SELECTION_V1 |
 		C.CUI_BRIDGE_VALUE_COMBOBOX_V1 |
 		C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-		C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
+		C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | C.CUI_BRIDGE_VALUE_DISCLOSURE_V1 |
 		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
 		C.CUI_BRIDGE_VALUE_DATE_V1 | C.CUI_BRIDGE_VALUE_TIME_V1 | C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1
@@ -1469,6 +1472,7 @@ type App struct {
 	pickerEvents            pickerCallbackMask
 	menuCommandEvents       bool
 	attachmentActionEvents  bool
+	disclosureChangeEvents  bool
 	commandEvents           bool
 	treeChangeEvents        bool
 	treeActivationEvents    bool
@@ -1502,6 +1506,7 @@ type Node struct {
 	pickerCallbacks          pickerCallbacks
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	attachmentActionHandler  func(AttachmentActionNotificationV1)
+	disclosureChangeHandler  func(DisclosureChangeNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
 	commandActivateHandler   func(CommandNotificationV1)
 	treeChangeHandler        func(TreeChangeNotificationV1)
@@ -2243,6 +2248,7 @@ func (a *App) Close() error {
 		n.pickerCallbacks = pickerCallbacks{}
 		n.menuCommandHandler = nil
 		n.attachmentActionHandler = nil
+		n.disclosureChangeHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		n.treeChangeHandler, n.treeActivateHandler = nil, nil
 		if n.buttonGroup != nil {
@@ -2859,6 +2865,7 @@ func (a *App) Mount(root *Node) error {
 	usesComboBoxCallbacks := false
 	usesMenuCommands := false
 	usesAttachmentCallbacks := false
+	usesDisclosureCallbacks := false
 	usesCommands := false
 	usesTreeChanges := false
 	usesTreeActivations := false
@@ -2987,6 +2994,12 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 			usesAttachmentCallbacks = true
+		}
+		if n.disclosureChangeHandler != nil && !usesDisclosureCallbacks {
+			if err := a.requireDisclosureChangeNotifications(); err != nil {
+				return err
+			}
+			usesDisclosureCallbacks = true
 		}
 		if (n.commandChangeHandler != nil || n.commandActivateHandler != nil) && !usesCommands {
 			if err := a.requireCommandCallbacks(); err != nil {
@@ -3865,6 +3878,7 @@ func (a *App) Mount(root *Node) error {
 	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
 	a.attachmentActionEvents = a.attachmentActionEvents || usesAttachmentCallbacks
+	a.disclosureChangeEvents = a.disclosureChangeEvents || usesDisclosureCallbacks
 	a.commandEvents = a.commandEvents || usesCommands
 	a.treeChangeEvents = a.treeChangeEvents || usesTreeChanges
 	a.treeActivationEvents = a.treeActivationEvents || usesTreeActivations
@@ -4389,7 +4403,7 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_DISCLOSURE)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -4503,6 +4517,9 @@ func (a *App) Dispatch() (int, error) {
 		if a.attachmentActionEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1
 		}
+		if a.disclosureChangeEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_DISCLOSURE_V1
+		}
 		if a.commandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_COMMAND_V1
 		}
@@ -4558,6 +4575,8 @@ func (a *App) Dispatch() (int, error) {
 			delivery.menuCommand.Node.menuCommandHandler(*delivery.menuCommand)
 		case delivery.attachmentAction != nil:
 			delivery.attachmentAction.Node.attachmentActionHandler(*delivery.attachmentAction)
+		case delivery.disclosureChange != nil:
+			delivery.disclosureChange.OwnerNode.disclosureChangeHandler(*delivery.disclosureChange)
 		case delivery.palette != nil:
 			delivery.paletteHandler(*delivery.palette)
 		case delivery.treeChange != nil:
@@ -4668,6 +4687,7 @@ func (n *Node) Remove() error {
 		x.pickerCallbacks = pickerCallbacks{}
 		x.menuCommandHandler = nil
 		x.attachmentActionHandler = nil
+		x.disclosureChangeHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		x.treeChangeHandler, x.treeActivateHandler = nil, nil
 		if x.buttonGroup != nil {
@@ -5353,6 +5373,26 @@ func (a *App) SupportsTreeChangeNotifications() (bool, error) {
 		return false, err
 	}
 	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_TREE_V1) != 0, nil
+}
+
+// SupportsDisclosureChangeNotifications checks the V1 layout and category
+// for typed polling or an Accordion or Collapsible owner handler.
+func (a *App) SupportsDisclosureChangeNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_DISCLOSURE_V1) != 0, nil
+}
+
+func (a *App) requireDisclosureChangeNotifications() error {
+	supported, err := a.SupportsDisclosureChangeNotifications()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrDisclosureChangeUnavailable
+	}
+	return nil
 }
 
 // SupportsTreeRowActivation checks for both configuration and typed delivery.
@@ -9160,6 +9200,7 @@ type retainedDispatchEvent struct {
 	color               *ColorChangeNotificationV1
 	menuCommand         *MenuCommandNotificationV1
 	attachmentAction    *AttachmentActionNotificationV1
+	disclosureChange    *DisclosureChangeNotificationV1
 	palette             *CommandNotificationV1
 	paletteHandler      func(CommandNotificationV1)
 	treeChange          *TreeChangeNotificationV1
@@ -9262,6 +9303,8 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 != 0 && n != nil && n.attachmentActionHandler != nil
+	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
+		return mask&C.CUI_BRIDGE_VALUE_DISCLOSURE_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		return mask&C.CUI_BRIDGE_VALUE_COMMAND_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_TREE:
@@ -9357,6 +9400,15 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
 		action, err := decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
 		return retainedDispatchEvent{attachmentAction: &action}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
+		notice, err := a.decodeDisclosureChangeNotificationV1(raw)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		if notice.Node != nil && notice.OwnerNode != nil && notice.OwnerNode.disclosureChangeHandler != nil {
+			return retainedDispatchEvent{disclosureChange: &notice}, true, nil
+		}
+		return a.legacyDispatchValue(raw.legacy, text)
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		notice, err := a.decodeCommandNotificationV1(raw, text)
 		if err != nil {
@@ -9530,6 +9582,7 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_TREE_V1, InteractionTreeChangeV1},
 	{C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, InteractionTreeActivationV1},
 	{C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1, InteractionInputSubmitV1},
+	{C.CUI_BRIDGE_VALUE_DISCLOSURE_V1, InteractionDisclosureChangeV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -9655,6 +9708,10 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value AttachmentActionNotificationV1
 		value, err = decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
 		notice.AttachmentAction = &value
+	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
+		var value DisclosureChangeNotificationV1
+		value, err = a.decodeDisclosureChangeNotificationV1(raw)
+		notice.DisclosureChange = &value
 	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
 		var value DialogActionNotificationV1
 		value, err = a.decodeDialogActionNotificationV1(raw)
@@ -9849,6 +9906,36 @@ func (a *App) decodeTreeActivationNotificationV1(raw C.cui_bridge_notification_v
 		n.EventIndex = &index
 	}
 	return n, nil
+}
+
+func (a *App) decodeDisclosureChangeNotificationV1(raw C.cui_bridge_notification_v1) (DisclosureChangeNotificationV1, error) {
+	wire := C.go_notification_disclosure(&raw)
+	standalone := wire.owner == raw.node
+	originKind, ownerKind := C.uint32_t(C.CUI_BRIDGE_ITEM), C.CUI_BRIDGE_ACCORDION
+	if standalone {
+		originKind, ownerKind = C.CUI_BRIDGE_COLLAPSIBLE, C.CUI_BRIDGE_COLLAPSIBLE
+	}
+	node, owner := a.nodes[keyID(raw.node)], a.nodes[keyID(wire.owner)]
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != originKind ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		wire.owner.slot == 0 || wire.owner.generation == 0 || raw.text_length != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) || wire.previous > 1 || wire.expanded > 1 ||
+		raw.legacy.checked != C.uint32_t(wire.expanded) || (!standalone && wire.previous == wire.expanded) ||
+		(owner != nil && owner.kind != ownerKind) ||
+		!validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return DisclosureChangeNotificationV1{}, errors.New("invalid disclosure change notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	notice := DisclosureChangeNotificationV1{
+		Handle: legacy.Handle, Node: node, NodeKind: uint32(raw.node_kind), Frame: legacy.Frame, Legacy: legacy,
+		OwnerHandle: Handle{uint32(wire.owner.slot), uint32(wire.owner.generation)}, OwnerNode: owner,
+		Previous: wire.previous == 1, Expanded: wire.expanded == 1, Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		notice.EventIndex = &index
+	}
+	return notice, nil
 }
 
 func (a *App) decodePickerNotificationV1(raw C.cui_bridge_notification_v1, text string) (InteractionNotificationV1, bool, error) {

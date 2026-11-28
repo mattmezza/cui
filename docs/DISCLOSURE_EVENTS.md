@@ -115,7 +115,7 @@ and can report capacity after the model has already changed.
 
 The [C workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
 uses the typed queue to update a summary and handles legacy Change records
-with older V1 providers. Go and Rust continue to use ordinary Change for
+with older V1 providers. Rust continues to use ordinary Change for
 disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
 
 ## Handle expansion in Python
@@ -236,3 +236,52 @@ CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/work
 
 Run the `.ts` example directly with Node 22.18 or newer, or compile it first.
 Pass a font path to the JavaScript example to open a window with a native-capable addon.
+
+## Handle expansion in Go
+
+Call `app.SupportsDisclosureChangeNotifications()` before registering
+`OnDisclosureChange` on an Accordion or Collapsible. Its
+`DisclosureChangeNotificationV1` reports the affected `Node`, its
+`OwnerNode`, `Previous`, `Expanded` and available input evidence.
+
+```go
+support, err := app.SupportsDisclosureChangeNotifications()
+if err != nil {
+    return err
+}
+if support {
+    sections.OnDisclosureChange(func(change cui.DisclosureChangeNotificationV1) {
+        fmt.Printf("Section %d expanded: %t\n", change.Handle.Slot, change.Expanded)
+    })
+} else {
+    editor.OnChange(func(change cui.Event) {
+        fmt.Printf("Editor expanded: %t\n", change.Checked)
+    })
+}
+```
+
+Call `Dispatch()` after `Step()`, or let `Run()` dispatch each native frame.
+Each event uses the owner's current handler if registered, with ordinary
+Change on its affected Item or Collapsible as the fallback. Call
+`SetDisclosureChangeHandler(nil)` to restore ordinary routing. Enabling
+the category during a drain takes effect on the next drain. Once enabled,
+adding or clearing a handler applies to later records in the current drain.
+
+For manual delivery, `app.PollInteractionNotificationV1()` returns one
+record with `DisclosureChange` set. It consumes the record without calling
+the handler. A copied notice owns its values and handles. Widget
+pointers can be absent and follow the node's lifetime. A removed node's unread
+records are discarded. A post-step handler can update other widgets or close
+its App. Closing releases handlers and discards unread events.
+
+Run the [Go workspace preferences example](../bindings/go/examples/disclosure_preferences/main.go)
+with the bundled provider.
+
+```sh
+cd bindings/go
+go run ./examples/disclosure_preferences
+```
+
+The same example can use a shared provider with the `cui_dynamic` build tag.
+To open a window, use a native-capable provider and pass `-font FONT.ttf`.
+[Go provider setup](GO_BUILDERS.md)

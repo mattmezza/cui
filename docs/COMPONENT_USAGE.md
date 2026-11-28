@@ -107,7 +107,7 @@ The checkbox updates the application's bool. Controlled Switch/Toggle `on_change
 
 **State:** Caller retains bool expansion values and optional per-panel cui_disclosure_motion arrays.
 
-**Interaction:** Immediate C can observe each expansion write and compose custom headers and panel children. Retained C, Python and JS/TS can poll typed aggregate expansion with owner and input evidence. Python and JS/TS expose on_disclosure_change on the owner. Go and Rust use ordinary queued Change.
+**Interaction:** Immediate C can observe each expansion write and compose custom headers and panel children. Retained C, Python, JS/TS and Go can poll typed aggregate expansion with owner and input evidence. Python and JS/TS expose on_disclosure_change on the owner. Go uses OnDisclosureChange. Rust uses ordinary queued Change.
 
 **Usage:** Submit stable item IDs and caller-owned expansion each frame. Use the presenter for shared sizes, responsive width and SVG indicators. Set joined for one outer card and use appearance for inherited titles, trigger boxes and divider styles. Use the title-states presenter for optional hover, keyboard-focus and press title layers. Retained C and the language builders copy title states through a separately probed setter. Retain motion through end_frame. Retained C and the language builders copy heading layers and divider styles through optional setters and deliver queued change records.
 
@@ -269,7 +269,7 @@ API: `cui_sdl3_clipboard_interface`. [Public header](../include/cui/cui_sdl3.h);
 
 **State:** Caller retains bool expansion values and optional per-panel cui_disclosure_motion arrays.
 
-**Interaction:** Immediate C can observe each expansion write and compose custom headers and panel children. Retained C, Python and JS/TS can poll typed aggregate expansion with owner and input evidence. Python and JS/TS expose on_disclosure_change on the owner. Go and Rust use ordinary queued Change.
+**Interaction:** Immediate C can observe each expansion write and compose custom headers and panel children. Retained C, Python, JS/TS and Go can poll typed aggregate expansion with owner and input evidence. Python and JS/TS expose on_disclosure_change on the owner. Go uses OnDisclosureChange. Rust uses ordinary queued Change.
 
 **Usage:** Submit a stable ID and caller-owned expansion each frame. Use the presenter for shared sizes, responsive width, SVG indicators and trigger feedback. Pass appearance for responsive title typography and state-specific boxes. Use the title-states presenter for optional hover, keyboard-focus and press title layers. Retained C and the language builders copy title states through a separately probed setter. Retain motion through end_frame. Retained C and the language builders copy heading layers through optional setters and deliver queued change records.
 

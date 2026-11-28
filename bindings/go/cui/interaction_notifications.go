@@ -24,6 +24,7 @@ const (
 	InteractionTreeChangeV1        InteractionNotificationCategoryV1 = "tree-change"
 	InteractionTreeActivationV1    InteractionNotificationCategoryV1 = "tree-activation"
 	InteractionInputSubmitV1       InteractionNotificationCategoryV1 = "input-submit"
+	InteractionDisclosureChangeV1  InteractionNotificationCategoryV1 = "disclosure-change"
 	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
 )
 
@@ -140,6 +141,24 @@ type TreeActivationNotificationV1 struct {
 	EventIndex *uint32
 }
 
+// DisclosureChangeNotificationV1 owns the previous and final expanded values
+// and historical identities. Node is the affected Item or Collapsible.
+// OwnerNode is its Accordion or the Collapsible itself. Both pointers are
+// optional. EventIndex is relative to Frame when present.
+type DisclosureChangeNotificationV1 struct {
+	Handle      Handle
+	Node        *Node
+	NodeKind    uint32
+	Frame       uint64
+	Legacy      LegacySnapshotV1
+	OwnerHandle Handle
+	OwnerNode   *Node
+	Previous    bool
+	Expanded    bool
+	Source      ActivationSourceV1
+	EventIndex  *uint32
+}
+
 // ButtonGroupNotificationV1 adds the historical owner and legacy snapshot to
 // the copied selection change.
 type ButtonGroupNotificationV1 struct {
@@ -164,5 +183,6 @@ type InteractionNotificationV1 struct {
 	TreeChange        *TreeChangeNotificationV1
 	TreeActivation    *TreeActivationNotificationV1
 	InputSubmit       *InputSubmitNotificationV1
+	DisclosureChange  *DisclosureChangeNotificationV1
 	ButtonGroupChange *ButtonGroupNotificationV1
 }

@@ -231,6 +231,13 @@ Use `OnTreeChange` for net selection and expansion and `OnTreeActivate`
 to enable and handle row invocations. The live setters use the same owned
 snapshots. [Runnable document preview](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)
 
+## Handle Accordion and Collapsible expansion from Go
+
+Register `OnDisclosureChange` on the owner to read applied expansion after
+`Step`, or poll the shared interaction stream. Both paths preserve the
+historical handles and available input evidence.
+[Workspace preferences example](DISCLOSURE_EVENTS.md#handle-expansion-in-go)
+
 ## Animate Radio selection from Go
 
 `Radio(key)` and `RadioGroup(key)` accept `AnimateSelection(enabled)` in a

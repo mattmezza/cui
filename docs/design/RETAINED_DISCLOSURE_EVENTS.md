@@ -60,7 +60,8 @@ to observe individual writes using its existing operation-borrowed handler.
 | Retained C | Implemented. The opt-in typed aggregate uses the existing manual queue view. [C preferences workspace](../../bindings/bridge/examples/disclosure_preferences.c) |
 | Python | Implemented. The interaction poll owns the copied values. The optional Accordion or Collapsible handler takes precedence for its record during dispatch. [Python preferences workspace](../../bindings/python/examples/workspace_preferences.py) |
 | JS/TS | Implemented. The addon checks the wire capability and preserves the frame as a bigint. The interaction poll and owner callback produce a frozen snapshot. [JavaScript example](../../bindings/node/examples/workspace-preferences.cjs) · [TypeScript example](../../bindings/typescript/examples/workspace_preferences.ts) |
-| Go and Rust | Later slices. Add the same owner route and manual view. Go owns the snapshot. Rust borrows it for the call and supports cloning. Exercise bundled, shared and released older providers. |
+| Go | Implemented. `OnDisclosureChange` and the interaction poll return an owned snapshot. Bundled, shared and older providers are covered. [Go example](../../bindings/go/examples/disclosure_preferences/main.go) |
+| Rust | Later slice. The same owner route borrows the snapshot for the call and supports cloning. Exercise bundled, shared and released older providers. |
 
 The proposed owner handler receives the affected Item or Collapsible. It
 replaces ordinary Change for that record while registered, including Item
@@ -88,9 +89,10 @@ multi-toggle aggregation, disabled and silent setter behavior, unrelated
 child events, capacity, and removal. A compile-time assertion preserves the
 existing payload size and alignment limit. The language slices will
 exercise callback/result coexistence, ordinary fallback, and ownership using
-small runnable preferences panels. Python and Node have matching and older
+small runnable preferences panels. Python, Node and Go have matching and older
 provider tests for shared ordering, legacy fallback, no replay, callback-driven
 changes, and snapshot and handler lifetimes. The Node tests separately exercise
 the C addon decoder with synthetic records and compile the TypeScript example.
+The Go tests also exercise the bundled provider.
 Physical accessibility verification is
 separate from injected input.

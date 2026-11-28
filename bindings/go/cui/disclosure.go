@@ -16,6 +16,39 @@ import (
 // Accordion, Collapsible and Item nodes still work.
 var ErrDisclosureOptionsUnavailable = errors.New("Disclosure V1 options are unavailable")
 
+// ErrDisclosureChangeUnavailable reports a provider without typed expansion.
+var ErrDisclosureChangeUnavailable = errors.New("typed disclosure changes require a compatible CUI bridge")
+
+// SetDisclosureChangeHandler observes applied expansion during Dispatch. Set it
+// on the Accordion or Collapsible. Nil restores ordinary Change delivery.
+func (n *Node) SetDisclosureChangeHandler(handler func(DisclosureChangeNotificationV1)) error {
+	if n == nil || n.removed || (n.kind != C.CUI_BRIDGE_ACCORDION && n.kind != C.CUI_BRIDGE_COLLAPSIBLE) {
+		return errors.New("disclosure change handler requires a live Accordion or Collapsible")
+	}
+	if n.app != nil {
+		if handler == nil {
+			if err := n.app.check(); err != nil {
+				return err
+			}
+		} else {
+			if err := n.app.requireDisclosureChangeNotifications(); err != nil {
+				return err
+			}
+			n.app.disclosureChangeEvents = true
+		}
+	}
+	n.disclosureChangeHandler = handler
+	return nil
+}
+
+// OnDisclosureChange is the fluent form of SetDisclosureChangeHandler.
+func (n *Node) OnDisclosureChange(handler func(DisclosureChangeNotificationV1)) *Node {
+	if n.err == nil {
+		n.err = n.SetDisclosureChangeHandler(handler)
+	}
+	return n
+}
+
 // DisclosureConfig is copied on assignment. Width -1 fills, 0 fits, and a
 // positive width sets logical pixels. The two icon strings name embedded catalog
 // entries or paths. Empty names use chevrons.

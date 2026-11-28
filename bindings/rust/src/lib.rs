@@ -9,6 +9,8 @@ mod selection_callbacks;
 pub use selection_callbacks::SelectionChangeNotificationV1;
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
+mod button_paint;
+pub use button_paint::{ButtonPaint, ButtonPaintPhase};
 mod button_group;
 pub use button_group::{
     ButtonGroupChange, ButtonGroupMode, ButtonGroupNotificationV1, ButtonGroupOrientation,

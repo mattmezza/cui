@@ -388,11 +388,12 @@ to the structural border. Retained C and all five language builders support
 joined action and selection groups, with shared orientation and focus paint.
 Immediate C can request synchronous selection approval. Retained C uses
 `cui_bridge_button_set_paint_v1` for copied instance, hover, active, selected,
-disabled and focus paint. Python, JavaScript and TypeScript expose the same
-phases via `button_paint` on an individual Button, also inside groups and
-named Dialog/Notification actions. Use `supports_button_paint()` on older
-providers. Go and Rust currently expose focus and root shadows. See
-`docs/BUTTON_STYLES.md#configure-copied-paint-in-python-javascript-and-typescript`.
+disabled and focus paint. Python, JavaScript, TypeScript and Rust expose the
+same phases via `button_paint`. Go uses `ButtonPaint` or `SetButtonPaint`.
+Set a phase on an individual Button, also inside groups and named
+Dialog/Notification actions. Check `supports_button_paint()` or Go
+`SupportsButtonPaint()` before using paint with an older provider.
+See the runnable builder examples in `docs/BUTTON_STYLES.md`.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`

@@ -223,10 +223,12 @@ APIs are post-alpha.3 development APIs; published alpha.3 packages lack them.
 `cui_button_group_surface_ex` applies the same phases to individual joined
 children, with a workspace that exposes each child's rejection bits.
 Retained C uses `cui_bridge_button_set_paint_v1` to copy a phase onto a Button,
-including joined members and named actions. Python, JavaScript and TypeScript
-offer the same copied phases through `button_paint`.
+including joined members and named actions. Python, JavaScript, TypeScript and
+Rust offer the same copied phases through `button_paint`. Go uses
+`ButtonPaint` or `SetButtonPaint`.
 [Segment styles](BUTTON_GROUP.md#style-each-segment) ·
-[Retained builder examples](BUTTON_STYLES.md#configure-copied-paint-in-python-javascript-and-typescript)
+[Python, JavaScript and TypeScript](BUTTON_STYLES.md#configure-copied-paint-in-python-javascript-and-typescript) ·
+[Go and Rust](BUTTON_STYLES.md#configure-copied-paint-in-go-or-rust)
 
 ## Checkbox
 

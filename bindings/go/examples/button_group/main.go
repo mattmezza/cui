@@ -27,6 +27,20 @@ func main() {
 
 	day := cui.Button("day").Text("Day")
 	week := cui.Button("week").Text("Week")
+	paintSupported, err := app.SupportsButtonPaint()
+	must(err)
+	if paintSupported {
+		hover, selected, text := uint32(0x20658aff), uint32(0x154467ff), uint32(0xffffffff)
+		inset, err := app.ShadowCSS(0, 1, 2, 0, 0x00000066, cui.ShadowInset)
+		must(err)
+		for _, segment := range []*cui.Node{day, week} {
+			must(segment.SetButtonPaint(cui.ButtonPaintHover,
+				cui.ButtonPaint{BackgroundRGBA: &hover, ForegroundRGBA: &text}))
+			must(segment.SetButtonPaint(cui.ButtonPaintSelected, cui.ButtonPaint{
+				BackgroundRGBA: &selected, ForegroundRGBA: &text, Shadows: []cui.BoxShadow{inset},
+			}))
+		}
+	}
 	status := cui.Label("Showing the last day.")
 	ranges := cui.ButtonGroup("range").Children(day, week).
 		ButtonGroupLayout(cui.ButtonGroupHorizontal, cui.ButtonFocusOuterRing).

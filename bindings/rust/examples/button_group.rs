@@ -1,7 +1,7 @@
 //! Change the reporting range with a retained single-selection ButtonGroup.
 use cui_builders::{
-    App, ButtonFocusMode, ButtonGroupMode, ButtonGroupOrientation, Error, Kind, Phase, Result,
-    WindowOptions,
+    App, BoxShadow, ButtonFocusMode, ButtonGroupMode, ButtonGroupOrientation, ButtonPaint,
+    ButtonPaintPhase, Error, Kind, Phase, Result, ShadowKind, WindowOptions,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -57,6 +57,37 @@ fn main() -> Result<()> {
         .build_child(range, Kind::Button, "week")?
         .text("Week")?
         .finish();
+    if app.supports_button_paint() {
+        let inset = [BoxShadow::css(
+            0.,
+            1.,
+            2.,
+            0.,
+            0x00000066,
+            ShadowKind::Inset,
+        )?];
+        for segment in [day, week] {
+            app.button_paint(
+                segment,
+                ButtonPaintPhase::Hover,
+                Some(ButtonPaint {
+                    background_rgba: Some(0x20658aff),
+                    foreground_rgba: Some(0xffffffff),
+                    ..Default::default()
+                }),
+            )?;
+            app.button_paint(
+                segment,
+                ButtonPaintPhase::Selected,
+                Some(ButtonPaint {
+                    background_rgba: Some(0x154467ff),
+                    foreground_rgba: Some(0xffffffff),
+                    shadows: Some(&inset),
+                    ..Default::default()
+                }),
+            )?;
+        }
+    }
     let status = app
         .build_child(report, Kind::Label, "status")?
         .text("Showing the last day.")?

@@ -420,3 +420,51 @@ interface. Use an ES import from the Node package to access them. To interact
 with either example in a native window, use an SDL-enabled bridge, set
 `backend` to `"sdl"`, and call `run()` in place of `step()`.
 [Build or install the language bindings](BINDING_BUILDERS.md)
+
+## Configure copied paint in Go or Rust
+
+The reporting range examples style joined segments and update a label on
+selection. Both examples check the bridge capability at runtime before setting
+the hover and selected phases. A segment can use up to eight shadow layers.
+
+Go accepts a sparse `ButtonPaint` value. Use `ButtonPaint` on a builder or
+`SetButtonPaint` for an error-returning update between frames. A nil field
+inherits. An empty, non-nil `Shadows` slice suppresses inherited shadows.
+Pass `ButtonPaint{}` to clear the entire phase.
+[Go reporting range source](../bindings/go/examples/button_group/main.go)
+
+```go
+selected := uint32(0x154467ff)
+text := uint32(0xffffffff)
+err := week.SetButtonPaint(cui.ButtonPaintSelected, cui.ButtonPaint{
+    BackgroundRGBA: &selected,
+    ForegroundRGBA: &text,
+})
+```
+
+Rust exposes `button_paint` on both `App` and `Builder`. Fields set to
+`None` inherit. Use `Some(&[])` for an explicit empty shadow list. The
+bridge copies borrowed shadow data during the call. Pass `None` or
+`Some(ButtonPaint::default())` to clear the entire phase.
+[Rust reporting range source](../bindings/rust/examples/button_group.rs)
+
+```rust
+app.button_paint(week, ButtonPaintPhase::Selected, Some(ButtonPaint {
+    background_rgba: Some(0x154467ff),
+    foreground_rgba: Some(0xffffffff),
+    ..Default::default()
+}))?;
+```
+
+From the repository root, run either example headlessly. Each selects Week
+and prints the updated status label.
+
+```sh
+(cd bindings/go && go run ./examples/button_group)
+cargo run --manifest-path bindings/rust/Cargo.toml --example button_group
+```
+
+To use an SDL window, build the native variant and pass `--font` with a TTF
+or OTF path. For Go add `-tags cui_native` to `go run`. For Rust add
+`--features native` before the argument separator `--`.
+[Go host setup](GO_BUILDERS.md) · [Rust host setup](RUST_BUILDERS.md)

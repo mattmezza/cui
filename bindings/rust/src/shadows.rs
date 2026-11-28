@@ -37,7 +37,7 @@ pub struct BoxShadow {
 }
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
-struct Layer {
+pub(super) struct Layer {
     x: f32,
     y: f32,
     sigma: f32,
@@ -62,14 +62,14 @@ const _: [(); 24] = [(); std::mem::size_of::<Layer>()];
 const _: [(); 224] = [(); std::mem::size_of::<Style>()];
 const _: [(); 32] = [(); std::mem::offset_of!(Style, layers)];
 const _: [(); 20] = [(); std::mem::offset_of!(Layer, rgba)];
-fn number(v: f64, min: f64, max: f64) -> Result<f32> {
+pub(super) fn number(v: f64, min: f64, max: f64) -> Result<f32> {
     if v.is_finite() && (v as f32).is_finite() && v >= min && v <= max {
         Ok(v as f32)
     } else {
         Err(Error(3))
     }
 }
-fn radii(r: CornerRadii) -> Result<[f32; 4]> {
+pub(super) fn radii(r: CornerRadii) -> Result<[f32; 4]> {
     Ok([
         number(r.top_left, 0., 16384.)?,
         number(r.top_right, 0., 16384.)?,
@@ -78,7 +78,7 @@ fn radii(r: CornerRadii) -> Result<[f32; 4]> {
     ])
 }
 impl BoxShadow {
-    fn wire(self) -> Result<Layer> {
+    pub(super) fn wire(self) -> Result<Layer> {
         Ok(Layer {
             x: number(self.offset_x, -4096., 4096.)?,
             y: number(self.offset_y, -4096., 4096.)?,

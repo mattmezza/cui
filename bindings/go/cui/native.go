@@ -949,6 +949,22 @@ static cui_bridge_status go_button_focus(cui_bridge_app *a, cui_bridge_node n, u
  return button_focus(a, n, mode);
 }
 
+static cui_bridge_status (*button_paint)(cui_bridge_app *, cui_bridge_node, uint32_t,
+                                         const cui_bridge_button_paint_v1 *);
+static void go_button_paint_initialize(void) {
+ if (bridge_lib)
+  go_load_optional_symbol(&button_paint, sizeof button_paint, "cui_bridge_button_set_paint_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  button_paint = cui_bridge_button_set_paint_v1;
+#endif
+}
+static int go_button_paint_supported(void) { return button_paint != NULL; }
+static cui_bridge_status go_button_paint(cui_bridge_app *a, cui_bridge_node n, uint32_t phase,
+                                         const cui_bridge_button_paint_v1 *paint) {
+ return button_paint ? button_paint(a, n, phase, paint) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
 static uint32_t button_group_versions;
 static cui_bridge_status (*button_group_configure)(cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t);
 static cui_bridge_status (*button_group_set)(cui_bridge_app *, cui_bridge_node, uint32_t, const cui_bridge_node *, uint32_t);
@@ -1282,6 +1298,7 @@ static int bridge_open(const char *path) {
  go_text_defaults_initialize();
  go_font_placeholders_initialize();
  go_button_focus_initialize();
+ go_button_paint_initialize();
  go_button_group_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
@@ -1336,6 +1353,7 @@ static int bridge_open(const char *path) {
  go_text_defaults_initialize();
  go_font_placeholders_initialize();
  go_button_focus_initialize();
+ go_button_paint_initialize();
  go_button_group_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
@@ -1482,6 +1500,7 @@ type Node struct {
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
 	buttonFocus                          *ButtonFocusMode
+	buttonPaint                          map[ButtonPaintPhase]C.cui_bridge_button_paint_v1
 	buttonGroup                          *buttonGroupState
 	textDefaults                         *TextDefaults
 	notificationAutoHide                 *bool
@@ -2850,6 +2869,9 @@ func (a *App) Mount(root *Node) error {
 		if n.buttonFocus != nil && *n.buttonFocus != ButtonFocusLegacy && C.go_button_focus_supported() == 0 {
 			return ErrButtonFocusUnavailable
 		}
+		if len(n.buttonPaint) != 0 && C.go_button_paint_supported() == 0 {
+			return ErrButtonPaintUnavailable
+		}
 		if n.textDefaults != nil && C.go_text_defaults_supported() == 0 {
 			return ErrTextDefaultsUnavailable
 		}
@@ -3221,6 +3243,7 @@ func (a *App) Mount(root *Node) error {
 		return e
 	}
 	var mountedAttachmentPreviews []*Node
+	var mountedButtonPaints []*Node
 	var add func(*Node, C.cui_bridge_node) error
 	add = func(n *Node, p C.cui_bridge_node) error {
 		key := cs(n.key)
@@ -3630,6 +3653,14 @@ func (a *App) Mount(root *Node) error {
 				return e
 			}
 		}
+		for phase, wire := range n.buttonPaint {
+			if e := result(C.go_button_paint(a.ptr, h, C.uint32_t(phase), &wire)); e != nil {
+				return e
+			}
+		}
+		if len(n.buttonPaint) != 0 {
+			mountedButtonPaints = append(mountedButtonPaints, n)
+		}
 		if n.textDefaults != nil {
 			color, custom := n.textDefaults.rawColor()
 			if e := result(C.go_text_defaults(a.ptr, h, C.float(n.textDefaults.FontSize), C.uint32_t(color), C.uint32_t(custom))); e != nil {
@@ -3800,6 +3831,9 @@ func (a *App) Mount(root *Node) error {
 	}
 	for _, node := range mountedAttachmentPreviews {
 		node.attachmentPreview = nil
+	}
+	for _, node := range mountedButtonPaints {
+		node.buttonPaint = nil
 	}
 	a.root = root
 	a.buttonGroupEvents = usesButtonGroupSelection
@@ -8855,6 +8889,103 @@ func (n *Node) ButtonFocus(mode ButtonFocusMode) *Node {
 	}
 	n.buttonFocus = &mode
 	return n
+}
+
+// SupportsButtonPaint probes the optional copied Button paint setter.
+func (a *App) SupportsButtonPaint() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_button_paint_supported() != 0, nil
+}
+
+func buttonPaintWire(paint ButtonPaint) (C.cui_bridge_button_paint_v1, error) {
+	wire := C.cui_bridge_button_paint_v1{struct_size: C.sizeof_cui_bridge_button_paint_v1, schema_version: 1}
+	if paint.BackgroundRGBA != nil {
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1
+		wire.background_rgba = C.uint32_t(*paint.BackgroundRGBA)
+	}
+	if paint.BorderRGBA != nil {
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_BORDER_V1
+		wire.border_rgba = C.uint32_t(*paint.BorderRGBA)
+	}
+	if paint.ForegroundRGBA != nil {
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1
+		wire.foreground_rgba = C.uint32_t(*paint.ForegroundRGBA)
+	}
+	if paint.Radius != nil {
+		if !shadowNumber(*paint.Radius, 0, 16384) {
+			return wire, errors.New("invalid Button paint radius")
+		}
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1
+		wire.radius = C.float(*paint.Radius)
+	}
+	if paint.Corners != nil {
+		if !shadowRadii(*paint.Corners) {
+			return wire, errors.New("invalid Button paint corners")
+		}
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_CORNERS_V1
+		wire.top_left = C.float(paint.Corners.TopLeft)
+		wire.top_right = C.float(paint.Corners.TopRight)
+		wire.bottom_left = C.float(paint.Corners.BottomLeft)
+		wire.bottom_right = C.float(paint.Corners.BottomRight)
+	}
+	if paint.Opacity != nil {
+		if !shadowNumber(*paint.Opacity, 0, 1) {
+			return wire, errors.New("invalid Button paint opacity")
+		}
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_OPACITY_V1
+		wire.opacity = C.float(*paint.Opacity)
+	}
+	if paint.Shadows != nil {
+		shadows, err := shadowWire(ShadowStyle{Layers: paint.Shadows})
+		if err != nil {
+			return wire, err
+		}
+		wire.fields |= C.CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1
+		wire.shadow_count, wire.shadows = shadows.count, shadows.layers
+	}
+	return wire, nil
+}
+
+// SetButtonPaint copies or clears a phase on a live Button. The change affects
+// its paint and schedules a redraw. It leaves bounds and events unchanged.
+func (n *Node) SetButtonPaint(phase ButtonPaintPhase, paint ButtonPaint) error {
+	if n == nil || n.removed || n.kind != int(C.CUI_BRIDGE_BUTTON) {
+		return errors.New("Button paint requires a live Button")
+	}
+	if phase > ButtonPaintFocus {
+		return errors.New("invalid Button paint phase")
+	}
+	wire, err := buttonPaintWire(paint)
+	if err != nil {
+		return err
+	}
+	if n.app != nil {
+		supported, err := n.app.SupportsButtonPaint()
+		if err != nil {
+			return err
+		}
+		if !supported && wire.fields != 0 {
+			return ErrButtonPaintUnavailable
+		}
+		if supported {
+			return result(C.go_button_paint(n.app.ptr, n.handle, C.uint32_t(phase), &wire))
+		}
+		return nil
+	}
+	if wire.fields == 0 {
+		delete(n.buttonPaint, phase)
+		if len(n.buttonPaint) == 0 {
+			n.buttonPaint = nil
+		}
+	} else {
+		if n.buttonPaint == nil {
+			n.buttonPaint = make(map[ButtonPaintPhase]C.cui_bridge_button_paint_v1)
+		}
+		n.buttonPaint[phase] = wire
+	}
+	return nil
 }
 
 // SupportsButtonGroups probes retained joined action groups.

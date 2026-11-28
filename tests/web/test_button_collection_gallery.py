@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
+from test_control_surface_shadow_gallery import BASELINE, PIXEL_DIFF, SHADOWS
 from test_touch_components import Audit
 
 class GalleryAudit(Audit):
@@ -128,9 +129,45 @@ def main():
                     assert 'cui_button_group_focus_ex' in snippet and 'CUI_BUTTON_FOCUS_OUTER_RING' in snippet
                     a.configure('button-focus', 0)
                     assert a.page.evaluate(pixel, point) == before
+                for mode in (1, 3):
+                    a.configure('button-collection', mode)
+                    a.configure('button-focus', 1)
+                    activation(lambda: mouse('Day'), [1, 0, 0])
+                    a.page.mouse.move(0, 0)
+                    a.page.wait_for_function(f'()=>({SHADOWS})().length === 0')
+                    bounds = [a.target(name, 1)['f'][1:5] for name in ('Day', 'Week', 'Month')]
+                    a.page.evaluate(BASELINE)
+                    a.page.locator('#control-shadows').check()
+                    a.page.wait_for_function(f'()=>({SHADOWS})().length === 3')
+                    shadows = a.page.evaluate(SHADOWS)
+                    assert len(shadows) == 3
+                    assert a.page.evaluate(PIXEL_DIFF, shadows)
+                    for i, shadow in enumerate(shadows):
+                        assert shadow['v'][:4] == bounds[i]
+                        mask = (i == 0, i == 0 if mode == 3 else i == 2,
+                                i == 2 if mode == 3 else i == 0, i == 2)
+                        assert tuple(v > 0 for v in shadow['v'][4:8]) == mask
+                    point = a.point(a.target('Week', 1))
+                    a.page.mouse.move(point['x'], point['y'])
+                    a.page.wait_for_function(
+                        f'()=>({SHADOWS})().some(s=>s.type===7&&s.v[9]===6)')
+                    before = stat(3)
+                    a.page.mouse.down()
+                    a.page.wait_for_function(f'()=>({SHADOWS})().some(s=>s.type===8)')
+                    a.page.mouse.up()
+                    a.page.wait_for_function(
+                        '(n)=>cuiGallery.exports.gallery_button_collection_stat(3)===n', arg=before+1)
+                    selected([0, 1, 0])
+                    a.configure('disabled', True)
+                    assert not a.page.evaluate(SHADOWS)
+                    a.configure('disabled', False)
+                    a.page.locator('#control-shadows').uncheck()
+                    a.page.wait_for_function(f'()=>({SHADOWS})().length === 0')
+                    assert a.page.evaluate('cuiGallery.exports.gallery_control_stats(14)') == 0
                 assert not a.errors, a.errors
                 results.append({'width': width, 'status': 'verified',
-                                'mouse_touch_keyboard_disabled_cancel_joins': True, 'focus_paint': True})
+                                'mouse_touch_keyboard_disabled_cancel_joins': True, 'focus_paint': True,
+                                'phase_shadows': True})
                 a.page.close()
             browser.close()
     finally:
@@ -138,7 +175,7 @@ def main():
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(results, indent=2)+'\n')
-    print('Button collection gallery desktop/mobile mouse/touch/keyboard/disabled/cancel/joins PASS')
+    print('Button collection gallery desktop/mobile input, joins and phase shadows PASS')
 
 
 if __name__ == '__main__':

@@ -220,6 +220,10 @@ Opt-in styling: `cui_button_styled_ex`, `cui_button_styled_paint`,
 [style phases, ownership and rejection](BUTTON_STYLES.md). These additive surface
 APIs are post-alpha.3 development APIs; published alpha.3 packages lack them.
 
+`cui_button_group_surface_ex` applies the same phases to individual joined
+children, with a workspace that exposes each child's rejection bits.
+[Segment styles and example](BUTTON_GROUP.md#style-each-segment)
+
 ## Checkbox
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.

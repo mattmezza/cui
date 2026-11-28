@@ -1072,6 +1072,18 @@
           ]
         },
         {
+          "name": "joined per-segment state paint and shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_button_group.c",
+            "tests/distribution/button_surface.c",
+            "tests/web/test_button_collection_gallery.py",
+            "tests/web/test_selected_usage_gallery.py",
+            "docs/BUTTON_GROUP.md"
+          ],
+          "scope": "Immediate C and WASM apply shared Button paint phases to each segment while preserving corner masks, border widths, bounds and controlled selection. Retained builder configuration remains open."
+        },
+        {
           "name": "current-frame constrained label ellipsis with full semantic name",
           "status": "tested",
           "evidence": [

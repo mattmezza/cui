@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C ButtonGroup can apply Button paint callbacks to individual joined
+  children, preserving square joins and controlled selection. The Button gallery
+  demonstrates state-dependent shadows on horizontal and vertical groups.
+
 - RadioGroup, Tabs, Select, List and Stepper can observe applied Item selection
   after step through `on_selection_change` in Python, JavaScript, TypeScript
   and Rust or `OnSelectionChange` in Go.

@@ -47,12 +47,17 @@ def main():
                         page.locator(control).select_option(str(mode))
                         page.locator('#design-size').select_option('5')
                         page.locator('#disabled').check()
+                        group_shadows = name == 'Button' and mode == 3
                         expected = ['.design_size = CUI_DESIGN_LG', '.disabled = true']
                         if name == 'Button':
                             page.locator('#button-focus').select_option('2')
                             expected += [f'.multiple = {str(mode == 2).lower()}',
                                          f'.vertical = {str(mode == 3).lower()}',
                                          'cui_button_group_focus_ex', 'CUI_BUTTON_FOCUS_OUTER_RING']
+                            if group_shadows:
+                                page.locator('#control-shadows').check()
+                                expected.remove('cui_button_group_focus_ex')
+                                expected += ['cui_button_group_surface_ex', '.active = button_shadow']
                         elif mode == 9:
                             expected += ['cui_regex_matcher(&view->session)', 'cui_regex_compile']
                         elif mode >= 7:
@@ -84,6 +89,8 @@ def main():
                             '-pedantic', '-fsyntax-only', '-I', str(ROOT / 'include'),
                             str(source)], check=True, capture_output=True)
                         page.locator('#disabled').uncheck()
+                        if group_shadows:
+                            page.locator('#control-shadows').uncheck()
                     page.locator(control).select_option('0')
                     page.wait_for_function('()=>!document.querySelector("#snippet").textContent.includes("#include")')
                 assert not errors, errors

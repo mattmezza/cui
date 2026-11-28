@@ -26,7 +26,7 @@ controlShadowInput.id='control-shadows';controlShadowInput.type='checkbox';
 controlShadowInput.addEventListener('change',requestFrame);
 controlShadowLabel.append(controlShadowInput,' Surface shadows');
 $('control-size').after(controlShadowLabel);
-function controlShadowsEnabled(){return controlShadowInput.checked&&!(selected.name==='Button'&&$('button-collection').value!=='0');}
+function controlShadowsEnabled(){return controlShadowInput.checked;}
 const buttonFocusControl=document.createElement('select');
 buttonFocusControl.id='button-focus';
 buttonFocusControl.setAttribute('aria-label','Button focus treatment');
@@ -1311,7 +1311,7 @@ function render(){
   const focusMode=Number(buttonFocusControl.value);
   const defaultUsage=selected.name==='Button'?snippets.Button.replace('CUI_BUTTON_FOCUS_VARIANT',
       buttonFocusModes[focusMode]):snippets.Input;
-  $('snippet').textContent=selectedUsage(selected.name,mode,Number($('design-size').value),$('disabled').checked,focusMode)||defaultUsage;
+  $('snippet').textContent=selectedUsage(selected.name,mode,Number($('design-size').value),$('disabled').checked,focusMode,controlShadowsEnabled())||defaultUsage;
  }
  if(selected.name==='Icon'){
   const followsText=iconLayoutControl.value==='4';
@@ -1324,7 +1324,8 @@ function render(){
      $('rating-shape').value==='1',$('rating-half').checked,$('rating-preview').checked);
  if(disclosure)$('snippet').textContent=styledDisclosureHeadings?disclosureHeadingUsage(accordion,disclosureMode===6):snippets[selected.name];
  if(pagination)$('snippet').textContent=paginationUsage(designScale,$('disabled').checked,paginationMode,paginationPages,paginationFrench,paginationCustom);
- if(controlShadowsEnabled()&&['Button','Checkbox','Switch','Slider'].includes(selected.name))
+ if(controlShadowsEnabled()&&(['Checkbox','Switch','Slider'].includes(selected.name)||
+    selected.name==='Button'&&$('button-collection').value==='0'))
   $('snippet').textContent=controlShadowUsage(selected.name,Number($('control-size').value),Number($('design-size').value),buttonFocusModes[Number(buttonFocusControl.value)]);
  if(selected.name==='Radio') {
   const standalone=$('radio-mode').value==='1';
@@ -1336,7 +1337,6 @@ function render(){
  }
  if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
   controlShadowsEnabled()?controlShadowUsage('Radio',Number($('control-size').value),designScale):snippets.Radio;
- controlShadowInput.disabled=selected.name==='Button'&&$('button-collection').value!=='0';
  if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);

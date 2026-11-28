@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: MIT */
+import {buttonShadowHelper, buttonShadowStyles} from './cui_control_shadow_usage.js';
+
 const sizes = ['CUI_DESIGN_INHERIT', 'CUI_DESIGN_XS', 'CUI_DESIGN_SM',
  'CUI_DESIGN_BASE', 'CUI_DESIGN_MD', 'CUI_DESIGN_LG', 'CUI_DESIGN_XL',
  'CUI_DESIGN_2XL', 'CUI_DESIGN_3XL', 'CUI_DESIGN_4XL', 'CUI_DESIGN_5XL',
@@ -370,7 +372,7 @@ bool workflow_draw(cui_context *ui, const char *key, const cui_theme *theme,
 export const buttonFocusModes = [
  'CUI_BUTTON_FOCUS_LEGACY', 'CUI_BUTTON_FOCUS_VARIANT', 'CUI_BUTTON_FOCUS_OUTER_RING',
 ];
-export function selectedUsage(name, mode, size = 3, disabled = false, focusMode = 0) {
+export function selectedUsage(name, mode, size = 3, disabled = false, focusMode = 0, shadows = false) {
  const design = sizes[size] || 'CUI_DESIGN_BASE';
  if (name === 'Input' && mode === 9) return `#include <cui/cui_components.h>
 #include <cui/cui_regex.h>
@@ -454,13 +456,18 @@ cui_input_result draw_formatted_input(cui_context *ui, cui_id id,
  * Check result.error for configuration/capacity failures; Undo restores one edit. */`;
  if (name !== 'Button' || mode < 1 || mode > 3) return null;
  const focus = buttonFocusModes[focusMode] ?? buttonFocusModes[0];
+ const workspace = shadows ? 'cui_button_group_surface_workspace' : 'cui_button_group_style_workspace';
+ const submit = shadows ? 'cui_button_group_surface_ex' : 'cui_button_group_focus_ex';
+ const layers = shadows ? `const cui_button_surface_styles layer = ${buttonShadowStyles};
+    const cui_button_surface_styles styles[] = {layer, layer, layer};
+    ` : '';
  return `#include <cui/cui_button_styles.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct {
     bool selected[3];
-    cui_button_group_style_workspace *workspace;
+    ${workspace} *workspace;
 } calendar_view;
 
 bool calendar_view_init(calendar_view *view) {
@@ -477,7 +484,7 @@ static void select_view(void *user, const cui_button_group_request *request) {
         view->selected[request->selected_indices[i]] = true;
 }
 
-/* Retain view across frames; call between begin_frame and end_frame.
+${shadows ? buttonShadowHelper + '\n' : ''}/* Retain view across frames; call between begin_frame and end_frame.
  * Stable scoped IDs let selection and focus survive redraws. */
 bool draw_calendar_view(cui_context *ui, const cui_theme *theme,
                        calendar_view *view) {
@@ -491,8 +498,8 @@ bool draw_calendar_view(cui_context *ui, const cui_theme *theme,
         items[i].options.custom_cursor = true;
         items[i].options.cursor = CUI_CURSOR_POINTER;
     }
-    return cui_button_group_focus_ex(ui, cui_id_from(ui, "calendar-view"), theme,
-        items, view->selected, 3, view->workspace,
+    ${layers}return ${submit}(ui, cui_id_from(ui, "calendar-view"), theme,
+        items, view->selected, 3, ${shadows ? 'styles, ' : ''}view->workspace,
         (cui_button_group_style_options){
             .behavior = {
                 .multiple = ${mode === 2}, .vertical = ${mode === 3},

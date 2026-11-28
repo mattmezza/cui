@@ -1584,7 +1584,7 @@ void gallery_button_focus(int mode) {
 }
 static bool button_collection_selected[3] = {true, false, false};
 static unsigned button_collection_requests;
-static cui_button_group_style_workspace button_collection_workspace;
+static cui_button_group_surface_workspace button_collection_workspace;
 static void gallery_button_collection_change(void *user, const cui_button_group_request *request) {
     (void)user;
     memset(button_collection_selected, 0, sizeof button_collection_selected);
@@ -1626,6 +1626,12 @@ static void gallery_button_shadow(void *user, const cui_button_style_info *info,
                                                       : 2,
                                    .color = {20, 40, 80, 150}}};
 }
+static const cui_button_surface_styles gallery_button_shadow_styles = {
+    .instance = gallery_button_shadow,
+    .hovered = gallery_button_shadow,
+    .active = gallery_button_shadow,
+    .disabled = gallery_button_shadow,
+    .focused = gallery_button_shadow};
 static float gallery_shadow_indicator_size(const cui_theme *theme) {
     cui_design_metrics metrics;
     if (design_size != CUI_DESIGN_INHERIT &&
@@ -4915,9 +4921,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 items[i].options.custom_cursor = true;
                 items[i].options.cursor = CUI_CURSOR_POINTER;
             }
-            cui_button_group_focus_ex(
+            cui_button_surface_styles styles[] = {gallery_button_shadow_styles,
+                                                  gallery_button_shadow_styles,
+                                                  gallery_button_shadow_styles};
+            cui_button_group_surface_ex(
                 ui, cui_id_from(ui, "button-collection"), &t, items, button_collection_selected, 3,
-                &button_collection_workspace,
+                control_surface_shadows ? styles : NULL, &button_collection_workspace,
                 (cui_button_group_style_options){
                     .behavior = {.multiple = button_collection == 2,
                                  .vertical = button_collection == 3,
@@ -4931,6 +4940,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .override_variant = true,
                     .variant = CUI_BUTTON_OUTLINE},
                 button_focus_mode, NULL);
+            for (size_t i = 0; i < 3; ++i)
+                control_shadow_rejections +=
+                    button_collection_workspace.status[i].rejected_phases != 0;
             snprintf(label, sizeof label, "Selection callbacks: %u", button_collection_requests);
             cui_label(ui, &t, cui_string(label));
             break;
@@ -4945,14 +4957,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                  .cursor = CUI_CURSOR_POINTER};
         if (control_surface_shadows) {
             cui_button_surface_status status;
-            cui_button_surface_focus_ex(
-                ui, cui_id_from(ui, "button"), &t, cui_string("Run action"), action_options,
-                (cui_button_surface_styles){.instance = gallery_button_shadow,
-                                            .hovered = gallery_button_shadow,
-                                            .active = gallery_button_shadow,
-                                            .disabled = gallery_button_shadow,
-                                            .focused = gallery_button_shadow},
-                button_focus_mode, &status);
+            cui_button_surface_focus_ex(ui, cui_id_from(ui, "button"), &t, cui_string("Run action"),
+                                        action_options, gallery_button_shadow_styles,
+                                        button_focus_mode, &status);
             control_shadow_rejections += status.rejected_phases != 0;
         } else
             cui_button_focus_ex(ui, cui_id_from(ui, "button"), &t, cui_string("Run action"),

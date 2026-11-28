@@ -148,11 +148,172 @@ static void focus_paint(cui_button_group_style_workspace *w, bool vertical) {
     cui_destroy(ui);
 }
 
+typedef struct {
+    cui_id id;
+    unsigned phases;
+    bool selected;
+} surface_log;
+static void surface_layer(void *user, const cui_button_style_info *info,
+                          const cui_button_surface_paint *current, cui_button_surface_patch *out) {
+    surface_log *log = user;
+    unsigned phase = 1u << info->phase;
+    assert(info->id == log->id && !(log->phases & phase) && !out->fields);
+    log->phases |= phase;
+    log->selected = info->selected;
+    if (info->phase == CUI_BUTTON_STYLE_INSTANCE) {
+        out->fields = CUI_BUTTON_PAINT_RADIUS;
+        out->value.paint.root.radius = 9;
+    } else if (info->phase == CUI_BUTTON_STYLE_ACTIVE) {
+        out->fields = CUI_BUTTON_PAINT_RADIUS;
+        out->value.paint.root.radius = NAN;
+    } else if (info->phase == CUI_BUTTON_STYLE_FOCUS) {
+        assert(current->paint.root.custom_border_edges &&
+               current->paint.root.corner_radii.top_left == 9);
+        out->fields = CUI_BUTTON_PAINT_CORNERS;
+        out->value.paint.root.custom_corners = true;
+        out->value.paint.root.corner_radii = (cui_corner_radii){2, 4, 6, 8};
+    } else {
+        out->fields = CUI_BUTTON_PAINT_BACKGROUND | CUI_BUTTON_SURFACE_SHADOWS;
+        out->value.paint.root.background = (cui_color){147, 31, 86, 255};
+        out->value.shadow_count = 1;
+        assert(cui_box_shadow_from_css(1, 2, 4, 0, (cui_color){50, 0, 40, 100}, CUI_BOX_SHADOW_DROP,
+                                       out->value.shadows));
+    }
+}
+static cui_draw_list surface_group_frame(cui_context *ui, cui_button_group_surface_workspace *w,
+                                         const cui_button_group_styled_item *items,
+                                         const cui_button_surface_styles *styles, bool vertical,
+                                         cui_box parent, cui_button_group_result *result) {
+    cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 320, 240, .016f));
+    cui_begin_box(ui, 1, parent);
+    assert(cui_button_group_surface_ex(
+        ui, 100, &theme, items, values, 3, styles, w,
+        (cui_button_group_style_options){.behavior = {.vertical = vertical, .on_change = change},
+                                         .override_variant = true,
+                                         .variant = CUI_BUTTON_OUTLINE},
+        CUI_BUTTON_FOCUS_VARIANT, result));
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && result->valid);
+    return draw;
+}
+static void surface_group(bool vertical) {
+    cui_button_group_surface_workspace *w = calloc(1, sizeof *w);
+    cui_context *ui = cui_create((cui_config){.max_elements = 128, .max_commands = 256});
+    assert(w && ui);
+    cui_button_group_styled_item items[] = {{.id = 10, .label = {"Day", 3}},
+                                            {.id = 11, .label = {"Week", 4}},
+                                            {.id = 12, .label = {"Month", 5}}};
+    cui_button_surface_styles styles[3];
+    surface_log logs[3] = {{.id = 10}, {.id = 11}, {.id = 12}};
+    for (size_t i = 0; i < 3; ++i)
+        styles[i] =
+            (cui_button_surface_styles){surface_layer, surface_layer, surface_layer, surface_layer,
+                                        surface_layer, surface_layer, &logs[i]};
+    cui_box parent = {.padding = 16};
+    cui_button_group_result result;
+    values[0] = true;
+    values[1] = values[2] = false;
+    w->status[0].rejected_phases = 63;
+    surface_group_frame(ui, w, items, NULL, vertical, parent, &result);
+    assert(!w->status[0].rejected_phases);
+    cui_rect boxes[3];
+    for (size_t i = 0; i < 3; ++i)
+        boxes[i] = cui_bounds(ui, items[i].id);
+
+    focus_key(ui, CUI_KEY_TAB);
+    cui_draw_list draw = surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(cui_focused(ui) == 10 && logs[0].selected && !logs[1].selected);
+    unsigned instance = 1u << CUI_BUTTON_STYLE_INSTANCE;
+    unsigned chosen = 1u << CUI_BUTTON_STYLE_SELECTED;
+    assert(logs[0].phases == (instance | chosen | (1u << CUI_BUTTON_STYLE_FOCUS)));
+    assert(logs[1].phases == instance && logs[2].phases == instance);
+    const cui_draw_command *first = border(draw, boxes[0]);
+    const cui_draw_command *middle = border(draw, boxes[1]);
+    const cui_draw_command *last = border(draw, boxes[2]);
+    assert(first && middle && last && !w->status[0].rejected_phases);
+    assert(first->corner_radii.top_left == 2 && first->corner_radii.bottom_right == 0);
+    assert(first->corner_radii.top_right == (vertical ? 4 : 0));
+    assert(first->corner_radii.bottom_left == (vertical ? 0 : 6));
+    assert(middle->corner_radii.top_left == 0 && middle->corner_radii.bottom_right == 0);
+    assert(last->corner_radii.bottom_right == 9 && last->corner_radii.top_left == 0);
+    assert(middle->border_edges.left == (vertical ? 1 : 0) &&
+           middle->border_edges.top == (vertical ? 0 : 1));
+    size_t drop = SIZE_MAX, fill = SIZE_MAX;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *c = &draw.commands[i];
+        if (c->type == CUI_DRAW_DROP_SHADOW) {
+            assert(drop == SIZE_MAX && c->shadow.caster.x == boxes[0].x &&
+                   c->shadow.caster.y == boxes[0].y && c->shadow.radii.top_left == 2 &&
+                   c->shadow.radii.bottom_right == 0);
+            drop = i;
+        }
+        if (c->type == CUI_DRAW_RECT && c->color.r == 147 && c->color.g == 31)
+            fill = i;
+    }
+    assert(drop < fill && fill < draw.count);
+
+    cui_event mouse = {.type = CUI_EVENT_POINTER_MOVE,
+                       .x = boxes[1].x + boxes[1].w / 2,
+                       .y = boxes[1].y + boxes[1].h / 2};
+    assert(cui_queue_event(ui, mouse));
+    for (size_t i = 0; i < 3; ++i)
+        logs[i].phases = 0;
+    surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(logs[1].phases == (instance | (1u << CUI_BUTTON_STYLE_HOVER)));
+    mouse.type = CUI_EVENT_POINTER_DOWN;
+    assert(cui_queue_event(ui, mouse));
+    for (size_t i = 0; i < 3; ++i)
+        logs[i].phases = 0;
+    surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    unsigned active = 1u << CUI_BUTTON_STYLE_ACTIVE;
+    assert(logs[1].phases == (instance | active) && w->status[1].rejected_phases == active);
+
+    mouse.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, mouse));
+    calls = 0;
+    for (size_t i = 0; i < 3; ++i)
+        logs[i].phases = 0;
+    surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(calls == 1 && result.accepted_activations == 1 && result.callbacks == 1);
+    assert(logs[1].selected && logs[1].phases == (instance | chosen) &&
+           !w->status[1].rejected_phases && !logs[0].selected);
+    for (size_t i = 0; i < 3; ++i) {
+        cui_rect bounds = cui_bounds(ui, items[i].id);
+        assert(boxes[i].x == bounds.x && boxes[i].y == bounds.y && boxes[i].w == bounds.w &&
+               boxes[i].h == bounds.h);
+    }
+
+    items[0].options.loading = true;
+    items[1].options.disabled = true;
+    pointer(ui, 10);
+    pointer(ui, 11);
+    for (size_t i = 0; i < 3; ++i)
+        logs[i].phases = 0;
+    surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(!result.accepted_activations && calls == 1 && logs[0].phases == instance);
+    assert(logs[1].phases == (instance | chosen | (1u << CUI_BUTTON_STYLE_DISABLED)));
+    for (size_t i = 0; i < 3; ++i)
+        logs[i].phases = 0;
+    parent.layout_only = true;
+    draw = surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(!draw.count && !logs[0].phases && !logs[1].phases && !logs[2].phases);
+    parent.layout_only = false;
+    parent.inert = true;
+    draw = surface_group_frame(ui, w, items, styles, vertical, parent, &result);
+    assert(draw.count && logs[0].phases == instance && !result.accepted_activations && calls == 1);
+    free(w);
+    cui_destroy(ui);
+}
+
 int main(void) {
     cui_button_group_style_workspace *w = calloc(1, sizeof *w);
     assert(w);
     focus_paint(w, false);
     focus_paint(w, true);
+    surface_group(false);
+    surface_group(true);
     cui_button_group_styled_item items[3] = {{.id = 10, .label = {"One", 3}},
                                              {.id = 11, .label = {"Two", 3}},
                                              {.id = 12, .label = {"Three", 5}}};

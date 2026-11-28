@@ -376,8 +376,11 @@ or an outer ring with the existing focus-visible policy. The generic
 named Dialog/Notification actions use `cui_bridge_set_button_focus_v1`.
 Probe provider support before opting in on a runtime-selected bridge. Read
 `docs/BINDING_BUILDERS.md#choose-button-focus-paint` for language methods and
-examples. Immediate C joined groups use `cui_button_group_focus_ex`; see
-`docs/BUTTON_GROUP.md` for inherited clips and sibling paint order.
+examples. Immediate C joined groups use `cui_button_group_focus_ex`.
+Use `cui_button_group_surface_ex` for per-child paint phases or shadows and
+read `workspace->status[i]` for rejected patches. The group keeps joined
+corners square. See `docs/BUTTON_GROUP.md#style-each-segment` for the workspace,
+lifetime and paint order.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

@@ -95,7 +95,11 @@ No gradient placeholders, union with unowned pointers, callback registry, event
 routing or retained next-widget style. New functions share the existing private
 submit/painter path; Base runs exactly once for the active function. Existing
 legacy, styled, event and group routes keep their existing signature and timing.
-Do not pretend that new facade overloads exist for event/group APIs.
+The initial surface facade covers standalone Button. The separate
+`cui_button_group_surface_ex` extension reuses the phase resolver with copied
+child descriptors and per-child rejection bits. Joined sides keep square
+corners for fills, borders and shadows. Legacy group and event entry points
+continue through their existing paths.
 
 A surface calculation starts with the ordinary default paint and an empty shadow
 list. First slice adds no builtin shadows. Disabled explicitly clears shadows

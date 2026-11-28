@@ -103,7 +103,7 @@ typedef struct {
  * status may be NULL; bool remains the existing aggregate activation result.
  * Input/semantics/actions/content retain their existing exactly-once behavior.
  * Later element setters/bridge overrides replace this decoration normally.
- * Existing event/group APIs and typed builders do not accept these callbacks. */
+ * Existing event APIs and retained builders do not accept these callbacks. */
 bool cui_button_surface_ex(cui_context *, cui_id, const cui_theme *, cui_str, cui_button_options,
                            cui_button_surface_styles, cui_button_surface_status *);
 /* Independently registered owner, paint only: no semantics/input reduction. */
@@ -146,6 +146,28 @@ bool cui_button_group_focus_ex(cui_context *, cui_id, const cui_theme *,
                                const cui_button_group_styled_item *, bool *selected, size_t count,
                                cui_button_group_style_workspace *, cui_button_group_style_options,
                                cui_button_focus_mode, cui_button_group_result *);
+/* Allocate and zero once. The group and style snapshots are scratch space.
+ * Inspect status[0..count) after submission. Each entry is cleared before use. */
+typedef struct {
+    cui_button_group_style_workspace group;
+    cui_button_surface_styles styles[CUI_BUTTON_GROUP_MAX_ITEMS];
+    cui_button_surface_status status[CUI_BUTTON_GROUP_MAX_ITEMS];
+} cui_button_group_surface_workspace;
+/* Same input, selection, layout and focus contract as cui_button_group_focus_ex.
+ * Pass count parallel style descriptors, or NULL for default paint. Descriptors
+ * are copied before dispatch. Callbacks and userdata are borrowed until return.
+ * Selection paint sees the final controlled value. Joined sides stay square;
+ * radius and corner patches only affect the exposed corners. Border widths
+ * stay under group control. Each child paints its own shadows in group order.
+ * Layout-only submissions skip paint callbacks. Inert children can still paint.
+ * Status is independent of activation and selection. Workspace, selected and
+ * result storage must be disjoint. Do not reuse a workspace during callbacks. */
+bool cui_button_group_surface_ex(cui_context *, cui_id, const cui_theme *,
+                                 const cui_button_group_styled_item *, bool *selected, size_t count,
+                                 const cui_button_surface_styles *,
+                                 cui_button_group_surface_workspace *,
+                                 cui_button_group_style_options, cui_button_focus_mode,
+                                 cui_button_group_result *);
 #ifdef __cplusplus
 }
 #endif

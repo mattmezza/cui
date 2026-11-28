@@ -11,6 +11,7 @@
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <stdlib.h>
 static void shadow(void *user, const cui_button_style_info *info,
                    const cui_button_surface_paint *current, cui_button_surface_patch *out) {
     (void)current;
@@ -31,11 +32,22 @@ int main(void) {
         ui, 10, &theme, cui_string("Save"), (cui_button_options){0},
         (cui_button_surface_styles){.instance = shadow, .user = &value},
         CUI_BUTTON_FOCUS_OUTER_RING, &status));
+    cui_button_group_surface_workspace *workspace = calloc(1, sizeof *workspace);
+    assert(workspace);
+    const cui_button_group_styled_item members[] = {{.id = 21, .label = {"Day", 3}},
+                                                    {.id = 22, .label = {"Week", 4}}};
+    bool selected[] = {true, false};
+    const cui_button_surface_styles styles[] = {{.instance = shadow, .user = &value}, {0}};
+    assert(cui_button_group_surface_ex(ui, 20, &theme, members, selected, 2, styles, workspace,
+                                       (cui_button_group_style_options){0},
+                                       CUI_BUTTON_FOCUS_VARIANT, NULL));
     cui_draw_list list = cui_end_frame(ui);
     unsigned shadows = 0;
     for (size_t i = 0; i < list.count; ++i)
         shadows += list.commands[i].type == CUI_DRAW_DROP_SHADOW;
-    assert(cui_last_error(ui) == CUI_OK && status.rejected_phases == 0 && shadows == 1);
+    assert(cui_last_error(ui) == CUI_OK && !status.rejected_phases &&
+           !workspace->status[0].rejected_phases && shadows == 2);
+    free(workspace);
     cui_destroy(ui);
     return 0;
 }

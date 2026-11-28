@@ -10,7 +10,7 @@ const partHelper = `static void decorate(cui_context *ui, cui_id id, float radiu
     (void)styled; /* Check false: identity alone does not prove presence. */
 }
 `;
-const buttonHelper = `static void button_shadow(void *user, const cui_button_style_info *info,
+export const buttonShadowHelper = `static void button_shadow(void *user, const cui_button_style_info *info,
                           const cui_button_surface_paint *current,
                           cui_button_surface_patch *out) {
     (void)user; (void)current;
@@ -26,9 +26,10 @@ const buttonHelper = `static void button_shadow(void *user, const cui_button_sty
                   .sigma = focused ? 4 : pressed ? 1 : hovered ? 3 : 2,
                   .color = {20, 40, 80, 150}}};
 }
-static unsigned actions;
-static void activated(void *user) { (void)user; actions++; }
 `;
+export const buttonShadowStyles = `{.instance = button_shadow,
+            .hovered = button_shadow, .active = button_shadow,
+            .disabled = button_shadow, .focused = button_shadow}`;
 export function controlShadowUsage(name, size=0, design=0, focus='CUI_BUTTON_FOCUS_LEGACY') {
  const sizing=`.size = (cui_control_size)${size}, .design_size = (cui_design_size)${design},`;
  const extent=`static float indicator_extent(const cui_theme *theme) {
@@ -42,15 +43,16 @@ export function controlShadowUsage(name, size=0, design=0, focus='CUI_BUTTON_FOC
  let headers='#include "cui/cui_components.h"\n#include <math.h>\n';
  let helper=partHelper,body;
  if(name==='Button') {
-  headers+='#include "cui/cui_button_styles.h"\n';helper=buttonHelper;
+  headers+='#include "cui/cui_button_styles.h"\n';
+  helper=buttonShadowHelper+`static unsigned actions;
+static void activated(void *user) { (void)user; actions++; }
+`;
   body=`    cui_button_surface_status status;
     cui_button_surface_focus_ex(ui, cui_id_from(ui, "action"), theme,
         cui_string("Run action"),
         (cui_button_options){${sizing} .disabled = disabled, .on_click = activated,
                             .prevent_pointer_focus = true},
-        (cui_button_surface_styles){.instance = button_shadow,
-            .hovered = button_shadow, .active = button_shadow,
-            .disabled = button_shadow, .focused = button_shadow}, ${focus}, &status);
+        (cui_button_surface_styles)${buttonShadowStyles}, ${focus}, &status);
     /* status.rejected_phases reports invalid paint patches, not activation. */`;
  } else if(name==='Checkbox')body=`    static cui_check_state value;
     cui_id id = cui_id_from(ui, "check"), indicator = cui_id_from(ui, "indicator");

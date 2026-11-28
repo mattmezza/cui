@@ -1617,8 +1617,35 @@ static cui_corner_radii cui_button_surface_corners(cui_box root) {
                ? root.corner_radii
                : (cui_corner_radii){root.radius, root.radius, root.radius, root.radius};
 }
+enum {
+    CUI_BUTTON_JOIN_LEFT = 1u << 0,
+    CUI_BUTTON_JOIN_RIGHT = 1u << 1,
+    CUI_BUTTON_JOIN_TOP = 1u << 2,
+    CUI_BUTTON_JOIN_BOTTOM = 1u << 3
+};
+static cui_corner_radii cui_button_joined_corners(cui_corner_radii corners, unsigned joins) {
+    return (cui_corner_radii){
+        .top_left = (joins & (CUI_BUTTON_JOIN_LEFT | CUI_BUTTON_JOIN_TOP)) ? 0 : corners.top_left,
+        .top_right =
+            (joins & (CUI_BUTTON_JOIN_RIGHT | CUI_BUTTON_JOIN_TOP)) ? 0 : corners.top_right,
+        .bottom_left =
+            (joins & (CUI_BUTTON_JOIN_LEFT | CUI_BUTTON_JOIN_BOTTOM)) ? 0 : corners.bottom_left,
+        .bottom_right =
+            (joins & (CUI_BUTTON_JOIN_RIGHT | CUI_BUTTON_JOIN_BOTTOM)) ? 0 : corners.bottom_right};
+}
+static void cui_button_surface_apply_scalar(cui_button_style_paint *paint,
+                                            cui_button_paint_patch patch, unsigned joins) {
+    cui_button_apply_patch(paint, patch);
+    if (!joins || !(patch.fields & (CUI_BUTTON_PAINT_RADIUS | CUI_BUTTON_PAINT_CORNERS)))
+        return;
+    cui_box *root = &paint->root;
+    if (!(patch.fields & CUI_BUTTON_PAINT_CORNERS))
+        root->custom_corners = false; /* Uniform radius on every exposed corner. */
+    root->corner_radii = cui_button_joined_corners(cui_button_surface_corners(*root), joins);
+    root->custom_corners = true;
+}
 static bool cui_button_surface_patch_valid(cui_button_surface_paint current,
-                                           cui_button_surface_patch patch) {
+                                           cui_button_surface_patch patch, unsigned joins) {
     if (patch.fields & ~127u)
         return false;
     cui_button_paint_patch scalar = {.fields = patch.fields & 63u, .paint = patch.value.paint};
@@ -1643,64 +1670,64 @@ static bool cui_button_surface_patch_valid(cui_button_surface_paint current,
         }
         current.shadow_count = patch.value.shadow_count;
     }
-    cui_button_apply_patch(&current.paint, scalar);
+    cui_button_surface_apply_scalar(&current.paint, scalar, joins);
     return !current.shadow_count ||
            cui_button_surface_radii(cui_button_surface_corners(current.paint.root));
 }
 static void cui_button_surface_apply(cui_button_surface_paint *paint,
-                                     cui_button_surface_patch patch) {
-    cui_button_apply_patch(&paint->paint,
-                           (cui_button_paint_patch){patch.fields & 63u, patch.value.paint});
+                                     cui_button_surface_patch patch, unsigned joins) {
+    cui_button_surface_apply_scalar(
+        &paint->paint, (cui_button_paint_patch){patch.fields & 63u, patch.value.paint}, joins);
     if (patch.fields & CUI_BUTTON_SURFACE_SHADOWS) {
         paint->shadow_count = patch.value.shadow_count;
         for (size_t i = 0; i < paint->shadow_count; ++i)
             paint->shadows[i] = patch.value.shadows[i];
     }
 }
-static cui_button_surface_patch cui_button_surface_layer(cui_button_surface_paint *paint,
-                                                         cui_button_style_info *info,
-                                                         cui_button_style_phase phase,
-                                                         cui_button_surface_fn callback, void *user,
-                                                         cui_button_surface_status *status) {
+static cui_button_surface_patch
+cui_button_surface_layer(cui_button_surface_paint *paint, cui_button_style_info *info,
+                         cui_button_style_phase phase, cui_button_surface_fn callback, void *user,
+                         cui_button_surface_status *status, unsigned joins) {
     cui_button_surface_patch patch = {0};
     if (callback) {
         info->phase = phase;
         callback(user, info, paint, &patch);
-        if (!cui_button_surface_patch_valid(*paint, patch)) {
+        if (!cui_button_surface_patch_valid(*paint, patch, joins)) {
             if (status)
                 status->rejected_phases |= 1u << phase;
             patch = (cui_button_surface_patch){0};
         }
-        cui_button_surface_apply(paint, patch);
+        cui_button_surface_apply(paint, patch, joins);
     }
     return patch;
 }
 static cui_button_surface_paint
 cui_button_surface_resolve(cui_box geometry, const cui_theme *theme, cui_button_options options,
                            cui_interaction state, cui_button_surface_styles styles,
-                           cui_button_surface_status *status, cui_button_style_info *info) {
+                           cui_button_surface_status *status, cui_button_style_info *info,
+                           unsigned joins) {
     cui_button_options normal = options;
     normal.selected = normal.open = normal.disabled = normal.loading = false;
     cui_interaction idle = {0};
     cui_button_surface_paint paint = {
         .paint = cui_button_default_paint(geometry, theme, normal, idle, NULL)};
     cui_button_surface_patch instance = cui_button_surface_layer(
-        &paint, info, CUI_BUTTON_STYLE_INSTANCE, styles.instance, styles.user, status);
+        &paint, info, CUI_BUTTON_STYLE_INSTANCE, styles.instance, styles.user, status, joins);
     if (!options.disabled && !options.loading && !options.selected && !options.open &&
         (state.pressed || state.hovered)) {
         cui_interaction pointer = {.pressed = state.pressed, .hovered = state.hovered};
         cui_button_builtin_layer(&paint.paint, geometry, theme, normal, pointer);
         cui_button_surface_layer(
             &paint, info, state.pressed ? CUI_BUTTON_STYLE_ACTIVE : CUI_BUTTON_STYLE_HOVER,
-            state.pressed ? styles.active : styles.hovered, styles.user, status);
+            state.pressed ? styles.active : styles.hovered, styles.user, status, joins);
     }
     if (options.selected || options.open) {
         cui_button_options selected = normal;
         selected.selected = true;
         cui_button_builtin_layer(&paint.paint, geometry, theme, selected, idle);
         cui_button_surface_layer(&paint, info, CUI_BUTTON_STYLE_SELECTED, styles.selected,
-                                 styles.user, status);
-        cui_button_surface_apply(&paint, instance);
+                                 styles.user, status, joins);
+        cui_button_surface_apply(&paint, instance, joins);
     }
     if (options.disabled) {
         cui_button_options disabled = normal;
@@ -1708,8 +1735,8 @@ cui_button_surface_resolve(cui_box geometry, const cui_theme *theme, cui_button_
         cui_button_builtin_layer(&paint.paint, geometry, theme, disabled, idle);
         paint.shadow_count = 0;
         cui_button_surface_layer(&paint, info, CUI_BUTTON_STYLE_DISABLED, styles.disabled,
-                                 styles.user, status);
-        cui_button_surface_apply(&paint, instance);
+                                 styles.user, status, joins);
+        cui_button_surface_apply(&paint, instance, joins);
     } else if (options.loading) {
         paint.paint.root.opacity =
             (paint.paint.root.custom_opacity ? paint.paint.root.opacity : 1) * .8f;
@@ -1764,7 +1791,7 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
                                    const cui_button_styles *styles,
                                    const cui_button_surface_styles *surface_styles,
                                    cui_button_surface_status *surface_status,
-                                   cui_button_focus_mode focus_mode) {
+                                   cui_button_focus_mode focus_mode, unsigned joins) {
     cui_design_metrics design;
     if (!ui || !t || !cui_frame_is_submitting(ui) ||
         !cui_components_design(t, o.design_size, &design) || !cui_button_shape_valid(o))
@@ -1908,8 +1935,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     if (has_styles)
         paint = cui_button_resolve_styles(b, t, o, state, *styles, &info);
     else if (has_surface) {
-        surface =
-            cui_button_surface_resolve(b, t, o, state, *surface_styles, surface_status, &info);
+        surface = cui_button_surface_resolve(b, t, o, state, *surface_styles, surface_status, &info,
+                                             joins);
         paint = surface.paint;
     }
     cui_button_focus_band focus = {0};
@@ -1921,7 +1948,8 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
         } else if (has_surface) {
             surface.paint = paint;
             cui_button_surface_layer(&surface, &info, CUI_BUTTON_STYLE_FOCUS,
-                                     surface_styles->focused, surface_styles->user, surface_status);
+                                     surface_styles->focused, surface_styles->user, surface_status,
+                                     joins);
             paint = surface.paint;
         }
     }
@@ -2097,7 +2125,7 @@ void cui_button_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str na
     cui_interaction state = cui_interaction_state(ui, id);
     if (o.disabled || o.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, t, name, o, state, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY);
+    cui_button_paint_state(ui, id, t, name, o, state, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY, 0);
 }
 static bool cui_button_shape_valid(cui_button_options o) {
     if (!cui_button_artwork_valid(o.leading_artwork, false) ||
@@ -2233,7 +2261,7 @@ static bool cui_button_submit(cui_context *ui, cui_id id, const cui_theme *t, cu
          * The borrowed state survives through deferred label paint, whose inert guard
          * preserves the diagnostic prefix cap without writing it. */
         cui_button_paint_state(ui, id, t, name, o, (cui_interaction){0}, styles, surface_styles,
-                               surface_status, focus_mode);
+                               surface_status, focus_mode, 0);
         return false;
     }
     bool inert = o.disabled || o.loading;
@@ -2255,7 +2283,7 @@ static bool cui_button_submit(cui_context *ui, cui_id id, const cui_theme *t, cu
                 o.on_click_event(o.action_user, &event);
         }
     cui_button_paint_state(ui, id, t, name, o, interaction, styles, surface_styles, surface_status,
-                           focus_mode);
+                           focus_mode, 0);
     cui_button_tooltip(ui, id, t, o);
     return activated;
 }
@@ -2284,7 +2312,7 @@ void cui_button_styled_focus_paint(cui_context *ui, cui_id id, const cui_theme *
     cui_interaction state = cui_interaction_state(ui, id);
     if (o.disabled || o.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, t, name, o, state, &styles, NULL, NULL, mode);
+    cui_button_paint_state(ui, id, t, name, o, state, &styles, NULL, NULL, mode, 0);
 }
 void cui_button_styled_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                              cui_button_options o, cui_button_styles styles) {
@@ -2315,7 +2343,7 @@ void cui_button_surface_focus_paint_only(cui_context *ui, cui_id id, const cui_t
     cui_interaction state = cui_interaction_state(ui, id);
     if (options.disabled || options.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, theme, name, options, state, NULL, &styles, status, mode);
+    cui_button_paint_state(ui, id, theme, name, options, state, NULL, &styles, status, mode, 0);
 }
 void cui_button_surface_paint_only(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                                    cui_button_options options, cui_button_surface_styles styles,
@@ -2364,11 +2392,13 @@ static bool cui_button_group_style_valid(cui_button_options o) {
            (o.rounding != CUI_BUTTON_ROUNDED_CUSTOM || (isfinite(o.radius) && o.radius >= 0)) &&
            cui_button_shape_valid(o);
 }
-bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *theme,
-                               const cui_button_group_styled_item *items, bool *selected,
-                               size_t count, cui_button_group_style_workspace *w,
-                               cui_button_group_style_options options,
-                               cui_button_focus_mode focus_mode, cui_button_group_result *out) {
+static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    const cui_button_group_styled_item *items, bool *selected,
+                                    size_t count, cui_button_group_style_workspace *w,
+                                    cui_button_group_style_options options,
+                                    cui_button_focus_mode focus_mode,
+                                    cui_button_group_surface_workspace *surface,
+                                    cui_button_group_result *out) {
     if (out)
         *out = (cui_button_group_result){0};
     if (!cui_button_focus_mode_valid(focus_mode) || !ui || !id || !theme || !w ||
@@ -2446,6 +2476,8 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
     box_options.row = !options.behavior.vertical;
     box_options.gap = 0;
     cui_begin_box(ui, id, box_options);
+    if (surface && !cui_frame_paint_enabled(ui))
+        surface = NULL;
     for (size_t i = 0; i < count; i++) {
         if (passive) {
             w->behavior.interactions[i] = (cui_interaction){0};
@@ -2469,6 +2501,7 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
                 w->passive_states[i] = *o.state;
                 o.state = &w->passive_states[i];
             }
+            unsigned joins = 0;
             if (count > 1) {
                 float radius = o.rounding == CUI_BUTTON_ROUNDED_NONE     ? 0
                                : o.rounding == CUI_BUTTON_ROUNDED_SMALL  ? t->radius * .5f
@@ -2476,12 +2509,13 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
                                : o.rounding == CUI_BUTTON_ROUNDED_CUSTOM ? o.radius
                                                                          : t->radius;
                 bool first = i == 0, last = i + 1 == count, vertical = options.behavior.vertical;
+                if (vertical)
+                    joins = (first ? 0 : CUI_BUTTON_JOIN_TOP) | (last ? 0 : CUI_BUTTON_JOIN_BOTTOM);
+                else
+                    joins = (first ? 0 : CUI_BUTTON_JOIN_LEFT) | (last ? 0 : CUI_BUTTON_JOIN_RIGHT);
                 o.custom_corners = true;
-                o.corner_radii =
-                    (cui_corner_radii){.top_left = first ? radius : 0,
-                                       .top_right = (vertical ? first : last) ? radius : 0,
-                                       .bottom_left = (vertical ? last : first) ? radius : 0,
-                                       .bottom_right = last ? radius : 0};
+                o.corner_radii = cui_button_joined_corners(
+                    (cui_corner_radii){radius, radius, radius, radius}, joins);
                 bool borderless = o.variant == CUI_BUTTON_GHOST || o.variant == CUI_BUTTON_LINK ||
                                   o.variant == CUI_BUTTON_TEXT;
                 float width = borderless ? 0 : 1;
@@ -2495,7 +2529,8 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
                                                     .bottom = width};
             }
             cui_button_paint_state(ui, child.id, t, child.label, o, w->behavior.interactions[i],
-                                   NULL, NULL, NULL, focus_mode);
+                                   NULL, surface ? &surface->styles[i] : NULL,
+                                   surface ? &surface->status[i] : NULL, focus_mode, joins);
             if (!passive)
                 cui_button_tooltip(ui, child.id, t, o);
         }
@@ -2505,6 +2540,33 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
     if (out)
         *out = result;
     return result.valid;
+}
+bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *theme,
+                               const cui_button_group_styled_item *items, bool *selected,
+                               size_t count, cui_button_group_style_workspace *w,
+                               cui_button_group_style_options options,
+                               cui_button_focus_mode focus_mode, cui_button_group_result *out) {
+    return cui_button_group_submit(ui, id, theme, items, selected, count, w, options, focus_mode,
+                                   NULL, out);
+}
+bool cui_button_group_surface_ex(cui_context *ui, cui_id id, const cui_theme *theme,
+                                 const cui_button_group_styled_item *items, bool *selected,
+                                 size_t count, const cui_button_surface_styles *styles,
+                                 cui_button_group_surface_workspace *w,
+                                 cui_button_group_style_options options,
+                                 cui_button_focus_mode focus_mode, cui_button_group_result *out) {
+    if (!w || count > CUI_BUTTON_GROUP_MAX_ITEMS || w->group.behavior.active ||
+        w->group.composing ||
+        cui_button_artwork_overlap(w, sizeof *w, selected, count * sizeof *selected)) {
+        if (out)
+            *out = (cui_button_group_result){0};
+        return false;
+    }
+    memset(w->status, 0, count * sizeof *w->status);
+    if (styles && count)
+        memmove(w->styles, styles, count * sizeof *styles);
+    return cui_button_group_submit(ui, id, theme, items, selected, count, &w->group, options,
+                                   focus_mode, styles ? w : NULL, out);
 }
 bool cui_button_group_ex(cui_context *ui, cui_id id, const cui_theme *theme,
                          const cui_button_group_styled_item *items, bool *selected, size_t count,

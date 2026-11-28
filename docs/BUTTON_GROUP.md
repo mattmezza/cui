@@ -65,6 +65,66 @@ the group. The Button gallery applies the focus selector to all collection
 layouts and includes the selected mode in the copied example. The grouped
 focus entry point is immediate C.
 
+## Style each segment
+
+Use `cui_button_group_surface_ex` for per-child fills, borders, foreground,
+corner radii, opacity, and drop or inset shadows. Supply one
+`cui_button_surface_styles` descriptor per child in the same order as the
+items. Reuse the callbacks from a [standalone Button](BUTTON_STYLES.md).
+Allocate a zero-initialized `cui_button_group_surface_workspace` once and pass
+it in place of the ordinary workspace.
+
+```c
+#include <cui/cui_button_styles.h>
+
+static void paint_selected(void *user, const cui_button_style_info *info,
+                           const cui_button_surface_paint *current,
+                           cui_button_surface_patch *out) {
+    (void)user;
+    (void)info;
+    (void)current;
+    out->fields = CUI_BUTTON_PAINT_BACKGROUND | CUI_BUTTON_PAINT_FOREGROUND |
+                  CUI_BUTTON_SURFACE_SHADOWS;
+    out->value.paint.root.background = (cui_color){31, 78, 152, 255};
+    out->value.paint.foreground = (cui_color){255, 255, 255, 255};
+    out->value.shadow_count = 1;
+    out->value.shadows[0] = (cui_box_shadow){
+        .kind = CUI_BOX_SHADOW_INSET,
+        .layer = {.offset_y = 2, .sigma = 1, .color = {0, 0, 0, 70}}
+    };
+}
+
+bool view_mode(cui_context *ui, const cui_theme *theme, bool *selected,
+               cui_button_group_surface_workspace *workspace,
+               cui_button_group_options behavior) {
+    const cui_button_group_styled_item items[] = {
+        {.id = 201, .label = {"List", 4}},
+        {.id = 202, .label = {"Grid", 4}},
+    };
+    const cui_button_surface_styles styles[] = {
+        {.selected = paint_selected}, {.selected = paint_selected}
+    };
+    return cui_button_group_surface_ex(ui, 200, theme, items, selected, 2, styles, workspace,
+        (cui_button_group_style_options){.behavior = behavior, .override_variant = true,
+                                         .variant = CUI_BUTTON_OUTLINE},
+        CUI_BUTTON_FOCUS_VARIANT, NULL);
+}
+```
+
+Use the controlled selection callback above for `behavior.on_change`. The
+group copies style descriptors before dispatch. A style callback sees the
+final accepted selection and runs only during submission. Layout-only scopes
+skip paint callbacks. Inert scopes keep their allowed paint and suppress
+interaction. The group controls border widths and keeps every joined side
+square. Radius patches apply to exposed corners, and the same corners shape
+each child's shadows. Adjacent children paint in group order.
+
+`workspace->status[i].rejected_phases` reports invalid paint patches for child
+`i` independently of the group's selection and activation result. Pass a null
+style list to use default paint. The gallery demonstrates the API when
+**Surface shadows** is checked on a joined Button example. This callback API
+is available in immediate C.
+
 ## Retained action groups in C
 
 Create a `CUI_BRIDGE_BUTTON_GROUP` under a retained container and add direct

@@ -157,8 +157,10 @@ In the Button gallery, choose **Variant focus**, **Outer focus ring** or
 builders select the same modes for individual Buttons, including named Dialog
 and Notification actions. Immediate C ButtonGroup uses the same modes through
 `cui_button_group_focus_ex`.
+Use `cui_button_group_surface_ex` to apply the same callbacks to individual
+segments while keeping their joined corners square.
 [Retained builder examples](BINDING_BUILDERS.md#choose-button-focus-paint) ·
-[ButtonGroup focus paint](BUTTON_GROUP.md#keyboard-focus-paint)
+[ButtonGroup segment styles](BUTTON_GROUP.md#style-each-segment)
 Native assistive-technology and physical GPU validation remain open.
 
 The variant line placements follow the frozen Button and focus-helper sources.

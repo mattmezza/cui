@@ -74,6 +74,10 @@ __attribute__((import_module("host"), import_name("measure_styled"))) extern flo
 host_measure_styled(const char *, size_t, float, int, int, int, uint32_t);
 __attribute__((import_module("host"), import_name("font_metrics"))) extern int
 host_font_metrics(float, int, int, int, uint32_t, float *);
+__attribute__((import_module("host"), import_name("clipboard_text"))) extern const char *
+host_clipboard_text(size_t *);
+__attribute__((import_module("host"), import_name("clipboard_write"))) extern int
+host_clipboard_write(const char *, size_t);
 #else
 static float host_measure(const char *s, size_t n, float size) {
     (void)s;
@@ -97,13 +101,40 @@ static int host_font_metrics(float size, int weight, int italic, int monospace, 
     (void)out;
     return 0;
 }
+static const char *host_clipboard_text(size_t *length) {
+    (void)length;
+    return NULL;
+}
+static int host_clipboard_write(const char *text, size_t length) {
+    (void)text;
+    (void)length;
+    return 0;
+}
 #endif
+static cui_str gallery_edit_clipboard_get(void *user) {
+    (void)user;
+    size_t length = 0;
+    const char *text = host_clipboard_text(&length);
+    /* An unavailable transfer must fail insertion rather than replace a
+     * selected value with an empty string. */
+    return text && length ? (cui_str){text, length} : (cui_str){"\xff", 1};
+}
+static bool gallery_edit_clipboard_set(void *user, cui_str text) {
+    (void)user;
+    return text.length && host_clipboard_write(text.data, text.length) != 0;
+}
+static const cui_platform gallery_edit_clipboard = {
+    .capabilities = CUI_PLATFORM_CLIPBOARD,
+    .clipboard_get = gallery_edit_clipboard_get,
+    .clipboard_set = gallery_edit_clipboard_set,
+};
 static char editor_buffer[8192] =
     "/* A native CUI component */\n#include <cui/cui_components.h>\n\nvoid "
     "draw_profile(cui_context *ui, const cui_theme *theme) {\n    cui_label(ui, theme, "
     "cui_string(\"Welcome, Ada\"));\n    if (cui_button(ui, cui_id_from(ui, \"save\"), theme,\n    "
     "               cui_string(\"Save profile\"), false)) {\n        save_profile();\n    }\n}\n";
 static char editor_query_buffer[128], editor_replacement_buffer[128], editor_replace_scratch[8192];
+static char editor_clipboard_scratch[sizeof(editor_buffer) + CUI_EDIT_MAX_SELECTIONS];
 static cui_edit *editor_replacement;
 static cui_editor_match editor_matches[512];
 static cui_editor_matcher editor_matcher;
@@ -1132,7 +1163,8 @@ static void toolbar_query_render(cui_context *context, const cui_theme *theme,
                      (cui_input_options){.width = 112,
                                          .design_size = presentation->metrics.design_size,
                                          .placeholder = cui_string("Find"),
-                                         .disabled = toolbar_disabled});
+                                         .disabled = toolbar_disabled,
+                                         .clipboard = &gallery_edit_clipboard});
     if (result.changed)
         toolbar_query_changes++;
 }
@@ -2753,7 +2785,8 @@ static void form_control(cui_context *context, const cui_theme *theme, void *use
                             .disabled = control->disabled,
                             .readonly = control->readonly,
                             .required = true,
-                            .invalid = control->invalid});
+                            .invalid = control->invalid,
+                            .clipboard = &gallery_edit_clipboard});
     if (result.changed)
         redraw = true;
 }
@@ -4419,7 +4452,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                    .no_wrap = textarea_no_wrap != 0,
                                    .readonly = textarea_readonly != 0,
                                    .disabled = disabled != 0,
-                                   .placeholder = cui_string("Write project notes")});
+                                   .placeholder = cui_string("Write project notes"),
+                                   .clipboard = &gallery_edit_clipboard});
         cui_end_box(ui);
         if (textarea_details) {
             cui_begin_box(ui, cui_id_from(ui, "notes-details"),
@@ -4598,6 +4632,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.on_confirm = gallery_command_confirm;
         options.on_cancel = gallery_command_cancel;
         options.filterable = command_filterable != 0;
+        options.clipboard = &gallery_edit_clipboard;
         options.disabled = disabled != 0;
         command_state.loading = command_loading != 0;
         if (command_modal) {
@@ -5300,6 +5335,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (cui_input_options){
                 .disabled = disabled,
                 .masked = input_mode == 4 || input_mode == 6,
+                .clipboard = &gallery_edit_clipboard,
                 .content_type = input_mode == 6 ? CUI_TEXT_INPUT_PURPOSE_NEW_PASSWORD
                                 : input_mode >= 4 && input_mode <= 6
                                     ? CUI_TEXT_INPUT_PURPOSE_PASSWORD
@@ -5618,7 +5654,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .design_size = design_size,
                 .name = cui_string("Workspace address"),
                 .placeholder = cui_string("workspace"),
-                .input = {.disabled = disabled || group_mode == 2, .readonly = group_mode == 1}});
+                .input = {.disabled = disabled || group_mode == 2, .readonly = group_mode == 1,
+                          .clipboard = &gallery_edit_clipboard}});
         if (result.activated_addon == action)
             group_actions++;
         if (result.input.changed)
@@ -6355,6 +6392,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.textarea.width = width - 48;
         options.textarea.height = 280;
         options.textarea.disabled = disabled != 0;
+        options.textarea.clipboard = &gallery_edit_clipboard;
+        options.clipboard_scratch = editor_clipboard_scratch;
+        options.clipboard_capacity = sizeof(editor_clipboard_scratch);
         options.language = cui_string("c");
         options.search = &editor_matcher;
         options.highlight = gallery_editor_token;

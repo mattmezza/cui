@@ -1755,6 +1755,74 @@ function selectComponent(){
 }
 let composing=false;
 const boundImeTargets=new WeakSet();
+const editClipboardStories=new Set(['Input','Input Group','Form','Textarea','Editor','Toolbar','Command']);
+const clipboardActions={c:'copy',x:'cut',v:'paste'};
+const clipboardByteLimit=64*1024;
+let pendingClipboardKey=null, clipboardTransfer=null;
+
+function deferClipboardKey(event,type){
+ if(type!==3){
+  if(event.key.toLowerCase()===pendingClipboardKey?.letter)pendingClipboardKey=null;
+  return false;
+ }
+ pendingClipboardKey=null;
+ if(!event.isTrusted||composing||event.isComposing||event.altKey||event.shiftKey||
+    event.ctrlKey===event.metaKey||event.key.length!==1||!editClipboardStories.has(selected?.name))return false;
+ const letter=event.key.toLowerCase(), action=clipboardActions[letter];
+ if(!action||!focusedGalleryTextbox())return false;
+ // Leave the browser's key default available so it can issue a trusted ClipboardEvent.
+ pendingClipboardKey={letter,action,target:event.target,story:selected.name,key:keyIdentity(event.key),
+                      modifiers:mods(event),repeat:Number(event.repeat)};
+ return true;
+}
+
+function clipboardText(lengthPointer){
+ const transfer=clipboardTransfer;
+ if(!transfer?.length)return 0;
+ new Uint32Array(wasm.memory.buffer,lengthPointer,1)[0]=transfer.length;
+ transfer.event.preventDefault();
+ return transfer.pointer;
+}
+
+function clipboardWrite(pointer,length){
+ const transfer=clipboardTransfer;
+ if(!transfer||transfer.event.type==='paste')return 0;
+ try{
+  transfer.event.clipboardData.setData('text/plain',stringAt(pointer,length));
+  transfer.event.preventDefault();
+  return 1;
+ }catch{return 0;}
+}
+
+function handleEditClipboard(event){
+ const key=pendingClipboardKey;
+ if(clipboardTransfer||!key||key.action!==event.type||key.story!==selected?.name||
+    event.target!==key.target||document.activeElement!==key.target||
+    !event.isTrusted||event.defaultPrevented||!event.clipboardData||!event.cancelable)return;
+ pendingClipboardKey=null;
+ try{
+  let bytes=new Uint8Array();
+  if(event.type==='paste'){
+   const value=event.clipboardData.getData('text/plain');
+   if(!value||value.length>clipboardByteLimit){event.preventDefault();return;}
+   bytes=encoder.encode(value);
+   if(bytes.length>clipboardByteLimit){event.preventDefault();return;}
+  }
+  withUtf8(bytes,(pointer,length)=>{
+   clipboardTransfer={event,pointer,length};
+   try{
+    // Use the original browser key and the CUI reducer during the clipboard event.
+    wasm.gallery_keyboard_event(3,key.key,key.modifiers,key.repeat,0,0);
+    render();
+   }finally{
+    clipboardTransfer=null;
+    if(length)new Uint8Array(wasm.memory.buffer,pointer,length).fill(0);
+   }
+  });
+ }catch(error){fatal(error);}
+}
+for(const type of ['copy','cut','paste'])document.addEventListener(type,handleEditClipboard);
+
 function withUtf8(bytes, callback){
  const pointer=bytes.length?wasm.malloc(bytes.length):0;
  if(bytes.length&&!pointer)throw Error('CUI input allocation failed');
@@ -1830,7 +1898,12 @@ function syncImeTarget(){
 const keys={Tab:1,Enter:2,' ':3,Escape:4,ArrowLeft:5,ArrowRight:6,ArrowUp:7,ArrowDown:8,Home:9,End:10,Backspace:11,Delete:12,PageUp:19,PageDown:20};
 function keyIdentity(key){return keys[key]||(key.length===1?wasm.gallery_key_identity(key.charCodeAt(0)):0);}
 function plainCharacterInput(e){return e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing;}
-function prefersCharacterInput(e){return plainCharacterInput(e)&&Array.from({length:wasm.gallery_semantic_count()},(_,i)=>i).some(i=>wasm.gallery_semantic(i,0)===6&&wasm.gallery_semantic(i,7));}
+function focusedGalleryTextbox(){
+ const count=wasm.gallery_semantic_count();
+ for(let i=0;i<count;i++)if(wasm.gallery_semantic(i,0)===6&&wasm.gallery_semantic(i,7))return true;
+ return false;
+}
+function prefersCharacterInput(e){return plainCharacterInput(e)&&focusedGalleryTextbox();}
 function mods(e){return(e.shiftKey?1:0)|(e.ctrlKey?2:0)|(e.altKey?4:0)|(e.metaKey?8:0);}
 const pointerButton=e=>e.button===2?1:e.button===1?2:0;
 let suppressCompatibilityMouse=false;
@@ -1927,7 +2000,7 @@ canvas.addEventListener('lostpointercapture',e=>{const t=pageTouches.get(e.point
 canvas.addEventListener('pointercancel',e=>{const t=pageTouches.get(e.pointerId);pageTouches.delete(e.pointerId);if(!t?.owned)wasm?.gallery_touch(7,0,0,e.pointerId,e.pointerType==='touch'?1:2);requestFrame();});
 canvas.addEventListener('blur',e=>{if(secureInput.element&&e.relatedTarget===secureInput.element)return;pointerFocusLoss();wasm?.gallery_focus(0xffffffff);requestFrame();});
 function handleCanvasKey(e,type){
- if(!wasm)return;const key=keyIdentity(e.key);
+ if(!wasm||deferClipboardKey(e,type))return;const key=keyIdentity(e.key);
  if(e.key==='Tab'&&orderedTimeField()){
   if(type!==3||e.ctrlKey||e.metaKey||e.altKey||composing||e.isComposing)return;
   if(e.repeat){e.preventDefault();return;}
@@ -2011,7 +2084,7 @@ $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();
 try{
  const [response,data,docs,presets]=await Promise.all([fetch('./gallery.wasm?v=__CUI_WASM_VERSION__'),fetch('./catalog.json',{cache:'no-cache'}).then(r=>r.json()),fetch('./docs.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch('./themes.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;
  const module=await WebAssembly.compile(await response.arrayBuffer());
- const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{ctx.font=canvasFont(size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{ctx.font=canvasFont(size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;}}};
+ const imports={wasi_snapshot_preview1:wasiImports(),host:{measure:(ptr,len,size)=>{ctx.font=canvasFont(size);return ctx.measureText(stringAt(ptr,len)).width;},measure_styled:(ptr,len,size,weight,italic,monospace,familyId)=>{ctx.font=canvasFont(size,weight,!!italic,!!monospace,familyId>>>0);return ctx.measureText(stringAt(ptr,len)).width;},font_metrics:(size,weight,italic,monospace,familyId,pointer)=>{const metrics=canvasFontMetrics(size,weight,!!italic,!!monospace,familyId>>>0);if(!metrics)return 0;new Float32Array(wasm.memory.buffer,pointer,3).set(metrics);return 1;},clipboard_text:clipboardText,clipboard_write:clipboardWrite}};
  const instance=await WebAssembly.instantiate(module,imports);wasm=instance.exports;wasm._initialize();shadowRenderer=createCuiShadowRenderer(cuiShadowWasmRasterizer(wasm));if(!wasm.gallery_init())throw Error('CUI initialization failed');
  let saved;try{saved=localStorage.getItem('cui.theme');}catch{}themeChoice=saved==='system'||saved==='high-contrast'||themes.some(theme=>theme.id===saved)?saved:'system';buildPaletteMenu();syncTheme();
  const regexOption=$('input-mode').querySelector('option[value="9"]');regexOption.disabled=!wasm.gallery_regex_available();regexOption.textContent=regexOption.disabled?'Unicode letters · regex (unavailable)':'Unicode letters · regex';

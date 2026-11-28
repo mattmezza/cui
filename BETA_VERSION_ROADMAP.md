@@ -219,7 +219,9 @@ Beta is ready only when all five outcomes below have evidence:
    Immediate C, retained C, Python, JavaScript, TypeScript, Go and Rust can
    override individual shortcuts. The retained APIs cover Input, Textarea,
    Editor, Input Group and NumberInput. Composed and segmented controls keep
-   their own key policies.
+   their own key policies. Headless Chromium verifies clipboard shortcuts,
+   Unicode and Undo in the WASM gallery. Browser context-menu and mobile
+   clipboard actions remain open.
    [Keyboard editing guide](docs/INPUT.md#default-keyboard-editing)
 5. **Distribution.** Complete the PyPI, npm and crates.io publication gates and
    keep GitHub release assets and the Go module reproducible.

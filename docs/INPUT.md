@@ -36,6 +36,8 @@ the caret is animating.
 | Command+Up/Down | Move to the value edges | Move to the document edges |
 | Shift with a movement key | Extend selection | Extend selection |
 | Up/Down | Keep the caret in place | Move between visual rows |
+| Page Up/Down | Keep the caret in place | Move by a viewport of visual rows |
+| Ctrl or Alt+Backspace/Delete | Delete by word | Delete by word |
 
 Command refers to the host's Meta modifier. Command-arrow navigation accepts
 Shift for selection. Ctrl and Alt retain their word movement on Left/Right.
@@ -53,7 +55,7 @@ TimeField use keyboard navigation specific to their cells or segments.
 
 The drawing-free `cui_base_input_ex` accepts a host-defined pointer-to-byte-offset callback and reduces pointer, keyboard, text and clipboard events in order. Readonly fields allow navigation, selection and copying while rejecting mutations. Disabled fields ignore input. Semantics carry readonly, required, invalid and multiline states. Validation flags are controlled by the application; this API does not infer validation rules.
 
-Control/Meta+C copies the selection; X removes it only after a successful copy; V validates and inserts the returned UTF-8 text atomically. Missing/rejected clipboard access reports `CUI_EDIT_CLIPBOARD_UNAVAILABLE`, preserving the text. Control/Meta+Z, Shift+Z and Y use bounded editor history. `cui_edit_apply_event` lets other compound inputs preserve their own event ordering. Browser clipboard permissions and asynchronous integration belong to the browser adapter. The separate [IME guide](IME.md) covers preedit, commit and host caret geometry.
+Control/Meta+C copies the selection; X removes it only after a successful copy; V validates and inserts the returned UTF-8 text atomically. Missing/rejected clipboard access reports `CUI_EDIT_CLIPBOARD_UNAVAILABLE`, preserving the text. Control/Meta+Z, Shift+Z and Y use bounded editor history. `cui_edit_apply_event` lets other compound inputs preserve their own event ordering. Clipboard integration belongs to the host. The [WASM gallery](WEB_GALLERY.md) uses trusted browser copy, cut and paste events for these shortcuts in its text fields. The separate [IME guide](IME.md) covers preedit, commit and host caret geometry.
 
 For work triggered by Enter, use the [retained Submit event](INPUT_SUBMIT.md).
 Change reports applied edits. Use `on_text_change` in Python, JavaScript,

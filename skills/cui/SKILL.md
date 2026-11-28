@@ -478,7 +478,10 @@ key chords on Input, Textarea, Editor, Input Group and NumberInput. Empty
 restores defaults. Python, JS/TS and Rust use `supports_edit_shortcuts` and
 `suppress_edit_keys`. Go uses `SupportsEditShortcuts` and `SuppressEditKeys`.
 Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
-examples and the exclusions for composed controls. In Command and ComboBox,
+examples and the exclusions for composed controls. For copy, cut and paste,
+supply a clipboard-capable host. The WASM gallery uses trusted keyboard
+clipboard events for its Input, Textarea, Editor and selected compound fields.
+In Command and ComboBox,
 plain Up/Down navigate results and Command+Up/Down moves the query caret,
 including Shift selection. In an open ComboBox, plain Home/End navigate results
 and modified Home/End act on the query. `docs/INPUT_SUBMIT.md`

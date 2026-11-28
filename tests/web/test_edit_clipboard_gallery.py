@@ -1,0 +1,212 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright==1.58.0"]
+# ///
+"""Drive real Chromium keyboard clipboard actions against the WASM gallery."""
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import threading
+from playwright.sync_api import sync_playwright
+from test_touch_components import Audit
+
+
+def focus_field(audit, name=None, readonly=False):
+    field = audit.target(name, 6)
+    point = audit.point(field, .25, .2)
+    audit.page.mouse.click(point['x'], point['y'])
+    audit.page.wait_for_function(
+        'i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=field['i'])
+    target = 'preview' if readonly else 'cui-ime-input'
+    audit.page.wait_for_function('id=>document.activeElement.id===id', arg=target)
+
+
+def read_clipboard(page):
+    return page.evaluate('navigator.clipboard.readText()')
+
+
+def write_clipboard(page, value):
+    page.evaluate('value=>navigator.clipboard.writeText(value)', value)
+
+
+def expect_length(page, stat, expected):
+    page.wait_for_function(f'n=>cuiGallery.exports.{stat}===n', arg=len(expected.encode()))
+
+
+def round_trip(audit, component, name, stat, value):
+    audit.route(component)
+    focus_field(audit, name)
+    page = audit.page
+    press = page.keyboard.press
+    write_clipboard(page, value)
+    press('Control+a')
+    press('Control+v')
+    expect_length(page, stat, value)
+    assert page.locator('#cui-ime-input').input_value() == ''
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+a')
+    press('Control+c')
+    assert read_clipboard(page) == value
+    expect_length(page, stat, value)
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+x')
+    expect_length(page, stat, '')
+    assert read_clipboard(page) == value
+    press('Control+z')
+    expect_length(page, stat, value)
+    return value
+
+
+def check_input(audit):
+    stat = 'gallery_input_selection(2)'
+    value = round_trip(audit, 'Input', 'Display name', stat, 'é😀 alpha')
+    page = audit.page
+    press = page.keyboard.press
+    selection = """([anchor,caret])=>{
+        const get=cuiGallery.exports.gallery_input_selection;
+        return get(0)===anchor&&get(1)===caret;
+    }"""
+    press('Home')
+    page.wait_for_function(selection, arg=[0, 0])
+    press('End')
+    page.wait_for_function(selection, arg=[12, 12])
+    press('Control+ArrowLeft')
+    page.wait_for_function(selection, arg=[7, 7])
+    press('Control+Shift+ArrowRight')
+    page.wait_for_function(selection, arg=[7, 12])
+    press('Control+c')
+    assert read_clipboard(page) == 'alpha'
+    for refused in ('', 'é' * 40_000, 'b' * 2048):
+        write_clipboard(page, refused)
+        press('Control+a')
+        press('Control+v')
+        expect_length(page, stat, value)
+        assert value in audit.texts()
+    audit.configure('input-mode', 1)
+    focus_field(audit, 'Display name', readonly=True)
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+a')
+    press('Control+c')
+    assert read_clipboard(page) == value
+    press('Control+x')
+    press('Control+v')
+    expect_length(page, stat, value)
+    assert value in audit.texts()
+
+    audit.configure('input-mode', 4)
+    focus_field(audit)
+    press('Control+a')
+    write_clipboard(page, 'masked é😀')
+    press('Control+v')
+    expect_length(page, stat, 'masked é😀')
+    press('Control+a')
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+c')
+    press('Control+x')
+    expect_length(page, stat, 'masked é😀')
+    assert read_clipboard(page) == 'clipboard sentinel'
+    assert page.locator('#cui-ime-input').input_value() == ''
+
+
+def check_editor_ranges(audit):
+    stat = 'gallery_editor_stat(2)'
+    value = 'one\ntwo\nend'
+    page = audit.page
+    press = page.keyboard.press
+    press('Control+a')
+    write_clipboard(page, value)
+    press('Control+v')
+    expect_length(page, stat, value)
+    press('Control+Home')
+    for count in (2, 3):
+        press('Control+Alt+ArrowDown')
+        page.wait_for_function('n=>cuiGallery.exports.gallery_editor_stat(13)===n', arg=count)
+    press('Shift+End')
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+x')
+    expect_length(page, stat, '\n\n')
+    assert read_clipboard(page) == value
+    restored = 'red\nfox\nsky'
+    write_clipboard(page, restored)
+    press('Control+v')
+    expect_length(page, stat, restored)
+    press('Escape')
+    press('Control+a')
+    write_clipboard(page, 'clipboard sentinel')
+    press('Control+c')
+    assert read_clipboard(page) == restored
+
+
+def check_compound_fields(audit):
+    page = audit.page
+    for component, field, value, paint in (
+        ('Input Group', None, 'clipboard-address', 'clipboard-address'),
+        ('Form', 'Name', 'Clipboard name', 'Clipboard name'),
+        ('Form', 'Work email', 'ada@example.com', 'ada@example.com'),
+        ('Toolbar', None, 'Find clipboard', 'Find clipboard'),
+        ('Command', None, 'switch', 'Switch workspace'),
+    ):
+        audit.route(component)
+        focus_field(audit, field)
+        write_clipboard(page, value)
+        page.keyboard.press('Control+a')
+        page.keyboard.press('Control+v')
+        assert paint in audit.texts(), (component, audit.texts())
+        write_clipboard(page, 'clipboard sentinel')
+        page.keyboard.press('Control+a')
+        page.keyboard.press('Control+c')
+        assert read_clipboard(page) == value, component
+
+
+def check_dom_input(page):
+    # A normal HTML field still gets the browser's ordinary clipboard behavior.
+    page.evaluate("""() => {
+        const input = document.createElement('input');
+        input.id = 'clipboard-test';
+        document.body.append(input);
+        input.focus({preventScroll:true});
+    }""")
+    write_clipboard(page, 'ordinary DOM input')
+    page.keyboard.press('Control+v')
+    assert page.locator('#clipboard-test').input_value() == 'ordinary DOM input'
+    page.keyboard.press('Control+a')
+    page.keyboard.press('Control+x')
+    assert page.locator('#clipboard-test').input_value() == ''
+    assert read_clipboard(page) == 'ordinary DOM input'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium')
+    args = parser.parse_args()
+
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=args.directory.resolve())) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as playwright:
+                launch = {'executable_path': args.chromium} if args.chromium else {}
+                browser = playwright.chromium.launch(headless=True, **launch)
+                audit = Audit(browser, f'http://127.0.0.1:{server.server_port}')
+                audit.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+                check_input(audit)
+                round_trip(audit, 'Textarea', None, 'gallery_textarea_stats(0)', 'café\n😀 row')
+                round_trip(audit, 'Editor', 'C code editor', 'gallery_editor_stat(2)', 'éclair\n😀 code')
+                check_editor_ranges(audit)
+                check_compound_fields(audit)
+                check_dom_input(audit.page)
+                assert not audit.errors, audit.errors
+                browser.close()
+        finally:
+            server.shutdown()
+    print('WASM gallery keyboard clipboard, readonly and masked input, and ordinary DOM editing: PASS')
+
+
+if __name__ == '__main__':
+    main()

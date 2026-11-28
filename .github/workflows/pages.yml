@@ -217,9 +217,11 @@ jobs:
       - name: Gallery controlled joined button collections
         if: ${{ matrix.shard == 1 }}
         run: uv run tests/web/test_button_collection_gallery.py
-      - name: Gallery password modes and secure host bridge
+      - name: Gallery keyboard clipboard and secure input
         if: ${{ matrix.shard == 2 }}
-        run: uv run tests/web/test_password_gallery.py
+        run: |
+          uv run tests/web/test_edit_clipboard_gallery.py
+          uv run tests/web/test_password_gallery.py
       - name: Secure Input native composition cancellation and recovery
         if: ${{ matrix.shard == 3 }}
         run: uv run tests/web/test_secure_input.py --output build/secure-input-proof

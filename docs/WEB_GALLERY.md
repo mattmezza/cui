@@ -43,6 +43,7 @@ Run the meaningful browser checks with pinned Playwright 1.58.0:
 uv run --with playwright==1.58.0 playwright install chromium
 uv run tests/web/test_browser.py
 uv run tests/web/test_time_field.py --directory build/web
+uv run tests/web/test_edit_clipboard_gallery.py --directory build/web
 ```
 
 The focused TimeField gate independently checks real pointer/keyboard input,
@@ -52,9 +53,25 @@ catalog or platform coverage.
 
 CI may use `playwright install --with-deps chromium` on its disposable runner. An installed Chromium can instead be selected with `--chromium /absolute/path/to/chrome`. Tests serve the artifact beneath `/cui/`, instantiate the real WASM, exercise pointer activation, keyboard activation, disabled behavior, checkbox state, slider stepping and input editing; exercise delayed tooltip open/Escape, hover-card close, popup selection/menu activation, modal Tab trapping, Escape trigger-focus restoration and tab arrow navigation; inspect all live stories; verify all 78 entries, search, themes, pending entries and narrow layout. There is no mocked C implementation.
 
-Limitations: Canvas text uses browser system fonts rather than native FreeType/HarfBuzz. IME composition, clipboard support beyond the optional browser Clipboard API, mobile soft keyboard, complete screen-reader focus synchronization and browser accessibility parity are pending. The host mirrors current interactive semantics into hidden ARIA elements, but that is experimental and does not establish a complete accessibility bridge. Images, shadows, device-loss handling and unrelated unimplemented draw capabilities are not simulated.
+Canvas text uses browser system fonts rather than native FreeType/HarfBuzz. The focused IME proxy covers composition in the tested fields. Mobile soft keyboard and complete screen-reader focus synchronization and browser accessibility parity remain open. The host mirrors current interactive semantics into hidden ARIA elements, but that is experimental and does not establish a complete accessibility bridge. Images, shadows, device-loss handling and unrelated unimplemented draw capabilities are not simulated.
 
-The Clipboard story bridges actual CUI buttons to navigator.clipboard and reports denied/unavailable access; secure context and browser permission rules apply. Focus Trap demonstrates a core modal scope with Tab cycling and Escape/close trigger restoration.
+The Clipboard story bridges actual CUI buttons to `navigator.clipboard` and
+reports denied or unavailable access. Secure context and browser permission
+rules apply.
+
+For keyboard editing, Input, Input Group, Form fields, Textarea, Editor document,
+Toolbar Find and Command query use the browser’s trusted copy, cut and paste
+events for Ctrl or Command+C/X/V. The host hands the plain text to the existing
+CUI editor synchronously. It accepts paste up to 64 KiB of UTF-8 before the
+field applies its own validation and capacity. Empty and oversized clipboard
+payloads leave the field unchanged. Read-only Input can copy and masked Input
+can paste. Masked text cannot be copied or cut. The Chromium test drives real
+Ctrl shortcuts, including Unicode, Undo and Editor paste across selections.
+Context-menu routing, mobile clipboard actions and physical Command shortcuts
+remain unverified.
+
+Focus Trap demonstrates a core modal scope with Tab cycling and focus
+restoration when dismissed with Escape or Close.
 
 The minimal WASI host grants no filesystem or environment access. WebAssembly exports expose draw and semantic scalar accessors instead of relying on C structure offsets or leaking platform types into the public CUI API. The shader/native GPU adapters are not linked into this Canvas host.
 
@@ -143,7 +160,7 @@ The homepage's light and dark workspace images show the actual CUI WebAssembly r
 
 Dock's gallery opts into `cui_dock_create_nary`: repeated horizontal splits become siblings under a stable split node. The browser suite splits three panes and drags the second divider, checking that only its two neighbors resize; reset, zoom and cross-region tab transfer remain covered. Existing applications retain binary/v1 behavior with `cui_dock_create`.
 
-Editor's gallery attaches eight live selection slots, bounded history snapshots and measured-column anchors. Ctrl/Alt+Up/Down or Alt-click adds cursors; text is inserted at each cursor as one undoable edit, and Escape collapses extras. The browser checks three-cursor typing and collection restoration through Undo/Redo. Further multi-range clipboard, indentation, rectangular dragging and IME behavior remain separate source work.
+Editor's gallery attaches eight live selection slots, bounded history snapshots and measured-column anchors. Ctrl/Alt+Up/Down or Alt-click adds cursors; text is inserted at each cursor as one undoable edit, and Escape collapses extras. The browser checks three-cursor typing and collection restoration through Undo/Redo. The keyboard clipboard test also verifies cutting three selected rows and distributing a three-line paste across the retained selections.
 
 ## Calendar and hex-entry examples
 

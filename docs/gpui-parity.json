@@ -5364,8 +5364,10 @@
             "tests/unit/test_edit.c",
             "tests/unit/test_editor.c",
             "tests/web/test_browser.py",
+            "tests/web/test_edit_clipboard_gallery.py",
             "docs/EDITOR.md"
-          ]
+          ],
+          "scope": "Headless Chromium verifies cutting three selections and distributing one pasted line per retained selection."
         }
       ],
       "upstream_doc": {
@@ -5629,8 +5631,10 @@
           "name": "ordered host clipboard and undo/redo shortcuts",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_input.c"
-          ]
+            "tests/unit/test_input.c",
+            "tests/web/test_edit_clipboard_gallery.py"
+          ],
+          "scope": "Headless Chromium exercises trusted Ctrl copy, cut and paste, read-only copy, masked copy/cut denial, oversized paste rejection and Undo. Context-menu and mobile clipboard actions remain open."
         },
         {
           "name": "current-width horizontal scroll, caret and IME during grow resize",
@@ -6638,8 +6642,10 @@
           "name": "clipboard, undo history and multiline semantics",
           "status": "tested",
           "evidence": [
-            "tests/unit/test_textarea.c"
-          ]
+            "tests/unit/test_textarea.c",
+            "tests/web/test_edit_clipboard_gallery.py"
+          ],
+          "scope": "Headless Chromium round-trips Unicode multiline text through Ctrl copy, cut and paste and restores the cut with Undo."
         },
         {
           "name": "optional retained Textarea layout, placeholder and editing policy across bindings",

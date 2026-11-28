@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The WASM gallery supports keyboard copy, cut and paste in Input, Input Group,
+  Form fields, Textarea, Editor, Toolbar Find and Command query. Editor can
+  distribute pasted lines among multiple selections. Read-only Input allows
+  copying and masked Input protects its content from copy and cut.
 - The Go and Rust controlled Slider examples can open native SDL windows and
   show proposed and confirmed values. The clean-install package smoke tests
   run acceptance, vertical rejection and single-thumb modes headlessly.

@@ -5121,7 +5121,11 @@
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
         "bindings/typescript/components.typecheck.ts",
-        "tests/unit/test_bridge_input_submit.c"
+        "tests/unit/test_bridge_input_submit.c",
+        "bindings/python/test_input_submit.py",
+        "bindings/node/test/input-submit.test.cjs",
+        "bindings/go/cui/input_submit_test.go",
+        "bindings/rust/tests/input_submit.rs"
       ],
       "status": "tested",
       "platforms": {
@@ -5134,7 +5138,7 @@
         "Composed history, grapheme navigation, focus/rebind grouping and vertical-key delegation are tested. Bounded single-line whole-value acceptance and opt-in CR/LF normalization are tested, including IME endpoint mapping and rejected host commit cancellation. Bounded single-line pattern and grouped-number formatting are tested; multiline, token and multiple-selection masks, enabled NUL separators and full content-type/lifecycle behavior remain incomplete; the optional pinned whole-value Unicode regex provider is a separately tested subset; see docs/INPUT_ACCEPTANCE.md, docs/INPUT_NORMALIZATION.md and docs/INPUT_REFERENCE_CONTRACTS.md.",
         "Opt-in hidden/revealed password and new-password purposes, scalar-bullet presentation, guarded clipboard, finalized focus generations, native SDL input hints and transient secure browser proxy pass headless/native/browser tests. Actual window-blur handler clears preedit DOM data. Physical OS autofill/privacy, all content purposes and complete accessibility remain unverified; see docs/PASSWORD_INPUT_STAGE2.md.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
-        "Retained C, Python, JavaScript and TypeScript can opt into Submit with a copied value at each eligible Enter. Go and Rust retain Change delivery and omit Submit."
+        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5369,7 +5373,11 @@
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
         "bindings/typescript/components.typecheck.ts",
-        "tests/unit/test_bridge_input_submit.c"
+        "tests/unit/test_bridge_input_submit.c",
+        "bindings/python/test_input_submit.py",
+        "bindings/node/test/input-submit.test.cjs",
+        "bindings/go/cui/input_submit_test.go",
+        "bindings/rust/tests/input_submit.rs"
       ],
       "status": "tested",
       "platforms": {},
@@ -5377,7 +5385,7 @@
         "Reference audit remains in progress; actual gallery composition and state tests exist.",
         "Uses retained single-line Input; multiline, IME, grapheme and native accessibility limitations remain.",
         "Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
-        "Retained C, Python, JavaScript and TypeScript can opt into Submit with a copied value at each eligible Enter. Go and Rust retain Change delivery and omit Submit."
+        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies."
       ],
       "owner": "forms",
       "last_verified_commit": null,

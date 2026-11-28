@@ -3,9 +3,9 @@
 Reviewed against `a9dd65c5`. Immediate C already exposes eligible Enter
 submissions through [Input events](../TEXT_INPUT_STYLED_EVENTS.md) and
 [InputGroup events](../INPUT_GROUP_EVENTS.md). This checkpoint proposes an
-opt-in retained submission notification using the existing queue. Retained C,
-Python, JavaScript and TypeScript implement the contract. Go and Rust remain
-open. [Submit guide](../INPUT_SUBMIT.md)
+opt-in retained submission notification using the existing queue.
+Retained C, Python, JavaScript, TypeScript, Go and Rust implement the
+contract. [Submit guide](../INPUT_SUBMIT.md)
 
 | Surface | State, results and timing at checkpoint | Ownership and forwarding |
 | --- | --- | --- |

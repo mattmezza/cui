@@ -121,7 +121,8 @@ class InputSubmit(unittest.TestCase):
             with self.assertRaises(TypeError):
                 c.input("title").on_submit(None)
             field = c.input("title").capture_submit()
-            root = c.column().children(c.settings("prefs").children(c.item("row").children(field)))
+            section = c.item("page").children(c.item("group").children(field))
+            root = c.column().children(c.settings("prefs").children(section))
             with self.assertRaisesRegex(ValueError, "built-in Settings"):
                 app.mount(root)
             app.mount(c.column().children(c.input("other")))

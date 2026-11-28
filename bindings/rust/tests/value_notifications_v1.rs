@@ -766,6 +766,7 @@ fn real_interaction_notification_v1_mixed_fifo() {
             Command,
             TreeChange,
             TreeActivation,
+            InputSubmit,
             ButtonGroupChange
         ]
     );

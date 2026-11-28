@@ -29,6 +29,8 @@ mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
 mod edit_shortcuts;
 pub use edit_shortcuts::{EditKeyChord, EditShortcutKey};
+mod input_submit;
+pub use input_submit::InputSubmitNotificationV1;
 mod input_layout;
 pub use input_layout::{InputLayout, InputTextAlign};
 mod textarea_layout;
@@ -211,6 +213,7 @@ union NotificationValueRawV1 {
     command: command_notifications::CommandRawV1,
     tree: tree_notifications::TreeRawV1,
     tree_activation: tree_notifications::TreeActivationRawV1,
+    input_submit: input_submit::SubmitRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -530,7 +533,9 @@ fn decode_value_notification_text_v1(
         || raw.legacy.frame != raw.frame
         || raw.legacy.node != raw.node
         || raw.legacy.kind != legacy_kind
-        || !(1..=3).contains(&raw.kind)
+        || !(1..=input_submit::SUBMIT_KIND).contains(&raw.kind)
+        || ((raw.kind == input_submit::SUBMIT_KIND)
+            != (raw.payload_kind == input_submit::PAYLOAD_V1))
         || ((raw.flags & 1 != 0) != (raw.frame != 0))
         || (((2..=4).contains(&raw.payload_kind)
             || raw.payload_kind == attachment::ACTION_PAYLOAD_V1
@@ -541,7 +546,8 @@ fn decode_value_notification_text_v1(
             || interaction_notifications::is_picker_payload(raw.payload_kind)
             || raw.payload_kind == command_notifications::PAYLOAD_V1
             || raw.payload_kind == tree_notifications::PAYLOAD_V1
-            || raw.payload_kind == tree_notifications::ACTIVATION_PAYLOAD_V1)
+            || raw.payload_kind == tree_notifications::ACTIVATION_PAYLOAD_V1
+            || raw.payload_kind == input_submit::PAYLOAD_V1)
             && enabled & (1 << raw.payload_kind) == 0)
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);
@@ -1371,6 +1377,7 @@ pub struct App {
     id: u64,
     callbacks: HashMap<(RawNode, u32), Rc<RefCell<Callback>>>,
     button_groups: button_group::Handlers,
+    input_submit: input_submit::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1566,6 +1573,7 @@ impl App {
             id,
             callbacks: HashMap::new(),
             button_groups: button_group::Handlers::default(),
+            input_submit: input_submit::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1608,13 +1616,15 @@ impl App {
         // A successful parent removal retires every descendant generation.
         // Text support and previous-frame geometry do not establish liveness.
         const STALE_HANDLE: u32 = 4;
-        self.callbacks.retain(|(node, _), _| {
+        let still_live = |node: &RawNode| {
             let mut required = 0;
             *node != raw
                 && unsafe {
                     cui_bridge_get_text(app, *node, std::ptr::null_mut(), 0, &mut required)
                 } != STALE_HANDLE
-        });
+        };
+        self.callbacks.retain(|(node, _), _| still_live(node));
+        self.input_submit.callbacks.retain(|node, _| still_live(node));
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2814,6 +2824,13 @@ impl App {
         loop {
             let (e, text) = match self.next_retained_event()? {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
+                Some(button_group::DispatchEvent::Submit(node, submit)) => {
+                    if let Some(handler) = self.input_submit.callbacks.get_mut(&node) {
+                        handler(&submit);
+                        count += 1;
+                    }
+                    continue;
+                }
                 Some(button_group::DispatchEvent::Group(node, change)) => {
                     self.dispatch_button_group_change(node, &change);
                     count += 1;

@@ -1,8 +1,8 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
-    check, cui_bridge_get_text, cui_bridge_node_create, read_notification_text_v1, string, App,
-    Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
-    RawNode, Result, SelectionChangeV1, NOTIFICATION_PROTOCOL_ERROR,
+    check, cui_bridge_get_text, cui_bridge_node_create, input_submit, read_notification_text_v1,
+    string, App, Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1,
+    NotificationV1, RawNode, Result, SelectionChangeV1, NOTIFICATION_PROTOCOL_ERROR,
 };
 use std::{
     collections::HashMap,
@@ -249,6 +249,7 @@ impl Handlers {
 pub(super) enum DispatchEvent {
     Legacy(EventEx, String),
     Group(RawNode, ButtonGroupChange),
+    Submit(RawNode, super::InputSubmitNotificationV1),
 }
 
 /// A copied native record with storage bounded by the bridge's child limit.
@@ -522,7 +523,8 @@ impl App {
             || notification.node != legacy.node
             || notification.frame != legacy.frame
             || (interaction_mask.is_none() && notification.kind != legacy.kind)
-            || !(1..=3).contains(&legacy.kind)
+            || !(1..=input_submit::SUBMIT_KIND).contains(&legacy.kind)
+            || (legacy.kind == input_submit::SUBMIT_KIND && interaction_mask.is_none())
             || legacy.text_length as usize != length
             || length >= buffer.len()
             || buffer[length] != 0
@@ -584,16 +586,26 @@ impl App {
     }
 
     pub(super) fn next_retained_event(&self) -> Result<Option<DispatchEvent>> {
-        let Some(poll) = self
+        let submit_poll = self.input_submit.poll;
+        let Some(group_poll) = self
             .button_groups
             .poll
             .filter(|_| !self.button_groups.callbacks.is_empty())
         else {
+            if let Some(poll) = submit_poll {
+                let Some((raw, text)) =
+                    self.read_value_notification_with_mask_v1(poll, input_submit::CATEGORY_V1)?
+                else {
+                    return Ok(None);
+                };
+                return self.retained_value_for_dispatch(raw, text);
+            }
             return self
                 .read_legacy_event()
                 .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
         };
-        let Some(event) = self.read_button_group_event(poll, false, None)? else {
+        let mask = submit_poll.map(|_| input_submit::CATEGORY_V1);
+        let Some(event) = self.read_button_group_event(group_poll, false, mask)? else {
             return Ok(None);
         };
         let legacy = event.raw.notification.legacy;
@@ -602,7 +614,20 @@ impl App {
                 .decode_button_group_change(event)
                 .map(|change| Some(DispatchEvent::Group(legacy.node, change)));
         }
-        Ok(Some(DispatchEvent::Legacy(legacy, event.text)))
+        self.retained_value_for_dispatch(event.raw.notification, event.text)
+    }
+
+    fn retained_value_for_dispatch(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<Option<DispatchEvent>> {
+        if raw.payload_kind == input_submit::PAYLOAD_V1 {
+            return self
+                .decode_input_submit(raw, text)
+                .map(|submit| Some(DispatchEvent::Submit(raw.node, submit)));
+        }
+        Ok(Some(DispatchEvent::Legacy(raw.legacy, text)))
     }
 
     pub(super) fn dispatch_button_group_change(

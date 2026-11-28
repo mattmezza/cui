@@ -180,6 +180,14 @@ mounting. [Run the live inbox](VIRTUAL_LIST.md#live-updates-from-the-language-bu
 
 The composed workspace example lives at `bindings/go/examples/workspace`. From `bindings/go`, run `CUI_BRIDGE_LIBRARY=/absolute/path/to/libcui_bridge.so go run ./examples/workspace --headless` to validate native hit targets, Account/Preferences tab navigation, name editing, notifications checkbox, an older birthday, save dialog, and status update without opening a window. To use the SDL UI, run `CUI_BRIDGE_LIBRARY=/absolute/path/to/libcui_bridge.so go run ./examples/workspace --font /absolute/path/to/font.ttf`. Automated SDL runs on Linux must use invisible Xvfb, for example `xvfb-run -a env -u WAYLAND_DISPLAY CUI_BRIDGE_LIBRARY=/absolute/path/to/libcui_bridge.so go run ./examples/workspace --font /absolute/path/to/font.ttf`; native mode remains open until the user closes its window.
 
+## Handle Enter from a single-line field in Go
+
+Use `OnSubmit` on an Input or InputGroup to capture its value at each eligible
+Enter and handle it during `Dispatch` or `Run`. Probe `SupportsInputSubmit`
+with shared providers. For a manual loop, use `CaptureSubmit(true)` and read
+`PollInteractionNotificationV1` after `Step`.
+[Runnable search box and queue contract](INPUT_SUBMIT.md#go-search-box)
+
 ## Animate Radio selection from Go
 
 `Radio(key)` and `RadioGroup(key)` accept `AnimateSelection(enabled)` in a

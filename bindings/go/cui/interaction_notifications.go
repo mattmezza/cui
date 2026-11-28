@@ -23,6 +23,7 @@ const (
 	InteractionCommandV1           InteractionNotificationCategoryV1 = "command"
 	InteractionTreeChangeV1        InteractionNotificationCategoryV1 = "tree-change"
 	InteractionTreeActivationV1    InteractionNotificationCategoryV1 = "tree-activation"
+	InteractionInputSubmitV1       InteractionNotificationCategoryV1 = "input-submit"
 	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
 )
 
@@ -162,5 +163,6 @@ type InteractionNotificationV1 struct {
 	Command           *CommandNotificationV1
 	TreeChange        *TreeChangeNotificationV1
 	TreeActivation    *TreeActivationNotificationV1
+	InputSubmit       *InputSubmitNotificationV1
 	ButtonGroupChange *ButtonGroupNotificationV1
 }

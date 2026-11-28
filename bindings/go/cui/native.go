@@ -308,6 +308,9 @@ static cui_bridge_tree_notice_v1 go_notification_tree(const cui_bridge_notificat
 static cui_bridge_tree_activation_notice_v1 go_notification_tree_activation(const cui_bridge_notification_v1 *n) {
  return n->payload.tree_activation;
 }
+static cui_bridge_input_submit_notice_v1 go_notification_input_submit(const cui_bridge_notification_v1 *n) {
+ return n->payload.input_submit;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -437,6 +440,23 @@ static int go_tree_row_activation_supported(void) { return go_tree_row_activatio
 static cui_bridge_status go_tree_row_activation(cui_bridge_app *app, cui_bridge_node tree, uint32_t enabled) {
  tree_row_activation_fn set = go_tree_row_activation_setter();
  return set ? set(app, tree, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+typedef cui_bridge_status (*input_submit_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+static input_submit_fn go_input_submit_setter(void) {
+ input_submit_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_input_set_submit_notifications_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_input_set_submit_notifications_v1;
+#endif
+ return set && go_value_notification_category_supported(CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)
+     ? set : NULL;
+}
+static int go_input_submit_supported(void) { return go_input_submit_setter() != NULL; }
+static cui_bridge_status go_input_submit(cui_bridge_app *app, cui_bridge_node field, uint32_t enabled) {
+ input_submit_fn set = go_input_submit_setter();
+ return set ? set(app, field, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
 typedef cui_bridge_status (*edit_shortcuts_fn)(cui_bridge_app *, cui_bridge_node,
                                                const cui_bridge_key_chord_v1 *, uint32_t);
@@ -1382,6 +1402,8 @@ type App struct {
 	closed                           bool
 	running                          bool
 	buttonGroupEvents                bool
+	// Retain typed dispatch after disabling capture because records may be queued.
+	inputSubmitEvents bool
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1397,6 +1419,8 @@ type Node struct {
 	inputHint          string
 	textareaLayout     *TextareaLayout
 	suppressedEditKeys []EditKeyChord
+	captureSubmit      bool
+	onSubmit           func(InputSubmitNotificationV1)
 	dialogOptions      *DialogOptions
 	dialogSlot         DialogSlotRole
 	dialogAction       DialogAction
@@ -2126,7 +2150,7 @@ func (a *App) Close() error {
 	}
 	C.go_destroy(a.ptr)
 	for _, n := range a.nodes {
-		n.timeChange = nil
+		n.timeChange, n.onSubmit = nil, nil
 		if n.buttonGroup != nil {
 			n.buttonGroup.change, n.change = nil, nil
 		}
@@ -2733,6 +2757,7 @@ func (a *App) Mount(root *Node) error {
 	usesSpinner := false
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
+	usesInputSubmit := false
 	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
 	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
@@ -2767,6 +2792,15 @@ func (a *App) Mount(root *Node) error {
 			if C.go_edit_shortcuts_supported() == 0 {
 				return ErrEditShortcutsUnavailable
 			}
+		}
+		if n.captureSubmit {
+			if settingsContent {
+				return errSettingsInputSubmit
+			}
+			if C.go_input_submit_supported() == 0 {
+				return ErrInputSubmitUnavailable
+			}
+			usesInputSubmit = true
 		}
 		if n.notificationCardStyle != nil && C.go_notification_card_style_supported() == 0 {
 			return ErrNotificationCardStyleUnavailable
@@ -3435,6 +3469,11 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 		}
+		if n.captureSubmit {
+			if err := n.applyCaptureSubmit(true); err != nil {
+				return err
+			}
+		}
 		if n.attachmentOptions != nil {
 			if err := n.applyAttachmentOptions(n.attachmentOptions); err != nil {
 				return err
@@ -3630,6 +3669,7 @@ func (a *App) Mount(root *Node) error {
 	}
 	a.root = root
 	a.buttonGroupEvents = usesButtonGroupSelection
+	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	return nil
 }
 func (a *App) Step(dt float32) error {
@@ -3702,6 +3742,9 @@ func (a *App) Bounds(n *Node) (Rect, error) {
 	}
 	return Rect{float32(r.x), float32(r.y), float32(r.width), float32(r.height)}, nil
 }
+
+// PollEvent reads the extended legacy view. Opted-in fields can return
+// SUBMIT (type 4). Use PollInteractionNotificationV1 for its keyboard evidence.
 func (a *App) PollEvent() (Event, bool, error) {
 	if err := a.check(); err != nil {
 		return Event{}, false, err
@@ -4088,11 +4131,13 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 	}
 	if requiredCopy != uint32(raw.text_length)+1 || raw.legacy.text_length != raw.text_length ||
 		raw.legacy.frame_sequence != raw.frame_sequence || raw.legacy.node != raw.node || C.uint32_t(raw.legacy._type) != legacyType ||
-		raw.kind < 1 || raw.kind > 3 || ((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
+		raw.kind < 1 || raw.kind > C.CUI_BRIDGE_NOTIFY_SUBMIT ||
+		(raw.kind == C.CUI_BRIDGE_NOTIFY_SUBMIT) != (tag == C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) ||
+		((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -4181,6 +4226,15 @@ func (a *App) Dispatch() (int, error) {
 			return count, nil
 		}
 		count++
+		if delivery.submit != nil {
+			if n := delivery.submit.Node; n != nil && n.onSubmit != nil {
+				n.onSubmit(*delivery.submit)
+			}
+			if a.closed {
+				return count, nil
+			}
+			continue
+		}
 		e := delivery.Event
 		if e.Type == 1 && e.Node.click != nil {
 			e.Node.click(e)
@@ -4265,7 +4319,7 @@ func (n *Node) Remove() error {
 		if x.notificationAction {
 			x.click = nil
 		}
-		x.timeChange = nil
+		x.timeChange, x.onSubmit = nil, nil
 		if x.buttonGroup != nil {
 			x.buttonGroup.change, x.change = nil, nil
 		}
@@ -8064,6 +8118,29 @@ func (a *App) SupportsEditShortcuts() (bool, error) {
 	return C.go_edit_shortcuts_supported() != 0, nil
 }
 
+// SupportsInputSubmit reports compatible Submit capture and typed polling.
+func (a *App) SupportsInputSubmit() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_input_submit_supported() != 0, nil
+}
+
+func (n *Node) acceptsInputSubmit() bool {
+	return n.kind == C.CUI_BRIDGE_INPUT || n.kind == C.CUI_BRIDGE_INPUT_GROUP
+}
+
+func (n *Node) applyCaptureSubmit(enabled bool) error {
+	supported, err := n.app.SupportsInputSubmit()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrInputSubmitUnavailable
+	}
+	return result(C.go_input_submit(n.app.ptr, n.handle, C.uint32_t(btoi(enabled))))
+}
+
 const maxSuppressedEditKeys = C.CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1
 
 func (n *Node) acceptsEditShortcuts() bool {
@@ -8590,12 +8667,61 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 	return a.pollButtonGroupEvent(true)
 }
 
-func (a *App) pollDispatchEvent() (ButtonGroupEvent, bool, error) {
-	if a != nil && a.buttonGroupEvents {
-		return a.pollButtonGroupEvent(false)
+type retainedDispatchEvent struct {
+	ButtonGroupEvent
+	submit *InputSubmitNotificationV1
+}
+
+func (a *App) pollDispatchEvent() (retainedDispatchEvent, bool, error) {
+	if a != nil && a.inputSubmitEvents {
+		return a.pollDispatchWithSubmit()
 	}
-	event, ok, err := a.PollEvent()
-	return ButtonGroupEvent{Event: event}, ok, err
+	if a != nil && a.buttonGroupEvents {
+		event, present, err := a.pollButtonGroupEvent(false)
+		return retainedDispatchEvent{ButtonGroupEvent: event}, present, err
+	}
+	event, present, err := a.PollEvent()
+	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, present, err
+}
+
+func (a *App) pollDispatchWithSubmit() (retainedDispatchEvent, bool, error) {
+	const mask = C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
+	if err := a.check(); err != nil {
+		return retainedDispatchEvent{}, false, err
+	}
+	if a.buttonGroupEvents {
+		record, err := a.readButtonGroupNotificationV1(mask, false)
+		if record == nil || err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		raw := record.raw.notification
+		if raw.payload_kind != C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT {
+			event, err := a.decodeButtonGroupEvent(record)
+			return retainedDispatchEvent{ButtonGroupEvent: event}, err == nil, err
+		}
+		text, err := decodeValueNotificationTextV1(raw, record.text, uint32(record.required), mask)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		return a.decodeDispatchSubmit(raw, text)
+	}
+	raw, text, present, err := a.readValueNotificationMaskedV1(mask, mask, 0)
+	if !present || err != nil {
+		return retainedDispatchEvent{}, false, err
+	}
+	if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT {
+		return a.decodeDispatchSubmit(raw, text)
+	}
+	event, err := a.legacyEvent(raw.legacy, text)
+	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, err == nil, err
+}
+
+func (a *App) decodeDispatchSubmit(raw C.cui_bridge_notification_v1, text string) (retainedDispatchEvent, bool, error) {
+	submit, err := a.decodeInputSubmit(raw, text)
+	if err != nil {
+		return retainedDispatchEvent{}, false, err
+	}
+	return retainedDispatchEvent{submit: &submit}, true, nil
 }
 
 func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool, error) {
@@ -8610,21 +8736,26 @@ func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool,
 	if err != nil || record == nil {
 		return ButtonGroupEvent{}, false, err
 	}
+	event, err := a.decodeButtonGroupEvent(record)
+	return event, err == nil, err
+}
+
+func (a *App) decodeButtonGroupEvent(record *buttonGroupRecordV1) (ButtonGroupEvent, error) {
 	notification := record.raw.notification
 	change := record.raw.change
 	event, err := a.legacyEvent(notification.legacy, string(record.text[:notification.text_length]))
 	if err != nil {
-		return ButtonGroupEvent{}, false, err
+		return ButtonGroupEvent{}, err
 	}
 	output := ButtonGroupEvent{Event: event}
 	if change.mode == C.CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 && record.count == 0 {
-		return output, true, nil
+		return output, nil
 	}
 	output.Change, err = a.decodeButtonGroupChangeV1(event, notification.node_kind, record)
 	if err != nil {
-		return ButtonGroupEvent{}, false, err
+		return ButtonGroupEvent{}, err
 	}
-	return output, true, nil
+	return output, nil
 }
 
 type buttonGroupRecordV1 struct {
@@ -8713,6 +8844,7 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_COMMAND_V1, InteractionCommandV1},
 	{C.CUI_BRIDGE_VALUE_TREE_V1, InteractionTreeChangeV1},
 	{C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, InteractionTreeActivationV1},
+	{C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1, InteractionInputSubmitV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -8851,6 +8983,10 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value TreeActivationNotificationV1
 		value, err = a.decodeTreeActivationNotificationV1(raw)
 		notice.TreeActivation = &value
+	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
+		var value InputSubmitNotificationV1
+		value, err = a.decodeInputSubmit(raw, text)
+		notice.InputSubmit = &value
 	default:
 		value, present, err := a.decodeValueNotificationV1(raw, text)
 		if !present || err != nil {
@@ -8862,6 +8998,38 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		return InteractionNotificationV1{}, false, err
 	}
 	return notice, true, nil
+}
+
+func (a *App) decodeInputSubmit(raw C.cui_bridge_notification_v1, text string) (InputSubmitNotificationV1, error) {
+	wire := C.go_notification_input_submit(&raw)
+	const hasText = C.CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1
+	const hasIndex = C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1
+	const modifiers = ModShift | ModCtrl | ModAlt | ModMeta
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_SUBMIT ||
+		(raw.node_kind != C.CUI_BRIDGE_INPUT && raw.node_kind != C.CUI_BRIDGE_INPUT_GROUP) ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) || raw.text_length > 4096 ||
+		(wire.source != 0 && wire.source != C.CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1) ||
+		!validActivationEvidenceV1(wire.source, wire.flags&^hasText, wire.event_index) ||
+		wire.modifiers&^C.uint32_t(modifiers) != 0 ||
+		(wire.flags&hasIndex == 0 && wire.modifiers != 0) ||
+		(wire.flags&hasText == 0 && raw.text_length != 0) {
+		return InputSubmitNotificationV1{}, errors.New("invalid Input submit notification")
+	}
+	notice := InputSubmitNotificationV1{
+		Handle: Handle{uint32(raw.node.slot), uint32(raw.node.generation)},
+		Node:   a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind), Frame: uint64(raw.frame_sequence),
+		Legacy: copyLegacySnapshotV1(raw.legacy, text), Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&hasText != 0 {
+		notice.Text = &text
+	}
+	if wire.flags&hasIndex != 0 {
+		index, modifiers := uint32(wire.event_index), uint32(wire.modifiers)
+		notice.EventIndex, notice.Modifiers = &index, &modifiers
+	}
+	return notice, nil
 }
 
 func (a *App) decodeCommandNotificationV1(raw C.cui_bridge_notification_v1, text string) (CommandNotificationV1, error) {

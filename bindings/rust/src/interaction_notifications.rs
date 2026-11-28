@@ -1,11 +1,11 @@
 use crate::{
     attachment, checked_value_notification_functions_v1, combobox_notifications,
-    command_notifications, dialog, menu_command_notifications, App, AttachmentActionNotificationV1,
-    ButtonGroupChange, ComboBoxChangeNotificationV1, CommandNotificationV1, Date,
-    DialogActionNotificationV1, DialogCloseNotificationV1, Kind, MenuCommandNotificationV1,
-    tree_notifications, MetadataV1, NotificationRawV1, RawNode, Result, Time,
-    TreeActivationNotificationV1, TreeChangeNotificationV1, ValueNotificationV1,
-    NOTIFICATION_PROTOCOL_ERROR,
+    command_notifications, dialog, input_submit, menu_command_notifications, tree_notifications,
+    App, AttachmentActionNotificationV1, ButtonGroupChange, ComboBoxChangeNotificationV1,
+    CommandNotificationV1, Date, DialogActionNotificationV1, DialogCloseNotificationV1,
+    InputSubmitNotificationV1, Kind, MenuCommandNotificationV1, MetadataV1, NotificationRawV1,
+    RawNode, Result, Time, TreeActivationNotificationV1, TreeChangeNotificationV1,
+    ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
 };
 
 const DATE_PAYLOAD: u32 = 13;
@@ -34,6 +34,7 @@ pub enum InteractionNotificationCategoryV1 {
     Command,
     TreeChange,
     TreeActivation,
+    InputSubmit,
     ButtonGroupChange,
 }
 
@@ -54,6 +55,7 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         (1 << command_notifications::PAYLOAD_V1, Command),
         (1 << tree_notifications::PAYLOAD_V1, TreeChange),
         (1 << tree_notifications::ACTIVATION_PAYLOAD_V1, TreeActivation),
+        (input_submit::CATEGORY_V1, InputSubmit),
     ]
 };
 
@@ -81,6 +83,7 @@ pub enum InteractionNotificationV1 {
     Command(CommandNotificationV1),
     TreeChange(TreeChangeNotificationV1),
     TreeActivation(TreeActivationNotificationV1),
+    InputSubmit(InputSubmitNotificationV1),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -143,6 +146,7 @@ impl App {
             tree_notifications::ACTIVATION_PAYLOAD_V1 => {
                 self.decode_tree_activation(raw, text).map(TreeActivation)
             }
+            input_submit::PAYLOAD_V1 => self.decode_input_submit(raw, text).map(InputSubmit),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }

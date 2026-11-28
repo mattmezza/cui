@@ -1,17 +1,19 @@
 # Submit a retained text field
 
 Input and InputGroup can opt into a separate Submit event in retained C,
-Python, JavaScript and TypeScript.
+Python, JavaScript, TypeScript, Go and Rust.
 Use it for search, renaming, or adding a record when the focused field receives
 Enter. Use the existing Change event when you need to react to applied edits.
 A read-only Input can submit its current value. A Form still owns validation
 and any larger form action.
 
+A Form uses its actual Input or InputGroup. Settings-owned fields, multiline
+editors and other composed or segmented fields keep their own behavior.
+
+## Enable capture in retained C
+
 Call `cui_bridge_input_set_submit_notifications_v1(app, field, 1)` between
-steps. The default is off. Pass zero to stop future capture. A Form uses the
-handle of its actual Input or InputGroup. Settings-owned fields, multiline
-editors and other composed or segmented fields keep their own behavior. The
-Go and Rust builders currently expose Change for these fields.
+steps. The default is off. Pass zero to stop future capture.
 
 For the typed view, include `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` in the mask
 passed to `cui_bridge_poll_value_notification_v1`. Check the advertised bit
@@ -230,3 +232,156 @@ const query = input('query', 'Release notes').on_submit((event: InputSubmitNotif
   if (event.text !== undefined) status.label(`Submitted: ${event.text}`);
 });
 ```
+
+## Handle Submit in Go or Rust
+
+In Go, probe `app.SupportsInputSubmit()`. Configure callback delivery with
+`field.OnSubmit(handler)` and read `event.Text`, `event.EventIndex` and
+`event.Modifiers`. Test the pointers before dereferencing. In Rust, probe
+`app.supports_input_submit()` and register the handler with
+`builder.on_submit(handler)` or `app.on_input_submit(field, handler)`.
+Read `event.text()`, `event.event_index` and `event.modifiers`. Clone a
+Rust snapshot if you need it after the handler returns.
+
+For manual polling use `field.CaptureSubmit(true)` in Go or
+`builder.capture_submit(true)` in Rust. After Step, read
+`PollInteractionNotificationV1` or `poll_interaction_notification_v1` and
+look for `InputSubmit`. Pass false to the capture setter to stop recording
+future Enters. Pending events remain queued. Use one drain path for each
+side effect.
+
+### Go search box
+
+Save this as `main.go` in your Go app. [Go build and provider setup](GO_BUILDERS.md)
+Run `go run .` for a headless check, or pass the path of a font to open the
+window with a native provider.
+
+```go
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/mattmezza/cui/bindings/go/cui"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func main() {
+	options := cui.Options{Title: "Search"}
+	if len(os.Args) > 1 {
+		options.Native, options.FontPath = true, os.Args[1]
+	}
+	app, err := cui.New(options)
+	must(err)
+	defer app.Close()
+
+	supported, err := app.SupportsInputSubmit()
+	must(err)
+	if !supported {
+		panic("This example requires Input Submit support")
+	}
+	status := cui.Label("Press Enter to search").Key("status")
+	query := cui.Input("query").Text("Release notes").OnSubmit(func(event cui.InputSubmitNotificationV1) {
+		if event.Text != nil {
+			message := "Submitted: " + *event.Text
+			must(status.SetText(message))
+			fmt.Println(message)
+		}
+	})
+	must(app.Mount(cui.Column("root").Children(query, status)))
+	if options.Native {
+		must(app.Run(1.0 / 60))
+		return
+	}
+
+	must(app.Step(0))
+	bounds, err := app.Bounds(query)
+	must(err)
+	x, y := bounds.X+10, bounds.Y+bounds.Height/2
+	must(app.QueuePointer(cui.PointerDown, x, y))
+	must(app.QueuePointer(cui.PointerUp, x, y))
+	must(app.QueueKey(cui.KeyDown, cui.Enter, 0, false))
+	must(app.Step(0))
+	_, err = app.Dispatch()
+	must(err)
+}
+```
+
+### Rust search box
+
+Save this as `src/main.rs` in your Rust app. [Rust build and provider setup](RUST_BUILDERS.md)
+Run `cargo run` for a headless check. Pass a font path after `--` when using
+an SDL-enabled build. The handler writes to application state and the
+after-frame hook updates the label.
+
+```rust
+use cui_builders::{App, Error, Key, Kind, Phase, Result};
+use std::{cell::RefCell, rc::Rc};
+
+fn main() -> Result<()> {
+    let font = std::env::args().nth(1);
+    let mut app = if let Some(path) = &font {
+        App::sdl(480., 240., "Search", path)?
+    } else {
+        App::headless(480., 240.)?
+    };
+    if !app.supports_input_submit() {
+        return Err(Error::INPUT_SUBMIT_UNAVAILABLE);
+    }
+    let submitted = Rc::new(RefCell::new(None));
+    let pending = submitted.clone();
+    let root = app.root(Kind::Column, "root")?;
+    let query = app.build_child(root, Kind::Input, "query")?
+        .text("Release notes")?
+        .on_submit(move |event| {
+            if let Some(text) = event.text() {
+                *pending.borrow_mut() = Some(format!("Submitted: {text}"));
+            }
+        })?
+        .finish();
+    let status = app.build_child(root, Kind::Label, "status")?
+        .text("Press Enter to search")?
+        .finish();
+
+    let show_submit = move |app: &mut App| {
+        if let Some(message) = submitted.borrow_mut().take() {
+            app.text(status, &message)?;
+            println!("{message}");
+        }
+        Ok(())
+    };
+    if font.is_some() {
+        return app.run_with(show_submit);
+    }
+
+    app.step(0.)?;
+    let bounds = app.bounds(query)?;
+    let x = bounds.x + 10.;
+    let y = bounds.y + bounds.height / 2.;
+    app.pointer(Phase::Down, x, y)?;
+    app.pointer(Phase::Up, x, y)?;
+    app.key(true, Key::Enter, 0, false)?;
+    app.frame(0.)?;
+    show_submit(&mut app)
+}
+```
+
+## Verification
+
+Headless coverage exercises opt-in, multiple Enters in one step, repeated-key
+suppression, empty values, modifier evidence, callback and manual queue
+delivery, and legacy Change and Click ordering. The C tests also cover
+read-only, disabled, inert and omitted fields, caller-buffer retries, queue
+capacity and stale handles. The binding tests preserve ordinary Change
+delivery with older shared providers.
+[C tests](../tests/unit/test_bridge_input_submit.c)
+· [Python tests](../bindings/python/test_input_submit.py)
+· [Node tests](../bindings/node/test/input-submit.test.cjs)
+· [Go tests](../bindings/go/cui/input_submit_test.go)
+· [Rust tests](../bindings/rust/tests/input_submit.rs)

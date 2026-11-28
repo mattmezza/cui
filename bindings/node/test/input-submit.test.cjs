@@ -78,7 +78,9 @@ if (!legacy) {
     assert.throws(() => c.input('query').capture_submit(1), /must be boolean/);
     assert.throws(() => c.input('query').on_submit(null), /requires a function/);
     const field = c.input('query').on_submit(event => calls.push(event));
-    const settings = c.settings('prefs').children(c.item('row').children(c.input('name').capture_submit()));
+    const settings = c.settings('prefs').children(
+      c.item('page').children(c.item('group').children(c.input('name').capture_submit())),
+    );
     assert.throws(() => app.mount(c.column().children(settings)), /built-in Settings/);
     app.mount(c.column().children(field)).step_only();
     focus(app, field);

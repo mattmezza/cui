@@ -139,6 +139,15 @@ Dock composes Item panels with optional child content; `dock_activate`, `dock_mo
 
 Settings composes Item pages, nested Item groups, and Switch/Checkbox/Input/NumberInput fields. `settings_query` filters pages (up to 256 bytes), `settings_page`/`settings_set_page` control navigation, `settings_field_bounds` locates visible fields, and `settings_reset_page` restores first-frame defaults with copied field events. The page/group schema freezes after the first frame; Input and NumberInput titles use `detail_text`. All fallible setters return the bridge status as `Error(code)`.
 
+## Handle Enter from a single-line field in Rust
+
+Use `on_submit` on an Input or InputGroup builder or register
+`app.on_input_submit` on an existing field. Handlers run after step during
+dispatch. Probe `supports_input_submit` with shared providers. For a manual
+loop, enable capture and read the InputSubmit variant from
+`poll_interaction_notification_v1`.
+[Runnable search box and queue contract](INPUT_SUBMIT.md#rust-search-box)
+
 ## Animate Radio selection from Rust
 
 Use `app.supports_radio_motion()` to read the provider capability. Pass that

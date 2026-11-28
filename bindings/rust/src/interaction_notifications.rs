@@ -115,7 +115,8 @@ impl App {
         if self.supports_button_group_selection() {
             return self.poll_interaction_group_v1(enabled);
         }
-        let Some((raw, text)) = self.read_value_notification_with_mask_v1(poll, enabled)? else {
+        let Some((raw, text)) = self.read_value_notification_with_mask_v1(poll, enabled, true)?
+        else {
             return Ok(None);
         };
         self.decode_interaction_value_v1(raw, text).map(Some)

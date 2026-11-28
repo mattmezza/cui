@@ -31,7 +31,9 @@ otherwise. A Button without a Footer action at activation still has its
 ordinary Click. Changing its role after the step does not alter queued evidence.
 Two Button activations and an owner close remain three distinct records in FIFO
 order. Preserve each binding's return convention. Python `dispatch()` and Go `Dispatch()`
-count drained records. JavaScript `step()` counts invoked callbacks.
+count drained records. JavaScript `step()` counts invoked callbacks. Rust
+`dispatch()` counts invoked callbacks and keeps its existing ButtonGroup
+counting behavior.
 
 Registration, replacement and removal are owner-thread operations between
 steps or in the binding's existing post-step callback phase. The handler is
@@ -78,9 +80,15 @@ selection reuses the existing typed decoding, queue and negotiation.
    Regression coverage includes bundled and shared bridges, older providers
    with each capability missing, and the runnable Reports workspace.
    [Go callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-go)
-4. Add Rust callbacks with shared and packaged-provider validation.
+4. Rust implements both callbacks using its existing post-step `FnMut`
+   convention. The handlers borrow owning snapshots. Applications can
+   clone snapshots and apply UI updates after dispatch or in `run_with`.
+   Rust builders register against already created nodes, so the capability
+   check happens before storing the handler. Removing the origin or
+   requesting App shutdown releases its handler. `Drop` owns destruction.
+   [Rust callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-rust)
 
-Retained C and all five languages support manual typed polling. Rust automatic
-typed callback support remains proposed.
+Retained C and all five languages support manual typed polling. The five
+language builders also support opt-in post-step callback dispatch.
 Immediate C's synchronous decision handler is separate from this retained
 contract.

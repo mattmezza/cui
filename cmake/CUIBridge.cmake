@@ -925,11 +925,11 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
  set(_dialog_action_shared
   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
  cui_rust_dialog_action_test(dynamic "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared};CUI_VALUE_REAL=1"
-  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_composition --test attachment
-  --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
+  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
+  --test input_submit --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
  cui_rust_dialog_action_test(static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" "CUI_VALUE_REAL=1"
-  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_composition --test attachment
-  --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
+  test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
+  --test input_submit --test notifications_v1 --test value_notifications_v1 -- --test-threads=1)
  cui_rust_dialog_action_test(example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
   run --offline --locked -j1 --example dialog_actions)
  cui_rust_dialog_action_test(example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
@@ -938,6 +938,10 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   run --offline --locked -j1 --example dialog_close_causes)
  cui_rust_dialog_action_test(close_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example dialog_close_causes)
+ cui_rust_dialog_action_test(callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example dialog_callbacks)
+ cui_rust_dialog_action_test(callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example dialog_callbacks)
  set(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
  if(CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}")
@@ -948,7 +952,7 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   file(CREATE_LINK "${CUI_RUST_DIALOG_ACTION_LEGACY_LIBRARY}" "${_dialog_action_legacy}/libcui_bridge.so" SYMBOLIC)
   cui_rust_dialog_action_test(legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
    "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_dialog_action_legacy};CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1"
-   test --offline --locked -j1 --test dialog_actions older_composed_provider_preserves_callbacks -- --exact)
+   test --offline --locked -j1 --test dialog_actions --test dialog_callbacks older_ -- --test-threads=1)
  endif()
  set(CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional Dialog provider with named actions and no close causes")
  if(CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY)
@@ -960,7 +964,7 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   file(CREATE_LINK "${CUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY}" "${_dialog_close_legacy}/libcui_bridge.so" SYMBOLIC)
   cui_rust_dialog_action_test(close_legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
    "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_dialog_close_legacy};CUI_EXPECT_LEGACY_DIALOG_CLOSE=1"
-   test --offline --locked -j1 --test dialog_close older_provider_leaves_queued_action_and_on_close_available -- --exact)
+   test --offline --locked -j1 --test dialog_close --test dialog_callbacks older_ -- --test-threads=1)
  endif()
  add_library(cui_rust_dialog_action_fixture SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_action_notifications_fixture.c)
  target_include_directories(cui_rust_dialog_action_fixture PRIVATE ${CUI_BRIDGE_ROOT}/include)

@@ -1,8 +1,9 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
-    check, cui_bridge_get_text, cui_bridge_node_create, input_submit, read_notification_text_v1,
-    string, App, Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1,
-    NotificationV1, RawNode, Result, SelectionChangeV1, NOTIFICATION_PROTOCOL_ERROR,
+    check, cui_bridge_get_text, cui_bridge_node_create, dialog, input_submit,
+    read_notification_text_v1, string, App, Builder, ButtonFocusMode, Error, EventEx, MetadataV1,
+    Node, NotificationRawV1, NotificationV1, RawNode, Result, SelectionChangeV1,
+    NOTIFICATION_PROTOCOL_ERROR,
 };
 use std::{
     collections::HashMap,
@@ -250,6 +251,8 @@ pub(super) enum DispatchEvent {
     Legacy(EventEx, String),
     Group(RawNode, ButtonGroupChange),
     Submit(RawNode, super::InputSubmitNotificationV1),
+    DialogAction(RawNode, super::DialogActionNotificationV1),
+    DialogClose(RawNode, super::DialogCompletedCloseNotificationV1),
 }
 
 /// A copied native record with storage bounded by the bridge's child limit.
@@ -585,16 +588,19 @@ impl App {
         })
     }
 
-    pub(super) fn next_retained_event(&self) -> Result<Option<DispatchEvent>> {
+    pub(super) fn next_retained_event(&self, dialog_mask: u32) -> Result<Option<DispatchEvent>> {
         let submit_poll = self.input_submit.poll;
+        let mask = dialog_mask | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1);
         let Some(group_poll) = self
             .button_groups
             .poll
             .filter(|_| !self.button_groups.callbacks.is_empty())
         else {
-            if let Some(poll) = submit_poll {
+            if let Some(poll) =
+                submit_poll.or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
+            {
                 let Some((raw, text)) =
-                    self.read_value_notification_with_mask_v1(poll, input_submit::CATEGORY_V1)?
+                    self.read_value_notification_with_mask_v1(poll, mask, submit_poll.is_some())?
                 else {
                     return Ok(None);
                 };
@@ -604,8 +610,9 @@ impl App {
                 .read_legacy_event()
                 .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
         };
-        let mask = submit_poll.map(|_| input_submit::CATEGORY_V1);
-        let Some(event) = self.read_button_group_event(group_poll, false, mask)? else {
+        let Some(event) =
+            self.read_button_group_event(group_poll, false, (mask != 0).then_some(mask))?
+        else {
             return Ok(None);
         };
         let legacy = event.raw.notification.legacy;
@@ -627,7 +634,19 @@ impl App {
                 .decode_input_submit(raw, text)
                 .map(|submit| Some(DispatchEvent::Submit(raw.node, submit)));
         }
-        Ok(Some(DispatchEvent::Legacy(raw.legacy, text)))
+        match raw.payload_kind {
+            dialog::ACTION_PAYLOAD_V1 if self.dialog_callbacks.actions.contains_key(&raw.node) => {
+                self.decode_dialog_action(raw, text)
+                    .map(|action| Some(DispatchEvent::DialogAction(raw.node, action)))
+            }
+            dialog::CLOSE_PAYLOAD_V1 | dialog::SURFACE_PAYLOAD_V1
+                if self.dialog_callbacks.closes.contains_key(&raw.node) =>
+            {
+                self.decode_completed_dialog_close(raw, text)
+                    .map(|close| Some(DispatchEvent::DialogClose(raw.node, close)))
+            }
+            _ => Ok(Some(DispatchEvent::Legacy(raw.legacy, text))),
+        }
     }
 
     pub(super) fn dispatch_button_group_change(

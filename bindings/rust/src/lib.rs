@@ -23,7 +23,8 @@ pub use text_defaults::TextDefaults;
 mod dialog;
 pub use dialog::{
     ActivationSourceV1, DialogAction, DialogActionNotificationV1, DialogCloseCause,
-    DialogCloseNotificationV1, DialogNotificationV1, DialogOptions, DialogSlot,
+    DialogCloseNotificationV1, DialogCompletedCloseNotificationV1, DialogNotificationV1,
+    DialogOptions, DialogSlot,
 };
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
@@ -1378,6 +1379,7 @@ pub struct App {
     callbacks: HashMap<(RawNode, u32), Rc<RefCell<Callback>>>,
     button_groups: button_group::Handlers,
     input_submit: input_submit::Handlers,
+    dialog_callbacks: dialog::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1574,6 +1576,7 @@ impl App {
             callbacks: HashMap::new(),
             button_groups: button_group::Handlers::default(),
             input_submit: input_submit::Handlers::default(),
+            dialog_callbacks: dialog::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1604,6 +1607,7 @@ impl App {
         let mut raw = RawNode::default();
         check(unsafe { cui_bridge_node_create(self.raw, p, kind as u32, key.as_ptr(), &mut raw) })?;
         self.track_legacy_radio_node(raw, p, kind);
+        self.dialog_callbacks.created(raw, kind);
         Ok(Node {
             raw,
             app_id: self.id,
@@ -1625,6 +1629,7 @@ impl App {
         };
         self.callbacks.retain(|(node, _), _| still_live(node));
         self.input_submit.callbacks.retain(|node, _| still_live(node));
+        self.dialog_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2660,17 +2665,18 @@ impl App {
         if enabled == 0 || enabled & required != required {
             return Err(Error(9));
         }
-        self.read_value_notification_with_mask_v1(poll, enabled)
+        self.read_value_notification_with_mask_v1(poll, enabled, true)
     }
 
     fn read_value_notification_with_mask_v1(
         &self,
         poll: ValueNotificationPollV1,
         enabled: u32,
+        allow_large_text: bool,
     ) -> Result<Option<(NotificationRawV1, String)>> {
         let mut required_copy = 0;
         let mut raw: NotificationRawV1 = unsafe { std::mem::zeroed() };
-        let text = read_notification_text_v1(|text| {
+        let mut read = |text: &mut [u8]| {
             let mut required = 0;
             let status = unsafe {
                 poll(
@@ -2685,9 +2691,20 @@ impl App {
             };
             required_copy = required;
             (status, required)
-        })?;
-        let Some(text) = text else {
-            return Ok(None);
+        };
+        let text = if allow_large_text {
+            let Some(text) = read_notification_text_v1(read)? else {
+                return Ok(None);
+            };
+            text
+        } else {
+            let mut text = vec![0; 4097];
+            let (status, _) = read(&mut text);
+            if status == 1 {
+                return Ok(None);
+            }
+            check(status)?;
+            text
         };
         let text = decode_value_notification_text_v1(&raw, text, required_copy, enabled)?;
         Ok(Some((raw, text)))
@@ -2820,13 +2837,28 @@ impl App {
         if self.slider_dispatching() || self.time_dispatching() {
             return Err(Error(8));
         }
+        let dialog_mask = self.dialog_callbacks.mask();
         let mut count = 0;
         loop {
-            let (e, text) = match self.next_retained_event()? {
+            let (e, text) = match self.next_retained_event(dialog_mask)? {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
                 Some(button_group::DispatchEvent::Submit(node, submit)) => {
                     if let Some(handler) = self.input_submit.callbacks.get_mut(&node) {
                         handler(&submit);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DialogAction(node, action)) => {
+                    if let Some(handler) = self.dialog_callbacks.actions.get_mut(&node) {
+                        handler(&action);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DialogClose(node, close)) => {
+                    if let Some(handler) = self.dialog_callbacks.closes.get_mut(&node) {
+                        handler(&close);
                         count += 1;
                     }
                     continue;
@@ -2948,6 +2980,8 @@ impl App {
     pub fn close(&mut self) -> Result<()> {
         check(unsafe { cui_bridge_request_close(self.raw) })?;
         self.slider_close_requested();
+        self.dialog_callbacks.actions.clear();
+        self.dialog_callbacks.closes.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

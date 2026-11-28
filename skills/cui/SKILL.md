@@ -824,8 +824,11 @@ callback after step. The close handler gets a typed cause when known and a
 surface result otherwise. Pass `None` or `null` to restore ordinary Click or
 Close delivery. Go uses `OnDialogAction` and `OnCloseNotification` with
 `Dispatch` or `Run`. Its error-returning live setters accept nil to restore
-legacy delivery. Rust uses manual typed polls. See `docs/DIALOG_COMPOSITION.md`
-for runnable callback examples.
+legacy delivery. Rust uses `on_dialog_action` and `on_close_notification` with
+borrowed snapshots and `clear_dialog_action_handler` or
+`clear_close_notification_handler` to restore legacy delivery. Apply Rust UI
+mutations after dispatch or in the `run_with` after-frame hook. See
+`docs/DIALOG_COMPOSITION.md` for runnable callback examples.
 
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body

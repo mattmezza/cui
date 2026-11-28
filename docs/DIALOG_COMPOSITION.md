@@ -977,6 +977,66 @@ go -C bindings/go run ./examples/dialog_close_causes
 For a separately built bridge, set `CUI_BRIDGE_LIBRARY` to its absolute path
 and run `go -C bindings/go run -tags cui_dynamic ./examples/dialog_close_causes`.
 
+### Use typed callbacks in Rust
+
+Set a direct Footer Button's role before registering `on_dialog_action`.
+Use `on_close_notification` on a Dialog or AlertDialog. `dispatch()` delivers
+records after `step()`. `frame()` and `run_with()` include both operations.
+
+```rust
+let completed = std::rc::Rc::new(std::cell::Cell::new(None));
+let output = completed.clone();
+let review = app.build_child(root, Kind::Dialog, "review")?
+    .text("Publish the report?")?
+    .dialog_options(Some(DialogOptions { centered: true, ..Default::default() }))?
+    .on_close_notification(move |event| output.set(Some(event.result)))?
+    .finish();
+let footer = app.create_dialog_slot(review, DialogSlot::Footer, "actions")?;
+app.build_child(footer, Kind::Button, "publish")?
+    .text("Publish")?
+    .dialog_action(DialogAction::Confirm)?
+    .on_dialog_action(|event| println!("{:?}", event.source))?;
+
+// In an after-frame hook, or after a manual call to dispatch:
+if completed.take() == Some(SurfaceResultV1::Accepted) {
+    app.text(status, "Report published")?;
+}
+```
+
+Each record selects one callback. The typed callbacks take precedence over
+matching legacy callbacks. Call `clear_dialog_action_handler(button)` or
+`clear_close_notification_handler(owner)` to restore legacy delivery.
+`DialogCompletedCloseNotificationV1` contains the result and an optional cause.
+For a result-only close, including dismissal by a named Footer Button, the
+cause, source and event index are `None`. Use the result of the completed
+close for work that requires acceptance.
+
+The retained `FnMut` handlers borrow records for the duration of the call.
+Clone a record to keep it after dispatch. Handlers can update captured
+application state. Apply UI mutations afterward with the mutable App, or
+from `run_with`'s after-frame hook. Removing a node or its parent releases its
+typed handlers and may discard pending records from that node. An owner's
+separate close can remain pending after an action Button is removed.
+`App::close()` requests shutdown and releases the typed handlers. Dropping
+the App destroys the native context.
+
+Check `supports_dialog_action_notifications()` and
+`supports_dialog_close_notifications()` when using shared providers. Rust
+creates nodes before registering callbacks. Unsupported registration
+returns an error and preserves the existing handlers and queue. Manual
+polls retain their existing projections and consume the same records
+without invoking callbacks.
+
+Run the [Reports workspace](../bindings/rust/examples/dialog_callbacks.rs)
+headlessly with the bundled Linux bridge. To use a native window, build an
+SDL-enabled shared bridge and pass an absolute font path to the example.
+
+```sh
+cargo run --manifest-path bindings/rust/Cargo.toml --example dialog_callbacks
+CUI_BRIDGE_LIB_DIR="$PWD/build" LD_LIBRARY_PATH="$PWD/build" \
+  cargo run --manifest-path bindings/rust/Cargo.toml --example dialog_callbacks -- /absolute/path/to/font.ttf
+```
+
 ### Read named Footer actions in Rust
 
 Check `app.supports_dialog_action_notifications()` when the app may load an

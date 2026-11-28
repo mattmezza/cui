@@ -1,6 +1,6 @@
 use crate::*;
-use std::mem;
 use std::sync::OnceLock;
+use std::{collections::HashSet, mem};
 
 /// Copied configuration for a composed Dialog or AlertDialog.
 /// Zero width, height and margin use 420 logical units, automatic height
@@ -87,6 +87,55 @@ pub struct DialogCloseNotificationV1 {
     pub event_index: Option<u32>,
 }
 
+/// Copied completed close delivered during dispatch. A result-only close
+/// has no cause, source or event index.
+#[derive(Clone, Debug)]
+pub struct DialogCompletedCloseNotificationV1 {
+    pub metadata: MetadataV1,
+    pub result: SurfaceResultV1,
+    pub cause: Option<DialogCloseCause>,
+    pub source: Option<ActivationSourceV1>,
+    pub event_index: Option<u32>,
+}
+
+type ActionHandler = Box<dyn FnMut(&DialogActionNotificationV1)>;
+type CloseHandler = Box<dyn FnMut(&DialogCompletedCloseNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashSet<RawNode>,
+    named_buttons: HashSet<RawNode>,
+    pub(super) actions: HashMap<RawNode, ActionHandler>,
+    pub(super) closes: HashMap<RawNode, CloseHandler>,
+    pub(super) poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if matches!(kind, Kind::Dialog | Kind::AlertDialog) {
+            self.owners.insert(node);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(&still_live);
+        self.named_buttons.retain(&still_live);
+        self.actions.retain(|node, _| still_live(node));
+        self.closes.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn mask(&self) -> u32 {
+        let mut mask = 0;
+        if !self.actions.is_empty() {
+            mask |= ACTION_MASK_V1;
+        }
+        if !self.closes.is_empty() {
+            mask |= CLOSE_MASK_V1;
+        }
+        mask
+    }
+}
+
 /// Owning view of one shared-queue record. The named-action-only poll returns
 /// `Action` or `Value`. The combined poll can also return `Close`.
 #[derive(Clone, Debug)]
@@ -124,6 +173,7 @@ pub(crate) struct CloseRawV1 {
 const _: () = assert!(mem::size_of::<CloseRawV1>() == 20);
 pub(crate) const CLOSE_PAYLOAD_V1: u32 = 10;
 const CLOSE_MASK_V1: u32 = 1 << CLOSE_PAYLOAD_V1;
+pub(super) const SURFACE_PAYLOAD_V1: u32 = 6;
 
 #[repr(C)]
 struct RawOptions {
@@ -380,6 +430,105 @@ impl App {
         })
     }
 
+    pub(super) fn decode_completed_dialog_close(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<DialogCompletedCloseNotificationV1> {
+        if raw.payload_kind == CLOSE_PAYLOAD_V1 {
+            let event = self.decode_dialog_close(raw, text)?;
+            return Ok(DialogCompletedCloseNotificationV1 {
+                metadata: event.metadata,
+                result: event.result,
+                cause: Some(event.cause),
+                source: event.source,
+                event_index: event.event_index,
+            });
+        }
+        match self.decode_value_notification_v1(raw, text)? {
+            ValueNotificationV1::SurfaceClose(metadata, result) => {
+                Ok(DialogCompletedCloseNotificationV1 {
+                    metadata,
+                    result,
+                    cause: None,
+                    source: None,
+                    event_index: None,
+                })
+            }
+            _ => Err(NOTIFICATION_PROTOCOL_ERROR),
+        }
+    }
+
+    fn check_dialog_callback_node(&self, node: Node) -> Result<RawNode> {
+        let node = self.valid(node)?;
+        let mut required = 0;
+        let status =
+            unsafe { cui_bridge_get_text(self.raw, node, std::ptr::null_mut(), 0, &mut required) };
+        if status != 5 {
+            check(status)?;
+        }
+        Ok(node)
+    }
+
+    /// Register a handler on a Button with a named Footer role. It borrows
+    /// the captured action during dispatch after step and replaces the ordinary
+    /// Click for that record. Manual polling invokes no handlers.
+    pub fn on_dialog_action(
+        &mut self,
+        button: Node,
+        handler: impl FnMut(&DialogActionNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let button = self.check_dialog_callback_node(button)?;
+        if !self.dialog_callbacks.named_buttons.contains(&button) {
+            return Err(Error(8));
+        }
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & ACTION_MASK_V1 == 0 {
+            return Err(Error::DIALOG_ACTION_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.dialog_callbacks.poll = Some(poll);
+        self.dialog_callbacks
+            .actions
+            .insert(button, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary Click delivery for this Button.
+    pub fn clear_dialog_action_handler(&mut self, button: Node) -> Result<&mut Self> {
+        let button = self.check_dialog_callback_node(button)?;
+        self.dialog_callbacks.actions.remove(&button);
+        Ok(self)
+    }
+
+    /// Register a completed-close handler on a Dialog or AlertDialog. It
+    /// borrows the captured result during dispatch. The close has already occurred.
+    pub fn on_close_notification(
+        &mut self,
+        dialog: Node,
+        handler: impl FnMut(&DialogCompletedCloseNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let dialog = self.check_dialog_callback_node(dialog)?;
+        if !self.dialog_callbacks.owners.contains(&dialog) {
+            return Err(Error(8));
+        }
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & CLOSE_MASK_V1 == 0 {
+            return Err(Error::DIALOG_CLOSE_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.dialog_callbacks.poll = Some(poll);
+        self.dialog_callbacks
+            .closes
+            .insert(dialog, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary Close delivery for this Dialog or AlertDialog.
+    pub fn clear_close_notification_handler(&mut self, dialog: Node) -> Result<&mut Self> {
+        let dialog = self.check_dialog_callback_node(dialog)?;
+        self.dialog_callbacks.closes.remove(&dialog);
+        Ok(self)
+    }
+
     /// Configure a Dialog or AlertDialog. `None` restores legacy presentation
     /// after the dialog is closed and all named slots have been removed.
     pub fn dialog_options(
@@ -427,6 +576,11 @@ impl App {
         let button = self.valid(button)?;
         let api = api().ok_or(Error::DIALOG_COMPOSITION_UNAVAILABLE)?;
         check(unsafe { (api.set_action)(self.raw, button, action as u32) })?;
+        if action == DialogAction::None {
+            self.dialog_callbacks.named_buttons.remove(&button);
+        } else {
+            self.dialog_callbacks.named_buttons.insert(button);
+        }
         Ok(self)
     }
 }
@@ -460,6 +614,24 @@ impl<'a> Builder<'a> {
     /// Give a direct Footer Button a typed close result.
     pub fn dialog_action(self, action: DialogAction) -> Result<Self> {
         self.app.dialog_action(self.node, action)?;
+        Ok(self)
+    }
+
+    /// Observe named Footer activations after step. Set a role first.
+    pub fn on_dialog_action(
+        self,
+        handler: impl FnMut(&DialogActionNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_dialog_action(self.node, handler)?;
+        Ok(self)
+    }
+
+    /// Observe completed Dialog or AlertDialog closes after step.
+    pub fn on_close_notification(
+        self,
+        handler: impl FnMut(&DialogCompletedCloseNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_close_notification(self.node, handler)?;
         Ok(self)
     }
 }

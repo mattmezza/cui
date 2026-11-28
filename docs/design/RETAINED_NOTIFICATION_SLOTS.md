@@ -187,3 +187,12 @@ case and for older addons. Mount validation and the public
 `supports_notification_slot_kind(widget.kind)` method use the same check.
 The tests cover preflight, ordered callbacks and older providers. The
 JavaScript and TypeScript examples both exercise the typed Rating callback.
+
+### Implemented expanded Go slice
+
+`App.SupportsNotificationSlotChild(candidate)` checks the provider query
+for the supplied node kind without mounting it. Preflight uses that same
+predicate. Tests exercise the ordered disclosure and typed Rating callbacks
+with bundled and shared C, and rejection before mounting on a shared provider
+with only the original slot factory. The Reports workspace mounts its review
+details only when the provider reports each kind as eligible.

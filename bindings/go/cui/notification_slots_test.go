@@ -51,6 +51,11 @@ func queueNotificationClick(t *testing.T, a *App, node *Node) {
 	t.Helper()
 	bounds, err := a.Bounds(node)
 	check(t, err)
+	queueNotificationClickBounds(t, a, bounds)
+}
+
+func queueNotificationClickBounds(t *testing.T, a *App, bounds Rect) {
+	t.Helper()
 	if bounds.Width <= 0 || bounds.Height <= 0 {
 		t.Fatalf("missing bounds: %+v", bounds)
 	}
@@ -176,7 +181,34 @@ func TestNotificationCompositionProvider(t *testing.T) {
 	if expected, set := os.LookupEnv("CUI_EXPECT_NOTIFICATION_SLOTS"); set && supported != (expected == "1") {
 		t.Fatalf("slot capability = %t, expected %s", supported, expected)
 	}
+	rating := Rating("rating")
+	expanded, err := a.SupportsNotificationSlotChild(rating)
+	check(t, err)
+	if expected, set := os.LookupEnv("CUI_EXPECT_EXPANDED_NOTIFICATION_SLOTS"); set && expanded != (expected == "1") {
+		t.Fatalf("expanded slot capability = %t, expected %s", expanded, expected)
+	}
 	if supported {
+		if expanded {
+			return
+		}
+		body := NotificationSlot("body", NotificationSlotBody).Children(rating)
+		root := Column("root").Children(Notification("card", "Draft", "").Children(body))
+		if err := a.Mount(root); err == nil || rating.app != nil || a.root != nil || len(a.nodes) != 0 {
+			t.Fatal("an older provider accepted an expanded child before mount")
+		}
+		pin := Checkbox("pin").Text("Pin")
+		canMount, err := a.SupportsNotificationSlotChild(pin)
+		check(t, err)
+		if !canMount {
+			t.Fatal("original slot provider lost a Checkbox")
+		}
+		card := Notification("original", "Draft", "").Open(true).Children(
+			NotificationSlot("original-body", NotificationSlotBody).Children(pin))
+		check(t, a.Mount(Column("root").Children(card)))
+		check(t, a.Step(.4))
+		check(t, a.Step(.016))
+		_, err = a.Bounds(pin)
+		check(t, err)
 		return
 	}
 	body := NotificationSlot("body", NotificationSlotBody)
@@ -205,6 +237,62 @@ func TestNotificationCompositionProvider(t *testing.T) {
 	check(t, err)
 	if !present || event.Node != button || event.Type != 1 {
 		t.Fatal("missing legacy action")
+	}
+}
+
+func TestNotificationCompositionExpandedCallbacks(t *testing.T) {
+	if os.Getenv("CUI_EXPECT_EXPANDED_NOTIFICATION_SLOTS") == "0" {
+		t.Skip("provider uses the original slot kinds")
+	}
+	a := app(t)
+	var calls []*Node
+	var applied float64
+	rating := Rating("rating").Text("Rate this build").Total(3).
+		OnScalarChange(func(event ScalarChangeNotificationV1) {
+			calls = append(calls, event.Node)
+			applied = event.Value
+		})
+	alert := Alert("result", "Checks passed", "Ready to publish.")
+	group := GroupBox("checks", "Checks").Children(alert, rating)
+	details := Collapsible("details").Text("Details").Children(group).
+		OnChange(func(event Event) { calls = append(calls, event.Node) })
+	for _, node := range []*Node{alert, group, details, rating} {
+		supported, err := a.SupportsNotificationSlotChild(node)
+		check(t, err)
+		if !supported {
+			t.Fatalf("kind %d should be allowed inside a Notification", node.kind)
+		}
+	}
+	for _, node := range []*Node{nil, Dialog("portal", "Modal", "")} {
+		supported, err := a.SupportsNotificationSlotChild(node)
+		check(t, err)
+		if supported {
+			t.Fatal("unsupported candidate reported eligible")
+		}
+	}
+	body := NotificationSlot("body", NotificationSlotBody).Children(details)
+	card := Notification("card", "Build ready", "").Children(body).Open(true)
+	check(t, a.Mount(Column("root").Children(card)))
+	check(t, a.Step(.4))
+	check(t, a.Step(.016))
+	queueNotificationClick(t, a, details)
+	_, err := a.Bounds(alert)
+	check(t, err)
+	star, err := a.NumericPartBounds(rating, 11)
+	check(t, err)
+	queueNotificationClickBounds(t, a, star)
+	if len(calls) != 0 {
+		t.Fatal("callbacks fired before dispatch")
+	}
+	delivered, err := a.Dispatch()
+	check(t, err)
+	if delivered != 2 || len(calls) != 2 || calls[0] != details || calls[1] != rating || applied != 2 {
+		t.Fatalf("expected disclosure followed by a rating of 2, got %d callbacks and score %g", delivered, applied)
+	}
+	open, err := a.Open(card)
+	check(t, err)
+	if !open {
+		t.Fatal("rating closed the card")
 	}
 }
 

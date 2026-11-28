@@ -56,8 +56,14 @@ func (a *App) validateNotificationContent(n, parent *Node, insideSlot bool) erro
 			return ErrNotificationSlotsUnavailable
 		}
 	}
-	if insideSlot && !notificationInlineKind(n.kind) {
-		return errors.New("unsupported child inside a Notification slot")
+	if insideSlot {
+		supported, err := a.SupportsNotificationSlotChild(n)
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return errors.New("unsupported child inside a Notification slot")
+		}
 	}
 	if n.kind == 62 {
 		var seen [3]bool

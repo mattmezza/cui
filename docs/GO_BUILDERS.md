@@ -137,7 +137,10 @@ and `OnClose` receives its completed close transition. A compatible provider
 supports `Action(button)`, `AutoHide(true)` and named Body and Actions columns.
 Check `App.SupportsNotificationSlots()` before mounting a slot tree. Use
 `NotificationSlot(key, role)` with `NotificationSlotBody` or
-`NotificationSlotActions` and ordinary child callbacks. Delivery remains in-app.
+`NotificationSlotActions` and ordinary child callbacks. Probe
+`App.SupportsNotificationSlotChild(widget)` for optional descendants such as
+Alert, GroupBox, Collapsible and Rating. Older providers with named slots
+still accept the original set. Delivery remains in-app.
 [Runnable Reports workspace](NOTIFICATION_COMPOSITION.md#go-reports-workspace)
 
 FocusTrap contains arbitrary child nodes. `Open(true)` activates a native modal focus scope that blocks pointer interaction outside its subtree; `Open(false)` restores ordinary input. `App.Open` reads its live state. It does not create a visual dialog surface by itself.

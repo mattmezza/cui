@@ -1071,6 +1071,7 @@ static cui_bridge_status (*attachment_preview)(cui_bridge_app *, cui_bridge_node
 static cui_bridge_status (*attachment_slot_create)(cui_bridge_app *, cui_bridge_node, uint32_t, const char *, float, cui_bridge_node *);
 static cui_bridge_status (*notification_action_create)(cui_bridge_app *, cui_bridge_node, const char *, cui_bridge_node *);
 static cui_bridge_status (*notification_slot_create)(cui_bridge_app *, cui_bridge_node, uint32_t, const char *, cui_bridge_node *);
+static uint32_t (*notification_slot_supports_kind)(uint32_t);
 static cui_bridge_status (*notification_auto_hide)(cui_bridge_app *, cui_bridge_node, uint32_t);
 static cui_bridge_status (*notification_card_style)(cui_bridge_app *, cui_bridge_node, uint32_t,
  const cui_bridge_notification_card_style_v1 *);
@@ -1091,6 +1092,9 @@ static cui_bridge_status go_notification_auto_hide(cui_bridge_app *a, cui_bridge
 static int go_notification_action_supported(void) { return notification_action_create != NULL; }
 static cui_bridge_status go_notification_action_create(cui_bridge_app *a, cui_bridge_node n, const char *key, cui_bridge_node *out) { return notification_action_create(a,n,key,out); }
 static int go_notification_slots_supported(void) { return notification_slot_create != NULL; }
+static int go_notification_slot_kind(uint32_t kind) {
+ return notification_slot_supports_kind ? (notification_slot_supports_kind(kind) != 0) : -1;
+}
 static cui_bridge_status go_notification_slot_create(cui_bridge_app *a, cui_bridge_node parent,
  uint32_t role, const char *key, cui_bridge_node *out) {
  return notification_slot_create(a, parent, role, key, out);
@@ -1115,6 +1119,8 @@ static void go_attachment_initialize(void) {
   go_load_optional_symbol(&notification_action_create, sizeof notification_action_create, "cui_bridge_notification_action_create_v1");
   go_load_optional_symbol(&notification_slot_create, sizeof notification_slot_create,
                           "cui_bridge_notification_slot_create_v1");
+  go_load_optional_symbol(&notification_slot_supports_kind, sizeof notification_slot_supports_kind,
+                          "cui_bridge_notification_slot_supports_kind_v1");
   go_load_optional_symbol(&attachment_slot_create, sizeof attachment_slot_create, "cui_bridge_attachment_slot_create_v1");
   go_load_optional_symbol(&attachment_configure, sizeof attachment_configure,
                           "cui_bridge_attachment_configure_v1");
@@ -1130,6 +1136,7 @@ static void go_attachment_initialize(void) {
   notification_auto_hide = cui_bridge_notification_set_auto_hide_v1;
   notification_action_create = cui_bridge_notification_action_create_v1;
   notification_slot_create = cui_bridge_notification_slot_create_v1;
+  notification_slot_supports_kind = cui_bridge_notification_slot_supports_kind_v1;
   attachment_slot_create = cui_bridge_attachment_slot_create_v1;
   attachment_configure = cui_bridge_attachment_configure_v1;
   attachment_preview = cui_bridge_attachment_set_preview_rgba_v1;
@@ -4732,7 +4739,7 @@ func radioContentKind(kind int) bool {
 	return false
 }
 
-func notificationInlineKind(kind int) bool {
+func legacyNotificationInlineKind(kind int) bool {
 	switch kind {
 	case int(C.CUI_BRIDGE_BUTTON), buttonGroupKind, int(C.CUI_BRIDGE_CHECKBOX),
 		int(C.CUI_BRIDGE_SWITCH), int(C.CUI_BRIDGE_TOGGLE), int(C.CUI_BRIDGE_SLIDER),
@@ -8334,6 +8341,21 @@ func (a *App) SupportsNotificationSlots() (bool, error) {
 		return false, err
 	}
 	return C.go_notification_slots_supported() != 0, nil
+}
+
+// SupportsNotificationSlotChild checks a node kind for either named Notification
+// slot without mounting it. The original set is available on older providers
+// with the slot factory. Normal factory and parent rules still apply.
+func (a *App) SupportsNotificationSlotChild(node *Node) (bool, error) {
+	supported, err := a.SupportsNotificationSlots()
+	if err != nil || !supported || node == nil {
+		return false, err
+	}
+	eligible := C.go_notification_slot_kind(C.uint32_t(node.kind))
+	if eligible < 0 {
+		return legacyNotificationInlineKind(node.kind), nil
+	}
+	return eligible != 0, nil
 }
 
 // SupportsNotificationCardStyle reports whether compatible retained card paint is available.

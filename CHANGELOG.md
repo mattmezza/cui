@@ -2,11 +2,12 @@
 
 ## Unreleased
 
-- Retained C, Python, JavaScript and TypeScript Notification slots accept
+- Retained C, Python, JavaScript, TypeScript and Go Notification slots accept
   Alert, GroupBox, Collapsible and Rating.
   `cui_bridge_notification_slot_supports_kind_v1` reports which kinds a shared
   C bridge can mount in either slot. Python, JavaScript and TypeScript use
-  `app.supports_notification_slot_kind(widget.kind)` and preserve the
+  `app.supports_notification_slot_kind(widget.kind)`. Go uses
+  `app.SupportsNotificationSlotChild(widget)`. The builders preserve the
   original supported set on an older bridge.
 
 - Retained C Buttons accept copied per-phase paint via

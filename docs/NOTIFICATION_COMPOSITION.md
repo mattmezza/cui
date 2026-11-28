@@ -36,8 +36,8 @@ that need to fit narrow cards.
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
 Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and
-Skeleton. Retained C, Python, JavaScript and TypeScript also accept Alert,
-GroupBox, Collapsible and Rating.
+Skeleton. Retained C, Python, JavaScript, TypeScript and Go also accept
+Alert, GroupBox, Collapsible and Rating.
 Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
 for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
@@ -426,9 +426,16 @@ card.Children(
 
 Check `app.SupportsNotificationSlots()` before mounting when using more than
 one provider version. Older bridges may still provide `card.Action(archive)`
-through `app.SupportsNotificationAction()`. See the complete
+through `app.SupportsNotificationAction()`. Check
+`app.SupportsNotificationSlotChild(candidate)` before placing an optional
+control in either slot. Mount uses the same check before allocating any
+native node. Providers with the slot factory and no query keep the original
+set of supported controls. Use `OnScalarChange` on an accepted Rating to
+receive its copied applied value when the queue is dispatched.
+
+See the complete
 [Go workspace](../bindings/go/examples/notification_composition/main.go)
-for Pin, Review and Archive callbacks and an example status label.
+for Pin, Review, Archive and the optional review details with a rating.
 
 ```sh
 cd bindings/go

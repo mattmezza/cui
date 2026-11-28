@@ -633,6 +633,10 @@ disabled behavior, numeric ranges, UTF-8 edits, grouped selection and panel visi
 Design sizes, rounding, and custom hover styling currently apply to Button;
 other component styling APIs are a separate unfinished bridge capability.
 
+For Python Slider, NumberInput, Rating and Pagination, use
+`on_scalar_change` for the typed applied value after step.
+[Numeric callbacks and runnable order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes)
+
 ## Dialogs, trees, images and date entry
 
 Surface builders use `open()` and `on_close()`; popovers and hover surfaces

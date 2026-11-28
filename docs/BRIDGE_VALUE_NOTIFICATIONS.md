@@ -22,6 +22,9 @@ Dynamic consumers resolve the two optional symbols before calling them. With an 
 
 ## Complete scalar producer allowlist
 
+Python can also dispatch these snapshots to a typed owner handler.
+[Python scalar callbacks and the order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes)
+
 | Existing bridge producer | New opt-in payload | Precision and event boundary |
 | --- | --- | --- |
 | Slider | CHANGE / SCALAR | Existing local float is promoted to stored double; no precision beyond the actual float interaction is invented. |

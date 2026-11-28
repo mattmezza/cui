@@ -32,7 +32,7 @@ The additive `ValueNotificationV1` type includes the existing notification class
 
 Selection handles retain full uint32 slot/generation identity, including a stale historical selection. `selected_node` is resolved only by that exact pair from the current Python registry; slot reuse cannot resolve to another generation. It is a live Widget reference, not independent node ownership, and can later become disposed. The handle, scalar, text and complete legacy snapshot remain usable after later frames and app destruction. Frozen records do not freeze referenced Widgets. Python currently has no public per-node remove API; the stale-generation test explicitly uses the C fixture boundary and updates the test registry.
 
-Existing activation, boolean, table, surface-close and Legacy classes are also returned by the new method. Combobox query/selection, Menu/Dropdown commands and unaudited families retain Legacy records. Typed values reflect existing aggregate enqueue behavior, not direct C's per-event facade semantics or new submit/commit events. The C allowlist and its secure-text limitations remain authoritative: the bridge exposes plain edit text and does not inherit direct C Input facade password redaction. No new secure input, synchronous foreign requests, registration hooks or family parity is claimed.
+Existing activation, boolean, table, surface-close and Legacy classes are also returned by the new method. Combobox query/selection, Menu/Dropdown commands and unaudited families retain Legacy records. Typed values reflect existing aggregate enqueue behavior, not direct C's per-event facade semantics or new submit/commit events. The C allowlist and its secure-text limitations remain authoritative: the bridge exposes plain edit text and does not inherit direct C Input facade password redaction. The scalar callback described below observes the existing applied change.
 
 ## Negotiation, errors and lifetime
 
@@ -41,6 +41,60 @@ The generator resolves optional V1 size/version and value-category/poll symbols 
 Text starts with4097 bytes including NUL and retries once for a strictly larger requested capacity, at most1MiB including NUL. Oversized, zero/non-increasing or repeated capacity responses raise `BridgeError`; no truncation occurs. C CAPACITY leaves the live record queued; allocation failures propagate. Invalid size/version/flags/frame presence, inconsistent legacy metadata, missing NUL/invalid UTF-8, unsupported tag/kind/category or malformed typed values raise protocol errors. A decode error follows a successful consuming C poll and does not restore that record. No fallback or replay is attempted.
 
 Payloads are notifications of applied bridge behavior. Reading a record does not invoke its Widget callback. `dispatch()` consumes only the records still queued and selects one handler for each record. The borrowed C text is copied into Python strings before yielding; result reads do not reference a mutable C text buffer.
+
+## Handle applied numeric changes
+
+Use `on_scalar_change` on Slider, NumberInput, Rating or Pagination to
+receive a frozen `ScalarChangeNotificationV1` during `dispatch()` after
+`step()`. The record owns the applied `value` and its captured metadata.
+Float-based controls retain their native precision. NumberInput keeps its
+stored double. The callback runs once for each aggregate Change queued by
+the existing reducer and provides no per-edit or gesture phase information.
+
+```python
+from cui_bridge import App, column, label, number_input
+
+with App() as app:
+    summary = label("2 items")
+    quantity = number_input("quantity", "Quantity").range(1, 100).value(2)
+    quantity.on_scalar_change(lambda event: summary.label(f"{event.value:g} items"))
+    app.mount(column().children(quantity, summary))
+    app.step()
+    # After later input and step(), dispatch delivers the applied value.
+    app.dispatch()
+```
+
+Call `app.supports_scalar_change_callbacks()` to check the provider.
+Registration on a mounted widget and mounting a preconfigured handler
+require the SCALAR capability. Older providers can still dispatch ordinary
+`on_change`. A registered handler receives each matching record in place of
+ordinary Change. Pass `None` to restore ordinary Change on later records.
+The category set is chosen at the start of dispatch. If a callback enables
+a previously inactive category, the next dispatch uses it.
+
+Keep side effects in one path. Manual polling consumes a record from the
+same queue without invoking its handler. Value setters are silent. A Settings
+page reset can enqueue a change for a NumberInput restored to its default.
+A reset invoked between frames reports `has_frame=False`.
+Handlers are released when cleared, when their widget is removed or when
+the app closes. A saved snapshot keeps its copied value after removal or
+close. The handler observes a value that has already changed. SliderModel
+uses its own controlled request and receipt API.
+[SliderModel guide](PYTHON_SLIDER_MODEL.md)
+
+The numeric path keeps the ordinary 4097-byte bound during dispatch.
+Manual polling can retry an oversized record within its documented limit.
+Run the order preview with the bridge library configured for your Python
+environment. Omitting the font exercises its controls headlessly. Passing
+a font opens a native SDL window.
+
+```sh
+PYTHONPATH=bindings/python python bindings/python/examples/scalar_callbacks.py
+PYTHONPATH=bindings/python python bindings/python/examples/scalar_callbacks.py /path/to/font.ttf
+```
+
+[Python bridge setup](BINDING_BUILDERS.md#python-build-and-launch) ·
+[Order preview source](../bindings/python/examples/scalar_callbacks.py)
 
 ## Named Dialog action activations
 

@@ -557,7 +557,8 @@ _KIND = {"row": 1, "column": 2, "label": 3, "button": 4, "checkbox": 5,
          "radio": 6, "switch": 7, "toggle": 8, "slider": 9, "progress": 10, "badge": 11, "input": 12, "textarea": 13, "number_input": 14, "collapsible": 15, "alert": 16, "radio_group": 17, "tabs": 18, "accordion": 19, "item": 20, "select": 21, "combobox": 22, "dropdown_button": 23, "dialog": 24, "alert_dialog": 25, "sheet": 26, "popover": 27, "tooltip": 28, "hover_card": 29, "avatar": 30, "bubble": 31, "empty_view": 32, "group_box": 33, "kbd": 34, "skeleton": 35, "spinner": 36, "tag": 37, "marker": 38, "shimmer": 39, "list_view": 40, "menu": 41, "pagination": 42, "rating": 43, "stepper": 44, "description_list": 45, "scrollable": 46, "status_bar": 47, "toolbar": 48, "title_bar": 49, "icon": 50, "message": 51, "attachment": 52, "image": 53, "tree": 54, "time_field": 55, "color_picker": 56, "calendar": 57, "date_picker": 58, "otp_input": 59, "form": 60, "input_group": 61, "notification": 62, "focus_trap": 63, "message_scroller": 64, "carousel": 65, "resizable": 66, "text_view": 67, "editor": 68, "chart": 69, "table": 70, "data_table": 71, "plot": 72, "command": 73, "virtual_list": 74, "sidebar": 75, "root_view": 76, "speech": 77, "questionnaire": 78, "dock": 79, "settings": 80}
 _BOOLEAN_CHANGE_CONTROLS = {"checkbox", "switch", "toggle"}
 _BOOLEAN = _BOOLEAN_CHANGE_CONTROLS | {"radio"}
-_NUMERIC = {"slider", "progress", "number_input", "pagination", "rating"}
+_SCALAR_CHANGE_CONTROLS = {"slider", "number_input", "pagination", "rating"}
+_NUMERIC = _SCALAR_CHANGE_CONTROLS | {"progress"}
 _KIND["slider_model"] = 81
 _KIND["configured_badge"] = 82
 _KIND["button_group"] = 83
@@ -871,14 +872,16 @@ _TREE_ACTIVATION_CATEGORY = 1 << _TREE_ACTIVATION_TAG
 _INPUT_SUBMIT_TAG = 19
 _INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
 _INPUT_SUBMIT_KINDS = {"input", "input_group"}
-_VALUE_NOTIFICATION_CATEGORIES = (1 << 2) | (1 << 3) | (1 << 4)
+_SCALAR_CHANGE_TAG = 2
+_SCALAR_CHANGE_CATEGORY = 1 << _SCALAR_CHANGE_TAG
+_VALUE_NOTIFICATION_CATEGORIES = _SCALAR_CHANGE_CATEGORY | (1 << 3) | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
     "command", "tree-change", "tree-activation", "input-submit", "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
-    1 << 2: "scalar",
+    _SCALAR_CHANGE_CATEGORY: "scalar",
     1 << 3: "text",
     1 << 4: "selection",
     _ATTACHMENT_ACTION_CATEGORY: "attachment-action",
@@ -989,6 +992,7 @@ class Widget:
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
         self._boolean_change_callback: Callable[[BooleanChangeNotificationV1], object] | None = None
+        self._scalar_change_callback: Callable[[ScalarChangeNotificationV1], object] | None = None
         self._picker_change_callback: Callable[..., object] | None = None
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
@@ -1485,6 +1489,30 @@ class Widget:
                 self._app._dispatch_boolean_changes = True
         self._boolean_change_callback = callback
         return self
+
+    def on_scalar_change(
+        self, callback: Callable[[ScalarChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe an applied numeric value after step. None restores on_change."""
+        if self.kind not in _SCALAR_CHANGE_CONTROLS:
+            raise TypeError("scalar change handler requires Slider, NumberInput, Rating or Pagination")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App or was removed")
+        if callback is None:
+            self._clear_scalar_change_handler()
+        else:
+            if not callable(callback):
+                raise TypeError("scalar change handler requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_SCALAR_CHANGE_CATEGORY)
+                self._app._scalar_change_owners.add(id(self))
+            self._scalar_change_callback = callback
+        return self
+
+    def _clear_scalar_change_handler(self) -> None:
+        self._scalar_change_callback = None
+        if self._app is not None:
+            self._app._scalar_change_owners.discard(id(self))
 
     def _set_picker_change_callback(
         self, callback: Callable[..., object] | None, category: int, control: str,
@@ -2633,6 +2661,7 @@ class Widget:
         def retire(node):
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
+            node._clear_scalar_change_handler()
             node._boolean_change_callback = None
             node._picker_change_callback = None
             node._combobox_change_callback = None
@@ -3139,6 +3168,7 @@ class App:
         # Keep draining queued Submit records after a field disables capture.
         self._input_submit_events = False
         self._typed_dispatch_categories = 0
+        self._scalar_change_owners: set[int] = set()
         self._dispatch_boolean_changes = False
 
     def _ensure_open(self) -> None:
@@ -3547,8 +3577,10 @@ class App:
                 typed_categories |= _TREE_CATEGORY
             if node._tree_activate_callback is not None:
                 typed_categories |= _TREE_ACTIVATION_CATEGORY
-        if typed_categories:
-            self._require_typed_callbacks(typed_categories)
+        scalar_owners = {id(node) for node, _, _ in order if node._scalar_change_callback is not None}
+        required_categories = typed_categories | (_SCALAR_CHANGE_CATEGORY if scalar_owners else 0)
+        if required_categories:
+            self._require_typed_callbacks(required_categories)
         boolean_dispatch = any(node._boolean_change_callback is not None for node, _, _ in order)
         if boolean_dispatch:
             self._base_notification_api_v1()
@@ -3773,6 +3805,7 @@ class App:
                                         node._mode != "action" for node, _, _ in order)
         self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
         self._typed_dispatch_categories |= typed_categories
+        self._scalar_change_owners = scalar_owners
         self._dispatch_boolean_changes |= boolean_dispatch
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
@@ -3941,7 +3974,8 @@ class App:
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories, boolean_dispatch=boolean_dispatch,
-                allow_large_text=bool(mask & ~(_COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
+                allow_large_text=bool(mask & ~(_SCALAR_CHANGE_CATEGORY |
+                                               _COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
                                                _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
                                                _PICKER_CATEGORIES)))
             return
@@ -4101,9 +4135,19 @@ class App:
             return False
         return bool(categories & _DIALOG_CLOSE_CATEGORY)
 
+    def supports_scalar_change_callbacks(self) -> bool:
+        """Check for the optional SCALAR category and matching V1 ABI."""
+        try:
+            self._require_typed_callbacks(_SCALAR_CHANGE_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
     def _require_typed_callbacks(self, mask: int, available: int | None = None) -> None:
         if available is None:
             _, available = self._value_notification_api_v1()
+        if mask & _SCALAR_CHANGE_CATEGORY and not available & _SCALAR_CHANGE_CATEGORY:
+            raise BridgeError(9, "Scalar change notifications unavailable")
         if mask & _DIALOG_ACTION_CATEGORY and not available & _DIALOG_ACTION_CATEGORY:
             raise BridgeError(9, "Dialog action notifications unavailable")
         if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
@@ -4304,8 +4348,10 @@ class App:
                         tree_callback = owner._tree_activate_callback
             typed_boolean = (boolean_dispatch and tag == 1 and node is not None and
                              node._boolean_change_callback is not None)
+            typed_scalar = (tag == _SCALAR_CHANGE_TAG and typed_dispatch & _SCALAR_CHANGE_CATEGORY and
+                            node is not None and node._scalar_change_callback is not None)
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
-                typed_boolean or (typed_dispatch and node is not None and (
+                typed_boolean or typed_scalar or (typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _COMBOBOX_TAG and typed_dispatch & _COMBOBOX_CATEGORY and
                      node._combobox_change_callback is not None) or
@@ -4523,9 +4569,12 @@ class App:
                         raw.legacy.checked != value or selected != (0, 0)))):
                     raise BridgeError(8, "invalid V1 boolean payload")
                 yield BooleanChangeNotificationV1(*common, bool(value))
-            elif tag == 2:
+            elif tag == _SCALAR_CHANGE_TAG:
                 value = raw.payload.scalar_value
-                if not math.isfinite(value) or value != raw.legacy.value:
+                if (not math.isfinite(value) or value != raw.legacy.value or
+                        (typed_scalar and (
+                            not all(handle) or raw.node_kind != _KIND[node.kind] or
+                            raw.text_length or selected != (0, 0)))):
                     raise BridgeError(8, "invalid V1 scalar payload")
                 yield ScalarChangeNotificationV1(*common, value)
             elif tag == 3:
@@ -4556,15 +4605,19 @@ class App:
         if self._slider_dispatching:
             raise RuntimeError("nested controlled Slider dispatch is unavailable")
         count = 0
-        events = (self._poll_events(self._typed_dispatch_categories,
-                                    boolean_dispatch=self._dispatch_boolean_changes)
-                  if self._typed_dispatch_categories or self._dispatch_boolean_changes else self.poll_events())
+        mask = self._typed_dispatch_categories
+        if self._scalar_change_owners:
+            mask |= _SCALAR_CHANGE_CATEGORY
+        events = (self._poll_events(mask, boolean_dispatch=self._dispatch_boolean_changes)
+                  if mask or self._dispatch_boolean_changes else self.poll_events())
         for event in events:
             typed_notification = True
             if isinstance(event, (DateChangeNotificationV1, TimeChangeNotificationV1, ColorChangeNotificationV1)):
                 callback = event.node._picker_change_callback
             elif isinstance(event, BooleanChangeNotificationV1):
                 callback = event.node._boolean_change_callback
+            elif isinstance(event, ScalarChangeNotificationV1):
+                callback = event.node._scalar_change_callback
             elif isinstance(event, ComboBoxChangeNotificationV1):
                 callback = event.node._combobox_change_callback
             elif isinstance(event, MenuCommandNotificationV1):
@@ -4889,6 +4942,7 @@ class App:
             self._api.destroy(self._ptr)
             self._ptr = None
             for node in self._by_handle.values():
+                node._clear_scalar_change_handler()
                 node._app = node._handle = None
                 node._disposed = True
                 node._dialog_action_callback = None

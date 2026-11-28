@@ -439,7 +439,7 @@ Retained slot API: `cui_bridge_notification_slot_create_v1`. [Bridge header](../
 
 **Interaction:** Returns the page-change result and optionally notifies a synchronous aggregate observer.
 
-**Usage:** Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. Load or select application data on a page change.
+**Usage:** Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. In Python, use on_scalar_change for the applied numeric value after step. Load or select application data on a page change.
 
 API methods include `cui_pagination`, `cui_pagination_ex` and `cui_pagination_events_ex`. For a retained C node, use `cui_bridge_pagination_configure_v1`, `cui_bridge_pagination_set_custom_size` and the scalar event queue. [Public header](../include/cui/cui_numeric.h) · [frame guide](NUMERIC.md#pagination) · [retained C guide](BRIDGE_COMPONENTS.md#configure-a-retained-pager-from-c) · [Python results pager](BINDING_BUILDERS.md#configure-pagination-from-python) · [JS/TS results pager](BINDING_BUILDERS.md#configure-pagination-from-javascript-and-typescript) · [Go results pager](GO_BUILDERS.md#configure-pagination-from-go) · [Rust results pager](RUST_BUILDERS.md#configure-pagination-from-rust).
 
@@ -477,7 +477,7 @@ The primary calls are `cui_radio_group` and `cui_radio_events`. See the [group a
 
 **Interaction:** Returns true when the committed rating changes. Use the typed change callback or the bool result for side effects. Hover preview affects paint only.
 
-**Usage:** Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1.
+**Usage:** Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1. In Python, use on_scalar_change for the applied numeric value after step.
 
 See `cui_rating`, `cui_rating_present`, the [public header](../include/cui/cui_numeric.h)
 and the [Rating guide](NUMERIC.md#rating). [Retained C setup](BRIDGE_COMPONENTS.md#configure-a-retained-rating-from-c) · [Runnable feedback forms](BRIDGE_COMPONENTS.md#build-a-feedback-form-with-rating)
@@ -715,7 +715,7 @@ Additional event includes: `cui/cui_form_events.h`.
 
 **Interaction:** cui_number_result reports changed/submitted/invalid; cui_number_step_fn customizes stepping.
 
-**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust.
+**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. In Python, use on_scalar_change for the applied numeric value after step.
 
 API: `cui_number_input`. [Public header](../include/cui/cui_numeric.h); [guide](NUMERIC.md).
 
@@ -773,7 +773,7 @@ API: `cui_select`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.
 
 **Interaction:** Legacy scalar route returns true when the value changes; the C-only typed Base route emits ordered proposals and returns passive counts without accepting owner values. Python, Node/TypeScript, Go and Rust use independent after-step FIFOs and never autoaccept.
 
-**Usage:** Pass a volume value by pointer; apply audio settings only in the change branch. The browser gallery uses the controlled Single/Range facade with explicit accept/reject, both axes, reverse/log and passive deadlines; its complete callback/init/compose copy code is in web/modules/slider_usage.js. For the opt-in Linux typed Slider host, see docs/NATIVE_ACCESSIBILITY.md. The browser gallery uses V1 painting. Python and Node/TypeScript controlled authoring and complete callback/compose examples are documented in docs/PYTHON_SLIDER_MODEL.md and docs/NODE_SLIDER_MODEL.md; Go owned-value authoring is documented in docs/GO_SLIDER_MODEL.md. Rust owned-value authoring and the restricted callback context are documented in docs/RUST_SLIDER_MODEL.md.
+**Usage:** Pass a volume value by pointer; apply audio settings only in the change branch. The browser gallery uses the controlled Single/Range facade with explicit accept/reject, both axes, reverse/log and passive deadlines; its complete callback/init/compose copy code is in web/modules/slider_usage.js. For the opt-in Linux typed Slider host, see docs/NATIVE_ACCESSIBILITY.md. The browser gallery uses V1 painting. Python and Node/TypeScript controlled authoring and complete callback/compose examples are documented in docs/PYTHON_SLIDER_MODEL.md and docs/NODE_SLIDER_MODEL.md; Go owned-value authoring is documented in docs/GO_SLIDER_MODEL.md. Rust owned-value authoring and the restricted callback context are documented in docs/RUST_SLIDER_MODEL.md. In Python, use on_scalar_change for the applied numeric value after step.
 
 API: `cui_slider`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
 

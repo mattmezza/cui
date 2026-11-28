@@ -9,13 +9,14 @@ This slice adds typed owner handlers over that record.
 | Owner | Retained reduction and timing | Payload and limits |
 | --- | --- | --- |
 | Slider | The ordinary bridge Slider reduces input using one local float. When the reducer reports a change, the bridge writes the result then enqueues one aggregate CHANGE. | The stored double represents the actual float result. SliderModel has its own request, receipt and gesture protocol. |
-| NumberInput | One submission reduces edits and steps on the bridge-owned numeric value and draft. The existing `result.changed` queues one aggregate CHANGE with the already updated value. | The stored double preserves precision. Incomplete numeric drafts have no distinct scalar notification. |
+| NumberInput | One submission reduces edits and steps on the bridge-owned numeric value and draft. The existing `result.changed` queues one aggregate CHANGE with the already updated value. Under Settings, the field callback queues the same record on edit and changed page reset. | The stored double preserves precision. Incomplete numeric drafts have no distinct scalar notification. |
 | Rating | The default and configured presentation paths update a float. The bridge stores the new value and enqueues on the existing change branch. | Float precision, including half steps when configured. The readonly and disabled reducer rules still apply. |
 | Pagination | The reducer operates on a page number. The bridge stores the new page and enqueues on the existing change branch. | The existing double representation of the chosen page. The payload adds no independent integer domain. |
 | Progress and other numeric-looking controls | Progress only paints. Other models use their existing protocols or legacy records. | No new notification producers in this slice. |
 
 The bridge captures the finite numeric value alongside its matching legacy value,
-owner slot and generation, kind and frame. The four producers have no scalar
+owner slot and generation, kind and any available frame. A Settings reset invoked
+between frames has no frame flag. The four producers have no scalar
 text or selected handle, and carry no input source, pointing device, event index
 or modifiers. Change reflects the reducer's aggregate result. Applications
 cannot infer individual gesture phases or a commit from this notification.
@@ -44,9 +45,10 @@ Queue exhaustion can follow a mutation and retains its established prefix.
   records after the successful consuming poll. Record order and multiplicity
   remain those of the existing queue.
 - Dispatch calls one typed handler in place of ordinary Change for that record.
-  At delivery time, later records use the handler then installed or fall back to
-  ordinary Change. Manual polling delivers the record without calling handlers
-  and consumes it from the same queue. The record and its value survive later
+  For an active dispatch category, later records use the handler then
+  installed or fall back to ordinary Change. Enabling a previously inactive
+  category during a callback takes effect on the next dispatch. Manual polling
+  consumes the record from the same queue without calling handlers. The record and its value survive later
   writes, removal and shutdown as owning copies or explicitly cloned snapshots.
 - Keep existing callback mutation, exception, removal and shutdown rules.
   Callbacks run synchronously after step. They observe an applied value and
@@ -64,7 +66,7 @@ requests would change authority and native dispatch timing.
 | Surface | Existing support | Slice |
 | --- | --- | --- |
 | Immediate and retained C | Existing component contracts and opt-in retained scalar polling. | Preserve C ABI and reducers. |
-| Python | Owning manual scalar poll and ordinary callbacks. | Add the typed handler and a runnable numeric settings example. |
+| Python | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change` and a [runnable order preview](../../bindings/python/examples/scalar_callbacks.py). |
 | JavaScript and TypeScript | Owning manual scalar poll and ordinary callbacks. | Add native-addon callback routing and typed builder surfaces together. |
 | Go and Rust | Owning manual scalar poll and ordinary callbacks. | Add typed owner handlers and check bundled plus shared providers. |
 

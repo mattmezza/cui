@@ -605,6 +605,13 @@ Use `supports_boolean_change_callbacks` to probe the provider and
 after dispatch. See `docs/BRIDGE_NOTIFICATIONS.md` and `docs/BRIDGE_NOTIFICATIONS_GO_RUST.md` for
 the workspace preferences examples.
 
+Python Slider, NumberInput, Rating and Pagination use `on_scalar_change`
+for a frozen `ScalarChangeNotificationV1` during post-step dispatch. Probe
+`supports_scalar_change_callbacks()`; pass `None` to resume ordinary Change.
+JavaScript, TypeScript, Go and Rust can poll the same typed snapshots.
+See the order preview in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`. SliderModel
+keeps its separate request and receipt API.
+
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and
 ColorPicker RGBA with `on_color_change`. Probe Python's shared interaction

@@ -8114,11 +8114,20 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Actual clipped two-axis content, nested wheel routing and keyboard/pointer scrollbars tested. Shared contact-aware precise touch scrolling, threshold/cancel handling, nested ancestor handoff and drag-priority controls have headless and Chromium touch tests. Opt-in ordinary-content auto-measurement uses preceding-frame extents, with wrapped-height, shrink/clamp and explicit-dimension precedence tests. Grow viewports, inertial fling, auto-hide, physical-device/native-system behavior and complete family touch coverage remain pending."
+        "Actual clipped two-axis content, nested wheel routing and keyboard/pointer scrollbars tested. Shared contact-aware precise touch scrolling, threshold/cancel handling, nested ancestor handoff and drag-priority controls have headless and Chromium touch tests. Opt-in ordinary-content auto-measurement uses preceding-frame extents, with wrapped-height, shrink/clamp and explicit-dimension precedence tests. Shared and per-node scrollbar appearance and auto-hide pass headless tests. Grow viewports, inertial fling, physical-device/native-system behavior and complete family touch coverage remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C per-node scrollbar appearance",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_scrollbar_style.c",
+            "docs/SCROLLBAR_APPEARANCE.md"
+          ],
+          "scope": "Headless C verifies per-owner track and thumb paint, fade, reduced motion, nested style isolation, live reset, hidden wheel input and appearance on 19 retained component kinds."
+        },
         {
           "name": "scroll bounds and nested clipping",
           "status": "tested",
@@ -8428,7 +8437,7 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Language helpers, retained scrollbar styling, direct accessibility activation of Item rows and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style. Language helpers, direct accessibility activation of Item rows and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

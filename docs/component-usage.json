@@ -2304,7 +2304,9 @@
         "cui_base_scrollable_events",
         "cui_base_scrollable_finish_events",
         "cui_scrollable_begin_events",
-        "cui_scrollable_end_events"
+        "cui_scrollable_end_events",
+        "cui_bridge_set_scrollbar_style_v1",
+        "cui_bridge_scrollbar_style_supported_v1"
       ],
       "state_types": [
         "cui_scroll_state",
@@ -2317,7 +2319,8 @@
       "usage": "Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers.",
       "docs": [
         "docs/SCROLL.md",
-        "docs/SCROLL_EVENTS.md"
+        "docs/SCROLL_EVENTS.md",
+        "docs/SCROLLBAR_APPEARANCE.md"
       ],
       "callback_symbols": [
         "cui_scroll_change_fn"
@@ -2327,7 +2330,8 @@
       "public_header": "include/cui/cui_scroll.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_scroll_events.h"
+        "include/cui/cui_scroll_events.h",
+        "include/cui/cui_bridge.h"
       ],
       "handler_types": [
         "cui_scroll_handler"

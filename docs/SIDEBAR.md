@@ -251,7 +251,8 @@ Items and Activate for their carets. Physical screen-reader acceptance
 remains open.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
-opens Activity under Projects and the account view from either footer. Use a C11
+opens Activity under Projects and the account view from either footer. Its Sidebar
+uses an [idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport). Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
 for platform dependencies and the compiler and linker commands for a separate

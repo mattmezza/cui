@@ -2497,6 +2497,33 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_calendar_day_bounds(cui_bridge_app *
                                                                 cui_bridge_node calendar,
                                                                 cui_bridge_date day,
                                                                 cui_bridge_rect *out_bounds);
+enum {
+    CUI_BRIDGE_SCROLLBAR_INHERIT_V1 = 0,
+    CUI_BRIDGE_SCROLLBAR_VISIBLE_V1 = 1,
+    CUI_BRIDGE_SCROLLBAR_HIDDEN_V1 = 2,
+    CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1 = 3
+};
+enum {
+    CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1 = 1u << 0,
+    CUI_BRIDGE_SCROLLBAR_THUMB_COLOR_V1 = 1u << 1,
+    CUI_BRIDGE_SCROLLBAR_TRACK_COLOR_V1 = 1u << 2,
+    CUI_BRIDGE_SCROLLBAR_NO_FADE_V1 = 1u << 3,
+    CUI_BRIDGE_SCROLLBAR_REDUCED_MOTION_V1 = 1u << 4
+};
+typedef struct {
+    uint32_t struct_size, schema_version; /* Exact size and version 1. */
+    uint32_t visibility, flags;
+    float thickness, min_thumb, thumb_radius, track_radius; /* Logical pixels, 0..4096. */
+    float idle_seconds, fade_seconds; /* 0..60 and 0..5. Zero uses the shared defaults. */
+    uint32_t thumb_rgba, track_rgba;  /* 0xRRGGBBAA, used only with their color flags. */
+} cui_bridge_scrollbar_style_v1;
+/* The override applies to the target's own scrolling viewport. A NULL style
+ * restores the app theme. The bridge copies the record between steps. Invalid
+ * calls leave the current override intact. HIDDEN preserves content scrolling.
+ * A style does not create an overflow region or alter the event queue. */
+CUI_BRIDGE_API uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scrollbar_style_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_scrollbar_style_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *, cui_bridge_node,
                                                               float width, float height);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_selected(cui_bridge_app *, cui_bridge_node group,

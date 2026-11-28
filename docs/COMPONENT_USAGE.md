@@ -1003,7 +1003,7 @@ API: `cui_root_init`, `cui_root_render`, `cui_root_dispose`. [Public header](../
 
 **Usage:** Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers.
 
-API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_events`, `cui_base_scrollable_finish_events`, `cui_scrollable_begin_events`, `cui_scrollable_end_events`. [Public header](../include/cui/cui_scroll.h); [event header](../include/cui/cui_scroll_events.h); [guide](SCROLL.md); [event guide](SCROLL_EVENTS.md).
+API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_events`, `cui_base_scrollable_finish_events`, `cui_scrollable_begin_events`, `cui_scrollable_end_events`, `cui_bridge_set_scrollbar_style_v1`, `cui_bridge_scrollbar_style_supported_v1`. [Public header](../include/cui/cui_scroll.h) · [event header](../include/cui/cui_scroll_events.h) · [retained C header](../include/cui/cui_bridge.h) · [guide](SCROLL.md) · [event guide](SCROLL_EVENTS.md) · [scrollbar guide](SCROLLBAR_APPEARANCE.md).
 
 ## Settings
 

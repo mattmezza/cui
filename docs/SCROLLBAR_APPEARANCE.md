@@ -132,3 +132,47 @@ wheel/touch scrolling, plus idle/capture behavior. The gallery controls apply
 one shared policy to the current example and respect light/dark palettes. This
 does not claim OS-native scrollbar rendering, infinite-range scrollbar support,
 or new scrolling behavior for components without a scroll model.
+
+## Set a style on one retained C viewport
+
+Include `cui/cui_bridge.h` and set the appearance on the node that owns the
+scrollable area. This example creates an idle-hiding thumb without a track.
+
+```c
+const cui_bridge_scrollbar_style_v1 scrollbar = {
+    .struct_size = sizeof scrollbar,
+    .schema_version = 1,
+    .visibility = CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1,
+    .flags = CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1,
+    .thickness = 6,
+    .min_thumb = 24,
+    .thumb_radius = 3,
+    .idle_seconds = 1,
+    .fade_seconds = .15f,
+};
+cui_bridge_status status =
+    cui_bridge_set_scrollbar_style_v1(app, sidebar, &scrollbar);
+```
+
+The bridge copies the record. Pass `NULL` to restore the app theme. An
+explicit `INHERIT_V1` uses the component's legacy bar availability with
+your configured appearance. For custom colors, set the thumb or track color
+flag and give its `0xRRGGBBAA` value. The flags let transparent colors
+remain distinct from theme defaults. A hidden bar retains wheel, touch and
+other content scrolling. Auto-hide uses the same focus and drag behavior
+as immediate C.
+
+Use `cui_bridge_scrollbar_style_supported_v1(kind)` for capability discovery.
+The retained C owners are:
+
+- Scrollable, Sidebar, VirtualList, Tree, DataTable, Carousel and MessageScroller.
+- Textarea, Editor, TextView and Command.
+- Menu, DropdownButton, Select and ComboBox.
+- Dialog, AlertDialog, Sheet and Popover.
+
+An overflow region and its axes come from the component's layout. A style
+leaves those choices and the component's interaction records intact. Table,
+standalone List and Tabs need a bounded scrolling owner in retained C.
+Dedicated style setters in Python, JavaScript, TypeScript, Go and Rust
+remain open. The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
+uses an idle-hiding thumb on its pinned Sidebar.

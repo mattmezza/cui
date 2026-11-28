@@ -203,6 +203,7 @@ typedef struct {
     bool button_group_vertical, data_table_content;
     uint16_t data_table_region;
     uint32_t data_table_row_key;
+    cui_scrollbar_style *scrollbar_style;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;

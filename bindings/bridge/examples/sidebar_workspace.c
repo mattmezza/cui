@@ -64,6 +64,16 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_set_gap(app, body, 24));
     view->sidebar = child(app, body, CUI_BRIDGE_SIDEBAR, "Workspace navigation", NULL);
     require(cui_bridge_set_visual_size(app, view->sidebar, 232, 330));
+    const cui_bridge_scrollbar_style_v1 scrollbar = {
+        .struct_size = sizeof scrollbar,
+        .schema_version = 1,
+        .visibility = CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1,
+        .flags = CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1,
+        .thickness = 6,
+        .min_thumb = 24,
+        .thumb_radius = 3,
+    };
+    require(cui_bridge_set_scrollbar_style_v1(app, view->sidebar, &scrollbar));
 
     cui_bridge_node header, footer, compact_header, compact_footer;
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,

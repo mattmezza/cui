@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets. An opt-in root-built shared SDL provider on Linux connects retained apps to AT-SPI. The native C ABI fixture verifies X11 delivery. Prebuilt language SDKs and built-in Go/Rust static providers omit this adapter.",
+  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets. An opt-in root-built shared SDL provider on Linux connects retained apps to AT-SPI. The native C ABI fixture verifies X11 delivery. Prebuilt language SDKs and built-in Go/Rust static providers omit this adapter. Per-node scrollbar styling is available on 19 retained kinds in C. The language builders keep their existing scrolling defaults.",
   "bridge_node_kinds": 82,
   "additional_kinds": [
     "Row",
@@ -999,7 +999,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C supports expanded and compact pinned Columns, decorative Item Icons, and nested Items with separate selection and typed caret disclosure. The language builders expose flat Items. Dedicated pinned-region, artwork and hierarchy authoring, per-Sidebar scrollbar styling, and physical assistive-technology acceptance remain open."
+        "Retained C supports expanded and compact pinned Columns, decorative Item Icons, and nested Items with separate selection and typed caret disclosure. The language builders expose flat Items. Retained C also supports per-Sidebar scrollbar styling. Dedicated pinned-region, artwork, hierarchy and scrollbar authoring in the language builders and physical assistive-technology acceptance remain open."
       ]
     },
     {

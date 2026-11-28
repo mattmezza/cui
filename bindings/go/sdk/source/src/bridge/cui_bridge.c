@@ -1398,6 +1398,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->carousel_fit);
     free(node->resizable_slots);
     free(node->resizable_state);
+    free(node->scrollbar_style);
     bridge_text_view_free(node->text_view);
     bridge_chart_free(node->chart);
     bridge_data_table_free(node->owner, node->data_table);
@@ -1468,6 +1469,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->command_slots = NULL;
     node->virtual_list = NULL;
     node->sidebar = NULL;
+    node->scrollbar_style = NULL;
     node->speech = NULL;
     node->questionnaire = NULL;
     node->dock = NULL;
@@ -2953,6 +2955,8 @@ static cui_str bridge_data_table_pack(char **cursor, const char *source) {
 }
 static cui_table_options bridge_data_table_options(const cui_bridge_node_record *node) {
     cui_table_options options = cui_table_options_default();
+    options.scrollbar_style =
+        node->scrollbar_style ? node->scrollbar_style : &node->owner->theme.scrollbar;
     options.width = node->visual_width > 0 ? node->visual_width : 480;
     options.height = node->visual_height > 0 ? node->visual_height : 240;
     options.row_height = 32;
@@ -4409,8 +4413,10 @@ cui_bridge_status cui_bridge_textarea_get_layout_v1(cui_bridge_app *app, cui_bri
     return CUI_BRIDGE_OK;
 }
 static cui_textarea_options bridge_textarea_options(const cui_bridge_node_record *node) {
-    cui_textarea_options options = {
-        .disabled = node->disabled, .rows = 3, .placeholder = cui_string(node->detail)};
+    cui_textarea_options options = {.disabled = node->disabled,
+                                    .rows = 3,
+                                    .placeholder = cui_string(node->detail),
+                                    .scrollbar_style = node->scrollbar_style};
     const cui_bridge_textarea_layout_v1 *layout = node->textarea_layout;
     if (layout) {
         options.width = layout->width;
@@ -4559,6 +4565,101 @@ static uint32_t bridge_carousel_slide_at_or_after(const cui_bridge_app *app, uin
         child = app->nodes[child].next_sibling;
     return child;
 }
+_Static_assert(sizeof(cui_bridge_scrollbar_style_v1) == 48 &&
+                   offsetof(cui_bridge_scrollbar_style_v1, thickness) == 16 &&
+                   offsetof(cui_bridge_scrollbar_style_v1, track_rgba) == 44,
+               "Scrollbar style V1 ABI");
+_Static_assert((int)CUI_BRIDGE_SCROLLBAR_INHERIT_V1 == (int)CUI_SCROLLBAR_INHERIT &&
+                   (int)CUI_BRIDGE_SCROLLBAR_VISIBLE_V1 == (int)CUI_SCROLLBAR_VISIBLE &&
+                   (int)CUI_BRIDGE_SCROLLBAR_HIDDEN_V1 == (int)CUI_SCROLLBAR_HIDDEN &&
+                   (int)CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1 == (int)CUI_SCROLLBAR_AUTO_HIDE,
+               "Scrollbar policies must match the shared scrollbar engine");
+
+uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind) {
+    switch (kind) {
+    case CUI_BRIDGE_SCROLLABLE:
+    case CUI_BRIDGE_SIDEBAR:
+    case CUI_BRIDGE_VIRTUAL_LIST:
+    case CUI_BRIDGE_TREE:
+    case CUI_BRIDGE_DATA_TABLE:
+    case CUI_BRIDGE_CAROUSEL:
+    case CUI_BRIDGE_MESSAGE_SCROLLER:
+    case CUI_BRIDGE_TEXTAREA:
+    case CUI_BRIDGE_EDITOR:
+    case CUI_BRIDGE_TEXT_VIEW:
+    case CUI_BRIDGE_COMMAND:
+    case CUI_BRIDGE_MENU:
+    case CUI_BRIDGE_DROPDOWN_BUTTON:
+    case CUI_BRIDGE_SELECT:
+    case CUI_BRIDGE_COMBOBOX:
+    case CUI_BRIDGE_DIALOG:
+    case CUI_BRIDGE_ALERT_DIALOG:
+    case CUI_BRIDGE_SHEET:
+    case CUI_BRIDGE_POPOVER:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static bool bridge_scrollbar_dimension(float size, float maximum) {
+    return isfinite(size) && size >= 0 && size <= maximum;
+}
+
+cui_bridge_status cui_bridge_set_scrollbar_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const cui_bridge_scrollbar_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!cui_bridge_scrollbar_style_supported_v1(node->kind))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!style) {
+        if (node->scrollbar_style) {
+            free(node->scrollbar_style);
+            node->scrollbar_style = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    const uint32_t flags = CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1 | CUI_BRIDGE_SCROLLBAR_THUMB_COLOR_V1 |
+                           CUI_BRIDGE_SCROLLBAR_TRACK_COLOR_V1 | CUI_BRIDGE_SCROLLBAR_NO_FADE_V1 |
+                           CUI_BRIDGE_SCROLLBAR_REDUCED_MOTION_V1;
+    if (style->struct_size != sizeof *style || style->schema_version != 1 ||
+        style->visibility > CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1 || (style->flags & ~flags) ||
+        !bridge_scrollbar_dimension(style->thickness, 4096) ||
+        !bridge_scrollbar_dimension(style->min_thumb, 4096) ||
+        !bridge_scrollbar_dimension(style->thumb_radius, 4096) ||
+        !bridge_scrollbar_dimension(style->track_radius, 4096) ||
+        !bridge_scrollbar_dimension(style->idle_seconds, 60) ||
+        !bridge_scrollbar_dimension(style->fade_seconds, 5))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    if (!node->scrollbar_style) {
+        node->scrollbar_style = malloc(sizeof *node->scrollbar_style);
+        if (!node->scrollbar_style)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->scrollbar_style = (cui_scrollbar_style){
+        .visibility = (cui_scrollbar_visibility)style->visibility,
+        .thickness = style->thickness,
+        .min_thumb = style->min_thumb,
+        .thumb_radius = style->thumb_radius,
+        .track_radius = style->track_radius,
+        .idle_seconds = style->idle_seconds,
+        .fade_seconds = style->fade_seconds,
+        .thumb_color = bridge_rgba_color(style->thumb_rgba),
+        .track_color = bridge_rgba_color(style->track_rgba),
+        .no_track = (style->flags & CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1) != 0,
+        .custom_thumb_color = (style->flags & CUI_BRIDGE_SCROLLBAR_THUMB_COLOR_V1) != 0,
+        .custom_track_color = (style->flags & CUI_BRIDGE_SCROLLBAR_TRACK_COLOR_V1) != 0,
+        .no_fade = (style->flags & CUI_BRIDGE_SCROLLBAR_NO_FADE_V1) != 0,
+        .reduced_motion = (style->flags & CUI_BRIDGE_SCROLLBAR_REDUCED_MOTION_V1) != 0,
+    };
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *app, cui_bridge_node handle,
                                                float width, float height) {
     cui_bridge_node_record *node;
@@ -7003,7 +7104,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                       &selected, &node->choice_popup,
                       (cui_choice_popup_options){.disabled = node->disabled,
                                                  .viewport = {0, 0, app->width, app->height},
-                                                 .dt = .016f},
+                                                 .dt = .016f,
+                                                 .scrollbar_style = node->scrollbar_style},
                       (cui_menu_command_handler){bridge_capture_menu_command, &command})
                       .legacy_activated;
         if (changed) {
@@ -7065,7 +7167,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_menu_command command = {0};
         cui_dropdown_button_options options = {
             .disabled = node->disabled,
-            .menu = {.popup = {.viewport = {0, 0, app->width, app->height}, .dt = .016f}}};
+            .menu = {.popup = {.viewport = {0, 0, app->width, app->height}, .dt = .016f},
+                     .scrollbar_style = node->scrollbar_style}};
         cui_dropdown_button_result result =
             cui_dropdown_button_events(
                 app->ui, node->id, node->id | (UINT64_C(1) << 61), node->id | (UINT64_C(1) << 60),
@@ -7089,8 +7192,10 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 app->nodes[index].parent == slot)
                 selected = app->nodes[index].id;
         }
-        cui_choice_popup_options options = {
-            .disabled = node->disabled, .viewport = {0, 0, app->width, app->height}, .dt = .016f};
+        cui_choice_popup_options options = {.disabled = node->disabled,
+                                            .viewport = {0, 0, app->width, app->height},
+                                            .dt = .016f,
+                                            .scrollbar_style = node->scrollbar_style};
         bool changed = false;
         if (node->kind == CUI_BRIDGE_SELECT) {
             changed = cui_select(app->ui, node->id, &app->theme, cui_string(node->text),
@@ -7567,7 +7672,8 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                 .height = node->visual_height > 0 ? node->visual_height : 200,
                                 .row_height = 28,
                                 .dt = .016f,
-                                .disabled = node->disabled};
+                                .disabled = node->disabled,
+                                .scrollbar_style = node->scrollbar_style};
     bridge_tree_observations observations = {.frame = cui_frame_sequence(app->ui),
                                              .slots = slots,
                                              .invocations = app->tree_invocations,
@@ -7655,6 +7761,7 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
         node->message_count = count;
     }
     cui_message_scroller_options options = cui_message_scroller_options_default();
+    options.scrollbar_style = node->scrollbar_style;
     options.width = node->visual_width > 0 ? node->visual_width : 320;
     options.height = node->visual_height > 0 ? node->visual_height : 200;
     options.now_seconds = app->now_seconds;
@@ -7844,6 +7951,7 @@ static void bridge_render_carousel(cui_bridge_app *app, uint32_t slot,
     node->carousel_state->on_change = bridge_carousel_change;
     node->carousel_state->change_user = binding;
     cui_carousel_options options = cui_carousel_default();
+    options.scrollbar_style = node->scrollbar_style;
     if (node->visual_width > 0)
         options.width = node->visual_width;
     else if (!has_basis && !has_fit)
@@ -8547,7 +8655,6 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         return;
     }
     cui_table_options options = bridge_data_table_options(node);
-    options.scrollbar_style = &app->theme.scrollbar;
     uint64_t frame = table->load_more_enabled ? cui_frame_sequence(app->ui) : 0;
     if (options.disabled)
         bridge_data_table_clear_load_more(table);
@@ -8800,8 +8907,15 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
                                          .on_query = bridge_command_observe_query,
                                          .on_activate = bridge_command_observe_activation,
                                          .user = &binding};
-    if (!cui_command_events(app->ui, node->id, &app->theme, &node->command_state,
-                            node->command_entries, count, options, handler)
+    const cui_theme *theme = &app->theme;
+    cui_theme scoped;
+    if (node->scrollbar_style) {
+        scoped = *theme;
+        scoped.scrollbar = *node->scrollbar_style;
+        theme = &scoped;
+    }
+    if (!cui_command_events(app->ui, node->id, theme, &node->command_state, node->command_entries,
+                            count, options, handler)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     cui_command_index selected;
@@ -8985,7 +9099,8 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
                    .vertical = !node->virtual_horizontal,
                    .axis_lock = node->virtual_horizontal,
                    .disabled = node->disabled,
-                   .wheel_step = 32},
+                   .wheel_step = 32,
+                   .scrollbar_style = node->scrollbar_style},
         .horizontal = node->virtual_horizontal,
         .overscan = 1};
     float *offset = bridge_virtual_offset(node);
@@ -9186,6 +9301,7 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
         }
     }
     cui_sidebar_options options = cui_sidebar_default();
+    options.scrollbar_style = node->scrollbar_style;
     cui_sidebar_entry entries[BRIDGE_SIDEBAR_SIBLING_LIMIT];
     bridge_sidebar_branch branches[BRIDGE_SIDEBAR_SIBLING_LIMIT];
     uint32_t header_role =
@@ -9957,7 +10073,8 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
     cui_context *ui = app->ui;
     cui_surface_state *state = &node->surface_state;
-    cui_surface_options options = {.viewport = {0, 0, app->width, app->height}};
+    cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
+                                   .scrollbar_style = node->scrollbar_style};
     cui_str title = cui_string(node->text), detail = cui_string(node->detail);
     cui_bridge_node_record *anchor = bridge_node(app, node->anchor);
     const cui_bridge_popover_config_v1 *config = node->popover ? &node->popover->config : NULL;
@@ -10180,7 +10297,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             .height = height,
             .content_width = node->content_width > 0 ? node->content_width : width,
             .content_height = node->content_height > 0 ? node->content_height : height,
-            .vertical = true};
+            .vertical = true,
+            .scrollbar_style = node->scrollbar_style};
         float before = node->scroll_state.y;
         if (cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state, options)) {
             for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
@@ -10227,6 +10345,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         cui_text_view_state *state = &node->text_view->state;
         size_t anchor = state->anchor, cursor = state->cursor;
         cui_text_view_options options = cui_text_view_default();
+        options.scrollbar_style = node->scrollbar_style;
         options.width = node->visual_width > 0 ? node->visual_width : 360;
         options.height = node->visual_height > 0 ? node->visual_height : 200;
         options.scrollable = true;
@@ -10503,6 +10622,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         options.textarea.disabled = node->disabled;
         options.textarea.width = node->visual_width > 0 ? node->visual_width : 480;
         options.textarea.height = node->visual_height > 0 ? node->visual_height : 240;
+        options.textarea.scrollbar_style = node->scrollbar_style;
         options.language = cui_string(node->detail);
         cui_textarea_result result = cui_editor(
             app->ui, node->id, &app->theme, cui_string(node->key), &node->editor_state, options);

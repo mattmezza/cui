@@ -818,12 +818,12 @@ JavaScript and TypeScript use the same probe and
 Rust uses `supports_dialog_close_notifications` and
 `poll_dialog_notification_v1` after `step`. See `docs/DIALOG_COMPOSITION.md`
 for runnable examples.
-For Python callback dispatch, register `on_dialog_action` on a named Footer
-Button and `on_close_notification` on Dialog or AlertDialog. Each record
-selects one callback after step. The close handler gets a typed cause when
-known and a surface result otherwise. Passing `None` restores ordinary
-Click or Close delivery. JS/TS, Go and Rust use manual typed polls for this
-evidence. See `docs/DIALOG_COMPOSITION.md#use-typed-callbacks-in-python`.
+In Python or JS/TS, register `on_dialog_action` on a named Footer Button and
+`on_close_notification` on Dialog or AlertDialog. Each record selects one
+callback after step. The close handler gets a typed cause when known and a
+surface result otherwise. Pass `None` or `null` to restore ordinary Click or
+Close delivery. Go and Rust use manual typed polls for this evidence. See
+`docs/DIALOG_COMPOSITION.md` for runnable callback examples.
 
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body

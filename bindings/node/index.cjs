@@ -24,6 +24,7 @@ const TEXTAREA_LAYOUT = Symbol('Textarea layout');
 const SUPPRESSED_EDIT_KEYS = Symbol('Suppressed editing shortcuts');
 const CAPTURE_SUBMIT = Symbol('Capture Input Submit');
 const SUBMIT_CALLBACK = Symbol('Input Submit callback');
+const inputSubmitCategory = 1 << 19;
 const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
@@ -1442,6 +1443,7 @@ class App {
     this.buttonGroupEvents = false;
     // Keep this queue view once enabled so pending Submit records survive disabling capture.
     this.inputSubmitEvents = false;
+    this.dialogDispatchCategories = 0;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1485,7 +1487,7 @@ class App {
     skeletons.preflight(this, root);
     spinners.preflight(this, root);
     popoverOptions.preflight(this, root);
-    dialogs.preflight(this, root);
+    const dialogCategories = dialogs.preflight(this, root);
     paginationOptions.preflight(this, root);
     ratingOptions.preflight(this, root);
     disclosures.preflight(this, root);
@@ -1610,13 +1612,19 @@ class App {
       for (const node of this.nodes.values()) buttonGroups.mount(this, node);
       this.root = root;
       for (const node of this.nodes.values()) attachments.finishMount(node);
+      this.dialogDispatchCategories |= dialogCategories;
     } catch (error) { this.dispose(); throw error; }
     return this;
   }
   _remove(node) {
     this._alive();
     native.removeNode(this.handle, node[NODE]);
-    const clear = current => { localizedTimes.release(current); iconBadges.release(current); ratingOptions.release(current); if(current.kind===81)current.requestValue=null; this.nodes.delete(keyFor(native.nodeId(current[NODE]))); current.owner = null; for (const child of current.childrenValue) clear(child); };
+    const clear = current => {
+      this.#releaseBuilderNode(current);
+      this.nodes.delete(keyFor(native.nodeId(current[NODE])));
+      current.owner = null;
+      for (const child of current.childrenValue) clear(child);
+    };
     clear(node);
     if (node === this.root) this.root = null;
     if (node.parent) {
@@ -1868,23 +1876,37 @@ class App {
     if(this.sliderDispatching)throw new Error('nested controlled Slider dispatch unavailable');
     if(this.localizedTimeDispatching)throw new Error('nested localized TimeField dispatch unavailable');
     let delivered = 0;
+    const dialogCategories = this.dialogDispatchCategories;
     while (true) {
-      const event = this.inputSubmitEvents ? native.pollInputSubmitDispatchEvent(this.handle) :
-        this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
+      let event;
+      if (dialogCategories) {
+        const requested = dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0);
+        event = native.pollDialogDispatchEvent(this.handle, requested);
+      } else {
+        event = this.inputSubmitEvents ? native.pollInputSubmitDispatchEvent(this.handle) :
+          this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
+      }
       if (event === undefined) break;
       const node = this.nodes.get(keyFor(event));
+      const dialogCallback = dialogCategories ? dialogs.callback(node, event, dialogCategories) : undefined;
       const frame = Number(event.frame);
-      if (event.type === 1 && node?.clickValue) { node.clickValue({node, frame}); delivered++; }
-      if (event.type === 2 && node?.changeValue) {
+      if (dialogCallback) {
+        dialogCallback.call(node, this._value_notification_v1(event));
+        delivered++;
+      } else if (event.type === 1 && node?.clickValue) {
+        node.clickValue({node, frame});
+        delivered++;
+      } else if (event.type === 2 && node?.changeValue) {
         const change = {node, frame, checked: event.checked ?? Boolean(event.checkedRaw),
           value: event.value, text: event.text,
           selectedHandle: {slot: event.selectedSlot, generation: event.selectedGeneration}};
         node.changeValue(event.groupMode ? Object.freeze({...change,
           selectedHandle: Object.freeze(change.selectedHandle), ...buttonGroups.change(this, event)}) : change);
         delivered++;
-      }
-      if (event.type === 3 && node?.closeValue) { node.closeValue({node, frame, result: event.value}); delivered++; }
-      if (event.type === 4 && node?.[SUBMIT_CALLBACK]) {
+      } else if (event.type === 3 && node?.closeValue) {
+        node.closeValue({node, frame, result: event.value});
+        delivered++;
+      } else if (event.type === 4 && node?.[SUBMIT_CALLBACK]) {
         node[SUBMIT_CALLBACK](this._value_notification_v1(event));
         delivered++;
       }
@@ -2141,8 +2163,29 @@ class App {
   theme_preset(index) {this._alive();if(!Number.isInteger(index)||index<0||index>0xffffffff)throw new TypeError("invalid theme index");native.setThemePreset(this.handle,index);return this;}
   current_theme_preset() {this._alive();return native.getThemePreset(this.handle);}
   stop() { if (this.timer) { clearInterval(this.timer); this.timer = null; } return this; }
-  close() { this._alive(); this.stop(); native.close(this.handle); this.closed = true; for(const node of this.nodes.values()){localizedTimes.release(node);iconBadges.release(node);ratingOptions.release(node);if(node.kind===81)node.requestValue=null;} return this; }
-  dispose() { if (!this.disposed) { this.stop(); native.dispose(this.handle); this.disposed = true; for(const node of this.nodes.values()){localizedTimes.release(node);iconBadges.release(node);ratingOptions.release(node);if(node.kind===81)node.requestValue=null;} this.nodes.clear(); } }
+  #releaseBuilderNode(node) {
+    localizedTimes.release(node);
+    iconBadges.release(node);
+    ratingOptions.release(node);
+    dialogs.release(node);
+    if (node.kind === 81) node.requestValue = null;
+  }
+  close() {
+    this._alive();
+    this.stop();
+    native.close(this.handle);
+    this.closed = true;
+    for (const node of this.nodes.values()) this.#releaseBuilderNode(node);
+    return this;
+  }
+  dispose() {
+    if (this.disposed) return;
+    this.stop();
+    native.dispose(this.handle);
+    this.disposed = true;
+    for (const node of this.nodes.values()) this.#releaseBuilderNode(node);
+    this.nodes.clear();
+  }
 }
 module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,ShadowPart,BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,App,row,column,label,button,checkbox,radio,switch: switch_control,switch_control,toggle,slider,progress,badge,input,textarea,number_input,collapsible,alert,radio_group,tabs,accordion,item,select,combobox,dropdown_button,dialog,alert_dialog,sheet,popover,tooltip,hover_card,avatar,bubble,empty_view,group_box,kbd,kbdStroke,skeleton,spinner,tag,marker,shimmer,list_view,menu,pagination,rating,stepper,description_list,scrollable,status_bar,toolbar,title_bar,icon,message,attachment,attachment_slot,image,tree,time_field,color_picker,calendar,date_picker,otp_input,form,input_group,notification,focus_trap,message_scroller,carousel,resizable,text_view,editor,chart,table,data_table,plot,command,virtual_list,sidebar,root_view,speech,questionnaire,dock,settings};
 

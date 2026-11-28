@@ -66,13 +66,16 @@ selection reuses the existing typed decoding, queue and negotiation.
    multiplicity, manual drains, action and lifecycle evidence, callback
    mutation and shutdown, and coexistence with Input Submit and ButtonGroup.
    [Python callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
-2. Add JavaScript and TypeScript parity on the same provider capabilities.
-   The addon requests only the categories admitted by the builder dispatch.
-   Keep the existing Submit-only and manual poll operations, and preserve the
-   legacy Number frame field. Typed handlers receive the full BigInt frame.
+2. JavaScript and TypeScript implement the callbacks on the same provider
+   capabilities. The addon requests only categories admitted by builder
+   dispatch. The Submit-only and manual polls and legacy Number frame fields
+   remain available. Typed handlers receive the full BigInt frame. Headless
+   checks cover current and older providers, ordinary callback counts,
+   lifecycle and Input Submit and ButtonGroup coexistence.
+   [JS/TS callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-javascript-and-typescript)
 3. Add Go and Rust parity with shared and packaged-provider validation.
 
-Retained C and all five languages support manual typed polling. JavaScript,
-TypeScript, Go and Rust automatic typed callback support remains proposed.
+Retained C and all five languages support manual typed polling. Go and Rust
+automatic typed callback support remains proposed.
 Immediate C's synchronous decision handler is separate from this retained
 contract.

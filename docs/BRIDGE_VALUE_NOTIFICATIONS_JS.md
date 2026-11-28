@@ -76,7 +76,8 @@ is a valid index. Exact copied frame and handle data survive app disposal.
 The close result is delivered separately. [Runnable reports examples](DIALOG_COMPOSITION.md#read-named-footer-actions-in-javascript-and-typescript)
 
 Use `step_only()` with the manual poll. All reads consume one shared FIFO.
-Ordinary callback dispatch, `step()` and `run()` keep their existing behavior.
+For callback dispatch, register `on_dialog_action` on the named Footer Button.
+It takes precedence over `on_click` for that activation.
 
 The Node fixture drives actual pointer and keyboard input, multiple activations,
 disabled Footer and removal. The Linux protocol fixture checks isolated wire
@@ -100,6 +101,11 @@ a live owner in `node`. The copied frame is an exact `bigint`. Optional
 `source` and `eventIndex` can be absent independently. Owner closes after
 named Footer activation still use the ordinary `surface-close` view.
 [Runnable Reports workspace](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-javascript-and-typescript)
+
+Register `on_close_notification` to handle either close variant through
+`step()` or `run()`. Pass `null` to restore `on_close`. The typed handler and
+manual poll use identical copied payloads and share one queue.
+[Typed callback examples](DIALOG_COMPOSITION.md#use-typed-callbacks-in-javascript-and-typescript)
 
 The headless Node suite checks real keyboard and pointer dismissal,
 programmatic requests, named action order and callback delivery. It also

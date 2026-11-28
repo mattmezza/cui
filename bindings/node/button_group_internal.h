@@ -293,19 +293,44 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
     return result;
 }
 
-static napi_value poll_interaction_view(napi_env env, napi_callback_info info, bool submit_only) {
-    napi_value v[1];
+typedef enum {
+    JS_INTERACTION_ALL,
+    JS_INTERACTION_SUBMIT,
+    JS_INTERACTION_DIALOG
+} js_interaction_view;
+
+static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
+                                        js_interaction_view view) {
+    napi_value v[2];
     js_app *app;
-    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+    if (!args(env, info, view == JS_INTERACTION_DIALOG ? 2 : 1, v) ||
+        !app_arg(env, v[0], &app))
         return NULL;
+    uint32_t requested = 0;
+    if (view == JS_INTERACTION_SUBMIT) {
+        requested = CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+    } else if (view == JS_INTERACTION_DIALOG) {
+        if (!uint_arg(env, v[1], &requested))
+            return NULL;
+        const uint32_t dialog_categories = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
+                                           CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
+        if (!(requested & dialog_categories) ||
+            (requested & ~(dialog_categories | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)))
+            return fail(env, "invalid Dialog dispatch categories");
+    }
     js_interaction_api api = {0};
     const char *error = resolve_interaction(&api);
     if (error)
         return fail(env, error);
-    if (submit_only) {
-        api.enabled &= CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
-        if (!api.enabled)
+    if (requested) {
+        const uint32_t missing = requested & ~api.enabled;
+        if (missing & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
+            return fail(env, "Dialog action notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
+            return fail(env, "Dialog close notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)
             return fail(env, "Input submit notifications unavailable in this bridge");
+        api.enabled = requested;
     }
     if (api.group.poll)
         return read_button_group_notification(env, app, &api.group, api.enabled, true, true);
@@ -313,9 +338,13 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info, b
 }
 
 static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_info info) {
-    return poll_interaction_view(env, info, false);
+    return poll_interaction_view(env, info, JS_INTERACTION_ALL);
 }
 
 static napi_value poll_input_submit_dispatch_event(napi_env env, napi_callback_info info) {
-    return poll_interaction_view(env, info, true);
+    return poll_interaction_view(env, info, JS_INTERACTION_SUBMIT);
+}
+
+static napi_value poll_dialog_dispatch_event(napi_env env, napi_callback_info info) {
+    return poll_interaction_view(env, info, JS_INTERACTION_DIALOG);
 }

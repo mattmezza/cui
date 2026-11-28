@@ -3924,6 +3924,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("interactionNotificationCategories", interaction_notification_categories, 0);
     EXPORT("pollInteractionNotificationV1", poll_interaction_notification_v1, 0);
     EXPORT("pollInputSubmitDispatchEvent", poll_input_submit_dispatch_event, 0);
+    EXPORT("pollDialogDispatchEvent", poll_dialog_dispatch_event, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);

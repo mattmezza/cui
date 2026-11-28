@@ -636,8 +636,8 @@ Probe `app.supports_dialog_action_notifications()` or
 different vintages. An unsupported registration on a mounted node fails before
 replacing the handler. Before mount, registration is checked during preflight.
 Manual polling and callback dispatch consume the same FIFO. `poll_events()`
-still returns the ordinary Click and Close. JavaScript, TypeScript, Go and Rust
-use the typed polls below for this evidence.
+still returns the ordinary Click and Close. Go and Rust use the typed polls
+below for this evidence.
 
 Build the shared bridge as above and run the full Reports workspace. The
 default run exercises Confirm and Escape headlessly. Pass `--font` with a
@@ -717,6 +717,58 @@ programmatic request.
 PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" python bindings/python/examples/dialog_close_causes.py
 ```
 
+### Use typed callbacks in JavaScript and TypeScript
+
+Register `on_dialog_action` on a direct Footer Button after setting its role.
+Use `on_close_notification` on the Dialog or AlertDialog for the completed
+outcome. `step()` and `run()` dispatch both notifications after the C frame.
+An action callback observes the activation. Apply work that requires acceptance
+from the separate completed-close callback.
+
+```js
+const confirm = button('Publish').dialog_action('confirm').on_dialog_action(event => {
+  console.log(event.role, event.source);
+});
+const confirmation = dialog('publish', 'Publish the report?').dialog_options({centered: true})
+  .children(dialog_slot('actions', 'footer').children(confirm))
+  .on_close_notification(event => {
+    if (event.kind === 'dialog-close') console.log(event.cause);
+    if (event.result === 1) console.log('Publish the report');
+  });
+```
+
+Each record selects one callback. Matching typed callbacks take precedence
+over `on_click` or `on_close`. Pass `null` to restore the legacy handler. An
+ordinary Button Click still uses `on_click`. A known dismissal has kind
+`dialog-close`. A result-only dismissal has kind `surface-close`, including
+the outcome of a named Footer Button. Typed frames are `bigint`. Legacy
+frames remain `number`, and `step()` still returns the invoked callback count.
+
+Changes to handlers take effect on later records of a category already active
+in the drain. A category first enabled during dispatch participates on the next
+drain. Removing a node or closing or disposing the App releases its typed
+handlers. Copied records remain usable after teardown. Removal can discard
+pending records from the removed origin. A separate owner close can still be
+delivered.
+
+Use an addon built with the matching Node sources. When the underlying bridge
+can vary, check `app.supports_dialog_action_notifications()` and
+`app.supports_dialog_close_notifications()`. The builder checks support before
+mounting or assigning a live handler. Manual polls keep their existing
+projections and share the same queue. Use `step_only()` for manual polling.
+
+The Reports workspace below builds the component tree and exercises Confirm
+and Escape headlessly. Pass a font path to the JavaScript command to open an
+SDL window with an SDL-enabled addon. Use Node 22.18 or later to run the
+TypeScript example directly.
+[JavaScript example](../bindings/node/examples/dialog-callbacks.cjs) ·
+[TypeScript example](../bindings/typescript/examples/dialog_callbacks.ts)
+
+```sh
+node bindings/node/examples/dialog-callbacks.cjs
+node bindings/typescript/examples/dialog_callbacks.ts
+```
+
 ### Read named Footer actions in JavaScript and TypeScript
 
 Check `app.supports_dialog_action_notifications()` for the capability of the
@@ -737,8 +789,8 @@ for (let event; (event = app.poll_dialog_action_notification_v1()) !== undefined
 The Button is the event's `node`. The optional `dialog` points to the live
 owner. Its copied `dialogHandle` retains the owner identity after disposal.
 The frame is a `bigint`. The separate Surface CLOSE carries the result. Use it
-for application work that depends on acceptance. `step()` and `run()` use the
-ordinary callback delivery path. Choose one shared queue path for a side effect.
+for application work that depends on acceptance. Choose one shared queue path
+for a side effect.
 
 Run the [JavaScript](../bindings/node/examples/dialog-actions.cjs) or
 [TypeScript](../bindings/typescript/examples/dialog_actions.ts) reports example

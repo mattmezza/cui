@@ -886,6 +886,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    LD_PRELOAD=${CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
    ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-action-notifications.test.cjs)
+  add_test(NAME node_dialog_callbacks_legacy_action COMMAND ${CMAKE_COMMAND} -E env
+   LD_PRELOAD=${CUI_NODE_DIALOG_ACTION_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-callbacks.test.cjs)
  endif()
 endif()
 
@@ -895,11 +899,21 @@ add_test(NAME node_dialog_close_notifications COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_dialog_close_notifications_example COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/examples/dialog-close-causes.cjs)
+add_test(NAME node_dialog_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-callbacks.test.cjs)
+add_test(NAME node_dialog_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/dialog-callbacks.cjs)
 if(CUI_NODE_TSC_EXECUTABLE)
  add_test(NAME node_dialog_close_notifications_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-close-notifications.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_close_causes.ts)
+ add_test(NAME node_dialog_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-callbacks.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_callbacks.ts)
 endif()
 if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_notification_composition_types_example COMMAND ${CMAKE_COMMAND} -E env
@@ -908,6 +922,9 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_dialog_close_notifications_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_close_causes.ts)
+ add_test(NAME node_dialog_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_callbacks.ts)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_library(cui_node_dialog_close_provider SHARED ../tests/dialog_close_notifications_fixture.c)
@@ -929,5 +946,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    LD_PRELOAD=${CUI_NODE_DIALOG_CLOSE_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_DIALOG_CLOSE=1
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
    ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-close-notifications.test.cjs)
+  add_test(NAME node_dialog_callbacks_legacy_close COMMAND ${CMAKE_COMMAND} -E env
+   LD_PRELOAD=${CUI_NODE_DIALOG_CLOSE_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_DIALOG_CLOSE=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-callbacks.test.cjs)
  endif()
 endif()

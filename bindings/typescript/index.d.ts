@@ -33,6 +33,8 @@ export type ButtonFocus = 'legacy' | 'variant' | 'outer-ring';
 export interface Button extends Node, DesignSized {
   focus_treatment(mode: ButtonFocus): this;
   dialog_action(action: DialogAction): this;
+  /** Handle a named Footer activation after step. Null restores on_click. */
+  on_dialog_action(callback: ((event: DialogActionNotificationV1 & {readonly node: Button}) => void) | null): this;
   label(value: string): this; primary(): this; secondary(): this; outline(): this; ghost(): this;
   inherit(): this; xs(): this; sm(): this; small(): this; base(): this; md(): this; medium(): this; lg(): this; large(): this; xl(): this; size(value: "inherit" | "xs" | "sm" | "base" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "6xl" | "7xl" | "8xl" | "9xl"): this;
   rounded_theme(): this; rounded_none(): this; rounded_sm(): this; rounded_md(): this; rounded_px(radius: number): this;
@@ -291,6 +293,8 @@ export interface DialogCloseNotificationV1 extends NotificationBaseV1 {
   readonly source: 'pointer' | 'keyboard' | 'accessibility' | undefined;
   readonly eventIndex: number | undefined;
 }
+export type DialogCompletedCloseNotificationV1<T extends Node = Dialog | AlertDialog> =
+  (DialogCloseNotificationV1 | SurfaceCloseNotificationV1) & {readonly node: T};
 export type DialogSlotRole = 'header' | 'title' | 'description' | 'content' | 'body' | 'footer';
 /** Zero dimensions use default width, automatic height and default margin. */
 export interface DialogOptions {
@@ -302,10 +306,14 @@ export interface DialogSlot extends Container {disabled(value?: boolean): this}
 export function dialog_slot(key: string, role: DialogSlotRole): DialogSlot;
 export interface Dialog extends Surface, Composite {
   dialog_options(options: DialogOptions | null): this;
+  /** Handle a completed dismissal after step. Null restores on_close. */
+  on_close_notification(callback: ((event: DialogCompletedCloseNotificationV1<Dialog>) => void) | null): this;
   disabled(value?: boolean): this;
 }
 export interface AlertDialog extends Surface {
   dialog_options(options: DialogOptions | null): this;
+  /** Handle a completed dismissal after step. Null restores on_close. */
+  on_close_notification(callback: ((event: DialogCompletedCloseNotificationV1<AlertDialog>) => void) | null): this;
   children(...items: (DialogSlot | DialogSlot[])[]): this;
   disabled(value?: boolean): this;
 }

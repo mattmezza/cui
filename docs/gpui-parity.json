@@ -9728,6 +9728,17 @@
           ]
         },
         {
+          "name": "retained keyed cell Buttons",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c"
+          ],
+          "limitations": [
+            "Retained C supports one Button per keyed body cell with a separate activation and copied input evidence. Broader interactive cell content, language wrappers and physical accessibility checks remain open."
+          ]
+        },
+        {
           "name": "cell/row selection keyboard and mouse",
           "status": "tested",
           "evidence": [

@@ -3228,7 +3228,8 @@ cui_bridge_data_table_configure_groups_v1(cui_bridge_app *app, cui_bridge_node h
 
 static cui_bridge_status bridge_data_table_content_create(cui_bridge_app *app,
                                                           cui_bridge_node handle, uint32_t row_key,
-                                                          uint16_t region, const char *key_utf8,
+                                                          uint16_t region, cui_bridge_kind kind,
+                                                          const char *key_utf8,
                                                           cui_bridge_node *out_slot) {
     cui_bridge_node_record *node = bridge_node(app, handle);
     uint32_t count = 0;
@@ -3240,8 +3241,8 @@ static cui_bridge_status bridge_data_table_content_create(cui_bridge_app *app,
     }
     if (count >= CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1)
         return CUI_BRIDGE_CAPACITY;
-    cui_bridge_status status = bridge_node_create(app, handle, CUI_BRIDGE_ROW, key_utf8,
-                                                  BRIDGE_DATA_TABLE_CONTENT, out_slot);
+    cui_bridge_status status =
+        bridge_node_create(app, handle, kind, key_utf8, BRIDGE_DATA_TABLE_CONTENT, out_slot);
     if (status == CUI_BRIDGE_OK) {
         cui_bridge_node_record *slot = &app->nodes[out_slot->slot];
         slot->data_table_row_key = row_key;
@@ -3276,7 +3277,27 @@ cui_bridge_status cui_bridge_data_table_content_create_v1(cui_bridge_app *app,
             return status;
     }
     return bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1),
-                                            key_utf8, out_slot);
+                                            CUI_BRIDGE_ROW, key_utf8, out_slot);
+}
+
+cui_bridge_status
+cui_bridge_data_table_cell_button_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                            uint32_t row_key, uint32_t source_column,
+                                            const char *key_utf8, cui_bridge_node *out_button) {
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!row_key || !out_button || source_column >= table->column_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    status = bridge_data_table_validate_content_row(table, row_key);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1),
+                                              CUI_BRIDGE_BUTTON, key_utf8, out_button);
+    if (status == CUI_BRIDGE_OK)
+        app->nodes[out_button->slot].size = CUI_BRIDGE_SIZE_XS;
+    return status;
 }
 
 static uint16_t bridge_data_table_group_region(size_t level, size_t group) {
@@ -3320,8 +3341,8 @@ cui_bridge_status cui_bridge_data_table_region_content_create_v1(
     default:
         return CUI_BRIDGE_INVALID_ARGUMENT;
     }
-    return bridge_data_table_content_create(app, handle, region->row_key, address, key_utf8,
-                                            out_slot);
+    return bridge_data_table_content_create(app, handle, region->row_key, address, CUI_BRIDGE_ROW,
+                                            key_utf8, out_slot);
 }
 
 cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -6028,10 +6049,16 @@ _Static_assert(sizeof(cui_bridge_dialog_action_notice_v1) ==
                    _Alignof(cui_bridge_dialog_action_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Dialog action must preserve the V1 payload union");
+_Static_assert(sizeof(cui_bridge_data_table_cell_button_notice_v1) <=
+                       sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_data_table_cell_button_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "DataTable cell Button must preserve the V1 payload union");
 typedef struct {
     cui_bridge_app *app;
     uint32_t slot, dialog_action;
     cui_bridge_node dialog;
+    cui_bridge_data_table_cell_button_notice_v1 cell_button;
 } bridge_click_binding;
 static cui_bridge_event_payload *bridge_enqueue_event(cui_bridge_app *app, uint32_t slot,
                                                       uint64_t frame, cui_bridge_event_type type,
@@ -6082,6 +6109,26 @@ static void bridge_click(void *user, const cui_button_click_event *event) {
                                                  .source = (uint16_t)source,
                                                  .flags = (uint16_t)flags,
                                                  .event_index = index};
+    } else if (binding->cell_button.table.slot) {
+        cui_bridge_data_table_cell_button_notice_v1 notice = binding->cell_button;
+        uint32_t source = 0;
+        notice.flags = (uint8_t)bridge_button_evidence(event, &source, &notice.event_index);
+        notice.source = (uint8_t)source;
+        if (source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 && event->evidence.has_release) {
+            switch (event->evidence.release.type) {
+            case CUI_POINTER_MOUSE:
+                notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1;
+                break;
+            case CUI_POINTER_TOUCH:
+                notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1;
+                break;
+            case CUI_POINTER_PEN:
+                notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1;
+                break;
+            }
+        }
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON;
+        payload.notification.data_table_cell_button = notice;
     }
     bridge_enqueue_click(binding->app, binding->slot, event->frame_sequence, payload);
 }
@@ -7967,6 +8014,9 @@ typedef struct {
     uint32_t slot;
 } bridge_data_table_content;
 
+static void bridge_render_button(cui_bridge_app *, uint32_t, cui_bridge_node_record *, float, bool,
+                                 const cui_dialog_frame *);
+
 typedef struct {
     cui_bridge_app *app;
     bridge_data_table_owned *table;
@@ -7994,7 +8044,8 @@ static void bridge_data_table_collect_content(bridge_data_table_presentation *pr
         const cui_bridge_node_record *slot = &app->nodes[i];
         uint32_t row = slot->data_table_row_key;
         uint16_t region = slot->data_table_region;
-        if (!slot->first_child || (row && (!table->keyed || table->loading)))
+        if ((!slot->first_child && slot->kind != CUI_BRIDGE_BUTTON) ||
+            (row && (!table->keyed || table->loading)))
             continue;
         if (region == BRIDGE_DATA_TABLE_ROW_HEADING) {
             if (!presentation->options.row_header)
@@ -8041,9 +8092,39 @@ static const cui_table_column *bridge_data_table_column(const bridge_data_table_
     return NULL;
 }
 
+static bool bridge_data_table_button_visible(const bridge_data_table_presentation *presentation,
+                                             const cui_bridge_node_record *button) {
+    const bridge_data_table_owned *table = presentation->table;
+    cui_table_options options = presentation->options;
+    cui_scroll_geometry geometry = cui_table_scroll_layout(table->model, options);
+    cui_table_view rows = cui_table_viewport(table->model, table->state.scroll_y,
+                                             geometry.viewport.height, options.row_height, 0);
+    size_t row;
+    if (!cui_table_row_index(table->model, button->data_table_row_key, &row) || row < rows.begin ||
+        row >= rows.end)
+        return false;
+    size_t pinned = cui_table_fixed_columns(table->model);
+    float heading = cui_table_row_header_width(options), x = heading;
+    float scrolling_start = heading + cui_table_fixed_width(table->model);
+    for (size_t column = 0; column < table->column_count; ++column) {
+        cui_table_column current;
+        if (!cui_table_get_column(table->model, column, &current))
+            return false;
+        if (column == pinned)
+            x -= table->state.scroll_x;
+        if (current.key == button->data_table_region) {
+            float left = column < pinned ? heading : scrolling_start;
+            return x < geometry.viewport.width && x + current.width > left;
+        }
+        x += current.width;
+    }
+    return false;
+}
+
 static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *theme,
                                             const bridge_data_table_presentation *presentation,
-                                            uint64_t address, cui_str text, cui_color tint) {
+                                            uint64_t address, cui_str text, cui_color tint,
+                                            bool disabled) {
     const bridge_data_table_content key = {.address = address};
     const bridge_data_table_content *custom =
         bsearch(&key, presentation->contents, presentation->count, sizeof *presentation->contents,
@@ -8053,7 +8134,14 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
         return;
     }
     cui_bridge_app *app = presentation->app;
-    const cui_bridge_node_record *slot = &app->nodes[custom->slot];
+    cui_bridge_node_record *slot = &app->nodes[custom->slot];
+    if (slot->kind == CUI_BRIDGE_BUTTON) {
+        if (bridge_data_table_button_visible(presentation, slot)) {
+            bridge_render_button(app, custom->slot, slot, -1, disabled || slot->disabled, NULL);
+            bridge_apply_shadows(app, slot);
+        }
+        return;
+    }
     cui_color previous = app->theme.text;
     app->theme.text = tint;
     cui_begin_box(ui, slot->id,
@@ -8082,7 +8170,7 @@ static void bridge_data_table_paint_header(cui_context *ui, const cui_theme *the
     if (column)
         bridge_data_table_paint_content(
             ui, theme, presentation, bridge_data_table_address(0, key), column->label,
-            presentation->options.disabled || column->disabled ? theme->muted : theme->text);
+            presentation->options.disabled || column->disabled ? theme->muted : theme->text, true);
 }
 
 static void bridge_data_table_paint_cell(cui_context *ui, const cui_theme *theme, void *user,
@@ -8094,14 +8182,13 @@ static void bridge_data_table_paint_cell(cui_context *ui, const cui_theme *theme
         return;
     const cui_table_row *row = &table->rows[row_index];
     cui_table_options options = presentation->options;
+    bool disabled = options.disabled || row->disabled || column->disabled;
     bool selected = (options.selection_mode == CUI_TABLE_SELECT_ROW || !column->nonselectable) &&
                     cui_table_is_selected(&table->state, options, row->key, key);
-    cui_color tint = options.disabled || row->disabled || column->disabled ? theme->muted
-                     : selected                                            ? theme->on_primary
-                                                                           : theme->text;
+    cui_color tint = disabled ? theme->muted : selected ? theme->on_primary : theme->text;
     bridge_data_table_paint_content(ui, theme, presentation,
                                     bridge_data_table_address((uint32_t)row->key, key),
-                                    bridge_data_table_label(user, row_index, key), tint);
+                                    bridge_data_table_label(user, row_index, key), tint, disabled);
 }
 
 static void bridge_data_table_paint_row_heading(cui_context *ui, const cui_theme *theme, void *user,
@@ -8114,7 +8201,7 @@ static void bridge_data_table_paint_row_heading(cui_context *ui, const cui_theme
         ui, theme, presentation,
         bridge_data_table_address((uint32_t)row->key, BRIDGE_DATA_TABLE_ROW_HEADING),
         cui_string(number),
-        presentation->options.disabled || row->disabled ? theme->muted : theme->text);
+        presentation->options.disabled || row->disabled ? theme->muted : theme->text, true);
 }
 
 static void bridge_data_table_paint_group(cui_context *ui, const cui_theme *theme, void *user,
@@ -8123,18 +8210,18 @@ static void bridge_data_table_paint_group(cui_context *ui, const cui_theme *them
     (void)span;
     (void)width;
     const bridge_data_table_presentation *presentation = user;
-    bridge_data_table_paint_content(ui, theme, presentation,
-                                    bridge_data_table_group_region(level, group), label,
-                                    presentation->options.disabled ? theme->muted : theme->text);
+    bridge_data_table_paint_content(
+        ui, theme, presentation, bridge_data_table_group_region(level, group), label,
+        presentation->options.disabled ? theme->muted : theme->text, true);
 }
 
 static void bridge_data_table_paint_status(cui_context *ui, const cui_theme *theme, void *user) {
     const bridge_data_table_presentation *presentation = user;
     const bool loading = presentation->options.loading;
-    bridge_data_table_paint_content(ui, theme, presentation,
-                                    loading ? BRIDGE_DATA_TABLE_LOADING_CONTENT
-                                            : BRIDGE_DATA_TABLE_EMPTY_CONTENT,
-                                    cui_string(loading ? "Loading rows" : "No rows"), theme->muted);
+    bridge_data_table_paint_content(
+        ui, theme, presentation,
+        loading ? BRIDGE_DATA_TABLE_LOADING_CONTENT : BRIDGE_DATA_TABLE_EMPTY_CONTENT,
+        cui_string(loading ? "Loading rows" : "No rows"), theme->muted, true);
 }
 
 _Static_assert(sizeof(cui_bridge_data_table_interaction_v1) ==
@@ -9234,6 +9321,13 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
         const cui_bridge_node_record *owner = &app->nodes[app->nodes[node->parent].parent];
         binding.dialog_action = node->dialog_action;
         binding.dialog = (cui_bridge_node){owner->own_slot, owner->generation};
+    } else if (node->data_table_content) {
+        const cui_bridge_node_record *owner = &app->nodes[node->parent];
+        binding.cell_button = (cui_bridge_data_table_cell_button_notice_v1){
+            .table = {owner->own_slot, owner->generation},
+            .row = node->data_table_row_key,
+            .column = (uint8_t)node->data_table_region,
+        };
     }
     options.on_click_event = bridge_click;
     options.action_user = &binding;
@@ -10615,7 +10709,7 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
     CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
-    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
+    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -10693,6 +10787,9 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION &&
             !(enabled_payloads & CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1))
             value.payload_kind = CUI_BRIDGE_PAYLOAD_NONE;
+        if (value.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON &&
+            !(enabled_payloads & CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1))
+            value.payload_kind = CUI_BRIDGE_PAYLOAD_NONE;
         /* Only the negotiated view changes kind. The queued CHANGE remains
          * intact for legacy callbacks and for the legacy snapshot below. */
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_MENU_COMMAND)
@@ -10715,7 +10812,8 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
             value.payload.surface_result = payload.notification.dialog_close.result;
         } else if (value.payload_kind != CUI_BRIDGE_PAYLOAD_LEGACY &&
                    !((payload.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND ||
-                      payload.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION) &&
+                      payload.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION ||
+                      payload.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON) &&
                      value.payload_kind == CUI_BRIDGE_PAYLOAD_NONE))
             value.payload = payload.notification;
         value.legacy = (cui_bridge_event_ex){.type = event.type,

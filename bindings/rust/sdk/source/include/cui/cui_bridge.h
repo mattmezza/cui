@@ -724,6 +724,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_content_create_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_slot);
+/* Place a retained Button in an existing keyed body cell. The column index is
+ * zero-based in source order. A Button and passive slot share the same address
+ * and capacity limits. The returned handle uses ordinary Button setters and
+ * starts at size XS. Pointer/key activation addresses the Button independently
+ * of the Table. Loading and missing keyed addresses suspend it. The output is
+ * unchanged on failure. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_button_create_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_button);
 /* Group levels are zero-based, consecutive and sorted. Within each level the
  * spans partition all columns in display order and cannot cross the pinned
  * boundary. A label is copied (up to 128 UTF-8 bytes). At most 16 levels and
@@ -1138,6 +1147,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET 23u
 #define CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET)
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER 24u
+#define CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON 25u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1332,6 +1342,21 @@ typedef struct {
     uint32_t event_index, row;
     uint8_t reason, source, flags, reserved;
 } cui_bridge_data_table_row_header_notice_v1;
+enum {
+    CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1 = 0,
+    CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1,
+    CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1,
+    CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1
+};
+/* ACTIVATE for a live Button at a keyed DataTable address. The notification
+ * node identifies the Button. The column key is one-based in source order.
+ * Source and index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. The
+ * pointer type is nonzero only when a pointer release supplied evidence. */
+typedef struct {
+    cui_bridge_node table;
+    uint32_t row, event_index;
+    uint8_t column, source, flags, pointer_type;
+} cui_bridge_data_table_cell_button_notice_v1;
 /* Applied set CHANGE. Column keys are one-based. The set spans are copied
  * separately by the collection poll. The primary pair may be outside either
  * set after a toggle. Mode is 0 row, 1 column, or 2 cell. */
@@ -1362,6 +1387,7 @@ typedef union {
     cui_bridge_data_table_geometry_v1 data_table_geometry;
     cui_bridge_data_table_set_notice_v1 data_table_set;
     cui_bridge_data_table_row_header_notice_v1 data_table_row_header;
+    cui_bridge_data_table_cell_button_notice_v1 data_table_cell_button;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1411,6 +1437,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION)
 #define CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY)
 #define CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
+#define CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1418,6 +1445,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * with the same retained handle, frame and action code in legacy.value.
  * DIALOG_ACTION: named composed Footer Button ACTIVATE. Unrequested events
  * retain payload NONE, with the original Button Click and unchanged fields.
+ * DATA_TABLE_CELL_BUTTON: Button ACTIVATE with its stable keyed cell address.
+ * Unrequested records retain NONE and the ordinary Button Click.
  * DIALOG_CLOSE: optional built-in or programmatic Dialog/AlertDialog CLOSE
  * with a known cause. Unrequested or unclassified CLOSE retains SURFACE with
  * its original result. No extra event or evidence for an authored Footer.

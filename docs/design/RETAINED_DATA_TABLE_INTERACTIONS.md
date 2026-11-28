@@ -186,14 +186,15 @@ table's existing row, group or status semantics. Body slots do not run during
 loading. Missing keyed rows or groups leave their slots dormant. This slice
 exposes the additional regions and group layout in retained C.
 
-### Proposed body cell actions
+### Body cell Buttons
 
 An inbox needs actions such as Archive or Retry on individual rows. A cell's
 own activation still selects or invokes the cell, while activating a button
 in that cell should invoke the button. The existing passive content factory
 keeps its contract.
 
-Start with one optional Button at a keyed body-cell address. A C factory
+The first slice supports one optional Button at a keyed body-cell address.
+`cui_bridge_data_table_cell_button_create_v1`
 returns a normal retained Button handle for its label, state and appearance.
 The address shares the existing sparse capacity and uniqueness limit. Rows and
 source columns retain their addresses through reorder, resize and keyed
@@ -212,9 +213,9 @@ Keep completely clipped overscan out of that order. Inactive cells and disabled
 or hidden ancestors must suppress admission. Omission revokes focus and pending
 activation through the existing frame lifecycle.
 
-Queue one Button activation through the retained bridge's existing queue.
-The typed view should copy the table and button handles, row key, source
-column key and available input evidence. The legacy view should report the
+The bridge queues one Button activation. The typed view copies the table and
+button handles, row key, source column key and available input evidence.
+The legacy view reports the
 ordinary Button Click for the same record. Applications choose one drain.
 Neither view changes cell selection or implies a value request. The table's
 matrix strings continue to name its cells, and each Button needs its own label.
@@ -227,12 +228,11 @@ selection. A selectable command column with one synthetic event per row
 would also lose Core focus and activation evidence. The direct Button path
 uses existing submission, focus and notification mechanisms.
 
-Before exposing the factory, verify exact pointer, touch, Tab, keyboard and
-targeted accessibility behavior through headless frames. Exercise scrolling
-over a Button, clipped overscan, disabled and loading cells, stale targets,
-keyed row replacement, column reordering, queue capacity and legacy passive
-content. Add a runnable C inbox example. Language wrappers follow the C
-contract and remain outside this slice.
+The retained row-header fixture covers pointer, touch, Tab, keyboard and
+targeted accessibility activation. It also covers scrolling over a Button,
+disabled and loading cells, keyed row replacement, column reordering and
+legacy passive content. The runnable C inbox uses the action through one
+notification drain. Language wrappers remain a separate slice.
 
 ## Retained selection sets
 

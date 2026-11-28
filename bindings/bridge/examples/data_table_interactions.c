@@ -15,8 +15,8 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node table, status, archive, subject_label, status_heading;
-    unsigned count, geometry_count, row_header_count, set_count, archived;
+    cui_bridge_node table, status, archive, subject_label, status_heading, review;
+    unsigned count, geometry_count, row_header_count, set_count, archived, review_count;
     uint32_t sort_column, sort_direction;
     bool multiple, pinned, custom_content;
 } inbox;
@@ -80,13 +80,25 @@ static cui_bridge_status after_frame(void *user) {
     cui_bridge_data_table_set_buffers_v1 sets = {previous, value, 3, 3, 0, 0};
     char text[256];
     uint32_t needed, group_needed;
-    const uint32_t mask =
-        notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0);
+    const uint32_t mask = notification_mask |
+                          (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
+                          (view->custom_content ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 : 0);
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v1(
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
                 0, &group_needed, &sets)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 event = collection.notification;
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON) {
+            const cui_bridge_data_table_cell_button_notice_v1 *action =
+                &event.payload.data_table_cell_button;
+            if (action->row == keys[0] && action->column == 2) {
+                status = cui_bridge_set_text(view->app, view->status, "Release notes opened");
+                if (status != CUI_BRIDGE_OK)
+                    return status;
+                ++view->review_count;
+            }
+            continue;
+        }
         if (view->multiple && event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
             event.node.slot == view->archive.slot &&
             event.node.generation == view->archive.generation) {
@@ -182,9 +194,12 @@ static cui_bridge_status build_content(inbox *view) {
         (status = cui_bridge_data_table_content_create_v1(app, view->table, 0, 1, "status-heading",
                                                           &heading)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, heading, CUI_BRIDGE_LABEL, "workflow",
-                                         &view->status_heading)) != CUI_BRIDGE_OK)
+                                         &view->status_heading)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->status_heading, "Workflow")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_cell_button_create_v1(
+             app, view->table, keys[0], 1, "review", &view->review)) != CUI_BRIDGE_OK)
         return status;
-    return cui_bridge_set_text(app, view->status_heading, "Workflow");
+    return cui_bridge_set_text(app, view->review, "Review draft");
 }
 
 static cui_bridge_status build_inbox(inbox *view) {
@@ -296,6 +311,15 @@ static cui_bridge_status headless(inbox *view) {
         return result;
     if (view->custom_content && (result = verify_content(view, 2)) != CUI_BRIDGE_OK)
         return result;
+    if (view->custom_content && !view->pinned) {
+        if ((result = cui_bridge_node_bounds(app, view->review, &bounds)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->review_count != 1 || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
+    }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
     if (result != CUI_BRIDGE_OK)
         return result;

@@ -1722,6 +1722,49 @@ typed `DataTableContent` node.
 [Go inbox](../bindings/go/examples/data_table_interactions/main.go) ·
 [Rust inbox](../bindings/rust/examples/data_table_interactions.rs)
 
+### Add a Button to a keyed DataTable cell in C
+
+After binding keyed rows, give an action column a Button. The factory takes a
+nonzero row key and a zero-based source column. Keep a label for the original
+cell in the matrix and give the Button its own action label.
+
+```c
+cui_bridge_node review;
+cui_bridge_status status = cui_bridge_data_table_cell_button_create_v1(
+    app, inbox, release_notes_key, 1, "review-release-notes", &review);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, review, "Review draft");
+```
+
+Use the ordinary Button setters for size, disabled state and paint. The Button
+starts at XS and fills the clipped inner cell width. The address shares the
+64-slot limit and is exclusive with passive content. Row and column reorder
+keep the address stable. Loading, a positional matrix and missing or fully clipped
+addresses suspend the Button. Removing the Button restores the matrix text.
+
+Pointer taps, keyboard activation and targeted accessibility actions on the
+Button leave Table selection and sorting alone. Tab visits visible enabled
+buttons through the normal focus order. Cell activation, grid navigation and
+scrolling keep their Table behavior.
+
+Include `CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` in your notification poll
+after each step. The ACTIVATE record includes the Button in `event.node` and
+the Table, stable row key and one-based source column in
+`event.payload.data_table_cell_button`. Test the flags before reading source
+and event index. Pointer release evidence can distinguish mouse, touch and
+pen. Legacy polling reports the ordinary Button Click from the same queue.
+Use one drain and dispatch the action once. The typed record copies the
+address and handles without borrowed text. Handle validity still follows the
+retained app and its generations.
+
+The C inbox opens Release notes on **Review draft** and demonstrates passive
+content and column reordering in the same view. Build
+`bridge_data_table_interactions_example` with `CUI_BUILD_BRIDGE=ON`, then run
+`./build/bridge_data_table_interactions_example --content`. Add
+`--native /path/to/font.ttf` with an SDL-enabled build to open the window.
+The cell Button factory and typed address are currently C APIs.
+[C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call

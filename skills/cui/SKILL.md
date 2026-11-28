@@ -1187,6 +1187,12 @@ Use up to 64 slots per table. Python and JS/TS expose `data_table_content`,
 Go exposes `DataTableContent`, and Rust exposes `App::build_data_table_content`.
 Probe provider support before opting in. The slot is passive. See the inbox
 examples in `docs/BRIDGE_COMPONENTS.md`.
+For a cell action in retained C, create a keyed body Button with
+`cui_bridge_data_table_cell_button_create_v1`. It shares the passive slot
+limit and leaves selection alone. Poll
+`CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` for the copied address and input
+evidence, or use the existing Button Click drain. See
+`docs/BRIDGE_COMPONENTS.md#add-a-button-to-a-keyed-datatable-cell-in-c`.
 Retained C can configure display-span groups with
 `cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
 without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`

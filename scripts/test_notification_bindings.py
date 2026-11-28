@@ -197,10 +197,16 @@ def main():
     add('rust_tree_invalid_expansion',
         rust + ['--test', 'value_notifications_v1', 'tree_notification_protocol', '--', '--exact'],
         {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': 'tree-bad-expansion'})
+    add('go_tree_activation_invalid_owner',
+        go + ['-tags', 'cui_dynamic', './cui', '-run', '^TestTreeActivationV1Protocol$', '-count=1'],
+        {'CUI_BRIDGE_LIBRARY': component_fixture, 'CUI_VALUE_FIXTURE': 'tree-activation-bad-owner'})
+    add('rust_tree_activation_invalid_owner',
+        rust + ['--test', 'value_notifications_v1', 'tree_activation_protocol', '--', '--exact'],
+        {**dynamic, 'LD_PRELOAD': component_fixture, 'CUI_VALUE_FIXTURE': 'tree-activation-bad-owner'})
     if partial:
         add('go_interactions_partial_provider',
             go + ['-tags', 'cui_dynamic', './cui', '-run',
-                  '^Test(InteractionNotificationV1MixedFIFO|PickerInteractionV1|CommandInteractionV1|TreeInteractionV1)$', '-count=1'],
+                  '^Test(InteractionNotificationV1MixedFIFO|PickerInteractionV1|CommandInteractionV1|TreeInteractionV1|TreeRowActivationV1)$', '-count=1'],
             {'CUI_BRIDGE_LIBRARY': partial, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_interaction_notification_v1_mixed_fifo', '--', '--exact'],
@@ -213,6 +219,9 @@ def main():
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
         add('rust_tree_interactions_partial_provider',
             rust + ['--test', 'value_notifications_v1', 'real_tree_interactions', '--', '--exact'],
+            {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
+        add('rust_tree_activation_partial_provider',
+            rust + ['--test', 'value_notifications_v1', 'real_tree_row_activation', '--', '--exact'],
             {**dynamic, 'LD_LIBRARY_PATH': partial.parent, 'CUI_EXPECT_PARTIAL_INTERACTIONS': '1'})
     if value_older:
         add('go_value_older_library',

@@ -614,6 +614,118 @@ fn tree_notification_protocol() {
 }
 
 #[test]
+fn real_tree_row_activation() {
+    use InteractionNotificationV1::{TreeActivation, TreeChange, Value};
+    let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
+    if !real() && !partial {
+        return;
+    }
+    let mut app = App::headless(640., 480.).unwrap();
+    assert_eq!(app.supports_tree_row_activation(), !partial);
+    assert_eq!(
+        app.interaction_notification_categories_v1()
+            .unwrap()
+            .contains(&InteractionNotificationCategoryV1::TreeActivation),
+        !partial
+    );
+    let root = app.root(Kind::Column, "root").unwrap();
+    let builder = app.build_child(root, Kind::Tree, "files").unwrap();
+    let tree = if partial {
+        builder.finish()
+    } else {
+        builder.row_activation(true).unwrap().finish()
+    };
+    let first = app.child(tree, Kind::Item, "first").unwrap();
+    let second = app.child(tree, Kind::Item, "second").unwrap();
+    app.text(first, "First").unwrap();
+    app.text(second, "Second").unwrap().select(tree, first).unwrap();
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = calls.clone();
+    app.on_click(second, move || seen.set(seen.get() + 1)).unwrap();
+    app.step(0.).unwrap();
+
+    if partial {
+        assert!(matches!(
+            app.set_tree_row_activation(tree, true),
+            Err(Error::TREE_ROW_ACTIVATION_UNAVAILABLE)
+        ));
+        press(&mut app, second);
+        assert!(matches!(
+            app.poll_interaction_notification_v1().unwrap(),
+            Some(Value(ValueNotificationV1::Legacy(meta))) if meta.node == Some(tree)
+        ));
+        press(&mut app, second);
+        assert!(app.poll_interaction_notification_v1().unwrap().is_none());
+        assert_eq!(calls.get(), 0);
+        return;
+    }
+    assert!(app.set_tree_row_activation(second, true).is_err());
+    let bounds = app.bounds(second).unwrap();
+    let (x, y) = (bounds.x + bounds.width / 2., bounds.y + bounds.height / 2.);
+    app.pointer(Phase::Down, x, y).unwrap();
+    app.pointer(Phase::Up, x, y).unwrap();
+    press(&mut app, second);
+    let Some(TreeChange(change)) = app.poll_interaction_notification_v1().unwrap() else {
+        panic!("expected selection before invocation");
+    };
+    let TreeChangeV1::Selection { selected_handle, .. } = change.change else {
+        panic!("expected a selection change");
+    };
+    for index in [1, 3] {
+        let Some(TreeActivation(event)) = app.poll_interaction_notification_v1().unwrap() else {
+            panic!("expected a row invocation");
+        };
+        assert_eq!(event.metadata.node, Some(second));
+        assert_eq!(event.metadata.handle, selected_handle);
+        assert_eq!(event.metadata.frame, change.metadata.frame);
+        assert_eq!(event.tree_node, Some(tree));
+        assert_eq!(event.tree_handle, change.metadata.handle);
+        assert_eq!(event.source, Some(ActivationSourceV1::Pointer));
+        assert_eq!(event.event_index, Some(index));
+    }
+    assert_eq!(app.dispatch().unwrap(), 0);
+    assert_eq!(calls.get(), 0);
+    app.key(true, Key::Enter, 0, false).unwrap();
+    app.step(0.).unwrap();
+    assert!(matches!(
+        app.poll_interaction_notification_v1().unwrap(),
+        Some(TreeActivation(event)) if event.metadata.node == Some(second)
+            && event.source == Some(ActivationSourceV1::Keyboard) && event.event_index == Some(0)
+    ));
+    press(&mut app, second);
+    app.set_tree_row_activation(tree, false).unwrap();
+    assert_eq!(app.dispatch().unwrap(), 1);
+    assert_eq!(calls.get(), 1);
+    press(&mut app, second);
+    assert!(app.poll_interaction_notification_v1().unwrap().is_none());
+    app.set_tree_row_activation(tree, true).unwrap();
+    press(&mut app, second);
+    assert!(matches!(
+        app.poll_notification_v1().unwrap(),
+        Some(NotificationV1::Activation(meta)) if meta.node == Some(second)
+    ));
+    press(&mut app, second);
+    app.remove(second).unwrap();
+    assert!(app.poll_interaction_notification_v1().unwrap().is_none());
+}
+
+#[test]
+fn tree_activation_protocol() {
+    if std::env::var("CUI_VALUE_FIXTURE").as_deref() != Ok("tree-activation-bad-owner") {
+        return;
+    }
+    let mut app = App::headless(640., 480.).unwrap();
+    assert_eq!(
+        app.interaction_notification_categories_v1().unwrap(),
+        [InteractionNotificationCategoryV1::TreeActivation]
+    );
+    assert!(matches!(
+        app.poll_interaction_notification_v1(),
+        Err(NOTIFICATION_PROTOCOL_ERROR)
+    ));
+}
+
+#[test]
 fn real_interaction_notification_v1_mixed_fifo() {
     use InteractionNotificationCategoryV1::*;
     let partial = std::env::var_os("CUI_EXPECT_PARTIAL_INTERACTIONS").is_some();
@@ -653,6 +765,7 @@ fn real_interaction_notification_v1_mixed_fifo() {
             ColorChange,
             Command,
             TreeChange,
+            TreeActivation,
             ButtonGroupChange
         ]
     );

@@ -2506,7 +2506,7 @@
         "cui_bridge_tree_activation_notice_v1"
       ],
       "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.",
-      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can opt into typed net selection and expansion changes on the shared queue. Retained C, Python, JavaScript and TypeScript can enable Item Clicks for each row invocation and request a typed activation payload. Older providers deliver legacy changes.",
+      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can opt into typed net selection and expansion changes on the shared queue. The same builders can enable Item Clicks for each row invocation and request a typed activation payload. Older providers deliver legacy changes.",
       "usage": "Rebuild preorder data when it changes; submit visible rows each frame and open the activated application item from the result.",
       "docs": [
         "docs/TREE.md",

@@ -8256,7 +8256,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending. Retained C and all five bindings support typed net selection and expansion. Retained C, Python, JavaScript and TypeScript support opt-in row invocation. Typed invocation and its configuration remain open in Go and Rust."
+        "Actual bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Variable row heights, drag/drop, custom row slots, full context actions and native accessibility remain pending. Retained C and all five bindings support typed net selection, expansion and opt-in row invocation."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8304,16 +8304,18 @@
           "scope": "Typed net changes keep legacy FIFO order and fields. Headless tests cover keyboard, pointer and typeahead evidence, copied historical handles, and full queue behavior in C. Python, Node, Go and Rust tests exercise pointer and typeahead metadata, historical handles, exactly-once consumption and legacy fallback. TypeScript checks reason narrowing."
         },
         {
-          "name": "opt-in retained Tree row activation in C, Python, JavaScript and TypeScript",
+          "name": "opt-in retained Tree row activation in C and all five bindings",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_tree_notifications.c",
             "bindings/python/test_value_notifications_v1.py",
             "bindings/node/test/tree-notifications.test.cjs",
             "bindings/node/test/value-notifications-v1.types.ts",
+            "bindings/go/cui/value_notifications_v1_test.go",
+            "bindings/rust/tests/value_notifications_v1.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Python and Node cover the shared queue, copy semantics and actual older-provider fallback. TypeScript checks role and payload narrowing. Go/Rust configuration, browser gallery validation of this bridge route and native accessibility remain open."
+          "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Python, Node, Go and Rust cover the shared queue and actual older-provider fallback. TypeScript checks role and payload narrowing. Browser gallery validation of this bridge route and native accessibility remain open."
         },
         {
           "name": "typeahead with copied host text",

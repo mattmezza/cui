@@ -573,8 +573,18 @@ Python, JavaScript and TypeScript configure capture with
 `tree-activation` discriminator. `app.supports_tree_row_activation()` checks
 both the setter and typed delivery. On older providers, leaving capture off
 preserves ordinary Tree events. Requesting capture fails before attaching
-nodes at mount or changing a mounted Tree. Go and Rust can still consume
-ordinary Item Clicks from a C host that enables capture.
+nodes at mount or changing a mounted Tree.
+
+Go uses `Tree.RowActivation(true)` and reads the `TreeActivation` field
+of the shared interaction record. Probe `app.SupportsTreeRowActivation()`
+first. An unsupported opt-in fails mount preflight. A rejected call on a
+mounted Tree reports through `tree.Err()`, following the fluent builder's
+error convention. Call `RowActivation(false)` before mount to clear the
+request. Rust uses `Builder::row_activation(true)` or
+`App::set_tree_row_activation`. Probe `app.supports_tree_row_activation()`
+and leave the Tree at its default on older providers. Explicit Rust setter
+calls require support for either boolean value. Match
+`InteractionNotificationV1::TreeActivation` to read the owned invocation.
 
 The first enable reserves one shared scratch entry per configured queue slot,
 up to 4096 entries. A full queue keeps its existing records and the prefix it
@@ -670,6 +680,98 @@ try {
 TypeScript narrows `event.node` to an Item and `event.treeNode` to a Tree in
 this branch. An application using Item `on_click` handlers can dispatch the
 same records through its ordinary callback loop instead.
+
+### Open a Tree item from Go
+
+```go
+package main
+
+import (
+    "fmt"
+
+    "github.com/mattmezza/cui/bindings/go/cui"
+)
+
+func check(err error) {
+    if err != nil {
+        panic(err)
+    }
+}
+
+func main() {
+    app, err := cui.New(cui.Options{Width: 480, Height: 320})
+    check(err)
+    defer app.Close()
+    supported, err := app.SupportsTreeRowActivation()
+    check(err)
+    if !supported {
+        panic(cui.ErrTreeRowActivationUnavailable)
+    }
+    overview := cui.Item("overview", "Overview")
+    notes := cui.Item("release-notes", "Release notes")
+    files := cui.Tree("documents").Children(overview, notes).Selected(overview).RowActivation(true)
+    detail := cui.Label("Choose a document")
+    check(app.Mount(cui.Column("root").Children(files, detail)))
+    check(app.Step(0))
+
+    bounds, err := app.Bounds(notes)
+    check(err)
+    x, y := bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2
+    check(app.QueuePointer(cui.PointerDown, x, y))
+    check(app.QueuePointer(cui.PointerUp, x, y))
+    check(app.Step(0))
+    for {
+        event, present, err := app.PollInteractionNotificationV1()
+        check(err)
+        if !present {
+            break
+        }
+        if opened := event.TreeActivation; opened != nil && opened.TreeNode == files && opened.Node == notes {
+            check(detail.Text("Opened Release notes").Err())
+            fmt.Println("Opened Release notes")
+        }
+    }
+    check(app.Step(0))
+}
+```
+
+### Open a Tree item from Rust
+
+```rust
+use cui_builders::{App, Error, InteractionNotificationV1, Kind, Phase, Result};
+
+fn main() -> Result<()> {
+    let mut app = App::headless(480., 320.)?;
+    if !app.supports_tree_row_activation() {
+        return Err(Error::TREE_ROW_ACTIVATION_UNAVAILABLE);
+    }
+    let root = app.root(Kind::Column, "root")?;
+    let files = app
+        .build_child(root, Kind::Tree, "documents")?
+        .row_activation(true)?
+        .finish();
+    let overview = app.build_child(files, Kind::Item, "overview")?.text("Overview")?.finish();
+    let notes = app.build_child(files, Kind::Item, "release-notes")?.text("Release notes")?.finish();
+    let detail = app.build_child(root, Kind::Label, "detail")?.text("Choose a document")?.finish();
+    app.select(files, overview)?;
+    app.step(0.)?;
+
+    let bounds = app.bounds(notes)?;
+    let (x, y) = (bounds.x + bounds.width / 2., bounds.y + bounds.height / 2.);
+    app.pointer(Phase::Down, x, y)?;
+    app.pointer(Phase::Up, x, y)?;
+    app.step(0.)?;
+    while let Some(event) = app.poll_interaction_notification_v1()? {
+        if let InteractionNotificationV1::TreeActivation(opened) = event {
+            if opened.tree_node == Some(files) && opened.metadata.node == Some(notes) {
+                app.text(detail, "Opened Release notes")?;
+                println!("Opened Release notes");
+            }
+        }
+    }
+    app.step(0.)
+}
+```
 
 ## Typed picker changes
 

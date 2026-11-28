@@ -532,8 +532,12 @@ Retained C can enable Tree Item Clicks with
 `CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` on the same poll for the copied owner
 Tree and input evidence. Python and JS/TS use `Tree.row_activation()`
 after probing `app.supports_tree_row_activation()`, and read `tree-activation`
-from their shared typed poll. Capture defaults to off. Go and Rust still see
-ordinary Item Clicks when a C host enables capture. See
+from their shared typed poll. Go uses `RowActivation(true)` and
+`TreeActivation` after checking `SupportsTreeRowActivation()`. Rust uses
+`Builder::row_activation(true)` and matches
+`InteractionNotificationV1::TreeActivation` after checking
+`supports_tree_row_activation()`. Capture defaults to off. Typed polls and
+ordinary Item Click handlers drain the same queue. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation`.
 
 Check `interaction_notification_categories_v1` before reading the shared typed

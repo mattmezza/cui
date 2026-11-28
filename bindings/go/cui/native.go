@@ -305,6 +305,9 @@ static cui_bridge_command_notice_v1 go_notification_command(const cui_bridge_not
 static cui_bridge_tree_notice_v1 go_notification_tree(const cui_bridge_notification_v1 *n) {
     return n->payload.tree;
 }
+static cui_bridge_tree_activation_notice_v1 go_notification_tree_activation(const cui_bridge_notification_v1 *n) {
+ return n->payload.tree_activation;
+}
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -417,6 +420,23 @@ static void go_load_optional_symbol(void *destination, size_t size, const char *
 #endif
  if (symbol && sizeof symbol == size)
   memcpy(destination, &symbol, size);
+}
+typedef cui_bridge_status (*tree_row_activation_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+static tree_row_activation_fn go_tree_row_activation_setter(void) {
+ tree_row_activation_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_tree_set_row_activation_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_tree_set_row_activation_v1;
+#endif
+ return set && go_value_notification_category_supported(CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1)
+     ? set : NULL;
+}
+static int go_tree_row_activation_supported(void) { return go_tree_row_activation_setter() != NULL; }
+static cui_bridge_status go_tree_row_activation(cui_bridge_app *app, cui_bridge_node tree, uint32_t enabled) {
+ tree_row_activation_fn set = go_tree_row_activation_setter();
+ return set ? set(app, tree, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
 #include "spinner_icon_ffi.h"
 
@@ -1367,6 +1387,7 @@ type Node struct {
 	buttonGroup                          *buttonGroupState
 	textDefaults                         *TextDefaults
 	notificationAutoHide                 *bool
+	treeRowActivation                    bool
 	notificationCardStyle                *notificationCardStyleWire
 	notificationCloseStyle               *notificationCloseStyleWire
 	timeLocalized                        *TimeFieldConfig
@@ -2716,6 +2737,9 @@ func (a *App) Mount(root *Node) error {
 		if n.notificationAutoHide != nil && C.go_notification_auto_hide_supported() == 0 {
 			return ErrNotificationAutoHideUnavailable
 		}
+		if n.treeRowActivation && C.go_tree_row_activation_supported() == 0 {
+			return ErrTreeRowActivationUnavailable
+		}
 		if err := a.validateNotificationContent(n, parent, notificationContent); err != nil {
 			return err
 		}
@@ -3408,6 +3432,11 @@ func (a *App) Mount(root *Node) error {
 				return e
 			}
 		}
+		if n.treeRowActivation {
+			if e := result(C.go_tree_row_activation(a.ptr, h, 1)); e != nil {
+				return e
+			}
+		}
 		if n.hasOpen && (n.kind < 24 || n.kind == 58 || n.kind == 62 || n.kind == 63 || n.kind == 75) {
 			if e := result(C.go_set_open(a.ptr, h, C.uint32_t(btoi(n.opened)))); e != nil {
 				return e
@@ -4014,7 +4043,7 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_TREE)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -4854,7 +4883,41 @@ func (n *Node) StepStatus(v uint32) *Node {
 }
 
 // Tree records are flat Item children. Depth is their preorder indentation, 0..63.
-func Tree(key string) *Node { return &Node{kind: 54, key: key} }
+func Tree(key string) *Node { return &Node{kind: int(C.CUI_BRIDGE_TREE), key: key} }
+
+// SupportsTreeRowActivation checks for both configuration and typed delivery.
+func (a *App) SupportsTreeRowActivation() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_tree_row_activation_supported() != 0, nil
+}
+
+// RowActivation opts a Tree into Item Clicks from pointer and keyboard
+// invocation. It is off by default. Disabling preserves pending Clicks.
+func (n *Node) RowActivation(enabled bool) *Node {
+	if n.err != nil {
+		return n
+	}
+	if n.kind != int(C.CUI_BRIDGE_TREE) || n.removed {
+		n.err = errors.New("RowActivation requires a live or unmounted Tree")
+		return n
+	}
+	if n.app != nil {
+		supported, err := n.app.SupportsTreeRowActivation()
+		if err == nil && supported {
+			err = result(C.go_tree_row_activation(n.app.ptr, n.handle, C.uint32_t(btoi(enabled))))
+		} else if err == nil && enabled {
+			err = ErrTreeRowActivationUnavailable
+		}
+		if err != nil {
+			n.err = err
+			return n
+		}
+	}
+	n.treeRowActivation = enabled
+	return n
+}
 func (n *Node) Depth(v uint32) *Node {
 	if n.err != nil {
 		return n
@@ -8562,6 +8625,7 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1, InteractionColorChangeV1},
 	{C.CUI_BRIDGE_VALUE_COMMAND_V1, InteractionCommandV1},
 	{C.CUI_BRIDGE_VALUE_TREE_V1, InteractionTreeChangeV1},
+	{C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, InteractionTreeActivationV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -8696,6 +8760,10 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value TreeChangeNotificationV1
 		value, err = a.decodeTreeChangeNotificationV1(raw)
 		notice.TreeChange = &value
+	case C.CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION:
+		var value TreeActivationNotificationV1
+		value, err = a.decodeTreeActivationNotificationV1(raw)
+		notice.TreeActivation = &value
 	default:
 		value, present, err := a.decodeValueNotificationV1(raw, text)
 		if !present || err != nil {
@@ -8798,6 +8866,30 @@ func (a *App) decodeTreeChangeNotificationV1(raw C.cui_bridge_notification_v1) (
 		}
 	default:
 		return TreeChangeNotificationV1{}, errors.New("invalid Tree notification reason")
+	}
+	return n, nil
+}
+
+func (a *App) decodeTreeActivationNotificationV1(raw C.cui_bridge_notification_v1) (TreeActivationNotificationV1, error) {
+	wire := C.go_notification_tree_activation(&raw)
+	tree := wire.tree
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE || raw.node_kind != C.CUI_BRIDGE_ITEM ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		tree.slot == 0 || tree.generation == 0 || tree == raw.node ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) ||
+		!validActivationEvidenceV1(wire.source, wire.flags, wire.event_index) {
+		return TreeActivationNotificationV1{}, errors.New("invalid Tree activation notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	n := TreeActivationNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: uint64(raw.frame_sequence), Legacy: legacy, Source: ActivationSourceV1(wire.source),
+		TreeHandle: Handle{uint32(tree.slot), uint32(tree.generation)}, TreeNode: a.nodes[keyID(tree)],
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		n.EventIndex = &index
 	}
 	return n, nil
 }

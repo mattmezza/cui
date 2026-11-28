@@ -3,9 +3,8 @@
 Reviewed against `aa1a5a8a`. This proposal extends the retained event coverage.
 The synchronous C contract is described in the [Tree event guide](../TREE_EVENTS.md).
 The compatible C projection for net selection and expansion and all five
-language bindings are implemented. Retained C, Python, JavaScript and TypeScript
-support opt-in row invocation. Go and Rust configuration and typed activation
-are pending.
+language bindings are implemented. Retained C and all five language bindings
+also support opt-in row invocation.
 [Retained API](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
 
 ## Behavior before retained event extensions
@@ -86,7 +85,7 @@ selection and Item expansion snapshots are final-state CHANGE records.
 | Immediate Tree | Caller owns the model, selected key and expansion storage. Its synchronous observer borrows a pointer for the call and may copy the metadata. | Existing observer, result and input routing apply. |
 | Retained C | The bridge owns state. Manual polling drains historical snapshots after step. Default Item Click is absent for Tree. | Set `cui_bridge_tree_set_row_activation_v1` on the Tree to enqueue an Item Click per actual invocation. A separate `CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1` bit requests a typed ACTIVATE view. |
 | Python, JavaScript and TypeScript | The shared poll understands typed Tree CHANGE. Wrappers also consume ordinary Item Clicks. | Builder tests cover activation opt-in, optional source/index, shared FIFO, stale origins and older provider preflight. TypeScript narrows Item and Tree ownership. |
-| Go and Rust | The shared poll understands typed Tree CHANGE. Wrappers also consume ordinary Item Clicks. | Producer opt-in and typed activation are pending. C hosts that explicitly opt in can expose ordinary Click to existing consumers. |
+| Go and Rust | The shared poll understands typed Tree CHANGE. Wrappers also consume ordinary Item Clicks. | Optional setter and typed delivery work with bundled and dynamic providers. Headless tests cover order, shared polling and callbacks, malformed owner handles and legacy fallback. Rust's explicit setter requires support for either boolean value. |
 
 An activation carries the invoked Item as origin, a copied owner Tree handle,
 the original frame, and independently optional source and input index from the

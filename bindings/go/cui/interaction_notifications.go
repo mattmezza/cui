@@ -1,5 +1,10 @@
 package cui
 
+import "errors"
+
+// ErrTreeRowActivationUnavailable indicates an older or incompatible provider.
+var ErrTreeRowActivationUnavailable = errors.New("Tree row activation requires a compatible CUI bridge")
+
 // InteractionNotificationCategoryV1 identifies a negotiated optional payload.
 type InteractionNotificationCategoryV1 string
 
@@ -17,6 +22,7 @@ const (
 	InteractionColorChangeV1       InteractionNotificationCategoryV1 = "color-change"
 	InteractionCommandV1           InteractionNotificationCategoryV1 = "command"
 	InteractionTreeChangeV1        InteractionNotificationCategoryV1 = "tree-change"
+	InteractionTreeActivationV1    InteractionNotificationCategoryV1 = "tree-activation"
 	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
 )
 
@@ -119,6 +125,20 @@ type TreeChangeNotificationV1 struct {
 	Expansion  *TreeExpansionChangeV1
 }
 
+// TreeActivationNotificationV1 owns an invoked Item and the historical
+// identity of its Tree. The two Node pointers resolve at poll time.
+type TreeActivationNotificationV1 struct {
+	Handle     Handle
+	Node       *Node
+	NodeKind   uint32
+	Frame      uint64
+	Legacy     LegacySnapshotV1
+	TreeHandle Handle
+	TreeNode   *Node
+	Source     ActivationSourceV1
+	EventIndex *uint32
+}
+
 // ButtonGroupNotificationV1 adds the historical owner and legacy snapshot to
 // the copied selection change.
 type ButtonGroupNotificationV1 struct {
@@ -141,5 +161,6 @@ type InteractionNotificationV1 struct {
 	ColorChange       *ColorChangeNotificationV1
 	Command           *CommandNotificationV1
 	TreeChange        *TreeChangeNotificationV1
+	TreeActivation    *TreeActivationNotificationV1
 	ButtonGroupChange *ButtonGroupNotificationV1
 }

@@ -15,7 +15,7 @@ pub use menu_command_notifications::{MenuCommandNotificationV1, MenuNotification
 mod command_notifications;
 pub use command_notifications::{CommandNotificationV1, CommandReasonV1, CommandSourceV1};
 mod tree_notifications;
-pub use tree_notifications::{TreeChangeNotificationV1, TreeChangeV1};
+pub use tree_notifications::{TreeActivationNotificationV1, TreeChangeNotificationV1, TreeChangeV1};
 mod interaction_notifications;
 pub use interaction_notifications::{InteractionNotificationCategoryV1, InteractionNotificationV1};
 mod text_defaults;
@@ -208,6 +208,7 @@ union NotificationValueRawV1 {
     color_rgba: u32,
     command: command_notifications::CommandRawV1,
     tree: tree_notifications::TreeRawV1,
+    tree_activation: tree_notifications::TreeActivationRawV1,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -537,7 +538,8 @@ fn decode_value_notification_text_v1(
             || raw.payload_kind == menu_command_notifications::PAYLOAD_V1
             || interaction_notifications::is_picker_payload(raw.payload_kind)
             || raw.payload_kind == command_notifications::PAYLOAD_V1
-            || raw.payload_kind == tree_notifications::PAYLOAD_V1)
+            || raw.payload_kind == tree_notifications::PAYLOAD_V1
+            || raw.payload_kind == tree_notifications::ACTIVATION_PAYLOAD_V1)
             && enabled & (1 << raw.payload_kind) == 0)
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);

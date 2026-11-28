@@ -5,9 +5,9 @@
 - NumberInput uses the shared word movement and deletion shortcuts. Multicursor
   Editor processes Select All, Undo and Redo in order with typing and navigation.
 
-- Retained C, Python, JavaScript and TypeScript Trees can opt into one Item
-  Click per accepted row invocation, including repeat invocation. The shared
-  queue offers typed owner and input evidence when requested.
+- Retained C, Python, JavaScript, TypeScript, Go and Rust Trees can opt into
+  one Item Click per accepted row invocation, including repeat invocation.
+  The shared queue offers typed owner and input evidence when requested.
 
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into typed net
   selection and expansion changes for Tree. Records carry historical Item

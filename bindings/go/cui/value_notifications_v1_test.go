@@ -509,6 +509,126 @@ func TestTreeNotificationV1Protocol(t *testing.T) {
 	}
 }
 
+func TestTreeRowActivationV1(t *testing.T) {
+	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
+	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
+		t.Skip("requires real Tree notifications")
+	}
+	a := app(t)
+	supported, err := a.SupportsTreeRowActivation()
+	check(t, err)
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if supported == partial || slices.Contains(categories, InteractionTreeActivationV1) != supported {
+		t.Fatalf("Tree row activation: supported=%t categories=%v", supported, categories)
+	}
+	first := Item("first", "First")
+	second := Item("second", "Second")
+	var calls []Event
+	second.OnClick(func(e Event) { calls = append(calls, e) })
+	tree := Tree("files").Children(first, second).Selected(first).RowActivation(true)
+	root := Column("root").Children(tree)
+	if Item("other", "Other").RowActivation(true).Err() == nil {
+		t.Fatal("Item accepted Tree row activation settings")
+	}
+	if partial {
+		if err := a.Mount(root); !errors.Is(err, ErrTreeRowActivationUnavailable) {
+			t.Fatalf("preflight returned %v", err)
+		}
+		tree.RowActivation(false)
+	}
+	check(t, a.Mount(root))
+	check(t, a.Step(0))
+	poll := func(expect bool) InteractionNotificationV1 {
+		t.Helper()
+		value, ok, err := a.PollInteractionNotificationV1()
+		check(t, err)
+		if ok != expect {
+			t.Fatalf("Tree record presence: got %t want %t", ok, expect)
+		}
+		return value
+	}
+	if partial {
+		press(t, a, second)
+		if legacy := poll(true).Value; legacy == nil || legacy.Kind != ValueNotificationLegacyV1 ||
+			legacy.Node != tree {
+			t.Fatalf("old Tree selection: %+v", legacy)
+		}
+		press(t, a, second)
+		poll(false)
+		tree.RowActivation(true)
+		if !errors.Is(tree.Err(), ErrTreeRowActivationUnavailable) {
+			t.Fatalf("mounted old Tree opt-in: %v", tree.Err())
+		}
+		return
+	}
+	bounds, err := a.Bounds(second)
+	check(t, err)
+	x, y := bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2
+	check(t, a.QueuePointer(PointerDown, x, y))
+	check(t, a.QueuePointer(PointerUp, x, y))
+	press(t, a, second)
+	change := poll(true).TreeChange
+	if change == nil || change.Selection == nil {
+		t.Fatal("expected Tree selection before activations")
+	}
+	for _, index := range []uint32{1, 3} {
+		event := poll(true).TreeActivation
+		if event == nil || event.Node != second || event.TreeNode != tree ||
+			event.Handle != change.Selection.SelectedHandle || event.TreeHandle != change.Handle ||
+			event.Frame != change.Frame || event.Source != ActivationSourcePointerV1 ||
+			event.EventIndex == nil || *event.EventIndex != index {
+			t.Fatalf("Tree invocation %d: %+v", index, event)
+		}
+	}
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 || len(calls) != 0 {
+		t.Fatal("manual poll replayed callbacks")
+	}
+	check(t, a.QueueKey(KeyDown, Enter, 0, false))
+	check(t, a.Step(0))
+	keyboard := poll(true).TreeActivation
+	if keyboard == nil || keyboard.Node != second || keyboard.Source != ActivationSourceKeyboardV1 ||
+		keyboard.EventIndex == nil || *keyboard.EventIndex != 0 {
+		t.Fatalf("Tree keyboard invocation: %+v", keyboard)
+	}
+	press(t, a, second)
+	check(t, tree.RowActivation(false).Err())
+	count, err = a.Dispatch()
+	check(t, err)
+	if count != 1 || len(calls) != 1 || calls[0].Node != second {
+		t.Fatal("queued Tree invocation did not dispatch the existing Item callback")
+	}
+	press(t, a, second)
+	poll(false)
+	check(t, tree.RowActivation(true).Err())
+	press(t, a, second)
+	plain, ok, err := a.PollNotificationV1()
+	check(t, err)
+	if !ok || plain.Kind != NotificationActivationV1 || plain.Node != second {
+		t.Fatalf("unnegotiated Tree invocation: %+v", plain)
+	}
+	press(t, a, second)
+	check(t, second.Remove())
+	poll(false)
+}
+
+func TestTreeActivationV1Protocol(t *testing.T) {
+	if os.Getenv("CUI_VALUE_FIXTURE") != "tree-activation-bad-owner" {
+		t.Skip("requires synthetic Tree protocol fixture")
+	}
+	a := app(t)
+	categories, err := a.InteractionNotificationCategoriesV1()
+	check(t, err)
+	if !slices.Equal(categories, []InteractionNotificationCategoryV1{InteractionTreeActivationV1}) {
+		t.Fatalf("synthetic activation categories: %v", categories)
+	}
+	if _, ok, err := a.PollInteractionNotificationV1(); ok || err == nil {
+		t.Fatal("accepted an activation with a malformed owner handle")
+	}
+}
+
 func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	partial := os.Getenv("CUI_EXPECT_PARTIAL_INTERACTIONS") != ""
 	if os.Getenv("CUI_VALUE_REAL") == "" && !partial {
@@ -541,7 +661,7 @@ func TestInteractionNotificationV1MixedFIFO(t *testing.T) {
 	want := append(base, InteractionAttachmentActionV1, InteractionDialogActionV1,
 		InteractionDialogCloseV1, InteractionComboBoxChangeV1, InteractionMenuCommandV1,
 		InteractionDateChangeV1, InteractionTimeChangeV1, InteractionColorChangeV1,
-		InteractionCommandV1, InteractionTreeChangeV1, InteractionButtonGroupChangeV1)
+		InteractionCommandV1, InteractionTreeChangeV1, InteractionTreeActivationV1, InteractionButtonGroupChangeV1)
 	if !slices.Equal(categories, want) {
 		t.Fatalf("current provider categories: %v", categories)
 	}

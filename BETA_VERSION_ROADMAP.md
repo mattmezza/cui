@@ -139,8 +139,8 @@ Beta is ready only when all five outcomes below have evidence:
    events to optional builder handlers.
    [Dialog callbacks](docs/DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
    Retained C and all five bindings can poll for Menu and DropdownButton Item
-   activations on the existing queue. Python, JavaScript and TypeScript offer
-   typed callbacks. Go and Rust callback slices are pending.
+   activations on the existing queue. All five builders also offer typed
+   callbacks with legacy Change fallback.
    [Menu callbacks](docs/BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
    Retained C and all five bindings can read their supported typed categories in one stream.
    Retained C and all five language bindings expose typed date, time and RGBA

@@ -376,8 +376,7 @@ provider rejects the request before mounting or replacing a handler.
 TypeScript knows the callback's owning control and the immutable copied
 record. The `frame` uses `bigint`. `commandNode` can be absent after Item
 removal, and `source` and `eventIndex` are optional. The lifecycle and
-category rules match Python. Go and Rust currently expose typed Menu
-commands through manual polling.
+category rules match Python.
 
 The Reports workspace exercises export and format switching headlessly.
 For a native window, pass the JavaScript example a font path and use an
@@ -390,6 +389,57 @@ SDL-enabled addon. The TypeScript example runs with Node's type stripping.
 export CUI_NODE_ADDON="$PWD/build-node/cui.node"
 node bindings/node/examples/menu-callbacks.cjs
 node bindings/typescript/examples/menu_callbacks.ts
+```
+
+### Handle commands in Go or Rust
+
+In Go, register `OnMenuCommand` on a Menu or DropdownButton builder.
+Use `SetMenuCommandHandler` to replace the handler on a mounted node or pass
+`nil` to restore ordinary Change. Call `SupportsMenuCommandNotifications`
+when a shared provider can vary. Mount checks a detached registration before
+creating nodes. `Dispatch` counts drained records and a handler can update
+other controls or clear itself. A callback can enable the category for the
+next drain.
+
+```go
+export.OnMenuCommand(func(event cui.MenuCommandNotificationV1) {
+    if event.CommandNode == csv {
+        fmt.Println("Export CSV")
+    }
+})
+```
+
+In Rust, use the builder's `on_menu_command` or register on a live owner
+with `app.on_menu_command`. Use `app.clear_menu_command_handler` to restore
+ordinary Change. Probe `supports_menu_command_notifications` with shared
+providers. `dispatch` counts invoked callbacks. The handler borrows the
+event for the call and can clone it. Store application state in the handler
+and apply UI updates after dispatch, for example in `run_with`'s after-frame
+hook.
+
+```rust
+app.on_menu_command(export, move |event| {
+    if event.command_node == Some(csv) {
+        println!("Export CSV");
+    }
+})?;
+```
+
+Both bindings keep the primary action in the ordinary Click handler. They
+use the same queue for Menu, Dialog, Input Submit, and ButtonGroup delivery.
+Both retain historical Item handles when the live Item is unavailable.
+Choose either dispatch or manual polling for each side effect.
+
+Run the Reports example from either binding directory with no font argument
+to exercise both split-button actions headlessly. Pass `--font /path/to/font.ttf`
+to Go or `/path/to/font.ttf` to Rust with a native-enabled build to open the UI.
+[Go example](../bindings/go/examples/menu_callbacks/main.go) ·
+[Rust example](../bindings/rust/examples/menu_callbacks.rs) ·
+[Go build](GO_BUILDERS.md) · [Rust build](RUST_BUILDERS.md)
+
+```sh
+go run ./examples/menu_callbacks
+cargo run --offline --locked --example menu_callbacks
 ```
 
 ## Command query, selection and activation

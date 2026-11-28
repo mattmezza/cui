@@ -1380,6 +1380,7 @@ pub struct App {
     button_groups: button_group::Handlers,
     input_submit: input_submit::Handlers,
     dialog_callbacks: dialog::Handlers,
+    menu_callbacks: menu_command_notifications::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1577,6 +1578,7 @@ impl App {
             button_groups: button_group::Handlers::default(),
             input_submit: input_submit::Handlers::default(),
             dialog_callbacks: dialog::Handlers::default(),
+            menu_callbacks: menu_command_notifications::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1591,6 +1593,16 @@ impl App {
         } else {
             Ok(n.raw)
         }
+    }
+    fn check_callback_node(&self, node: Node) -> Result<RawNode> {
+        let node = self.valid(node)?;
+        let mut required = 0;
+        let status =
+            unsafe { cui_bridge_get_text(self.raw, node, std::ptr::null_mut(), 0, &mut required) };
+        if status != 5 {
+            check(status)?;
+        }
+        Ok(node)
     }
     pub fn root(&mut self, kind: Kind, key: &str) -> Result<Node> {
         self.create(None, kind, key)
@@ -1608,6 +1620,7 @@ impl App {
         check(unsafe { cui_bridge_node_create(self.raw, p, kind as u32, key.as_ptr(), &mut raw) })?;
         self.track_legacy_radio_node(raw, p, kind);
         self.dialog_callbacks.created(raw, kind);
+        self.menu_callbacks.created(raw, kind);
         Ok(Node {
             raw,
             app_id: self.id,
@@ -1630,6 +1643,7 @@ impl App {
         self.callbacks.retain(|(node, _), _| still_live(node));
         self.input_submit.callbacks.retain(|node, _| still_live(node));
         self.dialog_callbacks.removed(still_live);
+        self.menu_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2838,9 +2852,10 @@ impl App {
             return Err(Error(8));
         }
         let dialog_mask = self.dialog_callbacks.mask();
+        let menu_poll = self.menu_callbacks.dispatch_poll();
         let mut count = 0;
         loop {
-            let (e, text) = match self.next_retained_event(dialog_mask)? {
+            let (e, text) = match self.next_retained_event(dialog_mask, menu_poll)? {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
                 Some(button_group::DispatchEvent::Submit(node, submit)) => {
                     if let Some(handler) = self.input_submit.callbacks.get_mut(&node) {
@@ -2859,6 +2874,13 @@ impl App {
                 Some(button_group::DispatchEvent::DialogClose(node, close)) => {
                     if let Some(handler) = self.dialog_callbacks.closes.get_mut(&node) {
                         handler(&close);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::MenuCommand(node, command)) => {
+                    if let Some(handler) = self.menu_callbacks.callbacks.get_mut(&node) {
+                        handler(&command);
                         count += 1;
                     }
                     continue;
@@ -2982,6 +3004,7 @@ impl App {
         self.slider_close_requested();
         self.dialog_callbacks.actions.clear();
         self.dialog_callbacks.closes.clear();
+        self.menu_callbacks.callbacks.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

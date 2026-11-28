@@ -153,6 +153,13 @@ func TestDialogCallbacksCoexistWithSubmitAndGroup(t *testing.T) {
 		order = append(order, "submit")
 	})
 	option := Button("grid").Text("Grid").OnClick(func(Event) { order = append(order, "click") })
+	entry := Item("csv", "CSV")
+	menu := Menu("export").Text("Export").Children(entry).OnMenuCommand(func(event MenuCommandNotificationV1) {
+		if event.CommandNode != entry {
+			t.Fatalf("unexpected menu command: %+v", event)
+		}
+		order = append(order, "command")
+	})
 	group := ButtonGroup("layout").Children(option).ButtonGroupSelection(ButtonGroupSingle).
 		OnButtonGroupChange(func(e ButtonGroupChange) {
 			if !slices.Equal(e.SelectedButtons, []*Node{option}) {
@@ -171,20 +178,21 @@ func TestDialogCallbacksCoexistWithSubmitAndGroup(t *testing.T) {
 			check(t, e.Node.Remove())
 		})
 	owner.Children(DialogSlot("footer", DialogFooter).Children(button))
-	check(t, a.Mount(Column("root").Children(field, group, owner)))
+	check(t, a.Mount(Column("root").Children(field, group, menu, owner)))
 	check(t, a.Step(0))
 	press(t, a, field)
 	check(t, a.QueueKey(KeyDown, Enter, 0, false))
 	check(t, a.Step(0))
 	press(t, a, option)
+	invokeMenuCommand(t, a, menu)
 	check(t, owner.Open(true).Err())
 	check(t, a.Step(0))
 	queueDialogClick(t, a, button)
 	queueDialogClick(t, a, button)
 	check(t, a.Step(0))
 	press(t, a, option) // Queue a later Click that the close must prevent from dispatching.
-	dispatchEdits(t, a, 5)
-	if !slices.Equal(order, []string{"submit", "click", "selection", "action", "close"}) ||
+	dispatchEdits(t, a, 6)
+	if !slices.Equal(order, []string{"submit", "click", "selection", "command", "action", "close"}) ||
 		!a.closed || !button.removed || button.dialogActionHandler != nil || owner.closeNotificationHandler != nil {
 		t.Fatalf("unexpected shared drain or teardown: %v", order)
 	}

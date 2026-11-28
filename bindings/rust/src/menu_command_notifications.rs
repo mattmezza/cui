@@ -1,11 +1,38 @@
 use crate::{
     checked_value_notification_functions_v1, dialog::decode_activation_evidence_v1,
-    ActivationSourceV1, App, Kind, MetadataV1, Node, RawHandle, RawNode, Result,
-    ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
+    ActivationSourceV1, App, Builder, Error, Kind, MetadataV1, Node, RawHandle, RawNode, Result,
+    ValueNotificationPollV1, ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
 };
+use std::collections::{HashMap, HashSet};
 
 pub(crate) const PAYLOAD_V1: u32 = 12;
-const CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+pub(super) const CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+
+type CommandHandler = Box<dyn FnMut(&MenuCommandNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashSet<RawNode>,
+    pub(super) callbacks: HashMap<RawNode, CommandHandler>,
+    poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if matches!(kind, Kind::Menu | Kind::DropdownButton) {
+            self.owners.insert(node);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(&still_live);
+        self.callbacks.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn dispatch_poll(&self) -> Option<ValueNotificationPollV1> {
+        self.poll.filter(|_| !self.callbacks.is_empty())
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -35,11 +62,51 @@ pub enum MenuNotificationV1 {
     Command(MenuCommandNotificationV1),
 }
 
+impl Error {
+    /// The provider lacks the exact V1 Menu command category.
+    pub const MENU_COMMAND_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
+}
+
 impl App {
     /// Check the optional command category and exact V1 layout.
     pub fn supports_menu_command_notifications(&self) -> bool {
         checked_value_notification_functions_v1()
             .is_ok_and(|(categories, _)| categories & CATEGORY_V1 != 0)
+    }
+
+    /// Observe accepted commands after stepping, in place of ordinary Change
+    /// for this Menu or DropdownButton. Manual polling invokes no handlers.
+    /// The snapshot is borrowed for the call and can be cloned.
+    pub fn on_menu_command(
+        &mut self,
+        owner: Node,
+        handler: impl FnMut(&MenuCommandNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let owner = self.check_menu_callback_node(owner)?;
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & CATEGORY_V1 == 0 {
+            return Err(Error::MENU_COMMAND_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.menu_callbacks.poll = Some(poll);
+        self.menu_callbacks
+            .callbacks
+            .insert(owner, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary Change delivery on this Menu or DropdownButton.
+    pub fn clear_menu_command_handler(&mut self, owner: Node) -> Result<&mut Self> {
+        let owner = self.check_menu_callback_node(owner)?;
+        self.menu_callbacks.callbacks.remove(&owner);
+        Ok(self)
+    }
+
+    fn check_menu_callback_node(&self, owner: Node) -> Result<RawNode> {
+        let owner = self.check_callback_node(owner)?;
+        if !self.menu_callbacks.owners.contains(&owner) {
+            return Err(Error(8));
+        }
+        Ok(owner)
     }
 
     /// Consume one shared-queue record after `step` without invoking handlers.
@@ -90,5 +157,16 @@ impl App {
             source,
             event_index,
         })
+    }
+}
+
+impl<'a> Builder<'a> {
+    /// Observe accepted commands on a Menu or DropdownButton after step.
+    pub fn on_menu_command(
+        self,
+        handler: impl FnMut(&MenuCommandNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_menu_command(self.node, handler)?;
+        Ok(self)
     }
 }

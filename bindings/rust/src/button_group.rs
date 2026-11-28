@@ -1,9 +1,9 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
     check, cui_bridge_get_text, cui_bridge_node_create, dialog, input_submit,
-    read_notification_text_v1, string, App, Builder, ButtonFocusMode, Error, EventEx, MetadataV1,
-    Node, NotificationRawV1, NotificationV1, RawNode, Result, SelectionChangeV1,
-    NOTIFICATION_PROTOCOL_ERROR,
+    menu_command_notifications, read_notification_text_v1, string, App, Builder, ButtonFocusMode,
+    Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1, RawNode, Result,
+    SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
 };
 use std::{
     collections::HashMap,
@@ -253,6 +253,7 @@ pub(super) enum DispatchEvent {
     Submit(RawNode, super::InputSubmitNotificationV1),
     DialogAction(RawNode, super::DialogActionNotificationV1),
     DialogClose(RawNode, super::DialogCompletedCloseNotificationV1),
+    MenuCommand(RawNode, super::MenuCommandNotificationV1),
 }
 
 /// A copied native record with storage bounded by the bridge's child limit.
@@ -588,16 +589,23 @@ impl App {
         })
     }
 
-    pub(super) fn next_retained_event(&self, dialog_mask: u32) -> Result<Option<DispatchEvent>> {
+    pub(super) fn next_retained_event(
+        &self,
+        dialog_mask: u32,
+        menu_poll: Option<ValueNotificationPollV1>,
+    ) -> Result<Option<DispatchEvent>> {
         let submit_poll = self.input_submit.poll;
-        let mask = dialog_mask | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1);
+        let mask = dialog_mask
+            | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1)
+            | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1);
         let Some(group_poll) = self
             .button_groups
             .poll
             .filter(|_| !self.button_groups.callbacks.is_empty())
         else {
-            if let Some(poll) =
-                submit_poll.or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
+            if let Some(poll) = submit_poll
+                .or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
+                .or(menu_poll)
             {
                 let Some((raw, text)) =
                     self.read_value_notification_with_mask_v1(poll, mask, submit_poll.is_some())?
@@ -635,6 +643,12 @@ impl App {
                 .map(|submit| Some(DispatchEvent::Submit(raw.node, submit)));
         }
         match raw.payload_kind {
+            menu_command_notifications::PAYLOAD_V1
+                if self.menu_callbacks.callbacks.contains_key(&raw.node) =>
+            {
+                self.decode_menu_command(raw, text)
+                    .map(|command| Some(DispatchEvent::MenuCommand(raw.node, command)))
+            }
             dialog::ACTION_PAYLOAD_V1 if self.dialog_callbacks.actions.contains_key(&raw.node) => {
                 self.decode_dialog_action(raw, text)
                     .map(|action| Some(DispatchEvent::DialogAction(raw.node, action)))

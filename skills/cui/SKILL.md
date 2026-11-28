@@ -522,10 +522,11 @@ For retained C Menu and DropdownButton Item activations, request
 `PollMenuCommandNotificationV1`. Probe `supports_menu_command_notifications`
 or Go's `SupportsMenuCommandNotifications`. The typed record is ACTIVATE and
 its legacy snapshot is CHANGE. The poll drains the shared queue, so use one
-path per side effect. Python and JS/TS can register `on_menu_command` on the
-owner to receive the same typed record after a step. Pass Python `None` or
-JS/TS `null` to restore legacy Change. Keep the DropdownButton primary action
-in `on_click`. Go and Rust use manual typed polls.
+path per side effect. Register `on_menu_command` on the owner in Python, JS/TS
+and Rust, or `OnMenuCommand` in Go, to receive the typed record after a step.
+Restore legacy Change with Python `None`, JS/TS `null`,
+Go `SetMenuCommandHandler(nil)`, or Rust `clear_menu_command_handler`.
+Keep the DropdownButton primary action in its ordinary Click handler.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
 Retained C Command uses `CUI_BRIDGE_VALUE_COMMAND_V1` for query, selection

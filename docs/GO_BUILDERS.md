@@ -191,6 +191,12 @@ with shared providers. For a manual loop, use `CaptureSubmit(true)` and read
 `PollInteractionNotificationV1` after `Step`.
 [Runnable search box and queue contract](INPUT_SUBMIT.md#go-search-box)
 
+## Handle a Menu command from Go
+
+Use `OnMenuCommand` on a Menu or DropdownButton and `SetMenuCommandHandler(nil)`
+to return to ordinary Change. The primary split-button action still uses
+`OnClick`. [Runnable Reports workspace and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-go-or-rust)
+
 ## Animate Radio selection from Go
 
 `Radio(key)` and `RadioGroup(key)` accept `AnimateSelection(enabled)` in a

@@ -264,7 +264,7 @@ Additional event includes: `cui/cui_disclosure_events.h`.
 
 **State:** Caller retains menu tree state and menu entries; style descriptors copy at entry, while pure style callbacks and userdata are synchronously borrowed. Metadata descriptors copy at entry; custom name bytes remain borrowed and immutable through submission, then Core retains frame copies.
 
-**Interaction:** cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility. Retained C and all five language builders can poll for typed Item activation beside the primary click. Python, JavaScript and TypeScript dispatch typed Item commands through on_menu_command, with a legacy Change fallback.
+**Interaction:** cui_dropdown_button_result separates main activation from menu interaction; styled entries preserve the same Base/events reduction and legacy callback mutations. Metadata names/order apply before existing callbacks; skip-tab does not suppress pointer/AT eligibility. Retained C and all five language builders can poll for typed Item activation beside the primary click. All five language builders can dispatch typed Item commands with a legacy Change fallback.
 
 **Usage:** Use independent optional metadata for UTF-8 accessible names, signed tab ordering and skip-tab. NULL/zero preserves legacy behavior. Checked/value matches the existing Button convention; optional toggled presence and language-builder facades remain gaps.
 
@@ -926,7 +926,7 @@ Additional event includes: `cui/cui_list_events.h`.
 
 **State:** Caller retains menu entries and popup/menu-tree state.
 
-**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. Python, JavaScript and TypeScript dispatch these records through on_menu_command, with a legacy Change fallback.
+**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.
 
 **Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.
 

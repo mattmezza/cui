@@ -7,7 +7,7 @@ already expose synchronous activation observers. The broader
 [component event coverage](COMPONENT_EVENTS_REMAINING.md) tracks other families.
 The [retained C view](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
 and owning manual views in Python, JavaScript, TypeScript, Go and Rust are implemented.
-Python, JavaScript and TypeScript offer [post-step typed callbacks](RETAINED_MENU_CALLBACKS.md).
+All five builders offer [post-step typed callbacks](RETAINED_MENU_CALLBACKS.md).
 
 | Interaction | State owner and timing | Current result and dispatch |
 | --- | --- | --- |

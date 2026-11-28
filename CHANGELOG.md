@@ -47,9 +47,9 @@
   its child Click. Existing family-specific polls and callbacks stay available.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into typed
   Menu and DropdownButton Item activations with the captured command handle
-  and available input evidence. Python, JavaScript and TypeScript can handle
-  them through `on_menu_command`. Change callbacks remain available as a fallback and
-  the separate DropdownButton primary Click still uses `on_click`.
+  and available input evidence. All five language builders can dispatch
+  typed commands with an ordinary Change fallback. The separate
+  DropdownButton primary action still dispatches Click.
 - Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into
   distinct ComboBox query and selection reasons on existing queued Change
   records. Callback behavior stays the same.

@@ -151,6 +151,13 @@ loop, enable capture and read the InputSubmit variant from
 `poll_interaction_notification_v1`.
 [Runnable search box and queue contract](INPUT_SUBMIT.md#rust-search-box)
 
+## Handle a Menu command from Rust
+
+Use the builder's `on_menu_command` or register on a live owner with
+`app.on_menu_command`. The borrowed command carries the historical Item
+handle and an optional live Item. Apply UI updates after dispatch.
+[Runnable Reports workspace and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-go-or-rust)
+
 ## Animate Radio selection from Rust
 
 Use `app.supports_radio_motion()` to read the provider capability. Pass that

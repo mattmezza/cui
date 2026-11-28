@@ -1529,7 +1529,7 @@
           "scope": "Retained C and all five language builders can poll for copied Item activations. Pointer and keyboard evidence is tested. Old masks keep the aggregate Change, and the primary Click is separate."
         },
         {
-          "name": "retained Menu command callbacks in Python, JavaScript and TypeScript",
+          "name": "retained Menu command callbacks in all five language builders",
           "status": "tested",
           "evidence": [
             "bindings/python/test_menu_callbacks.py",
@@ -1537,6 +1537,10 @@
             "bindings/node/test/menu-callbacks.test.cjs",
             "bindings/node/test/menu-callbacks.types.ts",
             "bindings/typescript/examples/menu_callbacks.ts",
+            "bindings/go/cui/menu_callbacks_test.go",
+            "bindings/go/examples/menu_callbacks/main.go",
+            "bindings/rust/tests/menu_callbacks.rs",
+            "bindings/rust/examples/menu_callbacks.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
           "scope": "The optional post-step Item command handler shares the existing FIFO. The primary action continues to use Click."
@@ -7083,7 +7087,7 @@
           "scope": "An opt-in poll in retained C and all five builders copies the final accepted Item and its available input evidence on the existing aggregate queue. Legacy Change remains available. Immediate C observers can report every accepted command."
         },
         {
-          "name": "retained Menu command callbacks in Python, JavaScript and TypeScript",
+          "name": "retained Menu command callbacks in all five language builders",
           "status": "tested",
           "evidence": [
             "bindings/python/test_menu_callbacks.py",
@@ -7091,6 +7095,10 @@
             "bindings/node/test/menu-callbacks.test.cjs",
             "bindings/node/test/menu-callbacks.types.ts",
             "bindings/typescript/examples/menu_callbacks.ts",
+            "bindings/go/cui/menu_callbacks_test.go",
+            "bindings/go/examples/menu_callbacks/main.go",
+            "bindings/rust/tests/menu_callbacks.rs",
+            "bindings/rust/examples/menu_callbacks.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
           "scope": "The optional post-step handler receives one copied command per activating step and falls back to legacy Change when cleared."

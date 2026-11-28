@@ -459,17 +459,6 @@ impl App {
         }
     }
 
-    fn check_dialog_callback_node(&self, node: Node) -> Result<RawNode> {
-        let node = self.valid(node)?;
-        let mut required = 0;
-        let status =
-            unsafe { cui_bridge_get_text(self.raw, node, std::ptr::null_mut(), 0, &mut required) };
-        if status != 5 {
-            check(status)?;
-        }
-        Ok(node)
-    }
-
     /// Register a handler on a Button with a named Footer role. It borrows
     /// the captured action during dispatch after step and replaces the ordinary
     /// Click for that record. Manual polling invokes no handlers.
@@ -478,7 +467,7 @@ impl App {
         button: Node,
         handler: impl FnMut(&DialogActionNotificationV1) + 'static,
     ) -> Result<&mut Self> {
-        let button = self.check_dialog_callback_node(button)?;
+        let button = self.check_callback_node(button)?;
         if !self.dialog_callbacks.named_buttons.contains(&button) {
             return Err(Error(8));
         }
@@ -495,7 +484,7 @@ impl App {
 
     /// Restore ordinary Click delivery for this Button.
     pub fn clear_dialog_action_handler(&mut self, button: Node) -> Result<&mut Self> {
-        let button = self.check_dialog_callback_node(button)?;
+        let button = self.check_callback_node(button)?;
         self.dialog_callbacks.actions.remove(&button);
         Ok(self)
     }
@@ -507,7 +496,7 @@ impl App {
         dialog: Node,
         handler: impl FnMut(&DialogCompletedCloseNotificationV1) + 'static,
     ) -> Result<&mut Self> {
-        let dialog = self.check_dialog_callback_node(dialog)?;
+        let dialog = self.check_callback_node(dialog)?;
         if !self.dialog_callbacks.owners.contains(&dialog) {
             return Err(Error(8));
         }
@@ -524,7 +513,7 @@ impl App {
 
     /// Restore ordinary Close delivery for this Dialog or AlertDialog.
     pub fn clear_close_notification_handler(&mut self, dialog: Node) -> Result<&mut Self> {
-        let dialog = self.check_dialog_callback_node(dialog)?;
+        let dialog = self.check_callback_node(dialog)?;
         self.dialog_callbacks.closes.remove(&dialog);
         Ok(self)
     }

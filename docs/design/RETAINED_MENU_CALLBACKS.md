@@ -69,13 +69,14 @@ reuses the existing typed decoder and capability probes.
    Headless tests verify negotiated masks, callback counts, both DropdownButton
    records, removal and disposal, and older providers. The Menu-only view
    preserves the ordinary text-buffer limit.
-3. Go and Rust add builders using bundled and shared provider validation.
-   Preserve each binding's dispatch count, ownership and error conventions.
-   Add headless runnable examples and current and older provider proof.
+3. **Implemented.** Go and Rust use the existing typed poll in the same
+   post-step dispatch. Headless tests exercise bundled, current shared and
+   older providers. The split-button examples use callbacks in both modes.
 
 [Python](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-python) and
-[JavaScript/TypeScript](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-javascript-or-typescript)
-support manual polling and post-step typed callbacks. Go and Rust support
-manual typed polling and ordinary Change callbacks. Immediate C provides
-synchronous per-invocation observers. Native accessibility and physical
-host acceptance retain their existing verification scopes.
+[JavaScript/TypeScript](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-javascript-or-typescript),
+[Go and Rust](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-go-or-rust)
+support manual polling and post-step typed callbacks. Retained C supports
+manual polling. Immediate C provides synchronous per-invocation observers.
+Native accessibility and physical host acceptance retain their existing
+verification scopes.

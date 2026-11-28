@@ -191,9 +191,20 @@ fn submit_group_removal_and_shutdown_use_one_fifo() {
     app.text(option, "Grid").unwrap();
     app.set_button_group_selection(group, ButtonGroupMode::Single, &[])
         .unwrap();
+    let menu = app.child(root, Kind::Menu, "export").unwrap();
+    let entry = app.child(menu, Kind::Item, "csv").unwrap();
+    app.text(menu, "Export").unwrap();
+    app.text(entry, "CSV").unwrap();
+    app.select(menu, entry).unwrap();
     let (owner, footer, button) = dialog(&mut app, root, Kind::Dialog);
 
     let order = Rc::new(RefCell::new(Vec::new()));
+    let log = order.clone();
+    app.on_menu_command(menu, move |event| {
+        assert_eq!(event.command_node, Some(entry));
+        log.borrow_mut().push("command");
+    })
+    .unwrap();
     let log = order.clone();
     app.on_input_submit(field, move |event| {
         assert_eq!(event.text(), Some("Audit"));
@@ -235,14 +246,18 @@ fn submit_group_removal_and_shutdown_use_one_fifo() {
     app.step(0.016).unwrap();
     click(&mut app, option);
     app.step(0.016).unwrap();
+    click(&mut app, menu);
+    app.step(0.016).unwrap();
+    click(&mut app, entry);
+    app.step(0.016).unwrap();
     open(&mut app, owner);
     click(&mut app, button);
     app.step(0.016).unwrap();
     assert!(order.borrow().is_empty());
-    assert_eq!(app.dispatch().unwrap(), 5);
+    assert_eq!(app.dispatch().unwrap(), 6);
     assert_eq!(
         *order.borrow(),
-        ["submit", "click", "selection", "action", "close"]
+        ["submit", "click", "selection", "command", "action", "close"]
     );
 
     open(&mut app, owner);

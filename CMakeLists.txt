@@ -2392,6 +2392,9 @@ target_link_libraries(test_radio_events PRIVATE cui)
 cui_warnings(test_radio_events)
 add_test(NAME radio_events COMMAND test_radio_events)
 if(TARGET cui_bridge)
+ add_test(NAME python_button_paint COMMAND ${CMAKE_COMMAND} -E env
+  PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+  CUI_EXPECT_BUTTON_PAINT=1 ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/test_button_paint.py)
  add_executable(test_bridge_notifications tests/unit/test_bridge_notifications.c)
  target_link_libraries(test_bridge_notifications PRIVATE cui_bridge)
  cui_warnings(test_bridge_notifications)

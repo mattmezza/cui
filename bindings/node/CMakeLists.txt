@@ -106,6 +106,9 @@ add_test(NAME node_selection_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_button_focus COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_BUTTON_FOCUS=1 ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/button-focus.test.cjs)
+add_test(NAME node_button_paint COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_BUTTON_PAINT=1 ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/button-paint.test.cjs)
 add_test(NAME node_notification_auto_hide COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_NOTIFICATION_AUTO_HIDE=1
  ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-auto-hide.test.cjs)
@@ -397,6 +400,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 find_program(CUI_NODE_TSC_EXECUTABLE tsc)
 if(CUI_NODE_TSC_EXECUTABLE)
+ add_test(NAME node_button_paint_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
+  --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --noEmit
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/button-paint.types.ts)
  add_test(NAME node_value_notifications_types COMMAND ${CUI_NODE_TSC_EXECUTABLE}
   --noEmit --strict --target es2022 --module nodenext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/value-notifications-v1.types.ts)

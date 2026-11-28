@@ -51,6 +51,7 @@
     "attachment-options.cjs",
     "attachment_options_internal.h",
     "button-groups.cjs",
+    "button-paint.cjs",
     "button_group_internal.h"
   ],
   "os": [

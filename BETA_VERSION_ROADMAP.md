@@ -137,8 +137,8 @@ Beta is ready only when all five outcomes below have evidence:
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for
    standalone Buttons, joined children and named Dialog/Notification actions.
-   Foreign builder exposure remains open.
-   [Retained Button paint](docs/BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
+   Python, JavaScript and TypeScript expose the same phases. Go and Rust
+   builder exposure remains open. [Retained Button paint](docs/BUTTON_STYLES.md#configure-copied-paint-in-python-javascript-and-typescript)
    Typed Dialog Footer actions are in C and all five
    bindings. C and all five bindings report known built-in dismissal causes on
    existing CLOSE records. All five language bindings dispatch both typed

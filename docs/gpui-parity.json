@@ -1084,14 +1084,17 @@
           "scope": "Immediate C and WASM apply shared Button paint phases to each segment while preserving corner masks, border widths, bounds and controlled selection. Retained C supports the same phases through copied descriptors."
         },
         {
-          "name": "copied retained C Button phase paint",
+          "name": "copied retained Button phase paint in C, Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_button_group.c",
             "tests/unit/test_bridge_button_focus.c",
+            "bindings/python/test_button_paint.py",
+            "bindings/node/test/button-paint.test.cjs",
+            "bindings/node/test/button-paint.types.ts",
             "docs/BUTTON_STYLES.md"
           ],
-          "scope": "Retained C supports paint phases for standalone Buttons, joined members and named Dialog and Notification actions. Tests cover state precedence, copied ownership, reset, invalid input preserving prior paint, and legacy event order. Foreign builder exposure remains open."
+          "scope": "Retained C, Python, JavaScript and TypeScript support paint phases for standalone Buttons, joined members and named Dialog and Notification actions. Tests cover state precedence, copied ownership, reset, invalid input preserving prior paint, and legacy event order. Go and Rust builder exposure remains open."
         },
         {
           "name": "current-frame constrained label ellipsis with full semantic name",

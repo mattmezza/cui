@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Iterator, Litera
 from .kbd_style import KbdStyleWire, style_wire
 
 from .radio_paint import RadioPaint, RadioPaintLayer, bind_radio_paint, radio_paint_wire
+from .button_paint import ButtonPaint, ButtonPaintPhase, bind_button_paint
 
 if TYPE_CHECKING:
     from .button_group import ButtonGroupNotificationV1
@@ -302,6 +303,7 @@ class _API:
                                                _Handle, C.c_uint32, C.c_char_p, C.c_float,
                                                C.POINTER(_Handle))
         bind_radio_paint(self, bind, _Handle)
+        bind_button_paint(self, bind, _Handle)
         self.radio_set_motion = None
         if hasattr(lib, "cui_bridge_radio_set_motion_v1"):
             self.radio_set_motion = bind("radio_set_motion_v1", C.c_int, C.c_void_p,
@@ -964,6 +966,7 @@ class Widget:
         self._open = False
         self._open_set = False
         self._button_focus: ButtonFocus = "legacy"
+        self._button_paints: dict[ButtonPaintPhase, ButtonPaint] | None = None
         self._notification_auto_hide = None
         self._notification_card_style = None
         self._notification_close_style = None
@@ -1343,6 +1346,36 @@ class Widget:
             elif mode != "legacy":
                 raise RuntimeError("Button focus requires cui_bridge_set_button_focus_v1")
         self._button_focus = mode
+        return self
+
+    def button_paint(self, phase: ButtonPaintPhase, paint: ButtonPaint | None) -> "Widget":
+        """Replace a Button paint phase. None or an empty ButtonPaint clears it."""
+        if self.kind != "button":
+            raise ValueError("button_paint requires Button")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if not isinstance(phase, ButtonPaintPhase):
+            raise TypeError("phase must be ButtonPaintPhase")
+        if paint is not None:
+            if not isinstance(paint, ButtonPaint):
+                raise TypeError("paint must be ButtonPaint or None")
+            if paint._empty():
+                paint = None
+        if self._app is not None:
+            if self._app.supports_button_paint():
+                wire = None if paint is None else paint._wire(self._app._api)
+                self._change("button_set_paint", int(phase), None if wire is None else C.byref(wire))
+            elif paint is not None:
+                raise RuntimeError("Button paint requires cui_bridge_button_set_paint_v1")
+        if paint is None:
+            if self._button_paints is not None:
+                self._button_paints.pop(phase, None)
+                if not self._button_paints:
+                    self._button_paints = None
+        else:
+            if self._button_paints is None:
+                self._button_paints = {}
+            self._button_paints[phase] = paint
         return self
 
     def tab_index(self, index: int | None) -> "Widget":
@@ -3343,6 +3376,11 @@ class App:
         self._ensure_open()
         return self._api.set_button_focus is not None
 
+    def supports_button_paint(self) -> bool:
+        """Whether this App's provider accepts copied Button paint phases."""
+        self._ensure_open()
+        return self._api.button_set_paint is not None
+
     def supports_radio_tab_index(self) -> bool:
         """Report whether the loaded bridge offers signed Radio and RadioGroup Tab order."""
         self._ensure_open()
@@ -3512,6 +3550,8 @@ class App:
                 raise ValueError("Carousel slots require passive children")
             if node._button_focus != "legacy" and not self.supports_button_focus():
                 raise RuntimeError("Button focus requires cui_bridge_set_button_focus_v1")
+            if node._button_paints and not self.supports_button_paint():
+                raise RuntimeError("Button paint requires cui_bridge_button_set_paint_v1")
             if node._notification_card_style is not None and not self.supports_notification_card_style():
                 raise RuntimeError("Notification card style unavailable in this bridge")
             if node._notification_close_style is not None and not self.supports_notification_close_style():
@@ -3833,6 +3873,10 @@ class App:
                 if node.kind == "button":
                     if node._button_focus != "legacy":
                         node._change("set_button_focus", _BUTTON_FOCUS[node._button_focus])
+                    if node._button_paints:
+                        for phase, paint in node._button_paints.items():
+                            wire = paint._wire(self._api)
+                            node._change("button_set_paint", int(phase), C.byref(wire))
                     node._change("set_variant", _VARIANT[node._variant])
                     node._change("set_size", _SIZE[node._size])
                     node._change("set_rounding", _ROUND[node._rounding], node._radius)
@@ -5125,7 +5169,7 @@ __all__ += ["settings"]
 __all__ += ["ValueNotificationV1", "ScalarChangeNotificationV1", "TextChangeNotificationV1",
             "SelectionChangeNotificationV1"]
 
-__all__ += ["ButtonFocus", "DesignSize", "RadioPaint", "RadioPaintLayer"]
+__all__ += ["ButtonFocus", "ButtonPaint", "ButtonPaintPhase", "DesignSize", "RadioPaint", "RadioPaintLayer"]
 __all__ += ["EditShortcutKey"]
 
 __all__ += ["BoxShadow", "CSSBoxShadow", "ShadowStyle", "PresetShadowStyle", "ShadowKind", "ShadowPreset", "CornerRadii"]

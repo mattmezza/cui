@@ -30,8 +30,22 @@ export type DesignSize = 'inherit' | 'xs' | 'sm' | 'base' | 'md' | 'lg' | 'xl' |
 /** Shared scale is currently supported by Button, Avatar and Stepper. */
 export interface DesignSized {design_size(value: DesignSize): this}
 export type ButtonFocus = 'legacy' | 'variant' | 'outer-ring';
+export const ButtonPaintPhase: Readonly<{INSTANCE: 0; HOVER: 1; ACTIVE: 2; SELECTED: 3; DISABLED: 4; FOCUS: 5}>;
+export type ButtonPaintPhase = typeof ButtonPaintPhase[keyof typeof ButtonPaintPhase];
+export interface ButtonPaint {
+  backgroundRgba?: number;
+  borderRgba?: number;
+  foregroundRgba?: number;
+  radius?: number;
+  corners?: CornerRadii;
+  opacity?: number;
+  /** Omit to inherit, or pass an empty array to clear inherited shadows. */
+  shadows?: readonly BoxShadow[];
+}
 export interface Button extends Node, DesignSized {
   focus_treatment(mode: ButtonFocus): this;
+  /** Replace copied paint for one phase. Pass null or an empty object to clear. */
+  button_paint(phase: ButtonPaintPhase, paint: ButtonPaint | null): this;
   dialog_action(action: DialogAction): this;
   /** Handle a named Footer activation after step. Null restores on_click. */
   on_dialog_action(callback: ((event: DialogActionNotificationV1 & {readonly node: Button}) => void) | null): this;
@@ -80,6 +94,7 @@ export interface ButtonGroup extends Node {
 export function button_group(key?: string): ButtonGroup;
 export class App {
   supports_button_focus(): boolean;
+  supports_button_paint(): boolean;
   supports_button_groups(): boolean;
   supports_button_group_selection(): boolean;
   supportsVirtualListAxis(): boolean;

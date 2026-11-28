@@ -350,7 +350,73 @@ Pass `NULL` or a valid record with `fields = 0` to clear a phase. Errors
 preserve previous paint. Setting or clearing paint schedules a redraw and
 emits no event.
 
-The copied paint API is available on the integration branch in retained C.
-The language builders expose the existing focus modes and root shadows.
 [Retained groups](BUTTON_GROUP.md#retained-action-groups-in-c) ·
 [Root shadow precedence](BRIDGE_SHADOWS.md)
+
+## Configure copied paint in Python, JavaScript and TypeScript
+
+Call `button_paint(phase, paint)` on each Button. Specify only the fields the
+phase should replace. The six `ButtonPaintPhase` values match retained C.
+Colors are packed as `0xRRGGBBAA`. An explicit empty shadow list suppresses
+inherited shadows. Pass Python `None`, JavaScript/TypeScript `null`, or an
+empty paint value to clear a phase. Older bridges can mount an unstyled Button
+normally. Check `app.supports_button_paint()` before supplying a phase if
+your app supports older bridges. Use a matching bridge and binding revision.
+
+Python example using an inset shadow on the selected segment. The list is
+copied when the `ButtonPaint` value is constructed.
+
+```python
+from cui_bridge import App, BoxShadow, ButtonPaint, ButtonPaintPhase, ShadowKind
+from cui_bridge import button, button_group, column
+
+with App(backend="none", title="View mode") as app:
+    list_view = button("list").label("List")
+    grid_view = button("grid").label("Grid")
+    if app.supports_button_paint():
+        pressed_shadow = BoxShadow.css(0, 1, 2, kind=ShadowKind.INSET)
+        for segment in (list_view, grid_view):
+            segment.button_paint(ButtonPaintPhase.HOVER, ButtonPaint(background_rgba=0x20658aff))
+            segment.button_paint(ButtonPaintPhase.SELECTED, ButtonPaint(
+                background_rgba=0x154467ff, foreground_rgba=0xffffffff,
+                shadows=(pressed_shadow,),
+            ))
+    view = button_group("view").label("View mode").children(list_view, grid_view)
+    view.selection("single", list_view).on_change(
+        lambda event: print("Grid" if event.selected_buttons == (grid_view,) else "List"))
+    app.mount(column().children(view)).step()
+```
+
+JavaScript example using the same joined control. The builder copies the
+options and shadow list when `button_paint` is called.
+
+```javascript
+const {App, BoxShadow, ButtonPaintPhase, ShadowKind, button, button_group, column} = require('@cui/native');
+
+const app = new App({backend: 'headless', title: 'View mode'});
+try {
+  const list = button('list').label('List');
+  const grid = button('grid').label('Grid');
+  if (app.supports_button_paint()) {
+    const pressedShadow = BoxShadow.css(0, 1, 2, 0, 0x00000066, ShadowKind.INSET);
+    for (const segment of [list, grid]) {
+      segment.button_paint(ButtonPaintPhase.HOVER, {backgroundRgba: 0x20658aff});
+      segment.button_paint(ButtonPaintPhase.SELECTED, {
+        backgroundRgba: 0x154467ff, foregroundRgba: 0xffffffff, shadows: [pressedShadow],
+      });
+    }
+  }
+  const view = button_group('view').label('View mode').children(list, grid)
+    .selection('single', list)
+    .on_change(event => console.log(event.selectedButtons[0] === grid ? 'Grid' : 'List'));
+  app.mount(column().children(view)).step();
+} finally {
+  app.dispose();
+}
+```
+
+TypeScript exports the same `ButtonPaintPhase` values and a `ButtonPaint`
+interface. Use an ES import from the Node package to access them. To interact
+with either example in a native window, use an SDL-enabled bridge, set
+`backend` to `"sdl"`, and call `run()` in place of `step()`.
+[Build or install the language bindings](BINDING_BUILDERS.md)

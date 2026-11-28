@@ -2833,6 +2833,48 @@ static napi_value set_radio_tooltip(napi_env env, napi_callback_info info) {
     return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
 }
 
+typedef cui_bridge_status (*button_paint_fn)(cui_bridge_app *, cui_bridge_node, uint32_t,
+                                             const cui_bridge_button_paint_v1 *);
+static button_paint_fn button_paint_symbol(void) {
+    button_paint_fn set = NULL;
+    (void)optional_bridge_symbol(&set, sizeof set, "cui_bridge_button_set_paint_v1");
+    return set;
+}
+static napi_value supports_button_paint(napi_env env, napi_callback_info info) {
+    (void)info;
+    napi_value result;
+    return napi_get_boolean(env, button_paint_symbol() != NULL, &result) == napi_ok ? result : NULL;
+}
+static napi_value set_button_paint(napi_env env, napi_callback_info info) {
+    napi_value v[4];
+    js_app *app;
+    js_node *node;
+    uint32_t phase;
+    if (!args(env, info, 4, v) || !app_arg(env, v[0], &app) || !node_arg(env, v[1], app, &node) ||
+        !uint_arg(env, v[2], &phase))
+        return NULL;
+    button_paint_fn set = button_paint_symbol();
+    if (!set)
+        return fail(env, "Button paint requires cui_bridge_button_set_paint_v1");
+    napi_valuetype type;
+    if (napi_typeof(env, v[3], &type) != napi_ok)
+        return NULL;
+    cui_bridge_button_paint_v1 paint;
+    const cui_bridge_button_paint_v1 *value = NULL;
+    if (type != napi_null) {
+        bool buffer = false;
+        void *data;
+        size_t size;
+        if (napi_is_buffer(env, v[3], &buffer) != napi_ok || !buffer ||
+            napi_get_buffer_info(env, v[3], &data, &size) != napi_ok || size != sizeof paint)
+            return fail(env, "Button paint requires an exact 248-byte buffer or null");
+        memcpy(&paint, data, sizeof paint);
+        value = &paint;
+    }
+    cui_bridge_status code = set(app->bridge, node->node, phase, value);
+    return code == CUI_BRIDGE_OK ? undefined(env) : status(env, code);
+}
+
 typedef cui_bridge_status (*radio_paint_fn)(cui_bridge_app *, cui_bridge_node, uint32_t,
                                             const cui_bridge_radio_paint_v1 *);
 static radio_paint_fn radio_paint_symbol(void) {
@@ -3913,6 +3955,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("notificationAutoHide", notification_auto_hide, 0);
     EXPORT("supportsButtonFocus", supports_button_focus, 0);
     EXPORT("setButtonFocus", set_button_focus, 0);
+    EXPORT("supportsButtonPaint", supports_button_paint, 0);
+    EXPORT("setButtonPaint", set_button_paint, 0);
     EXPORT("buttonGroupVersions", button_group_versions, 0);
     EXPORT("configureButtonGroup", configure_button_group, 0);
     EXPORT("setButtonGroupSelection", set_button_group_selection, 0);

@@ -16,8 +16,11 @@ const interactionValueCategories = [
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
+const {ButtonPaintPhase, paintWire: buttonPaintWire, unavailable: buttonPaintUnavailable} =
+  require('./button-paint.cjs');
 const designSizes = Object.freeze({inherit:0,xs:1,sm:2,base:3,md:4,lg:5,xl:6,"2xl":7,"3xl":8,"4xl":9,"5xl":10,"6xl":11,"7xl":12,"8xl":13,"9xl":14});
 const NODE = Symbol('CUI node');
+const BUTTON_PAINT = Symbol('Button paint phases');
 const INPUT_LAYOUT = Symbol('Input layout');
 const INPUT_PLACEHOLDER = Symbol('Input placeholder');
 const TEXTAREA_LAYOUT = Symbol('Textarea layout');
@@ -407,6 +410,8 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   buttonGroups.preflight(app, node);
   if (node.kind === 4 && node.buttonFocusValue !== 'legacy' && !app.supports_button_focus())
     throw new Error('Button focus requires cui_bridge_set_button_focus_v1');
+  if (node[BUTTON_PAINT]?.size && !app.supports_button_paint())
+    throw new Error(buttonPaintUnavailable);
   if (node.radioTabIndexValue !== null && !app.supports_radio_tab_index())
     throw new Error(radioTabIndexUnavailable);
   const carouselSlot = node[CAROUSEL_SLOT];
@@ -748,6 +753,22 @@ class Node {
       else if (mode !== 'legacy') throw new Error('Button focus requires cui_bridge_set_button_focus_v1');
     }
     this.buttonFocusValue = mode;
+    return this;
+  }
+  button_paint(phase, paint) {
+    if (this.kind !== 4) throw new TypeError('button_paint requires Button');
+    if (!this.owner && this[NODE]) throw new Error('node is removed');
+    if (this.owner?.closed) throw new Error('app is closed');
+    const wire = buttonPaintWire(phase, paint, CornerRadii, BoxShadow);
+    if (this.owner) {
+      if (this.owner.supports_button_paint()) native.setButtonPaint(this.owner.handle, this[NODE], phase, wire);
+      else if (wire) throw new Error(buttonPaintUnavailable);
+    }
+    if (wire) (this[BUTTON_PAINT] ??= new Map()).set(phase, wire);
+    else if (this[BUTTON_PAINT]) {
+      this[BUTTON_PAINT].delete(phase);
+      if (!this[BUTTON_PAINT].size) delete this[BUTTON_PAINT];
+    }
     return this;
   }
   tab_index(index) {
@@ -1857,6 +1878,10 @@ class App {
       if (node.radioMotionValue) native.setRadioMotion(this.handle, node[NODE], true);
       if (node.kind === 4 && node.buttonFocusValue !== 'legacy')
         native.setButtonFocus(this.handle, node[NODE], buttonFocusModes[node.buttonFocusValue]);
+      if (node[BUTTON_PAINT]) {
+        for (const [phase, paint] of node[BUTTON_PAINT])
+          native.setButtonPaint(this.handle, node[NODE], phase, paint);
+      }
       if (node.radioTabIndexValue !== null)
         native.setRadioTabIndex(this.handle, node[NODE], true, node.radioTabIndexValue);
       if (node.radioContentValue) native.setRadioItemContent(this.handle, node[NODE], true);
@@ -2388,6 +2413,11 @@ class App {
     this._alive();
     return typeof native.supportsRadioPaint === 'function' && typeof native.setRadioPaint === 'function' && native.supportsRadioPaint();
   }
+  supports_button_paint() {
+    this._alive();
+    return typeof native.supportsButtonPaint === 'function' &&
+      typeof native.setButtonPaint === 'function' && native.supportsButtonPaint();
+  }
   supports_responsive_notifications() {
     this._alive();
     return typeof native.supportsResponsiveNotifications === 'function' &&
@@ -2653,6 +2683,7 @@ module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,Shad
 
 Object.assign(module.exports, sliderModels.exports);
 module.exports.button_group = buttonGroups.buttonGroup;
+module.exports.ButtonPaintPhase = ButtonPaintPhase;
 module.exports.notification_slot = notification_slot;
 
 Object.assign(module.exports, localizedTimes.exports, skeletons.exports, icons.exports, iconBadges.exports);

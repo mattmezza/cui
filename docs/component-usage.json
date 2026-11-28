@@ -312,9 +312,9 @@
         "cui_bridge_button_paint_v1",
         "cui_button_focus_mode"
       ],
-      "state_ownership": "Caller owns immediate Button options. Style callbacks are borrowed through submission; shadow lists contain up to eight copied layers. Retained C optionally copies per-phase paint until replacement, clear or removal.",
+      "state_ownership": "Caller owns immediate Button options. Style callbacks are borrowed through submission; shadow lists contain up to eight copied layers. Retained C and Python, JavaScript and TypeScript optionally copy per-phase paint until replacement, clear or removal.",
       "interaction": "Returns true on activation; invoke the application action in that branch.",
-      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_bridge_button_set_paint_v1 to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change.",
+      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_bridge_button_set_paint_v1 or Python, JavaScript and TypeScript button_paint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change.",
       "docs": [
         "docs/BUTTON.md",
         "docs/BUTTON_GROUP.md",

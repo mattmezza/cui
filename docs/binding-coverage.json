@@ -114,10 +114,10 @@
         },
         {
           "header": "include/cui/cui_bridge.h",
-          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "languages": ["go", "rust"],
           "types": ["cui_bridge_button_paint_v1"],
           "symbols": ["cui_bridge_button_set_paint_v1"],
-          "note": "Copied per-phase Button paint is available in retained C on standalone Buttons, joined children and named Dialog/Notification actions. Foreign builder exposure remains open."
+          "note": "Retained C and Python, JavaScript and TypeScript expose copied per-phase Button paint on standalone Buttons, joined children and named Dialog/Notification actions. Go and Rust are pending."
         },
         {
           "header": "include/cui/cui_button_styles.h",

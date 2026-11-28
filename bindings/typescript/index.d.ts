@@ -107,6 +107,7 @@ export class App {
   poll_value_notification_v1(): ValueNotificationV1 | undefined;
   poll_component_notification_v1(): ComponentNotificationV1 | undefined;
   supports_attachment_actions(): boolean;
+  supports_attachment_action_callbacks(): boolean;
   supports_tree_change_notifications(): boolean;
   supports_tree_row_activation(): boolean;
   supports_dialog_action_notifications(): boolean;
@@ -1334,7 +1335,13 @@ export interface App {
 }
 
 export interface AttachmentActions {open?: boolean; remove?: boolean; retry?: boolean}
-export interface Attachment {attachment_actions(options?: AttachmentActions): this}
+export interface Attachment {
+  attachment_actions(options?: AttachmentActions): this;
+  /** Observe enabled actions after step. Pass null to clear the handler. */
+  on_attachment_action(
+    callback: ((event: AttachmentActionNotificationV1 & {readonly node: Attachment}) => void) | null
+  ): this;
+}
 export interface AttachmentActionNotificationV1 extends NotificationBaseV1 {
   readonly kind: 'attachment-action';
   readonly action: 'open' | 'remove' | 'retry';

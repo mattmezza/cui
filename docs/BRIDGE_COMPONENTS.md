@@ -784,8 +784,8 @@ and pass `--font /path/to/font.ttf` to the Go example or
 
 See [retained Attachment actions](ATTACHMENT_EVENTS.md#retained-actions-from-language-builders)
 for optional Open, Remove and Retry builders and runnable event examples.
-Python can use `on_attachment_action` with the managed runner or
-post-step dispatch.
+Python, JavaScript and TypeScript can use `on_attachment_action` with the
+managed runner or post-step dispatch.
 
 ### Style retained Accordion and Collapsible from C
 

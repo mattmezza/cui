@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Python Attachments can handle enabled Open, Remove and Retry actions with
-  `on_attachment_action`. The handler uses the existing typed snapshot during
-  post-step dispatch. Manual polling stays available.
+- Python, JavaScript and TypeScript Attachments can handle enabled Open,
+  Remove and Retry actions with `on_attachment_action`. The handler uses
+  the existing typed snapshot during post-step dispatch. JavaScript and
+  TypeScript probe callback support separately from manual polling.
 
 - Retained C and all five language builders' Notification slots accept
   Alert, GroupBox, Collapsible and Rating.

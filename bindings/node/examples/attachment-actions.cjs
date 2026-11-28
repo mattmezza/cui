@@ -1,26 +1,34 @@
 'use strict';
-// CUI_NODE_ADDON points to the built addon. Use real keyboard input in a headless UI.
+
+const assert = require('node:assert/strict');
 const {App, attachment, column, label} = require('..');
-const app = new App({width: 480, height: 300});
+const fontPath = process.argv[2];
+const app = new App({title: 'Upload workspace', width: 480, height: 300,
+  backend: fontPath ? 'sdl' : 'headless', fontPath});
 try {
   const card = attachment('report', 'Quarterly report.pdf')
     .detail('Upload failed').attachment_status('failed');
-  const status = label('Select a file action');
-  const supported = app.supports_attachment_actions();
-  if (supported) card.attachment_actions({open: true, remove: true, retry: true});
-  app.mount(column().children(card, status)).step_only().step_only();
-  if (!supported) {
-    console.log('This bridge supports Attachment presentation only.');
+  const supported = app.supports_attachment_action_callbacks();
+  const status = label(supported ? 'Select a file action' : 'File action callbacks require a newer addon or bridge');
+  let lastAction;
+  if (supported) {
+    card.attachment_actions({open: true, remove: true, retry: true}).on_attachment_action(event => {
+      lastAction = event.action;
+      status.label(`Requested ${event.action} for Quarterly report.pdf`);
+      console.log(event.action, event.part, event.source, event.frame);
+    });
+  }
+  app.mount(column().gap(12).children(label('Upload workspace'), card, status));
+  if (fontPath) {
+    app.run();
   } else {
-    for (let step = 0; step < 3; step++) {
-      app.key('down', 'tab').key('up', 'tab').step_only();
-      app.key('down', 'enter').key('up', 'enter').step_only();
-      let event;
-      while ((event = app.poll_component_notification_v1()) !== undefined) {
-        if (event.kind === 'attachment-action') {
-          status.label(`Requested ${event.action} for Quarterly report.pdf`);
-          console.log(event.action, event.part, event.source, event.frame);
-        }
+    app.step_only().step_only();
+    if (supported) {
+      for (const expected of ['open', 'retry', 'remove']) {
+        app.key('down', 'tab').key('up', 'tab').step_only();
+        app.key('down', 'enter').key('up', 'enter');
+        assert.equal(app.step(), 1);
+        assert.equal(lastAction, expected);
       }
     }
   }

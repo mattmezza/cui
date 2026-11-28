@@ -874,8 +874,10 @@ and Retry with `cui_bridge_attachment_set_actions_v1`. Request
 `CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1` when polling. The actions request app
 work and never change transfer status. Python, JS/TS, Go and Rust support the
 independent actions through optional builders and manual component notification
-polls. Python also dispatches to `card.on_attachment_action(handler)` after
-step. Set the action mask separately. Clear the handler with `None`.
+polls. Python and JS/TS also dispatch to `card.on_attachment_action(handler)`
+after step. In JS/TS probe `app.supports_attachment_action_callbacks()` to
+check the addon and bridge. Set the action mask separately. Clear the
+handler with Python `None` or JS/TS `null`.
 Manual polling and dispatch share one queue. For immediate C
 slot composition, read `docs/MEDIA.md#compose-a-file-card-with-custom-slots` and
 `web/attachment_slots_example.h`. In retained C use

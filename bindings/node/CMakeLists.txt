@@ -957,10 +957,20 @@ add_test(NAME node_attachment_actions COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/attachment-actions.test.cjs)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ set(CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY "" CACHE FILEPATH "Existing bridge without Attachment actions")
+ if(CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  add_test(NAME node_attachment_actions_legacy COMMAND ${CMAKE_COMMAND} -E env
+   LD_PRELOAD=${CUI_NODE_ATTACHMENT_ACTIONS_LEGACY_LIBRARY} CUI_TEST_LEGACY_ATTACHMENT_ACTIONS=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/attachment-actions.test.cjs)
+ endif()
  add_library(cui_node_attachment_action_provider SHARED test/attachment-actions-provider.c)
  target_include_directories(cui_node_attachment_action_provider PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
  target_compile_options(cui_node_attachment_action_provider PRIVATE -Wall -Wextra -Wpedantic -Werror)
- foreach(mode valid flags action part source index node frame legacy checked selected index-only source-only)
+ foreach(mode valid flags action part source index node frame legacy checked selected index-only source-only capacity)
   add_test(NAME node_attachment_actions_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
    LD_PRELOAD=$<TARGET_FILE:cui_node_attachment_action_provider> CUI_ATTACHMENT_FIXTURE=${mode}
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}

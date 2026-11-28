@@ -100,7 +100,12 @@ and preserves both legacy and manual delivery.
    drains, dynamic clearing and registration, action-mask reset, shutdown
    and a provider without the action feature. Python's ordinary poll exposes
    the legacy Click record when requested.
-2. Add JS/TS handlers and their declaration and native-provider checks.
+2. **Implemented.** JavaScript and TypeScript use the shared typed dispatch
+   mask and the same snapshot as manual polling. The callback probe also
+   checks addon support. Headless checks cover ordered mixed delivery,
+   capability negotiation, clearing and disposal, the typed declaration,
+   and the ordinary text-buffer limit on Attachment-only dispatch. Both
+   workspaces exercise Open, Remove and Retry.
 3. Add Go and Rust handlers with shared and bundled provider checks.
 
 Retained C continues to poll. The immediate C observer keeps its

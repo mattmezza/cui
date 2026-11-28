@@ -5,13 +5,23 @@
 uint32_t cui_bridge_notification_value_payloads_v1(void) {
     return 256u | 28u | (1u << 31);
 }
+uint32_t cui_bridge_button_group_versions(void) {
+    return 0;
+}
 cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t size,
                                                         uint32_t enabled,
                                                         cui_bridge_notification_v1 *out, char *text,
                                                         uint32_t capacity, uint32_t *required) {
     (void)app;
     (void)size;
-    if (enabled != 284u || capacity < 1)
+    const char *mode = getenv("CUI_ATTACHMENT_FIXTURE");
+    if (mode && !strcmp(mode, "capacity")) {
+        if (enabled != CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 || capacity != 4097u)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        *required = 8193u;
+        return CUI_BRIDGE_CAPACITY;
+    }
+    if ((enabled != 284u && enabled != CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1) || capacity < 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     memset(out, 0, sizeof *out);
     text[0] = 0;
@@ -31,7 +41,6 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     out->legacy.value = 4;
     cui_bridge_attachment_action_v1 *a = &out->payload.attachment_action;
     *a = (cui_bridge_attachment_action_v1){4, 3, 2, 6, UINT32_MAX};
-    const char *mode = getenv("CUI_ATTACHMENT_FIXTURE");
     if (mode && !strcmp(mode, "flags"))
         a->flags = 8;
     if (mode && !strcmp(mode, "action"))

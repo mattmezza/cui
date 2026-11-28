@@ -143,7 +143,7 @@ poll reports unavailable before touching the queue.
 | Language | Enable actions on the card | Read the event after stepping |
 | --- | --- | --- |
 | Python | `card.attachment_actions(open=True, remove=True, retry=True)` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notifications_v1()` is also available. |
-| JS/TS | `card.attachment_actions({ open: true, remove: true, retry: true })` | `app.poll_component_notification_v1()` returns an ordinary value or a record with `kind === 'attachment-action'`, or `undefined` when empty. |
+| JS/TS | `card.attachment_actions({ open: true, remove: true, retry: true })` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notification_v1()` is also available. |
 | Go | `card.AttachmentActions(cui.AttachmentAllActions)` | `app.PollComponentNotificationV1()` returns the event, presence and error. Inspect `AttachmentAction` or `Value`. |
 | Rust | `builder.attachment_actions(AttachmentActions::ALL)?` | `app.poll_component_notification_v1()?` returns `Option<ComponentNotificationV1>` with `AttachmentAction` or `Value`. |
 
@@ -159,7 +159,7 @@ Use `app.step()` in Python, `app.step_only()` in JavaScript and TypeScript,
 `app.Step(dt)` in Go, or `app.step(dt)?` in Rust to advance the UI without
 consuming its event queue. Then drain the component poll and handle ordinary
 app events there too. Dispatch consumes the same records. Keep each file
-operation in one path. JS/TS, Go and Rust use the manual poll for typed
+operation in one path. Go and Rust use the manual poll for typed
 actions. The headless examples exercise real keyboard input and demonstrate
 how the app can handle the actions.
 
@@ -212,3 +212,32 @@ The [complete Python workspace](../bindings/python/examples/attachment_actions.p
 runs headlessly by default and checks all three actions. Use
 `--font /path/to/font.ttf` with an SDL-enabled shared bridge to open the
 workspace in a native window.
+
+### Handle actions in JavaScript and TypeScript
+
+Use `app.supports_attachment_action_callbacks()` to check the addon and
+bridge together. Register the handler on the card and configure its action
+mask separately. `app.step()` dispatches the copied event after stepping
+and the native runner dispatches it after each frame. The callback receives
+the same immutable evidence and `bigint` frame as the manual poll. The
+callback's `node` is the live Attachment.
+
+```javascript
+if (app.supports_attachment_action_callbacks()) {
+  report.attachment_actions({open: true, remove: true, retry: true})
+    .on_attachment_action(event => {
+      status.label(`Requested ${event.action} for Quarterly report.pdf`);
+    });
+}
+```
+
+Pass `null` to release the handler and keep the configured actions.
+Registration and clearing follow the same drain rules as in Python.
+If the addon only supports manual polling, keep `step_only()` and use
+`poll_component_notification_v1()` after checking
+`supports_attachment_actions()`.
+
+The [JavaScript workspace](../bindings/node/examples/attachment-actions.cjs)
+and [TypeScript workspace](../bindings/typescript/examples/attachment_actions.ts)
+check all three actions headlessly. To launch the JavaScript example natively,
+pass a TTF or OTF font path after its filename and use an SDL-enabled bridge.

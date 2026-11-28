@@ -40,6 +40,7 @@ const SELECTION_CHANGE_OWNERS = Symbol('Selection change owners');
 const PICKER_CHANGE_CALLBACK = Symbol('Picker change callback');
 const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
+const ATTACHMENT_ACTION_CALLBACK = Symbol('Attachment action callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
 const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
 const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
@@ -56,6 +57,8 @@ const textChangeKinds = new Set([12, 13, 61, 68]);
 const selectionChangeTag = 4;
 const selectionCategory = 1 << selectionChangeTag;
 const selectionChangeKinds = new Set([17, 18, 21, 40, 44]);
+const attachmentActionTag = 8;
+const attachmentActionCategory = 1 << attachmentActionTag;
 const comboboxTag = 11;
 const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
@@ -307,6 +310,11 @@ function requireMenuCommandCallbacks(app) {
     throw new Error('Menu command notifications unavailable for callbacks');
 }
 
+function requireAttachmentActionCallbacks(app) {
+  if (!app.supports_attachment_action_callbacks())
+    throw new Error('Attachment action notifications unavailable for callbacks');
+}
+
 function requireCommandCallbacks(app) {
   if (typeof native.pollCommandDispatchEvent !== 'function' || !app.supports_command_notifications())
     throw new Error('Command notifications unavailable for callbacks');
@@ -338,6 +346,10 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   if (node[MENU_COMMAND_CALLBACK]) {
     requireMenuCommandCallbacks(app);
     typedCategories |= menuCommandCategory;
+  }
+  if (node[ATTACHMENT_ACTION_CALLBACK]) {
+    requireAttachmentActionCallbacks(app);
+    typedCategories |= attachmentActionCategory;
   }
   if (node[COMMAND_CHANGE_CALLBACK] || node[COMMAND_ACTIVATE_CALLBACK]) {
     requireCommandCallbacks(app);
@@ -966,6 +978,22 @@ class Node {
       }
     }
     this[MENU_COMMAND_CALLBACK] = callback;
+    return this;
+  }
+  on_attachment_action(callback) {
+    if (this.kind !== 52) throw new TypeError('on_attachment_action requires Attachment');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('on_attachment_action requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireAttachmentActionCallbacks(app);
+        app[TYPED_DISPATCH_CATEGORIES] |= attachmentActionCategory;
+      }
+    }
+    this[ATTACHMENT_ACTION_CALLBACK] = callback;
     return this;
   }
   on_command_change(callback) {
@@ -2065,6 +2093,9 @@ class App {
     }
   }
   supports_attachment_actions() { this._alive(); return typeof native.attachmentActions === "function" && native.attachmentActions(this.handle); }
+  supports_attachment_action_callbacks() {
+    return this.supports_attachment_actions() && Boolean(typedCallbackMask(this) & attachmentActionCategory);
+  }
   supports_tree_change_notifications() {
     return this.interaction_notification_categories_v1()?.includes('tree-change') ?? false;
   }
@@ -2174,7 +2205,7 @@ class App {
       frame: raw.frame, hasFrame: raw.hasFrame, nodeKind: raw.nodeKind, legacy};
     if (raw.groupMode) return Object.freeze({...common, ...buttonGroups.change(this, raw)});
     switch (raw.payloadKind) {
-      case 8: return Object.freeze({...common, kind: 'attachment-action',
+      case attachmentActionTag: return Object.freeze({...common, kind: 'attachment-action',
         action: {1:'open',2:'remove',4:'retry'}[raw.action],
         part: ['unknown','card','remove','media-retry','description-retry'][raw.part],
         source: raw.actionFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
@@ -2265,7 +2296,7 @@ class App {
     while (true) {
       let event;
       if (typedCategories & (scalarCategory | textCategory | selectionCategory | pickerCategories | comboboxCategory |
-        treeChangeCategory | treeActivationCategory)) {
+        treeChangeCategory | treeActivationCategory | attachmentActionCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
         event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
@@ -2323,6 +2354,8 @@ class App {
         }
       } else if ((typedCategories & menuCommandCategory) && event.payloadKind === menuCommandTag) {
         typedCallback = node?.[MENU_COMMAND_CALLBACK];
+      } else if ((typedCategories & attachmentActionCategory) && event.payloadKind === attachmentActionTag) {
+        typedCallback = node?.[ATTACHMENT_ACTION_CALLBACK];
       } else if ((typedCategories & treeChangeCategory) && event.payloadKind === treeChangeTag) {
         if (event.reason === 2) {
           callbackOwner = node && this.nodes.get(keyFor({
@@ -2662,6 +2695,7 @@ class App {
     if (node[PICKER_CHANGE_CALLBACK]) node[PICKER_CHANGE_CALLBACK] = null;
     if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
+    if (node[ATTACHMENT_ACTION_CALLBACK]) node[ATTACHMENT_ACTION_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
     if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;
     if (node[TREE_CHANGE_CALLBACK]) node[TREE_CHANGE_CALLBACK] = null;

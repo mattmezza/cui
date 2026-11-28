@@ -55,10 +55,11 @@ Settings Input uses the same text projection for its existing field Change.
 A successful Settings reset can queue the restored text even when it already
 matches the stored value. A reset between frames has no frame flag.
 
-Python, JavaScript and TypeScript support optional post-step owner callbacks
-for the four text producers. Retained C, Go and Rust support manual TEXT
+Python, JavaScript, TypeScript and Go support optional post-step owner callbacks
+for the four text producers. Retained C and Rust support manual TEXT
 polling. [Python release draft](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes) ·
-[JavaScript and TypeScript release drafts](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes)
+[JavaScript and TypeScript release drafts](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes) ·
+[Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes)
 
 The portable key queue supports Backspace, Delete and Ctrl+A. An empty copied string requires one byte for NUL.
 

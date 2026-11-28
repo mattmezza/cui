@@ -379,6 +379,20 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   set_tests_properties(bridge_go_dialog_action_scalar_callbacks_${mode} PROPERTIES
    ENVIRONMENT "CUI_VALUE_FIXTURE=${mode}")
  endforeach()
+ cui_go_dialog_action_test(text_callbacks $<TARGET_FILE:cui_bridge>
+  test -tags cui_dynamic ./cui -count=1 -run "^TestTextCallbacks(OwnedSnapshots|SharedFIFO|FallbackManualPollAndRemove|SettingsResetAndClose)$")
+ cui_go_dialog_action_test(text_callbacks_static ""
+  test ./cui -count=1 -run "^TestTextCallbacks(OwnedSnapshots|SharedFIFO|FallbackManualPollAndRemove|SettingsResetAndClose)$")
+ cui_go_dialog_action_test(text_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/text_callbacks)
+ cui_go_dialog_action_test(text_callbacks_example_static ""
+  run ./examples/text_callbacks)
+ foreach(mode base-only text-callback-capacity text-callback-bad-owner)
+  cui_go_dialog_action_test(text_callbacks_${mode} $<TARGET_FILE:cui_initial_notification_provider>
+   test -tags cui_dynamic ./cui -count=1 -run "^TestTextCallbacksProvider$")
+  set_tests_properties(bridge_go_dialog_action_text_callbacks_${mode} PROPERTIES
+   ENVIRONMENT "CUI_VALUE_FIXTURE=${mode}")
+ endforeach()
  if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
   cui_go_dialog_action_test(picker_callbacks_legacy "${CUI_PICKER_CALLBACKS_LEGACY_LIBRARY}"
    test -tags cui_dynamic ./cui -count=1 -run "^TestPickerCallbacksLegacyProvider$")

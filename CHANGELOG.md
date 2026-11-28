@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Python, JavaScript and TypeScript Input, Textarea, Editor and InputGroup
-  can handle copied plain-text changes after step with `on_text_change`.
+- Input, Textarea, Editor and InputGroup can handle copied plain-text changes
+  after step with `on_text_change` in Python, JavaScript and TypeScript or
+  `OnTextChange` in Go.
   Ordinary Change and opted-in Enter Submit keep their existing behavior.
 
 - Slider, NumberInput, Rating and Pagination expose typed applied numeric

@@ -114,6 +114,46 @@ go run ./examples/scalar_callbacks
 go run -tags cui_native ./examples/scalar_callbacks -font ../../third_party/inter/Inter-Regular.otf
 ```
 
+## Handle applied text changes
+
+Call `app.SupportsTextChangeCallbacks()` to check the bundled SDK or loaded
+bridge. Register `OnTextChange(func(cui.TextChangeNotificationV1))` on an
+Input, Textarea, Editor or InputGroup builder. On a mounted field,
+`SetTextChangeHandler` registers or replaces the handler and returns an error
+if the provider lacks support. Passing `nil` restores ordinary `OnChange`.
+
+```go
+title.OnTextChange(func(event cui.TextChangeNotificationV1) {
+    if err := preview.SetText(event.Text); err != nil {
+        panic(err)
+    }
+})
+```
+
+The owning Go string contains the final text for that field submission,
+including an empty value. `HasFrame` is false for a Settings Input reset
+between steps. Keep the text and metadata after removal or close. The `Node`
+wrapper follows the mounted node's lifetime.
+
+Handlers run during `Dispatch` after `Step`, or through `Run`. A typed handler
+takes precedence over ordinary Change for its record. Manual polling also
+consumes the record. Within an active TEXT drain, each record uses the handler
+then installed for its owner. Registering the first TEXT handler during a
+drain takes effect on the next drain. Submit and addon Click keep their own
+records and order. A direct `SetText` is silent. TEXT-only dispatch uses the
+4097-byte polling buffer. A larger record stays queued for a manual retry.
+
+The release draft shows four live previews and exercises all four text fields
+in its headless run. The optional native run uses SDL3, FreeType and HarfBuzz.
+[Example source](../bindings/go/examples/text_callbacks/main.go) ·
+[Go SDK setup](GO_BUILDERS.md#packaged-build-time-cui-bridge)
+
+```sh
+cd bindings/go
+go run ./examples/text_callbacks
+go run -tags cui_native ./examples/text_callbacks -font ../../third_party/inter/Inter-Regular.otf
+```
+
 ## Named Dialog action activations
 
 `SupportsDialogActionNotifications()` checks the matching optional category.

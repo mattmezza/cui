@@ -13,6 +13,9 @@ picker values. [Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picke
 Use `OnBooleanChange` on Checkbox, Switch and Toggle to handle applied values
 after a frame. [Workspace preferences](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-go)
 
+Use `OnTextChange` on Input, Textarea, Editor and InputGroup to handle
+applied text after a frame. [Release draft example](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

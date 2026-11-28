@@ -272,7 +272,7 @@ static const char *resolve_interaction(js_interaction_api *api) {
                     CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
                     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
                     CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
-                    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+                    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1;
     if (!(resolve_button_group(&api->group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         api->group.poll = NULL;
     return NULL;
@@ -302,7 +302,7 @@ static const uint32_t js_typed_dispatch_categories =
     CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
     CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
     CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
-    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1;
 
 static napi_value typed_dispatch_categories(napi_env env, napi_callback_info info) {
     napi_value v[1], result;
@@ -397,6 +397,8 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Tree change notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1)
             return fail(env, "Tree row activation unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DISCLOSURE_V1)
+            return fail(env, "Disclosure change notifications unavailable");
         api.enabled = requested;
     }
     const uint32_t bounded_text = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
@@ -406,7 +408,8 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
                                   CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
                                   CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
                                   CUI_BRIDGE_VALUE_COMMAND_V1 |
-                                  CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+                                  CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
+                                  CUI_BRIDGE_VALUE_DISCLOSURE_V1;
     const bool grow_text = !requested || (requested & ~bounded_text) != 0;
     if (api.group.poll)
         return read_button_group_notification(env, app, &api.group, api.enabled, true, true,

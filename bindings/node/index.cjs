@@ -12,7 +12,7 @@ const interactionValueCategories = [
   [2, 'scalar'], [3, 'text'], [4, 'selection'], [8, 'attachment-action'],
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
   [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
-  [17, 'tree-change'], [18, 'tree-activation'], [19, 'input-submit'],
+  [17, 'tree-change'], [18, 'tree-activation'], [19, 'input-submit'], [20, 'disclosure-change'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -41,6 +41,7 @@ const PICKER_CHANGE_CALLBACK = Symbol('Picker change callback');
 const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
 const ATTACHMENT_ACTION_CALLBACK = Symbol('Attachment action callback');
+const DISCLOSURE_CHANGE_CALLBACK = Symbol('Disclosure change callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
 const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
 const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
@@ -59,6 +60,10 @@ const selectionCategory = 1 << selectionChangeTag;
 const selectionChangeKinds = new Set([17, 18, 21, 40, 44]);
 const attachmentActionTag = 8;
 const attachmentActionCategory = 1 << attachmentActionTag;
+const disclosureTag = 20;
+const disclosureCategory = 1 << disclosureTag;
+const collapsibleKind = 15;
+const accordionKind = 19;
 const comboboxTag = 11;
 const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
@@ -315,6 +320,11 @@ function requireAttachmentActionCallbacks(app) {
     throw new Error('Attachment action notifications unavailable for callbacks');
 }
 
+function requireDisclosureChangeCallbacks(app) {
+  if (!app.supports_disclosure_change_notifications())
+    throw new Error('Disclosure change notifications unavailable for callbacks');
+}
+
 function requireCommandCallbacks(app) {
   if (typeof native.pollCommandDispatchEvent !== 'function' || !app.supports_command_notifications())
     throw new Error('Command notifications unavailable for callbacks');
@@ -350,6 +360,10 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   if (node[ATTACHMENT_ACTION_CALLBACK]) {
     requireAttachmentActionCallbacks(app);
     typedCategories |= attachmentActionCategory;
+  }
+  if (node[DISCLOSURE_CHANGE_CALLBACK]) {
+    requireDisclosureChangeCallbacks(app);
+    typedCategories |= disclosureCategory;
   }
   if (node[COMMAND_CHANGE_CALLBACK] || node[COMMAND_ACTIVATE_CALLBACK]) {
     requireCommandCallbacks(app);
@@ -994,6 +1008,23 @@ class Node {
       }
     }
     this[ATTACHMENT_ACTION_CALLBACK] = callback;
+    return this;
+  }
+  on_disclosure_change(callback) {
+    if (this.kind !== accordionKind && this.kind !== collapsibleKind)
+      throw new TypeError('on_disclosure_change requires Accordion or Collapsible');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('on_disclosure_change requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireDisclosureChangeCallbacks(app);
+        app[TYPED_DISPATCH_CATEGORIES] |= disclosureCategory;
+      }
+    }
+    this[DISCLOSURE_CHANGE_CALLBACK] = callback;
     return this;
   }
   on_command_change(callback) {
@@ -1669,11 +1700,11 @@ function badge(key, text = "") { const node = new Node(11,text); return key === 
 function input(key, text = "") { const node = new Node(12,text); return key === undefined ? node : node.key(key); }
 function textarea(key, text = "") { const node = new Node(13,text); return key === undefined ? node : node.key(key); }
 function number_input(key, text = "") { const node = new Node(14,text); return key === undefined ? node : node.key(key); }
-function collapsible(key,text="") {const node=new Node(15,text);return key===undefined?node:node.key(key);}
+function collapsible(key,text="") {const node=new Node(collapsibleKind,text);return key===undefined?node:node.key(key);}
 function alert(key,text="") {const node=new Node(16,text);return key===undefined?node:node.key(key);}
 function radio_group(key,text="") {const node=new Node(17,text);return key===undefined?node:node.key(key);}
 function tabs(key,text="") {const node=new Node(18,text);return key===undefined?node:node.key(key);}
-function accordion(key,text="") {const node=new Node(19,text);return key===undefined?node:node.key(key);}
+function accordion(key,text="") {const node=new Node(accordionKind,text);return key===undefined?node:node.key(key);}
 function item(key,text="") {const node=new Node(20,text);return key===undefined?node:node.key(key);}
 function select(key,text="") {const node=new Node(21,text);return key===undefined?node:node.key(key);}
 function combobox(key,text="") {const node=new Node(22,text);return key===undefined?node:node.key(key);}
@@ -2096,6 +2127,10 @@ class App {
   supports_attachment_action_callbacks() {
     return this.supports_attachment_actions() && Boolean(typedCallbackMask(this) & attachmentActionCategory);
   }
+  supports_disclosure_change_notifications() {
+    this._alive();
+    return Boolean(typedCallbackMask(this) & disclosureCategory);
+  }
   supports_tree_change_notifications() {
     return this.interaction_notification_categories_v1()?.includes('tree-change') ?? false;
   }
@@ -2210,6 +2245,14 @@ class App {
         part: ['unknown','card','remove','media-retry','description-retry'][raw.part],
         source: raw.actionFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.actionFlags & 2 ? raw.eventIndex : undefined});
+      case disclosureTag: {
+        const ownerHandle = Object.freeze({slot: raw.ownerSlot, generation: raw.ownerGeneration});
+        const ownerNode = this.nodes.get(keyFor(ownerHandle));
+        return Object.freeze({...common, kind: 'disclosure-change', ownerHandle, ownerNode,
+          previous: Boolean(raw.previous), expanded: Boolean(raw.expanded),
+          source: raw.disclosureFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.disclosureFlags & 2 ? raw.eventIndex : undefined});
+      }
       case 9: {
         const dialogHandle = Object.freeze({slot: raw.dialogSlot, generation: raw.dialogGeneration});
         return Object.freeze({...common, kind: 'dialog-action', dialogHandle,
@@ -2296,7 +2339,7 @@ class App {
     while (true) {
       let event;
       if (typedCategories & (scalarCategory | textCategory | selectionCategory | pickerCategories | comboboxCategory |
-        treeChangeCategory | treeActivationCategory | attachmentActionCategory)) {
+        treeChangeCategory | treeActivationCategory | attachmentActionCategory | disclosureCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
         event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
@@ -2356,6 +2399,11 @@ class App {
         typedCallback = node?.[MENU_COMMAND_CALLBACK];
       } else if ((typedCategories & attachmentActionCategory) && event.payloadKind === attachmentActionTag) {
         typedCallback = node?.[ATTACHMENT_ACTION_CALLBACK];
+      } else if ((typedCategories & disclosureCategory) && event.payloadKind === disclosureTag) {
+        callbackOwner = node && this.nodes.get(keyFor({
+          slot: event.ownerSlot, generation: event.ownerGeneration,
+        }));
+        typedCallback = callbackOwner?.[DISCLOSURE_CHANGE_CALLBACK];
       } else if ((typedCategories & treeChangeCategory) && event.payloadKind === treeChangeTag) {
         if (event.reason === 2) {
           callbackOwner = node && this.nodes.get(keyFor({
@@ -2696,6 +2744,7 @@ class App {
     if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
     if (node[ATTACHMENT_ACTION_CALLBACK]) node[ATTACHMENT_ACTION_CALLBACK] = null;
+    if (node[DISCLOSURE_CHANGE_CALLBACK]) node[DISCLOSURE_CHANGE_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
     if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;
     if (node[TREE_CHANGE_CALLBACK]) node[TREE_CHANGE_CALLBACK] = null;

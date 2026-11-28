@@ -287,11 +287,23 @@ export interface Item extends Disclosure, RadioTooltip, RadioPaintStyled {
   decorate_content(enabled?: boolean): this;
 }
 export interface Alert extends Label {detail(text: string): this}
-export function collapsible(key?: string, text?: string): Disclosure & DisclosureConfigured;
+export interface Collapsible extends Disclosure, DisclosureConfigured {
+  /** Observe applied expansion after step. Pass null to restore ordinary Change. */
+  on_disclosure_change(callback: ((this: Collapsible, event: DisclosureChangeNotificationV1 & {
+    readonly node: Collapsible; readonly ownerNode: Collapsible;
+  }) => void) | null): this;
+}
+export interface Accordion extends Composite, DisclosureConfigured, DisclosureDividerStyled {
+  /** Observe applied Item expansion after step. Pass null to restore Item Change. */
+  on_disclosure_change(callback: ((this: Accordion, event: DisclosureChangeNotificationV1 & {
+    readonly node: Item; readonly ownerNode: Accordion;
+  }) => void) | null): this;
+}
+export function collapsible(key?: string, text?: string): Collapsible;
 export function alert(key?: string, text?: string): Alert;
 export function radio_group(key?: string): SelectionChangeControl & RadioPaintStyled & RadioSelectionMotion & RadioTabOrder & PartShadowStyled<0>;
 export function tabs(key?: string): SelectionChangeControl;
-export function accordion(key?: string): Composite & DisclosureConfigured & DisclosureDividerStyled;
+export function accordion(key?: string): Accordion;
 export function item(key?: string, text?: string): Item;
 
 export interface Select extends Group, Label {detail(text: string): this}
@@ -819,15 +831,25 @@ export interface InputSubmitNotificationV1 extends NotificationBaseV1 {
   /** Modifier bits are Shift 1, Ctrl 2, Alt 4, Meta 8. */
   readonly modifiers?: number;
 }
+export interface DisclosureChangeNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'disclosure-change';
+  readonly node?: Item | Collapsible;
+  readonly ownerHandle: NotificationHandleV1;
+  readonly ownerNode?: Accordion | Collapsible;
+  readonly previous: boolean;
+  readonly expanded: boolean;
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
   'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'tree-activation' |
-  'input-submit' | 'button-group-change';
+  'input-submit' | 'button-group-change' | 'disclosure-change';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
   ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 |
-  TreeActivationNotificationV1 | InputSubmitNotificationV1 | ButtonGroupNotificationV1;
+  TreeActivationNotificationV1 | InputSubmitNotificationV1 | ButtonGroupNotificationV1 | DisclosureChangeNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}
@@ -1275,6 +1297,7 @@ export interface DisclosureTriggerStyled {
 }
 export interface App {
   supports_disclosure_presentation(): boolean;
+  supports_disclosure_change_notifications(): boolean;
 }
 
 export type DisclosureTitleState = "hovered" | "focus-visible" | "pressed";

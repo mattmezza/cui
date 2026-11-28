@@ -1557,6 +1557,15 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         NOTIFY_UINT("submitFlags", event->payload.input_submit.flags);
         NOTIFY_UINT("eventIndex", event->payload.input_submit.event_index);
         NOTIFY_UINT("modifiers", event->payload.input_submit.modifiers);
+    } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE) {
+        const cui_bridge_disclosure_notice_v1 change = event->payload.disclosure;
+        NOTIFY_UINT("ownerSlot", change.owner.slot);
+        NOTIFY_UINT("ownerGeneration", change.owner.generation);
+        NOTIFY_UINT("previous", change.previous);
+        NOTIFY_UINT("expanded", change.expanded);
+        NOTIFY_UINT("source", change.source);
+        NOTIFY_UINT("disclosureFlags", change.flags);
+        NOTIFY_UINT("eventIndex", change.event_index);
     }
     NOTIFY_UINT("payloadKind", event->payload_kind);
     NOTIFY_UINT("type", event->legacy.type);
@@ -1940,7 +1949,7 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
         event.legacy.node.generation != event.node.generation ||
         event.legacy.frame_sequence != event.frame_sequence ||
         event.legacy.text_length != event.text_length ||
-        event.payload_kind > CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT ||
+        event.payload_kind > CUI_BRIDGE_PAYLOAD_DISCLOSURE ||
         (((event.payload_kind >= CUI_BRIDGE_PAYLOAD_SCALAR &&
            event.payload_kind <= CUI_BRIDGE_PAYLOAD_SELECTION) ||
           event.payload_kind >= CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION) &&
@@ -2061,6 +2070,18 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
              (submit.event_index || submit.modifiers)) ||
             (!(submit.flags & CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1) && event.text_length))
             return "invalid Input submit notification";
+    } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE) {
+        const cui_bridge_disclosure_notice_v1 change = event.payload.disclosure;
+        const bool standalone = equal_node_handle(change.owner, event.node);
+        if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence ||
+            !event.node.slot || !event.node.generation || !change.owner.slot ||
+            !change.owner.generation || event.text_length || event.legacy.selected.slot ||
+            event.legacy.selected.generation || change.previous > 1 || change.expanded > 1 ||
+            event.legacy.checked != change.expanded ||
+            event.node_kind != (standalone ? CUI_BRIDGE_COLLAPSIBLE : CUI_BRIDGE_ITEM) ||
+            (!standalone && change.previous == change.expanded) ||
+            !valid_action_evidence(change.source, change.flags, change.event_index))
+            return "invalid disclosure change notification";
     } else if (event.payload_kind >= CUI_BRIDGE_PAYLOAD_DATE) {
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE || !event.frame_sequence || !event.node.slot ||
             !event.node.generation || event.legacy.checked || event.legacy.selected.slot ||

@@ -1,5 +1,8 @@
-import {accordion,collapsible,item} from '../index.cjs';
-import type {DisclosureConfig,DisclosureTriggerStyle} from '../index.cjs';
+import {App,accordion,collapsible,item} from '../index.cjs';
+import type {
+  Accordion, Collapsible, DisclosureChangeNotificationV1, DisclosureConfig,
+  DisclosureTriggerStyle, Item,
+} from '../index.cjs';
 const config:DisclosureConfig={joined:true,width:-1,cardBackgroundRgba:0,collapsedIcon:'chevron-right'};
 const style:DisclosureTriggerStyle={hoverRgba:0,cursor:'zoom_out'};
 accordion('workspace').disclosure_configure(config).disclosure_configure(null);
@@ -35,3 +38,30 @@ item().set_disclosure_title_state('pressed', null);
 collapsible().set_disclosure_title_state('hovered', {box: {height: 20}});
 // @ts-expect-error invalid title state
 accordion().set_disclosure_title_state('normal', titleStyle);
+
+accordion().on_disclosure_change(function (event) {
+  const owner: Accordion = event.ownerNode;
+  const origin: Item = event.node;
+  const source: DisclosureChangeNotificationV1['source'] = event.source;
+  const previous: boolean = event.previous;
+  if (owner === this && previous && source) origin.open(false);
+}).on_disclosure_change(null);
+collapsible().on_disclosure_change(function (event) {
+  const owner: Collapsible = this;
+  const origin: Collapsible = event.node;
+  if (event.expanded && owner === origin) origin.open(false);
+});
+// @ts-expect-error Item keeps ordinary Change.
+item().on_disclosure_change(() => {});
+// @ts-expect-error null is the explicit handler reset.
+accordion().on_disclosure_change(undefined);
+
+declare const app: App;
+const event = app.poll_interaction_notification_v1();
+if (event?.kind === 'disclosure-change') {
+  const snapshot: DisclosureChangeNotificationV1 = event;
+  const generation: number = snapshot.ownerHandle.generation;
+  const frame: bigint = snapshot.frame;
+  // @ts-expect-error a copied historical handle is immutable.
+  snapshot.ownerHandle.generation = 0;
+}

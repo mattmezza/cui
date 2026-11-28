@@ -11,11 +11,19 @@ try {
   let expanded = false;
   const status = label('Open a section to edit your preferences.');
   const account = item('account', 'Account').children(label('Personal details'));
-  const editor = item('editor', 'Editor').children(label('Auto-save is enabled.')).on_change(event => {
-    expanded = event.checked;
+  function showEditor(isOpen: boolean): void {
+    expanded = isOpen;
     status.label(expanded ? 'Editing workspace preferences.' : 'Editor preferences closed.');
-  });
+  }
+  const editor = item('editor', 'Editor').children(label('Auto-save is enabled.'));
   const sections = accordion('sections').children(account, editor);
+  if (app.supports_disclosure_change_notifications()) {
+    sections.on_disclosure_change(event => {
+      if (event.node === editor) showEditor(event.expanded);
+    });
+  } else {
+    editor.on_change(event => showEditor(event.checked));
+  }
   if (app.supports_disclosure_presentation()) {
     sections.disclosure_configure(config);
     editor.set_trigger_style(style);

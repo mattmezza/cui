@@ -11,16 +11,28 @@ const app = new App({
 try {
   const updates = [];
   const status = label('Open a section to edit your preferences.');
-  const editor = item('editor', 'Editor').children(label('Auto-save is enabled.')).on_change(event => {
-    if (event.checked) {
-      const text = 'Editing workspace preferences.';
-      status.label(text);
-      updates.push(text);
-    }
-  });
+  const showStatus = text => {
+    status.label(text);
+    updates.push(text);
+  };
+  const editor = item('editor', 'Editor').children(label('Auto-save is enabled.'));
   const account = item('account', 'Account').children(label('Personal details'));
   const sections = accordion('sections').children(account, editor);
   const advanced = collapsible('advanced', 'Advanced').children(label('Keep local cache'));
+  if (app.supports_disclosure_change_notifications()) {
+    sections.on_disclosure_change(event => {
+      if (event.expanded) {
+        showStatus(event.node === editor ? 'Editing workspace preferences.' : 'Editing account details.');
+      }
+    });
+    advanced.on_disclosure_change(event => {
+      showStatus(event.expanded ? 'Advanced preferences are open.' : 'Advanced preferences are closed.');
+    });
+  } else {
+    editor.on_change(event => {
+      if (event.checked) showStatus('Editing workspace preferences.');
+    });
+  }
   if (app.supports_disclosure_presentation()) {
     sections.disclosure_configure({
       width: 360, designSize: 'lg', joined: true, bordered: true,

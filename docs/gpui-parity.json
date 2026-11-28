@@ -29,16 +29,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained C and Python typed expansion notifications",
+          "name": "retained C, Python and JS/TS typed expansion notifications",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_disclosure.c",
             "bindings/bridge/examples/disclosure_preferences.c",
             "bindings/python/test_disclosure_callbacks.py",
             "bindings/python/examples/workspace_preferences.py",
+            "bindings/node/test/disclosure-callbacks.test.cjs",
+            "bindings/node/examples/workspace-preferences.cjs",
+            "bindings/typescript/examples/workspace_preferences.ts",
             "docs/DISCLOSURE_EVENTS.md"
           ],
-          "scope": "The existing net-changed Item records carry the Accordion handle, previous and final values, and available input evidence. Headless tests cover single-open sibling changes, Item queue order and overflow. Python can poll or dispatch the aggregate snapshot. JS/TS, Go and Rust use ordinary Change."
+          "scope": "The existing net-changed Item records carry the Accordion handle, previous and final values, and available input evidence. Headless tests cover single-open sibling changes, Item queue order and overflow. Python and JS/TS can poll or dispatch the aggregate snapshot. Go and Rust use ordinary Change."
         },
         {
           "name": "single/multiple expanded items",
@@ -1462,16 +1465,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained C and Python typed expansion notifications",
+          "name": "retained C, Python and JS/TS typed expansion notifications",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_disclosure.c",
             "bindings/bridge/examples/disclosure_preferences.c",
             "bindings/python/test_disclosure_callbacks.py",
             "bindings/python/examples/workspace_preferences.py",
+            "bindings/node/test/disclosure-callbacks.test.cjs",
+            "bindings/node/examples/workspace-preferences.cjs",
+            "bindings/typescript/examples/workspace_preferences.ts",
             "docs/DISCLOSURE_EVENTS.md"
           ],
-          "scope": "The existing aggregate Change carries the Collapsible handle, previous and final values, and available input evidence. Headless tests cover repeated toggles, child queue order and key navigation. Python can poll or dispatch the aggregate snapshot. JS/TS, Go and Rust use ordinary Change."
+          "scope": "The existing aggregate Change carries the Collapsible handle, previous and final values, and available input evidence. Headless tests cover repeated toggles, child queue order and key navigation. Python and JS/TS can poll or dispatch the aggregate snapshot. Go and Rust use ordinary Change."
         },
         {
           "name": "controlled disclosure",

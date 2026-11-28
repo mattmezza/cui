@@ -26,7 +26,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The immediate and retained C presenters have shared sizes, SVG indicators, joined cards and per-trigger styles. Python, JS/TS, Go and Rust expose copied display configuration, trigger feedback, inherited heading typography, state-specific row boxes, divider styling and queued checked changes. Retained typography uses host default or monospace faces. The five bindings also expose copied hover, keyboard-focus and press title typography and color through a separate capability. Retained C can poll typed expansion, owner and input evidence. Python supports typed polling and owner callbacks for expansion. JS/TS, Go and Rust use ordinary Change. Custom headers, measured reveal and synchronous observers are immediate C APIs. Physical accessibility still needs validation."
+        "The immediate and retained C presenters have shared sizes, SVG indicators, joined cards and per-trigger styles. Python, JS/TS, Go and Rust expose copied display configuration, trigger feedback, inherited heading typography, state-specific row boxes, divider styling and queued checked changes. Retained typography uses host default or monospace faces. The five bindings also expose copied hover, keyboard-focus and press title typography and color through a separate capability. Retained C can poll typed expansion, owner and input evidence. Python and JS/TS support typed polling and owner callbacks for expansion. Go and Rust use ordinary Change. Custom headers, measured reveal and synchronous observers are immediate C APIs. Physical accessibility still needs validation."
       ]
     },
     {
@@ -153,7 +153,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The immediate and retained C presenters have shared sizes, SVG indicators, outer styles and per-trigger styles. Python, JS/TS, Go and Rust expose copied display configuration, trigger feedback, state-specific heading typography and row boxes, and queued checked changes. Retained typography uses host default or monospace faces. The five bindings also expose copied hover, keyboard-focus and press title typography and color through a separate capability. Retained C can poll typed expansion, owner and input evidence. Python supports typed polling and owner callbacks for expansion. JS/TS, Go and Rust use ordinary Change. Custom headers, measured reveal and synchronous observers are immediate C APIs. Physical accessibility still needs validation."
+        "The immediate and retained C presenters have shared sizes, SVG indicators, outer styles and per-trigger styles. Python, JS/TS, Go and Rust expose copied display configuration, trigger feedback, state-specific heading typography and row boxes, and queued checked changes. Retained typography uses host default or monospace faces. The five bindings also expose copied hover, keyboard-focus and press title typography and color through a separate capability. Retained C can poll typed expansion, owner and input evidence. Python and JS/TS support typed polling and owner callbacks for expansion. Go and Rust use ordinary Change. Custom headers, measured reveal and synchronous observers are immediate C APIs. Physical accessibility still needs validation."
       ]
     },
     {

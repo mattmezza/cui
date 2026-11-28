@@ -115,8 +115,8 @@ and can report capacity after the model has already changed.
 
 The [C workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
 uses the typed queue to update a summary and handles legacy Change records
-with older V1 providers. JavaScript, TypeScript, Go and Rust continue to use
-ordinary Change for disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
+with older V1 providers. Go and Rust continue to use ordinary Change for
+disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
 
 ## Handle expansion in Python
 
@@ -180,3 +180,59 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
 
 For a native window, build a native-capable bridge and add `--font FONT.ttf`.
 [Python setup](PYTHON_SKELETON.md)
+
+## Handle expansion in JavaScript and TypeScript
+
+Check `app.supports_disclosure_change_notifications()` before registering
+`on_disclosure_change(handler)` on the Accordion or Collapsible. The callback
+runs after step with the owner bound as `this`. The immutable snapshot
+carries `node`, `ownerNode`, `previous`, `expanded` and the optional `source`
+and `eventIndex`. Its historical handles are `handle` and `ownerHandle`.
+
+```js
+const editor = item('editor', 'Editor').children(label('Auto-save is enabled.'));
+const sections = accordion('sections').children(editor);
+const status = label('Select a preference section.');
+
+if (app.supports_disclosure_change_notifications()) {
+  sections.on_disclosure_change(event => {
+    status.label(event.expanded ? 'Editor open' : 'Editor closed');
+  });
+} else {
+  editor.on_change(event => {
+    status.label(event.checked ? 'Editor open' : 'Editor closed');
+  });
+}
+app.mount(column().children(sections, status));
+```
+
+A registered owner handler receives the existing record in place of ordinary
+`on_change`. Pass `null` to restore ordinary routing. Changes to an existing
+handler apply to later records in the same drain. If a callback first enables
+this category during a drain, it takes effect on the next drain. The Node
+builder runs dispatch automatically in `step()`; use `step_only()` to keep the
+records for manual polling.
+
+For a manual drain, look for `'disclosure-change'` in
+`app.interaction_notification_categories_v1()` and use
+`app.poll_interaction_notification_v1()`. Each poll consumes one record
+without invoking handlers. Some older addons can lack the callback route.
+Use the capability probe for the delivery path you choose. The widget
+references can be absent in manually polled records and expire when their
+nodes are removed. Snapshot values and handles can be retained. Removing a
+node discards its pending records. Disposing the App from a post-step handler
+ends dispatch and discards unread records.
+
+Run the [JavaScript workspace preferences example](../bindings/node/examples/workspace-preferences.cjs)
+with a matching addon. The [TypeScript example](../bindings/typescript/examples/workspace_preferences.ts)
+uses the same API and checks the Accordion handler against the published types.
+
+```sh
+cmake -S bindings/node -B build-node -G Ninja -DCUI_BUILD_NATIVE=OFF
+cmake --build build-node --target cui_node_bindings
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/workspace-preferences.cjs
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/workspace_preferences.ts
+```
+
+Run the `.ts` example directly with Node 22.18 or newer, or compile it first.
+Pass a font path to the JavaScript example to open a window with a native-capable addon.

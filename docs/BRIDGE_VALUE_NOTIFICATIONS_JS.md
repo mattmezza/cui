@@ -266,6 +266,15 @@ Linux, `cui_node_dialog_close_provider`. Set
 `-DCUI_NODE_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` to include a
 real provider with named actions and without built-in close evidence.
 
+## Accordion and Collapsible expansion
+
+`app.supports_disclosure_change_notifications()` probes the addon and bridge
+before registering an Accordion or Collapsible owner handler with
+`on_disclosure_change`. The typed snapshot carries the affected Item or
+Collapsible, the owner, previous and final expanded values, and available
+input evidence. The interaction poll returns the same `'disclosure-change'`
+variant when advertised. [JavaScript and TypeScript examples](DISCLOSURE_EVENTS.md#handle-expansion-in-javascript-and-typescript)
+
 ## Validation and reproduction
 
 `bindings/node/test/value-notifications-v1.test.cjs` uses actual queued input for

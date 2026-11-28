@@ -921,6 +921,9 @@ add_test(NAME node_disclosure COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_disclosure_example COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/examples/workspace-preferences.cjs)
+add_test(NAME node_disclosure_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ --test ${CMAKE_CURRENT_SOURCE_DIR}/test/disclosure-callbacks.test.cjs)
 if(CUI_NODE_TSC_EXECUTABLE)
  add_test(NAME node_disclosure_types_runtime COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${Python3_EXECUTABLE}
@@ -934,6 +937,13 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/workspace_preferences.ts)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_library(cui_node_disclosure_callback_provider SHARED test/disclosure-callback-provider.c)
+ target_include_directories(cui_node_disclosure_callback_provider PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../include)
+ target_compile_options(cui_node_disclosure_callback_provider PRIVATE -Wall -Wextra -Wpedantic -Werror)
+ add_test(NAME node_disclosure_callbacks_protocol COMMAND ${CMAKE_COMMAND} -E env
+  LD_PRELOAD=$<TARGET_FILE:cui_node_disclosure_callback_provider>
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/disclosure-callbacks-protocol.test.cjs)
  set(CUI_NODE_DISCLOSURE_LEGACY_LIBRARY "" CACHE FILEPATH "Existing bridge without Disclosure V1")
  if(CUI_NODE_DISCLOSURE_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_NODE_DISCLOSURE_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_DISCLOSURE_LEGACY_LIBRARY}")
@@ -950,6 +960,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_test(NAME node_disclosure_legacy COMMAND ${CMAKE_COMMAND} -E env
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_disclosure_legacy> CUI_TEST_LEGACY_DISCLOSURE=1
    ${NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/test/disclosure.test.cjs)
+  add_test(NAME node_disclosure_callbacks_legacy COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_disclosure_legacy> CUI_TEST_LEGACY_DISCLOSURE=1
+   ${NODE_EXECUTABLE} --test ${CMAKE_CURRENT_SOURCE_DIR}/test/disclosure-callbacks.test.cjs)
+  add_test(NAME node_disclosure_example_legacy COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_disclosure_legacy> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/examples/workspace-preferences.cjs)
  endif()
 endif()
 

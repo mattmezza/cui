@@ -8964,6 +8964,12 @@
           "scope": "Python, JavaScript, TypeScript, Go and Rust palettes can dispatch typed changes and Item confirmations after step. Headless checks cover ordering, independent legacy fallbacks, recorded input evidence, removal and a shared provider without the typed category. Retained C uses manual polling."
         },
         {
+          "name": "independent layout and pointer activation for multiple palettes in one view",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "docs/COMMAND.md"],
+          "scope": "Two retained palettes with nearby IDs keep distinct search layouts, visible row bounds and confirmation origins."
+        },
+        {
           "name": "complete source layout and host Action lifecycle parity",
           "status": "not_started",
           "evidence": []

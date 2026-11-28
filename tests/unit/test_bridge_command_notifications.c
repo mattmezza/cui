@@ -215,6 +215,53 @@ static void full_queue_and_stale_origin(void) {
     empty(&p);
     cui_bridge_destroy(p.app);
 }
+
+static void two_palettes_keep_independent_layout_and_events(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 640,
+                                        .height = 480};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, before;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    /* A preceding sibling gives the palette owners the nearby identities that
+     * used to collide in the search-row layout. */
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "before", &before) == CUI_BRIDGE_OK);
+    palette panes[2] = {{.app = app}, {.app = app}};
+    for (size_t i = 0; i < 2; ++i) {
+        palette *p = &panes[i];
+        assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COMMAND, i ? "second" : "first",
+                                      &p->command) == CUI_BRIDGE_OK);
+        assert(cui_bridge_node_create(app, p->command, CUI_BRIDGE_ITEM,
+                                      i ? "open-settings" : "open-report", &p->first) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, p->first, i ? "Open settings" : "Open report") ==
+               CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    empty(&panes[0]);
+    float previous_bottom = 0;
+    for (size_t i = 0; i < 2; ++i) {
+        const palette *p = &panes[i];
+        cui_bridge_rect rect;
+        assert(cui_bridge_command_item_bounds(app, p->command, p->first, &rect) == CUI_BRIDGE_OK);
+        assert(rect.width > 0 && rect.height > 0 && rect.y >= previous_bottom);
+        previous_bottom = rect.y + rect.height;
+        float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        payload(next(p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1,
+                p->first, p->command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+        empty(p);
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -222,4 +269,5 @@ int main(void) {
     keyboard_and_old_polls();
     pointer_and_accessibility();
     full_queue_and_stale_origin();
+    two_palettes_keep_independent_layout_and_events();
 }

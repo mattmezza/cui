@@ -29,6 +29,14 @@ cui_id cui_command_row_id(cui_id id, cui_command_index i) {
 void cui_command_focus(cui_context *ui, cui_id id, cui_command_options o) {
     cui_focus(ui, o.searchable ? cui_command_input_id(id) : id);
 }
+static cui_id cui_command_part_id(cui_id owner, uint64_t part) {
+    /* Nearby owner IDs must not swap two part IDs through XOR. */
+    uint64_t id = owner + part * UINT64_C(0x9e3779b97f4a7c15);
+    id = (id ^ (id >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    id = (id ^ (id >> 27)) * UINT64_C(0x94d049bb133111eb);
+    id ^= id >> 31;
+    return id ? id : 1;
+}
 static void cui_command_icon(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                              float size, cui_color color) {
     (void)cui_icon_named(
@@ -195,7 +203,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     if (o.header)
         o.header(ui, t, s, o.header_user);
     if (o.searchable) {
-        cui_begin_box(ui, id ^ UINT64_C(0x701c84),
+        cui_begin_box(ui, 0,
                       (cui_box){.width = -1,
                                 .height = 33 * density,
                                 .padding = 0,
@@ -205,12 +213,12 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                 .border = t->border,
                                 .custom_border_edges = true,
                                 .border_edges = {.bottom = 1}});
-        cui_begin_box(ui, id ^ UINT64_C(0x701c88), (cui_box){.width = 12 * density, .height = 1});
+        cui_begin_box(ui, 0, (cui_box){.width = 12 * density, .height = 1});
         cui_end_box(ui);
         cui_begin_box(
-            ui, id ^ UINT64_C(0x701c8a),
+            ui, 0,
             (cui_box){.width = -1, .row = true, .align_y = CUI_ALIGN_CENTER, .gap = 8 * density});
-        cui_command_icon(ui, id ^ UINT64_C(0x701c85), t, cui_string("search"), 16 * density,
+        cui_command_icon(ui, cui_command_part_id(id, 1), t, cui_string("search"), 16 * density,
                          t->muted);
         cui_input_state input = {.behavior = s->input, .scroll_x = s->input_scroll_x};
         cui_input_result result = cui_input_list_query(
@@ -231,10 +239,10 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
         s->input_scroll_x = input.scroll_x;
         if (s->loading)
             (void)cui_icon_spinner(
-                ui, id ^ UINT64_C(0x701c86), t,
+                ui, cui_command_part_id(id, 2), t,
                 (cui_icon_options){.size = CUI_ICON_CUSTOM, .custom_size = 16 * density});
         cui_end_box(ui);
-        cui_begin_box(ui, id ^ UINT64_C(0x701c89), (cui_box){.width = 12 * density, .height = 1});
+        cui_begin_box(ui, 0, (cui_box){.width = 12 * density, .height = 1});
         cui_end_box(ui);
         cui_end_box(ui);
         if (result.changed) {
@@ -268,7 +276,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     if (list_open) {
         (void)cui_set_semantic_role(ui, list, CUI_ROLE_LISTBOX);
         if (!s->row_count && !s->loading) {
-            cui_begin_box(ui, id ^ UINT64_C(0x701c87),
+            cui_begin_box(ui, 0,
                           (cui_box){.width = -1,
                                     .height = viewport,
                                     .align_x = CUI_ALIGN_CENTER,
@@ -292,7 +300,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 viewport_width = cui_scroll_layout(cui_scroll_resolve(t, scroll)).viewport.width;
                 gutter_remainder = fmaxf(0, viewport_width - 2 * inset - content);
             }
-            cui_id allocation = unresolved_width && custom_measure ? id ^ UINT64_C(0x9a875c00) : 0;
+            cui_id allocation = unresolved_width && custom_measure ? cui_command_part_id(id, 3) : 0;
             cui_begin_box(ui, allocation,
                           (cui_box){.width = -1,
                                     .height = -1,
@@ -316,8 +324,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 ++position;
             if (r->offset + r->height < s->scroll.y || r->offset > s->scroll.y + viewport)
                 continue;
-            cui_id row = r->item ? cui_command_row_id(id, r->index)
-                                 : id ^ UINT64_C(0x90cc548000000000) ^ (uint64_t)i;
+            cui_id row = r->item ? cui_command_row_id(id, r->index) : 0;
             bool selected = s->selected == i && r->item && !r->item->disabled;
             cui_interaction interaction = {0};
             cui_component_event_metadata row_cause = {0};
@@ -346,7 +353,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             if (r->kind == CUI_COMMAND_ROW_SEPARATOR) {
                 cui_begin_absolute_box(ui, row, (cui_box){.align_y = CUI_ALIGN_CENTER},
                                        (cui_rect){0, r->offset, -1, r->height});
-                cui_begin_box(ui, row ^ UINT64_C(0x79d7a00c),
+                cui_begin_box(ui, 0,
                               (cui_box){.width = -1, .height = 1, .background = t->border});
                 cui_end_box(ui);
                 cui_end_box(ui);
@@ -361,11 +368,10 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                           .radius = o.bordered ? fmaxf(0, t->radius_lg - inset - 1) : t->radius,
                           .background = selected ? t->accent : (cui_color){0}},
                 (cui_rect){0, r->offset, -1, r->height});
-            cui_begin_box(ui, row ^ UINT64_C(0x79d7a008),
-                          (cui_box){.width = 2 * density, .height = 1});
+            cui_begin_box(ui, 0, (cui_box){.width = 2 * density, .height = 1});
             cui_end_box(ui);
             cui_begin_box(
-                ui, row ^ UINT64_C(0x79d7a00a),
+                ui, 0,
                 (cui_box){
                     .width = -1, .row = true, .gap = 8 * density, .align_y = CUI_ALIGN_CENTER});
             cui_color color = selected                       ? t->accent_foreground
@@ -377,9 +383,9 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 r->item->content(ui, t, s, r->item->content_user);
             else {
                 if (r->item->icon.length)
-                    cui_command_icon(ui, row ^ 2, t, r->item->icon, 16 * density,
+                    cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon, 16 * density,
                                      selected ? t->accent_foreground : t->muted);
-                cui_begin_box(ui, row ^ 3,
+                cui_begin_box(ui, 0,
                               (cui_box){.width = -1,
                                         .height = r->height - 12 * density,
                                         .align_y = CUI_ALIGN_CENTER,
@@ -392,13 +398,13 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                       ? r->item->binding(r->item->action_user)
                                       : (cui_str){0};
                 if (binding.length)
-                    cui_kbd(ui, row ^ 4, t, binding);
+                    cui_kbd(ui, cui_command_part_id(row, 5), t, binding);
                 else if (r->item->checked)
-                    cui_command_icon(ui, row ^ 5, t, cui_string("check"), 12 * density, color);
+                    cui_command_icon(ui, cui_command_part_id(row, 6), t, cui_string("check"),
+                                     12 * density, color);
             }
             cui_end_box(ui);
-            cui_begin_box(ui, row ^ UINT64_C(0x79d7a009),
-                          (cui_box){.width = 2 * density, .height = 1});
+            cui_begin_box(ui, 0, (cui_box){.width = 2 * density, .height = 1});
             cui_end_box(ui);
             cui_end_box(ui);
             if (interaction.activated && !o.disabled) {

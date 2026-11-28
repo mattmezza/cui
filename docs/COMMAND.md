@@ -72,6 +72,10 @@ item exists. Empty groups hide their headings. Leading, trailing and repeated
 separators are omitted. Disabled items remain visible and count as matches,
 but cannot be selected or confirmed.
 
+Multiple palettes can share a view. Give each its own state and stable ID.
+Their layouts, row hit targets and emitted confirmations remain independent.
+The public Input, list and Item row ID helpers keep their existing identities.
+
 Plain Up/Down wrap through enabled items. In the focused search field,
 Command+Up/Down jumps to the query edges, and adding Shift extends selection.
 Enter invokes the selected action first,

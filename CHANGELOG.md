@@ -6,6 +6,9 @@
   typed query and selection changes and Item confirmations through the
   existing post-step queue. Ordinary Change and Item Click remain available.
 
+- Command palettes with nearby element IDs can render and receive pointer
+  input together in the same view.
+
 - Python, JavaScript, TypeScript, Go and Rust Button, Dialog and AlertDialog
   can opt into typed Footer action and completed-close callbacks. They use the existing
   queue, with ordinary Click and Close callbacks available as fallback.

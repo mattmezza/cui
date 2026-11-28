@@ -183,8 +183,8 @@ The same runtimes expose
 [Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 Retained C and all five language bindings also expose
 [opt-in Tree row activation](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation).
-Python, JavaScript and TypeScript dispatch both through owner handlers on the
-shared FIFO. Go and Rust typed dispatch remains open.
+All five language bindings dispatch both through owner handlers on the shared
+FIFO. Retained C uses the typed poll.
 [Tree callback checkpoint](RETAINED_TREE_CALLBACKS.md)
 [Input and InputGroup submits](../INPUT_SUBMIT.md) are opt-in in retained C
 and all five language bindings. The builders support post-step callbacks

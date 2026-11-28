@@ -8480,7 +8480,7 @@
           "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Python, Node, Go and Rust cover the shared queue and actual older-provider fallback. TypeScript checks role and payload narrowing. Browser gallery validation of this bridge route and native accessibility remain open."
         },
         {
-          "name": "retained Tree owner callbacks in Python, JavaScript and TypeScript",
+          "name": "retained Tree owner callbacks in all five language bindings",
           "status": "tested",
           "evidence": [
             "bindings/python/test_tree_callbacks.py",
@@ -8489,9 +8489,13 @@
             "bindings/node/test/tree-callbacks.types.ts",
             "bindings/node/examples/tree-callbacks.cjs",
             "bindings/typescript/examples/tree_callbacks.ts",
+            "bindings/go/cui/tree_callbacks_test.go",
+            "bindings/go/examples/tree_callbacks/main.go",
+            "bindings/rust/tests/tree_callbacks.rs",
+            "bindings/rust/examples/tree_callbacks.rs",
             "docs/design/RETAINED_TREE_CALLBACKS.md"
           ],
-          "scope": "Headless Python and Node exercise net selection and expansion, repeated pointer and keyboard invocations, ordinary fallback, independent capture, manual drains, an older provider, removal and shutdown. Node verifies coexistence with Menu, ButtonGroup and Input Submit, exact dispatch categories and the ordinary text bound. TypeScript checks owner and Item narrowing. Retained C, Go and Rust have typed polling."
+          "scope": "Headless Python, Node, Go and Rust exercise net selection and expansion, repeated pointer and keyboard invocations, ordinary fallback, independent capture, manual drains, an older provider, removal and shutdown. Node verifies coexistence with Menu, ButtonGroup and Input Submit, exact dispatch categories and the ordinary text bound. TypeScript checks owner and Item narrowing. Go and Rust use shared and bundled providers. Retained C uses typed polling."
         },
         {
           "name": "typeahead with copied host text",

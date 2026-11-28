@@ -34,7 +34,9 @@ Explicitly disabling capture stops future invocation records and preserves the
 handler and pending records. Clearing the handler restores Item Click delivery
 and leaves capture as configured. An explicit registration enables capture
 again. A detached Tree with a typed handler requires the exact V1 capability
-before attachment. An activation handler also requires the capture setter,
+before attachment. Rust's app-borrowed builder configures an already
+attached node and checks capabilities before changing it.
+An activation handler also requires the capture setter,
 including when capture has been paused. A mounted registration probes before
 changing stored callbacks or capture. Setter errors preserve the old callback
 and capture state.
@@ -73,7 +75,7 @@ and leave the immediate C API available for per-transition observation.
 | Retained C | Manual shared FIFO, typed selection/expansion and opt-in invocation | Manual polling remains the supported retained C interface. |
 | Python | Typed manual poll, ordinary callbacks, explicit capture setter | Implemented owner handlers and a runnable document preview. Tests cover queue order, capture, fallbacks, compatibility and teardown. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python) |
 | JavaScript and TypeScript | Typed manual poll, ordinary callbacks, explicit capture setter | Implemented owner handlers, strict declaration checks, exact addon mask and text capacity tests, and runnable previews. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript) |
-| Go and Rust | Typed manual poll, ordinary callbacks, explicit capture setter | Owner handlers and examples with shared and bundled providers. |
+| Go and Rust | Typed manual poll, ordinary callbacks, explicit capture setter | Implemented owner handlers and document previews with shared and bundled providers. Tests exercise net ordering, repeat invocation, fallback, removal, shutdown and an older provider. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust) |
 
 Test retained behavior with actual routed input, repeated invocation in one
 step, zero net changes, available pointer and keyboard evidence, manual

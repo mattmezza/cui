@@ -1388,7 +1388,9 @@ const (
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
 	commandKind            = C.CUI_BRIDGE_COMMAND
-	commandDispatchMask    = C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | C.CUI_BRIDGE_VALUE_COMMAND_V1
+	treeKind               = C.CUI_BRIDGE_TREE
+	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | C.CUI_BRIDGE_VALUE_COMMAND_V1 |
+		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1
 )
 
 type App struct {
@@ -1405,10 +1407,12 @@ type App struct {
 	running                          bool
 	buttonGroupEvents                bool
 	// Retain typed dispatch after disabling capture because records may be queued.
-	inputSubmitEvents bool
-	dialogCallbacks   dialogCallbackCategories
-	menuCommandEvents bool
-	commandEvents     bool
+	inputSubmitEvents    bool
+	dialogCallbacks      dialogCallbackCategories
+	menuCommandEvents    bool
+	commandEvents        bool
+	treeChangeEvents     bool
+	treeActivationEvents bool
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1434,6 +1438,8 @@ type Node struct {
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
 	commandActivateHandler   func(CommandNotificationV1)
+	treeChangeHandler        func(TreeChangeNotificationV1)
+	treeActivateHandler      func(TreeActivationNotificationV1)
 
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
@@ -2164,6 +2170,7 @@ func (a *App) Close() error {
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		n.menuCommandHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
+		n.treeChangeHandler, n.treeActivateHandler = nil, nil
 		if n.buttonGroup != nil {
 			n.buttonGroup.change, n.change = nil, nil
 		}
@@ -2773,6 +2780,8 @@ func (a *App) Mount(root *Node) error {
 	usesInputSubmit := false
 	usesMenuCommands := false
 	usesCommands := false
+	usesTreeChanges := false
+	usesTreeActivations := false
 	var dialogCallbacks dialogCallbackCategories
 	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
 	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
@@ -2827,9 +2836,16 @@ func (a *App) Mount(root *Node) error {
 		if n.notificationAutoHide != nil && C.go_notification_auto_hide_supported() == 0 {
 			return ErrNotificationAutoHideUnavailable
 		}
-		if n.treeRowActivation && C.go_tree_row_activation_supported() == 0 {
+		if (n.treeRowActivation || n.treeActivateHandler != nil) && C.go_tree_row_activation_supported() == 0 {
 			return ErrTreeRowActivationUnavailable
 		}
+		if n.treeChangeHandler != nil && !usesTreeChanges {
+			if err := a.requireTreeChangeCallbacks(); err != nil {
+				return err
+			}
+			usesTreeChanges = true
+		}
+		usesTreeActivations = usesTreeActivations || n.treeActivateHandler != nil
 		if err := a.validateNotificationContent(n, parent, notificationContent); err != nil {
 			return err
 		}
@@ -3706,6 +3722,8 @@ func (a *App) Mount(root *Node) error {
 	a.dialogCallbacks |= dialogCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
 	a.commandEvents = a.commandEvents || usesCommands
+	a.treeChangeEvents = a.treeChangeEvents || usesTreeChanges
+	a.treeActivationEvents = a.treeActivationEvents || usesTreeActivations
 	return nil
 }
 func (a *App) Step(dt float32) error {
@@ -4250,7 +4268,7 @@ func (a *App) Dispatch() (int, error) {
 	if a != nil && (a.sliderDispatching || a.timeDispatching) {
 		return 0, errors.New("nested typed dispatch")
 	}
-	// Newly enabled Dialog, Menu and Command categories participate in the next drain.
+	// Newly enabled owner categories participate in the next drain.
 	var dispatchMask C.uint32_t
 	if a != nil {
 		if a.dialogCallbacks&dialogActionCallbacks != 0 {
@@ -4265,7 +4283,13 @@ func (a *App) Dispatch() (int, error) {
 		if a.commandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_COMMAND_V1
 		}
-		if dispatchMask&commandDispatchMask != 0 && a.inputSubmitEvents {
+		if a.treeChangeEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_TREE_V1
+		}
+		if a.treeActivationEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1
+		}
+		if dispatchMask&ownerDispatchMask != 0 && a.inputSubmitEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
 		}
 	}
@@ -4295,6 +4319,10 @@ func (a *App) Dispatch() (int, error) {
 			delivery.menuCommand.Node.menuCommandHandler(*delivery.menuCommand)
 		case delivery.palette != nil:
 			delivery.paletteHandler(*delivery.palette)
+		case delivery.treeChange != nil:
+			delivery.treeChangeHandler(*delivery.treeChange)
+		case delivery.treeActivation != nil:
+			delivery.treeActivateHandler(*delivery.treeActivation)
 		case delivery.action != nil:
 			delivery.action.Node.dialogActionHandler(*delivery.action)
 		case delivery.close != nil:
@@ -4393,6 +4421,7 @@ func (n *Node) Remove() error {
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		x.menuCommandHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
+		x.treeChangeHandler, x.treeActivateHandler = nil, nil
 		if x.buttonGroup != nil {
 			x.buttonGroup.change, x.change = nil, nil
 		}
@@ -5059,7 +5088,15 @@ func (n *Node) StepStatus(v uint32) *Node {
 }
 
 // Tree records are flat Item children. Depth is their preorder indentation, 0..63.
-func Tree(key string) *Node { return &Node{kind: int(C.CUI_BRIDGE_TREE), key: key} }
+func Tree(key string) *Node { return &Node{kind: treeKind, key: key} }
+
+// SupportsTreeChangeNotifications checks the optional Tree change category and exact V1 layout.
+func (a *App) SupportsTreeChangeNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_TREE_V1) != 0, nil
+}
 
 // SupportsTreeRowActivation checks for both configuration and typed delivery.
 func (a *App) SupportsTreeRowActivation() (bool, error) {
@@ -5075,9 +5112,13 @@ func (n *Node) RowActivation(enabled bool) *Node {
 	if n.err != nil {
 		return n
 	}
-	if n.kind != int(C.CUI_BRIDGE_TREE) || n.removed {
-		n.err = errors.New("RowActivation requires a live or unmounted Tree")
-		return n
+	n.err = n.setTreeRowActivation(enabled)
+	return n
+}
+
+func (n *Node) setTreeRowActivation(enabled bool) error {
+	if n.kind != treeKind || n.removed {
+		return errors.New("RowActivation requires a live or unmounted Tree")
 	}
 	if n.app != nil {
 		supported, err := n.app.SupportsTreeRowActivation()
@@ -5087,12 +5128,11 @@ func (n *Node) RowActivation(enabled bool) *Node {
 			err = ErrTreeRowActivationUnavailable
 		}
 		if err != nil {
-			n.err = err
-			return n
+			return err
 		}
 	}
 	n.treeRowActivation = enabled
-	return n
+	return nil
 }
 func (n *Node) Depth(v uint32) *Node {
 	if n.err != nil {
@@ -8742,16 +8782,20 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
-	submit         *InputSubmitNotificationV1
-	action         *DialogActionNotificationV1
-	close          *DialogCompletedCloseNotificationV1
-	menuCommand    *MenuCommandNotificationV1
-	palette        *CommandNotificationV1
-	paletteHandler func(CommandNotificationV1)
+	submit              *InputSubmitNotificationV1
+	action              *DialogActionNotificationV1
+	close               *DialogCompletedCloseNotificationV1
+	menuCommand         *MenuCommandNotificationV1
+	palette             *CommandNotificationV1
+	paletteHandler      func(CommandNotificationV1)
+	treeChange          *TreeChangeNotificationV1
+	treeChangeHandler   func(TreeChangeNotificationV1)
+	treeActivation      *TreeActivationNotificationV1
+	treeActivateHandler func(TreeActivationNotificationV1)
 }
 
 func (a *App) pollDispatchEvent(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
-	if mask&commandDispatchMask == 0 && a != nil && a.inputSubmitEvents {
+	if mask&ownerDispatchMask == 0 && a != nil && a.inputSubmitEvents {
 		mask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
 	}
 	if mask != 0 {
@@ -8811,6 +8855,10 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 		return mask&C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 != 0 && n != nil && n.menuCommandHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		return mask&C.CUI_BRIDGE_VALUE_COMMAND_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_TREE:
+		return mask&C.CUI_BRIDGE_VALUE_TREE_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION:
+		return mask&C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 != 0 && n != nil && n.dialogActionHandler != nil
@@ -8837,6 +8885,24 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 		}
 		if handler := notice.dispatchHandler(); handler != nil {
 			return retainedDispatchEvent{palette: &notice, paletteHandler: handler}, true, nil
+		}
+		return a.legacyDispatchValue(raw.legacy, text)
+	case C.CUI_BRIDGE_PAYLOAD_TREE:
+		notice, err := a.decodeTreeChangeNotificationV1(raw)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		if handler := notice.dispatchHandler(); handler != nil {
+			return retainedDispatchEvent{treeChange: &notice, treeChangeHandler: handler}, true, nil
+		}
+		return a.legacyDispatchValue(raw.legacy, text)
+	case C.CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION:
+		notice, err := a.decodeTreeActivationNotificationV1(raw)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		if handler := notice.dispatchHandler(); handler != nil {
+			return retainedDispatchEvent{treeActivation: &notice, treeActivateHandler: handler}, true, nil
 		}
 		return a.legacyDispatchValue(raw.legacy, text)
 	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:

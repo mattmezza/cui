@@ -1382,6 +1382,7 @@ pub struct App {
     dialog_callbacks: dialog::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
+    tree_callbacks: tree_notifications::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1581,6 +1582,7 @@ impl App {
             dialog_callbacks: dialog::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
+            tree_callbacks: tree_notifications::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1624,6 +1626,7 @@ impl App {
         self.dialog_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
+        self.tree_callbacks.created(raw, kind);
         Ok(Node {
             raw,
             app_id: self.id,
@@ -1648,6 +1651,7 @@ impl App {
         self.dialog_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
+        self.tree_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2858,9 +2862,11 @@ impl App {
         let dialog_mask = self.dialog_callbacks.mask();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
+        let tree_poll = self.tree_callbacks.dispatch_poll();
         let mut count = 0;
         loop {
-            let (e, text) = match self.next_retained_event(dialog_mask, menu_poll, command_poll)? {
+            let event = self.next_retained_event(dialog_mask, menu_poll, command_poll, tree_poll)?;
+            let (e, text) = match event {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
                 Some(button_group::DispatchEvent::Submit(node, submit)) => {
                     if let Some(handler) = self.input_submit.callbacks.get_mut(&node) {
@@ -2892,6 +2898,20 @@ impl App {
                 }
                 Some(button_group::DispatchEvent::Command(owner, command)) => {
                     count += usize::from(self.command_callbacks.dispatch(owner, &command));
+                    continue;
+                }
+                Some(button_group::DispatchEvent::TreeChange(owner, change)) => {
+                    if let Some(handler) = self.tree_callbacks.changes.get_mut(&owner) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::TreeActivation(owner, activation)) => {
+                    if let Some(handler) = self.tree_callbacks.activations.get_mut(&owner) {
+                        handler(&activation);
+                        count += 1;
+                    }
                     continue;
                 }
                 Some(button_group::DispatchEvent::Group(node, change)) => {
@@ -3015,6 +3035,7 @@ impl App {
         self.dialog_callbacks.closes.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();
+        self.tree_callbacks.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

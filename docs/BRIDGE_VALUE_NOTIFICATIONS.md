@@ -997,7 +997,7 @@ Pass `null` to either registration method to restore the corresponding
 ordinary Change or Item Click. Clearing a handler keeps the capture
 setting. The frozen records own their numeric evidence and handles.
 Related Items may become stale. Manual polls drain the same queue without
-invoking handlers. Retained C, Go and Rust use manual polling.
+invoking handlers. Retained C uses manual polling.
 
 Run either complete example from the repo root against a built Node addon.
 Both open Release notes headlessly. The JavaScript example also takes a font
@@ -1009,6 +1009,68 @@ path when the addon is built with SDL. The TypeScript command uses Node
 ```sh
 CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/tree-callbacks.cjs
 CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/tree_callbacks.ts
+```
+
+### Handle Tree events in Go and Rust
+
+In Go, register `OnTreeChange` and `OnTreeActivate` on the builder, or
+use `SetTreeChangeHandler` and `SetTreeActivateHandler` on a live Tree.
+Probe `SupportsTreeChangeNotifications` and `SupportsTreeRowActivation`.
+`Dispatch` passes owned snapshots and counts dequeued records. A handler
+can update application state or mounted widgets on the owner thread.
+
+```go
+listing.OnTreeChange(func(event cui.TreeChangeNotificationV1) {
+    if selection := event.Selection; selection != nil && selection.SelectedNode == notes {
+        fmt.Println("Selected Release notes")
+    }
+}).OnTreeActivate(func(event cui.TreeActivationNotificationV1) {
+    if event.Node == notes {
+        fmt.Println("Opened Release notes")
+    }
+})
+```
+
+In Rust, probe `supports_tree_change_notifications()` and
+`supports_tree_row_activation()`. The already attached Builder or App can
+register `on_tree_change` and `on_tree_activate`. `dispatch()` counts
+invoked handlers. Each handler borrows its snapshot for the call and can clone
+it. Apply widget changes after `dispatch()` or in the `run_with` after-frame
+hook when the app is mutably available.
+
+```rust
+app.on_tree_change(listing, move |event| {
+    if let TreeChangeV1::Selection { selected_node: Some(item), .. } = event.change {
+        if item == notes {
+            println!("Selected Release notes");
+        }
+    }
+})?;
+app.on_tree_activate(listing, move |event| {
+    if event.metadata.node == Some(notes) {
+        println!("Opened Release notes");
+    }
+})?;
+```
+
+An activation handler enables capture. Go's `RowActivation(false)` and
+Rust's `set_tree_row_activation(listing, false)` pause future capture
+and leave handlers and pending records intact. Clear handlers by passing
+`nil` to the Go setters or by calling Rust's `clear_tree_change_handler`
+and `clear_tree_activate_handler`. Clearing restores the corresponding
+ordinary Tree or Item Change and captured Item Click. Go checks capabilities
+before mounting opted-in builders. Rust checks at registration and leaves
+the live node available on failure. Both offer manual polling over the same FIFO.
+
+Run either document preview headlessly. For an SDL-enabled shared build, pass
+`-font /path/to/font.ttf` in Go or `-- /path/to/font.ttf` in Rust.
+[Go example](../bindings/go/examples/tree_callbacks/main.go) ·
+[Rust example](../bindings/rust/examples/tree_callbacks.rs) ·
+[Go setup](GO_BUILDERS.md) · [Rust setup](RUST_BUILDERS.md)
+
+```sh
+(cd bindings/go && go run ./examples/tree_callbacks)
+cargo run --manifest-path bindings/rust/Cargo.toml --example tree_callbacks
 ```
 
 ### Open a Tree item from Python

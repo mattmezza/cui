@@ -164,6 +164,13 @@ Use `on_command_change` and `on_command_activate` on a Command builder or
 register on a live Command through the app. Clone the borrowed snapshot if
 you need it after dispatch. [Runnable Reports palette and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-go-and-rust)
 
+## Handle Tree changes and invocations from Rust
+
+Use `on_tree_change` and `on_tree_activate` on an app-borrowed builder or a
+live Tree. The document preview records selection and invocation from
+borrowed snapshots and applies UI updates after dispatch.
+[Runnable document preview](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)
+
 ## Animate Radio selection from Rust
 
 Use `app.supports_radio_motion()` to read the provider capability. Pass that

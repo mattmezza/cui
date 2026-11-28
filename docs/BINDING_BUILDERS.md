@@ -630,8 +630,9 @@ starts a branch expanded. In JavaScript use `checked(true)`.
 In Python, JavaScript and TypeScript, `on_tree_change` receives net selection
 and branch expansion, and `on_tree_activate` enables capture of accepted row
 invocations. The document previews wire both handlers to a rendered view in
-[Python](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python) and
-[JavaScript or TypeScript](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript).
+[Python](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python),
+[JavaScript or TypeScript](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript),
+and [Go or Rust](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust).
 All builders support
 [manual Tree polling](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 

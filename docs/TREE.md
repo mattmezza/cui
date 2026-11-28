@@ -33,9 +33,10 @@ is computed during rebuild, without rescanning the hierarchy during rendering.
 
 Immediate C observers receive each applied change and row invocation during
 Tree submission. The retained bridge reports net selection and expansion after
-the step and can opt into recording each invocation. Python, JavaScript and
-TypeScript can register change and activation handlers on the Tree. Retained
-C, Go and Rust can read those records from the shared poll.
+the step and can opt into recording each invocation. Python, JavaScript,
+TypeScript, Go and Rust can register change and activation handlers on the Tree.
+Retained C and all five bindings can read those records from the shared poll.
 [Immediate C observers](TREE_EVENTS.md)
 · [Python preview](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python)
 · [JavaScript and TypeScript previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript)
+· [Go and Rust previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)

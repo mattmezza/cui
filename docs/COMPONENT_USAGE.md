@@ -1099,7 +1099,7 @@ Additional event includes: `cui/cui_toolbar_events.h`.
 
 **State:** Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.
 
-**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Python and JS/TS also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.
+**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.
 
 **Usage:** Rebuild preorder data when it changes; submit visible rows each frame and open the activated application item from the result.
 

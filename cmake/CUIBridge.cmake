@@ -264,6 +264,13 @@ if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
  endif()
 endif()
 
+set(CUI_TREE_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed Tree notifications")
+if(CUI_TREE_CALLBACKS_LEGACY_LIBRARY)
+ if(NOT EXISTS "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}")
+  message(FATAL_ERROR "CUI_TREE_CALLBACKS_LEGACY_LIBRARY must name an existing shared provider")
+ endif()
+endif()
+
 option(CUI_GO_DIALOG_ACTION_TESTS "Check typed retained Dialog notifications with Go on Linux" OFF)
 if(CUI_GO_DIALOG_ACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -278,10 +285,10 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
  endfunction()
  cui_go_dialog_action_test(dynamic $<TARGET_FILE:cui_bridge>
-  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|InputSubmit|ButtonGroup)")
+  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|TreeCallbacks|InputSubmit|ButtonGroup)")
  set_tests_properties(bridge_go_dialog_action_dynamic PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(static ""
-  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|InputSubmit|ButtonGroup)")
+  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|TreeCallbacks|InputSubmit|ButtonGroup)")
  set_tests_properties(bridge_go_dialog_action_static PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(example $<TARGET_FILE:cui_bridge>
   run -tags cui_dynamic ./examples/dialog_actions)
@@ -303,6 +310,15 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   run -tags cui_dynamic ./examples/command_callbacks)
  cui_go_dialog_action_test(command_callbacks_example_static ""
   run ./examples/command_callbacks)
+ cui_go_dialog_action_test(tree_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/tree_callbacks)
+ cui_go_dialog_action_test(tree_callbacks_example_static ""
+  run ./examples/tree_callbacks)
+ if(CUI_TREE_CALLBACKS_LEGACY_LIBRARY)
+  cui_go_dialog_action_test(tree_callbacks_legacy "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}"
+   test -tags cui_dynamic ./cui -count=1 -run "^TestTreeCallbacksLegacyProvider$")
+  set_tests_properties(bridge_go_dialog_action_tree_callbacks_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_OLD_TREE_CALLBACKS=1")
+ endif()
  if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
   cui_go_dialog_action_test(command_callbacks_legacy "${CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY}"
    test -tags cui_dynamic ./cui -count=1 -run "^TestCommandCallbacksLegacyProvider$")
@@ -956,11 +972,11 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
  cui_rust_dialog_action_test(dynamic "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared};CUI_VALUE_REAL=1"
   test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
   --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1
-  --test menu_callbacks --test command_callbacks -- --test-threads=1)
+  --test menu_callbacks --test command_callbacks --test tree_callbacks -- --test-threads=1)
  cui_rust_dialog_action_test(static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" "CUI_VALUE_REAL=1"
   test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
   --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1
-  --test menu_callbacks --test command_callbacks -- --test-threads=1)
+  --test menu_callbacks --test command_callbacks --test tree_callbacks -- --test-threads=1)
  cui_rust_dialog_action_test(example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
   run --offline --locked -j1 --example dialog_actions)
  cui_rust_dialog_action_test(example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
@@ -981,6 +997,18 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   run --offline --locked -j1 --example command_callbacks)
  cui_rust_dialog_action_test(command_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example command_callbacks)
+ cui_rust_dialog_action_test(tree_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example tree_callbacks)
+ cui_rust_dialog_action_test(tree_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example tree_callbacks)
+ if(CUI_TREE_CALLBACKS_LEGACY_LIBRARY)
+  set(_tree_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-tree-callbacks-legacy")
+  file(MAKE_DIRECTORY "${_tree_legacy}")
+  file(CREATE_LINK "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}" "${_tree_legacy}/libcui_bridge.so" SYMBOLIC)
+  set(_tree_legacy_env "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_tree_legacy};CUI_EXPECT_OLD_TREE_CALLBACKS=1")
+  cui_rust_dialog_action_test(tree_callbacks_legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_tree_legacy_env}"
+   test --offline --locked -j1 --test tree_callbacks older_provider_preserves_ordinary_tree_delivery -- --exact)
+ endif()
  if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
   set(_command_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-command-callbacks-legacy")
   file(MAKE_DIRECTORY "${_command_legacy}")

@@ -574,6 +574,11 @@ Pause future capture with `row_activation(False)` in Python or
 `row_activation(false)` in JS/TS. Pass `None` or `null` to restore ordinary
 Change or Item Click delivery. See the Tree callback examples in
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation`.
+Go uses `OnTreeChange` and `OnTreeActivate` with owned snapshots. Rust uses
+`on_tree_change` and `on_tree_activate` with snapshots borrowed for the call.
+Probe the corresponding Tree change and activation capabilities. Use the
+binding's clear methods to restore ordinary delivery while preserving capture.
+See `docs/BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust`.
 
 Check `interaction_notification_categories_v1` before reading the shared typed
 stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use

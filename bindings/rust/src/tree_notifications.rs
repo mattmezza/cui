@@ -1,12 +1,71 @@
 use crate::{
     check, checked_value_notification_functions_v1, dialog::decode_activation_evidence_v1,
     ActivationSourceV1, App, Builder, Error, Kind, MetadataV1, Node, NotificationRawV1, RawHandle,
-    RawNode, Result, NOTIFICATION_PROTOCOL_ERROR,
+    RawNode, Result, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
 };
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 
 pub(crate) const PAYLOAD_V1: u32 = 17;
 pub(crate) const ACTIVATION_PAYLOAD_V1: u32 = 18;
+const CHANGE_CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+const ACTIVATION_CATEGORY_V1: u32 = 1 << ACTIVATION_PAYLOAD_V1;
+
+type ChangeHandler = Box<dyn FnMut(&TreeChangeNotificationV1)>;
+type ActivationHandler = Box<dyn FnMut(&TreeActivationNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashSet<RawNode>,
+    pub(super) changes: HashMap<RawNode, ChangeHandler>,
+    pub(super) activations: HashMap<RawNode, ActivationHandler>,
+    poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if kind == Kind::Tree {
+            self.owners.insert(node);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(&still_live);
+        self.changes.retain(|node, _| still_live(node));
+        self.activations.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.changes.clear();
+        self.activations.clear();
+    }
+
+    pub(super) fn dispatch_poll(&self) -> Option<(ValueNotificationPollV1, u32)> {
+        let mut mask = 0;
+        if !self.changes.is_empty() {
+            mask |= CHANGE_CATEGORY_V1;
+        }
+        if !self.activations.is_empty() {
+            mask |= ACTIVATION_CATEGORY_V1;
+        }
+        self.poll.filter(|_| mask != 0).map(|poll| (poll, mask))
+    }
+
+    pub(super) fn route_change(&self, event: &TreeChangeNotificationV1) -> Option<RawNode> {
+        let origin = event.metadata.node?;
+        let owner = match event.change {
+            TreeChangeV1::Selection { .. } => origin,
+            TreeChangeV1::Expansion { tree_node, .. } => tree_node?,
+        };
+        self.changes.contains_key(&owner.raw).then_some(owner.raw)
+    }
+
+    pub(super) fn route_activation(&self, event: &TreeActivationNotificationV1) -> Option<RawNode> {
+        event.metadata.node?;
+        let owner = event.tree_node?.raw;
+        self.activations.contains_key(&owner).then_some(owner)
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -97,29 +156,93 @@ fn row_activation_symbol() -> Option<SetRowActivation> {
     None
 }
 
-fn row_activation_setter() -> Option<SetRowActivation> {
+fn row_activation_api() -> Option<(SetRowActivation, ValueNotificationPollV1)> {
     let set = row_activation_symbol()?;
-    let (categories, _) = checked_value_notification_functions_v1().ok()?;
-    (categories & (1 << ACTIVATION_PAYLOAD_V1) != 0).then_some(set)
+    let (categories, poll) = checked_value_notification_functions_v1().ok()?;
+    (categories & ACTIVATION_CATEGORY_V1 != 0).then_some((set, poll))
 }
 
 impl Error {
+    /// The provider lacks the exact V1 Tree selection and expansion category.
+    pub const TREE_CHANGE_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
     pub const TREE_ROW_ACTIVATION_UNAVAILABLE: Self = Self(9);
 }
 
 impl App {
+    /// Check the optional Tree change category and exact V1 layout.
+    pub fn supports_tree_change_notifications(&self) -> bool {
+        checked_value_notification_functions_v1()
+            .is_ok_and(|(categories, _)| categories & CHANGE_CATEGORY_V1 != 0)
+    }
+
     /// Check for both configuration and typed delivery.
     pub fn supports_tree_row_activation(&self) -> bool {
-        row_activation_setter().is_some()
+        row_activation_api().is_some()
     }
 
     /// Enable or disable Tree Item Clicks from row invocation between steps.
     /// Capture starts off. Disabling leaves pending records in the queue.
     pub fn set_tree_row_activation(&mut self, tree: Node, enabled: bool) -> Result<&mut Self> {
         let raw = self.valid(tree)?;
-        let set = row_activation_setter().ok_or(Error::TREE_ROW_ACTIVATION_UNAVAILABLE)?;
+        let (set, _) = row_activation_api().ok_or(Error::TREE_ROW_ACTIVATION_UNAVAILABLE)?;
         check(unsafe { set(self.raw, raw, u32::from(enabled)) })?;
         Ok(self)
+    }
+
+    /// Handle net selection and expansion after step. The snapshot is borrowed
+    /// for the call and can be cloned. The handler replaces ordinary Change.
+    pub fn on_tree_change(
+        &mut self,
+        tree: Node,
+        handler: impl FnMut(&TreeChangeNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let owner = self.check_tree_callback_node(tree)?;
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & CHANGE_CATEGORY_V1 == 0 {
+            return Err(Error::TREE_CHANGE_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.tree_callbacks.poll = Some(poll);
+        self.tree_callbacks.changes.insert(owner, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Enable capture and handle invoked Items after step. The snapshot is
+    /// borrowed for the call and can be cloned. The handler replaces Item Click.
+    pub fn on_tree_activate(
+        &mut self,
+        tree: Node,
+        handler: impl FnMut(&TreeActivationNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let owner = self.check_tree_callback_node(tree)?;
+        let (set, poll) = row_activation_api().ok_or(Error::TREE_ROW_ACTIVATION_UNAVAILABLE)?;
+        check(unsafe { set(self.raw, owner, 1) })?;
+        self.tree_callbacks.poll = Some(poll);
+        self.tree_callbacks
+            .activations
+            .insert(owner, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Restore ordinary Tree and branch Item Change for this owner.
+    pub fn clear_tree_change_handler(&mut self, tree: Node) -> Result<&mut Self> {
+        let owner = self.check_tree_callback_node(tree)?;
+        self.tree_callbacks.changes.remove(&owner);
+        Ok(self)
+    }
+
+    /// Restore ordinary Item Click while preserving the current capture setting.
+    pub fn clear_tree_activate_handler(&mut self, tree: Node) -> Result<&mut Self> {
+        let owner = self.check_tree_callback_node(tree)?;
+        self.tree_callbacks.activations.remove(&owner);
+        Ok(self)
+    }
+
+    fn check_tree_callback_node(&self, tree: Node) -> Result<RawNode> {
+        let raw = self.check_callback_node(tree)?;
+        if !self.tree_callbacks.owners.contains(&raw) {
+            return Err(Error(8));
+        }
+        Ok(raw)
     }
 
     pub(super) fn decode_tree_activation(
@@ -226,6 +349,24 @@ impl Builder<'_> {
     /// Opt this Tree into Item Clicks from row invocation.
     pub fn row_activation(self, enabled: bool) -> Result<Self> {
         self.app.set_tree_row_activation(self.node, enabled)?;
+        Ok(self)
+    }
+
+    /// Handle selection and expansion snapshots from this Tree after step.
+    pub fn on_tree_change(
+        self,
+        handler: impl FnMut(&TreeChangeNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_tree_change(self.node, handler)?;
+        Ok(self)
+    }
+
+    /// Enable capture and handle invoked Items from this Tree after step.
+    pub fn on_tree_activate(
+        self,
+        handler: impl FnMut(&TreeActivationNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_tree_activate(self.node, handler)?;
         Ok(self)
     }
 }

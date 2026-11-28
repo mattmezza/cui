@@ -204,6 +204,12 @@ Use `OnCommandChange` for query and selection changes and
 clear them with `SetCommandChangeHandler` and `SetCommandActivateHandler`.
 [Runnable Reports palette and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-go-and-rust)
 
+## Handle Tree changes and invocations from Go
+
+Use `OnTreeChange` for net selection and expansion and `OnTreeActivate`
+to enable and handle row invocations. The live setters use the same owned
+snapshots. [Runnable document preview](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)
+
 ## Animate Radio selection from Go
 
 `Radio(key)` and `RadioGroup(key)` accept `AnimateSelection(enabled)` in a

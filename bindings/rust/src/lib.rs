@@ -1415,6 +1415,7 @@ pub struct App {
     selection_callbacks: selection_callbacks::Handlers,
     picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
+    attachment_callbacks: attachment::Handlers,
     command_callbacks: command_notifications::Handlers,
     tree_callbacks: tree_notifications::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
@@ -1621,6 +1622,7 @@ impl App {
             selection_callbacks: selection_callbacks::Handlers::default(),
             picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
+            attachment_callbacks: attachment::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
             tree_callbacks: tree_notifications::Handlers::default(),
             data_table_capacities: HashMap::new(),
@@ -1671,6 +1673,7 @@ impl App {
         self.selection_callbacks.created(raw, kind);
         self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
+        self.attachment_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
         self.tree_callbacks.created(raw, kind);
         Ok(Node {
@@ -1702,6 +1705,7 @@ impl App {
         self.selection_callbacks.removed(still_live);
         self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
+        self.attachment_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
         self.tree_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
@@ -2699,13 +2703,13 @@ impl App {
     }
 
     /// Poll the shared queue with typed Attachment actions enabled. Requires
-    /// the optional action producer. Existing poll and dispatch paths are unchanged.
+    /// the optional action producer. Polling never invokes an action handler.
     pub fn poll_component_notification_v1(&mut self) -> Result<Option<ComponentNotificationV1>> {
         let Some((raw, text)) = self.read_value_notification_v1(attachment::ACTION_MASK_V1)? else {
             return Ok(None);
         };
         if raw.payload_kind == attachment::ACTION_PAYLOAD_V1 {
-            let action = attachment::decode_action(raw, self.value_metadata_v1(raw, text))?;
+            let action = self.decode_attachment_action(raw, text)?;
             return Ok(Some(ComponentNotificationV1::AttachmentAction(action)));
         }
         self.decode_value_notification_v1(raw, text)
@@ -2910,6 +2914,7 @@ impl App {
         });
         let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
+        let attachment_poll = self.attachment_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
         let tree_poll = self.tree_callbacks.dispatch_poll();
         let mut count = 0;
@@ -2920,6 +2925,7 @@ impl App {
                 applied_values,
                 picker_poll,
                 menu_poll,
+                attachment_poll,
                 command_poll,
                 tree_poll,
             )?;
@@ -2988,6 +2994,13 @@ impl App {
                 Some(button_group::DispatchEvent::MenuCommand(node, command)) => {
                     if let Some(handler) = self.menu_callbacks.callbacks.get_mut(&node) {
                         handler(&command);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::AttachmentAction(node, action)) => {
+                    if let Some(handler) = self.attachment_callbacks.callbacks.get_mut(&node) {
+                        handler(&action);
                         count += 1;
                     }
                     continue;
@@ -3136,6 +3149,7 @@ impl App {
         self.selection_callbacks.callbacks.clear();
         self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
+        self.attachment_callbacks.callbacks.clear();
         self.command_callbacks.clear();
         self.tree_callbacks.clear();
         if let Some(state) = &mut self.time_localized {

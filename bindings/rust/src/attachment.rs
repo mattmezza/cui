@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! Optional retained Attachment presentation, decoded previews, actions and slots.
 use crate::{
-    check, string, value_notification_functions_v1, App, AttachmentStatus, Builder, Error, Kind,
-    MetadataV1, Node, NotificationRawV1, RawNode, Result, NOTIFICATION_PROTOCOL_ERROR,
+    check, checked_value_notification_functions_v1, string, App, AttachmentStatus, Builder, Error,
+    Kind, MetadataV1, Node, NotificationRawV1, RawNode, Result, ValueNotificationPollV1,
+    NOTIFICATION_PROTOCOL_ERROR,
 };
 use std::{
+    collections::{HashMap, HashSet},
     ffi::{c_char, c_void},
     mem, ptr,
     sync::OnceLock,
@@ -217,6 +219,32 @@ const _: () = assert!(mem::size_of::<ActionRawV1>() == 20);
 pub(crate) const ACTION_PAYLOAD_V1: u32 = 8;
 pub(crate) const ACTION_MASK_V1: u32 = 1 << ACTION_PAYLOAD_V1;
 
+type ActionHandler = Box<dyn FnMut(&AttachmentActionNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashSet<RawNode>,
+    pub(super) callbacks: HashMap<RawNode, ActionHandler>,
+    poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if kind == Kind::Attachment {
+            self.owners.insert(node);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(&still_live);
+        self.callbacks.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn dispatch_poll(&self) -> Option<ValueNotificationPollV1> {
+        self.poll.filter(|_| !self.callbacks.is_empty())
+    }
+}
+
 pub(crate) fn decode_action(
     raw: NotificationRawV1,
     metadata: MetadataV1,
@@ -357,6 +385,17 @@ pub(crate) fn action_setter_available() -> bool {
     api().set_actions.is_some()
 }
 
+fn action_poll() -> Result<ValueNotificationPollV1> {
+    if !action_setter_available() {
+        return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
+    }
+    let (categories, poll) = checked_value_notification_functions_v1()?;
+    if categories & ACTION_MASK_V1 == 0 {
+        return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
+    }
+    Ok(poll)
+}
+
 impl Error {
     /// The bridge lacks the requested Attachment V1 operation.
     pub const ATTACHMENT_OPTIONS_UNAVAILABLE: Self = Self(9);
@@ -406,16 +445,50 @@ impl App {
         Ok(Builder { app: self, node })
     }
 
-    /// Whether the loaded bridge can configure and poll typed Attachment actions.
+    /// Whether the loaded bridge supports configuring and receiving typed Attachment actions.
     pub fn supports_attachment_actions(&self) -> bool {
-        action_setter_available()
-            && value_notification_functions_v1().is_some_and(
-                |(size, versions, payloads, _)| unsafe {
-                    versions() & 1 != 0
-                        && size() as usize == mem::size_of::<NotificationRawV1>()
-                        && payloads() & ACTION_MASK_V1 != 0
-                },
-            )
+        action_poll().is_ok()
+    }
+
+    /// Observe accepted Open, Remove and Retry actions during dispatch after step.
+    /// Enable actions separately. Manual polling invokes no handlers. The
+    /// snapshot is borrowed for the call and can be cloned for later use.
+    pub fn on_attachment_action(
+        &mut self,
+        owner: Node,
+        handler: impl FnMut(&AttachmentActionNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let owner = self.check_attachment_callback_node(owner)?;
+        let poll = action_poll()?;
+        self.attachment_callbacks.poll = Some(poll);
+        self.attachment_callbacks
+            .callbacks
+            .insert(owner, Box::new(handler));
+        Ok(self)
+    }
+
+    /// Release the owner handler. Future dispatch uses the ordinary Click route,
+    /// including for unread actions. The action mask stays in effect.
+    pub fn clear_attachment_action_handler(&mut self, owner: Node) -> Result<&mut Self> {
+        let owner = self.check_attachment_callback_node(owner)?;
+        self.attachment_callbacks.callbacks.remove(&owner);
+        Ok(self)
+    }
+
+    fn check_attachment_callback_node(&self, owner: Node) -> Result<RawNode> {
+        let owner = self.check_callback_node(owner)?;
+        if !self.attachment_callbacks.owners.contains(&owner) {
+            return Err(Error(8));
+        }
+        Ok(owner)
+    }
+
+    pub(super) fn decode_attachment_action(
+        &self,
+        raw: NotificationRawV1,
+        text: String,
+    ) -> Result<AttachmentActionNotificationV1> {
+        decode_action(raw, self.value_metadata_v1(raw, text))
     }
 
     /// Enable independent actions. The application owns file operations and lifecycle.
@@ -501,6 +574,15 @@ impl App {
 }
 
 impl Builder<'_> {
+    /// Observe this Attachment's accepted actions during post-step dispatch.
+    pub fn on_attachment_action(
+        self,
+        handler: impl FnMut(&AttachmentActionNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_attachment_action(self.node, handler)?;
+        Ok(self)
+    }
+
     pub fn attachment_actions(self, actions: AttachmentActions) -> Result<Self> {
         self.app.set_attachment_actions(self.node, actions)?;
         Ok(self)

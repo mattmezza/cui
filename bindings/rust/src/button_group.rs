@@ -1,6 +1,6 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
-    check, combobox_notifications, command_notifications, cui_bridge_get_text,
+    attachment, check, combobox_notifications, command_notifications, cui_bridge_get_text,
     cui_bridge_node_create, dialog, input_submit, interaction_notifications,
     menu_command_notifications, read_notification_text_v1, string, tree_notifications, App,
     Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
@@ -261,6 +261,7 @@ pub(super) enum DispatchEvent {
     SelectionChange(RawNode, super::SelectionChangeNotificationV1),
     PickerChange(RawNode, super::InteractionNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
+    AttachmentAction(RawNode, super::AttachmentActionNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
     TreeChange(RawNode, super::TreeChangeNotificationV1),
     TreeActivation(RawNode, super::TreeActivationNotificationV1),
@@ -606,6 +607,7 @@ impl App {
         applied_values: Option<(ValueNotificationPollV1, u32)>,
         picker_poll: Option<(ValueNotificationPollV1, u32)>,
         menu_poll: Option<ValueNotificationPollV1>,
+        attachment_poll: Option<ValueNotificationPollV1>,
         command_poll: Option<ValueNotificationPollV1>,
         tree_poll: Option<(ValueNotificationPollV1, u32)>,
     ) -> Result<Option<DispatchEvent>> {
@@ -617,6 +619,7 @@ impl App {
             | applied_values.map_or(0, |(_, mask)| mask)
             | picker_poll.map_or(0, |(_, mask)| mask)
             | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1)
+            | attachment_poll.map_or(0, |_| attachment::ACTION_MASK_V1)
             | command_poll.map_or(0, |_| command_notifications::CATEGORY_V1)
             | tree_poll.map_or(0, |(_, mask)| mask);
         let Some(group_poll) = self
@@ -630,6 +633,7 @@ impl App {
                 .or(applied_values.map(|(poll, _)| poll))
                 .or(picker_poll.map(|(poll, _)| poll))
                 .or(menu_poll)
+                .or(attachment_poll)
                 .or(command_poll)
                 .or(tree_poll.map(|(poll, _)| poll))
             {
@@ -742,6 +746,12 @@ impl App {
             {
                 self.decode_menu_command(raw, text)
                     .map(|command| Some(DispatchEvent::MenuCommand(raw.node, command)))
+            }
+            attachment::ACTION_PAYLOAD_V1
+                if self.attachment_callbacks.callbacks.contains_key(&raw.node) =>
+            {
+                self.decode_attachment_action(raw, text)
+                    .map(|action| Some(DispatchEvent::AttachmentAction(raw.node, action)))
             }
             dialog::ACTION_PAYLOAD_V1 if self.dialog_callbacks.actions.contains_key(&raw.node) => {
                 self.decode_dialog_action(raw, text)

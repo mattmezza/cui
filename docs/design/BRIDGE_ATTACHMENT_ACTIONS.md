@@ -111,7 +111,12 @@ and preserves both legacy and manual delivery.
    rejection, callback mutations, clearing and owner removal. Go's
    `PollEvent` still returns the legacy Click. Its ordinary `OnClick`
    builder retains its original set of supported components.
-4. Add Rust handlers with shared and bundled provider checks.
+4. **Implemented.** Rust dispatches borrowed snapshots from the same queue
+   with shared and bundled providers. Applications can clone the event.
+   Tests exercise typed and ordinary delivery, callback replacement and
+   clearing, releasing captures on removal or close, and negotiation with
+   a released provider without Attachment actions. The workspace applies
+   callback updates in the existing after-frame host hook.
 
 Retained C continues to poll. The immediate C observer keeps its
 synchronous timing. Native accessibility hardware remains a separate

@@ -784,7 +784,7 @@ and pass `--font /path/to/font.ttf` to the Go example or
 
 See [retained Attachment actions](ATTACHMENT_EVENTS.md#retained-actions-from-language-builders)
 for optional Open, Remove and Retry builders and runnable event examples.
-Python, JavaScript and TypeScript use `on_attachment_action`. Go uses
+Python, JavaScript, TypeScript and Rust use `on_attachment_action`. Go uses
 `OnAttachmentAction`. The managed runner and post-step dispatch both
 deliver the copied action snapshot.
 

@@ -1,45 +1,80 @@
-//! A headless review panel using real input and the shared event queue.
+//! An upload workspace with file actions. Pass a font path for a native window.
 use cui_builders::{
-    App, AttachmentAction, AttachmentActions, AttachmentStatus, ComponentNotificationV1, Kind,
-    Node, Phase, Result,
+    App, AttachmentAction, AttachmentActions, AttachmentStatus, Error, Key, Kind, Node, Result,
 };
+use std::{cell::RefCell, rc::Rc};
 
 fn main() -> Result<()> {
-    let mut app = App::headless(420., 280.)?;
+    let font = std::env::args().nth(1);
+    let mut app = match &font {
+        Some(font) => App::sdl(480., 300., "Upload workspace", font)?,
+        None => App::headless(480., 300.)?,
+    };
+    if !app.supports_attachment_actions() {
+        return Err(Error::ATTACHMENT_ACTIONS_UNAVAILABLE);
+    }
     let root = app
         .build_root(Kind::Column, "review")?
         .gap_units(3.)?
         .finish();
+    app.build_child(root, Kind::Label, "heading")?
+        .text("Upload workspace")?;
+    let pending = Rc::new(RefCell::new(Vec::new()));
     let file = app
         .build_child(root, Kind::Attachment, "report")?
         .text("Report.pdf")?
-        .detail_text("Ready for review")?
-        .visual_size(220., 0.)?
-        .attachment_status(AttachmentStatus::Complete)?
+        .detail_text("Upload failed")?
+        .visual_size(280., 0.)?
+        .attachment_status(AttachmentStatus::Failed)?
         .attachment_actions(AttachmentActions::ALL)?
+        .on_attachment_action({
+            let pending = pending.clone();
+            move |event| pending.borrow_mut().push(event.action)
+        })?
         .finish();
     let status = app
         .build_child(root, Kind::Label, "status")?
         .text("Select a file action")?
         .finish();
-    app.step(0.016)?;
-    let bounds = app.bounds(file)?;
-    for phase in [Phase::Down, Phase::Up] {
-        app.pointer(
-            phase,
-            bounds.x + bounds.width / 2.,
-            bounds.y + bounds.height / 2.,
-        )?;
+    // Apply callback outcomes when the host has a mutable App again.
+    let apply_ui = |app: &mut App| -> Result<()> {
+        for action in pending.borrow_mut().drain(..) {
+            apply_file_action(app, file, status, action)?;
+            println!("{}", app.editable_text(status)?);
+            if action == AttachmentAction::Remove {
+                break;
+            }
+        }
+        Ok(())
+    };
+    if font.is_some() {
+        return app.run_with(apply_ui);
     }
+
     app.step(0.016)?;
-    while let Some(notice) = app.poll_component_notification_v1()? {
-        if let ComponentNotificationV1::AttachmentAction(action) = notice {
-            apply_file_action(&mut app, file, status, action.action)?;
+    app.step(0.016)?;
+    // Queue all three actions before dispatch because Retry changes the controls.
+    for _ in 0..3 {
+        for key in [Key::Tab, Key::Enter] {
+            app.key(true, key, 0, false)?;
+            app.key(false, key, 0, false)?;
+            app.step(0.016)?;
         }
     }
-    let text = app.editable_text(status)?;
-    assert_eq!(text, "Preview requested for Report.pdf");
-    println!("{text}");
+    assert_eq!(app.dispatch()?, 3);
+    assert_eq!(
+        *pending.borrow(),
+        [
+            AttachmentAction::Open,
+            AttachmentAction::Retry,
+            AttachmentAction::Remove
+        ]
+    );
+    apply_ui(&mut app)?;
+    assert_eq!(
+        app.editable_text(status)?,
+        "Removed Report.pdf from the review"
+    );
     Ok(())
 }
 

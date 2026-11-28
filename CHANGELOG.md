@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Python, JavaScript, TypeScript and Go Attachments can handle enabled Open,
+- Python, JavaScript, TypeScript, Go and Rust Attachments can handle enabled Open,
   Remove and Retry actions with `on_attachment_action` or Go's
   `OnAttachmentAction`. The handler uses the existing typed snapshot during
   post-step dispatch. JavaScript and TypeScript probe callback support

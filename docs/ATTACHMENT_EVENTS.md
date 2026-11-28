@@ -145,7 +145,7 @@ poll reports unavailable before touching the queue.
 | Python | `card.attachment_actions(open=True, remove=True, retry=True)` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notifications_v1()` is also available. |
 | JS/TS | `card.attachment_actions({ open: true, remove: true, retry: true })` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notification_v1()` is also available. |
 | Go | `card.AttachmentActions(cui.AttachmentAllActions)` | `card.OnAttachmentAction(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.PollComponentNotificationV1()` is also available. |
-| Rust | `builder.attachment_actions(AttachmentActions::ALL)?` | `app.poll_component_notification_v1()?` returns `Option<ComponentNotificationV1>` with `AttachmentAction` or `Value`. |
+| Rust | `builder.attachment_actions(AttachmentActions::ALL)?` | `builder.on_attachment_action(handler)?` borrows `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notification_v1()?` is also available. |
 
 Each call replaces the three choices. Use `card.attachment_actions()` in
 Python and JavaScript, `card.SetAttachmentActions(0)` in Go, or
@@ -159,9 +159,8 @@ Use `app.step()` in Python, `app.step_only()` in JavaScript and TypeScript,
 `app.Step(dt)` in Go, or `app.step(dt)?` in Rust to advance the UI without
 consuming its event queue. Then drain the component poll and handle ordinary
 app events there too. Dispatch consumes the same records. Keep each file
-operation in one path. Rust uses the manual poll for typed actions.
-The headless examples exercise keyboard input and demonstrate
-how the app can handle the actions.
+operation in one path. The headless examples exercise keyboard input
+and demonstrate how the app can handle the actions.
 
 Build the bridge and, for JavaScript and TypeScript, the Node addon. Set the
 paths for your platform from the [language-builder instructions](BRIDGE_COMPONENTS.md#show-an-attachment-preview-in-a-language-builder). Then run the examples from the repository root on Linux.
@@ -286,3 +285,63 @@ go run -tags cui_native ./examples/attachment_actions -font /path/to/font.ttf
 For a shared SDL provider, use `-tags cui_dynamic` and set
 `CUI_BRIDGE_LIBRARY` to the bridge path. The native flags and prerequisites
 are in the [Go setup guide](GO_BUILDERS.md).
+
+### Handle actions in Rust
+
+Probe `app.supports_attachment_actions()` before configuring a shared
+provider. Set the action mask on the card and attach a handler using
+`Builder::on_attachment_action` or `App::on_attachment_action`. The
+callback borrows the snapshot during `dispatch`. Clone it when you
+need its evidence later. Store the requested work in app state and
+apply widget changes after `dispatch` or in the `App::run_with` hook.
+
+```rust
+use cui_builders::{AttachmentAction, AttachmentActions, Kind};
+use std::{cell::RefCell, rc::Rc};
+
+let pending = Rc::new(RefCell::new(Vec::new()));
+let report = app
+    .build_child(root, Kind::Attachment, "report")?
+    .text("Report.pdf")?
+    .attachment_actions(AttachmentActions {
+        open: true, remove: true, retry: false,
+    })?
+    .on_attachment_action({
+        let pending = pending.clone();
+        move |event| pending.borrow_mut().push(event.action)
+    })?
+    .finish();
+app.run_with(|app| {
+    for action in pending.borrow_mut().drain(..) {
+        match action {
+            AttachmentAction::Open => {
+                app.text(status, "Preview requested for Report.pdf")?;
+            }
+            AttachmentAction::Remove => {
+                app.remove(report)?;
+                app.text(status, "Removed Report.pdf from the review")?;
+            }
+            AttachmentAction::Retry => {}
+        }
+    }
+    Ok(())
+})?;
+```
+
+Use `app.clear_attachment_action_handler(report)?` to restore ordinary
+Click delivery and release the closure. Removing the card or its parent
+discards its unread records and releases its handler. The typed and
+legacy polls drain the shared queue without calling handlers.
+
+Run the [complete upload workspace](../bindings/rust/examples/attachment_actions.rs)
+from the repository root. It exercises Open, Retry and Remove headlessly,
+or opens a native window with an explicit font.
+
+```sh
+cargo run --locked --manifest-path bindings/rust/Cargo.toml --example attachment_actions
+cargo run --locked --manifest-path bindings/rust/Cargo.toml --features native \
+    --example attachment_actions -- /path/to/font.ttf
+```
+
+For a shared SDL provider, omit `--features native` and set
+`CUI_BRIDGE_LIB_DIR` to the bridge directory. See the [Rust setup guide](RUST_BUILDERS.md).

@@ -72,6 +72,12 @@ add_test(NAME bridge_rust_attachment_actions_example COMMAND ${CMAKE_COMMAND} -E
  ${CUI_ATTACHMENT_CARGO} run --offline --locked -j1 --example attachment_actions)
 set_tests_properties(bridge_rust_attachment_actions_example PROPERTIES
  WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
+add_test(NAME bridge_rust_attachment_actions_example_bundled COMMAND ${CMAKE_COMMAND} -E env
+ --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH --unset=LD_PRELOAD
+ CARGO_TARGET_DIR=${CUI_RUST_SKELETON_STATIC_TARGET_DIR} RUSTFLAGS=-Dwarnings
+ ${CUI_ATTACHMENT_CARGO} run --offline --locked -j1 --example attachment_actions)
+set_tests_properties(bridge_rust_attachment_actions_example_bundled PROPERTIES
+ WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
 add_test(NAME bridge_go_attachment_slots_example COMMAND ${CMAKE_COMMAND} -E env
  GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
  CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge> ${CUI_ATTACHMENT_GO} run -tags cui_dynamic ./examples/attachment_slots)

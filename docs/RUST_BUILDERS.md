@@ -86,7 +86,7 @@ Rust can prepare and copy custom artwork, or attach it to retained Icons and
 configured Badge containers. [SVG resources](RUST_ICON_RESOURCES.md) ·
 [Retained inbox example](RUST_ICON_BADGE.md).
 
-Attachment uses `text` for the title, `detail_text` for the description, `value` for fractional progress, and `attachment_status` for lifecycle state. Use the scoped RGBA8 preview setter or mount child widgets with `App::create_attachment_slot`. Removing a slot or card releases callback captures owned by its removed children. [Attachment examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
+Attachment uses `text` for the title, `detail_text` for the description, `value` for fractional progress, and `attachment_status` for lifecycle state. Enable file actions with `attachment_actions` and handle them with `on_attachment_action` during dispatch. Use the scoped RGBA8 preview setter or mount child widgets with `App::create_attachment_slot`. Removing a slot or card releases the captures of retired widgets. [Action workspace](ATTACHMENT_EVENTS.md#handle-actions-in-rust) · [Slot examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
 
 Compose dialogs with `dialog_options`, `create_dialog_slot` and
 `dialog_action` for direct Footer Buttons. In a manual loop, use

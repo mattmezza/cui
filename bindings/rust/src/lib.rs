@@ -5,6 +5,8 @@ mod scalar_callbacks;
 pub use scalar_callbacks::ScalarChangeNotificationV1;
 mod text_callbacks;
 pub use text_callbacks::TextChangeNotificationV1;
+mod selection_callbacks;
+pub use selection_callbacks::SelectionChangeNotificationV1;
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
 mod button_group;
@@ -1408,6 +1410,7 @@ pub struct App {
     boolean_callbacks: boolean_callbacks::Handlers,
     scalar_callbacks: scalar_callbacks::Handlers,
     text_callbacks: text_callbacks::Handlers,
+    selection_callbacks: selection_callbacks::Handlers,
     picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
@@ -1613,6 +1616,7 @@ impl App {
             boolean_callbacks: boolean_callbacks::Handlers::default(),
             scalar_callbacks: scalar_callbacks::Handlers::default(),
             text_callbacks: text_callbacks::Handlers::default(),
+            selection_callbacks: selection_callbacks::Handlers::default(),
             picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
@@ -1662,6 +1666,7 @@ impl App {
         self.boolean_callbacks.created(raw, kind);
         self.scalar_callbacks.created(raw, kind);
         self.text_callbacks.created(raw, kind);
+        self.selection_callbacks.created(raw, kind);
         self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
@@ -1692,6 +1697,7 @@ impl App {
         self.boolean_callbacks.removed(still_live);
         self.scalar_callbacks.removed(still_live);
         self.text_callbacks.removed(still_live);
+        self.selection_callbacks.removed(still_live);
         self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
@@ -2793,7 +2799,6 @@ impl App {
         raw: NotificationRawV1,
         text: String,
     ) -> Result<ValueNotificationV1> {
-        let old = raw.legacy;
         let meta = self.value_metadata_v1(raw, text);
         match raw.payload_kind {
             0 if raw.kind == 1 => Ok(ValueNotificationV1::Activation(meta)),
@@ -2812,12 +2817,8 @@ impl App {
                 let value = meta.legacy.text.clone();
                 Ok(ValueNotificationV1::TextChange(meta, value))
             }
-            4 if raw.kind == 2 => {
-                let selected = unsafe { raw.payload.selected };
-                if selected != old.selected || ((selected.slot == 0) != (selected.generation == 0))
-                {
-                    return Err(NOTIFICATION_PROTOCOL_ERROR);
-                }
+            selection_callbacks::PAYLOAD_V1 => {
+                let selected = selection_callbacks::selected_handle(&raw)?;
                 let value = SelectionChangeV1 {
                     handle: selected.into(),
                     node: self.value_notification_node_v1(selected),
@@ -2898,6 +2899,13 @@ impl App {
         let combobox_poll = self.combobox_callbacks.dispatch_poll();
         let scalar_poll = self.scalar_callbacks.dispatch_poll();
         let text_poll = self.text_callbacks.dispatch_poll();
+        let selection_poll = self.selection_callbacks.dispatch_poll();
+        let applied_values = scalar_poll.or(text_poll).or(selection_poll).map(|poll| {
+            let mask = scalar_poll.map_or(0, |_| scalar_callbacks::CATEGORY_V1)
+                | text_poll.map_or(0, |_| text_callbacks::CATEGORY_V1)
+                | selection_poll.map_or(0, |_| selection_callbacks::CATEGORY_V1);
+            (poll, mask)
+        });
         let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
@@ -2907,8 +2915,7 @@ impl App {
             let event = self.next_retained_event(
                 dialog_mask,
                 combobox_poll,
-                scalar_poll,
-                text_poll,
+                applied_values,
                 picker_poll,
                 menu_poll,
                 command_poll,
@@ -2960,6 +2967,13 @@ impl App {
                 }
                 Some(button_group::DispatchEvent::TextChange(node, change)) => {
                     if let Some(handler) = self.text_callbacks.callbacks.get_mut(&node) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::SelectionChange(node, change)) => {
+                    if let Some(handler) = self.selection_callbacks.callbacks.get_mut(&node) {
                         handler(&change);
                         count += 1;
                     }
@@ -3117,6 +3131,7 @@ impl App {
         self.boolean_callbacks.callbacks.clear();
         self.scalar_callbacks.callbacks.clear();
         self.text_callbacks.callbacks.clear();
+        self.selection_callbacks.callbacks.clear();
         self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();

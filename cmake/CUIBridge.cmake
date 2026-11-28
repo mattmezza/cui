@@ -1160,6 +1160,19 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
    "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_initial_notification_provider>;CUI_VALUE_FIXTURE=${mode}"
    test --offline --locked -j1 --test text_callbacks provider_capability_and_capacity -- --exact)
  endforeach()
+ cui_rust_dialog_action_test(selection_callbacks "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  test --offline --locked -j1 --test selection_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(selection_callbacks_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  test --offline --locked -j1 --test selection_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(selection_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example selection_callbacks)
+ cui_rust_dialog_action_test(selection_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example selection_callbacks)
+ foreach(mode base-only selection-callback-capacity selection-callback-bad-owner selection-callback-bad-slot)
+  cui_rust_dialog_action_test(selection_callbacks_${mode} "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_initial_notification_provider>;CUI_VALUE_FIXTURE=${mode}"
+   test --offline --locked -j1 --test selection_callbacks provider_capability_and_capacity -- --exact)
+ endforeach()
  if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
   set(_picker_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-picker-callbacks-legacy")
   file(MAKE_DIRECTORY "${_picker_legacy}")

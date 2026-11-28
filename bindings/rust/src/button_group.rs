@@ -258,6 +258,7 @@ pub(super) enum DispatchEvent {
     BooleanChange(RawNode, super::BooleanChangeNotificationV1),
     ScalarChange(RawNode, super::ScalarChangeNotificationV1),
     TextChange(RawNode, super::TextChangeNotificationV1),
+    SelectionChange(RawNode, super::SelectionChangeNotificationV1),
     PickerChange(RawNode, super::InteractionNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
@@ -602,8 +603,7 @@ impl App {
         &self,
         dialog_mask: u32,
         combobox_poll: Option<ValueNotificationPollV1>,
-        scalar_poll: Option<ValueNotificationPollV1>,
-        text_poll: Option<ValueNotificationPollV1>,
+        applied_values: Option<(ValueNotificationPollV1, u32)>,
         picker_poll: Option<(ValueNotificationPollV1, u32)>,
         menu_poll: Option<ValueNotificationPollV1>,
         command_poll: Option<ValueNotificationPollV1>,
@@ -614,8 +614,7 @@ impl App {
         let mask = dialog_mask
             | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1)
             | combobox_poll.map_or(0, |_| combobox_notifications::CATEGORY_V1)
-            | scalar_poll.map_or(0, |_| super::scalar_callbacks::CATEGORY_V1)
-            | text_poll.map_or(0, |_| super::text_callbacks::CATEGORY_V1)
+            | applied_values.map_or(0, |(_, mask)| mask)
             | picker_poll.map_or(0, |(_, mask)| mask)
             | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1)
             | command_poll.map_or(0, |_| command_notifications::CATEGORY_V1)
@@ -628,8 +627,7 @@ impl App {
             if let Some(poll) = submit_poll
                 .or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
                 .or(combobox_poll)
-                .or(scalar_poll)
-                .or(text_poll)
+                .or(applied_values.map(|(poll, _)| poll))
                 .or(picker_poll.map(|(poll, _)| poll))
                 .or(menu_poll)
                 .or(command_poll)
@@ -697,6 +695,12 @@ impl App {
             {
                 self.decode_text_change(raw, text)
                     .map(|change| Some(DispatchEvent::TextChange(raw.node, change)))
+            }
+            super::selection_callbacks::PAYLOAD_V1
+                if self.selection_callbacks.callbacks.contains_key(&raw.node) =>
+            {
+                self.decode_selection_change(raw, text)
+                    .map(|change| Some(DispatchEvent::SelectionChange(raw.node, change)))
             }
             command_notifications::PAYLOAD_V1 => {
                 let command = self.decode_command(raw, text)?;

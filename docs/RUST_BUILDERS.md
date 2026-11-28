@@ -13,6 +13,9 @@ applied picker values. [Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#hand
 Use `on_text_change` on Input, Textarea, Editor and InputGroup to handle
 applied text after a frame. [Release draft example](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
 
+Use `on_selection_change` on RadioGroup, Tabs, Select, List and Stepper to
+handle applied selection after a frame. [Deployment review](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-selection)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

@@ -650,12 +650,13 @@ per-Enter Submit.
 [Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
 [Rust release draft](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
 
-Use `on_selection_change` in Python, JavaScript and TypeScript or
+Use `on_selection_change` in Python, JavaScript, TypeScript and Rust or
 `OnSelectionChange` in Go to observe the selected Item after step on
 RadioGroup, Tabs, Select, List or Stepper.
 [Python deployment review](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection) ·
 [JavaScript and TypeScript deployment reviews](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-selection) ·
-[Go deployment review](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-selection)
+[Go deployment review](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-selection) ·
+[Rust deployment review](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-selection)
 
 ## Dialogs, trees, images and date entry
 

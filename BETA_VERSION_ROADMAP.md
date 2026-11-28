@@ -177,11 +177,11 @@ Beta is ready only when all five outcomes below have evidence:
    [Go release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
    [Rust release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
    RadioGroup, Tabs, Select, List and Stepper have typed manual polling.
-   Python, JavaScript, TypeScript and Go also support typed owner callbacks
-   after step. Rust owner callbacks remain open.
+   All five language builders also support typed owner callbacks after step.
    [Python deployment review](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection) ·
    [JavaScript and TypeScript deployment reviews](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-selection) ·
    [Go deployment review](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-selection) ·
+   [Rust deployment review](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-selection) ·
    [Selection callback checkpoint](docs/design/RETAINED_SELECTION_CALLBACKS.md)
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,

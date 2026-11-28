@@ -631,15 +631,16 @@ release drafts in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`,
 `docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`, `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`
 and `docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md`.
 
-For retained RadioGroup, Tabs, Select, List and Stepper, Python, JavaScript and
-TypeScript use `on_selection_change` for applied Item snapshots after step.
+For retained RadioGroup, Tabs, Select, List and Stepper, Python, JavaScript,
+TypeScript and Rust use `on_selection_change` for applied Item snapshots after step.
 Probe `supports_selection_change_callbacks()`. In Go, use `OnSelectionChange`
-and probe `SupportsSelectionChangeCallbacks`. Pass `None` in Python, `null`
-in JavaScript/TypeScript or `nil` in Go to restore ordinary Change. Preserve
-the copied selected handle when the live Item is unavailable. Retained C
-and Rust use manual SELECTION polling. See the deployment reviews in
+and probe `SupportsSelectionChangeCallbacks`. To restore ordinary Change, pass
+`None` in Python, `null` in JavaScript/TypeScript or `nil` in Go. In Rust, call
+`clear_selection_change_handler`. Preserve the copied selected handle when the
+live Item is unavailable. Retained C uses manual SELECTION polling. See the
+deployment reviews in
 `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`, `docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`
-and `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`.
+`docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md` and `docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md`.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and

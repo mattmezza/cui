@@ -146,6 +146,58 @@ cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --features
   --example text_callbacks -- third_party/inter/Inter-Regular.otf
 ```
 
+## Handle applied selection
+
+Register `on_selection_change` on RadioGroup, Tabs, Select, single List or
+Stepper through the builder or `App`. Probe
+`app.supports_selection_change_callbacks()` when the app may load an older
+shared bridge. The handler receives a borrowed `&SelectionChangeNotificationV1`
+and runs synchronously during `dispatch()` after `step()`.
+
+```rust
+let environment = app.child(root, Kind::RadioGroup, "environment")?;
+let staging = app.build_child(environment, Kind::Item, "staging")?.text("Staging")?.finish();
+app.build_child(environment, Kind::Item, "production")?.text("Production")?;
+app.select(environment, staging)?;
+if app.supports_selection_change_callbacks() {
+    app.on_selection_change(environment, |event| {
+        println!("Deployment target selected {:?}", event.selection.handle);
+    })?;
+} else {
+    app.on_change_event(environment, |event| {
+        println!("Deployment target selected {:?}", event.selected);
+    })?;
+}
+```
+
+The handler replaces ordinary Change for that record. Call
+`clear_selection_change_handler(node)` to restore ordinary delivery. The
+handler can update application state. Apply CUI changes after `dispatch()`
+or in the `run_with` after-frame hook. Manual polling consumes the same
+record without invoking a callback. A capacity error leaves a record available
+for manual retry.
+
+`selection.handle` preserves the captured Item slot and generation.
+`selection.node` resolves that exact Item if it is still mounted. Clone the
+snapshot to keep its metadata and handle after the call. Node removal and app
+close release their handlers. Direct selection setters stay silent. An
+activation can report the same List Item again. Select may suppress a
+submission that returns to its initial choice.
+
+The deployment review updates a visible summary using RadioGroup, Select
+and Stepper. Run it from the repository root. The first command verifies
+the three interactions headlessly. The native run needs SDL3, FreeType
+and HarfBuzz.
+
+```sh
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example selection_callbacks
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --features native \
+  --example selection_callbacks -- third_party/inter/Inter-Regular.otf
+```
+
+[Example source](../bindings/rust/examples/selection_callbacks.rs) ·
+[Rust setup](RUST_BUILDERS.md)
+
 ## Named Dialog action activations
 
 Check `App::supports_dialog_action_notifications()` and call

@@ -650,6 +650,10 @@ per-Enter Submit.
 [Go release draft](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
 [Rust release draft](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
 
+Python RadioGroup, Tabs, Select, List and Stepper can use
+`on_selection_change` to observe the selected Item after step.
+[Python deployment review](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection)
+
 ## Dialogs, trees, images and date entry
 
 Surface builders use `open()` and `on_close()`; popovers and hover surfaces

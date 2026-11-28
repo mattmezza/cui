@@ -3268,6 +3268,19 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained applied selection callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_selection_callbacks.py",
+            "bindings/python/examples/selection_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+          ],
+          "limitations": [
+            "Post-step RadioGroup selection. Standalone Radio keeps its separate contract. Retained C, JavaScript, TypeScript, Go and Rust use manual typed polling."
+          ]
+        },
+        {
           "name": "group exclusivity and roving focus",
           "status": "tested",
           "evidence": [
@@ -3986,6 +3999,19 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained applied selection callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_selection_callbacks.py",
+            "bindings/python/examples/selection_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+          ],
+          "limitations": [
+            "Applied Item snapshots from the retained navigation result. Retained C, JavaScript, TypeScript, Go and Rust use manual typed polling."
+          ]
+        },
         {
           "name": "steps/current/completed state",
           "status": "tested",
@@ -6058,6 +6084,19 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained applied selection callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_selection_callbacks.py",
+            "bindings/python/examples/selection_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+          ],
+          "limitations": [
+            "One final retained selection per submission. Returning to the initial Item can be silent. Retained C, JavaScript, TypeScript, Go and Rust use manual typed polling."
+          ]
+        },
+        {
           "name": "single/multiple controlled selection",
           "status": "tested",
           "evidence": [
@@ -7309,6 +7348,19 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained applied selection callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_selection_callbacks.py",
+            "bindings/python/examples/selection_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+          ],
+          "limitations": [
+            "Single selection only. A repeated activation can report the same Item. Retained C, JavaScript, TypeScript, Go and Rust use manual typed polling."
+          ]
+        },
+        {
           "name": "selection and item keys",
           "status": "tested",
           "evidence": [
@@ -8320,6 +8372,19 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained applied selection callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_selection_notifications.c",
+            "bindings/python/test_selection_callbacks.py",
+            "bindings/python/examples/selection_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+          ],
+          "limitations": [
+            "Applied Item snapshots from the existing retained Tabs enqueue. Retained C, JavaScript, TypeScript, Go and Rust use manual typed polling."
+          ]
+        },
         {
           "name": "controlled selected tab",
           "status": "tested",

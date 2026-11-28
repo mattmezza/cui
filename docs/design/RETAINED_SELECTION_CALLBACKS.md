@@ -77,7 +77,7 @@ C reducer changes.
 | --- | --- | --- |
 | Immediate C | Existing component-specific request and observer APIs. | Keep the existing signatures and synchronous timing. |
 | Retained C | Optional V1 manual SELECTION poll and ordinary Change. | Keep the existing ABI and producer behavior. |
-| Python | Frozen manual SELECTION snapshot and ordinary Change. | Add builder and mounted owner callbacks with runtime guards and a runnable example. |
+| Python | Frozen manual SELECTION snapshot and ordinary Change. | Implemented `on_selection_change` and capability probing with [headless tests](../../bindings/python/test_selection_callbacks.py) and a [runnable deployment review](../BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection). |
 | JavaScript and TypeScript | Frozen manual SELECTION snapshot, TypeScript declaration and ordinary Change. | Add Node owner callbacks, shared JS/TS runtime checks and separate public type checks. |
 | Go | Owning manual selection variant and ordinary Change. | Add owner callback support with bundled and shared bridge tests. |
 | Rust | Owning manual selection enum variant and ordinary Change. | Add a borrowed callback over an owning snapshot, with native handle lifetime and bundled/shared checks. |

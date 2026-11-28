@@ -465,7 +465,7 @@ API: `cui_progress_defaults`, `cui_progress`, `cui_progress_ex`, `cui_progress_c
 
 **Interaction:** cui_radio_group resolves controlled callback requests before painting and provides arrow/Home/End navigation with one Tab stop. cui_radio_events sends select-only boolean requests for unchecked options. Legacy standalone functions return true when selection changes. Optional signed tab ordering in immediate C and the retained C bridge keeps the group as one stop.
 
-**Usage:** Submit stable unique item IDs. With cui_radio_events, update the bool in the handler and request a frame to show the change. Use cui_radio_group_present or cui_radio_present with motion storage, and schedule its next frame on the host clock. Use cui_radio_group_present_with_content to add descriptions and decorative label content to grouped options. Attach optional tooltips to the standalone presentation or the group item content descriptor. In retained C, use cui_bridge_radio_set_tooltip_v1 with a Radio or direct RadioGroup Item. Use cui_bridge_radio_set_tab_index_v1 on a retained Radio or RadioGroup. Use cui_bridge_radio_set_paint_v1 to set copied layers on a retained Radio, RadioGroup or direct Item.
+**Usage:** Submit stable unique item IDs. With cui_radio_events, update the bool in the handler and request a frame to show the change. Use cui_radio_group_present or cui_radio_present with motion storage, and schedule its next frame on the host clock. Use cui_radio_group_present_with_content to add descriptions and decorative label content to grouped options. Attach optional tooltips to the standalone presentation or the group item content descriptor. In retained C, use cui_bridge_radio_set_tooltip_v1 with a Radio or direct RadioGroup Item. Use cui_bridge_radio_set_tab_index_v1 on a retained Radio or RadioGroup. Use cui_bridge_radio_set_paint_v1 to set copied layers on a retained Radio, RadioGroup or direct Item. In retained Python, use on_selection_change on RadioGroup to observe the selected Item after step.
 
 The primary calls are `cui_radio_group` and `cui_radio_events`. See the [group and standalone guide](RADIO_GROUP.md), [typed request contract](BOOLEAN_EVENTS.md#standalone-radio) and [retained tooltip guide](BRIDGE_COMPONENTS.md#add-tooltips-to-retained-radio-options).
 
@@ -528,7 +528,7 @@ API: `cui_spinner_ex`, `cui_spinner_options_default`, `cui_spinner`, `cui_loadin
 
 **Interaction:** Legacy reducer updates the active index; additive navigation requests let the application validate and choose the next submitted index.
 
-**Usage:** Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation.
+**Usage:** Submit step descriptors and the current step; validate application data before progressing elsewhere. Use the presentation facade for fill connectors with caller-chosen orientation. In retained Python, use on_selection_change to observe the selected Item after step.
 
 Use `cui_stepper_present` for the Fill layout and `cui_stepper_navigation` for the
 original button rendering. [Stepper guide](STEPPER_NAVIGATION.md) · [binding builders](BINDING_BUILDERS.md)
@@ -761,7 +761,7 @@ Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum b
 
 **Interaction:** Returns selection change; choice content/render callbacks customize presentation.
 
-**Usage:** Initialize popup once; submit trigger and selected value each frame.
+**Usage:** Initialize popup once; submit trigger and selected value each frame. In retained Python, use on_selection_change to observe the selected Item after step.
 
 API: `cui_select`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -920,7 +920,7 @@ API: `cui_dock_view_create`, `cui_dock_view_render`, `cui_dock_view_destroy`. [P
 
 **Interaction:** Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction.
 
-**Usage:** Keep keys stable; submit current items and selection, then handle activation/confirmation callbacks synchronously.
+**Usage:** Keep keys stable; submit current items and selection, then handle activation/confirmation callbacks synchronously. In retained Python, use on_selection_change to observe the selected Item after step.
 
 API: `cui_list`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -1048,7 +1048,7 @@ API: `cui_status_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHR
 
 **Interaction:** Returns selection changes; cui_tab_panel_fn composes selected panel content.
 
-**Usage:** Submit tab descriptors and current selected key. For a bounded strip retain scroll state and specify bar_extent. The gallery and SDL3 adapter translate Shift plus vertical-only wheel into horizontal scrolling. Keep optional animation state across frames.
+**Usage:** Submit tab descriptors and current selected key. For a bounded strip retain scroll state and specify bar_extent. The gallery and SDL3 adapter translate Shift plus vertical-only wheel into horizontal scrolling. In retained Python, use on_selection_change to observe the selected Item after step. Keep optional animation state across frames.
 
 API: `cui_tabs`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 

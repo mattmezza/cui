@@ -631,6 +631,13 @@ release drafts in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`,
 `docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`, `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`
 and `docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md`.
 
+For retained RadioGroup, Tabs, Select, List and Stepper, Python uses
+`on_selection_change` for applied Item snapshots after step. Probe
+`supports_selection_change_callbacks()`. Pass `None` to restore ordinary
+Change. Preserve `selected_handle` when the live Item is unavailable.
+Retained C and the other builders use manual SELECTION polling.
+See `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md` for the deployment review.
+
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and
 ColorPicker RGBA with `on_color_change`. Probe Python's shared interaction

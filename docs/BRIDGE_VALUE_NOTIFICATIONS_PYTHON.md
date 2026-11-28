@@ -146,6 +146,57 @@ PYTHONPATH=bindings/python python bindings/python/examples/text_callbacks.py /pa
 [Python bridge setup](BINDING_BUILDERS.md#python-build-and-launch) ·
 [Release draft source](../bindings/python/examples/text_callbacks.py)
 
+## Handle applied selection
+
+Register `on_selection_change` on a RadioGroup, Tabs, Select, List or Stepper
+to receive a frozen `SelectionChangeNotificationV1` during dispatch after
+step. Check `app.supports_selection_change_callbacks()` before registering
+a handler if your app may load an older provider. Ordinary `on_change`
+works on those providers.
+
+```python
+from cui_bridge import App, column, item, label, radio_group
+
+with App() as app:
+    staging = item("staging", "Staging")
+    production = item("production", "Production")
+    summary = label("Deploy to staging")
+    environment = radio_group("environment").children(staging, production).select(staging)
+    if app.supports_selection_change_callbacks():
+        environment.on_selection_change(
+            lambda event: summary.label("Deploy to production" if event.selected_node is production
+                                        else "Deploy to staging"))
+    app.mount(column().children(environment, summary))
+    app.step()
+    # After later input and step(), dispatch refreshes the summary.
+    app.dispatch()
+```
+
+Pass `None` to restore ordinary Change on subsequent records. Dispatch
+captures enabled categories at entry. A newly enabled category takes
+effect on the next dispatch. The handler observes already applied state.
+List can report the same Item again when the user activates it. One Select
+submission that returns to its initial Item can be silent. Programmatic
+selection setters are silent.
+
+`selected_handle` preserves the captured slot and generation. `selected_node`
+is the same live Item when it can still be resolved. A historical handle stays
+available after removal even if `selected_node` is absent. Removal and app
+shutdown release registered handlers. Manual polling consumes the same
+record without invoking a callback. Use one delivery path for each side effect.
+
+The deployment review uses RadioGroup, Select and Stepper to update its
+summary. Run it from the repository root with a configured bridge. The
+first command verifies the summary headlessly. The second opens an SDL window.
+
+```sh
+PYTHONPATH=bindings/python python bindings/python/examples/selection_callbacks.py
+PYTHONPATH=bindings/python python bindings/python/examples/selection_callbacks.py /path/to/font.ttf
+```
+
+[Python bridge setup](BINDING_BUILDERS.md#python-build-and-launch) ·
+[Deployment review source](../bindings/python/examples/selection_callbacks.py)
+
 ## Named Dialog action activations
 
 `App.supports_dialog_action_notifications()` checks for the optional

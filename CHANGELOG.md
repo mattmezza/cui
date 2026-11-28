@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Input, Textarea, Editor, Input Group and NumberInput support exact per-field
-  shortcut overrides in retained C, Python, JavaScript and TypeScript.
+  shortcut overrides in retained C, Python, JavaScript, TypeScript, Go and Rust.
   Their headless hosts can queue Home/End, Page Up/Down, Backspace/Delete and
   editing letters.
 

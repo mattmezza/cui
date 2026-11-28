@@ -3,8 +3,7 @@
 Reviewed against `48c93e5c`. The [Input guide](../INPUT.md) records the
 default editing commands and the immediate C override. This checkpoint
 proposes a retained field setter using the existing frame event target.
-Retained C, Python, JavaScript and TypeScript are implemented.
-Go and Rust builder configuration remains open.
+Retained C, Python, JavaScript, TypeScript, Go and Rust are implemented.
 
 ## Existing behavior
 
@@ -77,6 +76,9 @@ event-based override.
    builders reject unsupported configuration before mounting. With a
    mounted older provider an empty override is a no-op, and the original
    eight headless keys remain available.
-3. Apply the same typed builder configuration in Go and Rust. Verify bundled
-   sources and dynamic fallback. Document supported controls and omissions in
-   human and agent resources at each slice.
+3. Add typed Go and Rust configuration and extended key queues. Go checks
+   configured fields before mounting and accepts an empty list on older
+   providers. Rust keeps its exhaustive public Key enum compatible through a
+   separate EditShortcutKey type. On older providers Rust callers omit the
+   optional setter. Both preserve the original queue keys. Verify bundled and
+   dynamic providers, including an earlier provider and copied notifications.

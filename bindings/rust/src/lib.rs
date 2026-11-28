@@ -27,6 +27,8 @@ pub use dialog::{
 };
 mod popover_options;
 pub use popover_options::{PointerButton, PopoverAnchor, PopoverOptions};
+mod edit_shortcuts;
+pub use edit_shortcuts::{EditKeyChord, EditShortcutKey};
 mod input_layout;
 pub use input_layout::{InputLayout, InputTextAlign};
 mod textarea_layout;
@@ -2485,11 +2487,14 @@ impl App {
         check(unsafe { cui_bridge_queue_pointer(self.raw, p as u32, x, y) })
     }
     pub fn key(&mut self, down: bool, k: Key, modifiers: u32, repeat: bool) -> Result<()> {
+        self.queue_key_code(down, k as u32, modifiers, repeat)
+    }
+    fn queue_key_code(&mut self, down: bool, key: u32, modifiers: u32, repeat: bool) -> Result<()> {
         check(unsafe {
             cui_bridge_queue_key(
                 self.raw,
                 if down { 0 } else { 1 },
-                k as u32,
+                key,
                 modifiers,
                 repeat as u32,
             )

@@ -4,9 +4,9 @@ The bridge ABI remains version 1. Existing numeric enum values, option layout,
 event layout, and functions are unchanged. New kinds are appended.
 
 Input, Textarea, Editor, Input Group and NumberInput can reserve individual
-editing key combinations per field in retained C, Python, JavaScript and
-TypeScript.
-[Keyboard configuration](INPUT.md#override-a-shortcut-from-python-javascript-or-typescript)
+editing key combinations per field in retained C, Python, JavaScript,
+TypeScript, Go and Rust.
+[Keyboard configuration](INPUT.md#default-keyboard-editing)
 
 | Kind | Native CUI renderer | State and events | Current limit |
 | --- | --- | --- | --- |

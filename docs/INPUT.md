@@ -153,8 +153,7 @@ an extended key such as `home` or `a`. Call
 The builder copies the pairs. Omit the list or pass an empty list to restore
 defaults. The app key queue and chord list use the same modifier bits.
 Shift is 1, Ctrl 2, Alt 4 and Meta 8. With an older provider, an empty list keeps
-ordinary editing available. Go and Rust currently require host-side
-filtering for a per-field override.
+ordinary editing available.
 
 These examples build an editable title that ignores Ctrl+A and a second
 field that keeps select-all. Run with no arguments for a headless check.
@@ -235,6 +234,104 @@ import {input, type EditKeyChord} from '@cui/native';
 
 const titleChords: readonly EditKeyChord[] = [['a', 2]];
 export const title = input('title', 'Release notes').suppress_edit_keys(titleChords);
+```
+
+### Override a shortcut from Go or Rust
+
+In Go, probe `app.SupportsEditShortcuts()`, configure the builder with
+`SuppressEditKeys`, and use `SetSuppressedEditKeys(nil)` to restore defaults
+on a mounted field. The same `Key` constants work with `QueueKey`.
+[Go setup](GO_BUILDERS.md)
+
+In Rust, probe `app.supports_edit_shortcuts()` before configuring the builder
+or calling `app.suppress_edit_keys(node, chords)`. Pass an empty slice on a
+supported provider to restore defaults. Use `EditShortcutKey` with
+`app.edit_key` to queue extended editing keys. The original `Key` and
+`app.key` still accept their original keys on older providers.
+[Rust setup](RUST_BUILDERS.md)
+
+Both examples mount two text fields and print `Release notes updated`.
+The first field reserves Ctrl+A. The second keeps select-all.
+
+#### Go editing example
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/mattmezza/cui/bindings/go/cui"
+)
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func main() {
+	app, err := cui.New(cui.Options{Width: 480, Height: 240})
+	check(err)
+	defer app.Close()
+	supported, err := app.SupportsEditShortcuts()
+	check(err)
+	if !supported {
+		panic(cui.ErrEditShortcutsUnavailable)
+	}
+
+	title := cui.Input("title").Text("Release notes").SuppressEditKeys(
+		[]cui.EditKeyChord{{Key: cui.KeyA, Modifiers: cui.ModCtrl}},
+	)
+	notes := cui.Input("notes").Text("General notes")
+	check(app.Mount(cui.Column("root").Children(title, notes)))
+	check(app.Step(0))
+	bounds, err := app.Bounds(title)
+	check(err)
+	x, y := bounds.X+10, bounds.Y+10
+	check(app.QueuePointer(cui.PointerDown, x, y))
+	check(app.QueuePointer(cui.PointerUp, x, y))
+	check(app.QueueKey(cui.KeyDown, cui.End, 0, false))
+	check(app.QueueKey(cui.KeyDown, cui.KeyA, cui.ModCtrl, false))
+	check(app.QueueText(" updated"))
+	check(app.Step(0))
+	text, err := app.Text(title)
+	check(err)
+	fmt.Println(text)
+}
+```
+
+#### Rust editing example
+
+```rust
+use cui_builders::{App, EditKeyChord, EditShortcutKey as EditKey, Error, Kind, Phase};
+
+fn main() -> Result<(), Error> {
+    const CTRL: u32 = 2;
+    let mut app = App::headless(480., 240.)?;
+    if !app.supports_edit_shortcuts() {
+        return Err(Error::EDIT_SHORTCUTS_UNAVAILABLE);
+    }
+
+    let root = app.root(Kind::Column, "root")?;
+    let title = app.build_child(root, Kind::Input, "title")?
+        .text("Release notes")?
+        .suppress_edit_keys(&[EditKeyChord { key: EditKey::A, modifiers: CTRL }])?
+        .finish();
+    let notes = app.child(root, Kind::Input, "notes")?;
+    app.text(notes, "General notes")?;
+    app.step(0.)?;
+    let bounds = app.bounds(title)?;
+    let (x, y) = (bounds.x + 10., bounds.y + 10.);
+    app.pointer(Phase::Down, x, y)?;
+    app.pointer(Phase::Up, x, y)?;
+    app.edit_key(true, EditKey::End, 0, false)?;
+    app.edit_key(true, EditKey::A, CTRL, false)?;
+    app.queue_text(" updated")?;
+    app.step(0.)?;
+    println!("{}", app.editable_text(title)?);
+    Ok(())
+}
 ```
 
 `tests/unit/test_input.c` checks UTF-8 clipboard round trips, copy failure, invalid paste, readonly and disabled behavior, semantic state, ordered undo/redo, variable-width pointer selection, captured dragging, all four themes, caret/selection draw geometry and horizontal scrolling. Its base-only target links core/base/editor without styled or theme objects. Existing editing property tests continue to exercise history and UTF-8 validity.

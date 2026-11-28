@@ -438,6 +438,25 @@ static cui_bridge_status go_tree_row_activation(cui_bridge_app *app, cui_bridge_
  tree_row_activation_fn set = go_tree_row_activation_setter();
  return set ? set(app, tree, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
+typedef cui_bridge_status (*edit_shortcuts_fn)(cui_bridge_app *, cui_bridge_node,
+                                               const cui_bridge_key_chord_v1 *, uint32_t);
+static edit_shortcuts_fn go_edit_shortcuts_setter(void) {
+ edit_shortcuts_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_set_suppressed_edit_keys_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_set_suppressed_edit_keys_v1;
+#endif
+ return set;
+}
+static int go_edit_shortcuts_supported(void) { return go_edit_shortcuts_setter() != NULL; }
+static cui_bridge_status go_set_suppressed_edit_keys(cui_bridge_app *app, cui_bridge_node node,
+                                                     const cui_bridge_key_chord_v1 *keys, uint32_t count) {
+ edit_shortcuts_fn set = go_edit_shortcuts_setter();
+ return set ? set(app, node, keys, count) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
 #include "spinner_icon_ffi.h"
 
 #include "pagination_ffi.h"
@@ -1373,13 +1392,14 @@ type Options struct {
 	MaxNodes, MaxEvents      uint32
 }
 type Node struct {
-	popoverOptions *PopoverOptions
-	inputLayout    *InputLayout
-	inputHint      string
-	textareaLayout *TextareaLayout
-	dialogOptions  *DialogOptions
-	dialogSlot     DialogSlotRole
-	dialogAction   DialogAction
+	popoverOptions     *PopoverOptions
+	inputLayout        *InputLayout
+	inputHint          string
+	textareaLayout     *TextareaLayout
+	suppressedEditKeys []EditKeyChord
+	dialogOptions      *DialogOptions
+	dialogSlot         DialogSlotRole
+	dialogAction       DialogAction
 
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
@@ -1589,6 +1609,18 @@ const (
 	Right
 	Up
 	Down
+	Home
+	End
+	Backspace
+	Delete
+	KeyA
+	KeyZ
+	KeyY
+	KeyC
+	KeyX
+	KeyV
+	PageUp
+	PageDown
 )
 const (
 	ModShift = 1
@@ -2701,8 +2733,8 @@ func (a *App) Mount(root *Node) error {
 	usesSpinner := false
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
-	var visit func(*Node, *Node, int, bool, bool, bool) error
-	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent bool) error {
+	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
+	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
 			return errors.New("invalid or reused node")
 		}
@@ -2727,6 +2759,14 @@ func (a *App) Mount(root *Node) error {
 		if n.kind == textareaKind && (n.textareaLayout != nil || n.detail != "") &&
 			C.go_textarea_layout_supported() == 0 {
 			return ErrTextareaLayoutUnavailable
+		}
+		if len(n.suppressedEditKeys) != 0 {
+			if settingsContent {
+				return errSettingsEditShortcuts
+			}
+			if C.go_edit_shortcuts_supported() == 0 {
+				return ErrEditShortcutsUnavailable
+			}
 		}
 		if n.notificationCardStyle != nil && C.go_notification_card_style_supported() == 0 {
 			return ErrNotificationCardStyleUnavailable
@@ -2990,13 +3030,14 @@ func (a *App) Mount(root *Node) error {
 		}
 		for _, ch := range n.children {
 			if err := visit(ch, n, d+1, content || n.radioContent || n.carouselSlot != 0,
-				attachmentContent || n.attachmentSlot != 0, notificationContent || n.notificationSlot != 0); err != nil {
+				attachmentContent || n.attachmentSlot != 0, notificationContent || n.notificationSlot != 0,
+				settingsContent || n.kind == int(C.CUI_BRIDGE_SETTINGS)); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if err := visit(root, nil, 1, false, false, false); err != nil {
+	if err := visit(root, nil, 1, false, false, false, false); err != nil {
 		return err
 	}
 	if usesSpinner && C.go_spinner_supported() == 0 {
@@ -3389,6 +3430,11 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 		}
+		if len(n.suppressedEditKeys) != 0 {
+			if err := n.applySuppressedEditKeys(n.suppressedEditKeys); err != nil {
+				return err
+			}
+		}
 		if n.attachmentOptions != nil {
 			if err := n.applyAttachmentOptions(n.attachmentOptions); err != nil {
 				return err
@@ -3635,8 +3681,11 @@ func (a *App) QueueKey(p KeyPhase, k Key, mods uint32, repeat bool) error {
 	if err := a.check(); err != nil {
 		return err
 	}
-	if p < KeyDown || p > KeyUp || k < Tab || k > Down {
+	if p < KeyDown || p > KeyUp || k < Tab || k > PageDown {
 		return errors.New("invalid key")
+	}
+	if k > Down && C.go_edit_shortcuts_supported() == 0 {
+		return ErrEditShortcutsUnavailable
 	}
 	return result(C.go_queue_key(a.ptr, C.cui_bridge_key_phase(p), C.cui_bridge_key(k), C.uint32_t(mods), C.uint32_t(btoi(repeat))))
 }
@@ -8005,6 +8054,44 @@ func (a *App) SupportsInputLayout() (bool, error) {
 		return false, err
 	}
 	return C.go_input_layout_supported() != 0, nil
+}
+
+// SupportsEditShortcuts reports whether the provider supports per-field overrides and extended keys.
+func (a *App) SupportsEditShortcuts() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_edit_shortcuts_supported() != 0, nil
+}
+
+const maxSuppressedEditKeys = C.CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1
+
+func (n *Node) acceptsEditShortcuts() bool {
+	switch n.kind {
+	case C.CUI_BRIDGE_INPUT, C.CUI_BRIDGE_TEXTAREA, C.CUI_BRIDGE_EDITOR, C.CUI_BRIDGE_INPUT_GROUP, C.CUI_BRIDGE_NUMBER_INPUT:
+		return true
+	default:
+		return false
+	}
+}
+
+func (n *Node) applySuppressedEditKeys(chords []EditKeyChord) error {
+	supported, err := n.app.SupportsEditShortcuts()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrEditShortcutsUnavailable
+	}
+	var wire [maxSuppressedEditKeys]C.cui_bridge_key_chord_v1
+	var keys *C.cui_bridge_key_chord_v1
+	if len(chords) != 0 {
+		keys = &wire[0]
+	}
+	for i, chord := range chords {
+		wire[i] = C.cui_bridge_key_chord_v1{key: C.uint32_t(chord.Key), modifiers: C.uint32_t(chord.Modifiers)}
+	}
+	return result(C.go_set_suppressed_edit_keys(n.app.ptr, n.handle, keys, C.uint32_t(len(chords))))
 }
 
 func (n *Node) configureInputLayout(layout *InputLayout) error {

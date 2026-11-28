@@ -592,6 +592,12 @@ and `PollInteractionNotificationV1`. The poll includes supported ButtonGroup
 selections and invokes no callbacks. See the runnable examples in
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
+Python dispatches applied Calendar/DatePicker dates with `on_date_change`,
+default TimeField times with `on_time_value_change`, and ColorPicker RGBA
+with `on_color_change`. Probe the matching shared interaction category.
+Pass `None` to restore ordinary Change. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`
+for the launch settings form. Localized TimeField uses `on_time_change`.
+
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,
 negotiate `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_TIME_V1` and
 `CUI_BRIDGE_VALUE_COLOR_RGBA_V1` on the ordinary FIFO. All five language

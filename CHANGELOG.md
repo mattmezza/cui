@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Python Calendar, DatePicker, default TimeField and ColorPicker can handle
+  typed applied values after step. Ordinary Change remains available.
+
 - Python, JavaScript, TypeScript, Go and Rust ComboBox can handle copied
   aggregate query and selection changes through post-step dispatch. Ordinary
   Change remains available.

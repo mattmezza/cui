@@ -592,7 +592,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language builders can poll for typed Date changes. These records describe the retained single-date value."
+        "Retained C and all five language builders can poll for typed Date changes. These records describe the retained single-date value. Python also dispatches typed dates through on_date_change."
       ]
     },
     {
@@ -605,7 +605,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value."
+        "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value. Python also dispatches typed colors through on_color_change."
       ]
     },
     {
@@ -661,7 +661,7 @@
         }
       ],
       "limitations": [
-        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change."
+        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python also dispatches typed dates through on_date_change."
       ]
     },
     {
@@ -809,7 +809,7 @@
         "rust": "tested_subset"
       },
       "limitations": [
-        "Retained C and all five language builders can poll for typed default TimeField changes on the ordinary FIFO. The configured localized TimeField keeps its separate change queue.",
+        "Retained C and all five language builders can poll for typed default TimeField changes on the ordinary FIFO. The configured localized TimeField keeps its separate change queue. Python uses on_time_value_change to dispatch typed default TimeField changes.",
         "The legacy scalar route and the optional localized builders are tested subsets in all five languages. The localized builders own their configuration and expose copied aggregate change observations. See localized_time_field_v1_source_checkpoint.",
         "Direct C options and state, pure locale text helpers, opt-in IME preedit, the explicit Styled size and appearance entry point, and ordered frames with localized semantic text and one global stop per field remain unbound."
       ]

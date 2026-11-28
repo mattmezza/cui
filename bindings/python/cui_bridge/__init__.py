@@ -850,9 +850,17 @@ _COMBOBOX_TAG = 11
 _COMBOBOX_CATEGORY = 1 << _COMBOBOX_TAG
 _MENU_COMMAND_TAG = 12
 _MENU_COMMAND_CATEGORY = 1 << _MENU_COMMAND_TAG
-_DATE_CATEGORY = 1 << 13
-_TIME_CATEGORY = 1 << 14
-_COLOR_CATEGORY = 1 << 15
+_DATE_TAG = 13
+_TIME_TAG = 14
+_COLOR_TAG = 15
+_DATE_CATEGORY = 1 << _DATE_TAG
+_TIME_CATEGORY = 1 << _TIME_TAG
+_COLOR_CATEGORY = 1 << _COLOR_TAG
+_PICKER_CATEGORIES = _DATE_CATEGORY | _TIME_CATEGORY | _COLOR_CATEGORY
+_PICKER_CHANGE_CATEGORY = {
+    "calendar": _DATE_CATEGORY, "date_picker": _DATE_CATEGORY,
+    "time_field": _TIME_CATEGORY, "color_picker": _COLOR_CATEGORY,
+}
 _COMMAND_TAG = 16
 _COMMAND_CATEGORY = 1 << _COMMAND_TAG
 _TREE_TAG = 17
@@ -979,6 +987,7 @@ class Widget:
         self._dialog_action_callback: Callable[[DialogActionNotificationV1], object] | None = None
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
+        self._picker_change_callback: Callable[..., object] | None = None
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
         self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
@@ -1457,6 +1466,41 @@ class Widget:
             raise ValueError("on_change requires an interactive component and callable")
         self._change_callback = callback
         return self
+
+    def _set_picker_change_callback(
+        self, callback: Callable[..., object] | None, category: int, control: str,
+    ) -> "Widget":
+        if (_PICKER_CHANGE_CATEGORY.get(self.kind) != category or
+                (category == _TIME_CATEGORY and isinstance(self, LocalizedTimeField))):
+            raise TypeError(f"picker change handler requires {control}")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("picker change handler requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(category)
+                self._app._typed_dispatch_categories |= category
+        self._picker_change_callback = callback
+        return self
+
+    def on_date_change(
+        self, callback: Callable[[DateChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe a Calendar or DatePicker's applied date. None restores on_change."""
+        return self._set_picker_change_callback(callback, _DATE_CATEGORY, "Calendar or DatePicker")
+
+    def on_time_value_change(
+        self, callback: Callable[[TimeChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe a default TimeField's applied time. None restores on_change."""
+        return self._set_picker_change_callback(callback, _TIME_CATEGORY, "default TimeField")
+
+    def on_color_change(
+        self, callback: Callable[[ColorChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe a ColorPicker's applied RGBA. None restores on_change."""
+        return self._set_picker_change_callback(callback, _COLOR_CATEGORY, "ColorPicker")
 
     def on_combobox_change(
         self, callback: Callable[[ComboBoxChangeNotificationV1], object] | None,
@@ -2570,6 +2614,7 @@ class Widget:
         def retire(node):
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
+            node._picker_change_callback = None
             node._combobox_change_callback = None
             node._menu_command_callback = None
             node._command_change_callback = node._command_activate_callback = None
@@ -3469,6 +3514,8 @@ class App:
                 typed_categories |= _DIALOG_ACTION_CATEGORY
             if node._close_notification_callback is not None:
                 typed_categories |= _DIALOG_CLOSE_CATEGORY
+            if node._picker_change_callback is not None:
+                typed_categories |= _PICKER_CHANGE_CATEGORY[node.kind]
             if node._combobox_change_callback is not None:
                 typed_categories |= _COMBOBOX_CATEGORY
             if node._menu_command_callback is not None:
@@ -3870,7 +3917,8 @@ class App:
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories,
                 allow_large_text=bool(mask & ~(_COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
-                                               _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY)))
+                                               _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
+                                               _PICKER_CATEGORIES)))
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -4016,6 +4064,12 @@ class App:
             raise BridgeError(9, "Dialog action notifications unavailable")
         if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
             raise BridgeError(9, "Dialog close notifications unavailable")
+        if mask & _DATE_CATEGORY and not available & _DATE_CATEGORY:
+            raise BridgeError(9, "Date change notifications unavailable")
+        if mask & _TIME_CATEGORY and not available & _TIME_CATEGORY:
+            raise BridgeError(9, "Time change notifications unavailable")
+        if mask & _COLOR_CATEGORY and not available & _COLOR_CATEGORY:
+            raise BridgeError(9, "Color change notifications unavailable")
         if mask & _COMBOBOX_CATEGORY and not available & _COMBOBOX_CATEGORY:
             raise BridgeError(9, "ComboBox notifications unavailable")
         if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
@@ -4175,7 +4229,7 @@ class App:
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
             if (tag > _INPUT_SUBMIT_TAG or
                     (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, _COMBOBOX_TAG, 13, 14, 15, _TREE_TAG) and raw.kind != 2) or
+                    (tag in (1, 2, 3, 4, 5, _COMBOBOX_TAG, _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
@@ -4206,6 +4260,8 @@ class App:
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _COMBOBOX_TAG and typed_dispatch & _COMBOBOX_CATEGORY and
                      node._combobox_change_callback is not None) or
+                    (typed_dispatch & _PICKER_CATEGORIES & (1 << tag) and
+                     node._picker_change_callback is not None) or
                     (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
                     command_callback is not None or
                     tree_callback is not None or
@@ -4301,10 +4357,10 @@ class App:
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
                     notice.event_index if notice.flags & 2 else None,
                 )
-            elif tag in (13, 14, 15):
+            elif tag in (_DATE_TAG, _TIME_TAG, _COLOR_TAG):
                 if not all(handle) or not raw.flags & 1 or raw.legacy.checked or selected != (0, 0):
                     raise BridgeError(8, "invalid picker notification identity")
-                if tag == 13:
+                if tag == _DATE_TAG:
                     day = raw.payload.date
                     date = (day.year, day.month, day.day)
                     try:
@@ -4315,7 +4371,7 @@ class App:
                             raw.legacy.value != day.year * 10000 + day.month * 100 + day.day):
                         raise BridgeError(8, "invalid Date change notification")
                     yield DateChangeNotificationV1(*common, date)
-                elif tag == 14:
+                elif tag == _TIME_TAG:
                     clock = raw.payload.time
                     if (raw.node_kind != _KIND["time_field"] or
                             clock.hour > 23 or clock.minute > 59 or clock.second > 59):
@@ -4451,7 +4507,9 @@ class App:
                   if self._typed_dispatch_categories else self.poll_events())
         for event in events:
             typed_notification = True
-            if isinstance(event, ComboBoxChangeNotificationV1):
+            if isinstance(event, (DateChangeNotificationV1, TimeChangeNotificationV1, ColorChangeNotificationV1)):
+                callback = event.node._picker_change_callback
+            elif isinstance(event, ComboBoxChangeNotificationV1):
                 callback = event.node._combobox_change_callback
             elif isinstance(event, MenuCommandNotificationV1):
                 callback = event.node._menu_command_callback
@@ -4779,6 +4837,7 @@ class App:
                 node._disposed = True
                 node._dialog_action_callback = None
                 node._close_notification_callback = None
+                node._picker_change_callback = None
                 node._combobox_change_callback = None
                 node._menu_command_callback = None
                 node._command_change_callback = node._command_activate_callback = None

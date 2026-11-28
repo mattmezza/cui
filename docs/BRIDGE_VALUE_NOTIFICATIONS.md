@@ -1389,6 +1389,39 @@ The localized, explicitly configured TimeField reports changes with
 `cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The TIME
 category applies to default TimeField instances. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
 
+### Handle picker changes in Python
+
+Calendar and DatePicker use `on_date_change`. For the default TimeField,
+use `on_time_value_change`. ColorPicker uses `on_color_change`. Check the
+matching `date-change`, `time-change` or `color-change` category in
+`app.interaction_notification_categories_v1()` before opting in.
+
+```python
+def show_date(event: cui.DateChangeNotificationV1):
+    year, month, day = event.date
+    date_label.label(f"{year:04d}-{month:02d}-{day:02d}")
+
+calendar.on_date_change(show_date)
+```
+
+Handlers run in `app.dispatch()` or `app.run()` after the C step, in the
+existing queue order. The values remain readable after later updates and
+shutdown. Pass `None` to restore ordinary `on_change`, including for later
+records in the same drain. Registration checks the provider before mounting
+an opted-in builder or replacing a mounted handler. The localized TimeField
+uses its existing `on_time_change` and separate queue.
+
+The full launch settings form updates labels for the date, time and accent.
+Run it without arguments for a headless check. Pass a font path to open
+the window with an SDL-enabled bridge.
+[Python form source](../bindings/python/examples/picker_callbacks.py) ·
+[Python setup](BINDING_BUILDERS.md#python-build-and-launch)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/picker_callbacks.py
+```
+
 ### Read picker changes in the language builders
 
 The shared interaction poll can report `date-change` with `date` as

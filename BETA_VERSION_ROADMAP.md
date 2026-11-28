@@ -146,6 +146,9 @@ Beta is ready only when all five outcomes below have evidence:
    Retained C and all five bindings can read their supported typed categories in one stream.
    Retained C and all five language bindings expose typed date, time and RGBA
    changes for Calendar, DatePicker, default TimeField and ColorPicker.
+   Python dispatches these notifications through typed owner handlers.
+   JS/TS, Go and Rust callback delivery is pending.
+   [Picker callbacks](docs/design/RETAINED_PICKER_CALLBACKS.md)
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
    All five language builders also dispatch typed changes and confirmations

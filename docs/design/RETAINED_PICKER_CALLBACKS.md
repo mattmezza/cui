@@ -67,7 +67,7 @@ during reduction. A second retained queue would change interleaving.
 | --- | --- | --- |
 | Immediate C | Calendar, DatePicker and ColorPicker applied observers and legacy results | Existing contracts remain authoritative. |
 | Retained C | Shared typed FIFO for four ordinary picker kinds | Continue manual polling. |
-| Python | Shared typed polling and ordinary dispatch | Typed handlers, launch settings form, current and partial provider checks. |
+| Python | Shared typed polling and ordinary dispatch | Implemented typed handlers and a runnable launch settings form. Checks cover current, older and selectively advertised capabilities. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python) |
 | JavaScript and TypeScript | Shared typed polling and ordinary dispatch | Typed handlers, addon capability and exact mask tests, strict declaration checks and launch settings forms. |
 | Go and Rust | Shared typed polling and ordinary dispatch | Typed handlers, shared/bundled/older provider checks and launch settings forms. |
 

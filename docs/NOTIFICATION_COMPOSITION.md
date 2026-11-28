@@ -36,7 +36,8 @@ that need to fit narrow cards.
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
 Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and
-Skeleton. Retained C also accepts Alert, GroupBox, Collapsible and Rating.
+Skeleton. Retained C and Python also accept Alert, GroupBox, Collapsible and
+Rating.
 Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
 for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
@@ -49,8 +50,8 @@ Use GroupBox to label a group of related controls and Collapsible to
 show details on demand. Children of a closed Collapsible keep their state
 and reappear when it opens. Alert displays an informational message without
 a handler. Rating delivers the ordinary Change or its typed scalar projection
-on the existing queue. Keyboard and touch interactions within the slot
-leave the card open.
+on the existing queue. Accepted interactions with these controls leave
+the card open.
 
 Each accepted Button Click or control Change uses the ordinary event record
 with the child as its target. Read the existing queue after the step.
@@ -267,9 +268,17 @@ mounting a slot tree if you support older providers. If the slot factory is
 unavailable, probe `app.supports_notification_action()` for a single Button or
 use a plain card.
 
+Call `app.supports_notification_slot_kind(widget.kind)` before adding an
+optional descendant such as Rating. If the provider has the slot factory
+without the kind query, Python keeps the original set of slot controls.
+Unsupported descendants fail the mount check before creating any native
+nodes. For an accepted Rating, use `on_scalar_change` to read the copied
+applied score after the frame.
+
 Run the complete [Python Reports workspace](../bindings/bridge/examples/notification_composition.py)
 with the bridge configured above. It exercises Pin, Review and Archive
-headlessly. To launch a native window with an SDL-enabled bridge, append
+headlessly and opens review details to apply a rating on a current provider.
+To launch a native window with an SDL-enabled bridge, append
 `--font /path/to/font.ttf`.
 
 ```sh

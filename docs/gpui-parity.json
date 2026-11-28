@@ -2903,13 +2903,15 @@
           "scope": "Pure getters preserve existing IDs; current-frame shadow application is conditional."
         },
         {
-          "name": "expanded retained Notification inline descendants in C",
+          "name": "expanded retained Notification inline descendants in C and Python",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notification_action.c",
-            "bindings/bridge/examples/notification_composition.c"
+            "bindings/bridge/examples/notification_composition.c",
+            "bindings/python/test_notification_composition.py",
+            "bindings/bridge/examples/notification_composition.py"
           ],
-          "scope": "The retained C bridge admits Alert, GroupBox, Collapsible and Rating in the named slots and queries structural eligibility. Headless tests cover narrow geometry, touch disclosure, typed keyboard rating, disabled and omitted controls, ownership and portal rejection. Expanded language builder capability checks remain open."
+          "scope": "Retained C and Python admit Alert, GroupBox, Collapsible and Rating in the named slots and query structural eligibility. Headless tests cover narrow geometry, touch disclosure, typed Rating delivery, disabled and omitted controls, ownership and portal rejection. Python preserves the original allowed kinds with an older provider. Expanded capability checks remain open in JavaScript, TypeScript, Go and Rust."
         },
         {
           "name": "retained Notification card shadow target in C and language builders",

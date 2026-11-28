@@ -169,3 +169,12 @@ The slot-kind query shares the C admission check. The headless workspace
 opens an inline details panel and applies a rating with its typed event while
 the card stays open. The narrow-card test also covers disabled and omitted
 descendants and removing a group with a queued Rating Change.
+
+### Implemented expanded Python slice
+
+`App.supports_notification_slot_kind(widget.kind)` checks the optional
+provider query and falls back to the original set if only the slot factory is
+available. Mount preflight uses the same check. Tests verify rejection before
+native allocation and ordered post-step Collapsible and Rating callbacks.
+The Reports example exercises the new content when eligible and keeps the
+original workspace available on an older provider.

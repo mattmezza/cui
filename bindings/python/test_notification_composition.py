@@ -7,7 +7,11 @@ import cui_bridge as cui
 
 
 def click(app, widget):
-    x, y, width, height = app.bounds(widget)
+    click_bounds(app, app.bounds(widget))
+
+
+def click_bounds(app, bounds):
+    x, y, width, height = bounds
     assert width > 0 and height > 0
     for phase in ("down", "up"):
         app.queue_pointer(phase, x + width / 2, y + height / 2)
@@ -64,6 +68,67 @@ class NotificationComposition(unittest.TestCase):
             self.assertEqual(app.dispatch(), 1)
             self.assertEqual(calls, [review])
             self.assertTrue(card.is_open())
+
+    def test_expanded_slot_content_with_typed_rating(self):
+        changes = []
+        rating = cui.rating("rating", "Rate this build").total(3).on_scalar_change(changes.append)
+        alert = cui.alert("result", "Checks passed").detail("Ready to publish.")
+        group = cui.group_box("checks", "Checks").children(alert, rating)
+        details = cui.collapsible("details", "Details").children(group).on_change(changes.append)
+        body = cui.notification_slot("body", "body").children(details)
+        card = cui.notification("card", "Build ready").children(body).open()
+        with cui.App(width=260, height=440) as app:
+            for widget in (rating, alert, group, details):
+                self.assertTrue(app.supports_notification_slot_kind(widget.kind))
+            self.assertFalse(app.supports_notification_slot_kind("dialog"))
+            self.assertFalse(app.supports_notification_slot_kind("unknown"))
+            app.mount(cui.column().children(card))
+            app.step(.4)
+            app.step()
+            self.assertFalse(details.is_open())
+            click(app, details)
+            self.assertTrue(details.is_open())
+            self.assertGreater(app.bounds(alert)[3], 0)
+            click_bounds(app, app.numeric_part_bounds(rating, 11))
+            self.assertEqual(changes, [])
+            self.assertEqual(app.dispatch(), 2)
+            self.assertEqual([event.node for event in changes], [details, rating])
+            self.assertIsInstance(changes[1], cui.ScalarChangeNotificationV1)
+            self.assertEqual(changes[1].value, 2)
+            self.assertTrue(card.is_open())
+            self.assertEqual(app.dispatch(), 0)
+
+    def check_original_slot_provider(self, app):
+        self.assertTrue(app.supports_notification_slots())
+        self.assertTrue(app.supports_notification_slot_kind("checkbox"))
+        self.assertFalse(app.supports_notification_slot_kind("rating"))
+        rating = cui.rating("rating")
+        body = cui.notification_slot("body", "body").children(rating)
+        root = cui.column().children(cui.notification("card").children(body))
+        with self.assertRaisesRegex(ValueError, "rating cannot be placed"):
+            app.mount(root)
+        for widget in (root, body, rating):
+            self.assertIsNone(widget._handle)
+        check = cui.checkbox("pin", "Pin")
+        body = cui.notification_slot("new-body", "body").children(check)
+        card = cui.notification("new-card", "Ready").children(body).open()
+        app.mount(cui.column().children(card))
+        app.step(.4)
+        app.step()
+        self.assertGreater(app.bounds(check)[3], 0)
+
+    def test_missing_slot_kind_query_preserves_original_content(self):
+        with cui.App() as app:
+            app._api.notification_slot_supports_kind = None
+            self.check_original_slot_provider(app)
+
+    @unittest.skipUnless(os.getenv("CUI_PY_NOTIFICATION_ORIGINAL_SLOT_LIBRARY"),
+                         "requires a real bridge with the original slot factory")
+    def test_real_original_slot_provider(self):
+        library = os.environ["CUI_PY_NOTIFICATION_ORIGINAL_SLOT_LIBRARY"]
+        with cui.App(library=library) as app:
+            self.assertIsNone(app._api.notification_slot_supports_kind)
+            self.check_original_slot_provider(app)
 
     def test_child_events_disable_and_reopen(self):
         events = []
@@ -263,6 +328,7 @@ class NotificationComposition(unittest.TestCase):
 
     def check_older_provider(self, app):
         self.assertFalse(app.supports_notification_slots())
+        self.assertFalse(app.supports_notification_slot_kind("checkbox"))
         self.assertTrue(app.supports_notification_action())
         body = cui.notification_slot("body", "body")
         root = cui.column().children(cui.notification("card").children(body))

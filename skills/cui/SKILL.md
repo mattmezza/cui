@@ -947,6 +947,9 @@ with `notice.children(...)` before mounting. Go uses
 `notice.Children(...)`. Rust uses `app.supports_notification_slots()` and
 `app.create_notification_slot(notice, NotificationSlot::Body, key)` or
 `build_notification_slot` for a fluent Column.
+In Python, call `app.supports_notification_slot_kind(widget.kind)` before
+adding optional descendants. The builder uses the same check before mount.
+Older shared providers with the slot factory retain the original kinds.
 See `docs/NOTIFICATION_COMPOSITION.md` for supported kinds and runnable examples.
 For retained card shadows, query Notification `MAIN` for the conditional
 `CARD` target in C or any of the five builders. This query works while closed

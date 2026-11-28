@@ -297,6 +297,11 @@ class _API:
         if hasattr(lib, "cui_bridge_notification_slot_create_v1"):
             self.create_notification_slot = bind("notification_slot_create_v1", C.c_int, C.c_void_p,
                                                  _Handle, C.c_uint32, C.c_char_p, C.POINTER(_Handle))
+        self.notification_slot_supports_kind = None
+        if hasattr(lib, "cui_bridge_notification_slot_supports_kind_v1"):
+            self.notification_slot_supports_kind = bind(
+                "notification_slot_supports_kind_v1", C.c_uint32, C.c_uint32
+            )
         self.create_attachment_slot = None
         if hasattr(lib, "cui_bridge_attachment_slot_create_v1"):
             self.create_attachment_slot = bind("attachment_slot_create_v1", C.c_int, C.c_void_p,
@@ -912,7 +917,7 @@ _ATTACHMENT_SLOT_ROLES = {"media": 1, "overlay": 2, "metadata": 3, "actions": 4}
 
 NotificationSlotRole = Literal["body", "actions"]
 _NOTIFICATION_SLOT_ROLES = {"body": 1, "actions": 2}
-_NOTIFICATION_CONTENT_KINDS = {
+_LEGACY_NOTIFICATION_CONTENT_KINDS = {
     "row", "column", "label", "badge", "configured_badge", "avatar", "kbd", "tag", "icon",
     "image", "button", "button_group", "checkbox", "switch", "toggle", "slider", "progress",
     "input", "textarea", "number_input", "spinner", "skeleton",
@@ -3569,7 +3574,7 @@ class App:
                 if not self.supports_notification_action():
                     raise RuntimeError("Notification action unavailable in this bridge")
             if (any(ancestor._notification_slot is not None for ancestor in lineage) and
-                    node.kind not in _NOTIFICATION_CONTENT_KINDS):
+                    not self.supports_notification_slot_kind(node.kind)):
                 raise ValueError(f"{node.kind} cannot be placed inside a Notification slot")
             if node._attachment_slot is not None:
                 if parent is None or parent.kind != "attachment":
@@ -4898,6 +4903,15 @@ class App:
         """Report support for retained Notification Body and Actions columns."""
         self._ensure_open()
         return self._api.create_notification_slot is not None
+
+    def supports_notification_slot_kind(self, kind: str) -> bool:
+        """Check a Widget.kind for either Notification slot, subject to normal parent rules."""
+        if not self.supports_notification_slots() or kind not in _KIND:
+            return False
+        query = self._api.notification_slot_supports_kind
+        if query is None:
+            return kind in _LEGACY_NOTIFICATION_CONTENT_KINDS
+        return bool(query(_KIND[kind]))
 
     def supports_attachment_slots(self) -> bool:
         self._ensure_open()

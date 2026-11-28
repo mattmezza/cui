@@ -364,7 +364,7 @@
       },
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust can enable responsive cards, attach one Button action, opt into five-second auto-hide and use named Body and Actions columns for a bounded set of inline controls. Python, Node and Go author the columns before mounting. Rust also mounts them between frames. Each binding probes the optional factory and can set the card shadow. Retained C and all five language builders expose card fill, border and corners. Retained C and all five language builders also expose Close fills, focus, corners, icon and cursor. General custom rendering, system delivery and public scheduling results for manually stepped retained hosts remain open.",
-        "The retained C slot-kind query and additional Alert, GroupBox, Collapsible and Rating descendants have headless C coverage. Builder capability checks and language-level regressions for the expanded set remain open."
+        "Retained C and Python query eligibility for added Alert, GroupBox, Collapsible and Rating descendants. Python preflights before creating native nodes and keeps the original supported kinds on older providers. Expanded capability checks and language-level regressions for JavaScript, TypeScript, Go and Rust remain open."
       ]
     },
     {

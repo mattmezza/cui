@@ -180,8 +180,8 @@ typed Calendar and DatePicker dates, default TimeField times and ColorPicker
 RGBA. All five language builders also dispatch them through optional typed
 owner handlers. Retained C uses manual polling. [Picker callback checkpoint](RETAINED_PICKER_CALLBACKS.md)
 Initial V1 provides applied Checkbox, Switch and Toggle values in retained C
-and all five language builders. Python, JavaScript, TypeScript and Go also
-dispatch an optional owner handler with ordinary Change fallback.
+and all five language builders. Each language builder also dispatches an
+optional typed owner handler with ordinary Change fallback.
 [Boolean callback checkpoint](RETAINED_BOOLEAN_CALLBACKS.md)
 The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. Each language builder also has

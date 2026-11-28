@@ -104,14 +104,64 @@ go run -tags cui_native ./examples/boolean_callbacks -font /path/to/font.ttf
 The windowed command needs SDL3, FreeType and HarfBuzz. See the
 [Go builders guide](GO_BUILDERS.md) for dependencies and shared-library setup.
 
+## Handle applied boolean changes in Rust
+
+`on_boolean_change` on Checkbox, Switch or Toggle receives
+`&BooleanChangeNotificationV1` during `dispatch` after `step`. Its `value`
+is the applied `bool`. Its metadata contains the captured frame, handle,
+live Node and legacy snapshot. Clone the notification to keep it after
+the call.
+
+```rust
+use cui_builders::{App, Kind};
+use std::{cell::Cell, rc::Rc};
+
+let mut app = App::headless(480., 240.)?;
+let root = app.root(Kind::Column, "preferences")?;
+let weekly_digest = Rc::new(Cell::new(false));
+let next = weekly_digest.clone();
+let digest = app.build_child(root, Kind::Checkbox, "digest")?
+    .text("Weekly digest")?
+    .on_boolean_change(move |event| next.set(event.value))?
+    .finish();
+```
+
+Check `supports_boolean_change_callbacks()` when loading a shared provider.
+It probes the initial V1 API. With a compatible provider, call
+`clear_boolean_change_handler(digest)` to resume ordinary Change for future
+deliveries. A typed handler replaces ordinary Change for the record it receives.
+Manual polling consumes the same queue without invoking handlers. Programmatic
+`checked` writes are silent. Dispatch keeps the ordinary 4097-byte text bound
+when only Boolean handlers use typed polling.
+
+Use shared Rust state for the callback. Apply UI changes after `dispatch` or
+in `run_with`'s after-frame closure, where the app is mutably available.
+Clearing or replacing a handler, removing its owner, closing the app or
+dropping it releases the closure.
+
+The preferences form includes a Checkbox, Switch and Toggle and updates its
+summary with the number of enabled settings. Run it headlessly from a source
+checkout using the bundled bridge.
+
+```sh
+cd bindings/rust
+cargo run --example boolean_callbacks
+```
+
+Use the same example with a font path after `--` for an SDL window. Follow the
+shared SDL bridge setup for the windowed command.
+[Workspace preferences form](../bindings/rust/examples/boolean_callbacks.rs) ·
+[Rust builders setup](RUST_BUILDERS.md)
+
 ## Verification
 
 `bindings/go/cui/notifications_v1_test.go` and Rust `tests/notifications_v1.rs`
 exercise the real C queue: Boolean entry snapshots, FIFO/manual ownership, stale
 origin removal, copied UTF-8 text and multi-column table payloads. Go also
 interleaves legacy polling and verifies no automatic callbacks.
-`bindings/go/cui/boolean_callbacks_test.go` checks callback routing with both
-the shared and bundled providers. Linux provider shims exercise initial-only
+Go `bindings/go/cui/boolean_callbacks_test.go` and Rust
+`bindings/rust/tests/boolean_callbacks.rs` check callback routing with the
+shared and bundled providers. Linux provider shims exercise initial-only
 capability, unavailable capability and bounded capacity with manual retry.
 `bindings/tests/notification_v1_fixture.c` is a separate test-only shared shim:
 its `CUI_NOTIFICATION_FIXTURE` modes `edges`, `capacity`, `limit`, `zero`, `repeat`,

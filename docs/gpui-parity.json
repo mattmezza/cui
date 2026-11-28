@@ -1251,7 +1251,7 @@
           ]
         },
         {
-          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript and Go",
+          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript, Go and Rust",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notifications.c",
@@ -1262,10 +1262,12 @@
             "bindings/node/examples/boolean-callbacks.cjs",
             "bindings/typescript/examples/boolean_callbacks.ts",
             "bindings/go/cui/boolean_callbacks_test.go",
-            "bindings/go/examples/boolean_callbacks/main.go"
+            "bindings/go/examples/boolean_callbacks/main.go",
+            "bindings/rust/tests/boolean_callbacks.rs",
+            "bindings/rust/examples/boolean_callbacks.rs"
           ],
           "limitations": [
-            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python, JavaScript, TypeScript and Go. Retained C and Rust have typed manual polling."
+            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
           ]
         }
       ],
@@ -4105,7 +4107,7 @@
           ]
         },
         {
-          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript and Go",
+          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript, Go and Rust",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notifications.c",
@@ -4116,10 +4118,12 @@
             "bindings/node/examples/boolean-callbacks.cjs",
             "bindings/typescript/examples/boolean_callbacks.ts",
             "bindings/go/cui/boolean_callbacks_test.go",
-            "bindings/go/examples/boolean_callbacks/main.go"
+            "bindings/go/examples/boolean_callbacks/main.go",
+            "bindings/rust/tests/boolean_callbacks.rs",
+            "bindings/rust/examples/boolean_callbacks.rs"
           ],
           "limitations": [
-            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python, JavaScript, TypeScript and Go. Retained C and Rust have typed manual polling."
+            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
           ]
         }
       ],
@@ -4290,7 +4294,7 @@
           ]
         },
         {
-          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript and Go",
+          "name": "applied boolean change callbacks in Python, JavaScript, TypeScript, Go and Rust",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_notifications.c",
@@ -4301,10 +4305,12 @@
             "bindings/node/examples/boolean-callbacks.cjs",
             "bindings/typescript/examples/boolean_callbacks.ts",
             "bindings/go/cui/boolean_callbacks_test.go",
-            "bindings/go/examples/boolean_callbacks/main.go"
+            "bindings/go/examples/boolean_callbacks/main.go",
+            "bindings/rust/tests/boolean_callbacks.rs",
+            "bindings/rust/examples/boolean_callbacks.rs"
           ],
           "limitations": [
-            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python, JavaScript, TypeScript and Go. Retained C and Rust have typed manual polling."
+            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
           ]
         }
       ],

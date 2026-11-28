@@ -158,7 +158,7 @@ All five language bindings provide owning manual views. Existing callbacks
 retain their after-frame timing and payload conversions, including legacy
 boolean column loss and JS Number frame precision limits. The
 [Go and Rust guide](BRIDGE_NOTIFICATIONS_GO_RUST.md) covers manual polling
-and [Go boolean callbacks](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-go).
+and applied boolean callbacks in [Go](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-go) and [Rust](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-rust).
 The [binding audit](design/COMPONENT_EVENTS_BINDINGS.md) describes coverage.
 
 `bindings/python/test_boolean_callbacks.py` exercises the Python owner handler

@@ -1,4 +1,6 @@
 //! Owned Rust builders over the CUI bridge. All operations stay on the creating thread.
+mod boolean_callbacks;
+pub use boolean_callbacks::BooleanChangeNotificationV1;
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
 mod button_group;
@@ -467,6 +469,19 @@ fn notification_functions_v1(
 ) -> Option<(NotificationQueryV1, NotificationQueryV1, NotificationPollV1)> {
     None
 }
+
+fn checked_notification_poll_v1() -> Result<NotificationPollV1> {
+    let (size, versions, poll) =
+        notification_functions_v1().ok_or(Error::BOOLEAN_CHANGE_CALLBACKS_UNAVAILABLE)?;
+    if unsafe { versions() } & 1 == 0 {
+        return Err(Error::BOOLEAN_CHANGE_CALLBACKS_UNAVAILABLE);
+    }
+    if unsafe { size() } as usize != std::mem::size_of::<NotificationRawV1>() {
+        return Err(NOTIFICATION_PROTOCOL_ERROR);
+    }
+    Ok(poll)
+}
+
 #[cfg(all(not(cui_bridge_static), any(unix, windows)))]
 fn value_notification_functions_v1() -> Option<(
     NotificationQueryV1,
@@ -1386,6 +1401,7 @@ pub struct App {
     input_submit: input_submit::Handlers,
     dialog_callbacks: dialog::Handlers,
     combobox_callbacks: combobox_notifications::Handlers,
+    boolean_callbacks: boolean_callbacks::Handlers,
     picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
@@ -1588,6 +1604,7 @@ impl App {
             input_submit: input_submit::Handlers::default(),
             dialog_callbacks: dialog::Handlers::default(),
             combobox_callbacks: combobox_notifications::Handlers::default(),
+            boolean_callbacks: boolean_callbacks::Handlers::default(),
             picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
@@ -1634,6 +1651,7 @@ impl App {
         self.track_legacy_radio_node(raw, p, kind);
         self.dialog_callbacks.created(raw, kind);
         self.combobox_callbacks.created(raw, kind);
+        self.boolean_callbacks.created(raw, kind);
         self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
@@ -1661,6 +1679,7 @@ impl App {
         self.input_submit.callbacks.retain(|node, _| still_live(node));
         self.dialog_callbacks.removed(still_live);
         self.combobox_callbacks.removed(still_live);
+        self.boolean_callbacks.removed(still_live);
         self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
@@ -2559,13 +2578,7 @@ impl App {
     /// Manually drain the same queue as dispatch. No callbacks run, and returned
     /// strings/identities are owned snapshots. Old libraries return Error(9).
     pub fn poll_notification_v1(&mut self) -> Result<Option<NotificationV1>> {
-        let (size, versions, poll) = notification_functions_v1().ok_or(Error(9))?;
-        if unsafe { versions() } & 1 == 0 {
-            return Err(Error(9));
-        }
-        if unsafe { size() } as usize != std::mem::size_of::<NotificationRawV1>() {
-            return Err(NOTIFICATION_PROTOCOL_ERROR);
-        }
+        let poll = checked_notification_poll_v1()?;
         let mut raw: NotificationRawV1 = unsafe { std::mem::zeroed() };
         let text = read_notification_text_v1(|text| {
             let mut required = 0;
@@ -2913,6 +2926,13 @@ impl App {
                     }
                     continue;
                 }
+                Some(button_group::DispatchEvent::BooleanChange(node, change)) => {
+                    if let Some(handler) = self.boolean_callbacks.callbacks.get_mut(&node) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
                 Some(button_group::DispatchEvent::PickerChange(node, change)) => {
                     count += usize::from(self.picker_callbacks.dispatch(node, change));
                     continue;
@@ -3062,6 +3082,7 @@ impl App {
         self.dialog_callbacks.actions.clear();
         self.dialog_callbacks.closes.clear();
         self.combobox_callbacks.callbacks.clear();
+        self.boolean_callbacks.callbacks.clear();
         self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();

@@ -598,8 +598,11 @@ Probe `app.supports_boolean_change_callbacks()` and pass `None` or `null` to
 restore ordinary Change. Retained C and all five languages have the initial
 V1 manual boolean poll. Immediate C retains the controlled request APIs.
 Go uses `OnBooleanChange` and `SetBooleanChangeHandler(nil)`, with
-`app.SupportsBooleanChangeCallbacks()` for dynamic providers. See
-`docs/BRIDGE_NOTIFICATIONS.md` and `docs/BRIDGE_NOTIFICATIONS_GO_RUST.md` for
+`app.SupportsBooleanChangeCallbacks()` for dynamic providers. Rust uses
+`on_boolean_change` with a borrowed typed snapshot. Clone it to retain it.
+Use `supports_boolean_change_callbacks` to probe the provider and
+`clear_boolean_change_handler` to restore ordinary Change. Apply UI changes
+after dispatch. See `docs/BRIDGE_NOTIFICATIONS.md` and `docs/BRIDGE_NOTIFICATIONS_GO_RUST.md` for
 the workspace preferences examples.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates

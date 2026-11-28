@@ -285,6 +285,20 @@ if(CUI_TREE_CALLBACKS_LEGACY_LIBRARY)
  endif()
 endif()
 
+function(cui_boolean_notification_test_providers)
+ if(TARGET cui_boolean_notification_provider)
+  return()
+ endif()
+ add_library(cui_boolean_notification_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/notification_v1_fixture.c)
+ target_link_options(cui_boolean_notification_provider PRIVATE "LINKER:--no-as-needed")
+ target_link_libraries(cui_boolean_notification_provider PRIVATE cui_bridge)
+ cui_warnings(cui_boolean_notification_provider)
+ add_library(cui_initial_notification_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/node/test/value-notifications-provider.c)
+ target_link_options(cui_initial_notification_provider PRIVATE "LINKER:--no-as-needed")
+ target_link_libraries(cui_initial_notification_provider PRIVATE cui_bridge)
+ cui_warnings(cui_initial_notification_provider)
+endfunction()
+
 option(CUI_GO_DIALOG_ACTION_TESTS "Check typed retained Dialog notifications with Go on Linux" OFF)
 if(CUI_GO_DIALOG_ACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -340,21 +354,14 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   run -tags cui_dynamic ./examples/boolean_callbacks)
  cui_go_dialog_action_test(boolean_callbacks_example_static ""
   run ./examples/boolean_callbacks)
- add_library(cui_go_boolean_notification_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/notification_v1_fixture.c)
- target_link_options(cui_go_boolean_notification_provider PRIVATE "LINKER:--no-as-needed")
- target_link_libraries(cui_go_boolean_notification_provider PRIVATE cui_bridge)
- cui_warnings(cui_go_boolean_notification_provider)
+ cui_boolean_notification_test_providers()
  foreach(mode capacity unavailable)
-  cui_go_dialog_action_test(boolean_callbacks_${mode} $<TARGET_FILE:cui_go_boolean_notification_provider>
+  cui_go_dialog_action_test(boolean_callbacks_${mode} $<TARGET_FILE:cui_boolean_notification_provider>
    test -tags cui_dynamic ./cui -count=1 -run "^TestBooleanCallbacksProvider$")
   set_tests_properties(bridge_go_dialog_action_boolean_callbacks_${mode} PROPERTIES
    ENVIRONMENT "CUI_NOTIFICATION_FIXTURE=${mode};CUI_BOOLEAN_PROVIDER=${mode}")
  endforeach()
- add_library(cui_go_initial_notification_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/node/test/value-notifications-provider.c)
- target_link_options(cui_go_initial_notification_provider PRIVATE "LINKER:--no-as-needed")
- target_link_libraries(cui_go_initial_notification_provider PRIVATE cui_bridge)
- cui_warnings(cui_go_initial_notification_provider)
- cui_go_dialog_action_test(boolean_callbacks_initial $<TARGET_FILE:cui_go_initial_notification_provider>
+ cui_go_dialog_action_test(boolean_callbacks_initial $<TARGET_FILE:cui_initial_notification_provider>
   test -tags cui_dynamic ./cui -count=1 -run "^TestBooleanCallbacksProvider$")
  set_tests_properties(bridge_go_dialog_action_boolean_callbacks_initial PROPERTIES
   ENVIRONMENT "CUI_VALUE_FIXTURE=base-only;CUI_BOOLEAN_PROVIDER=base-only")
@@ -1067,6 +1074,23 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   run --offline --locked -j1 --example picker_callbacks)
  cui_rust_dialog_action_test(picker_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example picker_callbacks)
+ cui_rust_dialog_action_test(boolean_callbacks "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  test --offline --locked -j1 --test boolean_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(boolean_callbacks_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  test --offline --locked -j1 --test boolean_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(boolean_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example boolean_callbacks)
+ cui_rust_dialog_action_test(boolean_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example boolean_callbacks)
+ cui_boolean_notification_test_providers()
+ foreach(mode capacity unavailable)
+  cui_rust_dialog_action_test(boolean_callbacks_${mode} "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+   "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_boolean_notification_provider>;CUI_NOTIFICATION_FIXTURE=${mode};CUI_BOOLEAN_PROVIDER=${mode}"
+   test --offline --locked -j1 --test boolean_callbacks provider_capability_and_capacity -- --exact)
+ endforeach()
+ cui_rust_dialog_action_test(boolean_callbacks_initial "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}"
+  "${_dialog_action_shared};LD_PRELOAD=$<TARGET_FILE:cui_initial_notification_provider>;CUI_VALUE_FIXTURE=base-only;CUI_BOOLEAN_PROVIDER=base-only"
+  test --offline --locked -j1 --test boolean_callbacks provider_capability_and_capacity -- --exact)
  if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
   set(_picker_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-picker-callbacks-legacy")
   file(MAKE_DIRECTORY "${_picker_legacy}")

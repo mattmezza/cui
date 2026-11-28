@@ -255,6 +255,7 @@ pub(super) enum DispatchEvent {
     DialogAction(RawNode, super::DialogActionNotificationV1),
     DialogClose(RawNode, super::DialogCompletedCloseNotificationV1),
     ComboBoxChange(RawNode, super::ComboBoxChangeNotificationV1),
+    BooleanChange(RawNode, super::BooleanChangeNotificationV1),
     PickerChange(RawNode, super::InteractionNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
@@ -605,6 +606,7 @@ impl App {
         tree_poll: Option<(ValueNotificationPollV1, u32)>,
     ) -> Result<Option<DispatchEvent>> {
         let submit_poll = self.input_submit.poll;
+        let boolean_poll = self.boolean_callbacks.dispatch_poll();
         let mask = dialog_mask
             | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1)
             | combobox_poll.map_or(0, |_| combobox_notifications::CATEGORY_V1)
@@ -632,12 +634,21 @@ impl App {
                 };
                 return self.retained_value_for_dispatch(raw, text);
             }
+            if let Some(poll) = boolean_poll {
+                let Some((raw, text)) = self.read_initial_dispatch_notification_v1(poll)? else {
+                    return Ok(None);
+                };
+                return self.retained_value_for_dispatch(raw, text);
+            }
             return self
                 .read_legacy_event()
                 .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
         };
-        let Some(event) =
-            self.read_button_group_event(group_poll, false, (mask != 0).then_some(mask))?
+        let Some(event) = self.read_button_group_event(
+            group_poll,
+            false,
+            (mask != 0 || boolean_poll.is_some()).then_some(mask),
+        )?
         else {
             return Ok(None);
         };
@@ -661,6 +672,12 @@ impl App {
                 .map(|submit| Some(DispatchEvent::Submit(raw.node, submit)));
         }
         match raw.payload_kind {
+            super::boolean_callbacks::PAYLOAD_V1
+                if self.boolean_callbacks.callbacks.contains_key(&raw.node) =>
+            {
+                self.decode_boolean_change(raw, text)
+                    .map(|change| Some(DispatchEvent::BooleanChange(raw.node, change)))
+            }
             command_notifications::PAYLOAD_V1 => {
                 let command = self.decode_command(raw, text)?;
                 Ok(Some(match self.command_callbacks.route(&command) {

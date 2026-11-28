@@ -559,9 +559,51 @@ try {
 }
 ```
 
-Both print `Export selected`. See the [binding setup guide](BINDING_BUILDERS.md)
-for installation. Callback dispatch consumes the same records. Use a manual
-step and poll if you handle the action through a typed notification.
+Both print `Export selected`. Callback dispatch consumes the same records,
+so choose one delivery path per side effect.
+[Binding setup guide](BINDING_BUILDERS.md)
+
+### Handle Command events in Python
+
+Register both optional handlers on the palette. `on_command_change` receives
+Query and Selection. `on_command_activate` receives Item confirmations. Both
+handlers receive a copied `CommandNotificationV1` during `app.dispatch()`
+after a step. A confirmation's `node` is the Item and `related_node` is the
+owning Command. Changes use the Command as the origin and the selected Item
+as their optional related node.
+
+```python
+from cui_bridge import command, item
+
+export = item("export", "Export report")
+
+def confirm(event):
+    if event.node is export:
+        print("Export selected")
+
+palette = (command("Report actions").children(export)
+           .on_command_change(lambda event: print(event.reason, event.query))
+           .on_command_activate(confirm))
+```
+
+With a shared provider, call `app.supports_command_notifications()` before
+opting in. If the capability is missing, use ordinary Command `on_change`
+and Item `on_click`. Passing `None` clears the matching typed handler and
+restores its ordinary callback for later records. A handler can update
+another widget after step. Enabling the Command category inside a callback
+takes effect on the next drain. `dispatch()` returns the number of records
+drained.
+
+The Reports example types a query and confirms the selected action without
+a window. Pass `--font /path/to/font.ttf` to run it with an SDL-enabled
+bridge. JavaScript, TypeScript, Go and Rust currently use manual typed
+polling or ordinary callbacks.
+[Runnable example](../bindings/python/examples/command_callbacks.py)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/command_callbacks.py
+```
 
 ### Read Command events from Go and Rust
 

@@ -1227,6 +1227,14 @@ add_test(NAME bridge_python_menu_callbacks COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME bridge_python_menu_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/menu_callbacks.py)
+set(CUI_PY_COMMAND_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Optional retained Command bridge without the typed Command category")
+add_test(NAME bridge_python_command_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ CUI_COMMAND_CALLBACKS_OLD_LIBRARY=${CUI_PY_COMMAND_CALLBACKS_LEGACY_LIBRARY}
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_command_callbacks.py)
+add_test(NAME bridge_python_command_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/command_callbacks.py)
 add_test(NAME bridge_python_input_submit COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_input_submit.py)

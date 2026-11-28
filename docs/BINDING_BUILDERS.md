@@ -23,6 +23,9 @@ The [Textarea guide](TEXTAREA.md#configure-a-retained-textarea-in-python-or-java
 shows a runnable notes field with auto-grow, a placeholder and a change handler.
 The [editing shortcuts guide](INPUT.md#override-a-shortcut-from-python-javascript-or-typescript)
 shows an Input with a per-field shortcut override in Python, JavaScript and TypeScript.
+In Python, `on_command_change` and `on_command_activate` handle retained
+Command palette events from the existing queue.
+[Runnable Reports palette](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
 
 ## Dependencies and compiler
 

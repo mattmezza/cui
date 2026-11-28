@@ -852,7 +852,8 @@ _MENU_COMMAND_CATEGORY = 1 << _MENU_COMMAND_TAG
 _DATE_CATEGORY = 1 << 13
 _TIME_CATEGORY = 1 << 14
 _COLOR_CATEGORY = 1 << 15
-_COMMAND_CATEGORY = 1 << 16
+_COMMAND_TAG = 16
+_COMMAND_CATEGORY = 1 << _COMMAND_TAG
 _TREE_CATEGORY = 1 << 17
 _TREE_ACTIVATION_CATEGORY = 1 << 18
 _INPUT_SUBMIT_TAG = 19
@@ -976,6 +977,8 @@ class Widget:
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
+        self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
+        self._command_activate_callback: Callable[[CommandNotificationV1], object] | None = None
         self._attachment_slot: tuple[int, float] | None = None
         self._image = None
         self._time = (0, 0, 0)
@@ -1462,6 +1465,30 @@ class Widget:
                 self._app._require_typed_callbacks(_MENU_COMMAND_CATEGORY)
                 self._app._typed_dispatch_categories |= _MENU_COMMAND_CATEGORY
         self._menu_command_callback = callback
+        return self
+
+    def _enable_command_callback(self, callback: Callable[[CommandNotificationV1], object] | None) -> None:
+        if self.kind != "command":
+            raise TypeError("Command callbacks require Command")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("Command callbacks require a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_COMMAND_CATEGORY)
+                self._app._typed_dispatch_categories |= _COMMAND_CATEGORY
+
+    def on_command_change(self, callback: Callable[[CommandNotificationV1], object] | None) -> "Widget":
+        """Observe applied query and selection changes after step. None restores on_change."""
+        self._enable_command_callback(callback)
+        self._command_change_callback = callback
+        return self
+
+    def on_command_activate(self, callback: Callable[[CommandNotificationV1], object] | None) -> "Widget":
+        """Observe confirmed Items after step. None restores the Items' on_click."""
+        self._enable_command_callback(callback)
+        self._command_activate_callback = callback
         return self
 
     def capture_submit(self, enabled: bool = True) -> "Widget":
@@ -2491,6 +2518,7 @@ class Widget:
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
             node._menu_command_callback = None
+            node._command_change_callback = node._command_activate_callback = None
             for child in node._children:
                 retire(child)
 
@@ -3387,6 +3415,8 @@ class App:
                 typed_categories |= _DIALOG_CLOSE_CATEGORY
             if node._menu_command_callback is not None:
                 typed_categories |= _MENU_COMMAND_CATEGORY
+            if node._command_change_callback is not None or node._command_activate_callback is not None:
+                typed_categories |= _COMMAND_CATEGORY
         if typed_categories:
             self._require_typed_callbacks(typed_categories)
         if any(isinstance(node, RotatingSpinner) for node, _, _ in order):
@@ -3776,7 +3806,8 @@ class App:
             group_poll = _GroupPoll() if self._button_group_events else None
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
-                typed_dispatch=typed_categories, allow_large_text=mask != _MENU_COMMAND_CATEGORY)
+                typed_dispatch=typed_categories,
+                allow_large_text=bool(mask & ~(_MENU_COMMAND_CATEGORY | _COMMAND_CATEGORY)))
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3916,6 +3947,8 @@ class App:
             raise BridgeError(9, "Dialog close notifications unavailable")
         if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
             raise BridgeError(9, "Menu command notifications unavailable")
+        if mask & _COMMAND_CATEGORY and not available & _COMMAND_CATEGORY:
+            raise BridgeError(9, "Command notifications unavailable")
 
     def poll_dialog_notifications_v1(
         self,
@@ -3946,6 +3979,14 @@ class App:
         except BridgeError:
             return False
         return bool(categories & _MENU_COMMAND_CATEGORY)
+
+    def supports_command_notifications(self) -> bool:
+        """Check for the typed Command category and its exact V1 layout."""
+        try:
+            _, categories = self._value_notification_api_v1()
+        except BridgeError:
+            return False
+        return bool(categories & _COMMAND_CATEGORY)
 
     def poll_menu_command_notifications_v1(
         self,
@@ -4059,10 +4100,20 @@ class App:
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
+            command_callback = None
+            if legacy_events and typed_dispatch & _COMMAND_CATEGORY and tag == _COMMAND_TAG and node is not None:
+                if raw.kind == 1:
+                    related = raw.payload.command.related
+                    owner = self._by_handle.get((related.slot, related.generation))
+                    if owner is not None:
+                        command_callback = owner._command_activate_callback
+                else:
+                    command_callback = node._command_change_callback
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
                 typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
+                    command_callback is not None or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
                      typed_dispatch & _DIALOG_CLOSE_CATEGORY and
                      node._close_notification_callback is not None)
@@ -4180,7 +4231,7 @@ class App:
                     if raw.node_kind != _KIND["color_picker"] or raw.legacy.value != rgba:
                         raise BridgeError(8, "invalid Color change notification")
                     yield ColorChangeNotificationV1(*common, rgba)
-            elif tag == 16:
+            elif tag == _COMMAND_TAG:
                 notice = raw.payload.command
                 related = (notice.related.slot, notice.related.generation)
                 activate = notice.reason == 3
@@ -4307,6 +4358,9 @@ class App:
             typed_notification = True
             if isinstance(event, MenuCommandNotificationV1):
                 callback = event.node._menu_command_callback
+            elif isinstance(event, CommandNotificationV1):
+                callback = (event.related_node._command_activate_callback if event.reason == "activate"
+                            else event.node._command_change_callback)
             elif isinstance(event, DialogActionNotificationV1):
                 callback = event.node._dialog_action_callback
             elif isinstance(event, (DialogCloseNotificationV1, SurfaceCloseNotificationV1)):
@@ -4623,6 +4677,7 @@ class App:
                 node._dialog_action_callback = None
                 node._close_notification_callback = None
                 node._menu_command_callback = None
+                node._command_change_callback = node._command_activate_callback = None
                 if isinstance(node, SliderModel):
                     node._request_callback = None
                 if isinstance(node, LocalizedTimeField):

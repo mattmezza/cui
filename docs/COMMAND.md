@@ -59,6 +59,9 @@ changes. Turning off searchable hides the Input, retains all rows and suppresses
 query callbacks, including for a programmatically modified hidden editor.
 The built-in rows in the language bindings use the same matcher as their C
 provider. The Unicode behavior requires a provider built from the updated source.
+Python can register typed change and confirmation handlers on the palette
+and update other widgets after step.
+[Runnable Reports palette](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
 
 Original indices survive filtering: all ungrouped items use section zero in
 input order. Groups use their group ordinal, offset by one when any ungrouped

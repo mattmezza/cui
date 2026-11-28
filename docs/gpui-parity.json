@@ -8946,6 +8946,16 @@
           "scope": "Retained C and all five language builders distinguish Query, Selection and Item activation on the shared queue. Snapshots copy the query and include input source and index when available. Go and Rust exercise bundled, shared and older compatible bridges."
         },
         {
+          "name": "opt-in retained Command callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "bindings/python/test_command_callbacks.py",
+            "bindings/python/examples/command_callbacks.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Python palettes can dispatch typed changes and Item confirmations after step. Headless checks cover ordering, independent legacy fallbacks, recorded input evidence, removal and a shared provider without the typed category."
+        },
+        {
           "name": "complete source layout and host Action lifecycle parity",
           "status": "not_started",
           "evidence": []

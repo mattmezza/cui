@@ -175,7 +175,10 @@ The [shared typed stream](../BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-intera
 is available in retained C and all five language builders. It offers opt-in
 typed Calendar and DatePicker dates, default TimeField times and ColorPicker
 RGBA. The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
-in retained C and all five language builders. The same runtimes expose
+in retained C and all five language builders. Python has separate typed
+post-step handlers for changes and confirmations.
+[Command callbacks](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
+The same runtimes expose
 [Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 Retained C and all five language bindings also expose
 [opt-in Tree row activation](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation).

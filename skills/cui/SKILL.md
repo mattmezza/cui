@@ -535,7 +535,10 @@ and selection belong to the Command. Confirmation belongs to the Item.
 Use the source/index flags to interpret input evidence. Python and JS/TS
 expose `command` through the shared interaction poll. Go uses
 `InteractionCommandV1` and Rust uses
-`InteractionNotificationCategoryV1::Command`. See
+`InteractionNotificationCategoryV1::Command`. Python can register
+`on_command_change` and `on_command_activate` on the Command after probing
+`supports_command_notifications`. Passing `None` restores ordinary Change
+or Item Click for the matching records. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.

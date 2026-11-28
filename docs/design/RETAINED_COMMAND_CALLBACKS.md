@@ -50,9 +50,11 @@ Moving callbacks to the native reducer would change timing, threading and
 life cycle. The two owner handlers project the existing records without those
 changes.
 
-1. Python bindings and a runnable command palette. Verify changes and
-   confirmations in original order, keyboard and pointer evidence, manual
-   polling, independent fallbacks, old providers, removal and shutdown.
+1. **Implemented.** Python builders and a runnable Reports palette use the
+   existing queue. Headless tests cover original order, repeated same-step
+   confirmation, keyboard and pointer evidence, manual polls, independent
+   fallbacks, an older provider, removal and shutdown.
+   [Python guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
 2. JavaScript and TypeScript, with the native addon's exact mask and unchanged
    queue capacity behavior. Add declarations and headless examples.
 3. Go and Rust, with existing dispatch counts and borrowed/owned snapshots

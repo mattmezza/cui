@@ -147,6 +147,9 @@ Beta is ready only when all five outcomes below have evidence:
    changes for Calendar, DatePicker, default TimeField and ColorPicker.
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
+   Python also dispatches typed changes and confirmations through separate
+   optional handlers.
+   [Command callbacks](docs/BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
    Retained C and all five language bindings expose typed Tree selection
    and expansion and can opt into typed Tree row invocation. Existing Item
    Click delivery uses the same queue.

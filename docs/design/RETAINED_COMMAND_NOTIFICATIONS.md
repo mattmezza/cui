@@ -62,6 +62,7 @@ the query string would leave selection indistinguishable from an edit.
 3. Add the equivalent Go and Rust snapshots and verify bundled/shared providers.
 
 The language builders expose the copied snapshots through their shared typed
-poll. Existing Command setters, Change and Item Click continue through the
-legacy projection. Tree selection/checked mutations and Sidebar reselection have
+poll. Python also offers [opt-in typed callbacks](RETAINED_COMMAND_CALLBACKS.md).
+Existing Command setters, Change and Item Click continue through the legacy
+projection. Tree selection/checked mutations and Sidebar reselection have
 different producer rules and require separate coverage and design.

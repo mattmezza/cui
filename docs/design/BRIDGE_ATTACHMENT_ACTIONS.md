@@ -56,3 +56,51 @@ execution path. The masked view of the existing queue avoids these changes.
    exhaustive notification unions. Add runnable actions and fallback tests.
 3. Exercise native accessibility and arbitrary retained child composition
    separately. Neither is established by the built-in action slice.
+
+## Builder callback checkpoint
+
+Audited at `59c6a0dd`. Retained C and all five language builders can already
+consume the same copied typed record by polling. The legacy projection is
+Click on the Attachment with value 1, 2 or 4. The action mask and current
+status govern accepted actions. Applications own file operations and status.
+Ordinary controls in the named slots still have their own events.
+
+Add an optional owner handler on Attachment. Use `on_attachment_action` in
+Python, JS/TS and Rust, and `OnAttachmentAction` in Go. Registering a
+handler leaves the action mask alone. Detached builders check the provider
+before mounting. Mounted registration checks the existing action and wire
+capabilities before replacing a handler. Clearing a handler restores the
+ordinary Click route, including for queued records.
+
+The normal post-step drain selects typed categories at entry. It consults
+the current owner handler for each record. Deliver one existing immutable
+action snapshot exclusively to the typed handler when one is present.
+Otherwise deliver its legacy projection. Manual polling continues to
+consume the same queue without calling handlers, even when one is registered.
+Keep the existing coalescing, ordering, evidence, capacity and removal rules.
+Handler returns have no effect on accepted activation, consumption,
+propagation or platform defaults. Disabling actions suppresses future
+accepted actions and leaves previously queued live records intact.
+
+Retain handlers until cleared, the owner is retired or the app shuts down.
+Python, JS/TS and Go pass owned values whose resolved widget references can
+later become stale. Rust can clone the borrowed snapshot. Use the existing
+after-frame mutation and shutdown contracts, including the managed
+runner's close request. This addition creates no native callback, no new
+reentrant invocation path and no new ownership or wire protocol.
+
+A separate callback FIFO would change ordering and lifetime. Enabling
+actions as a side effect of registration would change presentation and
+acceptance. Reusing the copied record keeps those policies with the app
+and preserves both legacy and manual delivery.
+
+1. Add Python handlers and extend the runnable Attachment workspace.
+   Verify pointer and keyboard evidence, mixed FIFO order, exactly one
+   delivery per record, manual drains, dynamic clearing and registration,
+   disabled behavior, shutdown and a provider without the action feature.
+2. Add JS/TS handlers and their declaration and native-provider checks.
+3. Add Go and Rust handlers with shared and bundled provider checks.
+
+Retained C continues to poll. The immediate C observer keeps its
+synchronous timing. Native accessibility hardware remains a separate
+verification scope.

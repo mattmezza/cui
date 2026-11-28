@@ -393,24 +393,60 @@ static void activation_accepted(void) {
     assert(f.changes[0].event.event_index == f.activations[0].event.event_index);
     done(&f);
 }
-static void accessibility(void) {
+static void accessibility(bool base) {
     fixture f;
-    init(&f, false, false);
-    assert(!cui_accessibility_action_supported(f.ui, cui_tree_row_id(10, 4),
-                                               CUI_ACCESSIBILITY_ACTIVATE));
-    assert(
-        !cui_queue_accessibility_action(f.ui, cui_tree_row_id(10, 4), CUI_ACCESSIBILITY_ACTIVATE));
-    assert(cui_last_error(f.ui) == CUI_ERROR_INVALID_ACTION);
-    assert(!f.activation_count && !f.count);
+    init(&f, false, base);
+    f.options.height = 96;
+    f.options.overscan = 2;
+    frame(&f, true);
+    cui_id row = cui_tree_row_id(10, 4), disabled = cui_tree_row_id(10, 3);
+    assert(cui_accessibility_action_supported(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_action_supported(f.ui, disabled, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_FOCUS));
+    cui_tree_event_result r = frame(&f, true);
+    assert(!r.selection_count && !r.activation_count && !r.expansion_count);
+    assert(f.selected == 1 && f.state.cursor == 4 && cui_focused(f.ui) == row);
+    assert(f.state.scroll == 32);
+
+    f.options.manual_selection = true;
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    r = frame(&f, true);
+    assert(r.result.activated == 4 && r.selection_count == 1 && r.activation_count == 2);
+    assert(f.order_count == 3 && !memcmp(f.order, "SAA", 3));
+    assert(f.changes[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(f.activations[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(f.activations[0].event.event_index == 0 && f.activations[1].event.event_index == 1);
+    assert(!(f.activations[0].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+
+    cui_id branch = cui_tree_toggle_id(10, 1);
+    assert(cui_queue_accessibility_action(f.ui, branch, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    r = frame(&f, true);
+    assert(r.expansion_count == 1 && !r.activation_count && !r.selection_count && !f.expanded[0]);
+    assert(f.expansions[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(!cui_accessibility_action_supported(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+
+    assert(cui_tree_set_expanded(f.model, 1, true));
+    frame(&f, true);
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    f.inert = true;
+    assert(!frame(&f, true).activation_count);
+    f.inert = false;
+    frame(&f, true);
+    assert(cui_queue_accessibility_action(f.ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    f.nodes[3].disabled = true; /* Allowed by the published snapshot, rejected now. */
+    assert(!frame(&f, true).activation_count);
     done(&f);
+
     init(&f, false, false);
-    /* Button toggle is supported; legitimate submit-before-reduce provides evidence. */
+    /* Explicit submit-before-reduce still supplies a complete activation snapshot. */
     assert(cui_accessibility_action_supported(f.ui, cui_tree_toggle_id(10, 1),
                                               CUI_ACCESSIBILITY_ACTIVATE));
     f.pre_submit = true;
     assert(cui_queue_accessibility_action(f.ui, cui_tree_toggle_id(10, 1),
                                           CUI_ACCESSIBILITY_ACTIVATE));
-    cui_tree_event_result r = frame(&f, true);
+    r = frame(&f, true);
     assert(r.expansion_count == 1 && !r.activation_count);
     assert(f.expansions[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     assert(f.expansions[0].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
@@ -441,6 +477,23 @@ static void stable_keys(void) {
     done(&a);
     done(&b);
 }
+static void accessibility_focus_and_invoke_order(void) {
+    fixture f;
+    init(&f, false, false);
+    f.options.height = 96;
+    f.options.overscan = 2;
+    frame(&f, true);
+    cui_id beta = cui_tree_row_id(10, 4), root = cui_tree_row_id(10, 1);
+    key(&f, CUI_KEY_DOWN);
+    assert(cui_queue_accessibility_action(f.ui, beta, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_queue_accessibility_action(f.ui, root, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_tree_event_result r = frame(&f, true);
+    assert(r.selection_count == 2 && r.activation_count == 1 && r.result.activated == 1);
+    assert(f.order_count == 3 && !memcmp(f.order, "SSA", 3));
+    assert(f.changes[0].value == 2 && f.changes[1].value == 1);
+    assert(cui_focused(f.ui) == beta && f.state.scroll == 32);
+    done(&f);
+}
 static void admission(void) {
     fixture f;
     init(&f, false, false);
@@ -463,7 +516,9 @@ int main(void) {
     activation(false);
     activation(true);
     activation_accepted();
-    accessibility();
+    accessibility(false);
+    accessibility(true);
+    accessibility_focus_and_invoke_order();
     stable_keys();
     return 0;
 }

@@ -20,7 +20,7 @@ typedef enum {
 } cui_accessibility_status;
 typedef struct {
     size_t max_nodes, string_bytes, max_actions; /* zero selects 2048/65536/128 */
-    void (*wake)(void *user);                    /* optional; must not call SDL/Core */
+    void (*wake)(void *user); /* optional; thread-safe host queue only, no Core or window calls */
     void *user;
 } cui_accessibility_config;
 typedef struct {

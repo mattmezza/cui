@@ -72,7 +72,7 @@ static inline bool cui_responsive_fits(cui_responsive r, float first, float seco
  * Invalid inputs or insufficient space return false and leave widths untouched.
  * A row of all fixed columns leaves any remaining space unallocated. */
 static inline bool cui_responsive_columns(cui_responsive r, const cui_responsive_column *columns,
-                                           size_t count, float gap, float *widths) {
+                                          size_t count, float gap, float *widths) {
     if (!r.valid || !isfinite(r.width) || r.width < 0 || !columns || !count || !widths ||
         !isfinite(gap) || gap < 0)
         return false;

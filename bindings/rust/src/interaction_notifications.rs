@@ -1,8 +1,13 @@
 use crate::{
     attachment, checked_value_notification_functions_v1, combobox_notifications,
-    command_notifications, dialog, disclosure, input_submit, menu_command_notifications,
-    tree_notifications, App, AttachmentActionNotificationV1, ButtonGroupChange,
-    ComboBoxChangeNotificationV1, CommandNotificationV1, Date, DialogActionNotificationV1,
+    command_notifications, data_table_columns, data_table_interactions, data_table_row_headers,
+    data_table_selection,
+    dialog, disclosure, input_submit,
+    menu_command_notifications, tree_notifications, App, AttachmentActionNotificationV1,
+    ButtonGroupChange, ComboBoxChangeNotificationV1, CommandNotificationV1,
+    DataTableColumnNotificationV1, DataTableInteractionNotificationV1,
+    DataTableRowHeaderNotificationV1,
+    DataTableSelectionSetNotificationV1, Date, DialogActionNotificationV1,
     DialogCloseNotificationV1, DisclosureChangeNotificationV1, InputSubmitNotificationV1, Kind,
     MenuCommandNotificationV1, MetadataV1, NotificationRawV1, RawNode, Result, Time,
     TreeActivationNotificationV1, TreeChangeNotificationV1, ValueNotificationV1,
@@ -37,6 +42,10 @@ pub enum InteractionNotificationCategoryV1 {
     TreeActivation,
     InputSubmit,
     DisclosureChange,
+    DataTableInteraction,
+    DataTableColumn,
+    DataTableRowHeader,
+    DataTableSelectionSet,
     ButtonGroupChange,
 }
 
@@ -62,6 +71,9 @@ const VALUE_CATEGORIES: &[(u32, InteractionNotificationCategoryV1)] = {
         ),
         (input_submit::CATEGORY_V1, InputSubmit),
         (disclosure::CATEGORY_V1, DisclosureChange),
+        (data_table_interactions::CATEGORY_V1, DataTableInteraction),
+        (data_table_columns::CATEGORY_V1, DataTableColumn),
+        (data_table_row_headers::CATEGORY_V1, DataTableRowHeader),
     ]
 };
 
@@ -91,6 +103,10 @@ pub enum InteractionNotificationV1 {
     TreeActivation(TreeActivationNotificationV1),
     InputSubmit(InputSubmitNotificationV1),
     DisclosureChange(DisclosureChangeNotificationV1),
+    DataTableInteraction(DataTableInteractionNotificationV1),
+    DataTableColumn(DataTableColumnNotificationV1),
+    DataTableRowHeader(DataTableRowHeaderNotificationV1),
+    DataTableSelectionSet(DataTableSelectionSetNotificationV1),
     ButtonGroupChange(ButtonGroupChange),
 }
 
@@ -106,6 +122,9 @@ impl App {
             .iter()
             .filter_map(|&(mask, category)| (advertised & mask != 0).then_some(category))
             .collect();
+        if self.supports_data_table_selection_set_events() {
+            categories.push(InteractionNotificationCategoryV1::DataTableSelectionSet);
+        }
         if self.supports_button_group_selection() {
             categories.push(InteractionNotificationCategoryV1::ButtonGroupChange);
         }
@@ -119,8 +138,9 @@ impl App {
     ) -> Result<Option<InteractionNotificationV1>> {
         let (advertised, poll) = checked_value_notification_functions_v1()?;
         let enabled = known_value_mask(advertised);
-        if self.supports_button_group_selection() {
-            return self.poll_interaction_group_v1(enabled);
+        let collection = data_table_selection::collection_poll();
+        if collection.is_some() || self.supports_button_group_selection() {
+            return self.poll_interaction_collection_v1(enabled, collection);
         }
         let Some((raw, text)) = self.read_value_notification_with_mask_v1(poll, enabled, true)?
         else {
@@ -158,6 +178,15 @@ impl App {
             disclosure::PAYLOAD_V1 => self
                 .decode_disclosure_change(raw, text)
                 .map(DisclosureChange),
+            data_table_row_headers::PAYLOAD_V1 => self
+                .decode_data_table_row_header(raw, text)
+                .map(DataTableRowHeader),
+            data_table_columns::PAYLOAD_V1 => self
+                .decode_data_table_column(raw, text)
+                .map(DataTableColumn),
+            data_table_interactions::PAYLOAD_V1 => self
+                .decode_data_table_interaction(raw, text)
+                .map(DataTableInteraction),
             _ => self.decode_value_notification_v1(raw, text).map(Value),
         }
     }

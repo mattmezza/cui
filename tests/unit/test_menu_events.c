@@ -227,6 +227,16 @@ int main(void) {
         assert(result.command_count == 1 &&
                copies[calls - 1].command == ACTION_ID); /* Same-ID action repeats. */
         open_menu(styled != 0);
+        assert(menu.levels[0].active == ACTION_ID);
+        assert(cui_queue_accessibility_action(ui, SUBMENU_ID, CUI_ACCESSIBILITY_FOCUS));
+        result = frame(styled != 0, true, false, false, false);
+        assert(!result.command_count && menu.depth == 1 && menu.levels[0].active == SUBMENU_ID);
+        assert(cui_queue_accessibility_action(ui, SUBMENU_ID, CUI_ACCESSIBILITY_ACTIVATE));
+        result = frame(styled != 0, true, false, false, false);
+        assert(!result.command_count && menu.depth == 2 && menu.levels[1].active == CHILD_ID);
+        assert(cui_queue_accessibility_action(ui, ACTION_ID, CUI_ACCESSIBILITY_FOCUS));
+        result = frame(styled != 0, true, false, false, false);
+        assert(!result.command_count && menu.depth == 1 && menu.levels[0].active == ACTION_ID);
         key(CUI_KEY_END);
         key(CUI_KEY_RIGHT);
         key(CUI_KEY_ENTER);

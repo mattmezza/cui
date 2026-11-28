@@ -52,7 +52,8 @@
     "attachment_options_internal.h",
     "button-groups.cjs",
     "button-paint.cjs",
-    "button_group_internal.h"
+    "button_group_internal.h",
+    "data_table_selection_internal.h"
   ],
   "os": [
     "linux"

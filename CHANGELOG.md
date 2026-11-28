@@ -2,6 +2,77 @@
 
 ## Unreleased
 
+- Retained C DataTable can group displayed columns and customize the passive
+  content of row headings, group headings, empty and loading states. Existing
+  selection, heading actions and accessibility labels stay with the table.
+
+- Retained DataTable can mount passive content in keyed cells and column
+  headings from C, Python, JavaScript, TypeScript, Go and Rust. The content
+  follows sorting and display reordering while the matrix supplies accessible
+  names.
+
+- Retained C, Python, JavaScript, TypeScript, Go and Rust can show a DataTable busy
+  status during an initial fetch or reload. It pauses interaction and paging,
+  while keyed data refreshes still preserve applied selection.
+
+- Retained C and the five language bindings can pin a leading DataTable column
+  prefix. The C inbox offers a narrow pinned mode that exercises horizontal
+  scrolling and keeps the first column visible. In the gallery's composed
+  DataTable, group headings stay visible when the Name column is pinned.
+
+- Retained C DataTable can display sticky numbered row headers. Row headers
+  expose their stable keys and accessible labels, and can opt into separate
+  activation and context records. Row mode supports selection through the band.
+  Python, JavaScript, TypeScript, Go and Rust offer the same layout, typed polling
+  and after-step handlers. Their inbox examples use the numbered band.
+
+- Retained C DataTable supports bounded row, column and cell multi-selection.
+  Keyed refreshes keep surviving selections. Opt-in events copy the previous
+  and applied selection sets into the shared notification queue. The C inbox
+  demonstrates selecting and archiving several messages. Python, JavaScript,
+  TypeScript, Go and Rust expose the same set management, copied snapshots and
+  after-step callbacks. Their runnable inboxes also support archiving a selection.
+
+- Retained C DataTable supports per-column resize and reorder policies.
+  Keyed row refreshes preserve column widths and order when the source
+  columns stay the same. An independent opt-in queue payload reports each
+  applied width or display position with its input evidence.
+  Python, JavaScript, TypeScript, Go and Rust expose the layout and exact
+  changes through retained builders and the shared notification queue.
+
+- Retained C DataTable can opt into ordered selection, sort, cell activation
+  and context requests. The records carry available pointer, keyboard or
+  accessibility evidence. Python, JavaScript, TypeScript, Go and Rust expose
+  the same records through typed polling and an after-step handler. Existing
+  aggregate polls continue to work.
+
+- DataTable accessibility actions target the requested column header, row
+  header or cell. Focus reveals the target without changing sort or selection.
+  The gallery and the optional Linux SDL provider route actions by ID. The
+  Linux provider exposes the sorted heading's direction and sends polite
+  AT-SPI announcements when sorting changes.
+
+- Tree accepts targeted accessibility focus and activation. The gallery
+  mirror routes row and branch actions by ID. The optional Linux SDL provider
+  forwards row Click to the retained typed selection and invocation queue.
+
+- The opt-in Linux SDL shared provider exposes retained windows to AT-SPI.
+  Private X11 tests cover typed Checkbox changes, controlled Slider Value
+  requests and acceptance, hide/show, and waking an idle app.
+
+- Enabled Tabs accept accessibility activation by ID in both modes. Focus
+  leaves selection unchanged. The gallery can select and reveal an offscreen
+  tab through its accessibility mirror. The vertical preview has room for
+  the selected panel below the strip.
+
+- Accessibility actions target the requested Menu row. Focus moves the active
+  row without invoking a command. DropdownButton supports activation on both
+  halves of the Link variant. The WASM gallery forwards these actions to CUI.
+
+- List, Select and styled Combobox accept accessibility activation on the
+  requested option. Accessibility focus moves their option cursor without
+  committing a selection. The WASM gallery forwards these actions to CUI.
+
 - The WASM gallery supports keyboard copy, cut and paste in Input, Input Group,
   Form fields, Textarea, Editor, Toolbar Find and Command query. Editor can
   distribute pasted lines among multiple selections. Read-only Input allows

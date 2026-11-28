@@ -1,0 +1,404 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *const headers[] = {"Subject", "Status"};
+static const char *const messages[][2] = {
+    {"Release notes", "Draft"}, {"Incident review", "Ready"}, {"Design feedback", "Unread"}};
+static const uint32_t keys[] = {101, 205, 309};
+static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 |
+                                          CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
+                                          CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node table, status, archive, subject_label, status_heading;
+    unsigned count, geometry_count, row_header_count, set_count, archived;
+    uint32_t sort_column, sort_direction;
+    bool multiple, pinned, custom_content;
+} inbox;
+
+static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direction) {
+    unsigned order[] = {0, 1, 2};
+    if (column && direction) {
+        for (unsigned i = 1; i < 3; ++i)
+            for (unsigned j = i; j > 0; --j) {
+                int compare =
+                    strcmp(messages[order[j - 1]][column - 1], messages[order[j]][column - 1]);
+                if (direction == 1 ? compare <= 0 : compare >= 0)
+                    break;
+                unsigned swap = order[j];
+                order[j] = order[j - 1];
+                order[j - 1] = swap;
+            }
+    }
+    const char *cells[6];
+    uint32_t row_keys[3];
+    uint32_t count = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        if (view->archived & (1u << order[i]))
+            continue;
+        row_keys[count] = keys[order[i]];
+        cells[2 * count] = messages[order[i]][0];
+        cells[2 * count + 1] = messages[order[i]][1];
+        ++count;
+    }
+    return cui_bridge_data_table_set_keyed(view->app, view->table, headers, 2, cells, row_keys,
+                                           count);
+}
+
+static cui_bridge_status archive_selection(inbox *view) {
+    cui_bridge_data_table_selection_pair_v1 selected[3];
+    uint32_t count;
+    cui_bridge_status status =
+        cui_bridge_data_table_get_selection_set_v1(view->app, view->table, selected, 3, &count);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    unsigned previous = view->archived;
+    for (uint32_t row = 0; row < count; ++row)
+        for (unsigned i = 0; i < 3; ++i)
+            if (keys[i] == selected[row].row)
+                view->archived |= 1u << i;
+    status = show_rows(view, view->sort_column, view->sort_direction);
+    if (status != CUI_BRIDGE_OK) {
+        view->archived = previous;
+        return status;
+    }
+    char summary[64];
+    snprintf(summary, sizeof summary, "Archived %u %s", (unsigned)count,
+             count == 1 ? "message" : "messages");
+    return cui_bridge_set_text(view->app, view->status, summary);
+}
+
+static cui_bridge_status after_frame(void *user) {
+    inbox *view = user;
+    cui_bridge_collection_notification_v1 collection;
+    cui_bridge_data_table_selection_pair_v1 previous[3], value[3];
+    cui_bridge_data_table_set_buffers_v1 sets = {previous, value, 3, 3, 0, 0};
+    char text[256];
+    uint32_t needed, group_needed;
+    const uint32_t mask =
+        notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0);
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_collection_notification_v1(
+                view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
+                0, &group_needed, &sets)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 event = collection.notification;
+        if (view->multiple && event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+            event.node.slot == view->archive.slot &&
+            event.node.generation == view->archive.generation) {
+            status = archive_selection(view);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET) {
+            char summary[64];
+            uint32_t count = sets.required_value_count;
+            snprintf(summary, sizeof summary, "%u %s selected", (unsigned)count,
+                     count == 1 ? "message" : "messages");
+            status = cui_bridge_set_text(view->app, view->status, summary);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            ++view->set_count;
+            continue;
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY) {
+            const cui_bridge_data_table_geometry_v1 *column = &event.payload.data_table_geometry;
+            char summary[96];
+            if (column->reason == CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1)
+                snprintf(summary, sizeof summary, "%s width: %.0f px", headers[column->column - 1],
+                         (double)column->value.resize.width);
+            else
+                snprintf(summary, sizeof summary, "%s moved to column %u",
+                         headers[column->column - 1], (unsigned)column->value.move.index + 1);
+            status = cui_bridge_set_text(view->app, view->status, summary);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            ++view->geometry_count;
+            continue;
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER) {
+            const cui_bridge_data_table_row_header_notice_v1 header =
+                event.payload.data_table_row_header;
+            ++view->row_header_count;
+            if (header.reason == CUI_BRIDGE_DATA_TABLE_ROW_HEADER_CONTEXT_V1) {
+                status = cui_bridge_set_text(view->app, view->status, "Row menu requested");
+            } else if (!view->multiple) {
+                for (unsigned i = 0; i < 3; ++i)
+                    if (keys[i] == header.row)
+                        status = cui_bridge_set_text(view->app, view->status, messages[i][0]);
+            }
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
+        if (event.payload_kind != CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION)
+            continue;
+        const cui_bridge_data_table_interaction_v1 *action = &event.payload.data_table_interaction;
+        ++view->count;
+        switch (action->reason) {
+        case CUI_BRIDGE_DATA_TABLE_SORT_V1:
+            status = show_rows(view, action->value.sort.column, action->value.sort.direction);
+            if (status == CUI_BRIDGE_OK) {
+                view->sort_column = action->value.sort.column;
+                view->sort_direction = action->value.sort.direction;
+            }
+            break;
+        case CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1:
+            for (unsigned i = 0; i < 3; ++i)
+                if (!view->multiple && keys[i] == action->value.target.row)
+                    status = cui_bridge_set_text(view->app, view->status, messages[i][0]);
+            break;
+        case CUI_BRIDGE_DATA_TABLE_CONTEXT_V1:
+            status = cui_bridge_set_text(view->app, view->status, "Context action requested");
+            break;
+        default:
+            break;
+        }
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+/* Bound data supplies accessible names. The slots customize the visible content. */
+static cui_bridge_status build_content(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node subject, badge, heading;
+    cui_bridge_status status;
+    if ((status = cui_bridge_data_table_content_create_v1(
+             app, view->table, keys[2], 0, "design-subject", &subject)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_gap(app, subject, 6)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, subject, CUI_BRIDGE_BADGE, "new", &badge)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, badge, "New")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, subject, CUI_BRIDGE_LABEL, "label",
+                                         &view->subject_label)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->subject_label, messages[2][0])) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_content_create_v1(app, view->table, 0, 1, "status-heading",
+                                                          &heading)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, heading, CUI_BRIDGE_LABEL, "workflow",
+                                         &view->status_heading)) != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_text(app, view->status_heading, "Workflow");
+}
+
+static cui_bridge_status build_inbox(inbox *view) {
+    cui_bridge_node root;
+    cui_bridge_app *app = view->app;
+    cui_bridge_status status;
+    const uint32_t flags =
+        CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 | CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1;
+    const cui_bridge_data_table_column_layout_v1 layouts[] = {{208, 120, 320, flags},
+                                                              {128, 86, 200, flags}};
+    if ((status = cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "inbox",
+                                         &root)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Messages",
+                                         &view->table)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, root, CUI_BRIDGE_LABEL, "current", &view->status)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->status, "Open a message")) != CUI_BRIDGE_OK ||
+        (status = show_rows(view, 0, 0)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_configure_row_headers_v1(app, view->table, 1, 0)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_set_row_header_events_v1(app, view->table, 1)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_configure_columns_v1(app, view->table, layouts, 2,
+                                                             sizeof layouts[0])) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_set_column_events_v1(app, view->table, 1)) != CUI_BRIDGE_OK)
+        return status;
+    if (view->custom_content && (status = build_content(view)) != CUI_BRIDGE_OK)
+        return status;
+    if (view->pinned) {
+        status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        status = cui_bridge_set_visual_size(app, view->table, 316, 192);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    status = cui_bridge_data_table_set_interactions_v1(app, view->table, 1);
+    if (status != CUI_BRIDGE_OK || !view->multiple)
+        return status;
+    if ((!view->pinned &&
+         (status = cui_bridge_set_visual_size(app, view->table, 480, 192)) != CUI_BRIDGE_OK) ||
+        (status = cui_bridge_data_table_configure_multi_selection_v1(app, view->table, 3)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_set_selection_set_events_v1(app, view->table, 1)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(
+             app, view->status, "Shift selects a range. Ctrl toggles a row.")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "archive",
+                                         &view->archive)) != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_text(app, view->archive, "Archive selected");
+}
+
+static cui_bridge_status queue_click(cui_bridge_app *app, cui_bridge_rect bounds) {
+    const float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    cui_bridge_status status = cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y);
+    return status == CUI_BRIDGE_OK ? cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y)
+                                   : status;
+}
+
+static cui_bridge_status verify_pinned_scroll(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node table = view->table;
+    uint32_t count;
+    cui_bridge_rect first, second, fixed, moved;
+    cui_bridge_status result;
+    if ((result = cui_bridge_data_table_get_pinned_column_count_v1(app, table, &count)) !=
+            CUI_BRIDGE_OK ||
+        (result = cui_bridge_data_table_cell_bounds(app, table, 0, 0, &first)) != CUI_BRIDGE_OK ||
+        (result = cui_bridge_data_table_cell_bounds(app, table, 0, 1, &second)) != CUI_BRIDGE_OK ||
+        (result = cui_bridge_queue_scroll(app, second.x + 8, second.y + 8, -1, 0)) !=
+            CUI_BRIDGE_OK ||
+        (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+        (result = cui_bridge_data_table_cell_bounds(app, table, 0, 0, &fixed)) != CUI_BRIDGE_OK ||
+        (result = cui_bridge_data_table_cell_bounds(app, table, 0, 1, &moved)) != CUI_BRIDGE_OK)
+        return result;
+    if (count != 1 || first.x != fixed.x || moved.x >= second.x)
+        return CUI_BRIDGE_INVALID_STATE;
+    puts("Subject stays pinned while Status scrolls.");
+    return CUI_BRIDGE_OK;
+}
+
+static bool placed_in(cui_bridge_rect label, cui_bridge_rect bounds) {
+    return label.width > 0 && label.height > 0 && label.x >= bounds.x && label.y >= bounds.y &&
+           label.x + label.width <= bounds.x + bounds.width &&
+           label.y + label.height <= bounds.y + bounds.height;
+}
+
+static cui_bridge_status verify_content(inbox *view, uint32_t row) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_rect cell, header, subject, workflow;
+    cui_bridge_status status;
+    if ((status = cui_bridge_data_table_cell_bounds(app, view->table, row, 0, &cell)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_header_bounds(app, view->table, 1, &header)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_bounds(app, view->subject_label, &subject)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_bounds(app, view->status_heading, &workflow)) != CUI_BRIDGE_OK)
+        return status;
+    return placed_in(subject, cell) && placed_in(workflow, header) ? CUI_BRIDGE_OK
+                                                                   : CUI_BRIDGE_INVALID_STATE;
+}
+
+static cui_bridge_status headless(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_rect bounds;
+    cui_bridge_status result = cui_bridge_step(app, .016f);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    if (view->custom_content && (result = verify_content(view, 2)) != CUI_BRIDGE_OK)
+        return result;
+    result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    if ((result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+        (!view->pinned &&
+         (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT,
+                                        CUI_BRIDGE_MOD_CTRL, 0)) != CUI_BRIDGE_OK) ||
+        (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+        (result = after_frame(view)) != CUI_BRIDGE_OK)
+        return result;
+    char subject[64];
+    uint32_t needed;
+    result =
+        cui_bridge_data_table_get_cell(app, view->table, 0, 0, subject, sizeof subject, &needed);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    uint32_t display;
+    cui_bridge_data_table_column_layout_v1 subject_column;
+    result = cui_bridge_data_table_get_column_layout_v1(app, view->table, 0, sizeof subject_column,
+                                                        &subject_column, &display);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    unsigned expected_move = view->pinned ? 0 : 1;
+    if (view->count != 1 || view->geometry_count != expected_move || display != expected_move ||
+        subject_column.width != 208 || strcmp(subject, "Design feedback"))
+        return CUI_BRIDGE_INVALID_STATE;
+    if ((result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+        (view->custom_content && (result = verify_content(view, 0)) != CUI_BRIDGE_OK) ||
+        (view->pinned && (result = verify_pinned_scroll(view)) != CUI_BRIDGE_OK) ||
+        (result = cui_bridge_data_table_row_header_bounds_v1(app, view->table, keys[2], &bounds)) !=
+            CUI_BRIDGE_OK ||
+        (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)
+        return result;
+    if (view->multiple &&
+        (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DOWN_ARROW,
+                                       CUI_BRIDGE_MOD_SHIFT, 0)) != CUI_BRIDGE_OK)
+        return result;
+    if ((result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+        (result = after_frame(view)) != CUI_BRIDGE_OK)
+        return result;
+    if (view->row_header_count != 1)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!view->multiple) {
+        result = cui_bridge_get_text(app, view->status, subject, sizeof subject, &needed);
+        if (result != CUI_BRIDGE_OK)
+            return result;
+        return strcmp(subject, "Design feedback") ? CUI_BRIDGE_INVALID_STATE : CUI_BRIDGE_OK;
+    }
+    if ((result = cui_bridge_node_bounds(app, view->archive, &bounds)) != CUI_BRIDGE_OK ||
+        (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+        (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+        (result = after_frame(view)) != CUI_BRIDGE_OK)
+        return result;
+    result =
+        cui_bridge_data_table_get_cell(app, view->table, 0, 0, subject, sizeof subject, &needed);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    return view->set_count == 2 && view->archived == ((1u << 1) | (1u << 2)) &&
+                   !strcmp(subject, "Release notes")
+               ? CUI_BRIDGE_OK
+               : CUI_BRIDGE_INVALID_STATE;
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    bool multiple = false, pinned = false, custom_content = false;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--multi") && !multiple)
+            multiple = true;
+        else if (!strcmp(argv[i], "--pin") && !pinned)
+            pinned = true;
+        else if (!strcmp(argv[i], "--content") && !custom_content)
+            custom_content = true;
+        else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
+            font = argv[++i];
+        else {
+            fprintf(stderr, "Usage: %s [--multi] [--pin] [--content] [--native FONT_PATH]\n",
+                    argv[0]);
+            return EXIT_FAILURE;
+        }
+    }
+    if ((cui_bridge_notification_value_payloads_v1() & notification_mask) != notification_mask)
+        return EXIT_FAILURE;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                        .title_utf8 = "Message inbox",
+                                        .font_path_utf8 = font,
+                                        .width = 520,
+                                        .height = 340};
+    cui_bridge_status result;
+    inbox view = {.app = cui_bridge_create(&options, &result),
+                  .multiple = multiple,
+                  .pinned = pinned,
+                  .custom_content = custom_content};
+    if (view.app) {
+        if ((result = build_inbox(&view)) == CUI_BRIDGE_OK)
+            result = font ? cui_bridge_run(view.app, after_frame, &view) : headless(&view);
+        cui_bridge_destroy(view.app);
+    }
+    if (result == CUI_BRIDGE_OK || result == CUI_BRIDGE_CLOSED)
+        return EXIT_SUCCESS;
+    fprintf(stderr, "Inbox stopped with bridge status %d\n", (int)result);
+    return EXIT_FAILURE;
+}

@@ -11,9 +11,10 @@ uint32_t cui_bridge_button_group_versions(void) {
     return 0;
 }
 
-cui_bridge_status cui_bridge_poll_value_notification_v1(
-    cui_bridge_app *app, uint32_t size, uint32_t enabled, cui_bridge_notification_v1 *out,
-    char *text, uint32_t capacity, uint32_t *required) {
+cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t size,
+                                                        uint32_t enabled,
+                                                        cui_bridge_notification_v1 *out, char *text,
+                                                        uint32_t capacity, uint32_t *required) {
     (void)app;
     if (size != sizeof *out || enabled != CUI_BRIDGE_VALUE_DISCLOSURE_V1 || !capacity)
         return CUI_BRIDGE_INVALID_ARGUMENT;

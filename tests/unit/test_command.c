@@ -242,8 +242,7 @@ static void test_separator_before_heading(void) {
     assert(s.matched_count == 1);
     cui_command_focus(ui, 42, o);
     draw(ui, &s, entries, 4, o);
-    cui_event boundary = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP,
-                          .modifiers = CUI_MOD_META};
+    cui_event boundary = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP, .modifiers = CUI_MOD_META};
     assert(cui_queue_event(ui, boundary));
     draw(ui, &s, entries, 4, o);
     assert(cui_edit_get_state(edit).cursor == 0 && cui_event_consumed(ui, 0));

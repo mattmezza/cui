@@ -5,7 +5,8 @@
 
 uint32_t cui_bridge_notification_value_payloads_v1(void) {
     const char *mode = getenv("CUI_DIALOG_CLOSE_FIXTURE");
-    uint32_t categories = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | (1u << 31);
+    uint32_t categories =
+        CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | (1u << 31);
     if (!mode || strcmp(mode, "close-only") != 0)
         categories |= CUI_BRIDGE_VALUE_DIALOG_ACTION_V1;
     return categories;

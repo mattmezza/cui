@@ -1,10 +1,12 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
     attachment, check, combobox_notifications, command_notifications, cui_bridge_get_text,
-    cui_bridge_node_create, dialog, disclosure, input_submit, interaction_notifications,
-    menu_command_notifications, read_notification_text_v1, string, tree_notifications, App,
-    Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
-    RawNode, Result, SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
+    cui_bridge_node_create, data_table_columns, data_table_interactions, data_table_row_headers,
+    data_table_selection,
+    dialog, disclosure, input_submit, interaction_notifications, menu_command_notifications, string,
+    tree_notifications, App, Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node,
+    NotificationRawV1, NotificationV1, RawNode, Result, SelectionChangeV1, ValueNotificationPollV1,
+    NOTIFICATION_PAYLOAD_LIMIT, NOTIFICATION_PROTOCOL_ERROR, NOTIFICATION_TEXT_LIMIT,
 };
 use std::{
     collections::HashMap,
@@ -101,6 +103,12 @@ type Poll = unsafe extern "C" fn(
     *mut u32,
 ) -> u32;
 
+#[derive(Clone, Copy)]
+enum QueuePoll {
+    Group(Poll),
+    Collection(data_table_selection::CollectionPoll),
+}
+
 struct SelectionApi {
     set: Set,
     get: Get,
@@ -119,7 +127,7 @@ struct RawChange {
 }
 
 #[repr(C)]
-struct RawNotification {
+pub(super) struct RawNotification {
     struct_size: u32,
     schema_version: u32,
     notification: NotificationRawV1,
@@ -263,16 +271,39 @@ pub(super) enum DispatchEvent {
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
     AttachmentAction(RawNode, super::AttachmentActionNotificationV1),
     DisclosureChange(RawNode, super::DisclosureChangeNotificationV1),
+    DataTableColumn(RawNode, super::DataTableColumnNotificationV1),
+    DataTableRowHeader(RawNode, super::DataTableRowHeaderNotificationV1),
+    DataTableInteraction(RawNode, super::DataTableInteractionNotificationV1),
+    DataTableSelectionSet(RawNode, super::DataTableSelectionSetNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
     TreeChange(RawNode, super::TreeChangeNotificationV1),
     TreeActivation(RawNode, super::TreeActivationNotificationV1),
 }
 
-/// A copied native record with storage bounded by the bridge's child limit.
+/// A copied native record with bounded storage for optional collections.
 struct Queued {
     raw: RawNotification,
     text: String,
     selected: [RawNode; MAX_CHILDREN],
+    previous_set: Vec<super::DataTableSelectionPair>,
+    value_set: Vec<super::DataTableSelectionPair>,
+}
+
+impl Queued {
+    fn decode_selection_set(
+        self,
+        app: &App,
+    ) -> Result<super::DataTableSelectionSetNotificationV1> {
+        if self.raw.change != RawChange::default() {
+            return Err(NOTIFICATION_PROTOCOL_ERROR);
+        }
+        app.decode_data_table_selection_set(
+            self.raw.notification,
+            self.text,
+            self.previous_set,
+            self.value_set,
+        )
+    }
 }
 
 fn selection_handles(
@@ -429,7 +460,7 @@ impl App {
         &mut self,
     ) -> Result<Option<ButtonGroupNotificationV1>> {
         let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
-        let Some(event) = self.read_button_group_event(api.poll, true, None)? else {
+        let Some(event) = self.read_collection_event(QueuePoll::Group(api.poll), true, None)? else {
             return Ok(None);
         };
         if event.raw.change.mode == 0 {
@@ -443,15 +474,27 @@ impl App {
         }
     }
 
-    pub(super) fn poll_interaction_group_v1(
+    pub(super) fn poll_interaction_collection_v1(
         &self,
         enabled: u32,
+        collection: Option<data_table_selection::CollectionPoll>,
     ) -> Result<Option<crate::InteractionNotificationV1>> {
-        let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
-        let Some(event) = self.read_button_group_event(api.poll, true, Some(enabled))? else {
+        let (poll, enabled) = if let Some(poll) = collection {
+            (QueuePoll::Collection(poll), enabled | data_table_selection::CATEGORY_V1)
+        } else {
+            let api = selection().ok_or(Error::BUTTON_GROUP_SELECTION_UNAVAILABLE)?;
+            (QueuePoll::Group(api.poll), enabled)
+        };
+        let Some(event) = self.read_collection_event(poll, true, Some(enabled))? else {
             return Ok(None);
         };
         let raw = event.raw.notification;
+        if raw.payload_kind == data_table_selection::PAYLOAD_V1 {
+            return event
+                .decode_selection_set(self)
+                .map(crate::InteractionNotificationV1::DataTableSelectionSet)
+                .map(Some);
+        }
         let change = event.raw.change;
         if change.mode == 0 {
             return self.decode_interaction_value_v1(raw, event.text).map(Some);
@@ -484,9 +527,9 @@ impl App {
             .map(Some)
     }
 
-    fn read_button_group_event(
+    fn read_collection_event(
         &self,
-        poll: Poll,
+        poll: QueuePoll,
         allow_large_text: bool,
         interaction_mask: Option<u32>,
     ) -> Result<Option<Queued>> {
@@ -494,40 +537,84 @@ impl App {
         let mut selected = [RawNode::default(); MAX_CHILDREN];
         let mut count = 0;
         let mut required = 0;
-        let mut read = |text: &mut [u8]| {
+        let mut buffer = vec![0; 4097];
+        let mut previous_set = Vec::new();
+        let mut value_set = Vec::new();
+        let enabled = interaction_mask.unwrap_or(0);
+        let size = size_of::<RawNotification>() as u32;
+        for attempt in 0..2 {
+            let mut sets = data_table_selection::SetBuffers::new(&mut previous_set, &mut value_set);
+            // Both ABI envelopes have the same prefix and ButtonGroup descriptor.
             let status = unsafe {
-                poll(
-                    self.raw,
-                    size_of::<RawNotification>() as u32,
-                    interaction_mask.unwrap_or(0),
-                    &mut raw,
-                    text.as_mut_ptr().cast(),
-                    text.len() as u32,
-                    &mut required,
-                    selected.as_mut_ptr(),
-                    MAX_CHILDREN as u32,
-                    &mut count,
-                )
+                match poll {
+                    QueuePoll::Group(poll) => poll(
+                        self.raw,
+                        size,
+                        enabled,
+                        &mut raw,
+                        buffer.as_mut_ptr().cast(),
+                        buffer.len() as u32,
+                        &mut required,
+                        selected.as_mut_ptr(),
+                        MAX_CHILDREN as u32,
+                        &mut count,
+                    ),
+                    QueuePoll::Collection(poll) => poll(
+                        self.raw,
+                        size,
+                        enabled,
+                        &mut raw,
+                        buffer.as_mut_ptr().cast(),
+                        buffer.len() as u32,
+                        &mut required,
+                        selected.as_mut_ptr(),
+                        MAX_CHILDREN as u32,
+                        &mut count,
+                        &mut sets,
+                    ),
+                }
             };
-            if interaction_mask.is_some() && count as usize > MAX_CHILDREN {
-                return (NOTIFICATION_PROTOCOL_ERROR.0, required);
+            let [previous, value] = sets.required();
+            if (interaction_mask.is_some() && count as usize > MAX_CHILDREN)
+                || previous > data_table_selection::MAX_PAIRS
+                || value > data_table_selection::MAX_PAIRS
+            {
+                return Err(NOTIFICATION_PROTOCOL_ERROR);
             }
-            (status, required)
-        };
-        let mut buffer = if allow_large_text {
-            let Some(buffer) = read_notification_text_v1(read)? else {
-                return Ok(None);
-            };
-            buffer
-        } else {
-            let mut buffer = vec![0; 4097];
-            let (status, _) = read(&mut buffer);
-            if status == 1 {
-                return Ok(None);
+            match status {
+                0 => {
+                    if previous > previous_set.len() || value > value_set.len() {
+                        return Err(NOTIFICATION_PROTOCOL_ERROR);
+                    }
+                    previous_set.truncate(previous);
+                    value_set.truncate(value);
+                    break;
+                }
+                1 => return Ok(None),
+                5 if allow_large_text || matches!(poll, QueuePoll::Collection(_)) => {
+                    let required = required as usize;
+                    if required > buffer.len() && !allow_large_text {
+                        return Err(Error(5));
+                    }
+                    if required > NOTIFICATION_TEXT_LIMIT {
+                        return Err(NOTIFICATION_PAYLOAD_LIMIT);
+                    }
+                    let grows = required > buffer.len()
+                        || previous > previous_set.len()
+                        || value > value_set.len();
+                    if attempt != 0 || !grows {
+                        return Err(NOTIFICATION_PROTOCOL_ERROR);
+                    }
+                    buffer.resize(buffer.len().max(required), 0);
+                    previous_set.resize(previous, super::DataTableSelectionPair::default());
+                    value_set.resize(value, super::DataTableSelectionPair::default());
+                }
+                _ => {
+                    check(status)?;
+                    unreachable!();
+                }
             }
-            check(status)?;
-            buffer
-        };
+        }
         let notification = raw.notification;
         let legacy = notification.legacy;
         let length = notification.text_length as usize;
@@ -547,6 +634,8 @@ impl App {
             || required as usize != length + 1
             || count != raw.change.selected_count
             || (raw.change.mode == 0 && raw.change != RawChange::default())
+            || (notification.payload_kind != data_table_selection::PAYLOAD_V1
+                && (!previous_set.is_empty() || !value_set.is_empty()))
         {
             return Err(NOTIFICATION_PROTOCOL_ERROR);
         }
@@ -560,6 +649,8 @@ impl App {
             raw,
             text,
             selected,
+            previous_set,
+            value_set,
         }))
     }
 
@@ -623,10 +714,14 @@ impl App {
             | attachment_poll.map_or(0, |_| attachment::ACTION_MASK_V1)
             | command_poll.map_or(0, |_| command_notifications::CATEGORY_V1)
             | tree_poll.map_or(0, |(_, mask)| mask);
-        let Some(group_poll) = self
+        let group_poll = self
             .button_groups
             .poll
-            .filter(|_| !self.button_groups.callbacks.is_empty())
+            .filter(|_| !self.button_groups.callbacks.is_empty());
+        let collection = self.data_table_selection_handlers.poll;
+        let Some(poll) = collection
+            .map(QueuePoll::Collection)
+            .or(group_poll.map(QueuePoll::Group))
         else {
             if let Some(poll) = submit_poll
                 .or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
@@ -655,15 +750,21 @@ impl App {
                 .read_legacy_event()
                 .map(|event| event.map(|(raw, text)| DispatchEvent::Legacy(raw, text)));
         };
-        let Some(event) = self.read_button_group_event(
-            group_poll,
-            false,
+        let mask = mask | collection.map_or(0, |_| data_table_selection::CATEGORY_V1);
+        let Some(event) = self.read_collection_event(
+            poll,
+            collection.is_some() && group_poll.is_none() && submit_poll.is_some(),
             (mask != 0 || boolean_poll.is_some()).then_some(mask),
         )?
         else {
             return Ok(None);
         };
         let legacy = event.raw.notification.legacy;
+        if event.raw.notification.payload_kind == data_table_selection::PAYLOAD_V1 {
+            return event
+                .decode_selection_set(self)
+                .map(|change| Some(DispatchEvent::DataTableSelectionSet(legacy.node, change)));
+        }
         if event.raw.change.mode != 0 && self.button_groups.callbacks.contains_key(&legacy.node) {
             return self
                 .decode_button_group_change(event)
@@ -730,6 +831,15 @@ impl App {
                     },
                 ))
             }
+            data_table_row_headers::PAYLOAD_V1 => self
+                .decode_data_table_row_header(raw, text)
+                .map(|header| Some(DispatchEvent::DataTableRowHeader(raw.node, header))),
+            data_table_columns::PAYLOAD_V1 => self
+                .decode_data_table_column(raw, text)
+                .map(|column| Some(DispatchEvent::DataTableColumn(raw.node, column))),
+            data_table_interactions::PAYLOAD_V1 => self
+                .decode_data_table_interaction(raw, text)
+                .map(|interaction| Some(DispatchEvent::DataTableInteraction(raw.node, interaction))),
             disclosure::PAYLOAD_V1 => {
                 let change = self.decode_disclosure_change(raw, text)?;
                 Ok(Some(match self.disclosure_callbacks.route(&change) {

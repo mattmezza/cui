@@ -321,6 +321,45 @@ static cui_bridge_input_submit_notice_v1 go_notification_input_submit(const cui_
 static cui_bridge_disclosure_notice_v1 go_notification_disclosure(const cui_bridge_notification_v1 *n) {
  return n->payload.disclosure;
 }
+typedef struct {
+ uint32_t event_index, previous_row, row;
+ uint8_t reason, source, flags, reserved, previous_column, column, mode;
+ uint8_t previous_direction, direction, area;
+ uint16_t value_reserved;
+} go_data_table_interaction_v1;
+
+static go_data_table_interaction_v1 go_notification_data_table_interaction(const cui_bridge_notification_v1 *n) {
+ const cui_bridge_data_table_interaction_v1 *p = &n->payload.data_table_interaction;
+ go_data_table_interaction_v1 out = {
+  .event_index = p->event_index, .reason = p->reason, .source = p->source,
+  .flags = p->flags, .reserved = p->reserved,
+ };
+ switch (p->reason) {
+ case CUI_BRIDGE_DATA_TABLE_SELECTION_V1:
+  out.previous_row = p->value.selection.previous_row;
+  out.row = p->value.selection.row;
+  out.previous_column = p->value.selection.previous_column;
+  out.column = p->value.selection.column;
+  out.mode = p->value.selection.mode;
+  out.value_reserved = p->value.selection.reserved;
+  break;
+ case CUI_BRIDGE_DATA_TABLE_SORT_V1:
+  out.previous_column = p->value.sort.previous_column;
+  out.column = p->value.sort.column;
+  out.previous_direction = p->value.sort.previous_direction;
+  out.direction = p->value.sort.direction;
+  break;
+ case CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1:
+ case CUI_BRIDGE_DATA_TABLE_CONTEXT_V1:
+  out.row = p->value.target.row;
+  out.column = p->value.target.column;
+  out.area = p->value.target.area;
+  out.value_reserved = p->value.target.reserved;
+  break;
+ }
+ return out;
+}
+
 static int go_value_notification_category_supported(uint32_t mask) {
  notification_value_poll_fn poll;
  uint32_t enabled;
@@ -450,6 +489,235 @@ static int go_tree_row_activation_supported(void) { return go_tree_row_activatio
 static cui_bridge_status go_tree_row_activation(cui_bridge_app *app, cui_bridge_node tree, uint32_t enabled) {
  tree_row_activation_fn set = go_tree_row_activation_setter();
  return set ? set(app, tree, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+typedef struct {
+ uint32_t event_index, previous_index, index;
+ float previous_width, width;
+ uint8_t reason, source, flags, column;
+} go_data_table_geometry_v1;
+
+static go_data_table_geometry_v1 go_notification_data_table_geometry(const cui_bridge_notification_v1 *n) {
+ const cui_bridge_data_table_geometry_v1 *p = &n->payload.data_table_geometry;
+ go_data_table_geometry_v1 out = {
+  .event_index = p->event_index, .reason = p->reason, .source = p->source,
+  .flags = p->flags, .column = p->column,
+ };
+ if (p->reason == CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1) {
+  out.previous_width = p->value.resize.previous_width;
+  out.width = p->value.resize.width;
+ } else if (p->reason == CUI_BRIDGE_DATA_TABLE_COLUMN_MOVE_V1) {
+  out.previous_index = p->value.move.previous_index;
+  out.index = p->value.move.index;
+ }
+ return out;
+}
+typedef cui_bridge_status (*data_table_configure_columns_fn)(
+ cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_column_layout_v1 *, uint32_t, uint32_t);
+typedef cui_bridge_status (*data_table_get_column_layout_fn)(
+ cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t, cui_bridge_data_table_column_layout_v1 *, uint32_t *);
+typedef cui_bridge_status (*data_table_set_uint32_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+typedef struct {
+ data_table_configure_columns_fn configure;
+ data_table_get_column_layout_fn get;
+} go_data_table_columns_api;
+
+static go_data_table_columns_api go_data_table_columns(void) {
+ go_data_table_columns_api api = {0};
+ if (bridge_lib) {
+  go_load_optional_symbol(&api.configure, sizeof api.configure, "cui_bridge_data_table_configure_columns_v1");
+  go_load_optional_symbol(&api.get, sizeof api.get, "cui_bridge_data_table_get_column_layout_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  api.configure = cui_bridge_data_table_configure_columns_v1;
+  api.get = cui_bridge_data_table_get_column_layout_v1;
+ }
+#endif
+ return api;
+}
+static int go_data_table_columns_supported(void) {
+ go_data_table_columns_api api = go_data_table_columns();
+ return api.configure && api.get;
+}
+static cui_bridge_status go_configure_table_columns(
+ cui_bridge_app *app, cui_bridge_node table, const cui_bridge_data_table_column_layout_v1 *columns, uint32_t count) {
+ go_data_table_columns_api api = go_data_table_columns();
+ return api.configure && api.get
+     ? api.configure(app, table, columns, count, sizeof *columns)
+     : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+static cui_bridge_status go_get_table_column_layout(
+ cui_bridge_app *app, cui_bridge_node table, uint32_t source, cui_bridge_data_table_column_layout_v1 *out, uint32_t *display) {
+ go_data_table_columns_api api = go_data_table_columns();
+ return api.configure && api.get
+     ? api.get(app, table, source, sizeof *out, out, display)
+     : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+static data_table_set_uint32_fn go_data_table_column_event_setter(void) {
+ data_table_set_uint32_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_data_table_set_column_events_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_data_table_set_column_events_v1;
+#endif
+ return set && go_value_notification_category_supported(CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1)
+     ? set : NULL;
+}
+static int go_data_table_column_events_supported(void) { return go_data_table_column_event_setter() != NULL; }
+static cui_bridge_status go_set_data_table_column_events(cui_bridge_app *app, cui_bridge_node table, uint32_t enabled) {
+ data_table_set_uint32_fn set = go_data_table_column_event_setter();
+ return set ? set(app, table, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+typedef cui_bridge_status (*data_table_get_pinned_count_fn)(cui_bridge_app *, cui_bridge_node, uint32_t *);
+typedef struct {
+ data_table_set_uint32_fn set;
+ data_table_get_pinned_count_fn get;
+} go_column_pinning_api;
+
+static go_column_pinning_api go_column_pinning(void) {
+ go_column_pinning_api api = {0};
+ if (bridge_lib) {
+  go_load_optional_symbol(&api.set, sizeof api.set, "cui_bridge_data_table_set_pinned_column_count_v1");
+  go_load_optional_symbol(&api.get, sizeof api.get, "cui_bridge_data_table_get_pinned_column_count_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  api.set = cui_bridge_data_table_set_pinned_column_count_v1;
+  api.get = cui_bridge_data_table_get_pinned_column_count_v1;
+ }
+#endif
+ return api;
+}
+
+static int go_column_pinning_supported(void) {
+ go_column_pinning_api api = go_column_pinning();
+ return api.set && api.get;
+}
+static cui_bridge_status go_pin_table_columns(cui_bridge_app *app, cui_bridge_node table, uint32_t count) {
+ go_column_pinning_api api = go_column_pinning();
+ return api.set && api.get ? api.set(app, table, count) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+static cui_bridge_status go_pinned_column_count(cui_bridge_app *app, cui_bridge_node table, uint32_t *count) {
+ go_column_pinning_api api = go_column_pinning();
+ return api.set && api.get ? api.get(app, table, count) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+static data_table_set_uint32_fn go_table_loading_setter(void) {
+ data_table_set_uint32_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_data_table_set_loading_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_data_table_set_loading_v1;
+#endif
+ return set;
+}
+static int go_table_loading_supported(void) { return go_table_loading_setter() != NULL; }
+static cui_bridge_status go_set_table_loading(cui_bridge_app *app, cui_bridge_node table, uint32_t loading) {
+ data_table_set_uint32_fn set = go_table_loading_setter();
+ return set ? set(app, table, loading) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+typedef cui_bridge_status (*data_table_create_content_fn)(
+ cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t, const char *, cui_bridge_node *);
+static data_table_create_content_fn go_table_content_factory(void) {
+ data_table_create_content_fn create = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&create, sizeof create, "cui_bridge_data_table_content_create_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  create = cui_bridge_data_table_content_create_v1;
+#endif
+ return create;
+}
+static int go_table_content_supported(void) { return go_table_content_factory() != NULL; }
+static cui_bridge_status go_create_table_content(cui_bridge_app *app, cui_bridge_node table,
+ uint32_t row, uint32_t column, const char *key, cui_bridge_node *out) {
+ data_table_create_content_fn create = go_table_content_factory();
+ return create ? create(app, table, row, column, key, out) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+typedef cui_bridge_status (*data_table_configure_row_headers_fn)(
+ cui_bridge_app *, cui_bridge_node, uint32_t, float);
+typedef cui_bridge_status (*data_table_row_header_bounds_fn)(
+ cui_bridge_app *, cui_bridge_node, uint32_t, cui_bridge_rect *);
+typedef struct {
+ data_table_configure_row_headers_fn configure;
+ data_table_row_header_bounds_fn bounds;
+} go_row_header_layout_api;
+
+static go_row_header_layout_api go_row_header_layout(void) {
+ go_row_header_layout_api api = {0};
+ if (bridge_lib) {
+  go_load_optional_symbol(&api.configure, sizeof api.configure, "cui_bridge_data_table_configure_row_headers_v1");
+  go_load_optional_symbol(&api.bounds, sizeof api.bounds, "cui_bridge_data_table_row_header_bounds_v1");
+ }
+#if defined(CUI_GO_STATIC)
+ else {
+  api.configure = cui_bridge_data_table_configure_row_headers_v1;
+  api.bounds = cui_bridge_data_table_row_header_bounds_v1;
+ }
+#endif
+ return api;
+}
+
+static int go_row_header_layout_supported(void) {
+ go_row_header_layout_api api = go_row_header_layout();
+ return api.configure && api.bounds;
+}
+
+static cui_bridge_status go_configure_table_row_headers(
+ cui_bridge_app *app, cui_bridge_node table, uint32_t enabled, float width) {
+ go_row_header_layout_api api = go_row_header_layout();
+ return api.configure && api.bounds ? api.configure(app, table, enabled, width) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+static cui_bridge_status go_table_row_header_bounds(
+ cui_bridge_app *app, cui_bridge_node table, uint32_t key, cui_bridge_rect *out) {
+ go_row_header_layout_api api = go_row_header_layout();
+ return api.configure && api.bounds ? api.bounds(app, table, key, out) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+static data_table_set_uint32_fn go_row_header_event_setter(void) {
+ data_table_set_uint32_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_data_table_set_row_header_events_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_data_table_set_row_header_events_v1;
+#endif
+ return set && go_value_notification_category_supported(CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1)
+     ? set : NULL;
+}
+
+static int go_row_header_events_supported(void) { return go_row_header_event_setter() != NULL; }
+static cui_bridge_status go_set_row_header_events(cui_bridge_app *app, cui_bridge_node table, uint32_t enabled) {
+ data_table_set_uint32_fn set = go_row_header_event_setter();
+ return set ? set(app, table, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
+}
+
+static cui_bridge_data_table_row_header_notice_v1 go_notification_row_header(
+ const cui_bridge_notification_v1 *event) {
+ return event->payload.data_table_row_header;
+}
+
+typedef cui_bridge_status (*data_table_interaction_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
+static data_table_interaction_fn go_data_table_interaction_setter(void) {
+ data_table_interaction_fn set = NULL;
+ if (bridge_lib)
+  go_load_optional_symbol(&set, sizeof set, "cui_bridge_data_table_set_interactions_v1");
+#if defined(CUI_GO_STATIC)
+ else
+  set = cui_bridge_data_table_set_interactions_v1;
+#endif
+ return set && go_value_notification_category_supported(CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1)
+     ? set : NULL;
+}
+static int go_data_table_interactions_supported(void) { return go_data_table_interaction_setter() != NULL; }
+static cui_bridge_status go_set_data_table_interactions(cui_bridge_app *app, cui_bridge_node table, uint32_t enabled) {
+ data_table_interaction_fn set = go_data_table_interaction_setter();
+ return set ? set(app, table, enabled) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
 typedef cui_bridge_status (*input_submit_fn)(cui_bridge_app *, cui_bridge_node, uint32_t);
 static input_submit_fn go_input_submit_setter(void) {
@@ -968,6 +1236,8 @@ static cui_bridge_status go_button_paint(cui_bridge_app *a, cui_bridge_node n, u
  return button_paint ? button_paint(a, n, phase, paint) : CUI_BRIDGE_BACKEND_UNAVAILABLE;
 }
 
+#include "data_table_selection_internal.h"
+
 static uint32_t button_group_versions;
 static cui_bridge_status (*button_group_configure)(cui_bridge_app *, cui_bridge_node, uint32_t, uint32_t);
 static cui_bridge_status (*button_group_set)(cui_bridge_app *, cui_bridge_node, uint32_t, const cui_bridge_node *, uint32_t);
@@ -1310,6 +1580,7 @@ static int bridge_open(const char *path) {
  go_button_focus_initialize();
  go_button_paint_initialize();
  go_button_group_initialize();
+ go_table_selection_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
  go_kbd_stroke_initialize();
@@ -1365,6 +1636,7 @@ static int bridge_open(const char *path) {
  go_button_focus_initialize();
  go_button_paint_initialize();
  go_button_group_initialize();
+ go_table_selection_initialize();
  go_attachment_initialize();
  go_carousel_initialize();
  go_kbd_stroke_initialize();
@@ -1443,7 +1715,9 @@ const (
 		C.CUI_BRIDGE_VALUE_COMBOBOX_V1 |
 		C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | C.CUI_BRIDGE_VALUE_DISCLOSURE_V1 |
-		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
+		C.CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | C.CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
+		C.CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 |
+		C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 | C.CUI_BRIDGE_VALUE_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
 		C.CUI_BRIDGE_VALUE_DATE_V1 | C.CUI_BRIDGE_VALUE_TIME_V1 | C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1
 )
@@ -1462,20 +1736,24 @@ type App struct {
 	running                          bool
 	buttonGroupEvents                bool
 	// Retain typed dispatch after disabling capture because records may be queued.
-	inputSubmitEvents       bool
-	dialogCallbacks         dialogCallbackCategories
-	booleanChangeEvents     bool
-	scalarChangeHandlers    int
-	textChangeHandlers      int
-	selectionChangeHandlers int
-	comboboxEvents          bool
-	pickerEvents            pickerCallbackMask
-	menuCommandEvents       bool
-	attachmentActionEvents  bool
-	disclosureChangeEvents  bool
-	commandEvents           bool
-	treeChangeEvents        bool
-	treeActivationEvents    bool
+	inputSubmitEvents           bool
+	dialogCallbacks             dialogCallbackCategories
+	booleanChangeEvents         bool
+	scalarChangeHandlers        int
+	textChangeHandlers          int
+	selectionChangeHandlers     int
+	comboboxEvents              bool
+	pickerEvents                pickerCallbackMask
+	menuCommandEvents           bool
+	attachmentActionEvents      bool
+	disclosureChangeEvents      bool
+	dataTableInteractionEvents  bool
+	dataTableRowHeaderEvents    bool
+	dataTableColumnEvents       bool
+	dataTableSelectionSetEvents bool
+	commandEvents               bool
+	treeChangeEvents            bool
+	treeActivationEvents        bool
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1486,31 +1764,47 @@ type Options struct {
 	MaxNodes, MaxEvents      uint32
 }
 type Node struct {
-	popoverOptions           *PopoverOptions
-	inputLayout              *InputLayout
-	inputHint                string
-	textareaLayout           *TextareaLayout
-	suppressedEditKeys       []EditKeyChord
-	captureSubmit            bool
-	onSubmit                 func(InputSubmitNotificationV1)
-	dialogOptions            *DialogOptions
-	dialogSlot               DialogSlotRole
-	dialogAction             DialogAction
-	dialogActionHandler      func(DialogActionNotificationV1)
-	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
-	comboboxChangeHandler    func(ComboBoxChangeNotificationV1)
-	booleanChangeHandler     func(BooleanChangeNotificationV1)
-	scalarChangeHandler      func(ScalarChangeNotificationV1)
-	textChangeHandler        func(TextChangeNotificationV1)
-	selectionChangeHandler   func(SelectionChangeNotificationV1)
-	pickerCallbacks          pickerCallbacks
-	menuCommandHandler       func(MenuCommandNotificationV1)
-	attachmentActionHandler  func(AttachmentActionNotificationV1)
-	disclosureChangeHandler  func(DisclosureChangeNotificationV1)
-	commandChangeHandler     func(CommandNotificationV1)
-	commandActivateHandler   func(CommandNotificationV1)
-	treeChangeHandler        func(TreeChangeNotificationV1)
-	treeActivateHandler      func(TreeActivationNotificationV1)
+	popoverOptions                  *PopoverOptions
+	inputLayout                     *InputLayout
+	inputHint                       string
+	textareaLayout                  *TextareaLayout
+	suppressedEditKeys              []EditKeyChord
+	captureSubmit                   bool
+	onSubmit                        func(InputSubmitNotificationV1)
+	dialogOptions                   *DialogOptions
+	dialogSlot                      DialogSlotRole
+	dialogAction                    DialogAction
+	dialogActionHandler             func(DialogActionNotificationV1)
+	closeNotificationHandler        func(DialogCompletedCloseNotificationV1)
+	comboboxChangeHandler           func(ComboBoxChangeNotificationV1)
+	booleanChangeHandler            func(BooleanChangeNotificationV1)
+	scalarChangeHandler             func(ScalarChangeNotificationV1)
+	textChangeHandler               func(TextChangeNotificationV1)
+	selectionChangeHandler          func(SelectionChangeNotificationV1)
+	pickerCallbacks                 pickerCallbacks
+	menuCommandHandler              func(MenuCommandNotificationV1)
+	attachmentActionHandler         func(AttachmentActionNotificationV1)
+	disclosureChangeHandler         func(DisclosureChangeNotificationV1)
+	captureDataTableInteractions    bool
+	dataTableInteractionHandler     func(DataTableInteractionNotificationV1)
+	tableRowHeaders                 bool
+	tableRowHeaderWidth             float32
+	captureDataTableRowHeaderEvents bool
+	dataTableRowHeaderHandler       func(DataTableRowHeaderNotificationV1)
+	tablePinnedColumnCount          uint32
+	tableLoading                    bool
+	tableContent                    *dataTableContentAddress
+	tableColumns                    []DataTableColumnLayout
+	captureDataTableColumnEvents    bool
+	dataTableColumnHandler          func(DataTableColumnNotificationV1)
+	tableSelectionCapacity          uint32
+	initialTableSelection           []DataTableSelectionPair
+	captureDataTableSelectionSets   bool
+	dataTableSelectionSetHandler    func(DataTableSelectionSetNotificationV1)
+	commandChangeHandler            func(CommandNotificationV1)
+	commandActivateHandler          func(CommandNotificationV1)
+	treeChangeHandler               func(TreeChangeNotificationV1)
+	treeActivateHandler             func(TreeActivationNotificationV1)
 
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
@@ -2249,6 +2543,10 @@ func (a *App) Close() error {
 		n.menuCommandHandler = nil
 		n.attachmentActionHandler = nil
 		n.disclosureChangeHandler = nil
+		n.dataTableInteractionHandler = nil
+		n.dataTableRowHeaderHandler = nil
+		n.dataTableColumnHandler = nil
+		n.dataTableSelectionSetHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		n.treeChangeHandler, n.treeActivateHandler = nil, nil
 		if n.buttonGroup != nil {
@@ -2866,6 +3164,10 @@ func (a *App) Mount(root *Node) error {
 	usesMenuCommands := false
 	usesAttachmentCallbacks := false
 	usesDisclosureCallbacks := false
+	usesDataTableInteractions := false
+	usesDataTableRowHeaderEvents := false
+	usesDataTableColumnEvents := false
+	usesDataTableSelectionSetCallbacks := false
 	usesCommands := false
 	usesTreeChanges := false
 	usesTreeActivations := false
@@ -3001,6 +3303,56 @@ func (a *App) Mount(root *Node) error {
 			}
 			usesDisclosureCallbacks = true
 		}
+		if n.captureDataTableInteractions {
+			if !n.hasTableData {
+				return errors.New("DataTable interactions require column headers")
+			}
+			if !usesDataTableInteractions && C.go_data_table_interactions_supported() == 0 {
+				return ErrDataTableInteractionsUnavailable
+			}
+			usesDataTableInteractions = true
+		}
+		if n.tableRowHeaders || n.captureDataTableRowHeaderEvents {
+			if !n.hasTableData {
+				return errors.New("DataTable row headers require a bound matrix")
+			}
+			if n.tableRowHeaders && C.go_row_header_layout_supported() == 0 {
+				return ErrDataTableRowHeadersUnavailable
+			}
+			if n.captureDataTableRowHeaderEvents {
+				if !usesDataTableRowHeaderEvents && C.go_row_header_events_supported() == 0 {
+					return ErrDataTableRowHeaderEventsUnavailable
+				}
+				usesDataTableRowHeaderEvents = true
+			}
+		}
+		if n.tableColumns != nil && C.go_data_table_columns_supported() == 0 {
+			return ErrDataTableColumnsUnavailable
+		}
+		if n.tablePinnedColumnCount != 0 && C.go_column_pinning_supported() == 0 {
+			return ErrDataTableColumnPinningUnavailable
+		}
+		if n.tableLoading && C.go_table_loading_supported() == 0 {
+			return ErrDataTableLoadingUnavailable
+		}
+		if n.tableSelectionCapacity != 0 && C.go_table_selection_supported() == 0 {
+			return ErrDataTableMultiSelectionUnavailable
+		}
+		if n.captureDataTableSelectionSets {
+			if err := a.requireDataTableSelectionSetEvents(); err != nil {
+				return err
+			}
+			usesDataTableSelectionSetCallbacks = usesDataTableSelectionSetCallbacks || n.dataTableSelectionSetHandler != nil
+		}
+		if n.captureDataTableColumnEvents {
+			if !n.hasTableData {
+				return errors.New("DataTable column event capture requires column headers")
+			}
+			if !usesDataTableColumnEvents && C.go_data_table_column_events_supported() == 0 {
+				return ErrDataTableColumnEventsUnavailable
+			}
+			usesDataTableColumnEvents = true
+		}
 		if (n.commandChangeHandler != nil || n.commandActivateHandler != nil) && !usesCommands {
 			if err := a.requireCommandCallbacks(); err != nil {
 				return err
@@ -3012,6 +3364,12 @@ func (a *App) Mount(root *Node) error {
 		}
 		if err := a.validateCarouselSlots(n, parent); err != nil {
 			return err
+		}
+		if err := validateDataTableContent(n, parent); err != nil {
+			return err
+		}
+		if n.tableContent != nil && C.go_table_content_supported() == 0 {
+			return ErrDataTableContentUnavailable
 		}
 		if n.kbdStyle != nil && C.go_kbd_style_supported() == 0 {
 			return ErrKbdStyleUnavailable
@@ -3236,7 +3594,7 @@ func (a *App) Mount(root *Node) error {
 			return errors.New("duplicate key")
 		}
 		keys[n.key] = true
-		if n.kind >= 3 && n.kind != 52 && n.kind != 15 && n.kind != 17 && n.kind != 18 && n.kind != 19 && n.kind != 20 && n.kind != 21 && n.kind != 22 && n.kind != 23 && n.kind != 24 && n.kind != 26 && n.kind != 27 && n.kind != 29 && n.kind != 33 && n.kind != 40 && n.kind != 41 && n.kind != 44 && n.kind != 45 && n.kind != 46 && n.kind != 47 && n.kind != 48 && n.kind != 49 && n.kind != 54 && n.kind != 60 && n.kind != 61 && n.kind != 62 && n.kind != 63 && n.kind != 64 && n.kind != 65 && n.kind != 66 && n.kind != 70 && n.kind != 73 && n.kind != 74 && n.kind != 75 && n.kind != 76 && n.kind != 78 && n.kind != 79 && n.kind != 80 && n.kind != configuredBadgeKind && n.kind != buttonGroupKind && n.dialogOptions == nil && len(n.children) > 0 {
+		if n.kind >= 3 && n.kind != 52 && n.kind != 15 && n.kind != 17 && n.kind != 18 && n.kind != 19 && n.kind != 20 && n.kind != 21 && n.kind != 22 && n.kind != 23 && n.kind != 24 && n.kind != 26 && n.kind != 27 && n.kind != 29 && n.kind != 33 && n.kind != 40 && n.kind != 41 && n.kind != 44 && n.kind != 45 && n.kind != 46 && n.kind != 47 && n.kind != 48 && n.kind != 49 && n.kind != 54 && n.kind != 60 && n.kind != 61 && n.kind != 62 && n.kind != 63 && n.kind != 64 && n.kind != 65 && n.kind != 66 && n.kind != 70 && n.kind != int(C.CUI_BRIDGE_DATA_TABLE) && n.kind != 73 && n.kind != 74 && n.kind != 75 && n.kind != 76 && n.kind != 78 && n.kind != 79 && n.kind != 80 && n.kind != configuredBadgeKind && n.kind != buttonGroupKind && n.dialogOptions == nil && len(n.children) > 0 {
 			return errors.New("leaf has children")
 		}
 		if (n.kind == 54 || n.kind == 60 || n.kind == 64 || n.kind == 66 || n.kind == 73 || n.kind == 74 || n.kind == 75 || n.kind == 79) && len(n.children) > 64 {
@@ -3250,7 +3608,7 @@ func (a *App) Mount(root *Node) error {
 			}
 		}
 		for _, ch := range n.children {
-			if err := visit(ch, n, d+1, content || n.radioContent || n.carouselSlot != 0,
+			if err := visit(ch, n, d+1, content || n.radioContent || n.carouselSlot != 0 || n.tableContent != nil,
 				attachmentContent || n.attachmentSlot != 0, notificationContent || n.notificationSlot != 0,
 				settingsContent || n.kind == int(C.CUI_BRIDGE_SETTINGS)); err != nil {
 				return err
@@ -3295,6 +3653,10 @@ func (a *App) Mount(root *Node) error {
 		} else if n.attachmentSlot != 0 {
 			if e := result(C.go_attachment_slot_create(a.ptr, p, C.uint32_t(n.attachmentSlot), key, C.float(n.attachmentSlotWidth), &h)); e != nil {
 				return e
+			}
+		} else if address := n.tableContent; address != nil {
+			if err := result(C.go_create_table_content(a.ptr, p, C.uint32_t(address.row), C.uint32_t(address.column), key, &h)); err != nil {
+				return err
 			}
 		} else if n.carouselSlot != 0 {
 			if e := result(C.go_carousel_create_slot(a.ptr, p, C.uint32_t(n.carouselSlot), key, &h)); e != nil {
@@ -3459,6 +3821,41 @@ func (a *App) Mount(root *Node) error {
 			if e := n.applyTable(n.tableHeaders, n.tableRows, n.tableRowKeys, n.tableRowCapacity); e != nil {
 				return e
 			}
+			if n.tablePinnedColumnCount != 0 {
+				if e := result(C.go_pin_table_columns(a.ptr, h, C.uint32_t(n.tablePinnedColumnCount))); e != nil {
+					return e
+				}
+			}
+			if n.tableLoading {
+				if e := result(C.go_set_table_loading(a.ptr, h, 1)); e != nil {
+					return e
+				}
+			}
+			if n.tableRowHeaders {
+				if e := result(C.go_configure_table_row_headers(a.ptr, h, 1, C.float(n.tableRowHeaderWidth))); e != nil {
+					return e
+				}
+			}
+			if n.captureDataTableRowHeaderEvents {
+				if e := result(C.go_set_row_header_events(a.ptr, h, 1)); e != nil {
+					return e
+				}
+			}
+			if n.tableColumns != nil {
+				if e := n.applyDataTableColumns(n.tableColumns); e != nil {
+					return e
+				}
+			}
+			if n.captureDataTableColumnEvents {
+				if e := result(C.go_set_data_table_column_events(a.ptr, h, 1)); e != nil {
+					return e
+				}
+			}
+			if n.captureDataTableInteractions {
+				if e := result(C.go_set_data_table_interactions(a.ptr, h, 1)); e != nil {
+					return e
+				}
+			}
 		}
 		if n.tableLoadMore {
 			if e := n.ConfigureLoadMore(true, n.tableLoadMoreThreshold); e != nil {
@@ -3467,6 +3864,21 @@ func (a *App) Mount(root *Node) error {
 		}
 		if n.hasTableSelectionMode {
 			if e := result(C.go_data_table_set_selection_mode(a.ptr, h, C.uint32_t(n.tableSelectionMode))); e != nil {
+				return e
+			}
+		}
+		if n.tableSelectionCapacity != 0 {
+			if e := result(C.go_table_selection_configure(a.ptr, h, C.uint32_t(n.tableSelectionCapacity))); e != nil {
+				return e
+			}
+			if len(n.initialTableSelection) != 0 {
+				if e := n.applyDataTableSelectionSet(n.initialTableSelection); e != nil {
+					return e
+				}
+			}
+		}
+		if n.captureDataTableSelectionSets {
+			if e := result(C.go_table_selection_capture(a.ptr, h, 1)); e != nil {
 				return e
 			}
 		}
@@ -3879,6 +4291,10 @@ func (a *App) Mount(root *Node) error {
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
 	a.attachmentActionEvents = a.attachmentActionEvents || usesAttachmentCallbacks
 	a.disclosureChangeEvents = a.disclosureChangeEvents || usesDisclosureCallbacks
+	a.dataTableInteractionEvents = a.dataTableInteractionEvents || usesDataTableInteractions
+	a.dataTableRowHeaderEvents = a.dataTableRowHeaderEvents || usesDataTableRowHeaderEvents
+	a.dataTableColumnEvents = a.dataTableColumnEvents || usesDataTableColumnEvents
+	a.dataTableSelectionSetEvents = a.dataTableSelectionSetEvents || usesDataTableSelectionSetCallbacks
 	a.commandEvents = a.commandEvents || usesCommands
 	a.treeChangeEvents = a.treeChangeEvents || usesTreeChanges
 	a.treeActivationEvents = a.treeActivationEvents || usesTreeActivations
@@ -4392,18 +4808,20 @@ func decodeValueNotificationTextV1(raw C.cui_bridge_notification_v1, buffer []by
 	}
 	tag := raw.payload_kind
 	legacyType := raw.kind
-	if tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND {
+	request := raw.kind == C.CUI_BRIDGE_NOTIFY_REQUEST &&
+		(tag == C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION || tag == C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
+	if tag == C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND || request {
 		legacyType = C.CUI_BRIDGE_EVENT_CHANGE
 	}
 	if requiredCopy != uint32(raw.text_length)+1 || raw.legacy.text_length != raw.text_length ||
 		raw.legacy.frame_sequence != raw.frame_sequence || raw.legacy.node != raw.node || C.uint32_t(raw.legacy._type) != legacyType ||
-		raw.kind < 1 || raw.kind > C.CUI_BRIDGE_NOTIFY_SUBMIT ||
+		raw.kind < 1 || (raw.kind > C.CUI_BRIDGE_NOTIFY_SUBMIT && !request) ||
 		(raw.kind == C.CUI_BRIDGE_NOTIFY_SUBMIT) != (tag == C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) ||
 		((raw.flags&1 != 0) != (raw.frame_sequence != 0)) {
 		return "", errors.New("invalid value notification V1 metadata")
 	}
 	optional := (tag >= C.CUI_BRIDGE_PAYLOAD_SCALAR && tag <= C.CUI_BRIDGE_PAYLOAD_SELECTION) ||
-		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_DISCLOSURE)
+		(tag >= C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION && tag <= C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
 	if optional && enabled&(1<<tag) == 0 {
 		return "", errors.New("unnegotiated value notification V1 payload")
 	}
@@ -4520,6 +4938,18 @@ func (a *App) Dispatch() (int, error) {
 		if a.disclosureChangeEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_DISCLOSURE_V1
 		}
+		if a.dataTableInteractionEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1
+		}
+		if a.dataTableRowHeaderEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1
+		}
+		if a.dataTableColumnEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1
+		}
+		if a.dataTableSelectionSetEvents {
+			dispatchMask |= C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1
+		}
 		if a.commandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_COMMAND_V1
 		}
@@ -4553,8 +4983,36 @@ func (a *App) Dispatch() (int, error) {
 			}
 			return count, nil
 		}
+		if set := delivery.dataTableSelectionSet; set != nil &&
+			(set.Node == nil || set.Node.dataTableSelectionSetHandler == nil) {
+			continue
+		}
+		if header := delivery.dataTableRowHeader; header != nil &&
+			(header.Node == nil || header.Node.dataTableRowHeaderHandler == nil) {
+			continue
+		}
+		if column := delivery.dataTableColumn; column != nil &&
+			(column.Node == nil || column.Node.dataTableColumnHandler == nil) {
+			continue
+		}
+		if table := delivery.dataTableInteraction; table != nil &&
+			(table.Node == nil || table.Node.dataTableInteractionHandler == nil) {
+			continue
+		}
 		count++
 		switch {
+		case delivery.dataTableSelectionSet != nil:
+			notice := delivery.dataTableSelectionSet
+			notice.Node.dataTableSelectionSetHandler(*notice)
+		case delivery.dataTableRowHeader != nil:
+			notice := delivery.dataTableRowHeader
+			notice.Node.dataTableRowHeaderHandler(*notice)
+		case delivery.dataTableColumn != nil:
+			notice := delivery.dataTableColumn
+			notice.Node.dataTableColumnHandler(*notice)
+		case delivery.dataTableInteraction != nil:
+			notice := delivery.dataTableInteraction
+			notice.Node.dataTableInteractionHandler(*notice)
 		case delivery.booleanChange != nil:
 			delivery.booleanChange.Node.booleanChangeHandler(*delivery.booleanChange)
 		case delivery.scalarChange != nil:
@@ -4688,6 +5146,10 @@ func (n *Node) Remove() error {
 		x.menuCommandHandler = nil
 		x.attachmentActionHandler = nil
 		x.disclosureChangeHandler = nil
+		x.dataTableInteractionHandler = nil
+		x.dataTableRowHeaderHandler = nil
+		x.dataTableColumnHandler = nil
+		x.dataTableSelectionSetHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		x.treeChangeHandler, x.treeActivateHandler = nil, nil
 		if x.buttonGroup != nil {
@@ -6480,6 +6942,7 @@ func (n *Node) SelectionMode(mode TableSelectionMode) *Node {
 	}
 	n.tableSelectionMode = uint32(mode)
 	n.hasTableSelectionMode = true
+	n.initialTableSelection = nil
 	return n
 }
 
@@ -6603,6 +7066,23 @@ func (n *Node) setTable(headers []string, rows [][]string, rowKeys []uint32, cap
 			return err
 		}
 	}
+	if rowKeys == nil || len(headers) != len(n.tableHeaders) {
+		n.tableColumns = nil
+		n.tablePinnedColumnCount = 0
+		n.initialTableSelection = nil
+	} else if len(n.initialTableSelection) > 0 {
+		keys := make(map[uint32]bool, len(rowKeys))
+		for _, key := range rowKeys {
+			keys[key] = true
+		}
+		kept := n.initialTableSelection[:0]
+		for _, pair := range n.initialTableSelection {
+			if pair.RowKey == 0 || keys[pair.RowKey] {
+				kept = append(kept, pair)
+			}
+		}
+		n.initialTableSelection = kept
+	}
 	n.tableHeaders = copyTableRow(headers, capacity != 0)
 	n.tableRows = make([][]string, len(rows))
 	for i, row := range rows {
@@ -6630,6 +7110,617 @@ func copyTableRow(row []string, cloneText bool) []string {
 
 // applyTable receives an already validated snapshot. C copies the contents
 // synchronously. Every pointer in the Go vector addresses temporary C memory.
+// SupportsDataTableInteractions reports whether the provider offers both
+// per-table capture and the exact V1 notification category.
+func (a *App) SupportsDataTableInteractions() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_data_table_interactions_supported() != 0, nil
+}
+
+// SetDataTableInteractionCapture controls future snapshots for a DataTable.
+// Capture starts disabled and preserves legacy summaries. For an unmounted
+// node, bind column headers before mounting. Disabling preserves queued records.
+func (n *Node) SetDataTableInteractionCapture(enabled bool) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("interaction capture requires a live or unmounted DataTable")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if n.captureDataTableInteractions == enabled {
+			return nil
+		}
+		if !n.hasTableData {
+			return errors.New("DataTable interactions require column headers")
+		}
+		if C.go_data_table_interactions_supported() == 0 {
+			return ErrDataTableInteractionsUnavailable
+		}
+		if err := result(C.go_set_data_table_interactions(n.app.ptr, n.handle, C.uint32_t(btoi(enabled)))); err != nil {
+			return err
+		}
+		n.app.dataTableInteractionEvents = n.app.dataTableInteractionEvents || enabled
+	}
+	n.captureDataTableInteractions = enabled
+	return nil
+}
+
+// SetDataTableInteractionHandler observes exact operations during Dispatch.
+// Installing a handler enables capture. Passing nil removes the handler
+// while leaving capture available to PollInteractionNotificationV1.
+func (n *Node) SetDataTableInteractionHandler(handler func(DataTableInteractionNotificationV1)) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("interaction handler requires a live or unmounted DataTable")
+	}
+	if handler != nil {
+		if err := n.SetDataTableInteractionCapture(true); err != nil {
+			return err
+		}
+	} else if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+	}
+	n.dataTableInteractionHandler = handler
+	return nil
+}
+
+// SupportsDataTableMultiSelection reports whether this bridge manages retained selection sets.
+func (a *App) SupportsDataTableMultiSelection() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_table_selection_supported() != 0, nil
+}
+
+// SupportsDataTableSelectionSetEvents checks for exact capture and collection polling.
+func (a *App) SupportsDataTableSelectionSetEvents() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	const category = C.CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1
+	return C.go_table_selection_capture_supported(category) != 0 &&
+		C.go_value_notification_category_supported(category) != 0, nil
+}
+
+func (a *App) requireDataTableSelectionSetEvents() error {
+	supported, err := a.SupportsDataTableSelectionSetEvents()
+	if err == nil && !supported {
+		return ErrDataTableSelectionSetEventsUnavailable
+	}
+	return err
+}
+
+func (n *Node) validateDataTableSelection(requireCapacity bool) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || !n.hasTableData {
+		return errors.New("DataTable multi-selection requires a live or unmounted DataTable with a matrix")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+	}
+	if requireCapacity && n.tableSelectionCapacity == 0 {
+		return errors.New("DataTable multi-selection requires a nonzero capacity")
+	}
+	return nil
+}
+
+// SetDataTableMultiSelection configures a capacity of 1..4096 pairs.
+// Zero restores single selection and stops new exact set records.
+func (n *Node) SetDataTableMultiSelection(capacity uint32) error {
+	if err := n.validateDataTableSelection(false); err != nil {
+		return err
+	}
+	if capacity > dataTableSelectionLimit {
+		return errors.New("DataTable selection capacity must be in 0..4096")
+	}
+	if capacity == n.tableSelectionCapacity {
+		return nil
+	}
+	if n.app != nil {
+		if C.go_table_selection_supported() == 0 {
+			return ErrDataTableMultiSelectionUnavailable
+		}
+		if err := result(C.go_table_selection_configure(n.app.ptr, n.handle, C.uint32_t(capacity))); err != nil {
+			return err
+		}
+	} else if capacity != 0 && int(capacity) < len(n.initialTableSelection) {
+		return errors.New("DataTable selection exceeds the requested capacity")
+	}
+	n.tableSelectionCapacity = capacity
+	if capacity == 0 {
+		n.initialTableSelection = nil
+		n.captureDataTableSelectionSets = false
+	}
+	return nil
+}
+
+// DataTableSelectionSet returns an independent copy in unspecified order.
+func (n *Node) DataTableSelectionSet() ([]DataTableSelectionPair, error) {
+	if err := n.validateDataTableSelection(true); err != nil {
+		return nil, err
+	}
+	if n.app == nil {
+		return slices.Clone(n.initialTableSelection), nil
+	}
+	if C.go_table_selection_supported() == 0 {
+		return nil, ErrDataTableMultiSelectionUnavailable
+	}
+	wire := make([]C.cui_bridge_data_table_selection_pair_v1, n.tableSelectionCapacity)
+	var count C.uint32_t
+	if err := result(C.go_table_selection_get(n.app.ptr, n.handle, &wire[0], C.uint32_t(len(wire)), &count)); err != nil {
+		return nil, err
+	}
+	if count > C.uint32_t(len(wire)) {
+		return nil, errors.New("invalid DataTable selection count")
+	}
+	pairs := copyDataTableSelectionSet(wire[:count])
+	if err := n.validateDataTableSelectionPairs(pairs, false); err != nil {
+		return nil, err
+	}
+	return pairs, nil
+}
+
+// ReplaceDataTableSelectionSet copies an entire set without queuing a change.
+// The final pair becomes primary and anchors the next range. Nil clears it.
+func (n *Node) ReplaceDataTableSelectionSet(pairs []DataTableSelectionPair) error {
+	if err := n.validateDataTableSelection(true); err != nil {
+		return err
+	}
+	if len(pairs) > int(n.tableSelectionCapacity) {
+		return errors.New("DataTable selection exceeds the configured capacity")
+	}
+	if n.app == nil {
+		if err := n.validateDataTableSelectionPairs(pairs, true); err != nil {
+			return err
+		}
+		n.initialTableSelection = slices.Clone(pairs)
+		return nil
+	}
+	if C.go_table_selection_supported() == 0 {
+		return ErrDataTableMultiSelectionUnavailable
+	}
+	return n.applyDataTableSelectionSet(pairs)
+}
+
+func (n *Node) applyDataTableSelectionSet(pairs []DataTableSelectionPair) error {
+	wire := make([]C.cui_bridge_data_table_selection_pair_v1, len(pairs))
+	for i, pair := range pairs {
+		wire[i] = C.cui_bridge_data_table_selection_pair_v1{row: C.uint32_t(pair.RowKey), column: C.uint32_t(pair.Column)}
+	}
+	return result(C.go_table_selection_replace(n.app.ptr, n.handle, unsafe.SliceData(wire), C.uint32_t(len(wire))))
+}
+
+func copyDataTableSelectionSet(wire []C.cui_bridge_data_table_selection_pair_v1) []DataTableSelectionPair {
+	if len(wire) == 0 {
+		return nil
+	}
+	pairs := make([]DataTableSelectionPair, len(wire))
+	for i, pair := range wire {
+		pairs[i] = DataTableSelectionPair{uint32(pair.row), uint32(pair.column)}
+	}
+	return pairs
+}
+
+// SetDataTableSelectionSetCapture toggles exact records for shared manual or
+// callback delivery. Disabling capture leaves already queued records intact.
+func (n *Node) SetDataTableSelectionSetCapture(enabled bool) error {
+	if err := n.validateDataTableSelection(enabled); err != nil {
+		return err
+	}
+	if n.app != nil && enabled != n.captureDataTableSelectionSets {
+		if err := n.app.requireDataTableSelectionSetEvents(); err != nil {
+			return err
+		}
+		if err := result(C.go_table_selection_capture(n.app.ptr, n.handle, C.uint32_t(btoi(enabled)))); err != nil {
+			return err
+		}
+		if enabled && n.dataTableSelectionSetHandler != nil {
+			n.app.dataTableSelectionSetEvents = true
+		}
+	}
+	n.captureDataTableSelectionSets = enabled
+	return nil
+}
+
+// SetDataTableSelectionSetHandler enables capture and runs the handler during
+// Dispatch after Step. Nil clears the handler while leaving capture enabled.
+func (n *Node) SetDataTableSelectionSetHandler(handler func(DataTableSelectionSetNotificationV1)) error {
+	if err := n.validateDataTableSelection(false); err != nil {
+		return err
+	}
+	if handler != nil {
+		if err := n.SetDataTableSelectionSetCapture(true); err != nil {
+			return err
+		}
+		if n.app != nil {
+			n.app.dataTableSelectionSetEvents = true
+		}
+	}
+	n.dataTableSelectionSetHandler = handler
+	return nil
+}
+
+// SupportsDataTableContent checks for the optional passive content factory.
+func (a *App) SupportsDataTableContent() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_table_content_supported() != 0, nil
+}
+
+func validateDataTableContent(n, parent *Node) error {
+	if n.tableContent != nil && (parent == nil || parent.kind != int(C.CUI_BRIDGE_DATA_TABLE)) {
+		return errors.New("DataTable content requires a direct DataTable parent")
+	}
+	if n.kind != int(C.CUI_BRIDGE_DATA_TABLE) || len(n.children) == 0 {
+		return nil
+	}
+	if !n.hasTableData {
+		return errors.New("DataTable content requires a bound matrix")
+	}
+	if len(n.children) > int(C.CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1) {
+		return errors.New("DataTable accepts at most 64 content slots")
+	}
+	seen := make(map[dataTableContentAddress]bool, len(n.children))
+	for _, child := range n.children {
+		if child == nil || child.tableContent == nil {
+			return errors.New("DataTable children must be content slots")
+		}
+		address := *child.tableContent
+		if seen[address] {
+			return errors.New("duplicate DataTable content address")
+		}
+		if address.column >= uint32(len(n.tableHeaders)) ||
+			(address.row != 0 && !slices.Contains(n.tableRowKeys, address.row)) {
+			return errors.New("DataTable content address is outside the bound matrix")
+		}
+		seen[address] = true
+	}
+	return nil
+}
+
+// SupportsDataTableLoading checks for the optional busy-state setter.
+func (a *App) SupportsDataTableLoading() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_table_loading_supported() != 0, nil
+}
+
+// SetDataTableLoading shows a busy status in place of body rows and pauses paging.
+func (n *Node) SetDataTableLoading(loading bool) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || !n.hasTableData {
+		return errors.New("loading requires a live or unmounted DataTable with a matrix")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if C.go_table_loading_supported() != 0 {
+			if err := result(C.go_set_table_loading(n.app.ptr, n.handle, C.uint32_t(btoi(loading)))); err != nil {
+				return err
+			}
+		} else if loading {
+			return ErrDataTableLoadingUnavailable
+		}
+	}
+	n.tableLoading = loading
+	return nil
+}
+
+// SupportsDataTableColumnPinning checks for the two optional prefix layout exports.
+func (a *App) SupportsDataTableColumnPinning() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_column_pinning_supported() != 0, nil
+}
+
+// SetDataTablePinnedColumnCount freezes the first count columns in display order.
+func (n *Node) SetDataTablePinnedColumnCount(count uint32) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || !n.hasTableData {
+		return errors.New("column pinning requires a live or unmounted DataTable with a matrix")
+	}
+	if count > uint32(len(n.tableHeaders)) {
+		return errors.New("pinned count must be between zero and the column count")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if C.go_column_pinning_supported() != 0 {
+			if err := result(C.go_pin_table_columns(n.app.ptr, n.handle, C.uint32_t(count))); err != nil {
+				return err
+			}
+		} else if count != 0 {
+			return ErrDataTableColumnPinningUnavailable
+		}
+	}
+	n.tablePinnedColumnCount = count
+	return nil
+}
+
+// TablePinnedColumnCount reads the applied leading pinned column count.
+func (n *Node) TablePinnedColumnCount() (uint32, error) {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || n.app == nil || !n.hasTableData {
+		return 0, errors.New("column pinning requires a mounted DataTable with a matrix")
+	}
+	if err := n.app.check(); err != nil {
+		return 0, err
+	}
+	if C.go_column_pinning_supported() == 0 {
+		return 0, ErrDataTableColumnPinningUnavailable
+	}
+	var count C.uint32_t
+	if err := result(C.go_pinned_column_count(n.app.ptr, n.handle, &count)); err != nil {
+		return 0, err
+	}
+	if uint32(count) > uint32(len(n.tableHeaders)) {
+		return 0, errors.New("invalid DataTable pinned column count")
+	}
+	return uint32(count), nil
+}
+
+// SupportsDataTableRowHeaders checks for the row-header configuration and bounds exports.
+func (a *App) SupportsDataTableRowHeaders() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_row_header_layout_supported() != 0, nil
+}
+
+// SupportsDataTableRowHeaderEvents checks for capture and the V1 poll category.
+func (a *App) SupportsDataTableRowHeaderEvents() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_row_header_events_supported() != 0, nil
+}
+
+// SetDataTableRowHeaders controls a numbered leading band. Width is zero for
+// the default or 16 through 256 logical pixels. Disabling requires zero width.
+func (n *Node) SetDataTableRowHeaders(enabled bool, width float32) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("row headers require a live or unmounted DataTable")
+	}
+	if width != 0 && (!enabled || !finite(width) || width < 16 || width > 256) {
+		return errors.New("invalid DataTable row-header width")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if !enabled && !n.tableRowHeaders {
+			return nil
+		}
+		if !n.hasTableData {
+			return errors.New("DataTable row headers require a bound matrix")
+		}
+		if C.go_row_header_layout_supported() == 0 {
+			return ErrDataTableRowHeadersUnavailable
+		}
+		if err := result(C.go_configure_table_row_headers(n.app.ptr, n.handle, C.uint32_t(btoi(enabled)), C.float(width))); err != nil {
+			return err
+		}
+	}
+	n.tableRowHeaders, n.tableRowHeaderWidth = enabled, width
+	return nil
+}
+
+// TableRowHeaderBounds returns the last completed bounds of a mounted header.
+func (n *Node) TableRowHeaderBounds(rowKey uint32) (Rect, error) {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || n.app == nil || rowKey == 0 {
+		return Rect{}, errors.New("row-header bounds require a mounted DataTable and a nonzero row key")
+	}
+	if err := n.app.check(); err != nil {
+		return Rect{}, err
+	}
+	if C.go_row_header_layout_supported() == 0 {
+		return Rect{}, ErrDataTableRowHeadersUnavailable
+	}
+	var out C.cui_bridge_rect
+	if err := result(C.go_table_row_header_bounds(n.app.ptr, n.handle, C.uint32_t(rowKey), &out)); err != nil {
+		return Rect{}, err
+	}
+	rect := Rect{float32(out.x), float32(out.y), float32(out.width), float32(out.height)}
+	if !finite(rect.X) || !finite(rect.Y) || !finite(rect.Width) || !finite(rect.Height) ||
+		rect.Width <= 0 || rect.Height <= 0 {
+		return Rect{}, errors.New("invalid DataTable row-header bounds")
+	}
+	return rect, nil
+}
+
+// SetDataTableRowHeaderEventCapture controls future events. Disabling
+// preserves queued records. Capture is off by default.
+func (n *Node) SetDataTableRowHeaderEventCapture(enabled bool) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("row-header event capture requires a live or unmounted DataTable")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if enabled == n.captureDataTableRowHeaderEvents {
+			return nil
+		}
+		if !n.hasTableData {
+			return errors.New("DataTable row-header events require a bound matrix")
+		}
+		if C.go_row_header_events_supported() == 0 {
+			return ErrDataTableRowHeaderEventsUnavailable
+		}
+		if err := result(C.go_set_row_header_events(n.app.ptr, n.handle, C.uint32_t(btoi(enabled)))); err != nil {
+			return err
+		}
+		n.app.dataTableRowHeaderEvents = n.app.dataTableRowHeaderEvents || enabled
+	}
+	n.captureDataTableRowHeaderEvents = enabled
+	return nil
+}
+
+// SetDataTableRowHeaderEventHandler enables capture and registers an after-step
+// handler. Passing nil removes the handler while leaving capture available.
+func (n *Node) SetDataTableRowHeaderEventHandler(handler func(DataTableRowHeaderNotificationV1)) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("row-header event handler requires a live or unmounted DataTable")
+	}
+	if handler != nil {
+		if err := n.SetDataTableRowHeaderEventCapture(true); err != nil {
+			return err
+		}
+	} else if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+	}
+	n.dataTableRowHeaderHandler = handler
+	return nil
+}
+
+// SupportsDataTableColumns checks for the column configuration and query exports.
+func (a *App) SupportsDataTableColumns() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_data_table_columns_supported() != 0, nil
+}
+
+// SupportsDataTableColumnEvents checks for capture and the separate typed poll category.
+func (a *App) SupportsDataTableColumnEvents() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_data_table_column_events_supported() != 0, nil
+}
+
+// SetDataTableColumns copies one layout per bound column in source order.
+// Pass nil to restore fixed default widths and source order.
+func (n *Node) SetDataTableColumns(columns []DataTableColumnLayout) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed || !n.hasTableData {
+		return errors.New("column layout requires a live or unmounted DataTable with a matrix")
+	}
+	if columns != nil && len(columns) != len(n.tableHeaders) {
+		return errors.New("provide one layout per source column")
+	}
+	for _, column := range columns {
+		if !validDataTableColumn(column) {
+			return errors.New("DataTable column width is outside its finite bounds")
+		}
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if C.go_data_table_columns_supported() == 0 {
+			return ErrDataTableColumnsUnavailable
+		}
+		if err := n.applyDataTableColumns(columns); err != nil {
+			return err
+		}
+	}
+	n.tableColumns = append([]DataTableColumnLayout(nil), columns...)
+	return nil
+}
+
+func (n *Node) applyDataTableColumns(columns []DataTableColumnLayout) error {
+	var records [16]C.cui_bridge_data_table_column_layout_v1
+	for i, col := range columns {
+		records[i].width = C.float(col.Width)
+		records[i].minimum = C.float(col.Minimum)
+		records[i].maximum = C.float(col.Maximum)
+		if col.Resizable {
+			records[i].flags |= C.CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1
+		}
+		if col.Movable {
+			records[i].flags |= C.CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1
+		}
+	}
+	var data *C.cui_bridge_data_table_column_layout_v1
+	if len(columns) != 0 {
+		data = &records[0]
+	}
+	return result(C.go_configure_table_columns(n.app.ptr, n.handle, data, C.uint32_t(len(columns))))
+}
+
+// TableColumnLayout queries the current layout of a zero-based source column.
+func (n *Node) TableColumnLayout(sourceColumn uint32) (DataTableColumnState, error) {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.app == nil || !n.hasTableData {
+		return DataTableColumnState{}, errors.New("column layout query requires a mounted DataTable with a matrix")
+	}
+	if err := n.app.check(); err != nil {
+		return DataTableColumnState{}, err
+	}
+	if sourceColumn >= uint32(len(n.tableHeaders)) {
+		return DataTableColumnState{}, errors.New("invalid DataTable source column")
+	}
+	if C.go_data_table_columns_supported() == 0 {
+		return DataTableColumnState{}, ErrDataTableColumnsUnavailable
+	}
+	var out C.cui_bridge_data_table_column_layout_v1
+	var display C.uint32_t
+	if err := result(C.go_get_table_column_layout(n.app.ptr, n.handle, C.uint32_t(sourceColumn), &out, &display)); err != nil {
+		return DataTableColumnState{}, err
+	}
+	col := DataTableColumnLayout{
+		Width: float32(out.width), Minimum: float32(out.minimum), Maximum: float32(out.maximum),
+		Resizable: out.flags&C.CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 != 0,
+		Movable:   out.flags&C.CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1 != 0,
+	}
+	if out.flags & ^C.uint32_t(3) != 0 || uint32(display) >= uint32(len(n.tableHeaders)) || !validDataTableColumn(col) {
+		return DataTableColumnState{}, errors.New("invalid DataTable column layout")
+	}
+	return DataTableColumnState{Layout: col, DisplayIndex: uint32(display)}, nil
+}
+
+// SetDataTableColumnEventCapture controls future column changes. Disabling
+// preserves queued records. Capture is off by default.
+func (n *Node) SetDataTableColumnEventCapture(enabled bool) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("column event capture requires a live or unmounted DataTable")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if enabled == n.captureDataTableColumnEvents {
+			return nil
+		}
+		if C.go_data_table_column_events_supported() == 0 {
+			return ErrDataTableColumnEventsUnavailable
+		}
+		if err := result(C.go_set_data_table_column_events(n.app.ptr, n.handle, C.uint32_t(btoi(enabled)))); err != nil {
+			return err
+		}
+		n.app.dataTableColumnEvents = n.app.dataTableColumnEvents || enabled
+	}
+	n.captureDataTableColumnEvents = enabled
+	return nil
+}
+
+// SetDataTableColumnEventHandler enables capture and registers an after-step
+// handler. Passing nil removes the handler while leaving capture enabled.
+func (n *Node) SetDataTableColumnEventHandler(handler func(DataTableColumnNotificationV1)) error {
+	if n == nil || n.kind != C.CUI_BRIDGE_DATA_TABLE || n.removed {
+		return errors.New("column event handler requires a live or unmounted DataTable")
+	}
+	if handler != nil {
+		if err := n.SetDataTableColumnEventCapture(true); err != nil {
+			return err
+		}
+	} else if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+	}
+	n.dataTableColumnHandler = handler
+	return nil
+}
+
 func (n *Node) applyTable(headers []string, rows [][]string, rowKeys []uint32, capacity uint32) error {
 	columns := len(headers)
 	count := (len(rows) + 1) * columns
@@ -9187,26 +10278,30 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
-	booleanChange       *BooleanChangeNotificationV1
-	scalarChange        *ScalarChangeNotificationV1
-	textChange          *TextChangeNotificationV1
-	selectionChange     *SelectionChangeNotificationV1
-	submit              *InputSubmitNotificationV1
-	action              *DialogActionNotificationV1
-	close               *DialogCompletedCloseNotificationV1
-	combobox            *ComboBoxChangeNotificationV1
-	date                *DateChangeNotificationV1
-	time                *TimeChangeNotificationV1
-	color               *ColorChangeNotificationV1
-	menuCommand         *MenuCommandNotificationV1
-	attachmentAction    *AttachmentActionNotificationV1
-	disclosureChange    *DisclosureChangeNotificationV1
-	palette             *CommandNotificationV1
-	paletteHandler      func(CommandNotificationV1)
-	treeChange          *TreeChangeNotificationV1
-	treeChangeHandler   func(TreeChangeNotificationV1)
-	treeActivation      *TreeActivationNotificationV1
-	treeActivateHandler func(TreeActivationNotificationV1)
+	booleanChange         *BooleanChangeNotificationV1
+	scalarChange          *ScalarChangeNotificationV1
+	textChange            *TextChangeNotificationV1
+	selectionChange       *SelectionChangeNotificationV1
+	submit                *InputSubmitNotificationV1
+	action                *DialogActionNotificationV1
+	close                 *DialogCompletedCloseNotificationV1
+	combobox              *ComboBoxChangeNotificationV1
+	date                  *DateChangeNotificationV1
+	time                  *TimeChangeNotificationV1
+	color                 *ColorChangeNotificationV1
+	menuCommand           *MenuCommandNotificationV1
+	attachmentAction      *AttachmentActionNotificationV1
+	disclosureChange      *DisclosureChangeNotificationV1
+	dataTableInteraction  *DataTableInteractionNotificationV1
+	dataTableRowHeader    *DataTableRowHeaderNotificationV1
+	dataTableColumn       *DataTableColumnNotificationV1
+	dataTableSelectionSet *DataTableSelectionSetNotificationV1
+	palette               *CommandNotificationV1
+	paletteHandler        func(CommandNotificationV1)
+	treeChange            *TreeChangeNotificationV1
+	treeChangeHandler     func(TreeChangeNotificationV1)
+	treeActivation        *TreeActivationNotificationV1
+	treeActivateHandler   func(TreeActivationNotificationV1)
 }
 
 func (a *App) pollDispatchEvent(mask C.uint32_t, booleanChanges bool) (retainedDispatchEvent, bool, error) {
@@ -9228,12 +10323,17 @@ func (a *App) pollDispatchWithValues(mask C.uint32_t, booleanChanges bool) (reta
 	if err := a.check(); err != nil {
 		return retainedDispatchEvent{}, false, err
 	}
-	if a.buttonGroupEvents {
-		record, err := a.readButtonGroupNotificationV1(mask, false)
+	if a.buttonGroupEvents || mask&C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 != 0 {
+		allowLargeText := !a.buttonGroupEvents && mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+		record, err := a.readButtonGroupNotificationV1(mask, allowLargeText)
 		if record == nil || err != nil {
 			return retainedDispatchEvent{}, false, err
 		}
 		raw := record.raw.notification
+		if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET {
+			notice, err := a.decodeDataTableSelectionSetV1(record, mask)
+			return retainedDispatchEvent{dataTableSelectionSet: &notice}, err == nil, err
+		}
 		if !a.usesTypedDispatch(raw, mask, booleanChanges) {
 			event, err := a.decodeButtonGroupEvent(record)
 			return retainedDispatchEvent{ButtonGroupEvent: event}, err == nil, err
@@ -9305,6 +10405,12 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 		return mask&C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 != 0 && n != nil && n.attachmentActionHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
 		return mask&C.CUI_BRIDGE_VALUE_DISCLOSURE_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION:
+		return mask&C.CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER:
+		return mask&C.CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY:
+		return mask&C.CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		return mask&C.CUI_BRIDGE_VALUE_COMMAND_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_TREE:
@@ -9400,6 +10506,15 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
 		action, err := decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
 		return retainedDispatchEvent{attachmentAction: &action}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER:
+		notice, err := a.decodeDataTableRowHeaderV1(raw)
+		return retainedDispatchEvent{dataTableRowHeader: &notice}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY:
+		notice, err := a.decodeDataTableColumnV1(raw)
+		return retainedDispatchEvent{dataTableColumn: &notice}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION:
+		notice, err := a.decodeDataTableInteractionV1(raw)
+		return retainedDispatchEvent{dataTableInteraction: &notice}, err == nil, err
 	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
 		notice, err := a.decodeDisclosureChangeNotificationV1(raw)
 		if err != nil {
@@ -9496,28 +10611,33 @@ func (a *App) decodeButtonGroupEvent(record *buttonGroupRecordV1) (ButtonGroupEv
 }
 
 type buttonGroupRecordV1 struct {
-	raw             C.cui_bridge_button_group_notification_v1
-	selected        [buttonGroupMaxChildren]C.cui_bridge_node
-	text            []byte
-	required, count C.uint32_t
+	raw                   C.cui_bridge_button_group_notification_v1
+	selected              [buttonGroupMaxChildren]C.cui_bridge_node
+	text                  []byte
+	required, count       C.uint32_t
+	previousSet, valueSet []C.cui_bridge_data_table_selection_pair_v1
 }
 
 func (a *App) readButtonGroupNotificationV1(enabled C.uint32_t, allowLargeText bool) (*buttonGroupRecordV1, error) {
 	record := &buttonGroupRecordV1{}
 	var err error
-	record.text, err = readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
-		record.required = 0
-		code := C.go_button_group_poll(a.ptr, enabled, &record.raw, (*C.char)(unsafe.Pointer(&buffer[0])),
-			C.uint32_t(len(buffer)), &record.required, &record.selected[0], buttonGroupMaxChildren, &record.count)
-		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
-			!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
-			return 0, 0, result(code)
-		}
-		if record.count > buttonGroupMaxChildren {
-			return 0, 0, errors.New("invalid ButtonGroup notification capacity")
-		}
-		return uint32(code), uint32(record.required), nil
-	})
+	if enabled&C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 != 0 {
+		err = a.readCollectionNotificationV1(record, enabled, allowLargeText)
+	} else {
+		record.text, err = readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
+			record.required = 0
+			code := C.go_button_group_poll(a.ptr, enabled, &record.raw, (*C.char)(unsafe.Pointer(&buffer[0])),
+				C.uint32_t(len(buffer)), &record.required, &record.selected[0], buttonGroupMaxChildren, &record.count)
+			if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
+				!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
+				return 0, 0, result(code)
+			}
+			if record.count > buttonGroupMaxChildren {
+				return 0, 0, errors.New("invalid ButtonGroup notification capacity")
+			}
+			return uint32(code), uint32(record.required), nil
+		})
+	}
 	if err != nil || record.text == nil {
 		return nil, err
 	}
@@ -9531,6 +10651,91 @@ func (a *App) readButtonGroupNotificationV1(enabled C.uint32_t, allowLargeText b
 		return nil, errors.New("invalid ButtonGroup notification layout")
 	}
 	return record, nil
+}
+
+// readCollectionNotificationV1 retries once for both selection spans and text.
+func (a *App) readCollectionNotificationV1(record *buttonGroupRecordV1, enabled C.uint32_t, allowLargeText bool) error {
+	buffer := make([]byte, 4097)
+	for attempt := 0; attempt < 2; attempt++ {
+		var before, after C.uint32_t
+		status := C.go_collection_poll(a.ptr, enabled, &record.raw,
+			(*C.char)(unsafe.Pointer(&buffer[0])), C.uint32_t(len(buffer)), &record.required,
+			&record.selected[0], buttonGroupMaxChildren, &record.count,
+			unsafe.SliceData(record.previousSet), C.uint32_t(len(record.previousSet)),
+			unsafe.SliceData(record.valueSet), C.uint32_t(len(record.valueSet)), &before, &after)
+		if status == C.CUI_BRIDGE_EMPTY {
+			return nil
+		}
+		if before > dataTableSelectionLimit || after > dataTableSelectionLimit || record.count > buttonGroupMaxChildren {
+			return errors.New("invalid collection notification capacity")
+		}
+		if status == C.CUI_BRIDGE_OK {
+			record.previousSet, record.valueSet = record.previousSet[:before], record.valueSet[:after]
+			record.text = buffer
+			return nil
+		}
+		if status != C.CUI_BRIDGE_CAPACITY || (!allowLargeText && record.required > C.uint32_t(len(buffer))) {
+			return result(status)
+		}
+		if record.required > notificationTextLimitV1 {
+			return ErrNotificationPayloadLimit
+		}
+		if attempt != 0 || (record.required <= C.uint32_t(len(buffer)) && before == 0 && after == 0) {
+			return errors.New("inconsistent collection notification capacity")
+		}
+		record.previousSet = make([]C.cui_bridge_data_table_selection_pair_v1, before)
+		record.valueSet = make([]C.cui_bridge_data_table_selection_pair_v1, after)
+		if record.required > C.uint32_t(len(buffer)) {
+			buffer = make([]byte, record.required)
+		}
+	}
+	panic("unreachable")
+}
+
+func (a *App) decodeDataTableSelectionSetV1(record *buttonGroupRecordV1, enabled C.uint32_t) (DataTableSelectionSetNotificationV1, error) {
+	raw := record.raw.notification
+	text, err := decodeValueNotificationTextV1(raw, record.text, uint32(record.required), enabled)
+	if err != nil {
+		return DataTableSelectionSetNotificationV1{}, err
+	}
+	wire := C.go_selection_set_notice(&raw)
+	mode := TableSelectionMode(wire.mode)
+	previous := DataTableSelectionPair{uint32(wire.previous_row), uint32(wire.previous_column)}
+	primary := DataTableSelectionPair{uint32(wire.row), uint32(wire.column)}
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != C.CUI_BRIDGE_DATA_TABLE ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) ||
+		record.raw.change != (C.cui_bridge_button_group_change_v1{}) ||
+		mode > SelectCells || wire.reserved != ([3]C.uint8_t{}) ||
+		(previous != (DataTableSelectionPair{}) && !previous.valid(mode, 16)) ||
+		(primary != (DataTableSelectionPair{}) && !primary.valid(mode, 16)) ||
+		!validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return DataTableSelectionSetNotificationV1{}, errors.New("invalid DataTable selection-set notification")
+	}
+	before := copyDataTableSelectionSet(record.previousSet)
+	after := copyDataTableSelectionSet(record.valueSet)
+	for _, pairs := range [][]DataTableSelectionPair{before, after} {
+		for i, pair := range pairs {
+			if !pair.valid(mode, 16) || (i > 0 && !pairs[i-1].before(pair)) {
+				return DataTableSelectionSetNotificationV1{}, errors.New("invalid DataTable selection snapshot")
+			}
+		}
+	}
+	if previous == primary && slices.Equal(before, after) {
+		return DataTableSelectionSetNotificationV1{}, errors.New("unchanged DataTable selection snapshot")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, text)
+	out := DataTableSelectionSetNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: legacy.Frame, Legacy: legacy, Mode: mode, PreviousPrimary: previous, Primary: primary,
+		Previous: before, Value: after, Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		out.EventIndex = &index
+	}
+	return out, nil
 }
 
 func (a *App) decodeButtonGroupChangeV1(event Event, nodeKind C.uint32_t, record *buttonGroupRecordV1) (*ButtonGroupChange, error) {
@@ -9583,6 +10788,10 @@ var interactionValueCategoriesV1 = [...]struct {
 	{C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, InteractionTreeActivationV1},
 	{C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1, InteractionInputSubmitV1},
 	{C.CUI_BRIDGE_VALUE_DISCLOSURE_V1, InteractionDisclosureChangeV1},
+	{C.CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1, InteractionDataTableV1},
+	{C.CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1, InteractionDataTableColumnV1},
+	{C.CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1, InteractionDataTableRowHeaderV1},
+	{C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1, InteractionDataTableSelectionSetV1},
 }
 
 func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
@@ -9593,7 +10802,11 @@ func (a *App) interactionNotificationMaskV1() (C.uint32_t, error) {
 	for _, category := range interactionValueCategoriesV1 {
 		wanted |= category.mask
 	}
+	wanted &^= C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1
 	code := C.go_interaction_value_categories(wanted, &enabled)
+	if code == C.CUI_BRIDGE_OK && C.go_table_selection_capture_supported(enabled) != 0 {
+		enabled |= C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1
+	}
 	return enabled, result(code)
 }
 
@@ -9645,7 +10858,7 @@ func (a *App) PollInteractionNotificationV1() (InteractionNotificationV1, bool, 
 	if err != nil {
 		return InteractionNotificationV1{}, false, err
 	}
-	if !hasInteractionGroupV1() {
+	if !hasInteractionGroupV1() && enabled&C.CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 == 0 {
 		raw, text, present, err := a.readValueNotificationMaskedV1(enabled, 0, 1, true)
 		if !present || err != nil {
 			return InteractionNotificationV1{}, false, err
@@ -9657,6 +10870,10 @@ func (a *App) PollInteractionNotificationV1() (InteractionNotificationV1, bool, 
 		return InteractionNotificationV1{}, false, err
 	}
 	raw := record.raw.notification
+	if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET {
+		notice, err := a.decodeDataTableSelectionSetV1(record, enabled)
+		return InteractionNotificationV1{DataTableSelectionSet: &notice}, err == nil, err
+	}
 	text, err := decodeValueNotificationTextV1(raw, record.text, uint32(record.required), enabled)
 	if err != nil {
 		return InteractionNotificationV1{}, false, err
@@ -9708,6 +10925,18 @@ func (a *App) decodeInteractionValueV1(raw C.cui_bridge_notification_v1, text st
 		var value AttachmentActionNotificationV1
 		value, err = decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
 		notice.AttachmentAction = &value
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER:
+		var value DataTableRowHeaderNotificationV1
+		value, err = a.decodeDataTableRowHeaderV1(raw)
+		notice.DataTableRowHeader = &value
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY:
+		var value DataTableColumnNotificationV1
+		value, err = a.decodeDataTableColumnV1(raw)
+		notice.DataTableColumn = &value
+	case C.CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION:
+		var value DataTableInteractionNotificationV1
+		value, err = a.decodeDataTableInteractionV1(raw)
+		notice.DataTableInteraction = &value
 	case C.CUI_BRIDGE_PAYLOAD_DISCLOSURE:
 		var value DisclosureChangeNotificationV1
 		value, err = a.decodeDisclosureChangeNotificationV1(raw)
@@ -9906,6 +11135,130 @@ func (a *App) decodeTreeActivationNotificationV1(raw C.cui_bridge_notification_v
 		n.EventIndex = &index
 	}
 	return n, nil
+}
+
+func (a *App) decodeDataTableRowHeaderV1(raw C.cui_bridge_notification_v1) (DataTableRowHeaderNotificationV1, error) {
+	wire := C.go_notification_row_header(&raw)
+	activate := wire.reason == C.CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1 &&
+		raw.kind == C.CUI_BRIDGE_NOTIFY_ACTIVATE
+	context := wire.reason == C.CUI_BRIDGE_DATA_TABLE_ROW_HEADER_CONTEXT_V1 &&
+		raw.kind == C.CUI_BRIDGE_NOTIFY_REQUEST &&
+		(wire.source == 0 || wire.source == C.CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1)
+	if (!activate && !context) || raw.node_kind != C.CUI_BRIDGE_DATA_TABLE ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) || wire.row == 0 || wire.reserved != 0 ||
+		!validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return DataTableRowHeaderNotificationV1{}, errors.New("invalid DataTable row-header notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	notice := DataTableRowHeaderNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: legacy.Frame, Legacy: legacy, RowKey: uint32(wire.row),
+		Reason: DataTableRowHeaderReasonV1(wire.reason), Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		notice.EventIndex = &index
+	}
+	return notice, nil
+}
+
+func (a *App) decodeDataTableColumnV1(raw C.cui_bridge_notification_v1) (DataTableColumnNotificationV1, error) {
+	wire := C.go_notification_data_table_geometry(&raw)
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || raw.node_kind != C.CUI_BRIDGE_DATA_TABLE ||
+		raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+		raw.text_length != 0 || raw.legacy.checked != 0 || raw.legacy.value != 0 ||
+		raw.legacy.selected != (C.cui_bridge_node{}) || wire.column == 0 || wire.column > 16 ||
+		wire.source == C.CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 ||
+		!validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return DataTableColumnNotificationV1{}, errors.New("invalid DataTable column notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	notice := DataTableColumnNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: legacy.Frame, Legacy: legacy, Column: uint8(wire.column), Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		notice.EventIndex = &index
+	}
+	switch wire.reason {
+	case C.CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1:
+		previous, width := float32(wire.previous_width), float32(wire.width)
+		if previous != width && previous >= 16 && previous <= 65536 && width >= 16 && width <= 65536 {
+			notice.Width = &DataTableColumnWidthV1{PreviousWidth: previous, Width: width}
+			return notice, nil
+		}
+	case C.CUI_BRIDGE_DATA_TABLE_COLUMN_MOVE_V1:
+		previous, index := uint32(wire.previous_index), uint32(wire.index)
+		if previous != index && max(previous, index) < 16 {
+			notice.Move = &DataTableColumnMoveV1{PreviousIndex: previous, Index: index}
+			return notice, nil
+		}
+	}
+	return DataTableColumnNotificationV1{}, errors.New("invalid DataTable column change")
+}
+
+func (a *App) decodeDataTableInteractionV1(raw C.cui_bridge_notification_v1) (DataTableInteractionNotificationV1, error) {
+	const maxColumns = 16 // Retained DataTable V1 column capacity.
+	wire := C.go_notification_data_table_interaction(&raw)
+	if raw.node_kind != C.CUI_BRIDGE_DATA_TABLE || raw.node.slot == 0 || raw.node.generation == 0 ||
+		raw.frame_sequence == 0 || raw.text_length != 0 || raw.legacy.checked != 0 ||
+		raw.legacy.value != 0 || raw.legacy.selected != (C.cui_bridge_node{}) ||
+		wire.reserved != 0 || wire.value_reserved != 0 || wire.column > maxColumns ||
+		wire.previous_column > maxColumns ||
+		!validActivationEvidenceV1(C.uint32_t(wire.source), C.uint32_t(wire.flags), wire.event_index) {
+		return DataTableInteractionNotificationV1{}, errors.New("invalid DataTable interaction notification")
+	}
+	legacy := copyLegacySnapshotV1(raw.legacy, "")
+	notice := DataTableInteractionNotificationV1{
+		Handle: legacy.Handle, Node: a.nodes[keyID(raw.node)], NodeKind: uint32(raw.node_kind),
+		Frame: legacy.Frame, Legacy: legacy, Source: ActivationSourceV1(wire.source),
+	}
+	if wire.flags&C.CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 != 0 {
+		index := uint32(wire.event_index)
+		notice.EventIndex = &index
+	}
+	switch wire.reason {
+	case C.CUI_BRIDGE_DATA_TABLE_SELECTION_V1:
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || TableSelectionMode(wire.mode) > SelectCells {
+			return DataTableInteractionNotificationV1{}, errors.New("invalid DataTable selection notification")
+		}
+		notice.Selection = &DataTableSelectionChangeV1{
+			PreviousRowKey: uint32(wire.previous_row), RowKey: uint32(wire.row),
+			PreviousColumn: uint8(wire.previous_column), Column: uint8(wire.column),
+			Mode: TableSelectionMode(wire.mode),
+		}
+	case C.CUI_BRIDGE_DATA_TABLE_SORT_V1:
+		previous, direction := DataTableSortDirectionV1(wire.previous_direction), DataTableSortDirectionV1(wire.direction)
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || wire.column == 0 ||
+			previous > DataTableSortDescendingV1 || direction > DataTableSortDescendingV1 {
+			return DataTableInteractionNotificationV1{}, errors.New("invalid DataTable sort notification")
+		}
+		notice.Sort = &DataTableSortChangeV1{
+			PreviousColumn: uint8(wire.previous_column), Column: uint8(wire.column),
+			PreviousDirection: previous, Direction: direction,
+		}
+	case C.CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1:
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_ACTIVATE || wire.area != C.CUI_BRIDGE_DATA_TABLE_CELL_V1 ||
+			wire.row == 0 || wire.column == 0 {
+			return DataTableInteractionNotificationV1{}, errors.New("invalid DataTable activation notification")
+		}
+		notice.Activation = &DataTableCellActivationV1{RowKey: uint32(wire.row), Column: uint8(wire.column)}
+	case C.CUI_BRIDGE_DATA_TABLE_CONTEXT_V1:
+		cell := wire.area == C.CUI_BRIDGE_DATA_TABLE_CELL_V1
+		if raw.kind != C.CUI_BRIDGE_NOTIFY_REQUEST || wire.column == 0 ||
+			(!cell && wire.area != C.CUI_BRIDGE_DATA_TABLE_COLUMN_HEADER_V1) || (wire.row != 0) != cell {
+			return DataTableInteractionNotificationV1{}, errors.New("invalid DataTable context request")
+		}
+		notice.Context = &DataTableContextRequestV1{
+			RowKey: uint32(wire.row), Column: uint8(wire.column), Area: DataTableContextAreaV1(wire.area),
+		}
+	default:
+		return DataTableInteractionNotificationV1{}, errors.New("unknown DataTable interaction")
+	}
+	return notice, nil
 }
 
 func (a *App) decodeDisclosureChangeNotificationV1(raw C.cui_bridge_notification_v1) (DisclosureChangeNotificationV1, error) {

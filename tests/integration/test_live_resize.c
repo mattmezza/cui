@@ -69,7 +69,9 @@ static int test_font_placeholders(cui_bridge_app *app, cui_bridge_node button) {
         assert(cui_bridge_set_font_placeholders_v1(app, 1) == CUI_BRIDGE_BACKEND_UNAVAILABLE);
         return 77;
     }
-    const char *text = "Before " "\xf4\x8f\xbf\xbf" " after";
+    const char *text = "Before "
+                       "\xf4\x8f\xbf\xbf"
+                       " after";
     assert(cui_bridge_set_text(app, button, text) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
     cui_bridge_rect strict_bounds, placeholder_bounds;

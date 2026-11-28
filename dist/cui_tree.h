@@ -63,7 +63,9 @@ typedef struct {
 cui_id cui_tree_row_id(cui_id container, cui_id node_key);
 cui_id cui_tree_toggle_id(cui_id container, cui_id node_key);
 /* Applied input observers: see cui_tree_events.h. */
-/* Base handles input/semantics without drawing; layout visible row/toggle IDs. */
+/* Base handles input and semantics without drawing. Lay out visible row and
+ * toggle IDs. Enabled published rows accept targeted accessibility Focus and
+ * Activate. Focus moves the cursor without changing selection. */
 cui_tree_result cui_tree_reduce(cui_context *, cui_id, cui_tree_model *, cui_tree_state *,
                                 cui_id *selected, cui_tree_options);
 void cui_tree_submit(cui_context *, cui_id, cui_tree_model *, cui_tree_state *, cui_id selected,
@@ -434,8 +436,8 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
     }
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
-    cui_id source = 0;
-    bool reveal = false;
+    const cui_id routed_focus = cui_focused(ui);
+    cui_id source = 0, reveal = 0;
     for (size_t e = 0; e < count && !o.disabled; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -445,6 +447,24 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
             continue;
         if (hit == SIZE_MAX || m->nodes[hit].disabled)
             continue;
+        bool accessibility = events[e].type == CUI_EVENT_ACCESSIBILITY_ACTION;
+        if (accessibility) {
+            if (!cui_frame_sequence(ui) || !cui_pointer_scope_allowed(ui, 0))
+                continue;
+            if (events[e].accessibility_action == CUI_ACCESSIBILITY_FOCUS) {
+                source = target;
+                s->cursor = m->nodes[hit].key;
+                s->search_length = 0;
+                reveal = target;
+                /* The router may have already focused the last target before
+                 * this reducer handles preceding local navigation. */
+                if (target == routed_focus && target != cui_focused(ui))
+                    cui_focus(ui, target);
+                continue;
+            }
+            if (!activation)
+                continue;
+        }
         cui_component_event_metadata evidence;
         bool observe =
             out &&
@@ -455,7 +475,10 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                                          observe ? &evidence : NULL))
                 result.expansion_changed = true;
             s->cursor = m->nodes[hit].key;
-            cui_focus(ui, cui_tree_row_id(id, s->cursor));
+            cui_id row = cui_tree_row_id(id, s->cursor);
+            cui_focus(ui, row);
+            if (accessibility)
+                reveal = row;
             continue;
         }
         if (activation == cui_tree_row_id(id, m->nodes[hit].key)) {
@@ -465,6 +488,8 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                 cui_tree_selection_notify(out, handler, evidence, previous, *selected, hit);
             s->cursor = *selected;
             result.activated = *selected;
+            if (accessibility && target == cui_focused(ui))
+                reveal = target;
             if (observe)
                 cui_tree_activation_notify(out, handler, evidence, *selected, hit);
         }
@@ -554,7 +579,6 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
             (m->expanded[cursor] != was_expanded || (next != SIZE_MAX && next != position)))
             cui_consume_event(ui, e);
         if (next != SIZE_MAX && next < m->visible_count) {
-            reveal = true;
             cursor = m->banks[m->active].visible[next];
             s->cursor = m->nodes[cursor].key;
             if (!o.manual_selection) {
@@ -563,20 +587,19 @@ static cui_tree_result cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tr
                 if (observe)
                     cui_tree_selection_notify(out, handler, evidence, previous, *selected, cursor);
             }
-            cui_focus(ui, cui_tree_row_id(id, s->cursor));
+            reveal = cui_tree_row_id(id, s->cursor);
+            cui_focus(ui, reveal);
         }
     }
     float row = isfinite(o.row_height) && o.row_height > 0 ? fminf(o.row_height, 4096) : 32,
           height = isfinite(o.height) && o.height > 0 ? o.height : 240;
-    if (cui_tree_node_index(m, s->cursor, &cursor)) {
+    if (reveal && reveal == cui_focused(ui) && cui_tree_hit(m, id, reveal, &cursor)) {
         size_t position = m->banks[m->active].position[cursor];
         float top = (float)position * row;
-        if (reveal && position != SIZE_MAX && cui_focused(ui) == cui_tree_row_id(id, s->cursor)) {
-            if (top < s->scroll)
-                s->scroll = top;
-            else if (top + row > s->scroll + height)
-                s->scroll = top + row - height;
-        }
+        if (top < s->scroll)
+            s->scroll = top;
+        else if (top + row > s->scroll + height)
+            s->scroll = top + row - height;
     }
     for (size_t e = 0; e < count && !o.disabled; ++e)
         if (events[e].type == CUI_EVENT_SCROLL) {
@@ -636,6 +659,7 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
                 .set_size = (unsigned)(parent == SIZE_MAX ? m->banks[m->active].roots
                                                           : m->banks[m->active].children[parent]),
                 .expanded = cui_tree_is_branch(m, i) && m->expanded[i],
+                .pointer_activatable = !o.disabled && !m->nodes[i].disabled,
                 .parent = parent == SIZE_MAX ? id : cui_tree_row_id(id, m->nodes[parent].key)});
         cui_set_tab_stop(ui, row_id, key == s->cursor);
         if (cui_tree_is_branch(m, i)) {

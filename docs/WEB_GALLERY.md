@@ -79,6 +79,11 @@ Input includes editable, read-only and required/invalid state controls. It demon
 
 Scrollable renders actual clipped translated content and interactive horizontal/vertical scrollbars. DataTable renders a virtual window over 1,000 keyed rows, with selection, sort requests, column resize and reorder, bounded multi-selection/ranges, a pinned name-column option and two-axis wheel scrolling; sort requests are displayed without pretending that caller data was reordered. Table demonstrates stateless header/body sections and read-only header cells. DataTable exposes cell, row and column selection controls; cell Home/End stays within a row, while row Home/End reaches the first or last virtual row. Its composed mode uses real grouped headers, row headers, bounded row hooks, trailing Inspect buttons and scrollbars. Loading and empty modes invoke caller-provided placeholders over the actual model.
 
+In the composed DataTable story, **Pin name column** keeps the Name heading,
+its cells and their File group fixed during horizontal scrolling. The File
+details group moves with the remaining columns. The demo changes the group
+spans when pinning so each group stays within a single scroll region.
+
 The DataTable **Paged inbox** story requests pages on scroll, with a bounded local timer. Loaded rows, selection, focus and the visible row are kept through arrival. Disable the preview or switch stories to cancel a pending page. The C snippet shows how to handle the request and apply the updated row snapshot.
 
 The Menu story provides dropdown and context triggers and uses real nested menu descriptors: disabled items, separators, labels, keyboard submenus, checkbox and radio items and shortcut hints. ContextMenu opens only from a secondary click within its receiving CUI area.

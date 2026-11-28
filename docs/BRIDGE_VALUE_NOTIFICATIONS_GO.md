@@ -264,6 +264,49 @@ and the available input evidence. The same copied
 `DisclosureChangeNotificationV1` is available through the shared interaction
 poll. [Handler and runnable example](DISCLOSURE_EVENTS.md#handle-expansion-in-go)
 
+## Handle DataTable interactions
+
+Use `app.SupportsDataTableInteractions()` with a dynamically loaded provider.
+After binding headers and rows, install `table.OnDataTableInteraction(handle)`
+or call `SetDataTableInteractionHandler(handle)` between steps. The handler
+enables capture for that table and receives copied records during `Dispatch`
+or `Run`, after the CUI step. Each record carries exactly one of `Selection`,
+`Sort`, `Activation` and `Context`. Row keys are stable unsigned 32-bit values.
+Columns are one-based. The frame-local `EventIndex` is optional and `Source`
+can be unknown. The context variant requests application action, such as
+opening a menu. Sorting records the applied direction while the app still
+owns the ordering of its rows.
+
+For a manual drain, use `table.CaptureDataTableInteractions(true)` and read
+`event.DataTableInteraction` from `app.PollInteractionNotificationV1()`. Passing
+nil to `SetDataTableInteractionHandler` leaves capture armed. Use
+`SetDataTableInteractionCapture(false)` to stop future records. Captured
+records survive disabling, and removing the table discards its pending
+records. Retained snapshots already copied to Go can outlive the app.
+
+Exact operations share the bounded FIFO with the existing summary events.
+Legacy polling skips exact operations. The shared poll can read both exact
+and summary records. Choose a single event path for each side effect.
+On an older provider, keep capture disabled and handle the ordinary summary.
+
+[Runnable inbox](../bindings/go/examples/data_table_interactions/main.go)
+
+```sh
+cd bindings/go
+go run ./examples/data_table_interactions
+```
+
+The default run verifies that a header click reorders the inbox headlessly.
+For a native window, append `--font /path/to/Inter-Regular.ttf` and use an
+SDL-enabled provider. On Linux, the repository verifies bundled, dynamic
+and incomplete-provider cases through the isolated display wrapper.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_GO_DATA_TABLE_INTERACTION_TESTS=ON
+cmake --build build --parallel 2 --target cui_data_table_interaction_fixture
+python scripts/test_local.py --build-dir build -- -R '^bridge_go_data_table_interactions_'
+```
+
 ## Evidence and reproduction
 
 `bindings/go/cui/value_notifications_v1_test.go` exercises real queued NumberInput,
@@ -317,3 +360,173 @@ python scripts/test_notification_bindings.py --build-dir /absolute/validation-di
 The older value library must expose initial V1 but lack the new value symbols.
 Without it, missing-export/older-library no-drain cases are explicitly deferred.
 The independent `--older-library` option tests a genuinely pre-V1 library instead.
+
+## Resize and reorder DataTable columns
+
+Set one layout per bound source column. Check `SupportsDataTableColumns`
+when using an externally supplied library. Column resizing and reordering
+work independently of `SupportsDataTableColumnEvents`. In an app that does
+not observe these changes, omit the handler.
+
+```go
+inbox := cui.DataTable("inbox").
+	TableDataKeyed([]string{"Subject", "Sender"},
+		[][]string{{"Release notes", "Build team"}}, []uint32{101}).
+	ConfigureTableColumns([]cui.DataTableColumnLayout{
+		{Width: 178, Minimum: 108, Maximum: 260, Resizable: true, Movable: true},
+		{Width: 142, Movable: true},
+	}).
+	OnDataTableColumnEvent(func(event cui.DataTableColumnNotificationV1) {
+		if event.Width != nil {
+			fmt.Printf("Column %d is %.0f wide\n", event.Column, event.Width.Width)
+		} else if event.Move != nil {
+			fmt.Printf("Column %d moved to position %d\n", event.Column, event.Move.Index+1)
+		}
+	})
+```
+
+After mounting, read `inbox.TableColumnLayout(0)` for source column zero.
+It returns the applied width, bounds, flags and a zero-based display index.
+Input events carry a stable one-based source key and available input evidence.
+Drag a resize grip at a header edge, drag a movable heading across its
+neighbor, or focus the heading and use Ctrl+Left/Right.
+
+For manual polling, use `CaptureDataTableColumnEvents(true)` and read the
+`DataTableColumn` variant of `PollInteractionNotificationV1` before Dispatch.
+Pass `nil` to `SetDataTableColumnEventHandler` to remove a callback while
+preserving capture. Disabling capture leaves already queued changes readable.
+Same-column-count keyed row replacement preserves layouts and display order.
+Positional replacement, a different column count, or `SetDataTableColumns(nil)`
+restores defaults. Existing sort and selection keep using source columns.
+
+The full inbox exercises resizing, changing the display position and sorting
+keyed rows. Run from `bindings/go` with `go run ./examples/data_table_interactions`.
+Add `-font /absolute/path/to/font.ttf` for the SDL variant.
+[Runnable Go source](../bindings/go/examples/data_table_interactions/main.go)
+
+## Pin DataTable columns
+
+Pin a leading prefix in display order. The rest of the table scrolls
+horizontally. Same-count keyed refreshes preserve the pins. A positional
+replacement or changed column count clears them.
+
+```go
+inbox := cui.DataTable("inbox").
+	TableDataKeyed([]string{"Subject", "Status"},
+		[][]string{{"Release notes", "Ready"}}, []uint32{101}).
+	VisualSize(168, 160)
+supported, err := app.SupportsDataTableColumnPinning()
+if err != nil {
+	return err
+}
+if supported {
+	inbox.PinTableColumns(1)
+}
+if err := app.Mount(cui.Column("root").Children(inbox)); err != nil {
+	return err
+}
+```
+
+Use `inbox.TablePinnedColumnCount()` after mounting. Change the count
+between steps with `SetDataTablePinnedColumnCount`. Pass zero to unpin.
+
+[Pinning and viewport behavior](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
+
+## Show DataTable loading
+
+After binding a matrix, use `table.TableLoading(true)` before mounting or
+`table.SetDataTableLoading(true)` between steps. Use `app.SupportsDataTableLoading()`
+to check the provider. On the UI thread, apply the accepted rows and clear loading.
+
+```go
+if err := table.SetTableKeyed([]string{"Subject", "Status"},
+    [][]string{{"Release notes", "Ready"}}, []uint32{11}); err != nil {
+    return err
+}
+return table.SetDataTableLoading(false)
+```
+
+The flag survives data replacement and pauses paging while set. [Loading and paging contract](BRIDGE_COMPONENTS.md#show-a-retained-datatable-loading-state)
+
+## Enable DataTable row headers
+
+Enable the numbered leading band on a keyed table. If your app can load
+external bridges, check `SupportsDataTableRowHeaders` for layout and
+`SupportsDataTableRowHeaderEvents` before registering a handler.
+
+```go
+inbox := cui.DataTable("inbox").
+	TableDataKeyed([]string{"Subject"}, [][]string{{"Release notes"}}, []uint32{101}).
+	ConfigureTableRowHeaders(true, 0).
+	OnDataTableRowHeaderEvent(func(event cui.DataTableRowHeaderNotificationV1) {
+		switch event.Reason {
+		case cui.DataTableRowHeaderActivateV1:
+			fmt.Println("Open message", event.RowKey)
+		case cui.DataTableRowHeaderContextV1:
+			fmt.Println("Show actions for message", event.RowKey)
+		}
+	})
+```
+
+Width zero uses 40 logical pixels. Explicit widths are 16 through 256.
+After mount and Step, use `inbox.TableRowHeaderBounds(101)` to query the
+mounted box. Keyed refreshes preserve the band. Row mode allows selection
+through the band. In Cell and Column modes, the row header can be focused
+and invoked while the current selection stays in its chosen mode.
+
+The handler runs in `Dispatch` after Step. For manual delivery, enable
+`CaptureDataTableRowHeaderEvents(true)` and read the `DataTableRowHeader`
+field from `PollInteractionNotificationV1` before dispatch. Setting the
+handler to `nil` leaves capture enabled. Disabling capture preserves records
+already queued. Snapshots own the key and available input evidence.
+
+From `bindings/go`, run `go run ./examples/data_table_interactions` to open
+a row by key in a headless frame. Add `-multi` to select and archive a range
+or `-font /absolute/path/to/font.ttf` to use a native SDL window.
+[Runnable Go inbox](../bindings/go/examples/data_table_interactions/main.go)
+
+## Select and archive several DataTable rows
+
+Bind a keyed matrix and configure a capacity before mounting. State setters
+copy the source keys, apply silently, and accept up to 4096 selected pairs.
+
+```go
+status := cui.Label("Choose messages")
+inbox := cui.DataTable("inbox").
+    TableDataKeyed([]string{"Subject"}, [][]string{{"Design review"}, {"Release notes"}}, []uint32{31, 80}).
+    SelectionMode(cui.SelectRows).
+    ConfigureTableMultiSelection(32).
+    OnDataTableSelectionSet(func(event cui.DataTableSelectionSetNotificationV1) {
+        _ = status.SetText(fmt.Sprintf("%d messages selected", len(event.Value)))
+    })
+if err := inbox.ReplaceDataTableSelectionSet([]cui.DataTableSelectionPair{{RowKey: 31}}); err != nil {
+    return err
+}
+```
+
+In row mode `Column` is zero. Column mode uses a one-based source column
+and zero `RowKey`. Cell mode uses both axes. `DataTableSelectionSet` returns an
+independent copy in unspecified order. Replacement makes the last supplied
+pair the range anchor. Pass `nil` to clear the set or set capacity zero to
+restore single selection. Same-column-count keyed refreshes preserve surviving
+pairs. Use `SupportsDataTableMultiSelection` and
+`SupportsDataTableSelectionSetEvents` to check the two capabilities.
+
+An exact record owns both canonical sets, their primary pairs, and input
+evidence when available. `EventIndex` is optional even when `Source` is known.
+Use `OnDataTableSelectionSet` for after-step delivery through `Dispatch` or
+enable `CaptureDataTableSelectionSets(true)` and read the
+`DataTableSelectionSet` field of `PollInteractionNotificationV1`. Both paths
+consume the same queue. Passing a nil handler keeps capture. Disabling
+capture stops new snapshots and preserves those already queued.
+
+Run from `bindings/go`. The headless run exercises Shift range selection
+and archives both selected messages. Add `-font /path/to/Inter-Regular.ttf`
+to open a window with an SDL-enabled provider.
+
+```sh
+go run ./examples/data_table_interactions -multi
+```
+
+[Runnable inbox](../bindings/go/examples/data_table_interactions/main.go) ·
+[C selection contract](BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c)

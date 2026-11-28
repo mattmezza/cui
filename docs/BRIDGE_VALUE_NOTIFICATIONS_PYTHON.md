@@ -257,6 +257,232 @@ previous and final expanded values, and available input evidence. The
 same record is available in `poll_interaction_notifications_v1()`.
 [Expansion handler and runnable example](DISCLOSURE_EVENTS.md#handle-expansion-in-python)
 
+## Handle DataTable interactions
+
+Use a bridge with `app.supports_data_table_interactions()` and provide a matrix
+with column headers. Register `table.on_data_table_interaction(handler)` to
+enable capture and receive each record after `app.step()` when `app.dispatch()`
+drains the queue. The native `app.run()` loop dispatches after painting.
+
+```python
+from cui_bridge import DataTableActivationNotificationV1, data_table
+
+def open_message(event):
+    if isinstance(event, DataTableActivationNotificationV1):
+        print("Open message", event.row_key)
+
+messages = (
+    data_table("inbox")
+    .table_data(["Subject"], [["Design feedback"]], row_keys=[80])
+    .on_data_table_interaction(open_message)
+)
+```
+
+| Record | Meaning |
+| --- | --- |
+| `DataTableSelectionNotificationV1` | Previous and applied row key and column, with the selection mode. |
+| `DataTableSortNotificationV1` | Previous and applied column and direction. The app owns the row order. |
+| `DataTableActivationNotificationV1` | Invoked cell, including repeat invocation of the same cell. |
+| `DataTableContextRequestV1` | A secondary press on a cell or column header. The app can open a context menu. |
+
+Columns are one-based. Row key or column zero denotes absence. The frozen
+records retain their copied values, optional input source and frame-local event
+index after later updates. They carry a `reason` and a `phase` of `change`,
+`activate` or `request`.
+
+For manual polling, call `table.capture_data_table_interactions()` and drain
+`app.poll_interaction_notifications_v1()` after step. Setting the handler to
+`None` leaves capture enabled for manual polling. Pass `False` to the capture
+method to stop future records. Successful matrix replacement preserves capture.
+Existing `on_change` handlers still receive selection and sort summaries.
+Use one path for each side effect. The typed poll exposes both views, and
+ordinary polls skip the exact records while draining the same queue.
+The [C queue contract](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c)
+covers capacity limits. A context request does not veto any applied change.
+
+The [runnable inbox](../bindings/bridge/examples/data_table_interactions.py)
+sorts the matrix using stable keys and shows the activated subject or context
+target. Run the sample headlessly from a configured build.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target cui_bridge
+python scripts/test_local.py --build-dir build -- -R '^bridge_python_data_table_interactions'
+```
+
+For a native SDL-enabled build, run the same example with a TrueType font path.
+This opens an interactive application window.
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/bridge/examples/data_table_interactions.py --font /path/to/Inter-Regular.ttf
+```
+
+## Resize and reorder DataTable columns
+
+Configure columns in source order after setting the matrix. The inbox
+example shows the new width or position in a live status label.
+
+```python
+from cui_bridge import DataTableColumnLayout, DataTableColumnWidthNotificationV1
+
+def column_change(event):
+    if isinstance(event, DataTableColumnWidthNotificationV1):
+        print("Column width", event.column, event.width)
+    else:
+        print("Column position", event.column, event.index)
+
+messages.configure_table_columns([
+    DataTableColumnLayout(220, minimum=120, maximum=360, resizable=True, movable=True),
+]).on_data_table_column_event(column_change)
+```
+
+`app.supports_data_table_columns()` checks layout and readback.
+`app.supports_data_table_column_events()` checks the independent capture
+and decode capability. Use `messages.table_column_layout(0)` after mounting
+to get the applied layout and zero-based `display_index`. The event's
+`column` is the stable one-based source key. Keyed refreshes with the same
+number of columns preserve width and order. Pass `None` to the layout setter
+to restore defaults. Layout setters are silent.
+
+To read exact changes yourself, call `capture_data_table_column_events()`
+and drain `app.poll_interaction_notifications_v1()` after the step. The
+shared queue also supports existing sort and selection events. Clearing the
+handler with `None` leaves capture enabled. Pass `False` to the capture
+method to stop future records. [C layout and queue contract](BRIDGE_COMPONENTS.md#resize-and-reorder-retained-datatable-columns-in-c)
+
+## Pin DataTable columns
+
+Pin a leading prefix in display order. The rest of the table scrolls
+horizontally. Same-count keyed refreshes preserve the pins. A positional
+replacement or changed column count clears them.
+
+```python
+from cui_bridge import App, column, data_table
+
+with App(width=360, height=240) as app:
+    inbox = (data_table("inbox")
+             .table_data(["Subject", "Status"], [["Release notes", "Ready"]], row_keys=[101])
+             .visual_size(168, 160))
+    if app.supports_data_table_column_pinning():
+        inbox.pin_table_columns(1)
+    app.mount(column().children(inbox))
+    app.step()
+```
+
+Use `inbox.table_pinned_column_count()` after mounting. Pass zero to clear
+the pin, or leave it off when using an older provider.
+
+[Pinning and viewport behavior](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
+
+## Show DataTable loading
+
+After `table_data` binds column headers, call `table.table_loading()` before
+mounting or between steps. Check `app.supports_data_table_loading()` for
+optional provider support. On the UI thread, apply an accepted completion and
+show the current matrix again.
+
+```python
+table.table_data(["Subject", "Status"], [["Release notes", "Ready"]], row_keys=[11])
+table.table_loading(False)
+```
+
+The flag survives data replacement and pauses paging while set. [Loading and paging contract](BRIDGE_COMPONENTS.md#show-a-retained-datatable-loading-state)
+
+## Enable DataTable row headers
+
+With the matrix bound, enable the numbered leading band and register a
+handler. The handler runs during `app.dispatch()` after step. Records carry
+a stable row key and the available input evidence.
+
+```python
+def handle_row_header(event):
+    if event.reason == "activate":
+        print("Open row", event.row_key)
+    else:
+        print("Show row menu", event.row_key)
+
+if app.supports_data_table_row_headers() and app.supports_data_table_row_header_events():
+    messages.configure_table_row_headers(width=48).on_data_table_row_header_event(handle_row_header)
+```
+
+Omit `width` to use the default 40 logical pixels. Use
+`table_row_header_bounds(row_key)` after mounting and completing a step to
+read the current mounted geometry. Keyed refreshes preserve the setting.
+The same band selects rows in Row mode. In Cell and Column modes the
+application's selection stays in its chosen mode.
+
+For manual polling, use `capture_data_table_row_header_events()` and drain
+`app.poll_interaction_notifications_v1()` after stepping. Clearing the handler
+with `None` keeps capture enabled. Passing `False` to the capture method stops
+future records. The runnable Python inbox verifies opening a row by key and
+uses the same headers for selecting a range in `--multi` mode.
+[Python inbox](../bindings/bridge/examples/data_table_interactions.py)
+
+## Select and archive several DataTable rows
+
+Configure a selection capacity after binding the matrix. The builder supports
+row, column and cell selection. Shift extends the range. Ctrl or Cmd toggles
+a member. This example preselects one row by key and updates its count after
+each user action.
+
+```python
+from cui_bridge import DataTableSelectionPair, column, data_table, label
+
+count = label("1 selected", key="selected-count")
+messages = (
+    data_table("messages")
+    .table_data(["Subject"], [["Release notes"], ["Inbox cleanup"]], row_keys=[31, 11])
+    .configure_table_multi_selection(64)
+    .replace_table_selection_set([DataTableSelectionPair(31)])
+    .on_data_table_selection_set(lambda event: count.label(f"{len(event.value)} selected"))
+)
+app.mount(column().children(messages, count))
+```
+
+Call `app.supports_data_table_multi_selection()` for configuration,
+replacement and readback. Check `app.supports_data_table_selection_set_events()`
+separately before using exact event capture. Older providers retain the
+ordinary single-selection API. With a compatible provider, make the choice
+per table. A capacity of zero restores single selection and stops set capture.
+
+Read the live set with `messages.table_selection_set()`. A row pair contains
+a row key and column zero. A column pair has row key zero and a one-based
+source column. Cell pairs carry both. Replacements accept distinct bound
+pairs and copy them when called. The last supplied pair becomes the primary
+and range anchor. An empty replacement clears the set. Setters produce no
+selection notifications. Same-column-count keyed refreshes preserve surviving
+members, while positional refreshes and changes to selection mode or column
+count clear them.
+
+Use `app.dispatch()` after `step()` to invoke the registered handler.
+Alternatively, enable capture with `capture_data_table_selection_sets()` and
+drain `app.poll_interaction_notifications_v1()`. A
+`DataTableSelectionSetNotificationV1` carries frozen `previous` and `value`
+tuples sorted by source keys, the previous and applied primary pairs, the
+mode, and available input evidence. Those values remain valid after refresh
+or app close. The primary can be outside the set after a toggle. Passing
+`None` to the handler setter leaves capture enabled. Passing `False` to the
+capture setter stops new snapshots. Pending snapshots can still be read.
+
+ButtonGroup, table events and aggregate changes share the same queue. Pick
+callback dispatch or manual polling for each notification. Ordinary
+`poll_events()` skips exact DataTable set records. Use a single handler for
+each side effect if also observing the existing aggregate `on_change`.
+
+The runnable inbox checks sorting, Shift selection and bulk archive headlessly.
+Add `--font /path/to/Inter-Regular.ttf` to open the interactive demo on an
+SDL-enabled build.
+
+```sh
+cmake --build build --target cui_bridge
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/bridge/examples/data_table_interactions.py --multi
+```
+
+[Runnable Python inbox](../bindings/bridge/examples/data_table_interactions.py) ·
+[C selection and queue contract](BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c)
+
 ## Tests and compatibility
 
 [The new Python fixture](../bindings/python/test_value_notifications_v1.py) covers real NumberInput key mutation beyond float precision, copied UTF-8, selection/live and historical generations, old/new shared draining, existing boolean/table views, immutable fields and snapshots surviving app close. Its synthetic Python protocol provider separately checks exact UINT64_MAX frames/uint32 handles, compiled-known capability masking, wrong layout, malformed typed output, large retry and capacity limits. These are conversion/protocol tests, not fabricated UI input evidence. Existing initial V1 and legacy Python suites remain required.

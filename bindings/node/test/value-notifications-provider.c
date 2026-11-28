@@ -31,8 +31,7 @@ static uint32_t component_mask(void) {
     if (is("combobox-capacity"))
         return CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("picker-callback-capacity"))
-        return CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
-               CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
+        return CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
     if (is("command-bad-index"))
         return CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("tree-bad-expansion"))
@@ -76,7 +75,8 @@ static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) 
         out->node = out->legacy.node = (cui_bridge_node){2, 1};
     } else if (is("selection-callback-capacity") || selection_malformed()) {
         out->payload_kind = CUI_BRIDGE_PAYLOAD_SELECTION;
-        out->node_kind = is("selection-callback-bad-owner") ? CUI_BRIDGE_SELECT : CUI_BRIDGE_RADIO_GROUP;
+        out->node_kind =
+            is("selection-callback-bad-owner") ? CUI_BRIDGE_SELECT : CUI_BRIDGE_RADIO_GROUP;
         out->node = out->legacy.node = (cui_bridge_node){2, 1};
         out->payload.selected = out->legacy.selected = (cui_bridge_node){4, 1};
         out->legacy.value = is("selection-callback-bad-slot") ? 5.0 : 4.0;
@@ -92,8 +92,8 @@ static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) 
         out->payload_kind = CUI_BRIDGE_PAYLOAD_TREE;
         out->node_kind = CUI_BRIDGE_ITEM;
         out->legacy.checked = 2;
-        out->payload.tree = (cui_bridge_tree_notice_v1){
-            .related = {1, 1}, .reason = CUI_BRIDGE_TREE_EXPANSION_V1};
+        out->payload.tree =
+            (cui_bridge_tree_notice_v1){.related = {1, 1}, .reason = CUI_BRIDGE_TREE_EXPANSION_V1};
     } else if (is("tree-activation-bad-owner")) {
         out->kind = CUI_BRIDGE_NOTIFY_ACTIVATE;
         out->legacy.type = CUI_BRIDGE_EVENT_CLICK;
@@ -150,8 +150,9 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     if (delivered >= (single ? 1u : component ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
     bool tree_notice = is("tree-bad-expansion") || is("tree-activation-bad-owner");
-    uint32_t length = tree_notice || selection_malformed() ? 0u :
-                      (large_text || is("capacity")) ? 8192u : 3u;
+    uint32_t length = tree_notice || selection_malformed() ? 0u
+                      : (large_text || is("capacity"))     ? 8192u
+                                                           : 3u;
     if (capacity <= length) {
         *required = length + 1;
         return CUI_BRIDGE_CAPACITY;

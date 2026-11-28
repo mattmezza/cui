@@ -863,7 +863,8 @@ static void horizontal_virtualization(void) {
     for (size_t c = 0; c < 100; c++)
         cols[c] = (cui_table_column){.key = c + 1, .width = 100, .label = {"Column", 6}};
     assert(cui_table_bind(m, rows, 3, cols, 100) == CUI_TABLE_OK);
-    cui_table_state state = {.scroll_x = 4505};
+    cui_table_state state = {
+        .scroll_x = 4505, .sort_column = 91, .sort = CUI_TABLE_SORT_DESCENDING};
     cui_table_options o = {.width = 200, .height = 96, .row_height = 32, .column_overscan = 1};
     cui_context *ui = cui_create((cui_config){.width = 700, .height = 500});
     assert(ui);
@@ -877,11 +878,32 @@ static void horizontal_virtualization(void) {
     assert(count == 25);
     assert(sem[0].details.scrollable && sem[0].details.column_count == 100 &&
            sem[0].details.scroll_max_x == 9800);
+    assert(sem[0].role == CUI_ROLE_GRID && sem[0].value == CUI_TABLE_SORT_DESCENDING);
+    const cui_id sorted = cui_table_header_id(10, 91);
+    for (size_t i = 1; i < count; ++i)
+        assert(sem[i].id != sorted && (sem[i].role != CUI_ROLE_COLUMNHEADER || !sem[i].value));
     cui_focus(ui, cui_table_cell_id(10, 1, 46));
     key(ui, CUI_KEY_RIGHT, 0);
     key(ui, CUI_KEY_RIGHT, 0);
     scene(ui, m, &state, o);
     assert(state.cursor_column == 48 && state.scroll_x == 4600);
+    cui_focus(ui, 0);
+    state.scroll_x = 8900;
+    scene(ui, m, &state, o);
+    sem = cui_semantics(ui, &count);
+    assert(sem[0].value == CUI_TABLE_SORT_DESCENDING);
+    bool found_sorted = false;
+    for (size_t i = 1; i < count; ++i)
+        if (sem[i].id == sorted) {
+            assert(sem[i].role == CUI_ROLE_COLUMNHEADER &&
+                   sem[i].value == CUI_TABLE_SORT_DESCENDING);
+            found_sorted = true;
+        }
+    assert(found_sorted);
+    state.sort_column = 105;
+    scene(ui, m, &state, o);
+    sem = cui_semantics(ui, &count);
+    assert(sem[0].value == CUI_TABLE_SORT_DEFAULT);
     cui_destroy(ui);
     cui_table_destroy(m);
 }

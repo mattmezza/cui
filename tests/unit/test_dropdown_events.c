@@ -255,10 +255,20 @@ int main(void) {
             assert(semantic(2).role == CUI_ROLE_LINK && semantic(3).role == CUI_ROLE_LINK);
             assert(cui_queue_accessibility_action(ui, 2, CUI_ACCESSIBILITY_ACTIVATE));
             result = frame(true, true, false, false, options);
-            assert(!result.action_count && !result.legacy.action_activated);
+            assert(result.action_count == 1 && result.legacy.action_activated);
+            assert(actions[action_calls - 1].source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
             assert(cui_queue_accessibility_action(ui, 2, CUI_ACCESSIBILITY_ACTIVATE));
             result = frame(true, false, false, true, options);
-            assert(!result.legacy.action_activated); /* Same legacy mismatch. */
+            assert(result.legacy.action_activated);
+            assert(cui_queue_accessibility_action(ui, 3, CUI_ACCESSIBILITY_ACTIVATE));
+            result = frame(true, true, false, false, options);
+            assert(!result.action_count && !result.command_count && menu.overlay.open);
+            assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+            result = frame(true, true, false, false, options);
+            assert(!result.action_count && result.command_count == 1 && !menu.overlay.open);
+            assert(commands[menu_calls - 1].command == 10 &&
+                   commands[menu_calls - 1].event.source ==
+                       CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
         }
         size_t before = action_calls + menu_calls;
         assert(cui_begin_frame(ui, 640, 480, .016f));

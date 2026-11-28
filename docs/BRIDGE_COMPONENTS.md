@@ -1222,6 +1222,238 @@ Set a custom height with `cui_bridge_pagination_set_custom_size(app, pager, 52.5
 
 The existing scalar `CUI_BRIDGE_EVENT_CHANGE` delivers the final page via the normal bridge queue. Configuring, opening or dismissing a jump menu does not add an event. A committed jump uses the same queue and value as a Next action. The frame API's synchronous typed callback remains available through [immediate C submission](NUMERIC_SELECTION_EVENTS.md). Python, JS/TS, Go and Rust expose the V1 configuration with their existing page-change callbacks.
 
+### Observe each DataTable interaction in C
+
+After binding columns and rows, call
+`cui_bridge_data_table_set_interactions_v1(app, table, 1)` between steps.
+For a runtime-loaded provider, require that symbol and
+`CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1` in
+`cui_bridge_notification_value_payloads_v1()`.
+
+After step, include that bit in `cui_bridge_poll_value_notification_v1`.
+Handle the `CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION` records in their
+queue order. Each record belongs to the DataTable handle and completed frame,
+with source and frame-local index when their flags are set. It copies its
+values and has an empty text buffer. Allow space for the NUL terminator.
+
+| Record | Copied value |
+| --- | --- |
+| Selection CHANGE | Previous and current row key and column, and the selection mode. |
+| Sort CHANGE | Previous and current column and direction. The owner sorts and rebinds its rows. |
+| Cell ACTIVATE | Stable row key and column. Repeated invocation is delivered even when selection already matches. |
+| Context REQUEST | Stable target from a secondary press. A column-header request has row key zero. The owner decides whether to open a menu. |
+
+Columns are one-based. Zero means no column or row. The exact capture setting
+survives a successful matrix replacement. Setting it to zero stops future
+capture. Older polling modes skip exact records while draining the same queue.
+Each exact record uses one of the app's `max_events` slots. On exhaustion the
+step returns `CUI_BRIDGE_CAPACITY`, the queued prefix survives, and the applied
+state is still readable. An opt-in poll may also read the existing aggregate
+TABLE records. Handle each side effect through one path.
+
+The [C inbox](../bindings/bridge/examples/data_table_interactions.c) changes
+the row order when a column sorts, shows the opened subject on cell or row
+header activation, and reports context requests and column geometry changes.
+Its default mode verifies a sort, a column move and row header activation headlessly.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_interactions_example$'
+```
+
+With a native SDL build and a TrueType font, run the interactive UI yourself.
+
+```sh
+./build/bridge_data_table_interactions_example --native /path/to/Inter-Regular.ttf
+```
+
+Python, JavaScript, TypeScript, Go and Rust expose exact cell and column records
+through the shared typed poll and after-step callbacks. Use the separate
+selection-set API for multi-selection.
+[Go inbox](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-datatable-interactions) ·
+[Rust inbox](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-datatable-interactions)
+[Python inbox](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-datatable-interactions) ·
+[JavaScript and TypeScript inbox](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-datatable-interactions)
+
+### Enable retained DataTable row headers in C
+
+After binding the table, enable the numbered leading band. It stays fixed
+during horizontal scrolling and identifies each row by the first source cell
+in the accessibility tree. The bridge keeps the setting after data replacement.
+
+```c
+cui_bridge_status status =
+    cui_bridge_data_table_configure_row_headers_v1(app, table, 1, 0);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_set_row_header_events_v1(app, table, 1);
+```
+
+Width zero uses the 40-pixel default. An explicit width accepts 16 to 256
+logical pixels. To hide the band, pass zero for both enabled and width.
+`cui_bridge_data_table_row_header_bounds_v1` takes a stable row key and reads
+mounted geometry from the last completed layout, including mounted overscan.
+
+Header activation and secondary-click context requests use the independent
+`CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1` mask in the typed poll. Read
+`event.payload.data_table_row_header` for the row key, reason and available
+input evidence. In Row mode, a selection change precedes its activation.
+In Cell or Column mode, the header can still be focused and invoked while
+the current selection stays in that mode. Context requests let the app choose
+whether to open a menu. The runnable C inbox handles both records after step.
+Python, JavaScript, TypeScript, Go and Rust support the layout and copied
+records. Custom retained row header content remains open.
+[Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#enable-datatable-row-headers) ·
+[JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md#enable-datatable-row-headers) ·
+[Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md#enable-datatable-row-headers) ·
+[Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#enable-datatable-row-headers)
+
+### Resize and reorder retained DataTable columns in C
+
+Set one layout per source column after binding the matrix. The bridge copies
+these descriptors. In a three-column inbox, the first two columns can trade
+places, and the first column can resize between 120 and 360 logical pixels.
+The last column stays in place.
+
+```c
+const cui_bridge_data_table_column_layout_v1 columns[] = {
+    {.width = 220, .minimum = 120, .maximum = 360,
+     .flags = CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 |
+              CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+    {.width = 140, .flags = CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+    {.width = 100},
+};
+cui_bridge_status status = cui_bridge_data_table_configure_columns_v1(
+    app, table, columns, 3, sizeof columns[0]);
+```
+
+Drag a grip to resize or drag a movable header to reorder. A focused header
+also moves with Ctrl+Left/Right. A focused resize grip supports Left/Right in
+8-pixel steps. A nonmovable column is a barrier. A maximum of zero means
+65536. Widths are finite and at least 16, or the specified minimum if higher.
+
+Keep input arrays in source order. Existing cell and header bounds lookups
+still take source indices. The new `cui_bridge_data_table_get_column_layout_v1`
+returns the current width and zero-based visual position for a zero-based
+source column. Same-column-count keyed refreshes preserve width, flags and
+visual order, including during a resize or reorder. A positional replacement
+or a change to the column count restores default widths and order. Passing
+`NULL, 0, sizeof columns[0]` to
+the configure API also resets the layouts. Configuration and reset are silent.
+
+For after-step observation, call
+`cui_bridge_data_table_set_column_events_v1(app, table, 1)` and request
+`CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1` in the shared typed poll. Handle
+`CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1` and
+`CUI_BRIDGE_DATA_TABLE_COLUMN_MOVE_V1` in `payload.data_table_geometry`.
+Each CHANGE gives the one-based source key, previous and applied width or
+zero-based display index, and available input evidence. Runtime-loaded
+clients check the optional exports and capability bit. Python, JavaScript,
+TypeScript, Go and Rust expose layouts and exact width and move records.
+[Python guide](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#resize-and-reorder-datatable-columns) ·
+[JavaScript and TypeScript guide](BRIDGE_VALUE_NOTIFICATIONS_JS.md#resize-and-reorder-datatable-columns) ·
+[Go guide](BRIDGE_VALUE_NOTIFICATIONS_GO.md#resize-and-reorder-datatable-columns) ·
+[Rust guide](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#resize-and-reorder-datatable-columns)
+
+### Pin retained DataTable columns in C
+
+After binding the matrix, call `cui_bridge_data_table_set_pinned_column_count_v1`
+to freeze the first columns in the current display order. This example pins
+one column. Pass zero to unpin all columns.
+
+```c
+cui_bridge_status status =
+    cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1);
+```
+
+Pinned headers and cells remain fixed when the rest of the table scrolls
+horizontally. A numbered row header, if enabled, sits to their left. Column
+reordering stays within the pinned or scrolling region. Use
+`cui_bridge_data_table_get_pinned_column_count_v1` to read the applied count.
+For a dynamic provider, probe both exports before enabling pins.
+
+Changing the count resets horizontal scroll and emits no interaction event.
+Vertical scrolling, selection and sort keep their state. Same-count keyed
+refreshes preserve the prefix. Positional updates and changed column counts
+clear it. A width and order reset keeps the count and applies it to restored
+source order. Keep the pinned widths within the viewport when the scrolling
+columns need space beside them.
+
+The runnable inbox uses a narrow table and verifies that Subject stays fixed
+while Status scrolls. Build the `bridge_data_table_interactions_example`
+target and run `./build/bridge_data_table_interactions_example --pin`.
+Add `--native /absolute/path/to/font.ttf` to open the example.
+[Runnable C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
+### Select multiple retained DataTable rows or cells in C
+
+Bind the matrix before configuring the table. Choose a capacity for the
+number of selected items, up to 4096. An unmodified click replaces the
+selection. Shift extends a range and Ctrl or Command toggles individual
+items. The same reducer handles pointer, keyboard and accessibility input.
+
+```c
+/* Between steps, after binding a keyed matrix with row keys 31 and 11. */
+cui_bridge_status status =
+    cui_bridge_data_table_configure_multi_selection_v1(app, table, 64);
+if (status == CUI_BRIDGE_OK) {
+    const cui_bridge_data_table_selection_pair_v1 selected[] = {{31, 0}, {11, 0}};
+    status = cui_bridge_data_table_replace_selection_set_v1(app, table, selected, 2);
+}
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_set_selection_set_events_v1(app, table, 1);
+```
+
+Row selection uses `(row_key, 0)`, column selection uses `(0, source_column)`,
+and cell selection uses both keys. Columns are one-based and keep their
+identity after reordering. Use `cui_bridge_data_table_get_selection_set_v1`
+with a caller-owned buffer for current membership. If it returns
+`CUI_BRIDGE_CAPACITY`, allocate for the required count and retry. The existing
+state query gives the primary pair, which can be outside the current set after
+a toggle.
+
+Replacing the set copies unique, currently bound pairs. The last pair becomes
+the primary and range anchor. An empty replacement clears the set. Invalid
+input leaves the previous selection intact. The replacement and configuration
+setters do not enqueue events. A same-column-count keyed refresh preserves
+surviving keys. A positional replacement, selection mode change or change
+in the column count clears selection. Configure capacity zero to restore
+single selection.
+
+To observe each applied change after step, request
+`CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1` from
+`cui_bridge_poll_collection_notification_v1`. Each notice contains previous and
+applied primary pairs, the selection mode, and available input evidence. The
+poll copies the previous and applied sets into caller buffers sorted by
+`(row, column)`. If any buffer is too small, use the required sizes to retry
+the same queue entry. Runtime-loaded C clients can detect this feature by
+resolving the selection-set exports and collection poll.
+
+The poll drains the same queue as ButtonGroup, exact table operations, and
+the existing aggregate table changes. Use one event path for each application
+side effect. Older polls skip exact set records. Python, JavaScript,
+TypeScript, Go and Rust expose selection-set configuration, readback and exact events.
+[Python multi-selection](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#select-and-archive-several-datatable-rows) ·
+[JavaScript and TypeScript multi-selection](BRIDGE_VALUE_NOTIFICATIONS_JS.md#select-and-archive-several-datatable-rows) ·
+[Go multi-selection](BRIDGE_VALUE_NOTIFICATIONS_GO.md#select-and-archive-several-datatable-rows) ·
+[Rust multi-selection](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#select-and-archive-several-datatable-rows)
+
+Live selection storage, scratch and queued set snapshots share a 4 MiB
+per-app budget. A range that exceeds the configured table capacity is rejected
+without undoing earlier accepted operations. If snapshot storage or queue
+capacity runs out, step reports capacity, already queued records survive, and
+the current selection remains available for readback.
+
+Run the inbox, select rows and choose **Archive selected**. The first command
+after building runs a headless selection and archive check. The second opens
+the optional native demo when the bridge includes SDL.
+
+```sh
+cmake --build build --target bridge_data_table_interactions_example
+./build/bridge_data_table_interactions_example --multi
+./build/bridge_data_table_interactions_example --multi --native /path/to/Inter-Regular.ttf
+```
+
 ### Replace DataTable rows without losing the viewport
 
 Use `cui_bridge_data_table_set_keyed` for a retained DataTable with changing
@@ -1308,6 +1540,188 @@ cmake --build build --target bridge_data_table_paging_example
 python scripts/test_local.py --build-dir build -R '^bridge_data_table_capacity_example$'
 ~~~
 
+### Show a retained DataTable loading state
+
+After binding column headers, including for an empty initial matrix, use
+`cui_bridge_data_table_set_loading_v1(app, table, 1)` on the UI thread between
+steps. The headers stay mounted with interaction disabled. The body shows a
+busy “Loading rows” status in place of cells and row headers. Zero is the
+default. Setting the flag to zero shows the current matrix or “No rows”.
+
+Enabling loading leaves already-applied selection and sort intact. Update the
+matrix with the keyed setter during loading, and clear the flag after applying
+the result. The flag survives data replacement. Changing it drops any unclaimed
+load-more edge. A subsequent successful ready step can raise a new edge when
+the table is still near the end. A repeated value leaves pending demand alone.
+The application owns the request, cancellation and stale completions. Disable
+paging before clearing loading if the source is exhausted or if retry requires
+an explicit user action.
+
+```c
+/* After the app starts an initial fetch and binds the column headers. */
+status = cui_bridge_data_table_set_loading_v1(app, table, 1);
+
+/* On the UI thread after accepting a completion. */
+status = cui_bridge_data_table_set_keyed(app, table, headers, column_count,
+                                        cells, row_keys, row_count);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_set_loading_v1(app, table, 0);
+```
+
+Providers that export `cui_bridge_data_table_set_loading_v1` support the busy
+state independently of paging or typed table events. When you want already
+loaded rows to remain visible and interactive during a background fetch, pause
+paging and show progress beside the table instead. [Fetch ownership example](../examples/async_fetch/README.md)
+
+### Compose retained DataTable cells and headings in C
+
+Bind the matrix first, then create a content slot on the UI thread between
+steps. A body slot follows a nonzero row key in a keyed matrix. Pass zero
+for a column heading. The source column is zero-based and stays the same
+when the user moves the displayed column.
+
+```c
+/* Replace the first cell of the message with row key 309. */
+cui_bridge_node subject_slot, badge, label;
+status = cui_bridge_data_table_content_create_v1(app, table, 309, 0,
+                                                  "design-subject", &subject_slot);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_gap(app, subject_slot, 6);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, subject_slot, CUI_BRIDGE_BADGE, "new", &badge);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, badge, "New");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, subject_slot, CUI_BRIDGE_LABEL, "subject", &label);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, label, "Design feedback");
+```
+
+The table owns up to 64 slots, one per address. Each is a Row that can
+contain Rows, Columns, Labels, Badges, Avatars, Kbd, Tags, Icons and Images.
+Content is clipped to the cell or heading and is passive. Pointer, keyboard
+and accessibility actions still belong to the table. The matrix text stays
+available to the app and supplies the accessible name. Include important
+information from the custom display in that text.
+
+Removing the slot or its children restores the default text. Rows and
+source columns that disappear keep their content dormant until the address
+returns. Positional data always uses plain body cells. Remove obsolete slots
+before reusing a key or source index for unrelated data. Loading hides body
+slots and keeps column headings. Ordinary row virtualization still applies.
+
+Shared C providers can be probed for
+`cui_bridge_data_table_content_create_v1`. Immediate C applications can use the
+[render hooks](TABLE.md) for direct composition.
+
+The [runnable inbox](../bindings/bridge/examples/data_table_interactions.c)
+uses a badge and label in the subject and a custom status heading. Its
+headless run sorts rows, reorders columns, and checks both slot positions.
+Configure and build it from the repository root.
+
+~~~sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_content_example$'
+~~~
+
+With a native SDL build, launch
+`build/bridge_data_table_interactions_example --content --native /path/to/font.ttf`.
+Click Subject to sort. Focus its column heading and press Ctrl+Right to move it.
+
+### Group retained C columns and customize row and status content
+
+Bind the matrix before configuring groups. Each level covers every displayed
+column in order. If columns are pinned, each group must sit entirely within
+either the pinned or scrolling columns. For a three-column table with one
+pinned column, use spans of one and two. You can configure the spans before
+pinning. Both setters reject a layout that would split a group.
+
+```c
+const cui_bridge_data_table_group_v1 groups[] = {
+    {.level = 0, .span = 1, .label_utf8 = "Message"},
+    {.level = 0, .span = 2, .label_utf8 = "Delivery"},
+};
+const cui_bridge_data_table_region_v1 loading = {
+    .kind = CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1,
+};
+cui_bridge_node loading_slot, loading_label;
+status = cui_bridge_data_table_configure_groups_v1(app, table, groups, 2,
+                                                     sizeof groups[0]);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_set_pinned_column_count_v1(app, table, 1);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_region_content_create_v1(
+        app, table, &loading, sizeof loading, "inbox-loading", &loading_slot);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, loading_slot, CUI_BRIDGE_LABEL,
+                                    "inbox-loading-label", &loading_label);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, loading_label, "Checking for messages…");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_data_table_set_loading_v1(app, table, 1);
+```
+
+Use `CUI_BRIDGE_DATA_TABLE_ROW_HEADING_V1` with a stable row key for a numbered
+row heading, `CUI_BRIDGE_DATA_TABLE_GROUP_HEADING_V1` with zero-based level and
+group indices for a group heading, and `CUI_BRIDGE_DATA_TABLE_EMPTY_CONTENT_V1`
+for the empty state. Leave unused fields zero. These regions share the 64-slot
+limit with cells and column headings. They render passive content and preserve
+the table's accessible names, actions and busy state.
+
+Groups follow display spans as columns move. Keyed data refresh with the same
+column count keeps the layout. A positional refresh or changed column count
+clears it. To clear it explicitly, pass a null groups pointer and zero count.
+Slots remain owned by the table when their address is absent. Remove a dormant
+slot before reusing its address for unrelated content. The bridge copies
+group labels and charges their storage to the retained table's memory budget.
+
+These additional layouts and regions are available through the retained C
+bridge. The five language builders expose the cell and column-heading slots
+described below.
+
+### Compose retained DataTable content from language builders
+
+The Python, JavaScript, TypeScript and Go builders attach slots before mounting
+the tree. Rust creates an owned slot after binding the table. In each case the
+row key and zero-based source column are the same as in C. Pass row key zero
+for a column heading. The matrix supplies the accessible text and the slots
+supply passive visual content. Updating the matrix can move or suspend a slot
+without rebuilding it.
+
+| Language | Factory | Provider check |
+| --- | --- | --- |
+| Python | `data_table_content(key, row_key, source_column)` | `app.supports_data_table_content()` |
+| JavaScript and TypeScript | `data_table_content(key, rowKey, sourceColumn)` | `app.supports_data_table_content()` |
+| Go | `cui.DataTableContent(key, rowKey, sourceColumn)` | `app.SupportsDataTableContent()` |
+| Rust | `app.build_data_table_content(table, row_key, source_column, key)` | `app.supports_data_table_content()` |
+
+```python
+from cui_bridge import badge, data_table, data_table_content, label
+
+inbox = data_table("inbox").table_data(
+    ["Subject", "Sender"], [["Design feedback", "Alex"]], row_keys=[80]
+)
+inbox.children(
+    data_table_content("review-subject", 80, 0).gap(6).children(
+        badge("unread", "New"), label("Design feedback")
+    ),
+    data_table_content("sender-heading", 0, 1).children(label("From")),
+)
+```
+
+Each inbox example opens in a native SDL window when passed a font path.
+Without one, it runs headlessly and verifies the subject slot after the
+sort and column move. Use `--content` with the Python, Node and Rust inboxes
+or `-content` with Go. TypeScript uses the same Node runtime and includes the
+typed `DataTableContent` node.
+
+[Python inbox](../bindings/bridge/examples/data_table_interactions.py) ·
+[Node inbox](../bindings/node/examples/data-table-interactions.cjs) ·
+[TypeScript authoring](../bindings/node/test/data-table-interactions.types.ts) ·
+[Go inbox](../bindings/go/examples/data_table_interactions/main.go) ·
+[Rust inbox](../bindings/rust/examples/data_table_interactions.rs)
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call
@@ -1324,8 +1738,8 @@ row count, visible index range, last row key, and active row capacity describe
 the table when it raised the edge.
 
 Keep one in-flight request per data source. Use your own generation and
-service cursor to identify its response. Set paging off during loading to
-suppress subsequent edges while keeping the existing rows interactive.
+service cursor to identify its response. Set paging off during a background fetch
+to suppress subsequent edges while keeping the existing rows interactive.
 On an accepted completion, use keyed replacement to retain the visible row
 and selection. Turn paging on again for another page, or leave it off when
 the source is exhausted. To retry, cancel the old application request and

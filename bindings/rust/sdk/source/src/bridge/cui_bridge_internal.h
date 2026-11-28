@@ -199,12 +199,18 @@ typedef struct {
     int radio_tab_index;
     cui_text_defaults text_defaults;
     uint8_t button_focus_mode, button_group_mode;
-    bool button_group_vertical;
+    bool button_group_vertical, data_table_content;
+    uint16_t data_table_region;
+    uint32_t data_table_row_key;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;
     cui_bridge_node selected[];
 } bridge_button_group_snapshot;
+typedef struct {
+    uint32_t previous_count, value_count;
+    cui_bridge_data_table_selection_pair_v1 items[];
+} bridge_data_table_set_snapshot;
 typedef struct {
     uint32_t node_kind, payload_kind;
     cui_bridge_notification_value_v1 notification;
@@ -214,8 +220,9 @@ typedef struct {
     union {
         char *text;
         bridge_button_group_snapshot *button_group;
+        bridge_data_table_set_snapshot *table_set;
     };
-    uint32_t text_length; /* Zero for ButtonGroup snapshots. */
+    uint32_t text_length; /* Zero for collection snapshots. */
     cui_bridge_node selected;
 } cui_bridge_event_payload;
 typedef struct {
@@ -253,13 +260,14 @@ struct cui_bridge_app {
     bridge_radio_hint **radio_tooltips;           /* Lazy state and text for options. */
     cui_bridge_pagination_config_v1 **pagination; /* Lazily copied per node. */
     bridge_data_table_owned *staged_table_load_more; /* Only during a step. */
-    size_t data_table_capacity_bytes;                /* Committed opt-in matrices. */
+    size_t data_table_capacity_bytes; /* Committed opt-in matrices and grouped headings. */
     cui_id dialog_focus_restore;
     double presentation_wake_seconds;
     bool popover_anchor_requested;
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
+    size_t data_table_selection_bytes; /* Mutable sets plus undrained snapshots. */
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

@@ -422,6 +422,7 @@ bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, 
         cui_interact(ui, items[i].id, CUI_ROLE_TAB, items[i].label,
                      options.disabled || items[i].disabled, *selected == items[i].id, (float)i);
     }
+    const cui_id routed_focus = cui_focused(ui);
     size_t event_count = 0, cursor = count;
     const cui_event *events = cui_frame_events(ui, &event_count);
     for (size_t e = 0; e < event_count && !options.disabled; ++e) {
@@ -445,6 +446,18 @@ bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, 
                 from = i;
         if (from == count || items[from].disabled)
             continue;
+        if (events[e].type == CUI_EVENT_ACCESSIBILITY_ACTION) {
+            if (!cui_frame_sequence(ui) || !cui_pointer_scope_allowed(ui, 0))
+                continue;
+            if (events[e].accessibility_action == CUI_ACCESSIBILITY_FOCUS) {
+                cursor = from;
+                /* Restore this routed focus after earlier local key navigation. */
+                if (items[from].id == routed_focus)
+                    cui_focus(ui, routed_focus);
+            } else if (cui_event_activation(ui, e) == items[from].id)
+                *selected = items[from].id;
+            continue;
+        }
         if (cursor == count)
             cursor = from;
         if (cui_event_activation(ui, e) && (events[e].type != CUI_EVENT_KEY_UP ||
@@ -485,7 +498,8 @@ bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, 
         cui_set_semantic_details(
             ui, items[i].id,
             (cui_semantic_details){.selected = *selected == items[i].id,
-                                   .controls = items[i].id ^ UINT64_C(0x691a17db80e22f45)});
+                                   .controls = items[i].id ^ UINT64_C(0x691a17db80e22f45),
+                                   .pointer_activatable = !options.disabled && !items[i].disabled});
         cui_set_tab_stop(ui, items[i].id, i == stop);
     }
     return old != *selected;
@@ -725,7 +739,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
     size_t window_begin = options.visible_count ? options.visible_begin : 0;
     if (window_begin > count - window_length)
         window_begin = count - window_length;
-    bool scrolled = options.window_changed;
+    bool scrolled = options.window_changed, explicit_row_focus = false;
     for (size_t e = 0; e < event_count && !options.disabled; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -754,6 +768,17 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
         }
         if (target == count || items[target].disabled)
             continue;
+        bool accessibility_targeted = event.type == CUI_EVENT_ACCESSIBILITY_ACTION;
+        if (accessibility_targeted) {
+            if (!cui_pointer_scope_allowed(ui, options.scroll_scope))
+                continue;
+            if (event.accessibility_action == CUI_ACCESSIBILITY_FOCUS) {
+                state->active = items[target].id;
+                state->search_length = 0;
+                explicit_row_focus = true;
+                continue;
+            }
+        }
         if (options.track_secondary && event.type == CUI_EVENT_POINTER_DOWN &&
             event.pointer_button == CUI_POINTER_SECONDARY) {
             state->secondary_active = items[target].id;
@@ -763,7 +788,8 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
             from = target;
         if (cui_event_activation(ui, e) && !(scrolled && event.type == CUI_EVENT_POINTER_UP) &&
             (events[e].type != CUI_EVENT_KEY_UP || items[from].id == cui_event_activation(ui, e))) {
-            size_t chosen = events[e].type == CUI_EVENT_POINTER_UP ? target : from;
+            size_t chosen =
+                event.type == CUI_EVENT_POINTER_UP || accessibility_targeted ? target : from;
             cui_id previous = *selected, item = items[chosen].id;
             cui_component_event_metadata metadata;
             memset(&metadata, 0, sizeof(metadata));
@@ -802,6 +828,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
                 metadata.target = control;
             }
             *selected = state->active = item;
+            explicit_row_focus |= accessibility_targeted;
             activated = true;
             state->secondary_active = 0;
             if (options.on_activate)
@@ -902,7 +929,7 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
             }
     }
     state->first_visible = begin;
-    bool pointer_moved = false, keyboard_used = false;
+    bool pointer_moved = false, keyboard_used = explicit_row_focus;
     for (size_t e = 0; e < event_count; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -932,8 +959,12 @@ cui_choice_list_reduce(cui_context *ui, const cui_choice_item *items, size_t cou
             }
     for (size_t i = begin; i < begin + length; ++i) {
         cui_update_semantic(ui, items[i].id, *selected == items[i].id, (float)i);
+        /* Explicit action targets allow accessibility activation without
+         * changing the policy for OPTION nodes owned by other reducers. */
+        bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
         cui_set_semantic_details(ui, items[i].id,
-                                 (cui_semantic_details){.selected = *selected == items[i].id});
+                                 (cui_semantic_details){.selected = *selected == items[i].id,
+                                                        .pointer_activatable = can_activate});
         cui_set_tab_stop(ui, items[i].id, i == stop);
     }
     return activated;
@@ -976,17 +1007,16 @@ bool cui_base_list(cui_context *ui, const cui_choice_item *items, size_t count, 
                                           (cui_selection_handler){0}, NULL);
 }
 
-void cui_base_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name, bool disabled,
-                                   const cui_choice_item *items, size_t count, cui_id selected,
-                                   cui_choice_popup *state) {
+static void cui_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name, bool disabled,
+                                     const cui_choice_item *items, size_t count, cui_id selected,
+                                     cui_choice_popup *state, cui_role role) {
     if (!state || !state->overlay.id)
         return;
     cui_overlay_update(ui, &state->overlay);
     if (disabled && state->overlay.open)
         cui_overlay_close(ui, &state->overlay);
     bool activated =
-        cui_interact(ui, trigger, CUI_ROLE_BUTTON, name, disabled, state->overlay.open, 0)
-            .activated;
+        cui_interact(ui, trigger, role, name, disabled, state->overlay.open, 0).activated;
     bool arrow = false, reverse = false;
     size_t event_count = 0;
     const cui_event *events = cui_frame_events(ui, &event_count);
@@ -1024,6 +1054,13 @@ void cui_base_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name
     cui_set_semantic_details(
         ui, trigger,
         (cui_semantic_details){.expanded = state->overlay.open, .controls = state->overlay.id});
+}
+
+void cui_base_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name, bool disabled,
+                                   const cui_choice_item *items, size_t count, cui_id selected,
+                                   cui_choice_popup *state) {
+    cui_choice_popup_trigger(ui, trigger, name, disabled, items, count, selected, state,
+                             CUI_ROLE_BUTTON);
 }
 
 static bool cui_choice_contains(cui_str label, cui_str query) {
@@ -1270,7 +1307,10 @@ static bool cui_base_list_multi_common(cui_context *ui, const cui_choice_item *i
         activated = cui_base_list(ui, items, count, &action, state, options);
     for (size_t i = 0; i < count; i++) {
         cui_update_semantic(ui, items[i].id, selected[i], (float)i);
-        cui_set_semantic_details(ui, items[i].id, (cui_semantic_details){.selected = selected[i]});
+        bool can_activate = !options.menu && !options.disabled && !items[i].disabled;
+        cui_set_semantic_details(
+            ui, items[i].id,
+            (cui_semantic_details){.selected = selected[i], .pointer_activatable = can_activate});
     }
     return activated;
 }
@@ -1557,7 +1597,8 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
                                         cui_menu_tree_state *state, bool disabled, float dt,
                                         bool keep_open_checks, cui_menu_command_handler handler,
                                         cui_menu_command_result *observed,
-                                        const cui_dropdown_button_part_metadata *metadata) {
+                                        const cui_dropdown_button_part_metadata *metadata,
+                                        cui_role trigger_role) {
     if (!state || !state->overlay.id || !action || (!items && count))
         return false;
     if (observed) {
@@ -1573,7 +1614,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             cui_overlay_close(ui, &state->overlay);
     } else {
         cui_choice_popup temporary = {.overlay = state->overlay, .list = state->levels[0]};
-        cui_base_choice_popup_trigger(ui, trigger, name, disabled, NULL, 0, 0, &temporary);
+        cui_choice_popup_trigger(ui, trigger, name, disabled, NULL, 0, 0, &temporary, trigger_role);
         state->overlay = temporary.overlay;
     }
     cui_dropdown_part_metadata(ui, trigger, metadata);
@@ -1772,13 +1813,21 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
         const cui_menu_entry *entry = &entries[active];
         bool same_child = entry->kind == CUI_MENU_SUBMENU && level + 1 < state->depth &&
                           state->path[level] == entry->id;
-        if (events[e].type == CUI_EVENT_POINTER_MOVE) {
+        bool accessibility = event.type == CUI_EVENT_ACCESSIBILITY_ACTION;
+        if (accessibility && !cui_pointer_scope_allowed(ui, state->overlay.id))
+            continue;
+        bool focus_action = accessibility && event.accessibility_action == CUI_ACCESSIBILITY_FOCUS;
+        if (focus_action || event.type == CUI_EVENT_POINTER_MOVE) {
             state->levels[level].active = entry->id;
             cui_focus(ui, entry->id);
             if (!same_child)
                 state->depth = level + 1;
             logical_level = level;
             redirected = true;
+            if (focus_action) {
+                state->levels[level].search_length = 0;
+                continue;
+            }
         }
         bool activation = cui_event_activation(ui, e) != 0 &&
                           !(pointer_window_changed && events[e].type == CUI_EVENT_POINTER_UP);
@@ -1789,6 +1838,7 @@ static bool cui_choice_reduce_menu_tree(cui_context *ui, cui_id trigger, cui_str
             (activation || events[e].type == CUI_EVENT_POINTER_MOVE ||
              (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_RIGHT));
         if (open_child) {
+            state->levels[level].active = entry->id;
             if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_RIGHT &&
                 (same_child || level + 1 < CUI_MENU_DEPTH_MAX))
                 cui_consume_event(ui, e);
@@ -1921,7 +1971,8 @@ bool cui_base_menu_tree(cui_context *ui, cui_id trigger, cui_str name, const cui
                         size_t count, cui_id *action, cui_menu_tree_state *state, bool disabled,
                         float dt, bool keep_open_checks) {
     return cui_choice_reduce_menu_tree(ui, trigger, name, items, count, action, state, disabled, dt,
-                                       keep_open_checks, (cui_menu_command_handler){0}, NULL, NULL);
+                                       keep_open_checks, (cui_menu_command_handler){0}, NULL, NULL,
+                                       CUI_ROLE_BUTTON);
 }
 cui_menu_command_result cui_base_menu_tree_events(cui_context *ui, cui_id trigger, cui_str name,
                                                   const cui_menu_entry *items, size_t count,
@@ -1934,7 +1985,7 @@ cui_menu_command_result cui_base_menu_tree_events(cui_context *ui, cui_id trigge
         return result;
     result.legacy_activated =
         cui_choice_reduce_menu_tree(ui, trigger, name, items, count, action, state, disabled, dt,
-                                    keep_open_checks, handler, &result, NULL);
+                                    keep_open_checks, handler, &result, NULL, CUI_ROLE_BUTTON);
     return result;
 }
 
@@ -2005,12 +2056,12 @@ cui_menu_command_result cui_base_context_menu_events(cui_context *ui, cui_id tar
     return result;
 }
 
-static cui_dropdown_button_result cui_choice_reduce_dropdown(
+cui_dropdown_button_result cui_choice_dropdown_submit(
     cui_context *ui, cui_id action_id, cui_id trigger_id, cui_str action_name, cui_str menu_name,
     const cui_menu_entry *items, size_t count, cui_id *menu_action, cui_menu_tree_state *state,
     bool disabled, bool action_disabled, bool action_loading, float dt, bool keep_open_checks,
     cui_dropdown_event_handlers handlers, cui_dropdown_event_result *observed,
-    const cui_dropdown_button_metadata *metadata) {
+    const cui_dropdown_button_metadata *metadata, cui_role role) {
     cui_dropdown_button_result result = {0};
     if (!ui || (!action_id && !trigger_id) || action_id == trigger_id || !menu_action || !state ||
         (!items && count))
@@ -2019,10 +2070,20 @@ static cui_dropdown_button_result cui_choice_reduce_dropdown(
         observed->valid = true;
         observed->submitted = cui_frame_is_submitting(ui) && cui_frame_sequence(ui) != 0;
     }
-    if (action_id)
-        result.action_activated = cui_base_button(ui, action_id, action_name,
-                                                  disabled || action_disabled || action_loading)
-                                      .activated;
+    if (metadata) {
+        if (metadata->action.custom_name)
+            action_name = metadata->action.name;
+        if (metadata->trigger.custom_name)
+            menu_name = metadata->trigger.name;
+    }
+    if (action_id) {
+        const bool blocked = disabled || action_disabled || action_loading;
+        result.action_activated =
+            cui_interact(ui, action_id, role, action_name, blocked, false, 0).activated;
+        if (blocked)
+            cui_set_semantic_details(ui, action_id,
+                                     (cui_semantic_details){.blocks_pointer_activation = true});
+    }
     if (action_id && action_loading)
         cui_set_semantic_details(
             ui, action_id,
@@ -2051,26 +2112,15 @@ static cui_dropdown_button_result cui_choice_reduce_dropdown(
         }
     }
     if (trigger_id) {
-        if (metadata) {
-            cui_menu_command_result menu = {0};
-            result.menu_activated = cui_choice_reduce_menu_tree(
-                ui, trigger_id, menu_name, items, count, menu_action, state, disabled, dt,
-                keep_open_checks, handlers.menu, observed ? &menu : NULL, &metadata->trigger);
-            if (observed) {
-                observed->command_count = menu.command_count;
-                observed->count_overflow |= menu.count_overflow;
-            }
-        } else if (observed) {
-            cui_menu_command_result menu =
-                cui_base_menu_tree_events(ui, trigger_id, menu_name, items, count, menu_action,
-                                          state, disabled, dt, keep_open_checks, handlers.menu);
-            result.menu_activated = menu.legacy_activated;
+        cui_menu_command_result menu = {0};
+        result.menu_activated = cui_choice_reduce_menu_tree(
+            ui, trigger_id, menu_name, items, count, menu_action, state, disabled, dt,
+            keep_open_checks, handlers.menu, observed ? &menu : NULL,
+            metadata ? &metadata->trigger : NULL, role);
+        if (observed) {
             observed->command_count = menu.command_count;
             observed->count_overflow |= menu.count_overflow;
-        } else
-            result.menu_activated =
-                cui_base_menu_tree(ui, trigger_id, menu_name, items, count, menu_action, state,
-                                   disabled, dt, keep_open_checks);
+        }
     } else if (state->overlay.open) {
         cui_overlay_close(ui, &state->overlay);
         state->depth = 0;
@@ -2084,10 +2134,10 @@ cui_dropdown_button_result cui_base_dropdown_button(
     cui_context *ui, cui_id action_id, cui_id trigger_id, cui_str action_name, cui_str menu_name,
     const cui_menu_entry *items, size_t count, cui_id *menu_action, cui_menu_tree_state *state,
     bool disabled, bool action_disabled, bool action_loading, float dt, bool keep_open_checks) {
-    return cui_choice_reduce_dropdown(ui, action_id, trigger_id, action_name, menu_name, items,
-                                      count, menu_action, state, disabled, action_disabled,
-                                      action_loading, dt, keep_open_checks,
-                                      (cui_dropdown_event_handlers){0}, NULL, NULL);
+    return cui_choice_dropdown_submit(
+        ui, action_id, trigger_id, action_name, menu_name, items, count, menu_action, state,
+        disabled, action_disabled, action_loading, dt, keep_open_checks,
+        (cui_dropdown_event_handlers){0}, NULL, NULL, CUI_ROLE_BUTTON);
 }
 cui_dropdown_event_result
 cui_base_dropdown_button_events(cui_context *ui, cui_id action_id, cui_id trigger_id,
@@ -2097,22 +2147,9 @@ cui_base_dropdown_button_events(cui_context *ui, cui_id action_id, cui_id trigge
                                 bool keep_open_checks, cui_dropdown_event_handlers handlers) {
     cui_dropdown_event_result result;
     memset(&result, 0, sizeof(result));
-    result.legacy = cui_choice_reduce_dropdown(
-        ui, action_id, trigger_id, action_name, menu_name, items, count, menu_action, state,
-        disabled, action_disabled, action_loading, dt, keep_open_checks, handlers, &result, NULL);
+    result.legacy =
+        cui_choice_dropdown_submit(ui, action_id, trigger_id, action_name, menu_name, items, count,
+                                   menu_action, state, disabled, action_disabled, action_loading,
+                                   dt, keep_open_checks, handlers, &result, NULL, CUI_ROLE_BUTTON);
     return result;
-}
-
-cui_dropdown_button_result cui_choice_dropdown_submit_metadata(
-    cui_context *ui, cui_id action_id, cui_id trigger_id, cui_str action_name, cui_str menu_name,
-    const cui_menu_entry *items, size_t count, cui_id *menu_action, cui_menu_tree_state *state,
-    bool disabled, bool action_disabled, bool loading, float dt, bool keep_open_checks,
-    cui_dropdown_event_handlers handlers, cui_dropdown_event_result *observed,
-    const cui_dropdown_button_metadata *metadata) {
-    return cui_choice_reduce_dropdown(
-        ui, action_id, trigger_id,
-        metadata->action.custom_name ? metadata->action.name : action_name,
-        metadata->trigger.custom_name ? metadata->trigger.name : menu_name, items, count,
-        menu_action, state, disabled, action_disabled, loading, dt, keep_open_checks, handlers,
-        observed, metadata);
 }

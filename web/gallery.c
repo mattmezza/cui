@@ -3851,6 +3851,8 @@ int gallery_ordered_time_leave(void) {
 }
 int gallery_accessibility_activate(unsigned index) {
     return index < semantic_count &&
+           cui_accessibility_action_supported(ui, semantics[index].id,
+                                              CUI_ACCESSIBILITY_ACTIVATE) &&
            cui_queue_accessibility_action(ui, semantics[index].id, CUI_ACCESSIBILITY_ACTIVATE);
 }
 int gallery_accessibility_focus(unsigned index) {
@@ -4429,13 +4431,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const float gap = 12;
         const cui_responsive_column columns[] = {{144, 1}, {144, 0}};
         float panes[2];
-        bool row = textarea_details &&
-                   cui_responsive_columns(cui_responsive_query(available, NULL), columns, 2,
-                                          gap, panes);
+        bool row = textarea_details && cui_responsive_columns(cui_responsive_query(available, NULL),
+                                                              columns, 2, gap, panes);
         if (textarea_details)
-            cui_begin_box(ui, cui_id_from(ui, "notes-workspace"),
-                          (cui_box){.width = available, .fixed_width = true, .row = row,
-                                    .gap = gap});
+            cui_begin_box(
+                ui, cui_id_from(ui, "notes-workspace"),
+                (cui_box){.width = available, .fixed_width = true, .row = row, .gap = gap});
         bool fill = !textarea_details && width > 48 && width <= 430;
         float panel = textarea_details ? (row ? panes[0] : available) : width > 430 ? 380 : 1;
         cui_begin_box(ui, cui_id_from(ui, "textarea-panel"),
@@ -4457,8 +4458,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_end_box(ui);
         if (textarea_details) {
             cui_begin_box(ui, cui_id_from(ui, "notes-details"),
-                          (cui_box){.width = row ? panes[1] : available, .fixed_width = true,
-                                    .padding = 12, .gap = 4, .radius = t.radius,
+                          (cui_box){.width = row ? panes[1] : available,
+                                    .fixed_width = true,
+                                    .padding = 12,
+                                    .gap = 4,
+                                    .radius = t.radius,
                                     .background = t.muted_background});
             cui_label(ui, &t, cui_string("Details"));
             cui_label(ui, &t, cui_string("Team draft"));
@@ -5648,14 +5652,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_input_group_result result = cui_input_group(
             ui, cui_id_from(ui, "address-group"), cui_id_from(ui, "address-input"), &t, group_edit,
             &group_state, addons, group_mode == 4 ? 5 : 3,
-            (cui_input_group_options){
-                .width = width > 460 ? 400 : width - 48,
-                .size = (cui_form_size)gallery_xsmall_second_size(),
-                .design_size = design_size,
-                .name = cui_string("Workspace address"),
-                .placeholder = cui_string("workspace"),
-                .input = {.disabled = disabled || group_mode == 2, .readonly = group_mode == 1,
-                          .clipboard = &gallery_edit_clipboard}});
+            (cui_input_group_options){.width = width > 460 ? 400 : width - 48,
+                                      .size = (cui_form_size)gallery_xsmall_second_size(),
+                                      .design_size = design_size,
+                                      .name = cui_string("Workspace address"),
+                                      .placeholder = cui_string("workspace"),
+                                      .input = {.disabled = disabled || group_mode == 2,
+                                                .readonly = group_mode == 1,
+                                                .clipboard = &gallery_edit_clipboard}});
         if (result.activated_addon == action)
             group_actions++;
         if (result.input.changed)
@@ -6770,6 +6774,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const cui_table_column_group groups[] = {{cui_string("File details"), 2},
                                                  {cui_string("Storage"), 1}};
         const cui_table_group_row group_row = {groups, 2};
+        const cui_table_column_group pinned_groups[] = {{cui_string("File"), 1},
+                                                        {cui_string("File details"), 2}};
+        const cui_table_group_row pinned_group_row = {pinned_groups, 2};
         table_row_hooks = 0;
         cui_table_options options = {.width = width - 48,
                                      .height = 224,
@@ -6785,7 +6792,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .scrollbars = composed || live || paged,
                                      .scrollbar_style = live || paged ? &t.scrollbar : NULL,
                                      .load_more_threshold = 2,
-                                     .group_headers = &group_row,
+                                     .group_headers = table_pinned ? &pinned_group_row : &group_row,
                                      .group_header_count = composed ? 1 : 0,
                                      .render_row = composed ? table_row_hook : NULL,
                                      .render_trailing = composed ? table_trailing : NULL,

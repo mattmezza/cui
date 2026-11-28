@@ -62,7 +62,9 @@ typedef struct {
 cui_id cui_tree_row_id(cui_id container, cui_id node_key);
 cui_id cui_tree_toggle_id(cui_id container, cui_id node_key);
 /* Applied input observers: see cui_tree_events.h. */
-/* Base handles input/semantics without drawing; layout visible row/toggle IDs. */
+/* Base handles input and semantics without drawing. Lay out visible row and
+ * toggle IDs. Enabled published rows accept targeted accessibility Focus and
+ * Activate. Focus moves the cursor without changing selection. */
 cui_tree_result cui_tree_reduce(cui_context *, cui_id, cui_tree_model *, cui_tree_state *,
                                 cui_id *selected, cui_tree_options);
 void cui_tree_submit(cui_context *, cui_id, cui_tree_model *, cui_tree_state *, cui_id selected,

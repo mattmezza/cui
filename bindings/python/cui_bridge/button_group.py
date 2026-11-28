@@ -7,6 +7,7 @@ from typing import Callable, ClassVar, Literal, cast
 
 from . import (BridgeError, ButtonFocus, Event, NotificationV1, Widget, _BUTTON_FOCUS,
                _Handle, _KIND, _NotificationV1)
+from .data_table_selection import MAX_SELECTION, SelectionPairWire, SelectionSetBuffersWire
 
 ButtonGroupMode = Literal["action", "single", "multiple"]
 _Source = Literal["pointer", "keyboard", "accessibility"]
@@ -58,6 +59,14 @@ class _GroupNotification(C.Structure):
 def bind_api(api, bind):
     api.configure_button_group = api.set_button_group_selection = None
     api.get_button_group_selection = api.poll_button_group = None
+    api.poll_collection = None
+    poll_args = (C.c_int, C.c_void_p, C.c_uint32, C.c_uint32,
+                 C.POINTER(_GroupNotification), C.POINTER(C.c_char), C.c_uint32,
+                 C.POINTER(C.c_uint32), C.POINTER(_Handle), C.c_uint32, C.POINTER(C.c_uint32))
+    if hasattr(api.lib, "cui_bridge_poll_collection_notification_v1"):
+        # Its result has the same field layouts as _GroupNotification.
+        api.poll_collection = bind("poll_collection_notification_v1", *poll_args,
+                                   C.POINTER(SelectionSetBuffersWire))
     names = ("button_group_versions", "button_group_configure_v1")
     if not all(hasattr(api.lib, "cui_bridge_" + name) for name in names):
         return
@@ -77,10 +86,7 @@ def bind_api(api, bind):
     api.get_button_group_selection = bind("button_group_get_selection_v1", C.c_int, C.c_void_p,
                                          _Handle, C.POINTER(C.c_uint32), C.POINTER(_Handle),
                                          C.c_uint32, C.POINTER(C.c_uint32))
-    api.poll_button_group = bind("poll_button_group_notification_v1", C.c_int, C.c_void_p,
-                                 C.c_uint32, C.c_uint32, C.POINTER(_GroupNotification),
-                                 C.POINTER(C.c_char), C.c_uint32, C.POINTER(C.c_uint32),
-                                 C.POINTER(_Handle), C.c_uint32, C.POINTER(C.c_uint32))
+    api.poll_button_group = bind("poll_button_group_notification_v1", *poll_args)
 
 
 def _pair(handle: _Handle) -> tuple[int, int]:
@@ -98,16 +104,37 @@ def _copy_selection(selected, count, mode):
 
 
 class _GroupPoll:
-    def __init__(self):
+    def __init__(self, *, include_table_sets=False):
         self.wire = _GroupNotification()
         self.selected = (_Handle * _MAX_CHILDREN)()
         self.count = C.c_uint32()
+        self.table_sets = SelectionSetBuffersWire() if include_table_sets else None
+
+    def _poll_collection(self, app, args):
+        sets = self.table_sets
+        status = app._api.poll_collection(*args, C.byref(sets))
+        if status == 5:
+            before, after = sets.required_previous_count, sets.required_value_count
+            if max(before, after) > MAX_SELECTION:
+                raise BridgeError(8, "invalid DataTable required selection count")
+            if before > sets.previous_capacity or after > sets.value_capacity:
+                if before > sets.previous_capacity:
+                    sets.previous = (SelectionPairWire * before)()
+                    sets.previous_capacity = before
+                if after > sets.value_capacity:
+                    sets.value = (SelectionPairWire * after)()
+                    sets.value_capacity = after
+                status = app._api.poll_collection(*args, C.byref(sets))
+        if status == 0 and (sets.required_previous_count > sets.previous_capacity or
+                            sets.required_value_count > sets.value_capacity):
+            raise BridgeError(8, "invalid DataTable selection count")
+        return status
 
     def poll(self, app, text, required, mask=0):
-        status = app._api.poll_button_group(app._ptr, C.sizeof(self.wire), mask,
-                                            C.byref(self.wire), text, len(text),
-                                            C.byref(required), self.selected, len(self.selected),
-                                            C.byref(self.count))
+        args = (app._ptr, C.sizeof(self.wire), mask, C.byref(self.wire), text, len(text),
+                C.byref(required), self.selected, len(self.selected), C.byref(self.count))
+        status = (app._api.poll_button_group(*args) if self.table_sets is None
+                  else self._poll_collection(app, args))
         if status == 0 and (self.wire.struct_size != C.sizeof(self.wire) or
                             self.wire.schema_version != 1 or
                             self.count.value != self.wire.change.selected_count):

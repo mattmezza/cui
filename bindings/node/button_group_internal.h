@@ -181,7 +181,7 @@ static napi_value button_group_event_object(napi_env env,
 }
 
 static bool valid_interaction_group(const cui_bridge_button_group_notification_v1 *event,
-                                     const cui_bridge_node *selected, uint32_t count) {
+                                    const cui_bridge_node *selected, uint32_t count) {
     const cui_bridge_button_group_change_v1 *change = &event->change;
     if (!change->mode)
         return !count && !change->activated.slot && !change->activated.generation &&
@@ -196,30 +196,61 @@ static bool valid_interaction_group(const cui_bridge_button_group_notification_v
     if (change->mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1)
         return count == 1 && selected[0].slot == change->activated.slot &&
                selected[0].generation == change->activated.generation &&
-               legacy.slot == change->activated.slot && legacy.generation == change->activated.generation;
+               legacy.slot == change->activated.slot &&
+               legacy.generation == change->activated.generation;
     return !legacy.slot && !legacy.generation;
 }
 
 static napi_value read_button_group_notification(napi_env env, js_app *app,
                                                  const js_button_group_api *api,
+                                                 js_collection_poll collection_poll,
                                                  uint32_t enabled, bool manual, bool interaction,
                                                  bool grow_text) {
     cui_bridge_button_group_notification_v1 event = {0};
+    cui_bridge_collection_notification_v1 collection = {0};
+    cui_bridge_data_table_set_buffers_v1 sets = {0};
+    js_table_pair *items = NULL;
     cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
     char small[4097] = {0}, *text = small;
     uint32_t capacity = sizeof small, required = 0, count = 0;
-    cui_bridge_status code =
-        api->poll(app->bridge, sizeof event, enabled, &event, text, capacity, &required, selected,
-                  CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
-    if (code == CUI_BRIDGE_CAPACITY && grow_text && required > capacity &&
-        required <= 1024u * 1024u &&
-        count <= CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN) {
-        capacity = required;
-        text = malloc(capacity);
-        if (!text)
-            return status(env, CUI_BRIDGE_OUT_OF_MEMORY);
-        code = api->poll(app->bridge, sizeof event, enabled, &event, text, capacity, &required,
-                         selected, CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+    uint32_t before = 0, after = 0;
+    cui_bridge_status code;
+    for (unsigned attempt = 0;; ++attempt) {
+        code = collection_poll
+                   ? collection_poll(app->bridge, sizeof collection, enabled, &collection, text,
+                                     capacity, &required, selected,
+                                     CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count, &sets)
+                   : api->poll(app->bridge, sizeof event, enabled, &event, text, capacity,
+                               &required, selected, CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
+        if (attempt || code != CUI_BRIDGE_CAPACITY ||
+            count > CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN || required > 1024u * 1024u ||
+            (!grow_text && required > capacity) ||
+            sets.required_previous_count > TABLE_SELECTION_MAX ||
+            sets.required_value_count > TABLE_SELECTION_MAX)
+            break;
+        before = sets.required_previous_count;
+        after = sets.required_value_count;
+        if (before || after) {
+            items = calloc(before + after, sizeof *items);
+            if (!items) {
+                code = CUI_BRIDGE_OUT_OF_MEMORY;
+                break;
+            }
+            sets.previous = items;
+            sets.value = items + before;
+            sets.previous_capacity = before;
+            sets.value_capacity = after;
+        }
+        if (required > capacity) {
+            capacity = required;
+            text = malloc(capacity);
+            if (!text) {
+                code = CUI_BRIDGE_OUT_OF_MEMORY;
+                break;
+            }
+        } else if (!items) {
+            break;
+        }
     }
     napi_value result;
     if (code == CUI_BRIDGE_EMPTY || code == CUI_BRIDGE_CLOSED)
@@ -228,14 +259,31 @@ static napi_value read_button_group_notification(napi_env env, js_app *app,
         result = status(env, code);
     else {
         const char *error = NULL;
-        if (interaction) {
-            error = value_notification_error(&event.notification, text, capacity, required, enabled);
+        if (collection_poll) {
+            event = (cui_bridge_button_group_notification_v1){
+                sizeof event, collection.schema_version, collection.notification,
+                collection.button_group};
+            if (collection.struct_size != sizeof collection || collection.schema_version != 1 ||
+                sets.previous != items || sets.value != (items ? items + before : NULL) ||
+                sets.previous_capacity != before || sets.value_capacity != after ||
+                sets.required_previous_count > before || sets.required_value_count > after ||
+                (event.notification.payload_kind != CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET &&
+                 (sets.required_previous_count || sets.required_value_count)))
+                error = "invalid collection notification output";
+        }
+        if (!error && interaction) {
+            error =
+                value_notification_error(&event.notification, text, capacity, required, enabled);
             if (!error && !valid_interaction_group(&event, selected, count))
                 error = "invalid ButtonGroup interaction notification";
         }
-        result = error ? fail(env, error)
-                       : button_group_event_object(env, &event, text, capacity, selected, count, manual);
+        result =
+            error ? fail(env, error)
+                  : button_group_event_object(env, &event, text, capacity, selected, count, manual);
+        if (result && event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET)
+            result = attach_table_selection_set(env, result, &event.notification, &sets);
     }
+    free(items);
     if (text != small)
         free(text);
     return result;
@@ -252,12 +300,13 @@ static napi_value poll_button_group_notification(napi_env env, napi_callback_inf
     js_button_group_api api = {0};
     if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         return fail(env, "ButtonGroup selection requires a compatible bridge");
-    return read_button_group_notification(env, app, &api, 0, manual, false, manual);
+    return read_button_group_notification(env, app, &api, NULL, 0, manual, false, manual);
 }
 
 typedef struct {
     value_notification_poll_fn poll;
     js_button_group_api group;
+    js_collection_poll collection;
     uint32_t enabled;
 } js_interaction_api;
 
@@ -265,16 +314,22 @@ static const char *resolve_interaction(js_interaction_api *api) {
     const char *error = value_notification_api(&api->poll, &api->enabled);
     if (error)
         return error;
-    api->enabled &= CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
-                    CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
-                    CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
-                    CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-                    CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
-                    CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
-                    CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
-                    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1;
+    api->enabled &=
+        CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
+        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
+        CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+        CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
+        CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 |
+        CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
+        CUI_BRIDGE_VALUE_DISCLOSURE_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 |
+        CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
     if (!(resolve_button_group(&api->group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         api->group.poll = NULL;
+    /* Selection sets extend the provider's typed DataTable interaction family. */
+    if ((api->enabled & CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1) && table_set_capture_symbol() &&
+        optional_bridge_symbol(&api->collection, sizeof api->collection,
+                               "cui_bridge_poll_collection_notification_v1"))
+        api->enabled |= CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1;
     return NULL;
 }
 
@@ -297,12 +352,14 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
 
 static const uint32_t js_typed_dispatch_categories =
     CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
-    CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
-    CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
-    CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-    CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
-    CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
-    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1;
+    CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
+    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+    CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
+    CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 |
+    CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
+    CUI_BRIDGE_VALUE_DISCLOSURE_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 |
+    CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 | CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 |
+    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
 
 static napi_value typed_dispatch_categories(napi_env env, napi_callback_info info) {
     napi_value v[1], result;
@@ -313,7 +370,8 @@ static napi_value typed_dispatch_categories(napi_env env, napi_callback_info inf
     if (resolve_interaction(&api))
         return undefined(env);
     return napi_create_uint32(env, api.enabled & js_typed_dispatch_categories, &result) == napi_ok
-               ? result : NULL;
+               ? result
+               : NULL;
 }
 
 typedef enum {
@@ -331,8 +389,7 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
     js_app *app;
     const bool masked = view == JS_INTERACTION_DIALOG || view == JS_INTERACTION_MENU ||
                         view == JS_INTERACTION_COMMAND || view == JS_INTERACTION_TYPED_DISPATCH;
-    if (!args(env, info, masked ? 2 : 1, v) ||
-        !app_arg(env, v[0], &app))
+    if (!args(env, info, masked ? 2 : 1, v) || !app_arg(env, v[0], &app))
         return NULL;
     uint32_t requested = 0;
     if (view == JS_INTERACTION_SUBMIT) {
@@ -340,8 +397,8 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
     } else if (masked) {
         if (!uint_arg(env, v[1], &requested))
             return NULL;
-        const uint32_t dialog_categories = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
-                                           CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
+        const uint32_t dialog_categories =
+            CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
         uint32_t required = dialog_categories;
         uint32_t allowed = dialog_categories | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
         const char *invalid = "invalid Dialog dispatch categories";
@@ -399,20 +456,30 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Tree row activation unavailable");
         if (missing & CUI_BRIDGE_VALUE_DISCLOSURE_V1)
             return fail(env, "Disclosure change notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1)
+            return fail(env, "DataTable interaction notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1)
+            return fail(env, "DataTable column notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1)
+            return fail(env, "DataTable row header notifications unavailable");
+        if (missing & CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1)
+            return fail(env, "DataTable selection-set notifications unavailable");
         api.enabled = requested;
     }
-    const uint32_t bounded_text = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
-                                  CUI_BRIDGE_VALUE_SELECTION_V1 |
-                                  CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
-                                  CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
-                                  CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
-                                  CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-                                  CUI_BRIDGE_VALUE_COMMAND_V1 |
-                                  CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
-                                  CUI_BRIDGE_VALUE_DISCLOSURE_V1;
+    const uint32_t bounded_text =
+        CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
+        CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
+        CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+        CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 |
+        CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1 |
+        CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
+        CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
     const bool grow_text = !requested || (requested & ~bounded_text) != 0;
+    if (api.enabled & CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1)
+        return read_button_group_notification(env, app, &api.group, api.collection, api.enabled,
+                                              true, true, grow_text);
     if (api.group.poll)
-        return read_button_group_notification(env, app, &api.group, api.enabled, true, true,
+        return read_button_group_notification(env, app, &api.group, NULL, api.enabled, true, true,
                                               grow_text);
     return read_value_notification(env, app, api.poll, api.enabled, grow_text);
 }
@@ -447,8 +514,8 @@ static napi_value boolean_change_callbacks_supported(napi_env env, napi_callback
     if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
         return NULL;
     notification_poll_fn poll;
-    return napi_get_boolean(env, notification_api_v1(&poll) == NULL, &result) == napi_ok
-               ? result : NULL;
+    return napi_get_boolean(env, notification_api_v1(&poll) == NULL, &result) == napi_ok ? result
+                                                                                         : NULL;
 }
 
 static napi_value poll_boolean_dispatch_event(napi_env env, napi_callback_info info) {
@@ -467,7 +534,7 @@ static napi_value poll_boolean_dispatch_event(napi_env env, napi_callback_info i
         js_button_group_api group = {0};
         if (!(resolve_button_group(&group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
             return fail(env, "ButtonGroup selection requires a compatible bridge");
-        return read_button_group_notification(env, app, &group, 0, true, true, false);
+        return read_button_group_notification(env, app, &group, NULL, 0, true, true, false);
     }
     char text[4097] = {0};
     uint32_t required = 0;

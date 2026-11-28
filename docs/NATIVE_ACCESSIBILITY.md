@@ -67,6 +67,45 @@ supply equivalent title/focus/outer/inner metadata themselves. Window coordinate
 and semantic bounds must use the same logical units. X11 1x is tested; mixed-DPI
 and decoration behavior require additional platform validation.
 
+## Retained SDL applications
+
+Build the shared bridge from the repository root after preparing the same
+pinned AccessKit cache. Both build options are required.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_ACCESSIBILITY=ON -DCUI_BUILD_BRIDGE=ON -DCUI_REQUIRE_NATIVE=ON
+cmake --build build --target cui_bridge
+```
+
+The shared provider automatically attaches AccessKit to visible retained SDL
+windows on Linux with the X11 or Wayland driver. X11 is covered by the native
+fixture. Wayland and physical screen readers still need validation. Use the
+same app creation and event APIs. For example, run the existing Python
+preferences UI with this provider:
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/boolean_callbacks.py "$PWD/third_party/inter/Inter-Regular.otf"
+```
+
+The bridge drains requests before frame submission and copies each successfully
+rendered frame's semantics. It enables numeric actions for eligible controls.
+Hiding withdraws the tree and drops any pending native requests. Showing
+publishes a fresh tree after the next rendered frame. The host closes the
+adapter before destroying its SDL window. A thread-safe, pointer-free SDL
+queue event wakes an idle run loop. If the queue is full or rejects the wake,
+the request stays pending until the next host frame. No foreign callback calls
+Core or the retained application. Poll or dispatch the existing event queues
+on the owner thread.
+
+Adapter setup or snapshot errors leave the retained renderer usable. Snapshot
+errors preserve the last tree and suspend numeric actions under the usual
+adapter rules. Released prebuilt language SDKs and the built-in Go and Rust
+static providers do not include this opt-in. Python, Node, Go in dynamic mode,
+and Rust linked to a shared provider can select the root build through their
+[binding setup](BINDING_BUILDERS.md). Their native screen-reader acceptance is
+still open.
+
 ## Ownership, generations and actions
 
 Defaults allocate two banks of up to 2048 semantic records and 65536 string bytes
@@ -91,10 +130,10 @@ request helpers use the same bounded mailbox as native callbacks, useful for
 portable host adapters and tests.
 
 Foreign-thread AccessKit handlers read the locked copied snapshot and enqueue
-tokens with their supported actions and any numeric scalar. They never call Core
-or SDL. The optional wake callback must
-be thread safe, must not reenter this backend/wait for the UI thread, and must not
-call Core/SDL. Main-thread drain revalidates token and Core capability, discards
+tokens with their supported actions and any numeric scalar. The optional wake
+callback may post to a thread-safe host queue. It must not call Core or window
+operations, reenter this backend, or wait for the UI thread. Main-thread drain
+revalidates token and Core capability, discards
 stale/disabled/modal-obscured requests, and preserves unqueued requests on Core
 backpressure. Invalid/stale requests never enter Core. Core queue capacity errors
 retain Core's normal observable/sticky error contract. Multiple Click requests
@@ -165,14 +204,15 @@ metadata: the navigation tree retains behind-modal nodes and full semantic bound
 Core suppresses their actions. OS modal tree hiding/precise clipping need a later
 portable semantic extension.
 
-Focus/Activate and opted-in numeric actions require explicit Core support.
-Focus changes Core focus;
-OS window focus remains host metadata, and this bridge does not raise windows. Button, Checkbox, Switch,
-Radio, Link and eligible menu items use the ordinary activation path. Tab/Option/
-Tree/table compound reducers have conservative Focus-only support; merely showing
-a role does not enable its domain action. Editable text, selection/caret,
-document text ranges and scroll actions remain future work.
-See [Core action contract](ACCESSIBILITY_ACTIONS.md).
+Focus, Activate and opted-in numeric actions require Core support. Window
+activation stays with the host. Button, Checkbox, Switch, Radio, Link and
+eligible menu items use the ordinary activation path. Enabled List, Select and
+styled Combobox options, enabled Tabs and enabled Tree rows opt into Activate.
+Tree branch buttons also accept Activate to expand or collapse. Mounted
+DataTable cells, row headers and eligible column headers support targeted
+actions. Editable text, selection ranges, document text ranges and scroll
+actions remain open.
+See the [Core action contract](ACCESSIBILITY_ACTIONS.md).
 
 Pinned `accesskit_atspi_common` 0.20.0 exports `controls` as ControllerFor; its
 `relation_set` does not export LabelledBy. The tree stores labelled-by references,
@@ -184,6 +224,32 @@ Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/t
 [Unix adapter ownership](https://docs.rs/accesskit_unix/0.23.0/src/accesskit_unix/adapter.rs.html),
 [AT-SPI relationship mapping](https://docs.rs/accesskit_atspi_common/0.20.0/src/accesskit_atspi_common/node.rs.html),
 [SDL window bounds](https://wiki.libsdl.org/SDL3/SDL_GetWindowBordersSize).
+
+### DataTable sort announcements
+
+The Linux AccessKit adapter maps the active column's direction to its sort
+property. AT-SPI clients can query the header description for “Sorted
+ascending” or “Sorted descending”. The adapter uses the direction as a
+description when the application leaves the header description empty.
+Header names, available actions and focus stay stable.
+
+When a published sort state changes on a mounted header, the adapter emits a
+polite AT-SPI announcement with the heading and direction, or “Sorting
+cleared”. Switching columns announces the new sorted heading once. The Grid
+semantic carries the current direction even when the sorted heading is out of
+view, so scrolling does not report that sorting was cleared. The announcement
+reflects the final published state when several edits share one frame. Initial
+publication, unchanged frames and window reactivation do not replay it.
+
+The private X11 test listens for actual AT-SPI announcements and queries the
+header descriptions. Physical screen-reader acceptance remains open.
+[Targeted DataTable actions](TABLE_EVENTS.md#targeted-accessibility-actions)
+
+With the optional numbered band enabled, the Linux retained provider exposes
+the first source cell as the row header's name and routes AT-SPI Click to the
+header's stable key. The private X11 test verifies a copied activation record
+with accessibility evidence while the existing Cell-mode selection survives.
+[Retained row headers](BRIDGE_COMPONENTS.md#enable-retained-datatable-row-headers-in-c)
 
 ## Validation
 
@@ -202,6 +268,27 @@ request and confirmed domain value, and checks that an owner rejection leaves th
 published value unchanged. A passive Slider exposes read-only state in numeric
 mode. The headless mailbox fixture covers exact double copying across queue
 backpressure, order, stale tokens, revocation, failed publication and shutdown.
+
+The root build's test also selects a requested Select option, checks that Focus
+leaves the selection alone, and verifies focus restoration. It invokes a flat
+Menu command while the first row still has focus and checks that the disabled
+row has no action. It activates both Link controls of a DropdownButton and
+confirms that the trigger opens the menu without emitting a command. Actual
+Menu and DropdownButton commands report accessibility as their input source.
+A manual Tabs strip keeps its selection on native Focus and selects the
+requested tab on Click. The standalone harness exercises the Core transport.
+The retained shared-provider fixture checks that a native Checkbox Click
+queues one typed Change. A Tree row Click queues selection followed by
+invocation with the selected Item handle and accessibility source. A DataTable
+header Click queues a sort change for the requested column, and a cell Click
+queues selection with the requested stable row key and updates the cell's
+native Selected state. The test also enables retained C interaction capture
+and checks accessibility evidence on header sort, cell selection and invocation.
+The fixture confirms that a native Slider Value request
+leaves the value untouched until the owner accepts it. The client observes
+withdrawal and pending-action cancellation on hide, republication on show
+and a Checkbox change after waking the event-driven SDL run loop.
+Physical screen-reader, mixed-DPI and non-X11 acceptance remain open.
 
 ```sh
 cmake -S backends/accesskit -B build-accesskit-asan -G Ninja -DCUI_SANITIZE=ON

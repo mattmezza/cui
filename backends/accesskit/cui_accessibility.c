@@ -175,13 +175,69 @@ static uint64_t snapshot_focus(const snapshot *s) {
     }
     return 1;
 }
-static accesskit_tree_update *make_tree(void *opaque) {
+/* Grid and ColumnHeader semantic values use the DataTable direction encoding. */
+typedef enum {
+    SORT_DEFAULT,
+    SORT_ASCENDING,
+    SORT_DESCENDING,
+} semantic_sort;
+
+static semantic_sort table_sort_direction(float value) {
+    if (value == SORT_ASCENDING)
+        return SORT_ASCENDING;
+    if (value == SORT_DESCENDING)
+        return SORT_DESCENDING;
+    return SORT_DEFAULT;
+}
+
+static cui_str table_sort_phrase(semantic_sort direction) {
+    if (direction == SORT_ASCENDING)
+        return cui_string("Sorted ascending");
+    if (direction == SORT_DESCENDING)
+        return cui_string("Sorted descending");
+    return cui_string("Sorting cleared");
+}
+
+static void announce_table_sort(cui_accessibility *a, snapshot *current, const record *header,
+                                accesskit_tree_update *tree, accesskit_node *window) {
+    snapshot *previous = &a->banks[a->live ^ 1u];
+    const record *old = find_id(previous, header->semantic.id);
+    if (!old || old->token != header->token || old->parent != header->parent)
+        return;
+    semantic_sort direction = table_sort_direction(header->semantic.value);
+    if (direction == table_sort_direction(old->semantic.value))
+        return;
+    const record *grid = find_token(current, header->parent);
+    if (!grid || grid->semantic.role != CUI_ROLE_GRID ||
+        direction != table_sort_direction(grid->semantic.value) || a->next_token == UINT64_MAX)
+        return;
+
+    /* Use a private, noninteractive live node so names and focus stay stable. */
+    char announcement[256];
+    cui_str label = header->semantic.name;
+    cui_str message = table_sort_phrase(direction);
+    if (label.length && label.length <= sizeof announcement - message.length - 2) {
+        memcpy(announcement, label.data, label.length);
+        memcpy(announcement + label.length, ". ", 2);
+        memcpy(announcement + label.length + 2, message.data, message.length);
+        message = (cui_str){announcement, label.length + 2 + message.length};
+    }
+    accesskit_node *notice = accesskit_node_new(ACCESSKIT_ROLE_STATUS);
+    accesskit_node_set_live(notice, ACCESSKIT_LIVE_POLITE);
+    accesskit_node_set_label_with_length(notice, message.data, message.length);
+    uint64_t token = a->next_token++;
+    accesskit_node_push_child(window, token);
+    accesskit_tree_update_push_node(tree, token, notice);
+}
+
+static accesskit_tree_update *make_tree_snapshot(void *opaque, bool updated) {
     cui_accessibility *a = opaque;
     mtx_lock(&a->mutex);
     if (a->closed) {
         mtx_unlock(&a->mutex);
         return NULL;
     }
+    bool announce = updated && a->stats.native_active;
     a->stats.native_active = true;
     snapshot *s = &a->banks[a->live];
     accesskit_tree_update *tree =
@@ -194,7 +250,6 @@ static accesskit_tree_update *make_tree(void *opaque) {
     for (size_t i = 0; i < s->count; ++i)
         if (s->nodes[i].parent == 1)
             accesskit_node_push_child(root, s->nodes[i].token);
-    accesskit_tree_update_push_node(tree, 1, root);
     for (size_t i = 0; i < s->count; ++i) {
         record *r = &s->nodes[i];
         cui_semantic v = r->semantic;
@@ -212,6 +267,19 @@ static accesskit_tree_update *make_tree(void *opaque) {
         if (!description.length && r->text_value.length &&
             (v.role == CUI_ROLE_TIME_INPUT || v.role == CUI_ROLE_SPINBUTTON))
             description = r->text_value;
+        if (v.role == CUI_ROLE_COLUMNHEADER) {
+            semantic_sort direction = table_sort_direction(v.value);
+            if (direction != SORT_DEFAULT) {
+                accesskit_node_set_sort_direction(n, direction == SORT_ASCENDING
+                                                         ? ACCESSKIT_SORT_DIRECTION_ASCENDING
+                                                         : ACCESSKIT_SORT_DIRECTION_DESCENDING);
+                /* AccessKit's Unix bridge exposes the description through AT-SPI. */
+                if (!description.length)
+                    description = table_sort_phrase(direction);
+            }
+            if (announce)
+                announce_table_sort(a, s, r, tree, root);
+        }
         accesskit_node_set_description_with_length(n, description.data, description.length);
         accesskit_node_set_bounds(n, rectangle(v.bounds));
         if (v.disabled)
@@ -231,7 +299,10 @@ static accesskit_tree_update *make_tree(void *opaque) {
             accesskit_node_set_toggled(n, v.checked ? ACCESSKIT_TOGGLED_TRUE
                                                     : ACCESSKIT_TOGGLED_FALSE);
         if (v.role == CUI_ROLE_OPTION || v.role == CUI_ROLE_TAB || v.role == CUI_ROLE_TREEITEM ||
-            v.role == CUI_ROLE_ROW)
+            v.role == CUI_ROLE_ROW ||
+            ((v.role == CUI_ROLE_GRIDCELL || v.role == CUI_ROLE_ROWHEADER) &&
+             (!d.readonly || d.selected)) ||
+            (v.role == CUI_ROLE_COLUMNHEADER && d.selected))
             accesskit_node_set_selected(n, d.selected);
         if (d.expanded || v.role == CUI_ROLE_TREEITEM)
             accesskit_node_set_expanded(n, d.expanded);
@@ -285,8 +356,15 @@ static accesskit_tree_update *make_tree(void *opaque) {
                 accesskit_node_add_action(n, actions[j].native);
         accesskit_tree_update_push_node(tree, r->token, n);
     }
+    accesskit_tree_update_push_node(tree, 1, root);
     mtx_unlock(&a->mutex);
     return tree;
+}
+static accesskit_tree_update *make_tree(void *opaque) {
+    return make_tree_snapshot(opaque, false);
+}
+static accesskit_tree_update *make_tree_update(void *opaque) {
+    return make_tree_snapshot(opaque, true);
 }
 static void action(accesskit_action_request *r, void *opaque) {
     cui_accessibility *a = opaque;
@@ -622,7 +700,7 @@ bool cui_accessibility_update(cui_accessibility *a, cui_context *ui,
         accesskit_unix_adapter_set_root_window_bounds(a->adapter, rectangle(window.outer),
                                                       rectangle(window.inner));
     accesskit_unix_adapter_update_window_focus_state(a->adapter, window.focused);
-    accesskit_unix_adapter_update_if_active(a->adapter, make_tree, a);
+    accesskit_unix_adapter_update_if_active(a->adapter, make_tree_update, a);
     return true;
 }
 uint64_t cui_accessibility_token(cui_accessibility *a, cui_id id) {

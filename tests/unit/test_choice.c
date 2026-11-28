@@ -4223,8 +4223,8 @@ static void test_combobox_editing_shortcuts(void) {
         cui_focus(ui, 2);
         assert(cui_edit_select(query, 0, 0) == CUI_EDIT_OK);
 
-        cui_event event = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN,
-                           .modifiers = CUI_MOD_META};
+        cui_event event = {
+            .type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DOWN, .modifiers = CUI_MOD_META};
         assert(cui_queue_event(ui, event));
         choice_indicator_scene(ui, mode, &popup, query, &selected, chosen);
         assert(!popup.overlay.open && cui_edit_get_state(query).cursor == 1);
@@ -4241,12 +4241,9 @@ static void test_combobox_editing_shortcuts(void) {
             unsigned modifiers;
             size_t anchor, cursor;
         } cases[] = {
-            {CUI_KEY_HOME, CUI_MOD_SHIFT, 1, 0},
-            {CUI_KEY_END, CUI_MOD_SHIFT, 1, 1},
-            {CUI_KEY_HOME, CUI_MOD_CTRL, 0, 0},
-            {CUI_KEY_DOWN, CUI_MOD_META | CUI_MOD_SHIFT, 0, 1},
-            {CUI_KEY_END, CUI_MOD_CTRL, 1, 1},
-            {CUI_KEY_UP, CUI_MOD_META, 0, 0},
+            {CUI_KEY_HOME, CUI_MOD_SHIFT, 1, 0}, {CUI_KEY_END, CUI_MOD_SHIFT, 1, 1},
+            {CUI_KEY_HOME, CUI_MOD_CTRL, 0, 0},  {CUI_KEY_DOWN, CUI_MOD_META | CUI_MOD_SHIFT, 0, 1},
+            {CUI_KEY_END, CUI_MOD_CTRL, 1, 1},   {CUI_KEY_UP, CUI_MOD_META, 0, 0},
         };
         for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
             event.key = cases[i].key;

@@ -5,11 +5,11 @@
 
 static cui_bridge_input_layout_v1 input_layout(void) {
     return (cui_bridge_input_layout_v1){.struct_size = sizeof(cui_bridge_input_layout_v1),
-                                         .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
-                                         .width = 180,
-                                         .design_size = CUI_BRIDGE_SIZE_XS,
-                                         .flags = CUI_BRIDGE_INPUT_READONLY_V1,
-                                         .text_align = CUI_BRIDGE_INPUT_ALIGN_CENTER_V1};
+                                        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+                                        .width = 180,
+                                        .design_size = CUI_BRIDGE_SIZE_XS,
+                                        .flags = CUI_BRIDGE_INPUT_READONLY_V1,
+                                        .text_align = CUI_BRIDGE_INPUT_ALIGN_CENTER_V1};
 }
 
 static cui_bridge_app *new_app(void) {
@@ -78,8 +78,7 @@ static void test_input(void) {
     assert(cui_bridge_input_set_placeholder_v1(app, field, placeholder) == CUI_BRIDGE_OK);
     placeholder[0] = 'X';
     assert(drawn_text(app, "Type a city"));
-    assert(cui_bridge_input_set_placeholder_v1(app, field, "\xc0\xaf") ==
-           CUI_BRIDGE_INVALID_UTF8);
+    assert(cui_bridge_input_set_placeholder_v1(app, field, "\xc0\xaf") == CUI_BRIDGE_INVALID_UTF8);
     char oversized[4098];
     memset(oversized, 'q', sizeof oversized - 1);
     oversized[sizeof oversized - 1] = '\0';
@@ -147,8 +146,8 @@ static void test_input(void) {
     assert(!drawn_text(app, "Type a city"));
     assert(!app->nodes[field.slot].input_presentation);
     assert(cui_bridge_input_get_layout_v1(app, field, &current) == CUI_BRIDGE_OK);
-    const cui_bridge_input_layout_v1 defaults = {
-        .struct_size = sizeof defaults, .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1};
+    const cui_bridge_input_layout_v1 defaults = {.struct_size = sizeof defaults,
+                                                 .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1};
     assert(!memcmp(&current, &defaults, sizeof current));
     assert(cui_bridge_input_set_placeholder_v1(app, field, "Remove me") == CUI_BRIDGE_OK);
     assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);

@@ -11202,7 +11202,8 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
         return 0;
 
     int32_t parent_index = Clay__int32_tArray_GetValue(&clay->openLayoutElementStack, index - 1);
-    const Clay_LayoutElement *parent = Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
+    const Clay_LayoutElement *parent =
+        Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
     const Clay_LayoutConfig *layout = &parent->config.layout;
     /* A row subtracts all child gaps before assigning percentage widths.
        Later siblings can add gaps, so the available width is still unknown. */

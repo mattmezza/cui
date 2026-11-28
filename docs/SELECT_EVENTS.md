@@ -31,7 +31,7 @@ The list processes its complete eligible input batch before Select closes its po
 
 Handler/user/payload are borrowed synchronously. Pointer-free payload copies survive later frames and context destruction. Keep active item arrays, popup/selected storage, users and rendering resources alive for their existing boundaries; changing copied options/handler affects a later call. Schedule removal/teardown for after submission/frame completion. Context destruction, freeing active state/resources and recursive same-frame submission during callbacks remain unsupported; no runtime destruction guard or new queue is added.
 
-`tests/unit/test_select_events.c` uses real Select input to verify pointer/touch/key transitions, accessibility focus without selection and unsupported option activation, multiple changes returning to entry, same-item close, missing handler, owner updates, consumed later input, disabled/inert/omitted submission, legacy coexistence, copied payload lifetime and truthful evidence absence. Existing `test_choice.c` remains the regression suite for list callbacks, popup focus/close, scrolling and custom render slots. Native tests must use the private display wrapper:
+`tests/unit/test_select_events.c` exercises pointer, touch, keyboard and accessibility transitions, including multiple changes returning to the initial value, focus without selection, same-item close, missing handlers, owner updates, consumed input, disabled/inert/omitted submission, legacy coexistence and copied payload lifetime. `test_choice.c` covers list callbacks, popup focus/close, scrolling and custom rows. Native tests use the private display wrapper.
 
 ```sh
 python scripts/test_local.py --build-dir build -- -R '^(select_events|choice)$'
@@ -39,4 +39,12 @@ python scripts/test_local.py --build-dir build -- -R '^(select_events|choice)$'
 
 [Private plumbing checkpoint](design/SELECT_EVENTS_SLICE.md) explains the reducer seam. No new public List observer, Base Select, controlled selection request, confirmation/lifecycle event is implemented by this Select facade. [Combobox observers](COMBOBOX_EVENTS.md) have a separate ordering contract.
 
-Accessibility boundary: current Core permits FOCUS for OPTION but its ACTIVATE role allowlist excludes OPTION. Select therefore supports accessibility focus followed by explicit keyboard navigation/selection, not a newly enabled accessibility option-activation path. Accessibility focus alone also leaves the retained list active cursor unchanged; the tested fallback explicitly navigates before Enter rather than claiming focused-option confirmation. Tests assert these boundaries without changing Core or claiming positive activation coverage.
+Select admits accessibility FOCUS and ACTIVATE on enabled options published in
+the previous open popup. FOCUS moves the list cursor and leaves selection
+unchanged. Enter can then confirm the focused option. ACTIVATE chooses its
+target directly, even when another option is active. It uses the same event
+batch and popup close and focus-restoration behavior as pointer selection.
+Disabled or dismissed options become ineligible. The action reports
+ACCESSIBILITY source and real frame/index metadata. The option is reduced before
+its registration in the current frame, so a full activation snapshot is absent.
+The gallery routes its accessible option buttons through these actions.

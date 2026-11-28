@@ -31,6 +31,20 @@ mod command_notifications;
 pub use command_notifications::{CommandNotificationV1, CommandReasonV1, CommandSourceV1};
 mod tree_notifications;
 pub use tree_notifications::{TreeActivationNotificationV1, TreeChangeNotificationV1, TreeChangeV1};
+mod data_table_row_headers;
+pub use data_table_row_headers::{DataTableRowHeaderNotificationV1, DataTableRowHeaderReasonV1};
+mod data_table_columns;
+pub use data_table_columns::{
+    DataTableColumnChangeV1, DataTableColumnLayout, DataTableColumnNotificationV1,
+    DataTableColumnState,
+};
+mod data_table_interactions;
+pub use data_table_interactions::{
+    DataTableContextTargetV1, DataTableInteractionNotificationV1, DataTableInteractionV1,
+    DataTableSortDirectionV1,
+};
+mod data_table_selection;
+pub use data_table_selection::{DataTableSelectionPair, DataTableSelectionSetNotificationV1};
 mod interaction_notifications;
 pub use interaction_notifications::{InteractionNotificationCategoryV1, InteractionNotificationV1};
 mod text_defaults;
@@ -232,6 +246,10 @@ union NotificationValueRawV1 {
     tree_activation: tree_notifications::TreeActivationRawV1,
     input_submit: input_submit::SubmitRawV1,
     disclosure: disclosure::ChangeRawV1,
+    data_table_geometry: data_table_columns::GeometryWire,
+    data_table_row_header: data_table_row_headers::RowHeaderWire,
+    data_table_interaction: data_table_interactions::InteractionRawV1,
+    data_table_set: data_table_selection::NoticeWire,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -554,7 +572,13 @@ fn decode_value_notification_text_v1(
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);
     }
-    let legacy_kind = if raw.payload_kind == menu_command_notifications::PAYLOAD_V1 {
+    let table_request = raw.kind == data_table_interactions::REQUEST_KIND
+        && matches!(
+            raw.payload_kind,
+            data_table_interactions::PAYLOAD_V1 | data_table_row_headers::PAYLOAD_V1
+        );
+    let legacy_kind = if raw.payload_kind == menu_command_notifications::PAYLOAD_V1 || table_request
+    {
         2
     } else {
         raw.kind
@@ -564,7 +588,7 @@ fn decode_value_notification_text_v1(
         || raw.legacy.frame != raw.frame
         || raw.legacy.node != raw.node
         || raw.legacy.kind != legacy_kind
-        || !(1..=input_submit::SUBMIT_KIND).contains(&raw.kind)
+        || (!(1..=input_submit::SUBMIT_KIND).contains(&raw.kind) && !table_request)
         || ((raw.kind == input_submit::SUBMIT_KIND)
             != (raw.payload_kind == input_submit::PAYLOAD_V1))
         || ((raw.flags & 1 != 0) != (raw.frame != 0))
@@ -579,7 +603,11 @@ fn decode_value_notification_text_v1(
             || raw.payload_kind == tree_notifications::PAYLOAD_V1
             || raw.payload_kind == tree_notifications::ACTIVATION_PAYLOAD_V1
             || raw.payload_kind == input_submit::PAYLOAD_V1
-            || raw.payload_kind == disclosure::PAYLOAD_V1)
+            || raw.payload_kind == disclosure::PAYLOAD_V1
+            || raw.payload_kind == data_table_interactions::PAYLOAD_V1
+            || raw.payload_kind == data_table_columns::PAYLOAD_V1
+            || raw.payload_kind == data_table_row_headers::PAYLOAD_V1
+            || raw.payload_kind == data_table_selection::PAYLOAD_V1)
             && enabled & (1 << raw.payload_kind) == 0)
     {
         return Err(NOTIFICATION_PROTOCOL_ERROR);
@@ -1422,6 +1450,10 @@ pub struct App {
     command_callbacks: command_notifications::Handlers,
     tree_callbacks: tree_notifications::Handlers,
     disclosure_callbacks: disclosure::Handlers,
+    data_table_column_handlers: data_table_columns::Handlers,
+    data_table_row_header_handlers: data_table_row_headers::Handlers,
+    data_table_interaction_handlers: data_table_interactions::Handlers,
+    data_table_selection_handlers: data_table_selection::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1630,6 +1662,10 @@ impl App {
             command_callbacks: command_notifications::Handlers::default(),
             tree_callbacks: tree_notifications::Handlers::default(),
             disclosure_callbacks: disclosure::Handlers::default(),
+            data_table_column_handlers: data_table_columns::Handlers::default(),
+            data_table_row_header_handlers: data_table_row_headers::Handlers::default(),
+            data_table_interaction_handlers: data_table_interactions::Handlers::default(),
+            data_table_selection_handlers: data_table_selection::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1715,6 +1751,18 @@ impl App {
         self.command_callbacks.removed(still_live);
         self.tree_callbacks.removed(still_live);
         self.disclosure_callbacks.removed(still_live);
+        self.data_table_column_handlers
+            .callbacks
+            .retain(|node, _| still_live(node));
+        self.data_table_row_header_handlers
+            .callbacks
+            .retain(|node, _| still_live(node));
+        self.data_table_interaction_handlers
+            .callbacks
+            .retain(|node, _| still_live(node));
+        self.data_table_selection_handlers
+            .callbacks
+            .retain(|node, _| still_live(node));
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2914,15 +2962,24 @@ impl App {
         let text_poll = self.text_callbacks.dispatch_poll();
         let selection_poll = self.selection_callbacks.dispatch_poll();
         let disclosure_poll = self.disclosure_callbacks.dispatch_poll();
+        let table_column_poll = self.data_table_column_handlers.poll;
+        let table_row_header_poll = self.data_table_row_header_handlers.poll;
+        let data_table_poll = self.data_table_interaction_handlers.poll;
         let applied_values = scalar_poll
             .or(text_poll)
             .or(selection_poll)
             .or(disclosure_poll)
+            .or(data_table_poll)
+            .or(table_column_poll)
+            .or(table_row_header_poll)
             .map(|poll| {
                 let mask = scalar_poll.map_or(0, |_| scalar_callbacks::CATEGORY_V1)
                     | text_poll.map_or(0, |_| text_callbacks::CATEGORY_V1)
                     | selection_poll.map_or(0, |_| selection_callbacks::CATEGORY_V1)
-                    | disclosure_poll.map_or(0, |_| disclosure::CATEGORY_V1);
+                    | disclosure_poll.map_or(0, |_| disclosure::CATEGORY_V1)
+                    | data_table_poll.map_or(0, |_| data_table_interactions::CATEGORY_V1)
+                    | table_column_poll.map_or(0, |_| data_table_columns::CATEGORY_V1)
+                    | table_row_header_poll.map_or(0, |_| data_table_row_headers::CATEGORY_V1);
                 (poll, mask)
             });
         let picker_poll = self.picker_callbacks.dispatch_poll();
@@ -3038,6 +3095,44 @@ impl App {
                 }
                 Some(button_group::DispatchEvent::DisclosureChange(owner, change)) => {
                     if let Some(handler) = self.disclosure_callbacks.callbacks.get_mut(&owner) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DataTableRowHeader(table, header)) => {
+                    if let Some(handler) =
+                        self.data_table_row_header_handlers.callbacks.get_mut(&table)
+                    {
+                        handler(&header);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DataTableColumn(table, column)) => {
+                    if let Some(handler) = self.data_table_column_handlers.callbacks.get_mut(&table) {
+                        handler(&column);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DataTableInteraction(table, interaction)) => {
+                    if let Some(handler) = self
+                        .data_table_interaction_handlers
+                        .callbacks
+                        .get_mut(&table)
+                    {
+                        handler(&interaction);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::DataTableSelectionSet(table, change)) => {
+                    if let Some(handler) = self
+                        .data_table_selection_handlers
+                        .callbacks
+                        .get_mut(&table)
+                    {
                         handler(&change);
                         count += 1;
                     }
@@ -3173,6 +3268,10 @@ impl App {
         self.command_callbacks.clear();
         self.tree_callbacks.clear();
         self.disclosure_callbacks.callbacks.clear();
+        self.data_table_column_handlers.callbacks.clear();
+        self.data_table_row_header_handlers.callbacks.clear();
+        self.data_table_interaction_handlers.callbacks.clear();
+        self.data_table_selection_handlers.callbacks.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

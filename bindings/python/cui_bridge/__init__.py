@@ -19,6 +19,14 @@ from .kbd_style import KbdStyleWire, style_wire
 
 from .radio_paint import RadioPaint, RadioPaintLayer, bind_radio_paint, radio_paint_wire
 from .button_paint import ButtonPaint, ButtonPaintPhase, bind_button_paint
+from .data_table_columns import (ColumnGeometryWire, ColumnLayoutWire, DataTableColumnLayout,
+                                 DataTableColumnState, column_layout_wire)
+from .data_table_selection import (
+    MAX_COLUMNS as _DATA_TABLE_MAX_COLUMNS, MAX_SELECTION as _DATA_TABLE_MAX_SELECTION,
+    SELECTION_MODES as _DATA_TABLE_SELECTION_MODES, DataTableSelectionMode,
+    DataTableSelectionPair, SelectionPairWire, SelectionSetNoticeWire, bind_selection_api,
+    copy_pairs as _copy_table_selection_pairs, valid_pair as _valid_table_selection_pair,
+)
 
 if TYPE_CHECKING:
     from .button_group import ButtonGroupNotificationV1
@@ -159,12 +167,45 @@ class _DisclosureNoticeV1(C.Structure):
                 ("previous", C.c_uint16), ("expanded", C.c_uint16)]
 
 
+class _DataTableSelectionV1(C.Structure):
+    _fields_ = [("previous_row", C.c_uint32), ("row", C.c_uint32),
+                ("previous_column", C.c_uint8), ("column", C.c_uint8),
+                ("mode", C.c_uint8), ("reserved", C.c_uint8)]
+
+
+class _DataTableSortV1(C.Structure):
+    _fields_ = [(name, C.c_uint8) for name in
+                ("previous_column", "column", "previous_direction", "direction")]
+
+
+class _DataTableTargetV1(C.Structure):
+    _fields_ = [("row", C.c_uint32), ("column", C.c_uint8), ("area", C.c_uint8),
+                ("reserved", C.c_uint16)]
+
+
+class _DataTableInteractionValueV1(C.Union):
+    _fields_ = [("selection", _DataTableSelectionV1), ("sort", _DataTableSortV1),
+                ("target", _DataTableTargetV1)]
+
+
+class _DataTableInteractionV1(C.Structure):
+    _fields_ = [("event_index", C.c_uint32), ("reason", C.c_uint8),
+                ("source", C.c_uint8), ("flags", C.c_uint8), ("reserved", C.c_uint8),
+                ("value", _DataTableInteractionValueV1)]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
 
 class _Date(C.Structure):
     _fields_ = [("year", C.c_int32), ("month", C.c_int32), ("day", C.c_int32)]
+
+
+class _DataTableRowHeaderWire(C.Structure):
+    _fields_ = [(name, C.c_uint32) for name in ("event_index", "row")] + [
+        (name, C.c_uint8) for name in ("reason", "source", "flags", "reserved")
+    ]
 
 
 class _NotificationValueV1(C.Union):
@@ -176,7 +217,11 @@ class _NotificationValueV1(C.Union):
                 ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
                 ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1),
                 ("tree_activation", _TreeActivationNoticeV1),
-                ("input_submit", _InputSubmitNoticeV1), ("disclosure", _DisclosureNoticeV1)]
+                ("input_submit", _InputSubmitNoticeV1), ("disclosure", _DisclosureNoticeV1),
+                ("data_table_interaction", _DataTableInteractionV1),
+                ("data_table_geometry", ColumnGeometryWire),
+                ("data_table_set", SelectionSetNoticeWire),
+                ("data_table_row_header", _DataTableRowHeaderWire)]
 
 
 class _NotificationV1(C.Structure):
@@ -276,6 +321,12 @@ class _API:
         bind_attachment_api(self, bind)
         from .button_group import bind_api as bind_button_group_api
         bind_button_group_api(self, bind)
+        bind_selection_api(self, bind, _Handle)
+        self.create_table_content = None
+        if hasattr(lib, "cui_bridge_data_table_content_create_v1"):
+            self.create_table_content = bind("data_table_content_create_v1", C.c_int,
+                                             C.c_void_p, _Handle, C.c_uint32, C.c_uint32,
+                                             C.c_char_p, C.POINTER(_Handle))
         self.create_carousel_slot = None
         if hasattr(lib, "cui_bridge_carousel_slot_create_v1"):
             self.create_carousel_slot = bind("carousel_slot_create_v1", C.c_int, C.c_void_p,
@@ -349,6 +400,34 @@ class _API:
         self.set_theme = bind("set_theme_preset", C.c_int, C.c_void_p, C.c_uint32)
         self.get_theme = bind("get_theme_preset", C.c_int, C.c_void_p, C.POINTER(C.c_uint32))
         self.set_selection_mode = bind("data_table_set_selection_mode", C.c_int, C.c_void_p, _Handle, C.c_uint32)
+        self.set_data_table_interactions = None
+        if hasattr(lib, "cui_bridge_data_table_set_interactions_v1"):
+            self.set_data_table_interactions = bind("data_table_set_interactions_v1",
+                                                    C.c_int, C.c_void_p, _Handle, C.c_uint32)
+        self.configure_table_columns = self.get_table_column_layout = self.set_table_column_events = None
+        if hasattr(lib, "cui_bridge_data_table_configure_columns_v1"):
+            self.configure_table_columns = bind("data_table_configure_columns_v1", C.c_int,
+                                                C.c_void_p, _Handle, C.POINTER(ColumnLayoutWire),
+                                                C.c_uint32, C.c_uint32)
+        if hasattr(lib, "cui_bridge_data_table_get_column_layout_v1"):
+            self.get_table_column_layout = bind("data_table_get_column_layout_v1", C.c_int,
+                                                C.c_void_p, _Handle, C.c_uint32, C.c_uint32,
+                                                C.POINTER(ColumnLayoutWire), C.POINTER(C.c_uint32))
+        if hasattr(lib, "cui_bridge_data_table_set_column_events_v1"):
+            self.set_table_column_events = bind("data_table_set_column_events_v1", C.c_int,
+                                                C.c_void_p, _Handle, C.c_uint32)
+        for attribute, suffix, parameters in (
+            ("configure_table_row_headers", "configure_row_headers", (C.c_uint32, C.c_float)),
+            ("get_table_row_header_bounds", "row_header_bounds", (C.c_uint32, C.POINTER(_Rect))),
+            ("set_table_row_header_events", "set_row_header_events", (C.c_uint32,)),
+            ("set_table_pinned_column_count", "set_pinned_column_count", (C.c_uint32,)),
+            ("get_table_pinned_column_count", "get_pinned_column_count", (C.POINTER(C.c_uint32),)),
+            ("set_table_loading", "set_loading", (C.c_uint32,)),
+        ):
+            name = f"data_table_{suffix}_v1"
+            function = (bind(name, C.c_int, C.c_void_p, _Handle, *parameters)
+                        if hasattr(lib, f"cui_bridge_{name}") else None)
+            setattr(self, attribute, function)
         self.configure_table_paging = self.poll_table_paging = None
         names = ("data_table_load_more_size_v1", "data_table_configure_load_more_v1",
                  "data_table_poll_load_more_v1")
@@ -599,7 +678,7 @@ _CHANGE = (_DISABLED - {"button", "accordion", "form"}) | {"message_scroller", "
 _DISABLED.add("slider_model")  # No legacy CHANGE callback for the controlled route.
 _DISABLED.add("configured_badge")
 _CONSTRUCTOR_CONTAINER = {"root_view","row", "column", "collapsible", "item", "dialog", "alert_dialog", "sheet", "popover", "hover_card", "group_box", "scrollable", "focus_trap"}
-_CONTAINER = _CONSTRUCTOR_CONTAINER | _GROUP | {"configured_badge", "button_group"}
+_CONTAINER = _CONSTRUCTOR_CONTAINER | _GROUP | {"configured_badge", "button_group", "data_table"}
 _VARIANT = {"primary": 0, "secondary": 1, "outline": 2, "ghost": 3}
 _ROUND = {"theme": 0, "none": 1, "small": 2, "large": 3, "custom": 4}
 
@@ -654,6 +733,243 @@ class TableChangeNotificationV1(NotificationV1):
     sort_column: int
     sort_direction: int
     kind: ClassVar[Literal["table-change"]] = "table-change"
+
+
+@dataclass(frozen=True)
+class _DataTableInteractionNotificationV1(NotificationV1):
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["data-table-interaction"]] = "data-table-interaction"
+
+
+@dataclass(frozen=True)
+class DataTableSelectionNotificationV1(_DataTableInteractionNotificationV1):
+    """Previous and applied selection. Zero means no row or column."""
+
+    previous_row_key: int
+    row_key: int
+    previous_column: int
+    column: int
+    mode: Literal["row", "column", "cell"]
+    reason: ClassVar[Literal["selection"]] = "selection"
+    phase: ClassVar[Literal["change"]] = "change"
+
+
+DataTableSortDirection = Literal["default", "ascending", "descending"]
+
+
+@dataclass(frozen=True)
+class DataTableSortNotificationV1(_DataTableInteractionNotificationV1):
+    """Previous and applied sort. The app still owns ordering of row data."""
+
+    previous_column: int
+    column: int
+    previous_direction: DataTableSortDirection
+    direction: DataTableSortDirection
+    reason: ClassVar[Literal["sort"]] = "sort"
+    phase: ClassVar[Literal["change"]] = "change"
+
+
+@dataclass(frozen=True)
+class DataTableActivationNotificationV1(_DataTableInteractionNotificationV1):
+    """Invocation of a keyed body cell, even if it was already selected."""
+
+    row_key: int
+    column: int
+    reason: ClassVar[Literal["activate"]] = "activate"
+    phase: ClassVar[Literal["activate"]] = "activate"
+
+
+@dataclass(frozen=True)
+class DataTableContextRequestV1(_DataTableInteractionNotificationV1):
+    """Request for a contextual action. Header requests have row key zero."""
+
+    row_key: int
+    column: int
+    area: Literal["cell", "column-header"]
+    reason: ClassVar[Literal["context"]] = "context"
+    phase: ClassVar[Literal["request"]] = "request"
+
+
+DataTableInteractionNotificationV1 = (DataTableSelectionNotificationV1 |
+                                      DataTableSortNotificationV1 |
+                                      DataTableActivationNotificationV1 |
+                                      DataTableContextRequestV1)
+_DATA_TABLE_SORT_DIRECTIONS: tuple[DataTableSortDirection, ...] = (
+    "default", "ascending", "descending",
+)
+
+
+def _decode_data_table_interaction(raw, common, selected) -> DataTableInteractionNotificationV1:
+    notice = raw.payload.data_table_interaction
+    handle = common[0]
+    kind_by_reason = {1: 2, 2: 2, 3: 1, 4: 5}
+    if (raw.kind != kind_by_reason.get(notice.reason) or raw.node_kind != _KIND["data_table"] or
+            not all(handle) or not raw.frame_sequence or raw.text_length or
+            raw.legacy.checked or raw.legacy.value != 0 or selected != (0, 0) or
+            notice.reserved or notice.flags & ~6 or
+            notice.source not in ((2, 3, 4) if notice.flags & 4 else (0,)) or
+            (not notice.flags & 2 and notice.event_index != 0)):
+        raise BridgeError(8, "invalid DataTable interaction")
+    evidence = ({2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                notice.event_index if notice.flags & 2 else None)
+    if notice.reason == 1:
+        selection = notice.value.selection
+        if (selection.reserved or selection.mode >= len(_DATA_TABLE_SELECTION_MODES) or
+                selection.previous_column > _DATA_TABLE_MAX_COLUMNS or selection.column > _DATA_TABLE_MAX_COLUMNS):
+            raise BridgeError(8, "invalid DataTable selection")
+        return DataTableSelectionNotificationV1(
+            *common, *evidence, selection.previous_row, selection.row,
+            selection.previous_column, selection.column, _DATA_TABLE_SELECTION_MODES[selection.mode])
+    if notice.reason == 2:
+        sort = notice.value.sort
+        if (sort.previous_column > _DATA_TABLE_MAX_COLUMNS or not 1 <= sort.column <= _DATA_TABLE_MAX_COLUMNS or
+                sort.previous_direction >= len(_DATA_TABLE_SORT_DIRECTIONS) or
+                sort.direction >= len(_DATA_TABLE_SORT_DIRECTIONS)):
+            raise BridgeError(8, "invalid DataTable sort")
+        return DataTableSortNotificationV1(
+            *common, *evidence, sort.previous_column, sort.column,
+            _DATA_TABLE_SORT_DIRECTIONS[sort.previous_direction],
+            _DATA_TABLE_SORT_DIRECTIONS[sort.direction])
+    target = notice.value.target
+    if (target.reserved or not 1 <= target.column <= _DATA_TABLE_MAX_COLUMNS or
+            target.area not in (1, 2) or bool(target.row) != (target.area == 1) or
+            (notice.reason == 3 and target.area != 1)):
+        raise BridgeError(8, "invalid DataTable target")
+    if notice.reason == 3:
+        return DataTableActivationNotificationV1(*common, *evidence, target.row, target.column)
+    return DataTableContextRequestV1(
+        *common, *evidence, target.row, target.column, "cell" if target.area == 1 else "column-header")
+
+
+@dataclass(frozen=True)
+class _DataTableGeometryNotificationV1(NotificationV1):
+    column: int  # Stable one-based source key.
+    source: Literal["pointer", "keyboard"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["data-table-geometry"]] = "data-table-geometry"
+    phase: ClassVar[Literal["change"]] = "change"
+
+
+@dataclass(frozen=True)
+class DataTableColumnWidthNotificationV1(_DataTableGeometryNotificationV1):
+    previous_width: float
+    width: float
+    reason: ClassVar[Literal["width"]] = "width"
+
+
+@dataclass(frozen=True)
+class DataTableColumnMoveNotificationV1(_DataTableGeometryNotificationV1):
+    previous_index: int  # Zero-based display positions at the operation.
+    index: int
+    reason: ClassVar[Literal["move"]] = "move"
+
+
+DataTableGeometryNotificationV1 = DataTableColumnWidthNotificationV1 | DataTableColumnMoveNotificationV1
+
+
+def _decode_data_table_geometry(raw, common, selected) -> DataTableGeometryNotificationV1:
+    notice = raw.payload.data_table_geometry
+    if (raw.kind != 2 or raw.node_kind != _KIND["data_table"] or not all(common[0]) or
+            not raw.frame_sequence or raw.text_length or raw.legacy.checked or
+            raw.legacy.value != 0 or selected != (0, 0) or
+            not 1 <= notice.column <= _DATA_TABLE_MAX_COLUMNS or notice.flags & ~6 or
+            notice.source not in ((2, 3) if notice.flags & 4 else (0,)) or
+            (not notice.flags & 2 and notice.event_index != 0)):
+        raise BridgeError(8, "invalid DataTable column event")
+    evidence = (notice.column, {2: "pointer", 3: "keyboard"}.get(notice.source),
+                notice.event_index if notice.flags & 2 else None)
+    if notice.reason == 1:
+        previous, width = notice.value.resize.previous_width, notice.value.resize.width
+        if previous != width and 16 <= previous <= 65536 and 16 <= width <= 65536:
+            return DataTableColumnWidthNotificationV1(*common, *evidence, previous, width)
+    elif notice.reason == 2:
+        previous, index = notice.value.move.previous_index, notice.value.move.index
+        if previous != index and max(previous, index) < _DATA_TABLE_MAX_COLUMNS:
+            return DataTableColumnMoveNotificationV1(*common, *evidence, previous, index)
+    raise BridgeError(8, "invalid DataTable column change")
+
+
+@dataclass(frozen=True)
+class _DataTableRowHeaderNotificationV1(NotificationV1):
+    row_key: int
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["data-table-row-header"]] = "data-table-row-header"
+
+
+@dataclass(frozen=True)
+class DataTableRowHeaderActivationV1(_DataTableRowHeaderNotificationV1):
+    reason: ClassVar[Literal["activate"]] = "activate"
+    phase: ClassVar[Literal["activate"]] = "activate"
+
+
+@dataclass(frozen=True)
+class DataTableRowHeaderContextRequestV1(_DataTableRowHeaderNotificationV1):
+    source: Literal["pointer"] | None
+    reason: ClassVar[Literal["context"]] = "context"
+    phase: ClassVar[Literal["request"]] = "request"
+
+
+DataTableRowHeaderNotificationV1 = DataTableRowHeaderActivationV1 | DataTableRowHeaderContextRequestV1
+
+
+def _decode_data_table_row_header(raw, common, selected) -> DataTableRowHeaderNotificationV1:
+    event = raw.payload.data_table_row_header
+    sources = ((2, 3, 4) if event.reason == 1 else (2,)) if event.flags & 4 else (0,)
+    if ({1: 1, 2: 5}.get(event.reason) != raw.kind or
+            raw.node_kind != _KIND["data_table"] or not all(common[0]) or
+            not raw.frame_sequence or raw.text_length or raw.legacy.checked or
+            raw.legacy.value != 0 or selected != (0, 0) or not event.row or event.reserved or
+            event.flags & ~6 or event.source not in sources or
+            (not event.flags & 2 and event.event_index != 0)):
+        raise BridgeError(8, "invalid DataTable row header notification")
+    record = DataTableRowHeaderActivationV1 if event.reason == 1 else DataTableRowHeaderContextRequestV1
+    return record(*common, event.row, {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(event.source),
+                  event.event_index if event.flags & 2 else None)
+
+
+@dataclass(frozen=True)
+class DataTableSelectionSetNotificationV1(NotificationV1):
+    """An applied multi-selection change with independent source-key snapshots."""
+
+    mode: DataTableSelectionMode
+    previous_primary: DataTableSelectionPair
+    primary: DataTableSelectionPair
+    previous: tuple[DataTableSelectionPair, ...]
+    value: tuple[DataTableSelectionPair, ...]
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["data-table-selection-set"]] = "data-table-selection-set"
+    phase: ClassVar[Literal["change"]] = "change"
+
+
+def _decode_table_selection_set(raw, common, selected, buffers) -> DataTableSelectionSetNotificationV1:
+    notice = raw.payload.data_table_set
+    if (raw.kind != 2 or raw.node_kind != _KIND["data_table"] or not all(common[0]) or
+            not raw.frame_sequence or raw.text_length or raw.legacy.checked or
+            raw.legacy.value != 0 or selected != (0, 0) or any(notice.reserved) or
+            notice.mode >= len(_DATA_TABLE_SELECTION_MODES) or notice.flags & ~6 or
+            notice.source not in ((2, 3, 4) if notice.flags & 4 else (0,)) or
+            (not notice.flags & 2 and notice.event_index != 0)):
+        raise BridgeError(8, "invalid DataTable selection-set notification")
+    previous = _copy_table_selection_pairs(buffers.previous, buffers.required_previous_count)
+    value = _copy_table_selection_pairs(buffers.value, buffers.required_value_count)
+    for items in (previous, value):
+        if (any(not _valid_table_selection_pair(pair, notice.mode) for pair in items) or
+                any(left >= right for left, right in zip(items, items[1:]))):
+            raise BridgeError(8, "invalid DataTable selection snapshot")
+    before = DataTableSelectionPair(notice.previous_row, notice.previous_column)
+    primary = DataTableSelectionPair(notice.row, notice.column)
+    for pair in (before, primary):
+        if (pair.row_key or pair.column) and not _valid_table_selection_pair(pair, notice.mode):
+            raise BridgeError(8, "invalid DataTable primary selection")
+    if before == primary and previous == value:
+        raise BridgeError(8, "unchanged DataTable selection snapshot")
+    return DataTableSelectionSetNotificationV1(
+        *common, _DATA_TABLE_SELECTION_MODES[notice.mode], before, primary, previous, value,
+        {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+        notice.event_index if notice.flags & 2 else None)
 
 
 @dataclass(frozen=True)
@@ -903,6 +1219,14 @@ _INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
 _INPUT_SUBMIT_KINDS = {"input", "input_group"}
 _DISCLOSURE_TAG = 20
 _DISCLOSURE_CATEGORY = 1 << _DISCLOSURE_TAG
+_DATA_TABLE_INTERACTION_TAG = 21
+_DATA_TABLE_INTERACTION_CATEGORY = 1 << _DATA_TABLE_INTERACTION_TAG
+_DATA_TABLE_GEOMETRY_TAG = 22
+_DATA_TABLE_GEOMETRY_CATEGORY = 1 << _DATA_TABLE_GEOMETRY_TAG
+_DATA_TABLE_SET_TAG = 23
+_DATA_TABLE_SET_CATEGORY = 1 << _DATA_TABLE_SET_TAG
+_DATA_TABLE_ROW_HEADER_TAG = 24
+_DATA_TABLE_ROW_HEADER_CATEGORY = 1 << _DATA_TABLE_ROW_HEADER_TAG
 _SCALAR_CHANGE_TAG = 2
 _SCALAR_CHANGE_CATEGORY = 1 << _SCALAR_CHANGE_TAG
 _TEXT_CHANGE_TAG = 3
@@ -914,7 +1238,8 @@ InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
     "command", "tree-change", "tree-activation", "input-submit", "disclosure-change",
-    "button-group-change",
+    "button-group-change", "data-table-interaction", "data-table-geometry", "data-table-selection-set",
+    "data-table-row-header",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     _SCALAR_CHANGE_CATEGORY: "scalar",
@@ -933,6 +1258,10 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _TREE_ACTIVATION_CATEGORY: "tree-activation",
     _INPUT_SUBMIT_CATEGORY: "input-submit",
     _DISCLOSURE_CATEGORY: "disclosure-change",
+    _DATA_TABLE_INTERACTION_CATEGORY: "data-table-interaction",
+    _DATA_TABLE_GEOMETRY_CATEGORY: "data-table-geometry",
+    _DATA_TABLE_SET_CATEGORY: "data-table-selection-set",
+    _DATA_TABLE_ROW_HEADER_CATEGORY: "data-table-row-header",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -1017,6 +1346,21 @@ class Widget:
         self._chart_kind = 0
         self._plot_points = ()
         self._matrix = None
+        self._capture_data_table_interactions = False
+        self._data_table_interaction_callback: Callable[[DataTableInteractionNotificationV1], object] | None = None
+        self._table_columns: tuple[DataTableColumnLayout, ...] | None = None
+        self._capture_table_column_events = False
+        self._table_column_callback: Callable[[DataTableGeometryNotificationV1], object] | None = None
+        self._table_row_header_width: float | None = None
+        self._pinned_table_column_count = 0
+        self._table_loading = False
+        self._table_content = None
+        self._capture_table_row_header_events = False
+        self._table_row_header_callback: Callable[[DataTableRowHeaderNotificationV1], object] | None = None
+        self._table_selection_capacity = 0
+        self._initial_table_selection: tuple[DataTableSelectionPair, ...] = ()
+        self._capture_table_selection_sets = False
+        self._table_selection_set_callback: Callable[[DataTableSelectionSetNotificationV1], object] | None = None
         self._load_more_threshold: int | None = None
         self._selection_mode = 0
         self._text_format = 0
@@ -1128,6 +1472,13 @@ class Widget:
             raise RuntimeError("Mount children before attaching the tree")
         if any(not isinstance(child, Widget) for child in children):
             raise TypeError("children must be widgets")
+        is_data_table = self.kind == "data_table"
+        if any((child._table_content is not None) != is_data_table for child in children):
+            raise ValueError("use data_table_content() as a direct child of a DataTable")
+        if is_data_table:
+            addresses = [child._table_content for child in (*self._children, *children)]
+            if len(addresses) > 64 or len(set(addresses)) != len(addresses):
+                raise ValueError("DataTable accepts up to 64 distinct content addresses")
         if any((child._notification_slot is not None) != is_notification for child in children):
             raise ValueError("use notification_slot() as a direct child of a Notification")
         if is_notification:
@@ -2622,14 +2973,27 @@ class Widget:
                 for key in keys
             ) or len(set(keys)) != len(keys):
                 raise ValueError("row_keys must contain one distinct nonzero uint32 per row")
-            if (row_capacity is None and self._app is not None and
-                    not self._app.supports_keyed_data_table()):
-                raise RuntimeError("keyed DataTable replacement is unavailable in this bridge")
-
-        encoded_headers = [_utf8(header, 128) for header in headers]
-        encoded_cells = [_utf8(cell, 128) for row in rows for cell in row]
         if self._disposed:
             raise RuntimeError("Widget belongs to a disposed App")
+        self._apply_table_data(headers, rows, keys, row_capacity)
+        if keys is None or self._matrix is None or len(headers) != len(self._matrix[0]):
+            self._table_columns = None
+            self._pinned_table_column_count = 0
+            self._initial_table_selection = ()
+        elif self._initial_table_selection:
+            surviving = set(keys)
+            self._initial_table_selection = tuple(
+                pair for pair in self._initial_table_selection
+                if not pair.row_key or pair.row_key in surviving)
+        self._matrix = headers, rows, keys, row_capacity
+        return self
+
+    def _apply_table_data(self, headers, rows, keys, row_capacity) -> None:
+        if (keys is not None and row_capacity is None and self._app is not None and
+                not self._app.supports_keyed_data_table()):
+            raise RuntimeError("keyed DataTable replacement is unavailable in this bridge")
+        encoded_headers = [_utf8(header, 128) for header in headers]
+        encoded_cells = [_utf8(cell, 128) for row in rows for cell in row]
         if self._app is not None:
             native_headers = (C.c_char_p * len(headers))(*encoded_headers)
             native_cells = (C.c_char_p * len(encoded_cells))(*encoded_cells)
@@ -2642,7 +3006,225 @@ class Widget:
                     self._change("set_matrix_keyed", *args, native_keys, len(rows))
                 else:
                     self._change("set_matrix_capacity", *args, native_keys, len(rows), row_capacity)
-        self._matrix = headers, rows, keys, row_capacity
+
+    def configure_table_columns(self, columns: Iterable[DataTableColumnLayout] | None) -> "Widget":
+        """Copy one layout per source column. None restores defaults and source order."""
+        if self.kind != "data_table" or self._matrix is None:
+            raise ValueError("column layout requires a DataTable matrix")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        copied = None if columns is None else tuple(islice(columns, _DATA_TABLE_MAX_COLUMNS + 1))
+        if copied is not None and len(copied) != len(self._matrix[0]):
+            raise ValueError("provide one layout per source column")
+        wires = [] if copied is None else [column_layout_wire(layout) for layout in copied]
+        if self._app is not None:
+            self._app._require_data_table_columns()
+            array = (ColumnLayoutWire * len(wires))(*wires) if wires else None
+            self._change("configure_table_columns", array, len(wires), C.sizeof(ColumnLayoutWire))
+        self._table_columns = copied
+        return self
+
+    def table_column_layout(self, source_column: int) -> DataTableColumnState:
+        """Read applied width and position for a zero-based source column."""
+        if self.kind != "data_table" or self._app is None or self._matrix is None:
+            raise RuntimeError("table_column_layout requires a mounted DataTable matrix")
+        columns = len(self._matrix[0])
+        if type(source_column) is not int or not 0 <= source_column < columns:
+            raise ValueError("invalid source column index")
+        app = self._app
+        app._require_data_table_columns()
+        out, display = ColumnLayoutWire(), C.c_uint32()
+        app._api.check(app._api.get_table_column_layout(
+            app._ptr, self._handle, source_column, C.sizeof(out), C.byref(out), C.byref(display)))
+        if (display.value >= columns or out.flags & ~3 or
+                not 0 <= out.minimum <= 65536 or not 0 <= out.maximum <= 65536 or
+                not max(16, out.minimum) <= out.width <= (out.maximum or 65536)):
+            raise BridgeError(8, "invalid DataTable column layout")
+        return DataTableColumnState(
+            DataTableColumnLayout(out.width, out.minimum, out.maximum,
+                                  bool(out.flags & 1), bool(out.flags & 2)), display.value)
+
+    def capture_data_table_column_events(self, enabled: bool = True) -> "Widget":
+        """Enable exact column changes in the shared typed queue."""
+        if self.kind != "data_table" or type(enabled) is not bool:
+            raise TypeError("capture_data_table_column_events requires DataTable and a bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        app = self._app
+        if app is not None and enabled != self._capture_table_column_events:
+            app._require_typed_callbacks(_DATA_TABLE_GEOMETRY_CATEGORY)
+            self._change("set_table_column_events", int(enabled))
+            if enabled and self._table_column_callback is not None:
+                app._typed_dispatch_categories |= _DATA_TABLE_GEOMETRY_CATEGORY
+        self._capture_table_column_events = enabled
+        return self
+
+    def on_data_table_column_event(
+        self, callback: Callable[[DataTableGeometryNotificationV1], object] | None,
+    ) -> "Widget":
+        """Register an after-step handler. None removes it and leaves capture enabled."""
+        if self.kind != "data_table":
+            raise TypeError("on_data_table_column_event requires DataTable")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_data_table_column_event requires a callable or None")
+            self.capture_data_table_column_events()
+            if self._app is not None:
+                self._app._typed_dispatch_categories |= _DATA_TABLE_GEOMETRY_CATEGORY
+        self._table_column_callback = callback
+        return self
+
+    def configure_table_multi_selection(self, capacity: int) -> "Widget":
+        """Allow up to capacity selected pairs. Zero returns to single selection."""
+        self._require_table_selection_matrix()
+        if type(capacity) is not int or not 0 <= capacity <= _DATA_TABLE_MAX_SELECTION:
+            raise ValueError(f"DataTable selection capacity must be in 0..{_DATA_TABLE_MAX_SELECTION}")
+        if capacity == self._table_selection_capacity:
+            return self
+        if self._app is not None:
+            self._app._require_data_table_multi_selection()
+            self._change("configure_table_multi_selection", capacity)
+        elif 0 < capacity < len(self._initial_table_selection):
+            raise BridgeError(5, "DataTable selection does not fit the requested capacity")
+        self._table_selection_capacity = capacity
+        if not capacity:
+            self._initial_table_selection = ()
+            self._capture_table_selection_sets = False
+        return self
+
+    def _require_table_selection_matrix(self) -> None:
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if self.kind != "data_table" or self._matrix is None:
+            raise ValueError("DataTable multi-selection requires a matrix with column headers")
+
+    def _require_table_selection_capacity(self) -> None:
+        self._require_table_selection_matrix()
+        if not self._table_selection_capacity:
+            raise ValueError("DataTable multi-selection requires a nonzero capacity")
+
+    def table_selection_set(self) -> tuple[DataTableSelectionPair, ...]:
+        """Read an independent selection copy. Treat the order as unspecified."""
+        self._require_table_selection_capacity()
+        if self._app is None:
+            return self._initial_table_selection
+        self._app._require_data_table_multi_selection()
+        items = (SelectionPairWire * self._table_selection_capacity)()
+        count = C.c_uint32()
+        self._change("get_table_selection_set", items, len(items), C.byref(count))
+        if count.value > len(items):
+            raise BridgeError(8, "invalid DataTable live selection count")
+        selected = _copy_table_selection_pairs(items, count.value)
+        if (len(set(selected)) != len(selected) or
+                any(not _valid_table_selection_pair(pair, self._selection_mode)
+                    for pair in selected)):
+            raise BridgeError(8, "invalid DataTable live selection")
+        return selected
+
+    def replace_table_selection_set(self, pairs: Iterable[DataTableSelectionPair]) -> "Widget":
+        """Copy the set without queuing a change. The last pair becomes the range anchor."""
+        self._require_table_selection_capacity()
+        selected = tuple(islice(pairs, self._table_selection_capacity + 1))
+        if len(selected) > self._table_selection_capacity:
+            raise BridgeError(5, "DataTable selection does not fit the configured capacity")
+        headers, rows, keys, _ = self._matrix
+        rows_by_key = range(1, len(rows) + 1) if keys is None else set(keys)
+        for pair in selected:
+            if not isinstance(pair, DataTableSelectionPair):
+                raise TypeError("expected DataTableSelectionPair")
+            if (not _valid_table_selection_pair(pair, self._selection_mode) or
+                    pair.column > len(headers) or (pair.row_key and pair.row_key not in rows_by_key)):
+                raise ValueError("selection pair must match the DataTable mode and bound keys")
+        if len(set(selected)) != len(selected):
+            raise ValueError("DataTable selection pairs must be distinct")
+        if self._app is None:
+            self._initial_table_selection = selected
+        else:
+            self._app._require_data_table_multi_selection()
+            self._apply_table_selection_set(selected)
+        return self
+
+    def _apply_table_selection_set(self, selected: tuple[DataTableSelectionPair, ...]) -> None:
+        items = (SelectionPairWire * len(selected))(
+            *(SelectionPairWire(pair.row_key, pair.column) for pair in selected)) if selected else None
+        self._change("replace_table_selection_set", items, len(selected))
+
+    def capture_data_table_selection_sets(self, enabled: bool = True) -> "Widget":
+        """Enable exact selection snapshots for the shared typed poll."""
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be bool")
+        self._require_table_selection_matrix()
+        if enabled:
+            self._require_table_selection_capacity()
+        app = self._app
+        if app is not None and enabled != self._capture_table_selection_sets:
+            app._require_typed_callbacks(_DATA_TABLE_SET_CATEGORY)
+            self._change("set_table_selection_set_events", int(enabled))
+            if enabled and self._table_selection_set_callback is not None:
+                app._typed_dispatch_categories |= _DATA_TABLE_SET_CATEGORY
+        self._capture_table_selection_sets = enabled
+        return self
+
+    def on_data_table_selection_set(
+        self, callback: Callable[[DataTableSelectionSetNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe exact changes after step. None removes the handler and keeps capture."""
+        self._require_table_selection_matrix()
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_data_table_selection_set requires a callable or None")
+            self.capture_data_table_selection_sets()
+            if self._app is not None:
+                self._app._typed_dispatch_categories |= _DATA_TABLE_SET_CATEGORY
+        self._table_selection_set_callback = callback
+        return self
+
+    def capture_data_table_interactions(self, enabled: bool = True) -> "Widget":
+        """Enable ordered DataTable records for the shared typed poll or callback."""
+        if self.kind != "data_table":
+            raise TypeError("capture_data_table_interactions requires DataTable")
+        if type(enabled) is not bool:
+            raise TypeError("enabled must be bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if self._app is not None and enabled != self._capture_data_table_interactions:
+            self._app._require_typed_callbacks(_DATA_TABLE_INTERACTION_CATEGORY)
+            self._change("set_data_table_interactions", int(enabled))
+            if enabled and self._data_table_interaction_callback is not None:
+                self._app._typed_dispatch_categories |= _DATA_TABLE_INTERACTION_CATEGORY
+        self._capture_data_table_interactions = enabled
+        return self
+
+    def on_data_table_interaction(
+        self, callback: Callable[[DataTableInteractionNotificationV1], object] | None,
+    ) -> "Widget":
+        """Register an after-step handler. None removes it and leaves capture enabled."""
+        if self.kind != "data_table":
+            raise TypeError("on_data_table_interaction requires DataTable")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_data_table_interaction requires a callable or None")
+            self.capture_data_table_interactions()
+            if self._app is not None:
+                self._app._typed_dispatch_categories |= _DATA_TABLE_INTERACTION_CATEGORY
+        self._data_table_interaction_callback = callback
+        return self
+
+    def table_loading(self, loading: bool = True) -> "Widget":
+        """Replace body rows with the busy status until loading is cleared."""
+        if self.kind != "data_table" or self._matrix is None or not isinstance(loading, bool):
+            raise ValueError("table_loading requires a DataTable matrix and a boolean")
+        app = self._app
+        if app is not None:
+            if app.supports_data_table_loading():
+                self._change("set_table_loading", int(loading))
+            elif loading:
+                raise BridgeError(9, "DataTable loading unavailable")
+        self._table_loading = loading
         return self
 
     def configure_load_more(self, *, enabled: bool = True, threshold: int = 0) -> "Widget":
@@ -2690,10 +3272,14 @@ class Widget:
             return self._matrix[1][row][column]
         text=C.create_string_buffer(4097);needed=C.c_uint32();self._change("get_matrix_cell",row,column,text,len(text),C.byref(needed));return text.value.decode()
 
-    def selection_mode(self, value: str) -> "Widget":
-        modes={"row":0,"column":1,"cell":2}
-        if self.kind != "data_table" or value not in modes: raise ValueError("invalid table selection mode")
-        self._change("set_selection_mode",modes[value]);self._selection_mode=modes[value];return self
+    def selection_mode(self, value: DataTableSelectionMode) -> "Widget":
+        if self.kind != "data_table" or value not in _DATA_TABLE_SELECTION_MODES:
+            raise ValueError("invalid table selection mode")
+        mode = _DATA_TABLE_SELECTION_MODES.index(value)
+        self._change("set_selection_mode", mode)
+        self._selection_mode = mode
+        self._initial_table_selection = ()
+        return self
 
     def table_state(self) -> dict:
         if self.kind != "data_table" or self._app is None: raise ValueError("table_state requires mounted DataTable")
@@ -2706,6 +3292,96 @@ class Widget:
     def table_header_bounds(self, column: int) -> tuple:
         if self.kind != "data_table" or self._app is None or isinstance(column,bool) or not isinstance(column,int) or not 0<=column<=0xffffffff: raise ValueError("invalid mounted table header")
         rect=_Rect();self._change("matrix_header_bounds",column,C.byref(rect));return rect.x,rect.y,rect.width,rect.height
+
+    def pin_table_columns(self, count: int) -> "Widget":
+        """Freeze the first count columns in display order. Zero unpins them."""
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if self.kind != "data_table" or self._matrix is None:
+            raise ValueError("pin_table_columns requires a DataTable matrix")
+        if type(count) is not int or not 0 <= count <= len(self._matrix[0]):
+            raise ValueError("pinned count must be between zero and the column count")
+        app = self._app
+        if app is not None:
+            if app.supports_data_table_column_pinning():
+                self._change("set_table_pinned_column_count", count)
+            elif count:
+                raise BridgeError(9, "DataTable column pinning unavailable")
+        self._pinned_table_column_count = count
+        return self
+
+    def table_pinned_column_count(self) -> int:
+        """Read the applied pinned prefix length from a mounted DataTable."""
+        app = self._app
+        if self.kind != "data_table" or app is None or self._matrix is None:
+            raise ValueError("table_pinned_column_count requires a mounted DataTable matrix")
+        if not app.supports_data_table_column_pinning():
+            raise BridgeError(9, "DataTable column pinning unavailable")
+        value = C.c_uint32()
+        self._change("get_table_pinned_column_count", C.byref(value))
+        if value.value > len(self._matrix[0]):
+            raise BridgeError(8, "invalid DataTable pinned column count")
+        return value.value
+
+    def configure_table_row_headers(self, enabled: bool = True, *, width: float = 0) -> "Widget":
+        """Enable the sticky numbered band. Zero width uses the provider default."""
+        if self.kind != "data_table" or type(enabled) is not bool:
+            raise TypeError("configure_table_row_headers requires DataTable and a bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if type(width) not in (int, float) or (width != 0 and (not enabled or not 16 <= width <= 256)):
+            raise ValueError("DataTable row header width must be zero or between 16 and 256")
+        next_width = float(width) if enabled else None
+        app = self._app
+        if app is not None and next_width != self._table_row_header_width:
+            app._require_data_table_row_headers()
+            self._change("configure_table_row_headers", int(enabled), width)
+        self._table_row_header_width = next_width
+        return self
+
+    def table_row_header_bounds(self, row_key: int) -> tuple[float, float, float, float]:
+        """Read completed mounted bounds using a nonzero stable row key."""
+        if self.kind != "data_table" or self._app is None:
+            raise RuntimeError("table_row_header_bounds requires a mounted DataTable")
+        if type(row_key) is not int or not 1 <= row_key <= 0xffffffff:
+            raise ValueError("invalid DataTable row key")
+        self._app._require_data_table_row_headers()
+        rect = _Rect()
+        self._change("get_table_row_header_bounds", row_key, C.byref(rect))
+        if (not all(math.isfinite(value) for value in (rect.x, rect.y, rect.width, rect.height)) or
+                rect.width <= 0 or rect.height <= 0):
+            raise BridgeError(8, "invalid DataTable row header geometry")
+        return rect.x, rect.y, rect.width, rect.height
+
+    def capture_data_table_row_header_events(self, enabled: bool = True) -> "Widget":
+        """Enable exact activation and context records in the shared queue."""
+        if self.kind != "data_table" or type(enabled) is not bool:
+            raise TypeError("capture_data_table_row_header_events requires DataTable and a bool")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        app = self._app
+        if app is not None and enabled != self._capture_table_row_header_events:
+            app._require_typed_callbacks(_DATA_TABLE_ROW_HEADER_CATEGORY)
+            self._change("set_table_row_header_events", int(enabled))
+            if enabled and self._table_row_header_callback is not None:
+                app._typed_dispatch_categories |= _DATA_TABLE_ROW_HEADER_CATEGORY
+        self._capture_table_row_header_events = enabled
+        return self
+
+    def on_data_table_row_header_event(
+        self, callback: Callable[[DataTableRowHeaderNotificationV1], object] | None,
+    ) -> "Widget":
+        """Install an after-step handler. None removes it and keeps capture enabled."""
+        if self.kind != "data_table" or (callback is not None and not callable(callback)):
+            raise TypeError("on_data_table_row_header_event requires DataTable and a callable or None")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            self.capture_data_table_row_header_events()
+            if self._app is not None:
+                self._app._typed_dispatch_categories |= _DATA_TABLE_ROW_HEADER_CATEGORY
+        self._table_row_header_callback = callback
+        return self
 
     def virtual_list_axis(self, axis: str) -> "Widget":
         """Choose the VirtualList's main axis. Horizontal item extents are widths."""
@@ -2825,6 +3501,10 @@ class Widget:
             node._attachment_action_callback = None
             node._disclosure_change_callback = None
             node._command_change_callback = node._command_activate_callback = None
+            node._data_table_interaction_callback = None
+            node._table_column_callback = None
+            node._table_row_header_callback = None
+            node._table_selection_set_callback = None
             node._tree_change_callback = node._tree_activate_callback = None
             for child in node._children:
                 retire(child)
@@ -3259,6 +3939,18 @@ def table(key: str, text: str = "") -> Widget:
 def data_table(key: str, text: str = "") -> Widget:
     return Widget("data_table", key, text)
 
+
+def data_table_content(key: str, row_key: int, source_column: int) -> Widget:
+    """Create a passive DataTable slot for a stable row key or heading (zero)."""
+    if not _utf8(key):
+        raise ValueError("DataTable content key must be nonempty")
+    if (type(row_key) is not int or not 0 <= row_key <= 0xffffffff or
+            type(source_column) is not int or not 0 <= source_column < 16):
+        raise ValueError("invalid DataTable content address")
+    slot = Widget("row", key)
+    slot._table_content = (row_key, source_column)
+    return slot
+
 def plot(key: str, text: str = "") -> Widget:
     return Widget("plot", key, text)
 
@@ -3606,6 +4298,19 @@ class App:
                 node._preflight(self)
             if isinstance(parent, ButtonGroup) and node._button_focus != "legacy":
                 raise ValueError("set a grouped Button's focus treatment on its ButtonGroup")
+            if node._table_content is not None:
+                if parent is None or parent.kind != "data_table" or parent._matrix is None:
+                    raise ValueError("DataTable content requires a direct DataTable with a bound matrix")
+                headers, _, row_keys, _ = parent._matrix
+                row_key, source_column = node._table_content
+                if source_column >= len(headers) or (row_key != 0 and
+                        (row_keys is None or row_key not in row_keys)):
+                    raise ValueError("DataTable content address is outside the bound matrix")
+                if not self.supports_data_table_content():
+                    raise RuntimeError("DataTable content unavailable in this bridge")
+            if (any(ancestor._table_content is not None for ancestor in lineage) and
+                    node.kind not in _RADIO_CONTENT_KINDS and node.kind != "configured_badge"):
+                raise ValueError("DataTable content requires passive children")
             if node._carousel_slot is not None:
                 expected = "item" if node._carousel_slot == 3 else "carousel"
                 if parent is None or parent.kind != expected or (expected == "item" and
@@ -3708,6 +4413,31 @@ class App:
                 if not isinstance(node, ConfiguredBadge):
                     raise TypeError("use configured_badge() for the Badge container")
                 node._preflight_badge(self)
+            if node._capture_data_table_interactions:
+                if node._matrix is None:
+                    raise ValueError("DataTable interactions require a matrix with column headers")
+                self._require_typed_callbacks(_DATA_TABLE_INTERACTION_CATEGORY)
+            if node._table_columns is not None:
+                self._require_data_table_columns()
+            if node._pinned_table_column_count and not self.supports_data_table_column_pinning():
+                raise BridgeError(9, "DataTable column pinning unavailable")
+            if node._table_loading and not self.supports_data_table_loading():
+                raise BridgeError(9, "DataTable loading unavailable")
+            if node._table_row_header_width is not None or node._capture_table_row_header_events:
+                if node._matrix is None:
+                    raise ValueError("DataTable row headers require a matrix with column headers")
+                if node._table_row_header_width is not None:
+                    self._require_data_table_row_headers()
+                if node._capture_table_row_header_events:
+                    self._require_typed_callbacks(_DATA_TABLE_ROW_HEADER_CATEGORY)
+            if node._capture_table_column_events:
+                if node._matrix is None:
+                    raise ValueError("DataTable column events require a matrix with column headers")
+                self._require_typed_callbacks(_DATA_TABLE_GEOMETRY_CATEGORY)
+            if node._table_selection_capacity:
+                self._require_data_table_multi_selection()
+            if node._capture_table_selection_sets:
+                self._require_typed_callbacks(_DATA_TABLE_SET_CATEGORY)
             if node._load_more_threshold is not None:
                 self._require_table_paging()
                 if node._matrix is None:
@@ -3742,6 +4472,14 @@ class App:
                 typed_categories |= _ATTACHMENT_ACTION_CATEGORY
             if node._disclosure_change_callback is not None:
                 typed_categories |= _DISCLOSURE_CATEGORY
+            if node._capture_data_table_interactions and node._data_table_interaction_callback is not None:
+                typed_categories |= _DATA_TABLE_INTERACTION_CATEGORY
+            if node._capture_table_column_events and node._table_column_callback is not None:
+                typed_categories |= _DATA_TABLE_GEOMETRY_CATEGORY
+            if node._capture_table_row_header_events and node._table_row_header_callback is not None:
+                typed_categories |= _DATA_TABLE_ROW_HEADER_CATEGORY
+            if node._capture_table_selection_sets and node._table_selection_set_callback is not None:
+                typed_categories |= _DATA_TABLE_SET_CATEGORY
             if node._command_change_callback is not None or node._command_activate_callback is not None:
                 typed_categories |= _COMMAND_CATEGORY
             if node._tree_change_callback is not None:
@@ -3783,6 +4521,9 @@ class App:
                     mount_node(self, node, parent_handle, key, handle)
                 elif isinstance(node, ConfiguredBadge):
                     node._create_badge(self, parent_handle, key, handle)
+                elif node._table_content is not None:
+                    self._api.check(self._api.create_table_content(
+                        self._ptr, parent_handle, *node._table_content, _utf8(key), C.byref(handle)))
                 elif node._carousel_slot is not None:
                     self._api.check(self._api.create_carousel_slot(self._ptr, parent_handle,
                         node._carousel_slot, _utf8(key), C.byref(handle)))
@@ -3883,9 +4624,29 @@ class App:
                 if node.kind == "sidebar" and node._open_set: node._change("set_open",int(node._open))
                 if node.kind == "data_table" and node._matrix is not None:
                     headers, rows, keys, capacity = node._matrix
-                    node.table_data(headers, rows, row_keys=keys, row_capacity=capacity)
+                    node._apply_table_data(headers, rows, keys, capacity)
+                    if node._table_columns is not None:
+                        node.configure_table_columns(node._table_columns)
+                    if node._pinned_table_column_count:
+                        node._change("set_table_pinned_column_count", node._pinned_table_column_count)
+                    if node._table_loading:
+                        node._change("set_table_loading", 1)
                     if node._load_more_threshold is not None:
                         node.configure_load_more(threshold=node._load_more_threshold)
+                    if node._capture_data_table_interactions:
+                        node._change("set_data_table_interactions", 1)
+                    if node._capture_table_column_events:
+                        node._change("set_table_column_events", 1)
+                    if node._table_row_header_width is not None:
+                        node._change("configure_table_row_headers", 1, node._table_row_header_width)
+                    if node._capture_table_row_header_events:
+                        node._change("set_table_row_header_events", 1)
+                    if node._table_selection_capacity:
+                        node._change("configure_table_multi_selection", node._table_selection_capacity)
+                        if node._initial_table_selection:
+                            node._apply_table_selection_set(node._initial_table_selection)
+                    if node._capture_table_selection_sets:
+                        node._change("set_table_selection_set_events", 1)
                 if node.kind == "text_view": node._change("set_text_format",node._text_format)
                 if node._question_flags is not None: node._change("question_config",*[int(v) for v in node._question_flags])
                 if node._panel_size is not None: node._change("set_value",node._panel_size)
@@ -4155,7 +4916,9 @@ class App:
                 raise BridgeError(9, "Input submit notifications unavailable")
             if typed_categories:
                 self._require_typed_callbacks(typed_categories, categories)
-            group_poll = _GroupPoll() if self._button_group_events else None
+            with_table_sets = bool(mask & _DATA_TABLE_SET_CATEGORY)
+            group_poll = (_GroupPoll(include_table_sets=with_table_sets)
+                          if self._button_group_events or with_table_sets else None)
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories, boolean_dispatch=boolean_dispatch,
@@ -4345,6 +5108,91 @@ class App:
             return False
         return True
 
+    def supports_data_table_interactions(self) -> bool:
+        """Check both the capture setter and the compatible V1 notification category."""
+        try:
+            self._require_typed_callbacks(_DATA_TABLE_INTERACTION_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
+    def supports_data_table_columns(self) -> bool:
+        """Check the optional column configuration and query exports."""
+        self._ensure_open()
+        return (self._api.configure_table_columns is not None and
+                self._api.get_table_column_layout is not None)
+
+    def _require_data_table_columns(self) -> None:
+        if not self.supports_data_table_columns():
+            raise BridgeError(9, "DataTable column layout unavailable")
+
+    def supports_data_table_column_events(self) -> bool:
+        """Check the independent column capture and V1 notification category."""
+        try:
+            self._require_typed_callbacks(_DATA_TABLE_GEOMETRY_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
+    def supports_data_table_content(self) -> bool:
+        """Check whether the provider supports passive DataTable content."""
+        self._ensure_open()
+        return self._api.create_table_content is not None
+
+    def supports_data_table_loading(self) -> bool:
+        """Check whether the provider supports the busy DataTable state."""
+        self._ensure_open()
+        return self._api.set_table_loading is not None
+
+    def supports_data_table_column_pinning(self) -> bool:
+        """Check for both optional pinned-prefix layout exports."""
+        self._ensure_open()
+        return (self._api.set_table_pinned_column_count is not None and
+                self._api.get_table_pinned_column_count is not None)
+
+    def supports_data_table_row_headers(self) -> bool:
+        self._ensure_open()
+        return (self._api.configure_table_row_headers is not None and
+                self._api.get_table_row_header_bounds is not None)
+
+    def _require_data_table_row_headers(self) -> None:
+        if not self.supports_data_table_row_headers():
+            raise BridgeError(9, "DataTable row header layout unavailable")
+
+    def supports_data_table_row_header_events(self) -> bool:
+        try:
+            self._require_typed_callbacks(_DATA_TABLE_ROW_HEADER_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
+    def supports_data_table_multi_selection(self) -> bool:
+        """Check for the three exports that manage retained selection sets."""
+        self._ensure_open()
+        return all(function is not None for function in (
+            self._api.configure_table_multi_selection, self._api.get_table_selection_set,
+            self._api.replace_table_selection_set,
+        ))
+
+    def _require_data_table_multi_selection(self) -> None:
+        if not self.supports_data_table_multi_selection():
+            raise BridgeError(9, "DataTable multi-selection unavailable")
+
+    def supports_data_table_selection_set_events(self) -> bool:
+        """Check for exact selection-set capture and compatible notification delivery."""
+        self._ensure_open()
+        try:
+            self._require_typed_callbacks(_DATA_TABLE_SET_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
+    def _collection_categories(self) -> int:
+        if (self._api.poll_collection is not None and
+                self._api.set_table_selection_set_events is not None):
+            return _DATA_TABLE_SET_CATEGORY
+        return 0
+
     def _require_typed_callbacks(self, mask: int, available: int | None = None) -> None:
         if available is None:
             _, available = self._value_notification_api_v1()
@@ -4370,6 +5218,20 @@ class App:
             raise BridgeError(9, "Menu command notifications unavailable")
         if mask & _DISCLOSURE_CATEGORY and not available & _DISCLOSURE_CATEGORY:
             raise BridgeError(9, "Disclosure change notifications unavailable")
+        if mask & _DATA_TABLE_INTERACTION_CATEGORY and (
+            not available & _DATA_TABLE_INTERACTION_CATEGORY or self._api.set_data_table_interactions is None
+        ):
+            raise BridgeError(9, "DataTable interaction notifications unavailable")
+        if mask & _DATA_TABLE_GEOMETRY_CATEGORY and (
+            not available & _DATA_TABLE_GEOMETRY_CATEGORY or self._api.set_table_column_events is None
+        ):
+            raise BridgeError(9, "DataTable column notifications unavailable")
+        if mask & _DATA_TABLE_ROW_HEADER_CATEGORY and (
+            not available & _DATA_TABLE_ROW_HEADER_CATEGORY or self._api.set_table_row_header_events is None
+        ):
+            raise BridgeError(9, "DataTable row header notifications unavailable")
+        if mask & _DATA_TABLE_SET_CATEGORY and not self._collection_categories():
+            raise BridgeError(9, "DataTable selection-set notifications unavailable")
         if mask & _ATTACHMENT_ACTION_CATEGORY and (
             not available & _ATTACHMENT_ACTION_CATEGORY or
             not hasattr(self._api.lib, "cui_bridge_attachment_set_actions_v1")
@@ -4442,8 +5304,9 @@ class App:
             _, categories = self._value_notification_api_v1()
         except BridgeError:
             return None
+        available = (categories & ~_DATA_TABLE_SET_CATEGORY) | self._collection_categories()
         matched = tuple(name for bit, name in _INTERACTION_VALUE_CATEGORIES_V1.items()
-                        if categories & bit)
+                        if available & bit)
         return matched + ("button-group-change",) if self.supports_button_group_selection() else matched
 
     def poll_interaction_notifications_v1(self) -> Iterator[InteractionNotificationV1]:
@@ -4451,9 +5314,12 @@ class App:
         from .button_group import _GroupPoll
 
         poll, available = self._value_notification_api_v1()
-        group_poll = _GroupPoll() if self.supports_button_group_selection() else None
+        table_sets = self._collection_categories()
+        group_poll = (_GroupPoll(include_table_sets=bool(table_sets))
+                      if table_sets or self.supports_button_group_selection() else None)
         yield from self._read_value_notifications_v1(
-            poll, available & _INTERACTION_VALUE_MASK_V1, group_poll=group_poll)
+            poll, (available & (_INTERACTION_VALUE_MASK_V1 & ~_DATA_TABLE_SET_CATEGORY)) |
+            table_sets, group_poll=group_poll)
 
     def _value_notification_api_v1(self):
         self._ensure_open()
@@ -4517,7 +5383,9 @@ class App:
                 return
             self._api.check(status)
             tag = raw.payload_kind
-            legacy_type = 2 if tag == _MENU_COMMAND_TAG else raw.kind
+            table_request = (tag in (_DATA_TABLE_INTERACTION_TAG, _DATA_TABLE_ROW_HEADER_TAG)
+                             and raw.kind == 5)
+            legacy_type = 2 if tag == _MENU_COMMAND_TAG or table_request else raw.kind
             if (raw.schema_version != 1 or raw.struct_size != C.sizeof(raw) or
                     raw.text_length >= capacity or buffer.raw[raw.text_length] != 0 or
                     raw.flags & ~1 or bool(raw.flags & 1) != bool(raw.frame_sequence) or
@@ -4526,7 +5394,8 @@ class App:
                     raw.legacy.frame_sequence != raw.frame_sequence or
                     (raw.node.slot, raw.node.generation) !=
                     (raw.legacy.node.slot, raw.legacy.node.generation) or
-                    raw.kind not in (1, 2, 3, 4) or raw.legacy.type != legacy_type or
+                    raw.kind not in (1, 2, 3, 4, 5) or raw.legacy.type != legacy_type or
+                    (raw.kind == 5 and not table_request) or
                     (raw.kind == 4) != (tag == _INPUT_SUBMIT_TAG)):
                 raise BridgeError(8, "invalid V1 value notification output")
             try:
@@ -4539,7 +5408,7 @@ class App:
                                       text, selected)
             node = self._by_handle.get(handle)
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > _DISCLOSURE_TAG or
+            if (tag > _DATA_TABLE_ROW_HEADER_TAG or
                     (tag in (0, _ATTACHMENT_ACTION_TAG, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG,
                              _TREE_ACTIVATION_TAG) and raw.kind != 1) or
                     (tag in (1, _SCALAR_CHANGE_TAG, _TEXT_CHANGE_TAG, _SELECTION_CHANGE_TAG, 5, _COMBOBOX_TAG,
@@ -4547,6 +5416,34 @@ class App:
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not (mask or 0) & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
+            sets = group_poll.table_sets if group_poll is not None else None
+            if tag == _DATA_TABLE_SET_TAG:
+                if sets is None:
+                    raise BridgeError(8, "invalid DataTable selection-set envelope")
+                group_poll.decode_notification(self, raw, common)  # Validate the empty group fields.
+                event = _decode_table_selection_set(raw, common, selected, sets)
+                if not legacy_events or (node is not None and
+                                         node._table_selection_set_callback is not None):
+                    yield event
+                continue
+            if sets is not None and (sets.required_previous_count or sets.required_value_count):
+                raise BridgeError(8, "unexpected DataTable selection counts")
+            if tag == _DATA_TABLE_INTERACTION_TAG:
+                event = _decode_data_table_interaction(raw, common, selected)
+                if not legacy_events or (node is not None and
+                                         node._data_table_interaction_callback is not None):
+                    yield event
+                continue
+            if tag == _DATA_TABLE_ROW_HEADER_TAG:
+                event = _decode_data_table_row_header(raw, common, selected)
+                if not legacy_events or (node is not None and node._table_row_header_callback is not None):
+                    yield event
+                continue
+            if tag == _DATA_TABLE_GEOMETRY_TAG:
+                event = _decode_data_table_geometry(raw, common, selected)
+                if not legacy_events or (node is not None and node._table_column_callback is not None):
+                    yield event
+                continue
             if tag == _DISCLOSURE_TAG:
                 notice = raw.payload.disclosure
                 owner_handle = (notice.owner.slot, notice.owner.generation)
@@ -4891,6 +5788,14 @@ class App:
                 callback = event.node._menu_command_callback
             elif isinstance(event, AttachmentActionNotificationV1):
                 callback = event.node._attachment_action_callback
+            elif isinstance(event, _DataTableInteractionNotificationV1):
+                callback = event.node._data_table_interaction_callback
+            elif isinstance(event, _DataTableGeometryNotificationV1):
+                callback = event.node._table_column_callback
+            elif isinstance(event, _DataTableRowHeaderNotificationV1):
+                callback = event.node._table_row_header_callback
+            elif isinstance(event, DataTableSelectionSetNotificationV1):
+                callback = event.node._table_selection_set_callback
             elif isinstance(event, DisclosureChangeNotificationV1):
                 callback = event.owner_node._disclosure_change_callback
             elif isinstance(event, CommandNotificationV1):
@@ -5236,6 +6141,10 @@ class App:
                 node._attachment_action_callback = None
                 node._disclosure_change_callback = None
                 node._command_change_callback = node._command_activate_callback = None
+                node._data_table_interaction_callback = None
+                node._table_column_callback = None
+                node._table_row_header_callback = None
+                node._table_selection_set_callback = None
                 node._tree_change_callback = node._tree_activate_callback = None
                 if isinstance(node, SliderModel):
                     node._request_callback = None
@@ -5274,7 +6183,7 @@ __all__ += ["focus_trap"]
 
 __all__ += ["message_scroller", "carousel", "resizable", "text_view", "editor"]
 
-__all__ += ["chart", "table", "data_table", "DataTableLoadMore", "plot"]
+__all__ += ["chart", "table", "data_table", "data_table_content", "DataTableLoadMore", "plot"]
 
 __all__ += ["command", "virtual_list"]
 
@@ -5379,7 +6288,18 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
                              CommandNotificationV1 | TreeChangeNotificationV1 |
                              TreeActivationNotificationV1 | InputSubmitNotificationV1 |
-                             ButtonGroupNotificationV1 | DisclosureChangeNotificationV1)
+                             ButtonGroupNotificationV1 | DisclosureChangeNotificationV1 |
+                             DataTableInteractionNotificationV1 | DataTableGeometryNotificationV1 |
+                             DataTableSelectionSetNotificationV1 | DataTableRowHeaderNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group",
             "InputSubmitNotificationV1", "DisclosureChangeNotificationV1"]
+__all__ += ["DataTableInteractionNotificationV1", "DataTableSelectionNotificationV1",
+            "DataTableSortNotificationV1", "DataTableActivationNotificationV1",
+            "DataTableContextRequestV1", "DataTableSortDirection"]
+__all__ += ["DataTableColumnLayout", "DataTableColumnState", "DataTableGeometryNotificationV1",
+            "DataTableColumnWidthNotificationV1", "DataTableColumnMoveNotificationV1"]
+__all__ += ["DataTableSelectionMode", "DataTableSelectionPair", "DataTableSelectionSetNotificationV1"]
+
+__all__ += ["DataTableRowHeaderActivationV1", "DataTableRowHeaderContextRequestV1",
+            "DataTableRowHeaderNotificationV1"]

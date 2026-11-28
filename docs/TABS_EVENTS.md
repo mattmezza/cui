@@ -40,6 +40,14 @@ requests do not by themselves report selection CHANGE. Existing drag request
 fields remain separate and the caller still applies reordering after the frame.
 The observer cannot reject selection that has already been applied.
 
+An accessibility Activate action selects the exact enabled tab ID in either
+activation mode. It leaves the keyboard focus where it is. Accessibility Focus
+moves the roving cursor without changing the selected panel. The active modal
+scope and item availability still apply. With `reveal_selected` enabled,
+Styled Tabs scrolls a newly selected tab into view even when it was outside
+the visible strip. The aggregate observer keeps its existing frame-only
+metadata.
+
 No callbacks are delivered outside an active painted submission, from layout-only
 work or when globally disabled. The wrapper still calls the legacy Base reducer
 for its normal maintenance, including disabled drag cleanup and empty overflow
@@ -64,5 +72,8 @@ callback-before-panel order, consumed input, disabled/inert/layout-only work,
 invalid selected IDs, copied payload lifetime, deferred omission, overflow
 selection, real reorder-request silence, and disabled/empty Base maintenance.
 Legacy `test_choice.c` remains required. Native tests run through the private
-display wrapper. No new browser, host accessibility or foreign-binding proof is
-claimed; this slice adds no REQUEST/COMMIT/ACTIVATE or popup lifecycle facade.
+display wrapper. Headless Chromium verifies the gallery's semantic actions
+and offscreen-tab reveal. A private Linux AT-SPI session verifies manual focus
+and activation. Retained builders share the renderer and selection queue.
+Integration of the native adapter into retained apps and physical screen-reader
+checks remain open.

@@ -13,6 +13,8 @@ const interactionValueCategories = [
   [9, 'dialog-action'], [10, 'dialog-close'], [11, 'combobox-change'], [12, 'menu-command'],
   [13, 'date-change'], [14, 'time-change'], [15, 'color-change'], [16, 'command'],
   [17, 'tree-change'], [18, 'tree-activation'], [19, 'input-submit'], [20, 'disclosure-change'],
+  [21, 'data-table-interaction'], [22, 'data-table-geometry'], [23, 'data-table-selection-set'],
+  [24, 'data-table-row-header'],
 ];
 const disclosureBindings = require('./disclosure.cjs');
 const {BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,ShadowPart,canonicalPart}=require('./shadows.cjs')(native);
@@ -42,6 +44,20 @@ const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
 const ATTACHMENT_ACTION_CALLBACK = Symbol('Attachment action callback');
 const DISCLOSURE_CHANGE_CALLBACK = Symbol('Disclosure change callback');
+const CAPTURE_DATA_TABLE_INTERACTIONS = Symbol('Capture DataTable interactions');
+const DATA_TABLE_INTERACTION_CALLBACK = Symbol('DataTable interaction callback');
+const DATA_TABLE_COLUMNS = Symbol('DataTable column layouts');
+const CAPTURE_DATA_TABLE_COLUMN_EVENTS = Symbol('Capture DataTable column events');
+const DATA_TABLE_COLUMN_CALLBACK = Symbol('DataTable column callback');
+const DATA_TABLE_PINNED_COLUMN_COUNT = Symbol('DataTable pinned column count');
+const DATA_TABLE_LOADING = Symbol('DataTable loading');
+const DATA_TABLE_ROW_HEADER_WIDTH = Symbol('DataTable row header width');
+const CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS = Symbol('Capture DataTable row header events');
+const DATA_TABLE_ROW_HEADER_CALLBACK = Symbol('DataTable row header callback');
+const DATA_TABLE_SELECTION_CAPACITY = Symbol('DataTable selection capacity');
+const INITIAL_DATA_TABLE_SELECTION = Symbol('Initial DataTable selection set');
+const CAPTURE_DATA_TABLE_SELECTION_SETS = Symbol('Capture DataTable selection sets');
+const DATA_TABLE_SELECTION_SET_CALLBACK = Symbol('DataTable selection-set callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
 const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
 const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
@@ -62,6 +78,21 @@ const attachmentActionTag = 8;
 const attachmentActionCategory = 1 << attachmentActionTag;
 const disclosureTag = 20;
 const disclosureCategory = 1 << disclosureTag;
+const dataTableInteractionTag = 21;
+const dataTableInteractionCategory = 1 << dataTableInteractionTag;
+const dataTableInteractionUnavailable = 'DataTable interaction notifications unavailable';
+const dataTableGeometryTag = 22;
+const dataTableGeometryCategory = 1 << dataTableGeometryTag;
+const dataTableGeometryUnavailable = 'DataTable column notifications unavailable';
+const dataTableColumnsUnavailable = 'DataTable column layout unavailable';
+const dataTableRowHeaderTag = 24;
+const dataTableRowHeaderCategory = 1 << dataTableRowHeaderTag;
+const rowHeaderLayoutUnavailable = 'DataTable row header layout unavailable';
+const rowHeaderEventsUnavailable = 'DataTable row header notifications unavailable';
+const dataTableSetTag = 23;
+const dataTableSetCategory = 1 << dataTableSetTag;
+const dataTableSetUnavailable = 'DataTable multi-selection unavailable';
+const dataTableSetEventsUnavailable = 'DataTable selection-set notifications unavailable';
 const collapsibleKind = 15;
 const accordionKind = 19;
 const comboboxTag = 11;
@@ -86,6 +117,7 @@ const treeActivationTag = 18;
 const treeChangeCategory = 1 << treeChangeTag;
 const treeActivationCategory = 1 << treeActivationTag;
 const CAROUSEL_SLOT = Symbol('Carousel slot');
+const DATA_TABLE_CONTENT = Symbol('DataTable content slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
 const notificationSlotRoles = Object.freeze({body: 1, actions: 2});
@@ -108,7 +140,7 @@ const booleans = new Set([5,6,7,8,20]);
 const numerics = new Set([9,10,14,42,43,52]);
 const editable = new Set([12,13,14,22,59,61,67,68,73]);
 const groups = new Set([17,18,19,21,22,23,40,41,44,45,47,48,49,54,60,61,64,65,66,70,73,74,75,78,79,80]);
-const containers = new Set([1,2,15,17,18,19,20,21,22,23,24,25,26,27,29,33,40,41,44,45,46,47,48,49,54,60,61,63,64,65,66,70,73,74,75,76,78,79,80]);
+const containers = new Set([1,2,15,17,18,19,20,21,22,23,24,25,26,27,29,33,40,41,44,45,46,47,48,49,54,60,61,63,64,65,66,70,71,73,74,75,76,78,79,80]);
 const RadioPaintLayer = Object.freeze({
   BASE: 0, CHECKED: 1, HOVERED: 2, PRESSED: 3, FOCUSED: 4, DISABLED: 5,
 });
@@ -365,6 +397,14 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
     requireDisclosureChangeCallbacks(app);
     typedCategories |= disclosureCategory;
   }
+  if (node[CAPTURE_DATA_TABLE_INTERACTIONS] && node[DATA_TABLE_INTERACTION_CALLBACK])
+    typedCategories |= dataTableInteractionCategory;
+  if (node[CAPTURE_DATA_TABLE_COLUMN_EVENTS] && node[DATA_TABLE_COLUMN_CALLBACK])
+    typedCategories |= dataTableGeometryCategory;
+  if (node[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS] && node[DATA_TABLE_ROW_HEADER_CALLBACK])
+    typedCategories |= dataTableRowHeaderCategory;
+  if (node[CAPTURE_DATA_TABLE_SELECTION_SETS] && node[DATA_TABLE_SELECTION_SET_CALLBACK])
+    typedCategories |= dataTableSetCategory;
   if (node[COMMAND_CHANGE_CALLBACK] || node[COMMAND_ACTIVATE_CALLBACK]) {
     requireCommandCallbacks(app);
     typedCategories |= commandCategory;
@@ -448,6 +488,9 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
     if (!app.supports_carousel_slots()) throw new Error('Carousel slots unavailable');
   }
   for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor[DATA_TABLE_CONTENT] && !radioContentKinds.has(node.kind) &&
+        node.kind !== iconBadges.badgeKind)
+      throw new TypeError('DataTable content requires passive children');
     if (ancestor[CAROUSEL_SLOT] && !radioContentKinds.has(node.kind))
       throw new TypeError('Carousel slots require passive children');
     if (ancestor[NOTIFICATION_SLOT] && !app.supports_notification_slot_kind(node.kind))
@@ -503,16 +546,91 @@ function validateDate(year,month,day) {
 }
 const legacyTableRows = 32;
 const maxTableRows = 10_000;
+const maxTableSelection = 4096;
+const emptyTableSelection = Object.freeze([]);
+const tableSelectionModes = ['row', 'column', 'cell'];
+function requireTableMatrix(table) {
+  if (table.kind !== 71 || !table.matrixValue)
+    throw new TypeError('DataTable multi-selection requires a matrix with column headers');
+  const app = table.owner;
+  if (app) {
+    app._alive();
+    if (app.closed) throw new Error('app is closed');
+  }
+}
+function requireTableSelection(table) {
+  requireTableMatrix(table);
+  const capacity = table[DATA_TABLE_SELECTION_CAPACITY];
+  if (!capacity) throw new Error('DataTable multi-selection requires a nonzero capacity');
+  return capacity;
+}
+function tableSelectionPairs(table, pairs, capacity, validateKeys) {
+  if (!Array.isArray(pairs)) throw new TypeError('expected an array of DataTable selection pairs');
+  const count = pairs.length;
+  if (count > capacity) throw new RangeError('DataTable selection exceeds the configured capacity');
+  const [headers, rows, keys] = table.matrixValue;
+  const keyedRows = validateKeys && keys ? new Set(keys) : null;
+  const mode = table.selectionModeValue;
+  const seen = new Set();
+  return Object.freeze(Array.from({length: count}, (_, index) => {
+    const {rowKey, column} = pairs[index] ?? {};
+    if (!Number.isInteger(rowKey) || rowKey < 0 || rowKey > 0xffffffff ||
+        !Number.isInteger(column) || column < 0 || column > headers.length ||
+        Boolean(rowKey) !== (mode !== 1) || Boolean(column) !== (mode !== 0) ||
+        (validateKeys && rowKey && !(keyedRows ? keyedRows.has(rowKey) : rowKey <= rows.length)))
+      throw new RangeError('selection pair must match the DataTable mode and bound keys');
+    const key = rowKey * 32 + column;
+    if (seen.has(key)) throw new RangeError('DataTable selection pairs must be distinct');
+    seen.add(key);
+    return Object.freeze({rowKey, column});
+  }));
+}
 function requireDataTableCapacity(app, rowCapacity) {
   const maximum = app.data_table_max_row_capacity();
   if (maximum === undefined) throw new Error('DataTable capacity is unavailable in this bridge');
   if (rowCapacity > maximum) throw new RangeError(`rowCapacity exceeds the provider's ${maximum}-row limit`);
 }
 function preflightDataTables(app, node) {
+  const address = node[DATA_TABLE_CONTENT];
+  if (address) {
+    const matrix = node.parent?.matrixValue;
+    if (node.parent?.kind !== 71 || !matrix)
+      throw new TypeError('DataTable content requires a direct DataTable with a bound matrix');
+    const [headers, , keys] = matrix;
+    const [rowKey, sourceColumn] = address;
+    if (sourceColumn >= headers.length || (rowKey !== 0 && !keys?.includes(rowKey)))
+      throw new RangeError('DataTable content address is outside the bound matrix');
+    if (!app.supports_data_table_content()) throw new Error('DataTable content unavailable');
+  }
   const rowCapacity = node.matrixValue?.[3];
   if (rowCapacity !== undefined) requireDataTableCapacity(app, rowCapacity);
   else if (node.matrixValue?.[2] !== undefined && !app.supports_keyed_data_table())
     throw new Error('keyed DataTable replacement is unavailable in this bridge');
+  if (node[CAPTURE_DATA_TABLE_INTERACTIONS]) {
+    if (!node.matrixValue) throw new Error('DataTable interactions require column headers');
+    if (!app.supports_data_table_interactions()) throw new Error(dataTableInteractionUnavailable);
+  }
+  if (node[DATA_TABLE_COLUMNS] && !app.supports_data_table_columns())
+    throw new Error(dataTableColumnsUnavailable);
+  if (node[DATA_TABLE_PINNED_COLUMN_COUNT] && !app.supports_data_table_column_pinning())
+    throw new Error('DataTable column pinning unavailable');
+  if (node[DATA_TABLE_LOADING] && !app.supports_data_table_loading())
+    throw new Error('DataTable loading unavailable');
+  if (node[CAPTURE_DATA_TABLE_COLUMN_EVENTS]) {
+    if (!node.matrixValue) throw new Error('DataTable column events require column headers');
+    if (!app.supports_data_table_column_events()) throw new Error(dataTableGeometryUnavailable);
+  }
+  if (node[DATA_TABLE_ROW_HEADER_WIDTH] != null || node[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS]) {
+    if (!node.matrixValue) throw new Error('DataTable row headers require column headers');
+    if (node[DATA_TABLE_ROW_HEADER_WIDTH] != null && !app.supports_data_table_row_headers())
+      throw new Error(rowHeaderLayoutUnavailable);
+    if (node[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS] && !app.supports_data_table_row_header_events())
+      throw new Error(rowHeaderEventsUnavailable);
+  }
+  if (node[DATA_TABLE_SELECTION_CAPACITY] && !app.supports_data_table_multi_selection())
+    throw new Error(dataTableSetUnavailable);
+  if (node[CAPTURE_DATA_TABLE_SELECTION_SETS] && !app.supports_data_table_selection_set_events())
+    throw new Error(dataTableSetEventsUnavailable);
   if (node.loadMoreThreshold !== undefined) {
     if (!app.supports_data_table_paging())
       throw new Error('DataTable paging is unavailable in this bridge');
@@ -631,6 +749,15 @@ class Node {
     if (!containers.has(this.kind) && !isAttachment && !isNotification)
       throw new Error('component does not accept children');
     if (this.owner) throw new Error('children cannot change after mount');
+    const isDataTable = this.kind === 71;
+    if (children.some(child => Boolean(child?.[DATA_TABLE_CONTENT]) !== isDataTable))
+      throw new TypeError('use data_table_content() as a direct child of a DataTable');
+    if (isDataTable) {
+      const content = [...this.childrenValue, ...children];
+      const addresses = new Set(content.map(child => child[DATA_TABLE_CONTENT].join(':')));
+      if (content.length > 64 || addresses.size !== content.length)
+        throw new RangeError('DataTable accepts up to 64 distinct content addresses');
+    }
     if (isNotification) {
       const roles = new Set(this.childrenValue.map(child =>
         child[NOTIFICATION_SLOT] ?? notificationSlotRoles.actions));
@@ -1546,7 +1673,282 @@ class Node {
     }
     const copied = [copiedHeaders, copiedRows, keys, rowCapacity];
     if (this.owner) applyTableData(this, copied);
+    if (keys === undefined || this.matrixValue?.[0].length !== columnCount) {
+      this[DATA_TABLE_COLUMNS] = null;
+      this[DATA_TABLE_PINNED_COLUMN_COUNT] = 0;
+      this[INITIAL_DATA_TABLE_SELECTION] = emptyTableSelection;
+    } else if (this[INITIAL_DATA_TABLE_SELECTION]?.length) {
+      const rowKeys = new Set(keys);
+      this[INITIAL_DATA_TABLE_SELECTION] = Object.freeze(this[INITIAL_DATA_TABLE_SELECTION]
+        .filter(pair => !pair.rowKey || rowKeys.has(pair.rowKey)));
+    }
     this.matrixValue = copied;
+    return this;
+  }
+  capture_data_table_interactions(enabled = true) {
+    if (this.kind !== 71) throw new TypeError('capture_data_table_interactions requires DataTable');
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (enabled !== Boolean(this[CAPTURE_DATA_TABLE_INTERACTIONS])) {
+        if (!app.supports_data_table_interactions()) throw new Error(dataTableInteractionUnavailable);
+        native.setDataTableInteractions(app.handle, this[NODE], enabled);
+        if (enabled && this[DATA_TABLE_INTERACTION_CALLBACK])
+          app[TYPED_DISPATCH_CATEGORIES] |= dataTableInteractionCategory;
+      }
+    }
+    this[CAPTURE_DATA_TABLE_INTERACTIONS] = enabled;
+    return this;
+  }
+  on_data_table_interaction(callback) {
+    if (this.kind !== 71) throw new TypeError('on_data_table_interaction requires DataTable');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('on_data_table_interaction requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+    }
+    if (callback) {
+      this.capture_data_table_interactions();
+      if (app) app[TYPED_DISPATCH_CATEGORIES] |= dataTableInteractionCategory;
+    }
+    this[DATA_TABLE_INTERACTION_CALLBACK] = callback;
+    return this;
+  }
+  configure_table_columns(columns) {
+    if (this.kind !== 71 || !this.matrixValue)
+      throw new TypeError('column layout requires a DataTable matrix');
+    const count = this.matrixValue[0].length;
+    if (columns !== null && (!Array.isArray(columns) || columns.length !== count))
+      throw new TypeError('provide one layout per source column');
+    const copied = columns === null ? null : Array.from({length: count}, (_, index) => {
+      const layout = columns[index];
+      if (!layout || typeof layout !== 'object' || Array.isArray(layout))
+        throw new TypeError('expected a DataTable column layout');
+      const {width, minimum = 0, maximum = 0, resizable = false, movable = false} = layout;
+      if (![width, minimum, maximum].every(Number.isFinite) || minimum < 0 ||
+          maximum < 0 || maximum > 65536 || width < Math.max(16, minimum) ||
+          width > (maximum || 65536))
+        throw new RangeError('DataTable column width is outside its finite bounds');
+      if (typeof resizable !== 'boolean' || typeof movable !== 'boolean')
+        throw new TypeError('DataTable column flags must be boolean');
+      return [width, minimum, maximum, Number(resizable) | (Number(movable) << 1)];
+    });
+    const app = this.owner;
+    if (app) {
+      if (!app.supports_data_table_columns()) throw new Error(dataTableColumnsUnavailable);
+      native.configureTableColumns(app.handle, this[NODE], copied);
+    }
+    this[DATA_TABLE_COLUMNS] = copied;
+    return this;
+  }
+  table_column_layout(sourceColumn) {
+    const app = this.owner;
+    if (this.kind !== 71 || !app || !this.matrixValue)
+      throw new Error('table_column_layout requires a mounted DataTable matrix');
+    const count = this.matrixValue[0].length;
+    if (!Number.isInteger(sourceColumn) || sourceColumn < 0 || sourceColumn >= count)
+      throw new RangeError('invalid source column index');
+    if (!app.supports_data_table_columns()) throw new Error(dataTableColumnsUnavailable);
+    const [width, minimum, maximum, flags, displayIndex] =
+      native.getTableColumnLayout(app.handle, this[NODE], sourceColumn);
+    if (![width, minimum, maximum].every(Number.isFinite) || minimum < 0 ||
+        maximum < 0 || maximum > 65536 || width < Math.max(16, minimum) ||
+        width > (maximum || 65536) || !Number.isInteger(flags) || flags < 0 || flags > 3 ||
+        !Number.isInteger(displayIndex) || displayIndex < 0 || displayIndex >= count)
+      throw new Error('invalid DataTable column layout');
+    return Object.freeze({layout: Object.freeze({width, minimum, maximum,
+      resizable: Boolean(flags & 1), movable: Boolean(flags & 2)}), displayIndex});
+  }
+  table_loading(loading = true) {
+    if (this.kind !== 71 || !this.matrixValue || typeof loading !== 'boolean')
+      throw new TypeError('table_loading requires a DataTable matrix and a boolean');
+    const app = this.owner;
+    if (app) {
+      if (app.supports_data_table_loading())
+        native.setTableLoading(app.handle, this[NODE], loading);
+      else if (loading)
+        throw new Error('DataTable loading unavailable');
+    }
+    this[DATA_TABLE_LOADING] = loading;
+    return this;
+  }
+  pin_table_columns(count) {
+    if (this.kind !== 71 || !this.matrixValue)
+      throw new TypeError('pin_table_columns requires a DataTable matrix');
+    if (!Number.isInteger(count) || count < 0 || count > this.matrixValue[0].length)
+      throw new RangeError('pinned count must be between zero and the column count');
+    const app = this.owner;
+    if (app) {
+      if (app.supports_data_table_column_pinning())
+        native.pinTableColumns(app.handle, this[NODE], count);
+      else if (count)
+        throw new Error('DataTable column pinning unavailable');
+    }
+    this[DATA_TABLE_PINNED_COLUMN_COUNT] = count;
+    return this;
+  }
+  table_pinned_column_count() {
+    const app = this.owner;
+    if (this.kind !== 71 || !app || !this.matrixValue)
+      throw new Error('table_pinned_column_count requires a mounted DataTable matrix');
+    if (!app.supports_data_table_column_pinning())
+      throw new Error('DataTable column pinning unavailable');
+    const count = native.tablePinnedColumnCount(app.handle, this[NODE]);
+    if (count > this.matrixValue[0].length) throw new Error('invalid DataTable pinned column count');
+    return count;
+  }
+  configure_table_row_headers(enabled = true, width = 0) {
+    if (this.kind !== 71 || typeof enabled !== 'boolean')
+      throw new TypeError('configure_table_row_headers requires DataTable and a boolean');
+    if (!Number.isFinite(width) || (width !== 0 && (!enabled || width < 16 || width > 256)))
+      throw new RangeError('DataTable row header width must be zero or between 16 and 256');
+    const app = this.owner, nextWidth = enabled ? width : null;
+    if (app && nextWidth !== (this[DATA_TABLE_ROW_HEADER_WIDTH] ?? null)) {
+      if (!app.supports_data_table_row_headers()) throw new Error(rowHeaderLayoutUnavailable);
+      native.configureTableRowHeaders(app.handle, this[NODE], enabled, width);
+    }
+    this[DATA_TABLE_ROW_HEADER_WIDTH] = nextWidth;
+    return this;
+  }
+  table_row_header_bounds(rowKey) {
+    const app = this.owner;
+    if (this.kind !== 71 || !app)
+      throw new Error('table_row_header_bounds requires a mounted DataTable');
+    if (!Number.isInteger(rowKey) || rowKey < 1 || rowKey > 0xffffffff)
+      throw new RangeError('invalid DataTable row key');
+    if (!app.supports_data_table_row_headers()) throw new Error(rowHeaderLayoutUnavailable);
+    return native.tableRowHeaderBounds(app.handle, this[NODE], rowKey);
+  }
+  capture_data_table_row_header_events(enabled = true) {
+    if (this.kind !== 71 || typeof enabled !== 'boolean')
+      throw new TypeError('capture_data_table_row_header_events requires DataTable and a boolean');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (enabled !== Boolean(this[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS])) {
+        if (!app.supports_data_table_row_header_events()) throw new Error(rowHeaderEventsUnavailable);
+        native.setTableRowHeaderEvents(app.handle, this[NODE], enabled);
+        if (enabled && this[DATA_TABLE_ROW_HEADER_CALLBACK])
+          app[TYPED_DISPATCH_CATEGORIES] |= dataTableRowHeaderCategory;
+      }
+    }
+    this[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS] = enabled;
+    return this;
+  }
+  on_data_table_row_header_event(callback) {
+    if (this.kind !== 71 || (callback !== null && typeof callback !== 'function'))
+      throw new TypeError('on_data_table_row_header_event requires DataTable and a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+    }
+    if (callback) {
+      this.capture_data_table_row_header_events();
+      if (app) app[TYPED_DISPATCH_CATEGORIES] |= dataTableRowHeaderCategory;
+    }
+    this[DATA_TABLE_ROW_HEADER_CALLBACK] = callback;
+    return this;
+  }
+  capture_data_table_column_events(enabled = true) {
+    if (this.kind !== 71 || typeof enabled !== 'boolean')
+      throw new TypeError('capture_data_table_column_events requires DataTable and a boolean');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (enabled !== Boolean(this[CAPTURE_DATA_TABLE_COLUMN_EVENTS])) {
+        if (!app.supports_data_table_column_events()) throw new Error(dataTableGeometryUnavailable);
+        native.setTableColumnEvents(app.handle, this[NODE], enabled);
+        if (enabled && this[DATA_TABLE_COLUMN_CALLBACK])
+          app[TYPED_DISPATCH_CATEGORIES] |= dataTableGeometryCategory;
+      }
+    }
+    this[CAPTURE_DATA_TABLE_COLUMN_EVENTS] = enabled;
+    return this;
+  }
+  on_data_table_column_event(callback) {
+    if (this.kind !== 71 || (callback !== null && typeof callback !== 'function'))
+      throw new TypeError('on_data_table_column_event requires DataTable and a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+    }
+    if (callback) {
+      this.capture_data_table_column_events();
+      if (app) app[TYPED_DISPATCH_CATEGORIES] |= dataTableGeometryCategory;
+    }
+    this[DATA_TABLE_COLUMN_CALLBACK] = callback;
+    return this;
+  }
+  configure_table_multi_selection(capacity) {
+    requireTableMatrix(this);
+    if (!Number.isInteger(capacity) || capacity < 0 || capacity > maxTableSelection)
+      throw new RangeError(`DataTable selection capacity must be an integer in 0..${maxTableSelection}`);
+    if (capacity === (this[DATA_TABLE_SELECTION_CAPACITY] ?? 0)) return this;
+    const app = this.owner;
+    if (app) {
+      if (!app.supports_data_table_multi_selection()) throw new Error(dataTableSetUnavailable);
+      native.configureTableMultiSelection(app.handle, this[NODE], capacity);
+    } else if (capacity && capacity < (this[INITIAL_DATA_TABLE_SELECTION]?.length ?? 0)) {
+      throw new RangeError('DataTable selection exceeds the requested capacity');
+    }
+    this[DATA_TABLE_SELECTION_CAPACITY] = capacity;
+    if (!capacity) {
+      this[INITIAL_DATA_TABLE_SELECTION] = emptyTableSelection;
+      this[CAPTURE_DATA_TABLE_SELECTION_SETS] = false;
+    }
+    return this;
+  }
+  table_selection_set() {
+    const capacity = requireTableSelection(this);
+    const app = this.owner;
+    if (!app) return this[INITIAL_DATA_TABLE_SELECTION] ?? emptyTableSelection;
+    if (!app.supports_data_table_multi_selection()) throw new Error(dataTableSetUnavailable);
+    const pairs = native.getTableSelectionSet(app.handle, this[NODE], capacity);
+    return tableSelectionPairs(this, pairs, capacity, false);
+  }
+  replace_table_selection_set(pairs) {
+    const capacity = requireTableSelection(this);
+    const selected = tableSelectionPairs(this, pairs, capacity, true);
+    const app = this.owner;
+    if (app) {
+      if (!app.supports_data_table_multi_selection()) throw new Error(dataTableSetUnavailable);
+      native.replaceTableSelectionSet(app.handle, this[NODE], selected);
+    } else {
+      this[INITIAL_DATA_TABLE_SELECTION] = selected;
+    }
+    return this;
+  }
+  capture_data_table_selection_sets(enabled = true) {
+    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be boolean');
+    if (enabled) requireTableSelection(this);
+    else requireTableMatrix(this);
+    const app = this.owner;
+    if (app && enabled !== Boolean(this[CAPTURE_DATA_TABLE_SELECTION_SETS])) {
+      if (!app.supports_data_table_selection_set_events()) throw new Error(dataTableSetEventsUnavailable);
+      native.setTableSelectionSetEvents(app.handle, this[NODE], enabled);
+      if (enabled && this[DATA_TABLE_SELECTION_SET_CALLBACK])
+        app[TYPED_DISPATCH_CATEGORIES] |= dataTableSetCategory;
+    }
+    this[CAPTURE_DATA_TABLE_SELECTION_SETS] = enabled;
+    return this;
+  }
+  on_data_table_selection_set(callback) {
+    requireTableMatrix(this);
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('on_data_table_selection_set requires a callback or null');
+    if (callback) {
+      this.capture_data_table_selection_sets();
+      if (this.owner) this.owner[TYPED_DISPATCH_CATEGORIES] |= dataTableSetCategory;
+    }
+    this[DATA_TABLE_SELECTION_SET_CALLBACK] = callback;
     return this;
   }
   configure_load_more(options = {}) {
@@ -1576,7 +1978,14 @@ class Node {
     return Object.freeze(request);
   }
   current_cell(row,column) {if(this.kind!==71||![row,column].every(v=>Number.isInteger(v)&&v>=0&&v<=0xffffffff))throw new TypeError('invalid cell');if(this.owner)return native.getMatrixCell(this.owner.handle,this[NODE],row,column);if(!this.matrixValue||!this.matrixValue[1][row]||column>=this.matrixValue[0].length)throw new RangeError('missing cell');return this.matrixValue[1][row][column];}
-  selection_mode(value) {const modes={row:0,column:1,cell:2};if(this.kind!==71||!Object.hasOwn(modes,value))throw new TypeError('invalid table selection mode');if(this.owner)native.setSelectionMode(this.owner.handle,this[NODE],modes[value]);this.selectionModeValue=modes[value];return this;}
+  selection_mode(value) {
+    const mode = tableSelectionModes.indexOf(value);
+    if (this.kind !== 71 || mode === -1) throw new TypeError('invalid table selection mode');
+    if (this.owner) native.setSelectionMode(this.owner.handle, this[NODE], mode);
+    this.selectionModeValue = mode;
+    this[INITIAL_DATA_TABLE_SELECTION] = emptyTableSelection;
+    return this;
+  }
   table_state() {if(this.kind!==71||!this.owner)throw new TypeError('mounted DataTable required');return native.getMatrixState(this.owner.handle,this[NODE]);}
   table_cell_bounds(row,column) {if(this.kind!==71||!this.owner||![row,column].every(v=>Number.isInteger(v)&&v>=0&&v<=0xffffffff))throw new TypeError('invalid mounted cell');return native.matrixCellBounds(this.owner.handle,this[NODE],row,column);}
   table_header_bounds(column) {if(this.kind!==71||!this.owner||!Number.isInteger(column)||column<0||column>0xffffffff)throw new TypeError('invalid mounted header');return native.matrixHeaderBounds(this.owner.handle,this[NODE],0,column);}
@@ -1811,6 +2220,16 @@ function editor(key,text="") {const node=new Node(68,text);return key===undefine
 function chart(key,text=""){const node=new Node(69,text);return key===undefined?node:node.key(key);}
 function table(key,text=""){const node=new Node(70,text);return key===undefined?node:node.key(key);}
 function data_table(key,text=""){const node=new Node(71,text);return key===undefined?node:node.key(key);}
+function data_table_content(key, rowKey, sourceColumn) {
+  if (typeof key !== 'string' || !key || key.includes('\0') || Buffer.byteLength(key) > 4096)
+    throw new TypeError('invalid DataTable content key');
+  if (!Number.isInteger(rowKey) || rowKey < 0 || rowKey > 0xffffffff ||
+      !Number.isInteger(sourceColumn) || sourceColumn < 0 || sourceColumn >= 16)
+    throw new RangeError('invalid DataTable content address');
+  const slot = new Node(1).key(key);
+  slot[DATA_TABLE_CONTENT] = [rowKey, sourceColumn];
+  return slot;
+}
 function plot(key,text=""){const node=new Node(72,text);return key===undefined?node:node.key(key);}
 function command(key,text=""){const node=new Node(73,text);return key===undefined?node:node.key(key);}
 function virtual_list(key,text=""){const node=new Node(74,text);return key===undefined?node:node.key(key);}
@@ -1906,7 +2325,10 @@ class App {
     const attach = (node, parent) => {
       const parentHandle = parent && parent[NODE];
       const slot = node[ATTACHMENT_SLOT];
-      if (node.dialogSlot) node[NODE] = native.dialogSlot(this.handle,parentHandle,node.dialogSlot,node.keyValue);
+      const tableContent = node[DATA_TABLE_CONTENT];
+      if (tableContent)
+        node[NODE] = native.tableContent(this.handle, parentHandle, ...tableContent, node.keyValue);
+      else if (node.dialogSlot) node[NODE] = native.dialogSlot(this.handle,parentHandle,node.dialogSlot,node.keyValue);
       else if (node[CAROUSEL_SLOT]) node[NODE] = native.carouselSlot(this.handle, parentHandle, node[CAROUSEL_SLOT], node.keyValue);
       else if (node[NOTIFICATION_SLOT])
         node[NODE] = native.notificationSlot(this.handle, parentHandle, node[NOTIFICATION_SLOT], node.keyValue);
@@ -1991,6 +2413,27 @@ class App {
       if(node.kind===71)native.setSelectionMode(this.handle,node[NODE],node.selectionModeValue);
       if(node.kind===75 && node.openSet)native.setOpen(this.handle,node[NODE],node.openValue?1:0);
       if (node.kind === 71 && node.matrixValue) applyTableData(node, node.matrixValue);
+      if (node[CAPTURE_DATA_TABLE_INTERACTIONS])
+        native.setDataTableInteractions(this.handle, node[NODE], true);
+      if (node[DATA_TABLE_COLUMNS])
+        native.configureTableColumns(this.handle, node[NODE], node[DATA_TABLE_COLUMNS]);
+      if (node[CAPTURE_DATA_TABLE_COLUMN_EVENTS])
+        native.setTableColumnEvents(this.handle, node[NODE], true);
+      if (node[DATA_TABLE_PINNED_COLUMN_COUNT])
+        native.pinTableColumns(this.handle, node[NODE], node[DATA_TABLE_PINNED_COLUMN_COUNT]);
+      if (node[DATA_TABLE_LOADING])
+        native.setTableLoading(this.handle, node[NODE], true);
+      if (node[DATA_TABLE_ROW_HEADER_WIDTH] != null)
+        native.configureTableRowHeaders(this.handle, node[NODE], true, node[DATA_TABLE_ROW_HEADER_WIDTH]);
+      if (node[CAPTURE_DATA_TABLE_ROW_HEADER_EVENTS])
+        native.setTableRowHeaderEvents(this.handle, node[NODE], true);
+      if (node[DATA_TABLE_SELECTION_CAPACITY]) {
+        native.configureTableMultiSelection(this.handle, node[NODE], node[DATA_TABLE_SELECTION_CAPACITY]);
+        if (node[INITIAL_DATA_TABLE_SELECTION]?.length)
+          native.replaceTableSelectionSet(this.handle, node[NODE], node[INITIAL_DATA_TABLE_SELECTION]);
+      }
+      if (node[CAPTURE_DATA_TABLE_SELECTION_SETS])
+        native.setTableSelectionSetEvents(this.handle, node[NODE], true);
       if (node.loadMoreThreshold !== undefined)
         node.configure_load_more({threshold: node.loadMoreThreshold});
       if(node.kind===67)native.setTextFormat(this.handle,node[NODE],node.textFormatValue);
@@ -2245,6 +2688,49 @@ class App {
         part: ['unknown','card','remove','media-retry','description-retry'][raw.part],
         source: raw.actionFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.actionFlags & 2 ? raw.eventIndex : undefined});
+      case dataTableInteractionTag: {
+        const evidence = {
+          source: raw.interactionFlags & 4 ? {2: 'pointer', 3: 'keyboard', 4: 'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.interactionFlags & 2 ? raw.eventIndex : undefined,
+        };
+        const interaction = {...common, ...evidence, kind: 'data-table-interaction', column: raw.column};
+        if (raw.reason === 1) return Object.freeze({...interaction, reason: 'selection',
+          phase: 'change', rowKey: raw.rowKey, previousRowKey: raw.previousRowKey,
+          previousColumn: raw.previousColumn, mode: ['row', 'column', 'cell'][raw.mode]});
+        if (raw.reason === 2) {
+          const directions = ['default', 'ascending', 'descending'];
+          return Object.freeze({...interaction, reason: 'sort', phase: 'change',
+            previousColumn: raw.previousColumn, previousDirection: directions[raw.previousDirection],
+            direction: directions[raw.direction]});
+        }
+        if (raw.reason === 3) return Object.freeze({...interaction, reason: 'activate',
+          phase: 'activate', rowKey: raw.rowKey});
+        return Object.freeze({...interaction, reason: 'context', phase: 'request',
+          rowKey: raw.rowKey, area: raw.area === 1 ? 'cell' : 'column-header'});
+      }
+      case dataTableSetTag: return Object.freeze({...common, kind: 'data-table-selection-set',
+        phase: 'change', mode: tableSelectionModes[raw.mode],
+        previousPrimary: Object.freeze({rowKey: raw.previousRowKey, column: raw.previousColumn}),
+        primary: Object.freeze({rowKey: raw.rowKey, column: raw.column}),
+        previous: Object.freeze(raw.previousSet.map(Object.freeze)),
+        value: Object.freeze(raw.valueSet.map(Object.freeze)),
+        source: raw.selectionSetFlags & 4 ? {2: 'pointer', 3: 'keyboard', 4: 'accessibility'}[raw.source] : undefined,
+        eventIndex: raw.selectionSetFlags & 2 ? raw.eventIndex : undefined});
+      case dataTableRowHeaderTag: {
+        const activate = raw.reason === 1;
+        return Object.freeze({...common, kind: 'data-table-row-header', rowKey: raw.rowKey,
+          reason: activate ? 'activate' : 'context', phase: activate ? 'activate' : 'request',
+          source: raw.rowHeaderFlags & 4 ? {2: 'pointer', 3: 'keyboard', 4: 'accessibility'}[raw.source] : undefined,
+          eventIndex: raw.rowHeaderFlags & 2 ? raw.eventIndex : undefined});
+      }
+      case dataTableGeometryTag: {
+        const geometry = {...common, kind: 'data-table-geometry', phase: 'change', column: raw.column,
+          source: raw.geometryFlags & 4 ? {2: 'pointer', 3: 'keyboard'}[raw.source] : undefined,
+          eventIndex: raw.geometryFlags & 2 ? raw.eventIndex : undefined};
+        return raw.reason === 1
+          ? Object.freeze({...geometry, reason: 'width', previousWidth: raw.previousWidth, width: raw.width})
+          : Object.freeze({...geometry, reason: 'move', previousIndex: raw.previousIndex, index: raw.index});
+      }
       case disclosureTag: {
         const ownerHandle = Object.freeze({slot: raw.ownerSlot, generation: raw.ownerGeneration});
         const ownerNode = this.nodes.get(keyFor(ownerHandle));
@@ -2339,7 +2825,9 @@ class App {
     while (true) {
       let event;
       if (typedCategories & (scalarCategory | textCategory | selectionCategory | pickerCategories | comboboxCategory |
-        treeChangeCategory | treeActivationCategory | attachmentActionCategory | disclosureCategory)) {
+        treeChangeCategory | treeActivationCategory | attachmentActionCategory | disclosureCategory |
+        dataTableInteractionCategory | dataTableGeometryCategory | dataTableSetCategory |
+        dataTableRowHeaderCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
         event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
@@ -2399,6 +2887,18 @@ class App {
         typedCallback = node?.[MENU_COMMAND_CALLBACK];
       } else if ((typedCategories & attachmentActionCategory) && event.payloadKind === attachmentActionTag) {
         typedCallback = node?.[ATTACHMENT_ACTION_CALLBACK];
+      } else if (event.payloadKind === dataTableInteractionTag) {
+        typedCallback = node?.[DATA_TABLE_INTERACTION_CALLBACK];
+        if (!typedCallback) continue;
+      } else if (event.payloadKind === dataTableSetTag) {
+        typedCallback = node?.[DATA_TABLE_SELECTION_SET_CALLBACK];
+        if (!typedCallback) continue;
+      } else if (event.payloadKind === dataTableRowHeaderTag) {
+        typedCallback = node?.[DATA_TABLE_ROW_HEADER_CALLBACK];
+        if (!typedCallback) continue;
+      } else if (event.payloadKind === dataTableGeometryTag) {
+        typedCallback = node?.[DATA_TABLE_COLUMN_CALLBACK];
+        if (!typedCallback) continue;
       } else if ((typedCategories & disclosureCategory) && event.payloadKind === disclosureTag) {
         callbackOwner = node && this.nodes.get(keyFor({
           slot: event.ownerSlot, generation: event.ownerGeneration,
@@ -2482,6 +2982,64 @@ class App {
     if (typeof native.maxMatrixCapacity === 'function' && typeof native.setMatrixCapacity === 'function')
       return native.maxMatrixCapacity() || undefined;
     return undefined;
+  }
+  supports_data_table_interactions() {
+    this._alive();
+    return typeof native.setDataTableInteractions === 'function' &&
+      typeof native.supportsDataTableInteractions === 'function' &&
+      native.supportsDataTableInteractions() && Boolean(typedCallbackMask(this) & dataTableInteractionCategory);
+  }
+  supports_data_table_columns() {
+    this._alive();
+    return typeof native.configureTableColumns === 'function' &&
+      typeof native.getTableColumnLayout === 'function' &&
+      typeof native.supportsTableColumns === 'function' && native.supportsTableColumns();
+  }
+  supports_data_table_column_events() {
+    this._alive();
+    return typeof native.setTableColumnEvents === 'function' &&
+      typeof native.supportsTableColumnEvents === 'function' &&
+      native.supportsTableColumnEvents() && Boolean(typedCallbackMask(this) & dataTableGeometryCategory);
+  }
+  supports_data_table_content() {
+    this._alive();
+    return typeof native.supportsTableContent === 'function' &&
+      typeof native.tableContent === 'function' && native.supportsTableContent(this.handle);
+  }
+  supports_data_table_loading() {
+    this._alive();
+    return typeof native.setTableLoading === 'function' &&
+      typeof native.supportsTableLoading === 'function' && native.supportsTableLoading();
+  }
+  supports_data_table_column_pinning() {
+    this._alive();
+    return typeof native.supportsTableColumnPinning === 'function' &&
+      typeof native.pinTableColumns === 'function' &&
+      typeof native.tablePinnedColumnCount === 'function' && native.supportsTableColumnPinning();
+  }
+  supports_data_table_row_headers() {
+    this._alive();
+    return typeof native.supportsTableRowHeaders === 'function' &&
+      typeof native.configureTableRowHeaders === 'function' &&
+      typeof native.tableRowHeaderBounds === 'function' && native.supportsTableRowHeaders();
+  }
+  supports_data_table_row_header_events() {
+    this._alive();
+    return typeof native.setTableRowHeaderEvents === 'function' &&
+      typeof native.supportsTableRowHeaderEvents === 'function' &&
+      native.supportsTableRowHeaderEvents() && Boolean(typedCallbackMask(this) & dataTableRowHeaderCategory);
+  }
+  supports_data_table_multi_selection() {
+    this._alive();
+    return typeof native.supportsTableMultiSelection === 'function' &&
+      typeof native.configureTableMultiSelection === 'function' &&
+      typeof native.getTableSelectionSet === 'function' &&
+      typeof native.replaceTableSelectionSet === 'function' && native.supportsTableMultiSelection();
+  }
+  supports_data_table_selection_set_events() {
+    this._alive();
+    return typeof native.setTableSelectionSetEvents === 'function' &&
+      Boolean(typedCallbackMask(this) & dataTableSetCategory);
   }
   supports_data_table_paging() {
     this._alive();
@@ -2745,6 +3303,10 @@ class App {
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
     if (node[ATTACHMENT_ACTION_CALLBACK]) node[ATTACHMENT_ACTION_CALLBACK] = null;
     if (node[DISCLOSURE_CHANGE_CALLBACK]) node[DISCLOSURE_CHANGE_CALLBACK] = null;
+    if (node[DATA_TABLE_INTERACTION_CALLBACK]) node[DATA_TABLE_INTERACTION_CALLBACK] = null;
+    if (node[DATA_TABLE_COLUMN_CALLBACK]) node[DATA_TABLE_COLUMN_CALLBACK] = null;
+    node[DATA_TABLE_ROW_HEADER_CALLBACK] = null;
+    if (node[DATA_TABLE_SELECTION_SET_CALLBACK]) node[DATA_TABLE_SELECTION_SET_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
     if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;
     if (node[TREE_CHANGE_CALLBACK]) node[TREE_CHANGE_CALLBACK] = null;
@@ -2768,7 +3330,7 @@ class App {
     this.nodes.clear();
   }
 }
-module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,ShadowPart,BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,App,row,column,label,button,checkbox,radio,switch: switch_control,switch_control,toggle,slider,progress,badge,input,textarea,number_input,collapsible,alert,radio_group,tabs,accordion,item,select,combobox,dropdown_button,dialog,alert_dialog,sheet,popover,tooltip,hover_card,avatar,bubble,empty_view,group_box,kbd,kbdStroke,skeleton,spinner,tag,marker,shimmer,list_view,menu,pagination,rating,stepper,description_list,scrollable,status_bar,toolbar,title_bar,icon,message,attachment,attachment_slot,image,tree,time_field,color_picker,calendar,date_picker,otp_input,form,input_group,notification,focus_trap,message_scroller,carousel,resizable,text_view,editor,chart,table,data_table,plot,command,virtual_list,sidebar,root_view,speech,questionnaire,dock,settings};
+module.exports = {dialog_slot,carousel_slot,RadioPaintLayer,radio_item:item,ShadowPart,BoxShadow,ShadowStyle,ShadowKind,ShadowPreset,CornerRadii,App,row,column,label,button,checkbox,radio,switch: switch_control,switch_control,toggle,slider,progress,badge,input,textarea,number_input,collapsible,alert,radio_group,tabs,accordion,item,select,combobox,dropdown_button,dialog,alert_dialog,sheet,popover,tooltip,hover_card,avatar,bubble,empty_view,group_box,kbd,kbdStroke,skeleton,spinner,tag,marker,shimmer,list_view,menu,pagination,rating,stepper,description_list,scrollable,status_bar,toolbar,title_bar,icon,message,attachment,attachment_slot,image,tree,time_field,color_picker,calendar,date_picker,otp_input,form,input_group,notification,focus_trap,message_scroller,carousel,resizable,text_view,editor,chart,table,data_table,data_table_content,plot,command,virtual_list,sidebar,root_view,speech,questionnaire,dock,settings};
 
 Object.assign(module.exports, sliderModels.exports);
 module.exports.button_group = buttonGroups.buttonGroup;

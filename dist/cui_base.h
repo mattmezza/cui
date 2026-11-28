@@ -259,7 +259,7 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 /* Built-in query fields retain modified boundary editing while delegating
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
-                                            cui_input_behavior_state *, cui_base_input_options);
+                                           cui_input_behavior_state *, cui_base_input_options);
 #endif
 
 #include <math.h>
@@ -1200,9 +1200,9 @@ cui_input_result cui_base_input_ex(cui_context *ui, cui_id id, cui_str name, cui
     return cui_input_events_common(ui, id, name, edit, state, options,
                                    (cui_component_text_handler){0}, NULL, false);
 }
-cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name,
-                                            cui_edit *edit, cui_input_behavior_state *state,
-                                            cui_base_input_options options) {
+cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
+                                           cui_input_behavior_state *state,
+                                           cui_base_input_options options) {
     return cui_input_events_common(ui, id, name, edit, state, options,
                                    (cui_component_text_handler){0}, NULL, true);
 }

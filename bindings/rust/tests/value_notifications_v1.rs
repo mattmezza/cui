@@ -768,6 +768,10 @@ fn real_interaction_notification_v1_mixed_fifo() {
             TreeActivation,
             InputSubmit,
             DisclosureChange,
+            DataTableInteraction,
+            DataTableColumn,
+            DataTableRowHeader,
+            DataTableSelectionSet,
             ButtonGroupChange
         ]
     );

@@ -230,15 +230,16 @@ static void two_palettes_keep_independent_layout_and_events(void) {
            CUI_BRIDGE_OK);
     /* A preceding sibling gives the palette owners the nearby identities that
      * used to collide in the search-row layout. */
-    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "before", &before) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "before", &before) ==
+           CUI_BRIDGE_OK);
     palette panes[2] = {{.app = app}, {.app = app}};
     for (size_t i = 0; i < 2; ++i) {
         palette *p = &panes[i];
         assert(cui_bridge_node_create(app, root, CUI_BRIDGE_COMMAND, i ? "second" : "first",
                                       &p->command) == CUI_BRIDGE_OK);
         assert(cui_bridge_node_create(app, p->command, CUI_BRIDGE_ITEM,
-                                      i ? "open-settings" : "open-report", &p->first) ==
-               CUI_BRIDGE_OK);
+                                      i ? "open-settings" : "open-report",
+                                      &p->first) == CUI_BRIDGE_OK);
         assert(cui_bridge_set_text(app, p->first, i ? "Open settings" : "Open report") ==
                CUI_BRIDGE_OK);
     }
@@ -255,8 +256,8 @@ static void two_palettes_keep_independent_layout_and_events(void) {
         assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
         assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
         assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-        payload(next(p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1,
-                p->first, p->command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+        payload(next(p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p->first,
+                p->command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
         empty(p);
     }
     cui_bridge_destroy(app);

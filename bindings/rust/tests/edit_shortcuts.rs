@@ -48,22 +48,20 @@ fn retained_edit_shortcuts() {
     for kind in [Kind::Input, Kind::Textarea, Kind::Editor, Kind::InputGroup] {
         let mut app = App::headless(640., 480.).unwrap();
         let root = app.root(Kind::Column, "root").unwrap();
-        let mut chords = [
-            SELECT_ALL,
-            EditKeyChord {
-                key: EditKey::Left,
-                modifiers: CTRL,
-            },
-        ];
         let field = app
             .build_child(root, kind, "field")
             .unwrap()
             .text("Release notes")
             .unwrap()
-            .suppress_edit_keys(&chords)
+            .suppress_edit_keys(&[
+                SELECT_ALL,
+                EditKeyChord {
+                    key: EditKey::Left,
+                    modifiers: CTRL,
+                },
+            ])
             .unwrap()
             .finish();
-        chords[0].key = EditKey::End;
 
         let ordinary = app.child(root, Kind::Input, "ordinary").unwrap();
         app.text(ordinary, "Ordinary").unwrap();

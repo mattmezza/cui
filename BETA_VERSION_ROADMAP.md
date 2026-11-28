@@ -4,6 +4,8 @@ Updated: **2026-11-28** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
+The first beta prioritizes the complete C API and Linux native support. Broader
+platform and binding coverage stays on the project roadmap.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -91,18 +93,25 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 
 ## Next milestones, in order
 
-1. **Finish active slices.** Qualify TimeField IME and the localized examples on physical hosts, broaden SDL V2 lifecycle and renderer evidence, and exercise the responsive starter on physical devices. Keep SDK, amalgamation and skill resources aligned.
-2. **Close component and ecosystem gaps:** reconcile every family with the frozen
-   baseline and the reported regressions below; finish bindings and documentation.
-3. **Validate the integrated revision:** compatibility, headless regressions,
-   platform evidence, generated files and exact-revision CI/browser checks.
-4. **Ship matching artifacts:** library/packages, website and reproducible examples.
+1. **Qualify the accumulated work for the next alpha.** Run integrated
+   regressions, check generated files and verify the site and starter on the
+   release candidate.
+2. **Close C component and layout gaps.** Reconcile all 78 families with the
+   frozen baseline and reported regressions. Keep examples and human and agent
+   references aligned as APIs land.
+3. **Verify accessibility and input, then Linux native reliability.** Cover
+   keyboard, IME, touch and assistive technology before finishing window,
+   renderer and media acceptance on Linux.
+4. **Qualify and deliver the first beta.** Publish matching library, starter
+   and website artifacts. Continue broader platform coverage, then full
+   language bindings and registry delivery.
 
 ### Active work and acceptance gaps
 
 | Work | Landed evidence / next requirement |
 | --- | --- |
-| Retained Tree events | All five language bindings dispatch typed selection, branch expansion and row invocation on the shared queue, with legacy fallback and runnable document previews. Retained C supports typed polling. Native physical accessibility acceptance remains open. [Tree callbacks](docs/design/RETAINED_TREE_CALLBACKS.md) |
+| DataTable interactions | Immediate C and the WASM gallery support exact cell and header actions, with focus independent of selection and sorting. Retained C and all five language bindings can capture ordered selection, sort, cell invocation and context requests. Each language binding supports a typed poll and after-step callback. Private X11 AT-SPI checks verify input evidence and native selection state. Retained C and all five language bindings support column resizing, reordering and typed observations. The runnable inboxes preserve applied widths and order through keyed sorting. Retained C and all five language bindings can freeze the first displayed columns while the rest scroll. Headless binding checks cover the boundary and keyed refresh. The composed gallery keeps group headings visible while the Name column is pinned. [Column pinning](docs/BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c) Retained C and all five language bindings support configurable multi-selection and exact set snapshots. Private X11 AT-SPI verifies the C provider. Private X11 also verifies polite native sort announcements, heading descriptions and no replay on window reactivation. Retained C adds numbered sticky row headers with stable-key activation, context, Row-mode selection and private X11 AT-SPI Click coverage. Python, JavaScript, TypeScript, Go and Rust support the same layout, copied records and callbacks. Retained C and all five bindings can show a busy status and pause paging during loads. [Loading state](docs/BRIDGE_COMPONENTS.md#show-a-retained-datatable-loading-state) Retained C and all five language builders support passive cell and column heading content with stable addresses and virtualization. Retained C also supports display-span groups and passive row headings, group headings and status regions. Language wrappers for the additional regions, interactive cells and physical screen-reader checks remain open. [Cell content](docs/BRIDGE_COMPONENTS.md#compose-retained-datatable-cells-and-headings-in-c) [Python row headers](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#enable-datatable-row-headers) · [JS/TS row headers](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#enable-datatable-row-headers) · [Go row headers](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#enable-datatable-row-headers) · [Rust row headers](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#enable-datatable-row-headers) · [C row headers](docs/BRIDGE_COMPONENTS.md#enable-retained-datatable-row-headers-in-c) [Native sort announcements](docs/NATIVE_ACCESSIBILITY.md#datatable-sort-announcements) [Python multi-selection](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#select-and-archive-several-datatable-rows) · [JavaScript and TypeScript multi-selection](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#select-and-archive-several-datatable-rows) · [Go multi-selection](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#select-and-archive-several-datatable-rows) · [Rust multi-selection](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#select-and-archive-several-datatable-rows) · [C multi-selection](docs/BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c) · [Column geometry](docs/BRIDGE_COMPONENTS.md#resize-and-reorder-retained-datatable-columns-in-c) [C example](docs/BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c) · [Python example](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-datatable-interactions) · [JS/TS example](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-datatable-interactions) · [Go example](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-datatable-interactions) · [Rust example](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-datatable-interactions) |
+| Retained Tree events | All five language bindings dispatch typed selection, branch expansion and row invocation on the shared queue, with legacy fallback and runnable document previews. Base and styled Tree separate accessibility focus, row invocation and branch expansion. Chromium verifies the gallery mirror, and private X11 AT-SPI verifies typed retained selection and invocation through the optional SDL provider. Physical accessibility acceptance remains open. [Tree actions](docs/TREE_EVENTS.md#targeted-accessibility-actions) |
 | Dialog and scrolling | Six-slot C composition, intrinsic first-open sizing, long-body scrolling with a fixed Footer and idle quiescence pass focused native checks and the full headless browser gate (`f728908e` artifact). New headless regressions cover held mouse/touch/Space and stale accessibility activation on reopen. Alpha.5 deploys the focused C and gallery behavior. Alpha.16 ships Styled Root mounting and named retained slots in C and all five language builders. Table touch-drop is integrated. Native window-service lifecycle remains open. |
 | Text editing | Working source supports default Ctrl/Command+A, word navigation, Home/End, Command-arrow boundaries and Shift selection. ComboBox and Command preserve text boundary shortcuts alongside list navigation. Retained C and five language bindings provide exact per-field overrides on standard editors and typed Input/InputGroup Submit. Headless C and Chromium cover standard navigation. Headless C covers compound key routing and retained overrides. Physical macOS keyboard and accessibility acceptance remain open. [Keyboard guide](docs/INPUT.md) · [Submit guide](docs/INPUT_SUBMIT.md) |
 | TimeField | Localized examples pass headlessly from the alpha.5 Python wheel, npm tarball, Go module and Rust crate. Working source covers ordered IME in C, injected SDL3 and Chromium. The repaired SDL3 fixture and portable tests verify that a delayed commit is discarded when an arrow key changes the selected segment after preedit clears. Chromium AX and private Linux AT-SPI tests verify the committed time, segment values and delegated focus. Platform accessibility editing, physical IME and screen-reader checks, and interactive native binding examples remain open. [C contract](docs/TIME_FIELD_LOCALIZED.md) · [Binding evidence](docs/binding-coverage.json) |
@@ -122,18 +131,23 @@ not block source work that can be validated headlessly on Linux.
 
 ## Beta exit criteria
 
-Beta is ready only when all five outcomes below have evidence:
+The first beta requires evidence for the C API, Linux native support and the
+WASM gallery.
 
-1. **Components:** all 78 families audited; remaining behavior and reported demo regressions resolved or explicitly justified.
-2. **Usable APIs:** consistent events, responsive layout, styling, typography and supported language bindings documented and tested.
-3. **Reliable hosts:** native/window/media behavior and supported renderer/platform coverage verified, with deferred hardware checks labeled.
-4. **Easy adoption:** reproducible app examples, concise human/agent docs and installable packages.
-5. **Matching delivery:** integrated regressions pass and published library, packages and website match the validated source.
+1. **Components.** Audit all 78 families and resolve or justify outstanding behavior and demo regressions.
+2. **Usable C APIs.** Document and test consistent events, responsive layout, styling and typography.
+3. **Accessibility and input.** Verify semantics, keyboard, touch, IME and assistive technology on the supported Linux and browser paths.
+4. **Reliable Linux host.** Verify window, renderer and media behavior. Label the remaining hardware and platform checks.
+5. **Reproducible delivery.** Validate the exact source and publish matching library, native starter and website artifacts, with reproducible C examples and concise human and agent docs.
+
+Full macOS and Windows acceptance, complete foreign-language API coverage and
+registry publication can follow the first beta. Published binding and platform
+subsets keep their compatibility checks and documented limitations.
 
 ## Implementation priorities
 
-1. **Component APIs and bindings.** Extend typed interactions and compound
-   styling in retained builders. Joined Button groups have typed changes in
+1. **C component APIs.** Finish consistent typed interactions and compound
+   styling in immediate and retained C. Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for
    standalone Buttons, joined children and named Dialog/Notification actions.
@@ -183,6 +197,22 @@ Beta is ready only when all five outcomes below have evidence:
    [Rust release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
    RadioGroup, Tabs, Select, List and Stepper have typed manual polling.
    All five language builders also support typed owner callbacks after step.
+   List, Select and styled Combobox accept focus and activation on an enabled
+   option through the C accessibility action path. Flat and hierarchical
+   menus target the requested row, and both DropdownButton Link controls accept
+   activation. The WASM mirror forwards these actions. A private Linux X11
+   AT-SPI client verifies Select, flat Menu and both DropdownButton Link
+   controls. Tabs supports exact activation and focus-only navigation. Headless
+   Chromium verifies offscreen reveal, and Linux AT-SPI verifies manual
+   activation. [Tabs events](docs/TABS_EVENTS.md)
+   The opt-in Linux SDL shared provider now exposes retained apps to AT-SPI.
+   A private X11 client verifies Checkbox notifications, controlled Slider
+   value requests, hidden-window withdrawal and wake from idle. Wayland,
+   default binding packages and physical screen-reader checks remain open.
+   [Retained SDL setup](docs/NATIVE_ACCESSIBILITY.md#retained-sdl-applications) ·
+   [Menu events](docs/MENU_EVENTS.md) ·
+   [DropdownButton events](docs/DROPDOWN_EVENTS.md) ·
+   [Native validation](docs/NATIVE_ACCESSIBILITY.md#validation)
    [Python deployment review](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection) ·
    [JavaScript and TypeScript deployment reviews](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-selection) ·
    [Go deployment review](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-selection) ·
@@ -210,10 +240,7 @@ Beta is ready only when all five outcomes below have evidence:
    on SDL with bidi text. Private X11 and software rendering verify that the
    rest of the frame still presents. Automatic family discovery remains open.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
-3. **Native platforms.** Verify live resize, high-DPI rendering, hidden windows
-   and renderer recovery on supported systems. Complete native video and audio
-   acceptance.
-4. **Accessibility and input.** Close semantic adapter gaps and verify support
+3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
    Text fields have standard selection and navigation keys by default.
    Immediate C, retained C, Python, JavaScript, TypeScript, Go and Rust can
@@ -223,16 +250,38 @@ Beta is ready only when all five outcomes below have evidence:
    Unicode and Undo in the WASM gallery. Browser context-menu and mobile
    clipboard actions remain open.
    [Keyboard editing guide](docs/INPUT.md#default-keyboard-editing)
-5. **Distribution.** Complete the PyPI, npm and crates.io publication gates and
-   keep GitHub release assets and the Go module reproducible.
+4. **Linux native reliability.** Verify live resize, high-DPI rendering,
+   hidden windows, renderer recovery and native video and audio on Linux.
+   Broader platform acceptance follows. Preserve the existing macOS Retina
+   and static-linking work and continue portable Windows checks.
+5. **Language bindings.** Extend Python, JavaScript, TypeScript, Go and Rust
+   from the verified C contracts. Preserve the already shipped subsets and
+   exercise each expanded API with a reproducible app.
+6. **Distribution.** Complete PyPI, npm and crates.io publication. Keep GitHub
+   release assets, the native starter, Pages and the Go module reproducible
+   during the earlier milestones.
 
 ## Remaining beta scope
 
 Each unchecked row is an **unfinished scope**, potentially containing landed
-subsets. Detailed ledgers and headers remain authoritative.
+subsets. The table also tracks follow-up platform and binding coverage. The
+[first-beta criteria](#beta-exit-criteria) define the initial release scope.
 
-The working integration branch has existing repository-wide clang-format
-failures. Clear these before using that branch as a release candidate.
+The repository-wide style gate passes locally with clang-format 23.1.2.
+The amalgamation, Go and Rust SDK, and agent skill freshness checks pass
+on the same working tree. Release qualification still requires the complete
+regression and delivery gates on the frozen candidate.
+
+The working-tree default WASM gallery passes the headless Chromium interaction
+and clipboard checks. The usage verifier compiles 112 excerpts across all 78
+baseline families and the two video extensions. The hosted Pages gate also
+qualifies the optional regex build and the exact deployment artifact.
+
+Linux integration qualified the native starter bundle, private X11 resize
+and AT-SPI paths. The first run recorded 783 passes, three skips and four
+failures across 790 checks. Focused reruns passed after aligning the
+notification test and DataTable guide and including new source files in
+the package index. The final release revision still needs its own run.
 
 The frozen bridge Icon regression passes its draw, pixel, event and
 allocation checks. Attachment presentation state is allocated per live
@@ -249,9 +298,9 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 | [ ] | Events and async UX | All 78 C families have a documented event disposition and compatibility contract. The optional Linux async example has offline worker and transport tests. Extend foreign bindings and platform/accessibility proof within the documented contracts. [Event coverage](docs/design/COMPONENT_EVENTS_REMAINING.md) · [Async example](examples/async_fetch/README.md) |
 | [ ] | Touch, states and scrollbars | Verify pointer/keyboard/touch, cancellation, nested scrolling, optional scrollbar styles, pan/pinch, custom cursors, disabled/loading/inert and hover/pressed/focus states wherever applicable. |
 | [ ] | Accessibility and preferences | Complete semantic/adapter gaps and native system theme/contrast/reduced-motion observation. Real assistive-technology acceptance remains separate from semantic snapshot tests. |
-| [ ] | Native windows and platforms | Broader hidden-window acceptance; preserve Retina/static-linking work. Verify Linux/macOS/Windows host lifecycle, DPI, renderer recovery and installed consumers. Explicitly identify unavailable physical-device checks. |
-| [ ] | Language authoring | Finish component/style/event coverage in Python, JS/TS, Go and Rust; provide working authored UIs, callbacks and explicit omissions, rather than launcher-only examples. |
-| [ ] | Package-manager delivery | Finish PyPI/npm/crates.io ownership/authentication/publication gates and clean installation checks; maintain verified Go module delivery and native dependency guidance. |
+| [ ] | Native windows and platforms | Verify Linux host lifecycle, DPI, hidden startup, renderer recovery and installed consumers for the first beta. Track macOS and Windows acceptance as follow-up and preserve Retina and static-linking work. |
+| [ ] | Language authoring | Follow-up. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |
+| [ ] | Package-manager delivery | Follow-up. Finish PyPI, npm and crates.io publication and clean install checks. Maintain verified Go module delivery and native dependency guidance. |
 | [ ] | Human and agent docs | Keep build/compiler/linker prerequisites, quickstarts, state/events, immediate/retained distinctions, language examples and professional app recipes reproducible. Update metadata and generated skill together; keep discovery concise. |
 | [ ] | Website and media | Keep gallery behavior, system/theme selection, search, copyable code, navigation scroll preservation, docs, version display, README media and OG coverage aligned with shipped APIs. Rendered docs and search summaries use CUI terminology with descriptive provenance links. |
 | [ ] | CI, performance and resources | Eleven offline Chromium probes now fetch their local WASM as binary. The same-artifact Popover browser phase fell from 70.9 s to 2.1 s locally with all eight cases. Timestamp-preserving generators are integrated (`3088338a`) and verified across 1,170 files. Rust’s embedded CMake build honors Cargo NUM_JOBS with a one-job fallback. Portable hosted CI allows two test processes and bounded nested builds. The four-worker Ubuntu Release jobs passed in 875 s and 490 s. The two-worker alpha.12 baseline took 1,026 s. These measurements span different source revisions and runners. Alpha.7 recorded zero extra push runs across both release tags after the branch-only filter. Alpha.6 had six duplicate runs across those two tags. Installed-package CI exercises both Go variants and runs the shared Rust crate once. [Measurements](docs/PERFORMANCE.md#hosted-check-scheduling) |
@@ -297,7 +346,7 @@ Check reported regressions against the current gallery as each slice lands.
 
 | Families / area | Outstanding acceptance scope |
 | --- | --- |
-| Controls | Configured Badge artwork has a direct C route and a retained C container. The strict gallery WASM build and full headless browser gate passed on artifact `f728908e`, including configured artwork and child activation. All 42 representative touch cases also pass. Python, JavaScript, TypeScript, Go and Rust expose configured authoring in alpha.5. Button state/style refinement, foreign Slider host accessibility and expanded builder styling remain open. Linux C Slider Value transport is verified with an independent AT-SPI client. Consistent size, text alignment, icons, rounding and shadows across controls remain open. |
+| Controls | Configured Badge artwork has a direct C route and a retained C container. The strict gallery WASM build and full headless browser gate passed on artifact `f728908e`, including configured artwork and child activation. All 42 representative touch cases also pass. Python, JavaScript, TypeScript, Go and Rust expose configured authoring in alpha.5. Linux X11 Slider Value requests pass through the optional immediate C adapter and retained SDL shared provider. Physical screen-reader validation and default binding package delivery remain open. Button state/style refinement, expanded builder styling and consistent size, alignment, icons, rounding and shadows across controls remain open. |
 | Date/time/color | Remaining parsing, formatting, bounds, keyboard, locale and accessibility contracts. Preserve existing locale/year navigation. |
 | Overlays | Finish Dialog host lifecycle and exercise installed retained builders on native hosts. Verify Popover on physical input devices and with native accessibility. Complete Popover appearance, HoverCard dismissal and both lifecycle contracts. Review explicit collapsed semantics. |
 | Tables | Table selection/sorting/resizing/themed cells/keyboard; DataTable virtualization, remote callbacks, semantics and consistent scrolling. |

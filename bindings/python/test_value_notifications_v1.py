@@ -50,7 +50,8 @@ class ValueNotifications(unittest.TestCase):
                 "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
                 "combobox-change", "menu-command", "date-change", "time-change", "color-change",
                 "command", "tree-change", "tree-activation", "input-submit", "disclosure-change",
-                "button-group-change",
+                "data-table-interaction", "data-table-geometry",
+                "data-table-selection-set", "data-table-row-header", "button-group-change",
             ))
             menu_notice, field_notice, activation, change = app.poll_interaction_notifications_v1()
             self.assertIsInstance(menu_notice, c.MenuCommandNotificationV1)
@@ -128,7 +129,8 @@ class ValueNotifications(unittest.TestCase):
             poll, available = app._value_notification_api_v1()
             with patch.object(app, "_value_notification_api_v1",
                               return_value=(poll, available & ~(1 << 16))), \
-                    patch.object(app, "supports_button_group_selection", return_value=False):
+                    patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
                 self.assertNotIn("command", app.interaction_notification_categories_v1())
                 changes = list(app.poll_interaction_notifications_v1())
             self.assertEqual([(e.kind, e.legacy.type) for e in changes],
@@ -150,7 +152,8 @@ class ValueNotifications(unittest.TestCase):
 
         with c.App() as app, \
                 patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << 16)), \
-                patch.object(app, "supports_button_group_selection", return_value=False):
+                patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
             with self.assertRaisesRegex(c.BridgeError, "invalid Command notification"):
                 next(app.poll_interaction_notifications_v1())
 
@@ -294,7 +297,8 @@ class ValueNotifications(unittest.TestCase):
         with c.App() as app, \
                 patch.object(app, "_value_notification_api_v1",
                              return_value=(poll, c._TREE_ACTIVATION_CATEGORY)), \
-                patch.object(app, "supports_button_group_selection", return_value=False):
+                patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
             with self.assertRaisesRegex(c.BridgeError, "invalid Tree activation notification"):
                 next(app.poll_interaction_notifications_v1())
 
@@ -338,7 +342,8 @@ class ValueNotifications(unittest.TestCase):
         with c.App() as app, \
                 patch.object(app, "_value_notification_api_v1",
                              return_value=(poll, c._TREE_CATEGORY)), \
-                patch.object(app, "supports_button_group_selection", return_value=False):
+                patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
             with self.assertRaisesRegex(c.BridgeError, "invalid Tree expansion notification"):
                 next(app.poll_interaction_notifications_v1())
 
@@ -405,7 +410,8 @@ class ValueNotifications(unittest.TestCase):
             poll, available = app._value_notification_api_v1()
             offered = (available & (1 << 13)) | (1 << 31)
             with patch.object(app, "_value_notification_api_v1", return_value=(poll, offered)), \
-                    patch.object(app, "supports_button_group_selection", return_value=False):
+                    patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
                 expected = ("date-change",) if offered & (1 << 13) else ()
                 self.assertEqual(app.interaction_notification_categories_v1(), expected)
                 day, accent = app.poll_interaction_notifications_v1()
@@ -438,7 +444,8 @@ class ValueNotifications(unittest.TestCase):
 
                 with self.subTest(producer=producer), \
                         patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << tag)), \
-                        patch.object(app, "supports_button_group_selection", return_value=False):
+                        patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
                     with self.assertRaisesRegex(c.BridgeError, r"invalid (Date|Time|Color) change"):
                         next(app.poll_interaction_notifications_v1())
 
@@ -462,7 +469,8 @@ class ValueNotifications(unittest.TestCase):
 
             with patch.object(app, "_value_notification_api_v1",
                               return_value=(checked_poll, 28 | (1 << 31))), \
-                    patch.object(app, "supports_button_group_selection", return_value=False):
+                    patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
                 self.assertEqual(app.interaction_notification_categories_v1(),
                                  ("scalar", "text", "selection"))
                 record, = app.poll_interaction_notifications_v1()
@@ -472,7 +480,8 @@ class ValueNotifications(unittest.TestCase):
             app.queue_text(" base")
             app.step()
             with patch.object(app, "_value_notification_api_v1", return_value=(poll, 1 << 31)), \
-                    patch.object(app, "supports_button_group_selection", return_value=False):
+                    patch.object(app, "supports_button_group_selection", return_value=False), \
+                    patch.object(app._api, "poll_collection", None):
                 self.assertEqual(app.interaction_notification_categories_v1(), ())
                 record, = app.poll_interaction_notifications_v1()
             self.assertIsInstance(record, c.LegacyNotificationV1)
@@ -496,7 +505,9 @@ class ValueNotifications(unittest.TestCase):
             app.mount(c.column().children(button))
             app.step()
             click(app, button)
-            poll = app._api.poll_button_group
+            name = ("poll_collection" if app.supports_data_table_selection_set_events()
+                    else "poll_button_group")
+            poll = getattr(app._api, name)
 
             def corrupt(*args):
                 status = poll(*args)
@@ -505,7 +516,7 @@ class ValueNotifications(unittest.TestCase):
                     out.change.event_index = 1
                 return status
 
-            with patch.object(app._api, "poll_button_group", side_effect=corrupt):
+            with patch.object(app._api, name, side_effect=corrupt):
                 with self.assertRaisesRegex(c.BridgeError, "invalid empty ButtonGroup"):
                     next(app.poll_interaction_notifications_v1())
 

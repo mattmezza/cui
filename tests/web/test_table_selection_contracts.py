@@ -104,6 +104,66 @@ def check_data_table_appearance(audit):
     assert cell_pixel(audit, first_column(audit, 30, 4)) == stripe_color
 
 
+def check_pinned_data_table(audit):
+    page = audit.page
+    page.set_viewport_size({'width': 390, 'height': 960})
+    audit.route('DataTable')
+    audit.configure('table-mode', 1)
+    audit.target('Storage', 29)
+    page.locator('#table-pin').select_option(label='Pin name column')
+    page.wait_for_function('''() => {
+        const find = name => Array.from(document.querySelectorAll('#accessible [role="columnheader"]'))
+            .some(header => header.getAttribute('aria-label') === name);
+        return find('File') && find('File details') && !find('Storage');
+    }''')
+
+    file_group = audit.target('File', 29)
+    name_header = audit.target('Name', 29)
+    name_cell = first_column(audit, 30, 1)
+    status_header = audit.target('Status', 29)
+    details_group = audit.target('File details', 29)
+    body = audit.target('Rows', 34)
+    assert file_group['f'][1] == name_header['f'][1] == name_cell['f'][1]
+    assert details_group['f'][1] == status_header['f'][1]
+    point = audit.point(body, rx=.8, ry=.4)
+    page.mouse.move(point['x'], point['y'])
+    page.mouse.wheel(24, 0)
+    page.wait_for_function('''id => {
+        const api = cuiGallery.exports;
+        return Array.from({length: api.gallery_semantic_count()}, (_, i) => i).some(
+            i => String(api.gallery_semantic_id(i)) === id && api.gallery_semantic(i, 18) >= 24);
+    }''', arg=body['id'])
+    for pinned in (file_group, name_header, name_cell):
+        assert audit.value(pinned, 1) == pinned['f'][1]
+    for scrolling in (details_group, status_header):
+        assert audit.value(scrolling, 1) == scrolling['f'][1] - 24
+
+    audit.configure('table-pin', 0)
+    audit.target('Storage', 29)
+    assert not any(header['name'] == 'File' and header['f'][0] == 29 for header in audit.snapshot())
+    audit.configure('table-mode', 0)
+    page.set_viewport_size({'width': 1280, 'height': 900})
+
+
+def check_loading_data_table(audit):
+    audit.configure('table-mode', 2)
+    grid = audit.target('Workspace files', 31)
+    status = audit.target('Loading rows', 19)
+    assert grid['f'][5] and grid['f'][14] and status['f'][14]
+    assert not any(item['f'][0] == 30 for item in audit.snapshot())
+    header = audit.target('Name', 29)
+    assert header['f'][5]
+    audit.tap(header)
+    assert audit.value(header, 8) == header['f'][8]
+
+    audit.configure('table-mode', 3)
+    assert not audit.target('No rows', 19)['f'][14]
+    assert not audit.target('Workspace files', 31)['f'][14]
+    audit.configure('table-mode', 0)
+    assert not audit.target('Name', 29)['f'][5]
+    first_column(audit, 30, 1)
+
+
 def visible_data_cells(audit):
     body = audit.target('Rows', 34)
     top, bottom = body['f'][2], body['f'][2] + body['f'][4]
@@ -302,6 +362,8 @@ def main():
    appearance = Audit(browser,f'http://127.0.0.1:{server.server_port}')
    check_table_appearance(appearance)
    check_data_table_appearance(appearance)
+   check_pinned_data_table(appearance)
+   check_loading_data_table(appearance)
    check_live_data_table(appearance)
    check_paged_data_table(appearance)
    assert appearance.page.evaluate('cuiGallery.exports.gallery_error()') == 0

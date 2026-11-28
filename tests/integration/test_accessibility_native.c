@@ -3,6 +3,9 @@
 #include "../../src/core/cui_ordered_input_internal.h"
 #include "cui/cui_accessibility.h"
 #include "cui/cui_base_slider_model.h"
+#ifdef CUI_A11Y_TEST_CHOICES
+#include "cui/cui_choice.h"
+#endif
 #include "cui/cui_sdl3.h"
 #include "cui_accessibility_test.h"
 #include <SDL3/SDL.h>
@@ -19,6 +22,7 @@
 #include <threads.h>
 #include <time.h>
 #include <unistd.h>
+enum { WINDOW_WIDTH = 320, WINDOW_HEIGHT = 360 };
 typedef struct {
     unsigned clicks;
     bool checked;
@@ -26,6 +30,11 @@ typedef struct {
     size_t pending;
     unsigned slider_requests;
     double slider_value, slider_request;
+#ifdef CUI_A11Y_TEST_CHOICES
+    cui_id selected_option, menu_command, selected_tab;
+    cui_component_event_source command_source;
+    unsigned commands, primary_actions;
+#endif
 } report;
 typedef struct {
     thrd_t ui_thread;
@@ -78,9 +87,75 @@ static bool time_focus_child(void *user, cui_id child) {
     *(cui_id *)user = child;
     return true;
 }
+#ifdef CUI_A11Y_TEST_CHOICES
+enum {
+    SELECT = 50,
+    OPTION_FIRST,
+    OPTION_SECOND,
+    MENU,
+    COMMAND_FIRST,
+    COMMAND_SECOND,
+    COMMAND_DISABLED,
+    DROPDOWN,
+    DROPDOWN_ACTION,
+    DROPDOWN_TRIGGER,
+    DROPDOWN_COMMAND,
+    TABS,
+    TAB_FIRST,
+    TAB_SECOND
+};
+typedef struct {
+    cui_choice_popup select, menu;
+    cui_menu_tree_state dropdown;
+    cui_id menu_action, dropdown_action;
+} choice_controls;
+
+static void record_command(void *user, const cui_menu_command *command) {
+    report *state = user;
+    state->commands++;
+    state->menu_command = command->command;
+    state->command_source = command->event.source;
+    assert(command->event.flags & CUI_COMPONENT_EVENT_HAS_SOURCE);
+}
+
+static void render_choices(cui_context *ui, choice_controls *choices, report *state) {
+    const cui_theme theme = cui_theme_light();
+    const cui_choice_popup_options popup = {
+        .viewport = {0, 0, WINDOW_WIDTH, WINDOW_HEIGHT}, .width = 190, .dt = .01f};
+    const cui_choice_item options[] = {{OPTION_FIRST, {"First option", 12}, false},
+                                       {OPTION_SECOND, {"Second option", 13}, false}};
+    const cui_choice_item commands[] = {{COMMAND_FIRST, {"First command", 13}, false},
+                                        {COMMAND_SECOND, {"Second command", 14}, false},
+                                        {COMMAND_DISABLED, {"Disabled command", 16}, true}};
+    const cui_menu_entry exports[] = {{.id = DROPDOWN_COMMAND, .label = {"Export JSON", 11}}};
+    const cui_menu_command_handler handler = {record_command, state};
+    cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){20, 204, 280, 150});
+    cui_select(ui, SELECT, &theme, cui_string("Native options"), cui_string("Choose"), options,
+               sizeof options / sizeof *options, &state->selected_option, &choices->select, popup);
+    cui_menu_events(ui, MENU, &theme, cui_string("Native commands"), commands,
+                    sizeof commands / sizeof *commands, &choices->menu_action, &choices->menu,
+                    popup, handler);
+    cui_dropdown_event_result split = cui_dropdown_button_events(
+        ui, DROPDOWN, DROPDOWN_ACTION, DROPDOWN_TRIGGER, &theme, cui_string("Export workspace"),
+        cui_string("Export formats"), exports, sizeof exports / sizeof *exports,
+        &choices->dropdown_action, &choices->dropdown,
+        (cui_dropdown_button_options){.variant = CUI_DROPDOWN_BUTTON_LINK,
+                                      .menu = {.popup = popup}},
+        (cui_dropdown_event_handlers){.menu = handler});
+    if (split.legacy.action_activated)
+        state->primary_actions++;
+    const cui_choice_item tabs[] = {{TAB_FIRST, {"First tab", 9}, false},
+                                    {TAB_SECOND, {"Second tab", 10}, false}};
+    cui_tabs(ui, TABS, &theme, tabs, sizeof tabs / sizeof *tabs, &state->selected_tab,
+             (cui_tabs_options){.manual_activation = true}, NULL, NULL);
+    cui_end_box(ui);
+}
+#endif
+
 static int provider(int commands, int output) {
     assert(SDL_Init(SDL_INIT_VIDEO));
-    cui_sdl3 *backend = cui_sdl3_create("CUI native accessibility fixture", 320, 200, NULL);
+    cui_sdl3 *backend =
+        cui_sdl3_create("CUI native accessibility fixture", WINDOW_WIDTH, WINDOW_HEIGHT, NULL);
     assert(backend);
     int window_count = 0;
     SDL_Window **windows = SDL_GetWindows(&window_count);
@@ -89,7 +164,7 @@ static int provider(int commands, int output) {
     SDL_free(windows);
     assert(SDL_SetWindowPosition(w, 60, 80));
     SDL_RaiseWindow(w);
-    cui_context *ui = cui_create((cui_config){.width = 320, .height = 200});
+    cui_context *ui = cui_create((cui_config){.width = WINDOW_WIDTH, .height = WINDOW_HEIGHT});
     assert(ui);
     wake_probe probe = {.ui_thread = thrd_current()};
     atomic_init(&probe.calls, 0);
@@ -100,6 +175,14 @@ static int provider(int commands, int output) {
     assert(bridge);
     assert(fcntl(commands, F_SETFL, O_NONBLOCK) != -1);
     report state = {.slider_value = 30};
+#ifdef CUI_A11Y_TEST_CHOICES
+    state.selected_option = OPTION_FIRST;
+    state.selected_tab = TAB_FIRST;
+    choice_controls choices = {.menu_action = COMMAND_FIRST};
+    cui_choice_popup_init(&choices.select, 710);
+    cui_choice_popup_init(&choices.menu, 711);
+    cui_menu_tree_init(&choices.dropdown, 712);
+#endif
     cui_slider_model_state_v1 slider;
     assert(cui_slider_model_state_init_v1(sizeof(slider), &slider));
     cui_id segment = DEPARTURE_HOUR;
@@ -131,8 +214,8 @@ static int provider(int commands, int output) {
         }
         if (!hold)
             cui_accessibility_drain(bridge, ui);
-        assert(cui_core_begin_ordered_frame(ui, 320, 200, .01f, &departure, 1));
-        cui_begin_box(ui, 1, (cui_box){.width = 320, .height = 200});
+        assert(cui_core_begin_ordered_frame(ui, WINDOW_WIDTH, WINDOW_HEIGHT, .01f, &departure, 1));
+        cui_begin_box(ui, 1, (cui_box){.width = WINDOW_WIDTH, .height = WINDOW_HEIGHT});
         char frame_label[32] = "Native button";
         if (present)
             node(ui, 42, CUI_ROLE_BUTTON, frame_label, (cui_rect){20, 30, 100, 30}, disabled, NULL,
@@ -187,13 +270,17 @@ static int provider(int commands, int output) {
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_HOUR, cui_string("٠٩")));
         assert(cui_set_semantic_text_value_v1(ui, DEPARTURE_MINUTE, cui_string("٣٠")));
         cui_core_ordered_publish(ui, DEPARTURE);
+#ifdef CUI_A11Y_TEST_CHOICES
+        render_choices(ui, &choices, &state);
+#endif
         cui_end_box(ui);
         cui_end_frame(ui);
         assert(cui_last_error(ui) == CUI_OK);
         state.focus = cui_focused(ui);
         cui_accessibility_window window;
         assert(cui_sdl3_accessibility_window(backend, &window));
-        assert(window.has_screen_position && window.inner.w == 320 && window.inner.h == 200);
+        assert(window.has_screen_position && window.inner.w == WINDOW_WIDTH &&
+               window.inner.h == WINDOW_HEIGHT);
         /* Xvfb has no WM; SDL's actual input focus remains the host source. */
         assert(cui_accessibility_update(bridge, ui, window));
         state.pending = cui_accessibility_get_stats(bridge).pending;
@@ -271,6 +358,109 @@ static void click(AtspiAccessible *node) {
     assert(clicked);
     g_object_unref(action);
 }
+#ifdef CUI_A11Y_TEST_CHOICES
+static AtspiAccessible *wait_for_choice(AtspiAccessible *root, const char *name) {
+    for (unsigned attempt = 0; attempt < 40; ++attempt) {
+        AtspiAccessible *choice = find(root, name, 0);
+        if (choice)
+            return choice;
+        sleep_ms(25);
+    }
+    fprintf(stderr, "Missing AT-SPI node: %s\n", name);
+    abort();
+}
+
+static void focus_choice(AtspiAccessible *choice) {
+    GError *error = NULL;
+    AtspiComponent *component = atspi_accessible_get_component_iface(choice);
+    assert(component && atspi_component_grab_focus(component, &error) && !error);
+    g_object_unref(component);
+}
+
+static void test_choice_controls(AtspiAccessible *desktop, int output) {
+    AtspiAccessible *select = wait_for_choice(desktop, "Native options");
+    click(select);
+    AtspiAccessible *second = wait_for_choice(desktop, "Second option");
+    focus_choice(second);
+    sleep_ms(150);
+    report state = latest(output);
+    assert(state.focus == OPTION_SECOND && state.selected_option == OPTION_FIRST);
+    AtspiAccessible *first = wait_for_choice(desktop, "First option");
+    click(first);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.selected_option == OPTION_FIRST && state.focus == SELECT);
+    g_object_unref(second);
+    g_object_unref(first);
+    click(select);
+    second = wait_for_choice(desktop, "Second option");
+    click(second);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.selected_option == OPTION_SECOND && state.focus == SELECT);
+    g_object_unref(second);
+    g_object_unref(select);
+
+    AtspiAccessible *menu = wait_for_choice(desktop, "Native commands");
+    click(menu);
+    AtspiAccessible *command = wait_for_choice(desktop, "Second command");
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.focus == COMMAND_FIRST && state.commands == 0);
+    GError *error = NULL;
+    assert(atspi_accessible_get_role(command, &error) == ATSPI_ROLE_MENU_ITEM && !error);
+    AtspiAccessible *disabled = wait_for_choice(desktop, "Disabled command");
+    AtspiAction *actions = atspi_accessible_get_action_iface(disabled);
+    if (actions) {
+        assert(atspi_action_get_n_actions(actions, &error) == 0 && !error);
+        g_object_unref(actions);
+    }
+    g_object_unref(disabled);
+    click(command);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.focus == MENU && state.commands == 1 && state.menu_command == COMMAND_SECOND);
+    assert(state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    g_object_unref(command);
+    g_object_unref(menu);
+
+    AtspiAccessible *action = wait_for_choice(desktop, "Export workspace");
+    AtspiAccessible *trigger = wait_for_choice(desktop, "Export formats");
+    assert(atspi_accessible_get_role(action, &error) == ATSPI_ROLE_LINK && !error);
+    assert(atspi_accessible_get_role(trigger, &error) == ATSPI_ROLE_LINK && !error);
+    click(action);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.primary_actions == 1 && state.commands == 1);
+    click(trigger);
+    AtspiAccessible *format = wait_for_choice(desktop, "Export JSON");
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.primary_actions == 1 && state.commands == 1);
+    click(format);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.focus == DROPDOWN_TRIGGER && state.primary_actions == 1 && state.commands == 2);
+    assert(state.menu_command == DROPDOWN_COMMAND &&
+           state.command_source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    g_object_unref(format);
+    g_object_unref(trigger);
+    g_object_unref(action);
+
+    AtspiAccessible *tab = wait_for_choice(desktop, "Second tab");
+    assert(atspi_accessible_get_role(tab, &error) == ATSPI_ROLE_PAGE_TAB && !error);
+    focus_choice(tab);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.focus == TAB_SECOND && state.selected_tab == TAB_FIRST);
+    click(tab);
+    sleep_ms(150);
+    state = latest(output);
+    assert(state.focus == TAB_SECOND && state.selected_tab == TAB_SECOND);
+    g_object_unref(tab);
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--provider") == 0)
         return provider(atoi(argv[2]), atoi(argv[3]));
@@ -399,6 +589,9 @@ int main(int argc, char **argv) {
     g_object_unref(minute_component);
     g_object_unref(minute);
     g_object_unref(time);
+#ifdef CUI_A11Y_TEST_CHOICES
+    test_choice_controls(desktop, output[0]);
+#endif
     assert(write(command[1], "d", 1) == 1);
     sleep_ms(150);
     AtspiAction *actions = atspi_accessible_get_action_iface(button);

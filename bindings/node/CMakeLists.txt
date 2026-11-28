@@ -674,6 +674,35 @@ if(CUI_NODE_TSC_EXECUTABLE)
   --node "${NODE_EXECUTABLE}" --output ${CMAKE_CURRENT_BINARY_DIR}/keyed-data-table-types)
 endif()
 
+add_test(NAME node_data_table_interactions COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE} --test
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/data-table-interactions.test.cjs)
+add_test(NAME node_data_table_interactions_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/data-table-interactions.cjs)
+add_test(NAME node_data_table_content_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/data-table-interactions.cjs --content)
+add_test(NAME node_data_table_selection_set COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE} --test
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/data-table-selection-set.test.cjs)
+add_test(NAME node_data_table_selection_set_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/data-table-interactions.cjs --multi)
+if(CUI_NODE_TSC_EXECUTABLE)
+ add_test(NAME node_data_table_interactions_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}"
+  --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/data-table-interactions.types.ts)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_library(cui_node_data_table_interaction_fixture SHARED ../tests/data_table_interaction_provider.c)
+ target_include_directories(cui_node_data_table_interaction_fixture PRIVATE ../../include)
+ target_compile_options(cui_node_data_table_interaction_fixture PRIVATE -Wall -Wextra -Wpedantic -Werror)
+ add_test(NAME node_data_table_interactions_protocol COMMAND ${CMAKE_COMMAND} -E env
+  LD_PRELOAD=$<TARGET_FILE:cui_node_data_table_interaction_fixture>
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/data-table-interactions-protocol.test.cjs)
+endif()
 add_test(NAME node_data_table_paging COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE} --test
  ${CMAKE_CURRENT_SOURCE_DIR}/test/data-table-paging.test.cjs)

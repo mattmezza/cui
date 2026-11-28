@@ -583,13 +583,13 @@ static void card_shadows(bool source) {
     check_shadow_target(app, note);
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_box_shadows_v1 empty = {.struct_size = sizeof empty, .schema_version = 1};
-    cui_bridge_box_shadows_v1 style = {.struct_size = sizeof style,
-                                      .schema_version = 1,
-                                      .count = 2,
-                                      .top_left = 9,
-                                      .bottom_right = 3,
-                                      .layers = {{0, 4, 2, 0, 0, 0x112233ff},
-                                                 {1, 1, 1, 0, 1, 0x11223380}}};
+    cui_bridge_box_shadows_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .count = 2,
+        .top_left = 9,
+        .bottom_right = 3,
+        .layers = {{0, 4, 2, 0, 0, 0x112233ff}, {1, 1, 1, 0, 1, 0x11223380}}};
     assert(cui_bridge_set_box_shadows_v1(app, note, sizeof style, &style) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof style,
@@ -649,8 +649,8 @@ static const cui_draw_command *find_paint(cui_rect bounds, cui_draw_type type, u
     cui_color color = bridge_rgba_color(rgba);
     for (size_t i = 0; i < submitted.count; ++i) {
         const cui_draw_command *cmd = &submitted.commands[i];
-        if (cmd->type == type && same_rect(cmd->bounds, bounds) &&
-            cmd->color.r == color.r && cmd->color.g == color.g && cmd->color.b == color.b)
+        if (cmd->type == type && same_rect(cmd->bounds, bounds) && cmd->color.r == color.r &&
+            cmd->color.g == color.g && cmd->color.b == color.b)
             return cmd;
     }
     return NULL;
@@ -701,10 +701,9 @@ static void card_surface(bool source) {
     cui_bridge_notification_card_style_v1 style = {
         .struct_size = sizeof style,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1,
+        .fields =
+            CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 | CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 |
+            CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1 | CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1,
         .fill_rgba = fill,
         .border_rgba = border,
         .border_width = 3,
@@ -757,8 +756,11 @@ static void card_surface(bool source) {
     check_card_pixels(rect, fill, border, false);
 
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_CARD, 0};
-    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow, .schema_version = 1, .count = 1,
-                                        .top_left = 4, .layers = {{-10, 0, 0, 0, 0, 0x201080ff}}};
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                        .schema_version = 1,
+                                        .count = 1,
+                                        .top_left = 4,
+                                        .layers = {{-10, 0, 0, 0, 0, 0x201080ff}}};
     assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof shadow,
                                                 &shadow) == CUI_BRIDGE_OK);
     step(app);
@@ -819,7 +821,8 @@ static void card_surface(bool source) {
     assert(find_paint(cui_bounds(app->ui, card), CUI_DRAW_RECT, themed_fill));
     expect_empty(app);
     assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
-    assert(cui_bridge_notification_set_card_style_v1(app, note, 0, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_notification_set_card_style_v1(app, note, 0, NULL) ==
+           CUI_BRIDGE_STALE_HANDLE);
     cui_bridge_destroy(app);
 }
 
@@ -847,10 +850,10 @@ static uint64_t icon_mask(const cui_draw_command *d) {
 
 static void pointer_close(cui_bridge_app *app, cui_event_type type, cui_rect rect) {
     assert(cui_queue_event(app->ui, (cui_event){.type = type,
-                                               .x = rect.x + rect.w / 2,
-                                               .y = rect.y + rect.h / 2,
-                                               .pointer_type = CUI_POINTER_MOUSE,
-                                               .pointer_id = 1}));
+                                                .x = rect.x + rect.w / 2,
+                                                .y = rect.y + rect.h / 2,
+                                                .pointer_type = CUI_POINTER_MOUSE,
+                                                .pointer_id = 1}));
 }
 
 static void close_key(cui_bridge_app *app, cui_key key) {
@@ -876,15 +879,12 @@ static void close_surface(void) {
     cui_bridge_notification_close_style_v1 style = {
         .struct_size = sizeof style,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1,
+        .fields =
+            CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_COLOR_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_CORNERS_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_V1,
         .fill_rgba = idle,
         .hover_rgba = hover,
         .pressed_rgba = pressed,
@@ -892,7 +892,9 @@ static void close_surface(void) {
         .focus_rgba = focus,
         .cursor = CUI_BRIDGE_CURSOR_CROSSHAIR_V1,
         .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1,
-        .top_left = 5, .bottom_left = 4, .bottom_right = 3,
+        .top_left = 5,
+        .bottom_left = 4,
+        .bottom_right = 3,
         .icon_key = "check"};
     assert(cui_bridge_notification_close_style_v1_size() == sizeof style);
     assert(cui_bridge_notification_set_close_style_v1(app, root, sizeof style, &style) ==
@@ -974,9 +976,11 @@ static void close_surface(void) {
     expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
     expect_empty(app);
 
-    cui_bridge_notification_card_style_v1 card_style = {
-        .struct_size = sizeof card_style, .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1, .fill_rgba = 0x405070ff};
+    cui_bridge_notification_card_style_v1 card_style = {.struct_size = sizeof card_style,
+                                                        .schema_version = 1,
+                                                        .fields =
+                                                            CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1,
+                                                        .fill_rgba = 0x405070ff};
     assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof card_style, &card_style) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_notification_set_close_style_v1(app, note, 0, NULL) == CUI_BRIDGE_OK);
@@ -1008,7 +1012,8 @@ static void close_surface(void) {
     expect_event(app, note, CUI_BRIDGE_EVENT_CLOSE);
     expect_empty(app);
     assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
-    assert(cui_bridge_notification_set_close_style_v1(app, note, 0, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_notification_set_close_style_v1(app, note, 0, NULL) ==
+           CUI_BRIDGE_STALE_HANDLE);
     cui_bridge_destroy(app);
 }
 
@@ -1019,19 +1024,23 @@ static void legacy_close_surface(void) {
     cui_bridge_node note = add(app, row, CUI_BRIDGE_NOTIFICATION, "note", "Draft");
     check_shadow_target(app, note);
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_CARD, 0};
-    cui_bridge_box_shadows_v1 shadow = {
-        .struct_size = sizeof shadow, .schema_version = 1, .count = 1,
-        .layers = {{0, 4, 1, 0, 0, 0x913860ff}}};
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                        .schema_version = 1,
+                                        .count = 1,
+                                        .layers = {{0, 4, 1, 0, 0, 0x913860ff}}};
     assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof shadow,
                                                 &shadow) == CUI_BRIDGE_OK);
-    cui_bridge_notification_card_style_v1 card_style = {
-        .struct_size = sizeof card_style, .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1, .fill_rgba = 0x405070ff};
+    cui_bridge_notification_card_style_v1 card_style = {.struct_size = sizeof card_style,
+                                                        .schema_version = 1,
+                                                        .fields =
+                                                            CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1,
+                                                        .fill_rgba = 0x405070ff};
     assert(cui_bridge_notification_set_card_style_v1(app, note, sizeof card_style, &card_style) ==
            CUI_BRIDGE_OK);
-    cui_bridge_notification_close_style_v1 style = {
-        .struct_size = sizeof style, .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1, .fill_rgba = 0x304a68ff};
+    cui_bridge_notification_close_style_v1 style = {.struct_size = sizeof style,
+                                                    .schema_version = 1,
+                                                    .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1,
+                                                    .fill_rgba = 0x304a68ff};
     assert(cui_bridge_set_responsive_notifications_v1(app, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_notification_set_close_style_v1(app, note, sizeof style, &style) ==
            CUI_BRIDGE_OK);
@@ -1068,9 +1077,10 @@ static void hidden_card_shadow(void) {
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "note", "Draft ready");
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_CARD, 0};
-    cui_bridge_box_shadows_v1 style = {
-        .struct_size = sizeof style, .schema_version = 1, .count = 1,
-        .layers = {{0, 4, 2, 0, 0, 0x112233ff}}};
+    cui_bridge_box_shadows_v1 style = {.struct_size = sizeof style,
+                                       .schema_version = 1,
+                                       .count = 1,
+                                       .layers = {{0, 4, 2, 0, 0, 0x112233ff}}};
     assert(cui_bridge_set_target_box_shadows_v1(app, note, sizeof target, &target, sizeof style,
                                                 &style) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);

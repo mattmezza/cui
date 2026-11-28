@@ -238,9 +238,9 @@ static cui_bridge_notification_v1 read_menu_notification(cui_bridge_app *app) {
     cui_bridge_notification_v1 value;
     char text[1];
     uint32_t required;
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
-                                                 &value, text, sizeof text,
-                                                 &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value,
+                                                 CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &value, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
     assert(value.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && value.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME &&
            value.frame_sequence && value.frame_sequence == value.legacy.frame_sequence &&
            required == 1 && !text[0] && !value.text_length && !value.legacy.text_length);
@@ -259,7 +259,8 @@ static void check_menu_command(cui_bridge_notification_v1 value, cui_bridge_kind
            value.payload.menu_command.command.generation == item.generation);
     assert(value.payload.menu_command.flags ==
            (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
-    assert(value.payload.menu_command.source == source && value.payload.menu_command.event_index == index);
+    assert(value.payload.menu_command.source == source &&
+           value.payload.menu_command.event_index == index);
 }
 
 static void menu_commands(void) {
@@ -330,8 +331,8 @@ static void menu_aggregate_and_lifetime(void) {
     memcpy(&value, &before, sizeof value);
     char text = 'x';
     uint32_t required = 0;
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, CUI_BRIDGE_VALUE_MENU_COMMAND_V1,
-                                                 &value, &text, 0,
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value,
+                                                 CUI_BRIDGE_VALUE_MENU_COMMAND_V1, &value, &text, 0,
                                                  &required) == CUI_BRIDGE_CAPACITY);
     assert(required == 1 && text == 'x' && !memcmp(&value, &before, sizeof value));
     value = read_menu_notification(app);
@@ -349,19 +350,20 @@ static void menu_aggregate_and_lifetime(void) {
 
 static void combined_notification_views(void) {
     cui_bridge_status status;
-    cui_bridge_app *app = cui_bridge_create(
-        &(cui_bridge_options){.struct_size = sizeof(cui_bridge_options),
-                              .abi_version = CUI_BRIDGE_ABI_VERSION,
-                              .backend = CUI_BRIDGE_BACKEND_NONE,
-                              .width = 800,
-                              .height = 600},
-        &status);
+    cui_bridge_app *app =
+        cui_bridge_create(&(cui_bridge_options){.struct_size = sizeof(cui_bridge_options),
+                                                .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                                .backend = CUI_BRIDGE_BACKEND_NONE,
+                                                .width = 800,
+                                                .height = 600},
+                          &status);
     assert(app && status == CUI_BRIDGE_OK);
     cui_bridge_node root, menu, command, field, group, button;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_MENU, "menu", &menu) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, menu, CUI_BRIDGE_ITEM, "command", &command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, menu, CUI_BRIDGE_ITEM, "command", &command) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, menu, "Export") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, command, "CSV") == CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, "name", &field) == CUI_BRIDGE_OK);
@@ -394,8 +396,9 @@ static void combined_notification_views(void) {
                                                         sizeof text, &bytes, NULL, 0,
                                                         &count) == CUI_BRIDGE_OK);
     assert(note.notification.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
-           note.notification.node.slot == field.slot && note.notification.frame_sequence > menu_frame &&
-           bytes == sizeof("Report") && !strcmp(text, "Report") && count == 0 && !note.change.mode);
+           note.notification.node.slot == field.slot &&
+           note.notification.frame_sequence > menu_frame && bytes == sizeof("Report") &&
+           !strcmp(text, "Report") && count == 0 && !note.change.mode);
     uint64_t text_frame = note.notification.frame_sequence;
 
     assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, mask, &note, text,
@@ -420,7 +423,8 @@ static void combined_notification_views(void) {
                                                         sizeof text, &bytes, &selected, 1,
                                                         &count) == CUI_BRIDGE_OK);
     assert(note.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
-           note.notification.node.slot == group.slot && note.notification.frame_sequence == click_frame &&
+           note.notification.node.slot == group.slot &&
+           note.notification.frame_sequence == click_frame &&
            note.change.mode == CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1 &&
            note.change.selected_count == 1 && count == 1 && selected.slot == button.slot &&
            selected.generation == button.generation);
@@ -521,15 +525,14 @@ static void combobox_typed_reasons(void) {
     uint32_t required = 0;
     assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, 3,
                                                  &required) == CUI_BRIDGE_CAPACITY);
-    assert(required == 4 && !memcmp(&value, &before, sizeof value) &&
-           !strcmp(text, "untouched"));
+    assert(required == 4 && !memcmp(&value, &before, sizeof value) && !strcmp(text, "untouched"));
     assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, required,
                                                  &required) == CUI_BRIDGE_OK);
     check_combobox_notice(value, group, first, CUI_BRIDGE_COMBOBOX_QUERY_V1);
     assert(!strcmp(text, "Sec") && value.text_length == 3 && value.legacy.text_length == 3);
     const uint64_t frame = value.frame_sequence;
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
-                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     check_combobox_notice(value, group, second, CUI_BRIDGE_COMBOBOX_SELECTION_V1);
     assert(value.frame_sequence == frame && !strcmp(text, "Sec"));
     empty(app);
@@ -539,8 +542,8 @@ static void combobox_typed_reasons(void) {
     open(app, group);
     assert(cui_bridge_queue_text(app, "\xc3\xa9") == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
-                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     check_combobox_notice(value, group, (cui_bridge_node){0}, CUI_BRIDGE_COMBOBOX_QUERY_V1);
     assert(!strcmp(text, "\xc3\xa9") && value.text_length == 2 && required == 3);
     assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
@@ -555,8 +558,8 @@ static void combobox_typed_reasons(void) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
     assert(cui_bridge_get_selected(app, group, &current) == CUI_BRIDGE_OK &&
            current.slot == second.slot);
-    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text,
-                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof value, mask, &value, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
     check_combobox_notice(value, group, first, CUI_BRIDGE_COMBOBOX_QUERY_V1);
     empty(app);
     cui_bridge_destroy(app);

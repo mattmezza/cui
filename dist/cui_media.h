@@ -666,8 +666,8 @@ typedef struct {
     bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
 } cui_notification_retained_hooks;
 bool cui_notifications_retained(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
-                                cui_rect, double, bool responsive,
-                                cui_notification_retained_hooks, cui_notification_advance *);
+                                cui_rect, double, bool responsive, cui_notification_retained_hooks,
+                                cui_notification_advance *);
 #endif
 
 /* SPDX-License-Identifier: MIT */

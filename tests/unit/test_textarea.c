@@ -565,11 +565,14 @@ static void test_percentage_column_rewrap(void) {
     for (size_t i = 0; i < sizeof widths / sizeof widths[0]; ++i) {
         float viewport = widths[i];
         assert(cui_begin_frame(ui, viewport, 300, .016f));
-        cui_begin_box(ui, 20, (cui_box){.width = 1, .width_percent = true, .padding = 8,
-                                       .row = true});
-        cui_begin_box(ui, 21, (cui_box){.width = .75f, .width_percent = true,
-                                       .custom_padding = true,
-                                       .padding_edges = {.left = 7, .right = 13}, .gap = 4});
+        cui_begin_box(ui, 20,
+                      (cui_box){.width = 1, .width_percent = true, .padding = 8, .row = true});
+        cui_begin_box(ui, 21,
+                      (cui_box){.width = .75f,
+                                .width_percent = true,
+                                .custom_padding = true,
+                                .padding_edges = {.left = 7, .right = 13},
+                                .gap = 4});
         cui_begin_box(ui, 22, (cui_box){.width = .5f, .width_percent = true, .padding = 4});
         assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
                             (cui_textarea_options){.width = -1, .auto_grow = true})
@@ -709,7 +712,8 @@ static void test_default_width_rewrap(void) {
         if (command->type != CUI_DRAW_RECT || command->bounds.h != 20)
             continue;
         if (command->color.r == 17 && command->color.g == 91 && command->color.b == 203) {
-            assert(command->bounds.x == ime.x && command->bounds.y == ime.y && command->bounds.w == 1);
+            assert(command->bounds.x == ime.x && command->bounds.y == ime.y &&
+                   command->bounds.w == 1);
             caret = true;
         } else if (command->bounds.x == state.viewport.x && command->bounds.y == state.viewport.y &&
                    command->bounds.w == 200)

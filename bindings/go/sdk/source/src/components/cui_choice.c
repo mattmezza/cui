@@ -712,7 +712,8 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
             ui, items[i].id,
             (cui_semantic_details){.selected = items[i].id == *selected,
                                    .controls = items[i].id ^ UINT64_C(0x691a17db80e22f45),
-                                   .parent = list_id});
+                                   .parent = list_id,
+                                   .pointer_activatable = !options.disabled && !items[i].disabled});
         if (items[i].id == *selected && !items[i].disabled)
             active = i;
     }
@@ -1154,8 +1155,11 @@ static void cui_choice_paint_list(cui_context *ui, cui_id container, const cui_t
         cui_end_box(ui);
         cui_end_box(ui);
         cui_update_semantic(ui, items[i].id, checked, (float)i);
-        cui_set_semantic_details(ui, items[i].id,
-                                 (cui_semantic_details){.selected = checked, .parent = container});
+        cui_set_semantic_details(
+            ui, items[i].id,
+            (cui_semantic_details){.selected = checked,
+                                   .parent = container,
+                                   .pointer_activatable = !options.menu && !disabled});
     }
     if (overlay)
         cui_scrollbar_overlay_paint(ui, container, theme, 0, state->first_visible * metrics->height,
@@ -2724,32 +2728,14 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
                                                 d.indicator_size};
     }
     state->drag_scroll = options.menu.drag_scroll;
-    if (metadata)
-        result = cui_choice_dropdown_submit_metadata(
-            ui, options.hide_action ? 0 : action_id, options.hide_menu ? 0 : trigger_id,
-            action_name, menu_name, items, count, menu_action, state,
-            options.disabled || options.menu.popup.disabled, options.action_disabled,
-            options.action_loading, options.menu.popup.dt, options.menu.keep_open_checks, handlers,
-            observed, metadata);
-    else if (observed) {
-        *observed = cui_base_dropdown_button_events(
-            ui, options.hide_action ? 0 : action_id, options.hide_menu ? 0 : trigger_id,
-            action_name, menu_name, items, count, menu_action, state,
-            options.disabled || options.menu.popup.disabled, options.action_disabled,
-            options.action_loading, options.menu.popup.dt, options.menu.keep_open_checks, handlers);
-        result = observed->legacy;
-    } else
-        result = cui_base_dropdown_button(
-            ui, options.hide_action ? 0 : action_id, options.hide_menu ? 0 : trigger_id,
-            action_name, menu_name, items, count, menu_action, state,
-            options.disabled || options.menu.popup.disabled, options.action_disabled,
-            options.action_loading, options.menu.popup.dt, options.menu.keep_open_checks);
-    if (options.variant == CUI_DROPDOWN_BUTTON_LINK) {
-        if (!options.hide_action)
-            cui_set_semantic_role(ui, action_id, CUI_ROLE_LINK);
-        if (!options.hide_menu)
-            cui_set_semantic_role(ui, trigger_id, CUI_ROLE_LINK);
-    }
+    /* Register the published role before Core validates routed accessibility actions. */
+    cui_role role = options.variant == CUI_DROPDOWN_BUTTON_LINK ? CUI_ROLE_LINK : CUI_ROLE_BUTTON;
+    result = cui_choice_dropdown_submit(
+        ui, options.hide_action ? 0 : action_id, options.hide_menu ? 0 : trigger_id, action_name,
+        menu_name, items, count, menu_action, state,
+        options.disabled || options.menu.popup.disabled, options.action_disabled,
+        options.action_loading, options.menu.popup.dt, options.menu.keep_open_checks, handlers,
+        observed, metadata, role);
     bool all_disabled = options.disabled || options.menu.popup.disabled;
     bool action_disabled = all_disabled || options.action_disabled || options.action_loading;
     bool pair_surfaced = state->overlay.open ||

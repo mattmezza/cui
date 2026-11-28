@@ -13,6 +13,34 @@ from test_touch_components import Audit
 from test_questionnaire_progress_gallery import compile_usage
 
 
+def check_link_accessibility(a):
+    a.configure('dropdown-names', '1')
+    a.configure('dropdown-variant', '9')
+    a.configure('dropdown-skip', '0')
+    mirror = a.page.locator('#accessible')
+    action = mirror.get_by_role('link', name='Exporter le projet', exact=True)
+    trigger = mirror.get_by_role('link', name='Autres exports', exact=True)
+    before = a.page.evaluate('cuiGallery.exports.gallery_clicks()')
+    action.evaluate('e=>e.click()')
+    a.page.wait_for_function('n=>cuiGallery.exports.gallery_clicks()===n', arg=before + 1)
+    trigger.evaluate('e=>e.click()')
+    a.page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+
+    export = mirror.get_by_role('menuitem', name='Export', exact=True)
+    focused = a.target('Export', 16)
+    assert not focused['f'][7]
+    export.evaluate('e=>e.focus()')
+    a.page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=focused['i'])
+    assert mirror.get_by_role('menuitem', name='JSON', exact=True).count() == 0
+    export.evaluate('e=>e.click()')
+    child = mirror.get_by_role('menuitem', name='JSON', exact=True)
+    child.wait_for(state='attached')
+    child.evaluate('e=>e.click()')
+    a.page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+    assert 'Actions invoked: 1' in a.texts()
+    assert a.page.evaluate('cuiGallery.exports.gallery_clicks()') == before + 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, required=True)
@@ -114,6 +142,8 @@ def main():
                 for key in ('names', 'order', 'skip', 'toggle'):
                     assert a.page.locator('#dropdown-' + key).input_value() == '0'
                 assert a.target('Export workspace', 1)['f'][6] == 0
+                if not mobile and dpr == 1:
+                    check_link_accessibility(a)
                 assert a.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                 assert not a.errors, a.errors
                 print(f'PASS Dropdown metadata mobile={mobile} DPR={dpr}')

@@ -2,7 +2,7 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Verify full-width list paint and input in the real WASM gallery."""
+"""Verify choice geometry and targeted accessibility actions in the WASM gallery."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -59,6 +59,12 @@ def drawn_label(audit, label):
     }''', arg=label)
 
 
+def invoke_option(audit, name):
+    option = audit.page.locator('#accessible').get_by_role('option', name=name, exact=True)
+    option.evaluate('(option) => option.click()')
+    modal(audit, False)
+
+
 def select(audit, touch):
     audit.route('Select')
     trigger = audit.target('Delivery', 1)
@@ -89,8 +95,28 @@ def select(audit, touch):
     press(audit, audit.target('Delivery', 1), touch)
     modal(audit, True)
     assert audit.target('Priority', 14)['f'][11] == 1
-    audit.page.keyboard.press('Escape')
-    modal(audit, False)
+    if touch:
+        audit.page.keyboard.press('Escape')
+        modal(audit, False)
+    else:
+        unavailable = audit.page.locator('#accessible').get_by_role(
+            'option', name='Unavailable', exact=True)
+        assert unavailable.is_disabled()
+        unavailable.evaluate('(option) => option.click()')
+        modal(audit, True)
+        index = audit.target('Standard', 14)['i']
+        standard = audit.page.locator('#accessible').get_by_role('option', name='Standard', exact=True)
+        standard.evaluate('(option) => option.focus()')
+        audit.page.wait_for_function('i => cuiGallery.exports.gallery_semantic(i,7) === 1',
+                                     arg=index)
+        assert audit.target('Priority', 14)['f'][11] == 1
+        audit.page.keyboard.press('Enter')
+        modal(audit, False)
+        drawn_label(audit, 'Standard')
+        press(audit, audit.target('Delivery', 1), touch)
+        modal(audit, True)
+        invoke_option(audit, 'Priority')
+        drawn_label(audit, 'Priority')
 
 
 def combobox(audit, touch):
@@ -114,8 +140,16 @@ def combobox(audit, touch):
     press(audit, audit.target('Find a fruit', 6), touch, rx=.1)
     modal(audit, True)
     assert audit.target('Apricot', 14)['f'][11] == 1
-    audit.page.keyboard.press('Escape')
-    modal(audit, False)
+    if touch:
+        audit.page.keyboard.press('Escape')
+        modal(audit, False)
+    else:
+        invoke_option(audit, 'Apple')
+        press(audit, audit.target('Find a fruit', 6), touch, rx=.1)
+        modal(audit, True)
+        assert audit.target('Apple', 14)['f'][11] == 1
+        audit.page.keyboard.press('Escape')
+        modal(audit, False)
 
 
 def command(audit, touch):
@@ -167,6 +201,124 @@ def command(audit, touch):
     audit.page.wait_for_function('cuiGallery.exports.gallery_command_palette_stats(8)===0')
 
 
+def tabs_accessibility(audit):
+    audit.route('Tabs')
+    page = audit.page
+    mirror = page.locator('#accessible')
+    activity = mirror.get_by_role('tab', name='Activity', exact=True)
+    overview = mirror.get_by_role('tab', name='Overview', exact=True)
+    audit.configure('tabs-manual', True)
+    target = audit.target('Activity', 8)
+    activity.evaluate('e=>e.focus()')
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=target['i'])
+    assert overview.get_attribute('aria-selected') == 'true'
+    assert activity.get_attribute('aria-selected') == 'false'
+    activity.evaluate('e=>e.click()')
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,11)===1', arg=target['i'])
+    assert 'Content for item 2' in audit.texts()
+
+    audit.configure('tabs-manual', False)
+    audit.configure('tabs-mode', 2)
+    page.wait_for_function('cuiGallery.exports.gallery_tabs_scroll(1)>0')
+    target = audit.target('Audit history', 8)
+    viewport = audit.target('Tab viewport', 9)
+    assert target['f'][2] >= viewport['f'][2] + viewport['f'][4]
+    last = mirror.get_by_role('tab', name='Audit history', exact=True)
+    last.evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="tab"][aria-label="Audit history"]'
+    )?.getAttribute('aria-selected') === 'true' && cuiGallery.exports.gallery_tabs_scroll(0)>0''')
+    panel = audit.target('Audit history', 11)
+    canvas = page.locator('canvas').bounding_box()
+    assert panel['f'][2] + panel['f'][4] <= canvas['height'], (panel, canvas)
+    labels = audit.texts()
+    assert 'Content for item 12' in labels, labels
+    target = audit.target('Audit history', 8)
+    assert target['f'][2] + target['f'][4] <= viewport['f'][2] + viewport['f'][4] + .5
+
+
+def tree_accessibility(audit):
+    audit.route('Tree')
+    page = audit.page
+    mirror = page.locator('#accessible')
+    branch = mirror.get_by_role('treeitem', name='src', exact=True)
+    leaf = mirror.get_by_role('treeitem', name='base.c', exact=True)
+    target = audit.target('src', 23)
+    branch.evaluate('e=>e.focus()')
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===1', arg=target['i'])
+    assert branch.get_attribute('aria-selected') == 'false'
+    assert leaf.get_attribute('aria-selected') == 'false'
+    leaf.evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="treeitem"][aria-label="base.c"]'
+    )?.getAttribute('aria-selected')==='true' ''')
+    assert audit.target('src', 23)['f'][7]
+    assert branch.get_attribute('aria-expanded') == 'true'
+    stale = leaf.element_handle()
+    branch.get_by_role('button', name='Collapse', exact=True).evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="treeitem"][aria-label="src"]'
+    )?.getAttribute('aria-expanded')==='false' ''')
+    assert not stale.evaluate('e=>e.isConnected')
+    stale.evaluate('e=>e.click()')
+    branch.get_by_role('button', name='Expand', exact=True).evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="treeitem"][aria-label="base.c"]'
+    )?.getAttribute('aria-selected')==='true' ''')
+    assert branch.get_attribute('aria-selected') == 'false'
+
+
+def data_table_accessibility(audit):
+    audit.route('DataTable')
+    audit.configure('table-mode', 1)  # Composed table with group and row headers.
+    page = audit.page
+    mirror = page.locator('#accessible')
+    name = mirror.get_by_role('columnheader', name='Name', exact=True)
+    status = mirror.get_by_role('columnheader', name='Status', exact=True)
+    group = mirror.get_by_role('columnheader', name='File details', exact=True)
+    status_target = audit.target('Status', 29)
+    status.evaluate('e=>e.focus()')
+    page.wait_for_function('''id=>{
+        const e=cuiGallery.exports;
+        return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(
+            i=>String(e.gallery_semantic_id(i))===id&&e.gallery_semantic(i,7)===1);
+    }''', arg=status_target['id'])
+    assert name.get_attribute('aria-sort') == 'none'
+    assert status.get_attribute('aria-sort') == 'none'
+    assert mirror.locator('[aria-selected=true]').count() == 0
+    group.evaluate('e=>e.click()')
+    assert name.get_attribute('aria-sort') == 'none'
+
+    name.evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="columnheader"][aria-label="Name"]'
+    )?.getAttribute('aria-sort')==='descending' ''')
+    assert status.get_attribute('aria-sort') == 'none'
+    assert audit.value(status_target, 7) == 1
+
+    cell = mirror.get_by_role('gridcell', name='File 1000', exact=True)
+    cell.evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="gridcell"][aria-label="File 1000"]'
+    )?.getAttribute('aria-selected')==='true' ''')
+    assert audit.value(status_target, 7) == 1
+
+    row_header = mirror.get_by_role('rowheader', name='File 0999', exact=True)
+    row_header.evaluate('e=>e.click()')
+    page.wait_for_function('''()=>document.querySelector(
+        '#accessible [role="row"][aria-label="File 0999"]'
+    )?.getAttribute('aria-selected')==='true' ''')
+    assert audit.value(status_target, 7) == 1
+    assert name.get_attribute('aria-sort') == 'descending'
+
+    audit.configure('table-mode', 2)  # Loading withdraws current cell actions.
+    assert mirror.get_by_role('gridcell').count() == 0
+    sort_before = name.get_attribute('aria-sort')
+    name.evaluate('e=>e.click()')
+    assert name.get_attribute('aria-disabled') == 'true'
+    assert name.get_attribute('aria-sort') == sort_before
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -186,6 +338,19 @@ def main():
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                         assert not audit.errors, audit.errors
                         print(f'PASS {check.__name__} row paint and selection touch={touch}', flush=True)
+                    tabs_accessibility(audit)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tabs accessibility and bounded reveal touch={touch}', flush=True)
+                    tree_accessibility(audit)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree accessibility focus, exact row and branch actions touch={touch}', flush=True)
+                    data_table_accessibility(audit)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS DataTable accessibility focus, sort and selection touch={touch}',
+                          flush=True)
                     audit.page.context.close()
                 browser.close()
         finally:

@@ -9,23 +9,27 @@ var ErrTreeRowActivationUnavailable = errors.New("Tree row activation requires a
 type InteractionNotificationCategoryV1 string
 
 const (
-	InteractionScalarV1            InteractionNotificationCategoryV1 = "scalar"
-	InteractionTextV1              InteractionNotificationCategoryV1 = "text"
-	InteractionSelectionV1         InteractionNotificationCategoryV1 = "selection"
-	InteractionAttachmentActionV1  InteractionNotificationCategoryV1 = "attachment-action"
-	InteractionDialogActionV1      InteractionNotificationCategoryV1 = "dialog-action"
-	InteractionDialogCloseV1       InteractionNotificationCategoryV1 = "dialog-close"
-	InteractionComboBoxChangeV1    InteractionNotificationCategoryV1 = "combobox-change"
-	InteractionMenuCommandV1       InteractionNotificationCategoryV1 = "menu-command"
-	InteractionDateChangeV1        InteractionNotificationCategoryV1 = "date-change"
-	InteractionTimeChangeV1        InteractionNotificationCategoryV1 = "time-change"
-	InteractionColorChangeV1       InteractionNotificationCategoryV1 = "color-change"
-	InteractionCommandV1           InteractionNotificationCategoryV1 = "command"
-	InteractionTreeChangeV1        InteractionNotificationCategoryV1 = "tree-change"
-	InteractionTreeActivationV1    InteractionNotificationCategoryV1 = "tree-activation"
-	InteractionInputSubmitV1       InteractionNotificationCategoryV1 = "input-submit"
-	InteractionDisclosureChangeV1  InteractionNotificationCategoryV1 = "disclosure-change"
-	InteractionButtonGroupChangeV1 InteractionNotificationCategoryV1 = "button-group-change"
+	InteractionScalarV1                InteractionNotificationCategoryV1 = "scalar"
+	InteractionTextV1                  InteractionNotificationCategoryV1 = "text"
+	InteractionSelectionV1             InteractionNotificationCategoryV1 = "selection"
+	InteractionAttachmentActionV1      InteractionNotificationCategoryV1 = "attachment-action"
+	InteractionDialogActionV1          InteractionNotificationCategoryV1 = "dialog-action"
+	InteractionDialogCloseV1           InteractionNotificationCategoryV1 = "dialog-close"
+	InteractionComboBoxChangeV1        InteractionNotificationCategoryV1 = "combobox-change"
+	InteractionMenuCommandV1           InteractionNotificationCategoryV1 = "menu-command"
+	InteractionDateChangeV1            InteractionNotificationCategoryV1 = "date-change"
+	InteractionTimeChangeV1            InteractionNotificationCategoryV1 = "time-change"
+	InteractionColorChangeV1           InteractionNotificationCategoryV1 = "color-change"
+	InteractionCommandV1               InteractionNotificationCategoryV1 = "command"
+	InteractionTreeChangeV1            InteractionNotificationCategoryV1 = "tree-change"
+	InteractionTreeActivationV1        InteractionNotificationCategoryV1 = "tree-activation"
+	InteractionInputSubmitV1           InteractionNotificationCategoryV1 = "input-submit"
+	InteractionDisclosureChangeV1      InteractionNotificationCategoryV1 = "disclosure-change"
+	InteractionDataTableV1             InteractionNotificationCategoryV1 = "data-table-interaction"
+	InteractionDataTableRowHeaderV1    InteractionNotificationCategoryV1 = "data-table-row-header"
+	InteractionDataTableColumnV1       InteractionNotificationCategoryV1 = "data-table-geometry"
+	InteractionDataTableSelectionSetV1 InteractionNotificationCategoryV1 = "data-table-selection-set"
+	InteractionButtonGroupChangeV1     InteractionNotificationCategoryV1 = "button-group-change"
 )
 
 // PickerNotificationMetadataV1 carries the captured owner and ordinary
@@ -170,19 +174,23 @@ type ButtonGroupNotificationV1 struct {
 // InteractionNotificationV1 owns one retained interaction snapshot. Exactly
 // one field is nonnil. Node pointers are optional and can become stale.
 type InteractionNotificationV1 struct {
-	Value             *ValueNotificationV1
-	AttachmentAction  *AttachmentActionNotificationV1
-	DialogAction      *DialogActionNotificationV1
-	DialogClose       *DialogCloseNotificationV1
-	ComboBoxChange    *ComboBoxChangeNotificationV1
-	MenuCommand       *MenuCommandNotificationV1
-	DateChange        *DateChangeNotificationV1
-	TimeChange        *TimeChangeNotificationV1
-	ColorChange       *ColorChangeNotificationV1
-	Command           *CommandNotificationV1
-	TreeChange        *TreeChangeNotificationV1
-	TreeActivation    *TreeActivationNotificationV1
-	InputSubmit       *InputSubmitNotificationV1
-	DisclosureChange  *DisclosureChangeNotificationV1
-	ButtonGroupChange *ButtonGroupNotificationV1
+	Value                 *ValueNotificationV1
+	AttachmentAction      *AttachmentActionNotificationV1
+	DialogAction          *DialogActionNotificationV1
+	DialogClose           *DialogCloseNotificationV1
+	ComboBoxChange        *ComboBoxChangeNotificationV1
+	MenuCommand           *MenuCommandNotificationV1
+	DateChange            *DateChangeNotificationV1
+	TimeChange            *TimeChangeNotificationV1
+	ColorChange           *ColorChangeNotificationV1
+	Command               *CommandNotificationV1
+	TreeChange            *TreeChangeNotificationV1
+	TreeActivation        *TreeActivationNotificationV1
+	InputSubmit           *InputSubmitNotificationV1
+	DisclosureChange      *DisclosureChangeNotificationV1
+	DataTableInteraction  *DataTableInteractionNotificationV1
+	DataTableRowHeader    *DataTableRowHeaderNotificationV1
+	DataTableColumn       *DataTableColumnNotificationV1
+	DataTableSelectionSet *DataTableSelectionSetNotificationV1
+	ButtonGroupChange     *ButtonGroupNotificationV1
 }

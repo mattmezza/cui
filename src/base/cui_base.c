@@ -942,9 +942,9 @@ cui_input_result cui_base_input_ex(cui_context *ui, cui_id id, cui_str name, cui
     return cui_input_events_common(ui, id, name, edit, state, options,
                                    (cui_component_text_handler){0}, NULL, false);
 }
-cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name,
-                                            cui_edit *edit, cui_input_behavior_state *state,
-                                            cui_base_input_options options) {
+cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
+                                           cui_input_behavior_state *state,
+                                           cui_base_input_options options) {
     return cui_input_events_common(ui, id, name, edit, state, options,
                                    (cui_component_text_handler){0}, NULL, true);
 }

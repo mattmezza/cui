@@ -641,10 +641,46 @@ export interface DataTableCapacityOptions {
   /** Opt-in capacity in rows. Query the loaded provider before choosing a limit. */
   readonly rowCapacity: number;
 }
+declare const dataTableContentAddress: unique symbol;
+export interface DataTableContent extends Row {
+  readonly [dataTableContentAddress]: true;
+}
 export interface DataTable extends Label {
+  /** Attach passive visual content for keyed cells and source column headings. */
+  children(...slots: (DataTableContent | DataTableContent[])[]): this;
   /** Supply stable nonzero uint32 row keys to preserve the viewport on replacement. */
   table_data(headers: readonly string[], rows: readonly (readonly string[])[], rowKeys?: readonly number[]): this;
   table_data(headers: readonly string[], rows: readonly (readonly string[])[], rowKeys: readonly number[], options: DataTableCapacityOptions | undefined): this;
+  /** Capture exact records for the shared manual poll. */
+  capture_data_table_interactions(enabled?: boolean): this;
+  /** Enable capture and dispatch an owning record after paint. Null removes the handler. */
+  on_data_table_interaction(callback: ((this: DataTable, event: DataTableInteractionNotificationV1) => void) | null): this;
+  /** Copy one layout per source column. Null restores defaults and source order. */
+  configure_table_columns(columns: readonly DataTableColumnLayout[] | null): this;
+  table_column_layout(sourceColumn: number): DataTableColumnState;
+  /** Freeze the first count columns in display order. Zero clears pinning. */
+  pin_table_columns(count: number): this;
+  table_pinned_column_count(): number;
+  /** Show a busy status in place of body rows and pause interaction and paging. */
+  table_loading(loading?: boolean): this;
+  capture_data_table_column_events(enabled?: boolean): this;
+  on_data_table_column_event(callback: ((this: DataTable, event: DataTableGeometryNotificationV1) => void) | null): this;
+  /** Show or hide the numbered leading band. Zero width uses the provider default. */
+  configure_table_row_headers(enabled?: boolean, width?: number): this;
+  /** Read the last completed mounted bounds by stable row key. */
+  table_row_header_bounds(rowKey: number): Bounds;
+  capture_data_table_row_header_events(enabled?: boolean): this;
+  /** Enable capture and dispatch after step. Null removes the callback and keeps capture. */
+  on_data_table_row_header_event(callback: ((this: DataTable, event: DataTableRowHeaderNotificationV1) => void) | null): this;
+  /** Zero restores single selection. Positive capacities are bounded at 4096 pairs. */
+  configure_table_multi_selection(capacity: number): this;
+  /** Read an independent copy of the current set in unspecified order. */
+  table_selection_set(): readonly DataTableSelectionPair[];
+  /** Copy a set without queuing a change. The last pair becomes the range anchor. */
+  replace_table_selection_set(pairs: readonly DataTableSelectionPair[]): this;
+  capture_data_table_selection_sets(enabled?: boolean): this;
+  /** Enable capture and dispatch after step. Null removes the callback and keeps capture. */
+  on_data_table_selection_set(callback: ((this: DataTable, event: DataTableSelectionSetNotificationV1) => void) | null): this;
   configure_load_more(options?: DataTablePagingOptions): this;
   /** Consume one copied request from a mounted table after a successful frame. */
   poll_load_more(): DataTableLoadMore | undefined;
@@ -659,6 +695,16 @@ export interface DataTable extends Label {
 }
 export interface App {
   supports_keyed_data_table(): boolean;
+  supports_data_table_interactions(): boolean;
+  supports_data_table_columns(): boolean;
+  supports_data_table_column_events(): boolean;
+  supports_data_table_column_pinning(): boolean;
+  supports_data_table_content(): boolean;
+  supports_data_table_loading(): boolean;
+  supports_data_table_row_headers(): boolean;
+  supports_data_table_row_header_events(): boolean;
+  supports_data_table_multi_selection(): boolean;
+  supports_data_table_selection_set_events(): boolean;
   supports_data_table_paging(): boolean;
   /** Return the usable opt-in row limit, or undefined when the provider lacks it. */
   data_table_max_row_capacity(): number | undefined;
@@ -667,6 +713,8 @@ export interface Plot extends Label {plot_points(points: Array<[number,number]>)
 export function chart(key?: string,text?: string): Chart;
 export function table(key?: string,text?: string): Table;
 export function data_table(key?: string,text?: string): DataTable;
+/** Use a stable row key or zero for a heading and a zero-based source column. */
+export function data_table_content(key: string, rowKey: number, sourceColumn: number): DataTableContent;
 export function plot(key?: string,text?: string): Plot;
 export interface Command extends Label, Composite {
   current_text(): string;
@@ -841,15 +889,131 @@ export interface DisclosureChangeNotificationV1 extends NotificationBaseV1 {
   readonly source?: 'pointer' | 'keyboard' | 'accessibility';
   readonly eventIndex?: number;
 }
+interface DataTableInteractionBaseV1 extends NotificationBaseV1 {
+  readonly kind: 'data-table-interaction';
+  readonly node?: DataTable;
+  /** One-based. Zero denotes no column. */
+  readonly column: number;
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
+export interface DataTableSelectionNotificationV1 extends DataTableInteractionBaseV1 {
+  readonly reason: 'selection';
+  readonly phase: 'change';
+  readonly previousRowKey: number;
+  readonly rowKey: number;
+  readonly previousColumn: number;
+  readonly mode: 'row' | 'column' | 'cell';
+}
+export type DataTableSortDirection = 'default' | 'ascending' | 'descending';
+export interface DataTableSortNotificationV1 extends DataTableInteractionBaseV1 {
+  readonly reason: 'sort';
+  readonly phase: 'change';
+  readonly previousColumn: number;
+  readonly previousDirection: DataTableSortDirection;
+  readonly direction: DataTableSortDirection;
+}
+export interface DataTableActivationNotificationV1 extends DataTableInteractionBaseV1 {
+  readonly reason: 'activate';
+  readonly phase: 'activate';
+  readonly rowKey: number;
+}
+export interface DataTableContextRequestV1 extends DataTableInteractionBaseV1 {
+  readonly reason: 'context';
+  readonly phase: 'request';
+  /** Zero for column headers. */
+  readonly rowKey: number;
+  readonly area: 'cell' | 'column-header';
+}
+export type DataTableInteractionNotificationV1 = DataTableSelectionNotificationV1 |
+  DataTableSortNotificationV1 | DataTableActivationNotificationV1 | DataTableContextRequestV1;
+
+export interface DataTableColumnLayout {
+  readonly width: number;
+  readonly minimum?: number;
+  /** Zero or omitted leaves the maximum at 65536 logical pixels. */
+  readonly maximum?: number;
+  readonly resizable?: boolean;
+  readonly movable?: boolean;
+}
+export interface DataTableColumnState {
+  readonly layout: Required<DataTableColumnLayout>;
+  /** Zero-based position in the current display order. */
+  readonly displayIndex: number;
+}
+interface DataTableGeometryBaseV1 extends NotificationBaseV1 {
+  readonly kind: 'data-table-geometry';
+  readonly phase: 'change';
+  readonly node?: DataTable;
+  /** Stable one-based source column key. */
+  readonly column: number;
+  readonly source?: 'pointer' | 'keyboard';
+  readonly eventIndex?: number;
+}
+export interface DataTableColumnWidthNotificationV1 extends DataTableGeometryBaseV1 {
+  readonly reason: 'width';
+  readonly previousWidth: number;
+  readonly width: number;
+}
+export interface DataTableColumnMoveNotificationV1 extends DataTableGeometryBaseV1 {
+  readonly reason: 'move';
+  /** Zero-based display positions from the operation. */
+  readonly previousIndex: number;
+  readonly index: number;
+}
+export type DataTableGeometryNotificationV1 =
+  DataTableColumnWidthNotificationV1 | DataTableColumnMoveNotificationV1;
+
+interface DataTableRowHeaderBaseV1 extends NotificationBaseV1 {
+  readonly kind: 'data-table-row-header';
+  readonly node?: DataTable;
+  readonly rowKey: number;
+  readonly eventIndex?: number;
+}
+export interface DataTableRowHeaderActivationV1 extends DataTableRowHeaderBaseV1 {
+  readonly reason: 'activate';
+  readonly phase: 'activate';
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+}
+export interface DataTableRowHeaderContextRequestV1 extends DataTableRowHeaderBaseV1 {
+  readonly reason: 'context';
+  readonly phase: 'request';
+  readonly source?: 'pointer';
+}
+export type DataTableRowHeaderNotificationV1 =
+  DataTableRowHeaderActivationV1 | DataTableRowHeaderContextRequestV1;
+
+export interface DataTableSelectionPair {
+  /** Stable row key. Zero when selecting source columns only. */
+  readonly rowKey: number;
+  /** One-based source column. Zero when selecting rows only. */
+  readonly column: number;
+}
+export interface DataTableSelectionSetNotificationV1 extends NotificationBaseV1 {
+  readonly kind: 'data-table-selection-set';
+  readonly phase: 'change';
+  readonly node?: DataTable;
+  readonly mode: 'row' | 'column' | 'cell';
+  readonly previousPrimary: DataTableSelectionPair;
+  readonly primary: DataTableSelectionPair;
+  readonly previous: readonly DataTableSelectionPair[];
+  readonly value: readonly DataTableSelectionPair[];
+  readonly source?: 'pointer' | 'keyboard' | 'accessibility';
+  readonly eventIndex?: number;
+}
+
 export type InteractionNotificationCategoryV1 = 'scalar' | 'text' | 'selection' | 'attachment-action' |
   'dialog-action' | 'dialog-close' | 'combobox-change' | 'menu-command' |
   'date-change' | 'time-change' | 'color-change' | 'command' | 'tree-change' | 'tree-activation' |
-  'input-submit' | 'button-group-change' | 'disclosure-change';
+  'input-submit' | 'button-group-change' | 'disclosure-change' |
+  'data-table-interaction' | 'data-table-geometry' | 'data-table-selection-set' | 'data-table-row-header';
 export type InteractionNotificationV1 = ValueNotificationV1 | AttachmentActionNotificationV1 |
   DialogActionNotificationV1 | DialogCloseNotificationV1 | ComboBoxChangeNotificationV1 |
   MenuCommandNotificationV1 | DateChangeNotificationV1 | TimeChangeNotificationV1 |
   ColorChangeNotificationV1 | CommandNotificationV1 | TreeChangeNotificationV1 |
-  TreeActivationNotificationV1 | InputSubmitNotificationV1 | ButtonGroupNotificationV1 | DisclosureChangeNotificationV1;
+  TreeActivationNotificationV1 | InputSubmitNotificationV1 | ButtonGroupNotificationV1 |
+  DisclosureChangeNotificationV1 | DataTableInteractionNotificationV1 | DataTableGeometryNotificationV1 |
+  DataTableSelectionSetNotificationV1 | DataTableRowHeaderNotificationV1;
 
 /** RGBA icons apply only to Item children of Stepper; bytes are copied. */
 export interface Item {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}

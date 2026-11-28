@@ -1602,8 +1602,8 @@ float cui_core_definite_column_inner_width(cui_context *);
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
 
-cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str,
-                                      cui_edit *, cui_input_state *, cui_input_options);
+cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
+                                      cui_input_state *, cui_input_options);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
@@ -1970,8 +1970,7 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
             if (r->kind == CUI_COMMAND_ROW_SEPARATOR) {
                 cui_begin_absolute_box(ui, row, (cui_box){.align_y = CUI_ALIGN_CENTER},
                                        (cui_rect){0, r->offset, -1, r->height});
-                cui_begin_box(ui, 0,
-                              (cui_box){.width = -1, .height = 1, .background = t->border});
+                cui_begin_box(ui, 0, (cui_box){.width = -1, .height = 1, .background = t->border});
                 cui_end_box(ui);
                 cui_end_box(ui);
                 continue;
@@ -2000,8 +1999,8 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                 r->item->content(ui, t, s, r->item->content_user);
             else {
                 if (r->item->icon.length)
-                    cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon, 16 * density,
-                                     selected ? t->accent_foreground : t->muted);
+                    cui_command_icon(ui, cui_command_part_id(row, 4), t, r->item->icon,
+                                     16 * density, selected ? t->accent_foreground : t->muted);
                 cui_begin_box(ui, 0,
                               (cui_box){.width = -1,
                                         .height = r->height - 12 * density,

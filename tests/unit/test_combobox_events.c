@@ -170,10 +170,19 @@ int main(void) {
     cui_focus(ui, 2);
     key(CUI_KEY_DOWN);
     frame(true, true, false, false, 3, false);
-    assert(!cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_FOCUS));
     cui_combobox_event_result result = frame(true, true, false, false, 3, false);
-    assert(!result.events.change_count && !selected);
+    assert(!result.events.change_count && !selected && popup.list.active == 30);
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    result = frame(true, true, false, false, 3, false);
+    assert(result.events.change_count == 1 && selected == 10 && !popup.overlay.open);
+    assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(copies[calls - 1].item == 10 &&
+           !(copies[calls - 1].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    cui_focus(ui, 2);
+    key(CUI_KEY_DOWN);
+    frame(true, true, false, false, 3, false);
     for (unsigned touch = 0; touch < 2; touch++) {
         cui_id item = touch ? 10 : 30;
         pointer(item, CUI_EVENT_POINTER_DOWN, touch != 0);

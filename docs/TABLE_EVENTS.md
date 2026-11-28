@@ -145,8 +145,9 @@ drag suppresses that click. Cancel/Escape ends the existing gesture without
 rolling back an already-applied resize; no begin/commit/cancel event is invented.
 Handlers/user remain borrowed, and the mutation/reentrancy/teardown restrictions
 above apply. Base only submits semantics, so pointer routing requires actual
-caller-provided geometry (the tests prime with Styled geometry). No new dispatch,
-GPU validation or bridge/binding event coverage is implied.
+caller-provided geometry (the tests prime with Styled geometry). No new dispatch
+or GPU validation is implied. For the copied C bridge view and source key
+rules, see [retained column geometry](BRIDGE_COMPONENTS.md#resize-and-reorder-retained-datatable-columns-in-c).
 
 
 ## Activation and context requests
@@ -185,16 +186,16 @@ Metadata has the table root target and genuine frame/index/source. Secondary
 press is POINTER source without fabricated activation evidence. HAS_ACTIVATION
 is present only when the existing accepted-activation snapshot API supplies it;
 absence does not invalidate an accepted raw Table action. Callback facts survive
-an earlier selection observer consuming input; no new consumed-event filter is
-introduced. Standard Table roles support accessibility focus but currently reject
-ACTIVATE without a pointer_activatable override; no role remap or parity claim.
+the selection observer consuming the interaction currently being reduced.
 
 Both payloads are pointer-free and copyable beyond the callback/frame/context.
 Handler/user and active resources retain the borrowed lifetimes and mutation/
 reentrancy/destruction restrictions above. Record intent and defer teardown.
 Read viewport/load observations from
 `control` after submission: they remain completion aggregates, not per-input
-callbacks or a networking API. The bridge/bindings do not gain these native events.
+callbacks or a networking API. The bridge offers separate copied queue records
+for opted-in cell, column and row header interactions.
+[Retained DataTable](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c)
 
 ## Row-mode intent requests
 
@@ -214,9 +215,55 @@ Manual navigation and disabled row selection do not request mode; manual
 activation retains the legacy request behavior. Disabled/loading/inert/layout-only
 paths remain unchanged. Missing callbacks ignore user; a set facade with no
 selection observer ignores its workspace even with a mode observer installed.
+Retained C keeps mode application-owned. In Cell and Column modes its numbered
+row headers still activate and request context, while selection stays in the
+current mode. The synchronous mode observer belongs to immediate C.
 
 Callbacks run before paint and may copy facts or update unrelated state. Do not
 mutate active options/owner/model/workspace, recurse, destroy resources or unwind
 across C. Defer teardown until submission and renderer consumption finish.
-Viewport/load remain result-only completion observations. No bridge/binding API
-or accessibility ACTIVATE support is added by this slice.
+Viewport/load remain result-only completion observations.
+
+## Targeted accessibility actions
+
+Between frames, a host can queue Focus or Activate using the stable IDs from
+`cui_table_header_id`, `cui_table_row_header_id` and `cui_table_cell_id`. Query
+`cui_accessibility_action_supported` against the completed snapshot first.
+Focus sets the appropriate navigation cursor and reveals the target. Row
+headers are pinned, so their focus only adjusts vertical scroll. Focus emits
+no selection, sort, activation or mode request. Activate uses the supplied ID
+and preserves focus. Mounted overscan items are eligible.
+
+- A data cell or row header follows the ordinary selection and activation order.
+  Existing selection restrictions still apply. A row header follows the existing
+  row-mode request policy.
+- A column header can activate if it is sortable or eligible for column
+  selection. If both apply, selection runs before sort. The sort cycle changes
+  the requested sort state. The application still owns data ordering.
+- Passive group headers and the static Table composition provide structural
+  semantics. Resize grips keep their existing keyboard and pointer actions.
+
+The reducer skips accessibility actions consumed before submission, and checks
+the current model, viewport and interaction scope. Disabled, loading, inert and
+layout-only submissions do not apply them. Typed immediate C notifications
+report the accessibility source and frame-local index. The WASM gallery forwards
+the actions by ID. With exact capture enabled, the optional Linux retained
+provider reports the same source on its per-input records. The standard
+aggregate sort and selection records also remain available.
+The Linux AccessKit adapter exposes the visible sorted heading's description
+and sends a polite announcement for published sort changes.
+[Native sort announcements](NATIVE_ACCESSIBILITY.md#datatable-sort-announcements)
+[Retained C inbox](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c) ·
+[Retained Python inbox](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-datatable-interactions) ·
+[Retained JavaScript and TypeScript inbox](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-datatable-interactions) ·
+[Retained Go inbox](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-datatable-interactions) ·
+[Retained Rust inbox](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-datatable-interactions)
+
+Retained C can own the selection set and copy each before and after set into
+its existing notification queue. Use the collection poll for these records.
+The immediate API still accepts caller-owned state and scratch.
+[Retained C multi-selection](BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c) ·
+[Retained Python multi-selection](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#select-and-archive-several-datatable-rows) ·
+[JavaScript and TypeScript multi-selection](BRIDGE_VALUE_NOTIFICATIONS_JS.md#select-and-archive-several-datatable-rows) ·
+[Go multi-selection](BRIDGE_VALUE_NOTIFICATIONS_GO.md#select-and-archive-several-datatable-rows) ·
+[Rust multi-selection](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#select-and-archive-several-datatable-rows)

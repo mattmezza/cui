@@ -51,43 +51,46 @@ int main(void) {
     cui_bridge_notification_card_style_v1 surface = {
         .struct_size = sizeof surface,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1,
+        .fields =
+            CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 | CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 |
+            CUI_BRIDGE_NOTIFICATION_CARD_BORDER_WIDTH_V1 | CUI_BRIDGE_NOTIFICATION_CARD_CORNERS_V1,
         .fill_rgba = 0xf3f6ffff,
         .border_rgba = 0x8a9cb4ff,
         .border_width = 2,
-        .top_left = 10, .top_right = 10,
-        .bottom_left = 10, .bottom_right = 10};
+        .top_left = 10,
+        .top_right = 10,
+        .bottom_left = 10,
+        .bottom_right = 10};
     check(cui_bridge_notification_set_card_style_v1(app, card, sizeof surface, &surface));
     cui_bridge_notification_close_style_v1 close_button = {
         .struct_size = sizeof close_button,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
-                  CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1,
+        .fields =
+            CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_PRESSED_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_ICON_COLOR_V1 | CUI_BRIDGE_NOTIFICATION_CLOSE_CURSOR_V1 |
+            CUI_BRIDGE_NOTIFICATION_CLOSE_FOCUS_MODE_V1,
         .hover_rgba = 0xdde7faff,
         .pressed_rgba = 0xc8d6efff,
         .icon_rgba = 0x344c79ff,
         .cursor = CUI_BRIDGE_CURSOR_POINTER_V1,
         .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1};
-    check(cui_bridge_notification_set_close_style_v1(app, card, sizeof close_button, &close_button));
+    check(
+        cui_bridge_notification_set_close_style_v1(app, card, sizeof close_button, &close_button));
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_shadow_target_info_v1 info;
     check(cui_bridge_shadow_target_query_v1(app, card, sizeof target, &target, sizeof info, &info));
     if (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED) {
         cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
-                                           .schema_version = 1,
-                                           .count = 1,
-                                           .top_left = 10, .top_right = 10,
-                                           .bottom_left = 10, .bottom_right = 10};
+                                            .schema_version = 1,
+                                            .count = 1,
+                                            .top_left = 10,
+                                            .top_right = 10,
+                                            .bottom_left = 10,
+                                            .bottom_right = 10};
         check(cui_bridge_box_shadow_from_css_v1(0, 6, 16, -2, 0x18306050, 0,
                                                 sizeof shadow.layers[0], &shadow.layers[0]));
-        check(cui_bridge_set_target_box_shadows_v1(app, card, sizeof target, &target,
-                                                   sizeof shadow, &shadow));
+        check(cui_bridge_set_target_box_shadows_v1(app, card, sizeof target, &target, sizeof shadow,
+                                                   &shadow));
     }
 
     cui_bridge_node body, actions;

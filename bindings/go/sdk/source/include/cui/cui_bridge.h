@@ -201,12 +201,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_input_configure_layout_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_input_layout_v1 *);
 /* Returns the last configuration or a zero-filled default with size and
  * version set. On error output is unchanged. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_input_get_layout_v1(
-    cui_bridge_app *, cui_bridge_node, cui_bridge_input_layout_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_get_layout_v1(cui_bridge_app *, cui_bridge_node,
+                                                                cui_bridge_input_layout_v1 *);
 /* Copy a UTF-8 placeholder of at most 4096 bytes. Empty text clears it.
  * This uses the same node and lifetime rules as configure_layout_v1. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_placeholder_v1(
-    cui_bridge_app *, cui_bridge_node, const char *text_utf8);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_placeholder_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     const char *text_utf8);
 #define CUI_BRIDGE_TEXTAREA_LAYOUT_V1 1u
 enum {
     CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 = 1u << 0,
@@ -216,7 +217,7 @@ enum {
 };
 typedef struct {
     uint32_t struct_size, schema_version; /* 32 bytes, version 1. */
-    float width, height; /* Width -1 grows, 0 selects 280. Height 0 uses rows. */
+    float width, height;                  /* Width -1 grows, 0 selects 280. Height 0 uses rows. */
     uint32_t rows, min_rows, max_rows, flags;
 } cui_bridge_textarea_layout_v1;
 /* Configure an existing Textarea on the owner thread between steps. The
@@ -231,8 +232,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_configure_layout_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_textarea_layout_v1 *);
 /* Returns the last configuration, or a zero-filled default with its size
  * and version set. On error output is unchanged. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_get_layout_v1(
-    cui_bridge_app *, cui_bridge_node, cui_bridge_textarea_layout_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_textarea_get_layout_v1(cui_bridge_app *,
+                                                                   cui_bridge_node,
+                                                                   cui_bridge_textarea_layout_v1 *);
 /* Optional responsive presentation for the existing Skeleton kind35.
  * Without explicit configuration, legacy construction and visual size apply. */
 #define CUI_BRIDGE_SKELETON_V1 1u
@@ -700,6 +702,62 @@ CUI_BRIDGE_API uint32_t cui_bridge_data_table_max_row_capacity_v1(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_keyed_capacity_v1(
     cui_bridge_app *, cui_bridge_node, const char *const *headers, uint32_t column_count,
     const char *const *cells, const uint32_t *row_keys, uint32_t row_count, uint32_t row_capacity);
+/* Owner thread, between steps, on a DataTable with bound columns. Pass 0 or 1.
+ * Loading replaces body rows with a busy status and suppresses interaction.
+ * A transition clears the unclaimed load-more edge and re-arms paging for when
+ * the table is ready. Applying the same value is a no-op. This flag survives
+ * data replacement and does not change the matrix, selection or sort. It
+ * emits no notification. The app owns pending work and its cancellation. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge_app *,
+                                                                      cui_bridge_node,
+                                                                      uint32_t loading);
+#define CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1 64u
+/* Create a table-owned ROW for passive content between steps. row_key 0
+ * addresses a column heading. A nonzero key addresses an existing row in a
+ * keyed matrix. source_column is zero-based and independent of display order.
+ * Each address admits one slot. Add Row, Column, Label, Badge, Avatar, Kbd,
+ * Tag, Icon or Image descendants. Paint is clipped and inert. Matrix text
+ * stays the accessible name. Removing the slot or all its children restores
+ * default paint. Missing rows/columns and positional body data suspend their
+ * slots until those keyed addresses return. Remove obsolete slots when
+ * reusing any source identity. The output is unchanged on failure. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_content_create_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_slot);
+/* Group levels are zero-based, consecutive and sorted. Within each level the
+ * spans partition all columns in display order and cannot cross the pinned
+ * boundary. A label is copied (up to 128 UTF-8 bytes). At most 16 levels and
+ * 16 groups per level. NULL/0 clears. Keyed updates with the same number of
+ * columns keep groups. Positional updates and a different count clear them.
+ * The opt-in allocation is charged to the existing DataTable budget. Failure
+ * preserves the applied layout. Call on the owner thread between steps. */
+typedef struct {
+    uint32_t level, span;
+    const char *label_utf8;
+} cui_bridge_data_table_group_v1;
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_groups_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_group_v1 *groups, uint32_t count,
+    uint32_t element_size);
+
+enum {
+    CUI_BRIDGE_DATA_TABLE_ROW_HEADING_V1 = 1,
+    CUI_BRIDGE_DATA_TABLE_GROUP_HEADING_V1,
+    CUI_BRIDGE_DATA_TABLE_EMPTY_CONTENT_V1,
+    CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1
+};
+typedef struct {
+    uint32_t kind, row_key, level, group;
+} cui_bridge_data_table_region_v1;
+/* Same ownership and total slot limit as content_create_v1. A row heading
+ * uses a nonzero key in a bound keyed matrix. A group heading uses zero-based
+ * level and group indices in the applied layout. All unused fields must be
+ * zero. Status regions use kind only. Slots keep the existing accessible
+ * names and actions. Removing a slot or its children restores default
+ * numbering, label or status paint. Output is unchanged on failure. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_region_content_create_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_region_v1 *region,
+    uint32_t region_size, const char *key_utf8, cui_bridge_node *out_slot);
+
 /* Retained near-end demand, copied after a successful step. The visible
  * window is [visible_begin, visible_end) in the supplied matrix, without
  * overscan. The last row key is zero for an empty matrix. A local key does
@@ -714,7 +772,7 @@ CUI_BRIDGE_API uint32_t cui_bridge_data_table_load_more_size_v1(void);
  * default. Pass enabled 0 or 1 and threshold 0..32 remaining rows. Changing
  * policy clears an unclaimed edge; applying the same values is idempotent.
  * Successful data replacement preserves policy and clears the old edge.
- * Disabled or full tables do not raise new edges. The application owns
+ * Disabled, loading or full tables do not raise new edges. The application owns
  * in-flight work, cancellation and stale-response checks. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_load_more_v1(cui_bridge_app *,
                                                                               cui_bridge_node,
@@ -744,6 +802,86 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_header_bounds(cui_bridge_
                                                                      cui_bridge_node,
                                                                      uint32_t column,
                                                                      cui_bridge_rect *out_bounds);
+/* Enable a numbered leading band on a bound table between steps. Width is
+ * 0 for the Table default or 16..256 logical pixels. Disabling requires width
+ * 0. Data replacement keeps the setting. Row mode allows selection; Cell and
+ * Column modes keep the headers invokable without changing selection mode. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_row_headers_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t enabled, float width);
+/* Query the last completed box for a current stable row key, including mounted
+ * overscan. An unknown key is INVALID_ARGUMENT. A hidden or unmounted header
+ * is INVALID_STATE. Failure leaves the output untouched. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_row_header_bounds_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, cui_bridge_rect *out_bounds);
+typedef struct {
+    uint32_t row, column;
+} cui_bridge_data_table_selection_pair_v1;
+/* Configure between steps on a bound table. Zero returns to single selection.
+ * Enabling or disabling clears the previous selection. A capacity change
+ * preserves the set if it fits. The maximum is 4096 pairs. Positional or
+ * different-column-count replacement clears it without disabling the feature.
+ * A same-count keyed replacement keeps surviving pairs. No setter enqueues.
+ * The existing state query returns the primary pair, which can be outside the
+ * set after a modifier toggle. Use the set query to test membership. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_multi_selection_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t capacity);
+/* Copy the current set in reducer order, which has no semantic significance.
+ * With multi-selection off, returns INVALID_STATE. A short/null nonempty
+ * buffer reports required_count and copies nothing. Empty sets permit NULL. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_selection_set_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_data_table_selection_pair_v1 *items,
+    uint32_t capacity, uint32_t *required_count);
+/* Programmatically replace a live multi-selection. Pairs must be distinct,
+ * have bound keys, and match the current selection mode. The last pair is
+ * the primary and range anchor. Zero clears the set. Copies before returning
+ * and enqueues nothing. Invalid or over-capacity input keeps the old set. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_replace_selection_set_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_selection_pair_v1 *items,
+    uint32_t count);
+/* Opt into complete applied set changes. Requires multi-selection when
+ * enabling. Disabling capture leaves existing queued snapshots readable.
+ * To receive them, use the collection poll's DATA_TABLE_SET flag. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_selection_set_events_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t enabled);
+#define CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 (1u << 0)
+#define CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1 (1u << 1)
+typedef struct {
+    float width, minimum, maximum;
+    uint32_t flags;
+} cui_bridge_data_table_column_layout_v1;
+/* Between steps on the owner thread. Pass the exact V1 element size and
+ * one descriptor per bound column, in source order. Valid widths are
+ * finite, at least max(16, minimum), and at most maximum (65536 when zero).
+ * Minimum must be nonnegative and maximum cannot exceed 65536. A column
+ * without MOVABLE also stops other columns from crossing it.
+ * Copies the values, preserving display order. NULL with count 0 resets
+ * widths to 100, minimums to 20, flags to 0 and restores source order.
+ * Pin count is configured independently and applies to the resulting order.
+ * On success, active resize/reorder gestures end without a notification.
+ * Errors leave all columns intact. Keyed replacements with the same column
+ * count retain layouts, order and active gestures. Other replacements reset
+ * column layouts. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_columns_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_column_layout_v1 *columns,
+    uint32_t count, uint32_t element_size);
+/* Both source_column and display_index are zero-based. Reports the current
+ * width after any user resizing. Errors leave both outputs unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_column_layout_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t source_column, uint32_t out_size,
+    cui_bridge_data_table_column_layout_v1 *out, uint32_t *display_index);
+/* Pin the first count columns in display order on a bound table, between steps.
+ * Zero unpins all columns. count may equal the number of columns. A changed
+ * count resets horizontal scroll and cancels horizontal scrollbar dragging.
+ * Active column gestures continue against the applied boundary. Pinning
+ * emits no events and leaves selection and sort intact.
+ * Same-count keyed replacements retain pinning; other data replacements clear
+ * it. Resetting layouts keeps count and restores source order. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_pinned_column_count_v1(cui_bridge_app *,
+                                                                                  cui_bridge_node,
+                                                                                  uint32_t count);
+/* Read the applied count. Failure leaves out_count unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_pinned_column_count_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t *out_count);
 typedef struct {
     uint32_t hour, minute, second;
 } cui_bridge_time;
@@ -972,6 +1110,7 @@ typedef struct {
 #define CUI_BRIDGE_NOTIFY_CHANGE 2u
 #define CUI_BRIDGE_NOTIFY_LIFECYCLE 3u
 #define CUI_BRIDGE_NOTIFY_SUBMIT 4u
+#define CUI_BRIDGE_NOTIFY_REQUEST 5u /* opt-in context request */
 #define CUI_BRIDGE_PAYLOAD_NONE 0u
 #define CUI_BRIDGE_PAYLOAD_BOOLEAN 1u
 #define CUI_BRIDGE_PAYLOAD_SCALAR 2u    /* opt-in only; old V1 poll returns LEGACY */
@@ -984,15 +1123,21 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DIALOG_ACTION 9u     /* opt-in named Footer Button activation */
 #define CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE 10u     /* opt-in built-in Dialog dismissal */
 #define CUI_BRIDGE_PAYLOAD_COMBOBOX 11u         /* opt-in ComboBox change reason */
-#define CUI_BRIDGE_PAYLOAD_MENU_COMMAND 12u    /* opt-in Menu or DropdownButton item activation */
+#define CUI_BRIDGE_PAYLOAD_MENU_COMMAND 12u     /* opt-in Menu or DropdownButton item activation */
 #define CUI_BRIDGE_PAYLOAD_DATE 13u             /* opt-in Calendar or DatePicker change */
 #define CUI_BRIDGE_PAYLOAD_TIME 14u             /* opt-in default TimeField change */
 #define CUI_BRIDGE_PAYLOAD_COLOR_RGBA 15u       /* opt-in ColorPicker change */
 #define CUI_BRIDGE_PAYLOAD_COMMAND 16u          /* opt-in Command change or Item activation */
 #define CUI_BRIDGE_PAYLOAD_TREE 17u             /* opt-in Tree selection or expansion change */
 #define CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION 18u  /* opt-in Tree Item invocation */
-#define CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT 19u    /* opt-in Input or InputGroup submission */
-#define CUI_BRIDGE_PAYLOAD_DISCLOSURE 20u      /* opt-in applied Accordion or Collapsible change */
+#define CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT 19u     /* opt-in Input or InputGroup submission */
+#define CUI_BRIDGE_PAYLOAD_DISCLOSURE 20u       /* opt-in applied Accordion or Collapsible change */
+#define CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION 21u /* opt-in ordered DataTable operation */
+#define CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY 22u    /* opt-in width or display index change */
+/* Collection poll only. The original V1 value capability mask omits this bit. */
+#define CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET 23u
+#define CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET)
+#define CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER 24u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1051,10 +1196,7 @@ enum {
 typedef struct {
     uint32_t result, cause, source, flags, event_index;
 } cui_bridge_dialog_close_notice_v1;
-enum {
-    CUI_BRIDGE_COMBOBOX_QUERY_V1 = 1,
-    CUI_BRIDGE_COMBOBOX_SELECTION_V1 = 2
-};
+enum { CUI_BRIDGE_COMBOBOX_QUERY_V1 = 1, CUI_BRIDGE_COMBOBOX_SELECTION_V1 = 2 };
 /* Existing ComboBox CHANGE with an aggregate query or selection reason. The
  * separate text buffer contains the query for either reason. Selected matches
  * legacy.selected. If both occur in one step, Query precedes Selection and
@@ -1132,6 +1274,71 @@ typedef struct {
     uint16_t source, flags;
     uint16_t previous, expanded;
 } cui_bridge_disclosure_notice_v1;
+enum {
+    CUI_BRIDGE_DATA_TABLE_SELECTION_V1 = 1,
+    CUI_BRIDGE_DATA_TABLE_SORT_V1,
+    CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1,
+    CUI_BRIDGE_DATA_TABLE_CONTEXT_V1
+};
+enum { CUI_BRIDGE_DATA_TABLE_CELL_V1 = 1, CUI_BRIDGE_DATA_TABLE_COLUMN_HEADER_V1 };
+/* A copied operation on the enclosing DataTable. Selection and sort are
+ * applied CHANGE; cell invocation is ACTIVATE; context is REQUEST. Row fields
+ * are stable keys, with zero for no row. Columns are one-based and zero means
+ * none. Mode/direction use the DataTable selection and sort ordinals. Source
+ * and event_index require CUI_BRIDGE_ACTIVATION_HAS_* flags. Reserved fields
+ * are zero. The record carries no text and has no legacy counterpart. */
+typedef struct {
+    uint32_t event_index;
+    uint8_t reason, source, flags, reserved;
+    union {
+        struct {
+            uint32_t previous_row, row;
+            uint8_t previous_column, column, mode, reserved;
+        } selection;
+        struct {
+            uint8_t previous_column, column, previous_direction, direction;
+        } sort;
+        struct {
+            uint32_t row;
+            uint8_t column, area;
+            uint16_t reserved;
+        } target; /* ACTIVATE and CONTEXT */
+    } value;
+} cui_bridge_data_table_interaction_v1;
+enum { CUI_BRIDGE_DATA_TABLE_COLUMN_WIDTH_V1 = 1, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVE_V1 };
+/* Applied CHANGE with no text or legacy counterpart. Column is a one-based
+ * source key; move indices are zero-based in display order at the operation.
+ * Source and event_index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. */
+typedef struct {
+    uint32_t event_index;
+    uint8_t reason, source, flags, column;
+    union {
+        struct {
+            float previous_width, width;
+        } resize;
+        struct {
+            uint32_t previous_index, index;
+        } move;
+    } value;
+} cui_bridge_data_table_geometry_v1;
+enum {
+    CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1 = 1,
+    CUI_BRIDGE_DATA_TABLE_ROW_HEADER_CONTEXT_V1
+};
+/* ACTIVATE or context REQUEST for a stable key. No text or legacy event is
+ * delivered. Source and event_index require their CUI_BRIDGE_ACTIVATION_HAS_*
+ * flags. Activation does not imply any change to selection or its mode. */
+typedef struct {
+    uint32_t event_index, row;
+    uint8_t reason, source, flags, reserved;
+} cui_bridge_data_table_row_header_notice_v1;
+/* Applied set CHANGE. Column keys are one-based. The set spans are copied
+ * separately by the collection poll. The primary pair may be outside either
+ * set after a toggle. Mode is 0 row, 1 column, or 2 cell. */
+typedef struct {
+    uint32_t event_index, previous_row, row;
+    uint8_t previous_column, column, mode, source, flags, reserved[3];
+} cui_bridge_data_table_set_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1143,14 +1350,18 @@ typedef union {
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_combobox_notice_v1 combobox;
     cui_bridge_menu_command_notice_v1 menu_command;
-    cui_bridge_date date;  /* Gregorian year, month and day */
-    cui_bridge_time time;  /* Hour 0..23, minute and second 0..59 */
-    uint32_t color_rgba;   /* RRGGBBAA, red in the high byte */
+    cui_bridge_date date; /* Gregorian year, month and day */
+    cui_bridge_time time; /* Hour 0..23, minute and second 0..59 */
+    uint32_t color_rgba;  /* RRGGBBAA, red in the high byte */
     cui_bridge_command_notice_v1 command;
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
     cui_bridge_input_submit_notice_v1 input_submit;
     cui_bridge_disclosure_notice_v1 disclosure;
+    cui_bridge_data_table_interaction_v1 data_table_interaction;
+    cui_bridge_data_table_geometry_v1 data_table_geometry;
+    cui_bridge_data_table_set_notice_v1 data_table_set;
+    cui_bridge_data_table_row_header_notice_v1 data_table_row_header;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1197,6 +1408,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
 #define CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 (1u << CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)
 #define CUI_BRIDGE_VALUE_DISCLOSURE_V1 (1u << CUI_BRIDGE_PAYLOAD_DISCLOSURE)
+#define CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION)
+#define CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY)
+#define CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1232,6 +1446,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * CHANGE records. Accordion reports net changes in Item order. Collapsible
  * reports one record for any toggles in its submission. Older views keep
  * LEGACY. Style, animation and checked setters alone do not enqueue changes.
+ * DATA_TABLE_INTERACTION: individual selection, sort, cell activation and
+ * context request records. Views without this bit consume and skip these
+ * records. The existing aggregate TABLE records remain independently readable.
+ * The field legacy has the same node and frame, and type CHANGE for a Context
+ * REQUEST. Its value fields are zero. Use the typed payload for these records.
+ * DATA_TABLE_GEOMETRY: applied width and display index changes in input order.
+ * Views without this bit consume and skip these records. No legacy CHANGE is
+ * added. The field legacy carries the enclosing table, frame and CHANGE type.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.
@@ -1252,6 +1474,26 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_value_notification_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridge_app *,
                                                                        cui_bridge_node tree,
                                                                        uint32_t enabled);
+/* Enable exact DataTable interaction capture between steps on the owner thread.
+ * Accepts 0 or 1. Default is off. Requires bound columns. Successful matrix
+ * replacement preserves the setting. Disabling leaves queued records readable.
+ * Every record shares max_events. On overflow Step returns CAPACITY and
+ * retains the queued prefix and applied state. A consumer can receive both
+ * exact records and aggregate TABLE records. Choose one path for side effects. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_interactions_v1(cui_bridge_app *,
+                                                                           cui_bridge_node table,
+                                                                           uint32_t enabled);
+/* Independent opt-in to column CHANGE records. Accepts 0 or 1. Default is off.
+ * The same bound-table, replacement, queue and lifetime rules apply as for
+ * set_interactions_v1. Use the DATA_TABLE_GEOMETRY mask when polling. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_column_events_v1(cui_bridge_app *,
+                                                                            cui_bridge_node table,
+                                                                            uint32_t enabled);
+/* Independent opt-in to mounted row header activation and context requests.
+ * Accepts 0 or 1, defaults off, and survives replacement. Older masks skip
+ * these exact records. Disabling capture leaves pending records readable. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_row_header_events_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t enabled);
 
 /* Enable SUBMIT notifications for an Input or InputGroup between steps.
  * Accepts 0 or 1. Default is off. Settings-owned fields are excluded.
@@ -1260,8 +1502,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridg
  * Disabling capture leaves pending records intact. poll_event_ex returns
  * SUBMIT for opted-in fields. Use the value poll and INPUT_SUBMIT mask
  * for input evidence. No setter, poll or observer changes input acceptance. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_submit_notifications_v1(
-    cui_bridge_app *, cui_bridge_node field, uint32_t enabled);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_submit_notifications_v1(cui_bridge_app *,
+                                                                              cui_bridge_node field,
+                                                                              uint32_t enabled);
 
 typedef struct {
     uint32_t struct_size; /* Must equal cui_bridge_options_size(). */
@@ -1468,6 +1711,31 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_button_group_notification_v1(
     cui_bridge_button_group_notification_v1 *out, char *text, uint32_t text_capacity,
     uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
     uint32_t *required_selection_count);
+
+typedef struct {
+    uint32_t struct_size, schema_version;
+    cui_bridge_notification_v1 notification;
+    cui_bridge_button_group_change_v1 button_group;
+} cui_bridge_collection_notification_v1;
+typedef struct {
+    cui_bridge_data_table_selection_pair_v1 *previous, *value;
+    uint32_t previous_capacity, value_capacity;
+    uint32_t required_previous_count, required_value_count;
+} cui_bridge_data_table_set_buffers_v1;
+/* Drain the existing FIFO with the ordinary V1 payload flags and optional
+ * DATA_TABLE_SET. Use this poll for mixed ButtonGroup and DataTable snapshots.
+ * With DATA_TABLE_SET, table_sets must be supplied. The two spans are ordered
+ * by unsigned (row,column) and contain copied source keys. Other records
+ * require zero set entries. Previous and value buffers may be NULL if empty.
+ * CAPACITY updates all required lengths and keeps the record, with no partial
+ * copies. Other failures and EMPTY preserve the caller's outputs. Declared
+ * buffers, descriptors and outputs must be disjoint from each other and app
+ * storage. Older polls skip exact set notifications. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
+    cui_bridge_app *, uint32_t struct_size, uint32_t enabled_payloads,
+    cui_bridge_collection_notification_v1 *out, char *text, uint32_t text_capacity,
+    uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
+    uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets);
 
 /* Lifecycle/handle validation precedes kind then record validation. Unsupported
  * kinds and invalid records return INVALID_ARGUMENT without replacing old state.
@@ -2280,8 +2548,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_font_fallbacks(cui_bridge_app *,
                                                                uint32_t count);
 /* Query support on this app. SDL with bidi text supports placeholders. Headless
  * apps report 0. Errors preserve out_supported. Call on the owning UI thread. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(
-    cui_bridge_app *, uint32_t *out_supported);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_font_placeholders_supported_v1(cui_bridge_app *,
+                                                                           uint32_t *out_supported);
 /* Enable (1) the primary font's missing-glyph placeholder after all whole-run
  * fallback attempts, or restore strict coverage (0, the default). Call between
  * frames on the owning UI thread. Success invalidates affected text layout.

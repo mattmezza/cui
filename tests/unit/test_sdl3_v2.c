@@ -324,7 +324,9 @@ static void missing_glyph_frame(cui_sdl3 *s, cui_software *cpu, cui_font *font,
     if (!cui_font_text_capabilities())
         return;
     static const cui_text_color_span span = {1, 5, {0, 0, 240, 255}};
-    cui_str text = cui_string("A" "\xf4\x8f\xbf\xbf" "B");
+    cui_str text = cui_string("A"
+                              "\xf4\x8f\xbf\xbf"
+                              "B");
     cui_draw_command commands[] = {
         {.type = CUI_DRAW_TEXT,
          .bounds = {1, 1, 30, 17},

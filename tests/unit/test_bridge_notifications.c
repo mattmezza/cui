@@ -26,6 +26,14 @@ _Static_assert(offsetof(old_event_ex, value) == offsetof(cui_bridge_event_ex, va
                "legacy offset changed");
 _Static_assert(offsetof(old_event_ex, selected) == offsetof(cui_bridge_event_ex, selected),
                "legacy offset changed");
+typedef union {
+    double scalar;
+    uint32_t words[5];
+} old_value;
+_Static_assert(sizeof(old_value) == sizeof(cui_bridge_notification_value_v1),
+               "V1 payload size changed");
+_Static_assert(_Alignof(old_value) == _Alignof(cui_bridge_notification_value_v1),
+               "V1 payload alignment changed");
 static cui_bridge_app *create(uint32_t max_events, cui_bridge_node *root) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -226,6 +234,197 @@ static void tables(void) {
     assert(sorted.payload.table.sort_direction != 0 && strstr(text, "\"reason\":\"sort\""));
     cui_bridge_destroy(app);
 }
+static const char *const interaction_headers[] = {"Name", "Status"};
+static const char *const interaction_cells[] = {"Notes", "Draft", "Guide", "Ready"};
+static const uint32_t interaction_keys[] = {11, UINT32_MAX};
+static const uint32_t table_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1;
+
+static void bind_interaction_table(cui_bridge_app *app, cui_bridge_node table) {
+    assert(cui_bridge_data_table_set_keyed(app, table, interaction_headers, 2, interaction_cells,
+                                           interaction_keys, 2) == CUI_BRIDGE_OK);
+}
+
+static cui_bridge_data_table_interaction_v1
+poll_table_interaction(cui_bridge_app *app, cui_bridge_node table, uint32_t kind, uint32_t reason,
+                       uint32_t source, uint32_t index, uint64_t *frame) {
+    cui_bridge_notification_v1 notice;
+    char text[1] = {'x'};
+    uint32_t required = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, table_mask, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == kind && notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION);
+    assert(notice.node.slot == table.slot && notice.node.generation == table.generation);
+    assert(notice.node_kind == CUI_BRIDGE_DATA_TABLE &&
+           notice.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME);
+    assert(!notice.text_length && !text[0] && required == 1 && !notice.legacy.checked &&
+           notice.legacy.value == 0 && !notice.legacy.selected.slot);
+    assert((uint32_t)notice.legacy.type ==
+           (kind == CUI_BRIDGE_NOTIFY_REQUEST ? CUI_BRIDGE_NOTIFY_CHANGE : kind));
+    assert(notice.frame_sequence != 0 && notice.legacy.frame_sequence == notice.frame_sequence);
+    if (*frame)
+        assert(*frame == notice.frame_sequence);
+    *frame = notice.frame_sequence;
+    cui_bridge_data_table_interaction_v1 interaction = notice.payload.data_table_interaction;
+    assert(interaction.reason == reason && !interaction.reserved && interaction.source == source);
+    assert(interaction.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(interaction.event_index == index);
+    return interaction;
+}
+
+static void assert_table_queue_empty(cui_bridge_app *app) {
+    cui_bridge_notification_v1 notice;
+    char text[128];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, table_mask, &notice, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_EMPTY);
+}
+
+static void table_interactions(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(32, &root);
+    cui_bridge_node table = node(app, root, CUI_BRIDGE_DATA_TABLE, "files");
+    assert(cui_bridge_notification_value_payloads_v1() & table_mask);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_set_interactions_v1(app, root, 1) == CUI_BRIDGE_INVALID_STATE);
+    bind_interaction_table(app, table);
+    assert(cui_bridge_data_table_set_selection_mode(app, table, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect first, second, header;
+    assert(cui_bridge_data_table_cell_bounds(app, table, 0, 0, &first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_bounds(app, table, 1, 1, &second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_header_bounds(app, table, 1, &header) == CUI_BRIDGE_OK);
+    queue_click(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    char text[128];
+    cui_bridge_notification_v1 snapshot;
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof snapshot, table_mask, &snapshot, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(snapshot.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE);
+    assert_table_queue_empty(app);
+
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    bind_interaction_table(app, table);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert_table_queue_empty(app);
+    queue_click(app, second);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    queue_click(app, header);
+    queue_click(app, header);
+    assert(cui_bridge_queue_pointer_button_v1(
+               app, CUI_BRIDGE_POINTER_DOWN, CUI_BRIDGE_POINTER_SECONDARY,
+               header.x + header.width * .5f, header.y + header.height * .5f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    uint64_t frame = 0;
+    memset(&snapshot, 0x61, sizeof snapshot);
+    const cui_bridge_notification_v1 original = snapshot;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof snapshot, table_mask, &snapshot, NULL,
+                                                 0, &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && !memcmp(&snapshot, &original, sizeof snapshot));
+    cui_bridge_data_table_interaction_v1 value =
+        poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_CHANGE,
+                               CUI_BRIDGE_DATA_TABLE_SELECTION_V1, pointer, 1, &frame);
+    assert(value.value.selection.previous_row == 11 && value.value.selection.row == UINT32_MAX &&
+           value.value.selection.previous_column == 1 && value.value.selection.column == 2 &&
+           value.value.selection.mode == 2 && !value.value.selection.reserved);
+    value = poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_ACTIVATE,
+                                   CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1, pointer, 1, &frame);
+    assert(value.value.target.row == UINT32_MAX && value.value.target.column == 2 &&
+           value.value.target.area == CUI_BRIDGE_DATA_TABLE_CELL_V1);
+    value = poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_ACTIVATE,
+                                   CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1,
+                                   CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 2, &frame);
+    assert(value.value.target.row == UINT32_MAX && value.value.target.column == 2);
+    value = poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_CHANGE,
+                                   CUI_BRIDGE_DATA_TABLE_SORT_V1, pointer, 4, &frame);
+    assert(!value.value.sort.previous_column && !value.value.sort.previous_direction &&
+           value.value.sort.column == 2 && value.value.sort.direction == 1);
+    value = poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_CHANGE,
+                                   CUI_BRIDGE_DATA_TABLE_SORT_V1, pointer, 6, &frame);
+    assert(value.value.sort.previous_column == 2 && value.value.sort.previous_direction == 1 &&
+           value.value.sort.column == 2 && value.value.sort.direction == 2);
+    value = poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_REQUEST,
+                                   CUI_BRIDGE_DATA_TABLE_CONTEXT_V1, pointer, 7, &frame);
+    assert(!value.value.target.row && value.value.target.column == 2 &&
+           value.value.target.area == CUI_BRIDGE_DATA_TABLE_COLUMN_HEADER_V1 &&
+           !value.value.target.reserved);
+    cui_bridge_notification_v1 summary = poll(app, text, sizeof text);
+    assert(summary.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           summary.payload.table.row == UINT32_MAX && summary.payload.table.sort_direction == 2);
+    summary = poll(app, text, sizeof text);
+    assert(summary.payload.table.reason == CUI_BRIDGE_TABLE_SORT &&
+           summary.payload.table.sort_column == 2 && summary.payload.table.sort_direction == 2);
+    assert_table_queue_empty(app);
+
+    queue_click(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.value == 11 && legacy.checked == 1);
+    assert_table_queue_empty(app);
+
+    queue_click(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_event click;
+    assert(cui_bridge_poll_event(app, &click) == CUI_BRIDGE_EMPTY);
+    assert_table_queue_empty(app);
+
+    queue_click(app, second);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 0) == CUI_BRIDGE_OK);
+    frame = 0;
+    poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_DATA_TABLE_SELECTION_V1,
+                           pointer, 1, &frame);
+    poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_ACTIVATE,
+                           CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1, pointer, 1, &frame);
+    assert(poll(app, text, sizeof text).payload_kind == CUI_BRIDGE_PAYLOAD_TABLE);
+    queue_click(app, second);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert_table_queue_empty(app);
+
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, table, 1) == CUI_BRIDGE_OK);
+    queue_click(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert_table_queue_empty(app);
+    assert(cui_bridge_set_disabled(app, table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_click(app, first);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+    assert_table_queue_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void table_interaction_capacity(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(2, &root);
+    cui_bridge_node table = node(app, root, CUI_BRIDGE_DATA_TABLE, "files");
+    bind_interaction_table(app, table);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect cell;
+    assert(cui_bridge_data_table_cell_bounds(app, table, 1, 0, &cell) == CUI_BRIDGE_OK);
+    queue_click(app, cell);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    uint32_t row, column, sort_column, sort_direction;
+    assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort_column,
+                                           &sort_direction) == CUI_BRIDGE_OK);
+    assert(row == UINT32_MAX);
+    uint64_t frame = 0;
+    poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_DATA_TABLE_SELECTION_V1,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1, &frame);
+    poll_table_interaction(app, table, CUI_BRIDGE_NOTIFY_ACTIVATE,
+                           CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1,
+                           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1, &frame);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert_table_queue_empty(app);
+    cui_bridge_destroy(app);
+}
 static void selected_handle(void) {
     cui_bridge_node root;
     cui_bridge_app *app = create(8, &root);
@@ -279,6 +478,8 @@ int main(void) {
     booleans_and_queue();
     legacy_text_and_stale();
     tables();
+    table_interactions();
+    table_interaction_capacity();
     selected_handle();
     programmatic_legacy();
     surface();

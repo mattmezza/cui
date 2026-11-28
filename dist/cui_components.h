@@ -884,7 +884,7 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 /* Built-in query fields retain modified boundary editing while delegating
  * navigation to their result list. Public delegation options remain explicit. */
 cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_edit *,
-                                            cui_input_behavior_state *, cui_base_input_options);
+                                           cui_input_behavior_state *, cui_base_input_options);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -1060,8 +1060,8 @@ static inline cui_button_style_paint cui_button_default_paint(cui_box b, const c
 #ifndef CUI_INPUT_PRIVATE_H
 #define CUI_INPUT_PRIVATE_H
 
-cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str,
-                                      cui_edit *, cui_input_state *, cui_input_options);
+cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, cui_str, cui_edit *,
+                                      cui_input_state *, cui_input_options);
 /* Prepare and reduce once, never paint. Actual behavior owner remains observable
  * during callbacks; local hit scratch does not escape the synchronous call. */
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,

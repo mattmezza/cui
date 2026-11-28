@@ -163,6 +163,9 @@ cui_id cui_table_row_header_id(cui_id table, cui_id row);
 bool cui_table_is_selected(const cui_table_state *, cui_table_options, cui_id row, cui_id column);
 cui_id cui_table_row_id(cui_id table, cui_id row);
 cui_id cui_table_cell_id(cui_id table, cui_id row, cui_id column);
+/* Registered DataTable cell and row-header IDs accept targeted Focus and
+ * Activate when enabled. Column-header Activate sorts or selects when eligible.
+ * Focus reveals and moves the cursor without applying selection or sort. */
 cui_id cui_table_header_id(cui_id table, cui_id column);
 cui_id cui_table_resize_id(cui_id table, cui_id column);
 cui_id cui_table_body_id(cui_id table);
@@ -174,6 +177,8 @@ typedef void (*cui_table_cell_fn)(cui_context *, const cui_theme *, void *, size
  * supply logical pixels set cui_event.scroll_precise. */
 cui_table_result cui_table_reduce(cui_context *, cui_id, cui_table_model *, cui_table_state *,
                                   cui_table_options);
+/* The Grid semantic value is the current cui_table_sort direction even when
+ * the sorted column is outside the viewport. Only its ColumnHeader shares it. */
 void cui_table_submit_root(cui_context *, cui_id, cui_table_model *, cui_table_state *,
                            cui_table_options);
 void cui_table_submit_header(cui_context *, cui_id, cui_table_model *, cui_table_state *,

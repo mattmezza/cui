@@ -86,14 +86,19 @@ must check consumption and validated activation, not event type alone.
 
 ## Compound reducer audit and verification
 
-Read-only source audit found Tabs and List selection reducers keep an event-local
-cursor and reset it to the explicit target only for pointer-up. Multiple targeted
-accessibility activations can select an earlier cursor; these roles are therefore
-Focus-only by default pending assigned base fixes. Menu reducers generally use
-activation metadata but have not received native accessibility acceptance here.
-Tree/table reducers also inspect activation metadata; full selection, expansion,
-scroll and value/text actions need independent family tests. No base/component
-implementation was changed, and no full compound-family support is claimed.
+List, Select and styled Combobox opt eligible options into targeted Activate.
+Focus moves the active row without committing a selection. Tabs separately
+supports targeted focus and selection in both activation modes. Menus activate
+the requested enabled row, and the Link variant of DropdownButton registers
+its final role before accepting input. The optional Linux adapter has an
+independent AT-SPI client test for Select, flat Menu, DropdownButton and Tabs.
+Tree opts in enabled rows and keeps Focus separate from selection and
+invocation. Its branch buttons accept a separate expansion action. DataTable
+targets eligible column headers, row headers and cells. Focus reveals the
+requested item without changing selection or sort. [Choice behavior](CHOICE.md) ·
+[Tree behavior](TREE_EVENTS.md#targeted-accessibility-actions) ·
+[DataTable behavior](TABLE_EVENTS.md#targeted-accessibility-actions) ·
+[Native validation](NATIVE_ACCESSIBILITY.md#validation)
 
 Headless Core tests exercise actual styled button/checkbox scenes, separate target
 and focus, same-ID coalescing, consumed/deferred/cancelled activations, invalid

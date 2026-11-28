@@ -1,0 +1,590 @@
+/* SPDX-License-Identifier: MIT */
+#define _POSIX_C_SOURCE 200809L
+#include "cui/cui_bridge.h"
+#include <SDL3/SDL.h>
+#include <assert.h>
+#include <atspi/atspi.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <threads.h>
+#include <time.h>
+#include <unistd.h>
+
+static const char checkbox_label[] = "Retained sync checkbox";
+static const char volume_thumb_label[] = "Volume end";
+static const char tree_leaf_label[] = "Retained notes row";
+static const char table_header_label[] = "Retained file status";
+static const char table_cell_label[] = "Ready to publish";
+typedef struct {
+    const char *heading, *description, *announcement;
+    uint32_t column, direction;
+} table_sort_case;
+
+static const table_sort_case table_sort_cases[] = {
+    {table_header_label, "Sorted ascending", "Retained file status. Sorted ascending", 2, 1},
+    {table_header_label, "Sorted descending", "Retained file status. Sorted descending", 2, 2},
+    {table_header_label, "", "Retained file status. Sorting cleared", 2, 0},
+    {"Filename", "Sorted ascending", "Filename. Sorted ascending", 1, 1},
+    {table_header_label, "Sorted ascending", "Retained file status. Sorted ascending", 2, 1},
+};
+
+static void send_byte(int fd, char byte) {
+    assert(write(fd, &byte, 1) == 1);
+}
+
+static void expect_byte(int fd, char expected) {
+    struct pollfd ready = {fd, POLLIN, 0};
+    char read_byte;
+    assert(poll(&ready, 1, 5000) == 1);
+    assert(read(fd, &read_byte, 1) == 1 && read_byte == expected);
+}
+
+typedef struct {
+    int output;
+    bool announced;
+} idle_probe;
+
+static void SDLCALL observe_idle(void *user, const char *name, const char *old, const char *value) {
+    (void)name;
+    (void)old;
+    idle_probe *probe = user;
+    if (!probe->announced && value && !strcmp(value, "waitevent")) {
+        probe->announced = true;
+        send_byte(probe->output, 'i');
+    }
+}
+
+static int request_quit(void *user) {
+    const int fd = *(int *)user;
+    char byte;
+    /* Also close the app if the test client exits early. */
+    ssize_t count = read(fd, &byte, 1);
+    assert(count == 0 || (count == 1 && byte == 'q'));
+    SDL_Event event = {.type = SDL_EVENT_QUIT};
+    assert(SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0) == 1);
+    return 0;
+}
+
+static void accept_volume_request(cui_bridge_app *app, cui_bridge_node slider) {
+    cui_bridge_slider_request_v1 request;
+    cui_bridge_status status = CUI_BRIDGE_EMPTY;
+    unsigned updates = 0, commits = 0;
+    for (int attempt = 0; !commits && attempt < 100; ++attempt) {
+        /* Check the already completed frame first: the value may have arrived
+         * with Click, and another step would revoke its receipt authority. */
+        while ((status = cui_bridge_poll_slider_request_v1(app, sizeof request, &request)) ==
+               CUI_BRIDGE_OK) {
+            assert(request.receipt.node.slot == slider.slot &&
+                   request.receipt.node.generation == slider.generation);
+            assert(request.event_source == CUI_BRIDGE_SLIDER_SOURCE_ACCESSIBILITY &&
+                   request.input.type == CUI_BRIDGE_SLIDER_INPUT_ACCESSIBILITY &&
+                   (request.input.flags & CUI_BRIDGE_SLIDER_HAS_NUMERIC_VALUE) &&
+                   request.input.accessibility_value == .75);
+            if (request.phase == CUI_BRIDGE_SLIDER_UPDATE)
+                ++updates;
+            if (request.phase == CUI_BRIDGE_SLIDER_COMMIT) {
+                cui_bridge_slider_value_v1 current;
+                assert(cui_bridge_slider_model_get_value_v1(app, slider, sizeof current,
+                                                            &current) == CUI_BRIDGE_OK);
+                assert(current.end == 25 && request.requested.end == 75);
+                assert(cui_bridge_accept_slider_request_v1(
+                           app, sizeof request.receipt, &request.receipt, sizeof request.requested,
+                           &request.requested) == CUI_BRIDGE_OK);
+                ++commits;
+            }
+        }
+        assert(status == CUI_BRIDGE_EMPTY);
+        if (!commits) {
+            SDL_Delay(10);
+            assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        }
+    }
+    assert(updates == 1 && commits == 1);
+}
+
+static cui_bridge_notification_v1 await_notification(cui_bridge_app *app, uint32_t mask) {
+    cui_bridge_notification_v1 event = {0};
+    char text[128];
+    uint32_t required;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        cui_bridge_status status = cui_bridge_poll_value_notification_v1(
+            app, sizeof event, mask, &event, text, sizeof text, &required);
+        if (status == CUI_BRIDGE_OK)
+            return event;
+        assert(status == CUI_BRIDGE_EMPTY);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        SDL_Delay(10);
+    }
+    assert(!"No retained native notification");
+    return event;
+}
+
+static void check_native_table_selection_set(cui_bridge_app *app, cui_bridge_node table,
+                                             uint32_t row, int command, int output) {
+    assert(cui_bridge_data_table_configure_multi_selection_v1(app, table, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_set_events_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'm');
+    expect_byte(command, 'm');
+
+    cui_bridge_collection_notification_v1 event = {0};
+    cui_bridge_data_table_selection_pair_v1 value;
+    cui_bridge_data_table_set_buffers_v1 buffers = {.value = &value, .value_capacity = 1};
+    uint32_t text_needed, group_needed;
+    char text[128];
+    cui_bridge_status status = CUI_BRIDGE_EMPTY;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        status = cui_bridge_poll_collection_notification_v1(
+            app, sizeof event, CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1, &event, text, sizeof text,
+            &text_needed, NULL, 0, &group_needed, &buffers);
+        if (status == CUI_BRIDGE_OK)
+            break;
+        assert(status == CUI_BRIDGE_EMPTY);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        SDL_Delay(10);
+    }
+    assert(status == CUI_BRIDGE_OK &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET &&
+           event.notification.payload.data_table_set.mode == 2 &&
+           event.notification.payload.data_table_set.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           event.notification.payload.data_table_set.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    assert(buffers.required_previous_count == 0 && buffers.required_value_count == 1 &&
+           value.row == row && value.column == 2);
+    const cui_bridge_notification_v1 changed = await_notification(app, 0);
+    assert(changed.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE &&
+           changed.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           changed.payload.table.row == row && changed.payload.table.column == 2);
+}
+
+static int provider(int command, int output) {
+    assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
+    assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_SDL,
+                                        .title_utf8 = "Retained accessibility fixture",
+                                        .font_path_utf8 = CUI_TEST_FONT,
+                                        .width = 320,
+                                        .height = 360};
+    const cui_bridge_window_options window = {
+        .struct_size = sizeof window, .version = 1, .initially_hidden = 1};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create_with_window_options(&options, &window, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, checkbox;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_CHECKBOX, "sync", &checkbox) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, checkbox, checkbox_label) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_queue_options_v1 queue = {
+        .struct_size = sizeof queue, .schema_version = 1, .capacity = 16};
+    assert(cui_bridge_slider_queue_enable_v1(app, sizeof queue, &queue) == CUI_BRIDGE_OK);
+    const cui_bridge_slider_config_v1 layout = {.struct_size = sizeof layout,
+                                                .schema_version = 1,
+                                                .flags = CUI_BRIDGE_SLIDER_REQUESTS |
+                                                         CUI_BRIDGE_SLIDER_REDUCED_MOTION,
+                                                .source_generation = 1,
+                                                .domain = {.maximum = 100, .step = 5},
+                                                .rem = 16,
+                                                .length = 200};
+    const cui_bridge_slider_value_v1 value = {.end = 25};
+    cui_bridge_node volume;
+    assert(cui_bridge_slider_model_create_v1(app, root, "volume", sizeof layout, &layout,
+                                             sizeof value, &value, &volume) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, volume, "Volume") == CUI_BRIDGE_OK);
+    cui_bridge_node tree, first, leaf;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_TREE, "files", &tree) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, "index", &first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, first, "Index") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, tree, CUI_BRIDGE_ITEM, "notes", &leaf) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, leaf, tree_leaf_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, tree, first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(app, tree, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, tree, 300, 100) == CUI_BRIDGE_OK);
+    cui_bridge_node table;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Retained files", &table) ==
+           CUI_BRIDGE_OK);
+    const char *headers[] = {"Filename", table_header_label};
+    const char *cells[] = {"Guide", "Draft", "Notes", table_cell_label};
+    const uint32_t keys[] = {170, 205};
+    assert(cui_bridge_data_table_set_keyed(app, table, headers, 2, cells, keys, 2) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_mode(app, table, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_row_headers_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 300, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'h');
+    expect_byte(command, 's');
+    assert(cui_bridge_set_window_visible(app, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 's');
+
+    expect_byte(command, 'c');
+    cui_bridge_notification_v1 changed = await_notification(app, 0);
+    char text[64];
+    uint32_t required;
+    assert(changed.node.slot == checkbox.slot && changed.node.generation == checkbox.generation &&
+           changed.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           changed.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN && changed.payload.boolean_value);
+    assert(cui_bridge_poll_notification_v1(app, sizeof changed, &changed, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    accept_volume_request(app, volume);
+    send_byte(output, 't');
+    expect_byte(command, 't');
+    const uint32_t tree_notifications =
+        CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+    changed = await_notification(app, tree_notifications);
+    assert(changed.payload_kind == CUI_BRIDGE_PAYLOAD_TREE &&
+           changed.payload.tree.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           changed.legacy.selected.slot == leaf.slot &&
+           changed.legacy.selected.generation == leaf.generation);
+    const cui_bridge_notification_v1 invoked = await_notification(app, tree_notifications);
+    assert(invoked.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION &&
+           invoked.payload.tree_activation.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           invoked.node.slot == leaf.slot && invoked.node.generation == leaf.generation &&
+           invoked.frame_sequence == changed.frame_sequence);
+    send_byte(output, 'd');
+    const uint32_t table_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1;
+    for (size_t i = 0; i < sizeof table_sort_cases / sizeof table_sort_cases[0]; ++i) {
+        const table_sort_case *expected = &table_sort_cases[i];
+        expect_byte(command, 'd');
+        const cui_bridge_notification_v1 exact = await_notification(app, table_mask);
+        assert(exact.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
+               exact.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+               exact.payload.data_table_interaction.reason == CUI_BRIDGE_DATA_TABLE_SORT_V1 &&
+               exact.payload.data_table_interaction.value.sort.column == expected->column &&
+               exact.payload.data_table_interaction.value.sort.direction == expected->direction &&
+               exact.payload.data_table_interaction.source ==
+                   CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+               exact.payload.data_table_interaction.flags ==
+                   (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+        changed = await_notification(app, 0);
+        assert(changed.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE &&
+               changed.node.slot == table.slot && changed.node.generation == table.generation &&
+               changed.payload.table.reason == CUI_BRIDGE_TABLE_SORT &&
+               changed.payload.table.sort_column == expected->column &&
+               changed.payload.table.sort_direction == expected->direction &&
+               changed.payload.table.row == 0);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK); /* Repaint must not repeat a notice. */
+        send_byte(output, 'd');
+    }
+    send_byte(output, 'a');
+    expect_byte(command, 'a');
+    const cui_bridge_notification_v1 exact = await_notification(app, table_mask);
+    assert(exact.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
+           exact.payload.data_table_interaction.reason == CUI_BRIDGE_DATA_TABLE_SELECTION_V1 &&
+           exact.payload.data_table_interaction.value.selection.row == keys[1] &&
+           exact.payload.data_table_interaction.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    const cui_bridge_notification_v1 cell = await_notification(app, table_mask);
+    assert(cell.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
+           cell.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           cell.payload.data_table_interaction.reason == CUI_BRIDGE_DATA_TABLE_ACTIVATE_V1 &&
+           cell.payload.data_table_interaction.value.target.row == keys[1] &&
+           cell.payload.data_table_interaction.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           cell.frame_sequence == exact.frame_sequence);
+    changed = await_notification(app, 0);
+    assert(changed.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE && changed.node.slot == table.slot &&
+           changed.node.generation == table.generation &&
+           changed.payload.table.reason == CUI_BRIDGE_TABLE_SELECTION &&
+           changed.payload.table.sort_column == 2 && changed.payload.table.row == keys[1] &&
+           changed.payload.table.column == 2);
+    check_native_table_selection_set(app, table, keys[1], command, output);
+    send_byte(output, 'b');
+    expect_byte(command, 'b');
+    const cui_bridge_notification_v1 row_header =
+        await_notification(app, CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1);
+    assert(row_header.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER &&
+           row_header.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && row_header.node.slot == table.slot &&
+           row_header.node.generation == table.generation &&
+           row_header.payload.data_table_row_header.reason ==
+               CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1 &&
+           row_header.payload.data_table_row_header.row == keys[0] &&
+           row_header.payload.data_table_row_header.source ==
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           row_header.payload.data_table_row_header.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    uint32_t row, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
+           CUI_BRIDGE_OK);
+    assert(row == keys[1] && column == 2);
+    SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
+    send_byte(output, 'p');
+    expect_byte(command, 'h');
+    /* Confirm the new access request posted a wake, without stepping to drain it. */
+    for (int attempt = 0; !SDL_HasEvents(SDL_EVENT_USER, SDL_EVENT_LAST) && attempt < 100;
+         ++attempt)
+        SDL_Delay(10);
+    assert(SDL_HasEvents(SDL_EVENT_USER, SDL_EVENT_LAST));
+    assert(cui_bridge_set_window_visible(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'h'); /* No removal frame is needed when the window is hidden. */
+
+    expect_byte(command, 'r');
+    assert(cui_bridge_set_window_visible(app, 1) == CUI_BRIDGE_OK);
+    idle_probe probe = {.output = output};
+    assert(SDL_AddHintCallback(SDL_HINT_MAIN_CALLBACK_RATE, observe_idle, &probe));
+    thrd_t quitter;
+    assert(thrd_create(&quitter, request_quit, &command) == thrd_success);
+    assert(cui_bridge_run(app, NULL, NULL) == CUI_BRIDGE_CLOSED);
+    assert(thrd_join(quitter, NULL) == thrd_success);
+    SDL_RemoveHintCallback(SDL_HINT_MAIN_CALLBACK_RATE, observe_idle, &probe);
+    cui_bridge_destroy(app);
+    return 0;
+}
+
+static AtspiAccessible *find_named_role(AtspiAccessible *root, const char *name, unsigned depth,
+                                        AtspiRole role) {
+    if (depth > 5)
+        return NULL;
+    atspi_accessible_clear_cache_single(root);
+    char *label = atspi_accessible_get_name(root, NULL);
+    bool match = label && !strcmp(label, name);
+    g_free(label);
+    if (match && (role == ATSPI_ROLE_INVALID || atspi_accessible_get_role(root, NULL) == role))
+        return g_object_ref(root);
+    int count = atspi_accessible_get_child_count(root, NULL);
+    for (int i = 0; i < count; ++i) {
+        AtspiAccessible *child = atspi_accessible_get_child_at_index(root, i, NULL);
+        if (!child)
+            continue;
+        AtspiAccessible *found = find_named_role(child, name, depth + 1, role);
+        g_object_unref(child);
+        if (found)
+            return found;
+    }
+    return NULL;
+}
+
+static AtspiAccessible *find_named(AtspiAccessible *root, const char *name, unsigned depth) {
+    return find_named_role(root, name, depth, ATSPI_ROLE_INVALID);
+}
+
+static bool checked(AtspiAccessible *node) {
+    AtspiStateSet *states = atspi_accessible_get_state_set(node);
+    assert(states);
+    bool result = atspi_state_set_contains(states, ATSPI_STATE_CHECKED);
+    g_object_unref(states);
+    return result;
+}
+
+/* expected == -1 waits for withdrawal, 0/1 waits for the given value. */
+static AtspiAccessible *await_checkbox(AtspiAccessible *desktop, int expected) {
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        while (g_main_context_iteration(NULL, FALSE)) {
+        }
+        atspi_accessible_clear_cache(desktop);
+        AtspiAccessible *node = find_named(desktop, checkbox_label, 0);
+        if (node) {
+            if (expected >= 0 && checked(node) == (expected != 0))
+                return node;
+            g_object_unref(node);
+        } else if (expected < 0)
+            return NULL;
+        nanosleep(&(struct timespec){.tv_nsec = 20000000}, NULL);
+    }
+    assert(!"Retained checkbox did not reach the expected AT-SPI state");
+    return NULL;
+}
+
+static void click(AtspiAccessible *node) {
+    GError *error = NULL;
+    AtspiAction *action = atspi_accessible_get_action_iface(node);
+    assert(action && atspi_action_get_n_actions(action, &error) == 1 && !error);
+    char *name = atspi_action_get_action_name(action, 0, &error);
+    assert(name && !strcmp(name, "click") && !error);
+    g_free(name);
+    assert(atspi_action_do_action(action, 0, &error) && !error);
+    g_object_unref(action);
+}
+
+static void record_sort_announcement(AtspiEvent *event, void *user) {
+    size_t *count = user;
+    const char *message = g_value_get_string(&event->any_data);
+    assert(*count < sizeof table_sort_cases / sizeof table_sort_cases[0]);
+    assert(message && !strcmp(message, table_sort_cases[*count].announcement));
+    assert(event->detail1 == 1); /* Polite in the AT-SPI Announcement protocol. */
+    ++*count;
+    g_boxed_free(ATSPI_TYPE_EVENT, event);
+}
+
+static void expect_description(AtspiAccessible *node, const char *text) {
+    atspi_accessible_clear_cache_single(node);
+    char *description = atspi_accessible_get_description(node, NULL);
+    assert(description && !strcmp(description, text));
+    g_free(description);
+}
+
+static void check_table_sort(AtspiAccessible *table, size_t *count, int command, int output) {
+    AtspiAccessible *headers[] = {find_named(table, "Filename", 0),
+                                  find_named(table, table_header_label, 0)};
+    for (size_t i = 0; i < sizeof headers / sizeof headers[0]; ++i) {
+        assert(headers[i] &&
+               atspi_accessible_get_role(headers[i], NULL) == ATSPI_ROLE_COLUMN_HEADER);
+        expect_description(headers[i], "");
+    }
+    for (size_t i = 0; i < sizeof table_sort_cases / sizeof table_sort_cases[0]; ++i) {
+        const table_sort_case *expected = &table_sort_cases[i];
+        unsigned index = expected->column - 1;
+        char *name = atspi_accessible_get_name(headers[index], NULL);
+        assert(name && !strcmp(name, expected->heading));
+        g_free(name);
+        click(headers[index]);
+        send_byte(command, 'd');
+        expect_byte(output, 'd');
+        for (unsigned wait = 0; *count == i && wait < 200; ++wait) {
+            while (g_main_context_iteration(NULL, FALSE)) {
+            }
+            if (*count == i)
+                nanosleep(&(struct timespec){.tv_nsec = 5000000}, NULL);
+        }
+        assert(*count == i + 1);
+        expect_description(headers[index], expected->description);
+        expect_description(headers[1 - index], "");
+    }
+    g_object_unref(headers[0]);
+    g_object_unref(headers[1]);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 4 && !strcmp(argv[1], "--provider"))
+        return provider(atoi(argv[2]), atoi(argv[3]));
+    int command[2], output[2];
+    assert(pipe(command) == 0 && pipe(output) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        close(command[1]);
+        close(output[0]);
+        char a[32], b[32];
+        snprintf(a, sizeof a, "%d", command[0]);
+        snprintf(b, sizeof b, "%d", output[1]);
+        execl(argv[0], argv[0], "--provider", a, b, (char *)NULL);
+        _exit(127);
+    }
+    close(command[0]);
+    close(output[1]);
+    assert(atspi_init() == 0);
+    atspi_set_timeout(2000, 2000);
+    size_t sort_announcements = 0;
+    AtspiEventListener *sort_listener =
+        atspi_event_listener_new(record_sort_announcement, &sort_announcements, NULL);
+    assert(sort_listener &&
+           atspi_event_listener_register(sort_listener, "object:announcement", NULL));
+    AtspiAccessible *desktop = atspi_get_desktop(0);
+    assert(desktop);
+    expect_byte(output[0], 'h');
+    assert(!await_checkbox(desktop, -1));
+    send_byte(command[1], 's');
+    expect_byte(output[0], 's');
+    AtspiAccessible *node = await_checkbox(desktop, 0);
+    assert(node && atspi_accessible_get_role(node, NULL) == ATSPI_ROLE_CHECK_BOX);
+    click(node);
+    g_object_unref(node);
+    AtspiAccessible *thumb = find_named(desktop, volume_thumb_label, 0);
+    assert(thumb && atspi_accessible_get_role(thumb, NULL) == ATSPI_ROLE_SLIDER);
+    AtspiValue *value = atspi_accessible_get_value_iface(thumb);
+    assert(value && atspi_value_get_current_value(value, NULL) == .25);
+    assert(atspi_value_set_current_value(value, .75, NULL));
+    g_object_unref(value);
+    g_object_unref(thumb);
+    send_byte(command[1], 'c');
+    expect_byte(output[0], 't');
+    AtspiAccessible *leaf = find_named(desktop, tree_leaf_label, 0);
+    assert(leaf && atspi_accessible_get_role(leaf, NULL) == ATSPI_ROLE_TREE_ITEM);
+    click(leaf);
+    g_object_unref(leaf);
+    send_byte(command[1], 't');
+    expect_byte(output[0], 'd');
+    AtspiAccessible *table = find_named(desktop, "Retained files", 0);
+    assert(table && atspi_accessible_get_role(table, NULL) == ATSPI_ROLE_TABLE);
+    check_table_sort(table, &sort_announcements, command[1], output[0]);
+    expect_byte(output[0], 'a');
+    AtspiAccessible *cell = find_named(table, table_cell_label, 0);
+    assert(cell && atspi_accessible_get_role(cell, NULL) == ATSPI_ROLE_TABLE_CELL);
+    AtspiStateSet *states = atspi_accessible_get_state_set(cell);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_SELECTABLE));
+    assert(!atspi_state_set_contains(states, ATSPI_STATE_SELECTED));
+    g_object_unref(states);
+    click(cell);
+    send_byte(command[1], 'a');
+    expect_byte(output[0], 'm');
+    atspi_accessible_clear_cache_single(table);
+    states = atspi_accessible_get_state_set(table);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_MULTISELECTABLE));
+    g_object_unref(states);
+    atspi_accessible_clear_cache_single(cell);
+    states = atspi_accessible_get_state_set(cell);
+    assert(!atspi_state_set_contains(states, ATSPI_STATE_SELECTED));
+    g_object_unref(states);
+    click(cell);
+    send_byte(command[1], 'm');
+    expect_byte(output[0], 'b');
+    AtspiAccessible *row_header = find_named_role(table, "Guide", 0, ATSPI_ROLE_TABLE_ROW_HEADER);
+    if (!row_header)
+        row_header = find_named_role(table, "Guide", 0, ATSPI_ROLE_ROW_HEADER);
+    assert(row_header);
+    click(row_header);
+    g_object_unref(row_header);
+    send_byte(command[1], 'b');
+    expect_byte(output[0], 'p');
+    atspi_accessible_clear_cache_single(cell);
+    states = atspi_accessible_get_state_set(cell);
+    assert(atspi_state_set_contains(states, ATSPI_STATE_SELECTED));
+    g_object_unref(states);
+    g_object_unref(cell);
+    g_object_unref(table);
+    node = await_checkbox(desktop, 1);
+    assert(node);
+    click(node);
+    g_object_unref(node);
+    send_byte(command[1], 'h');
+    expect_byte(output[0], 'h');
+    assert(!await_checkbox(desktop, -1));
+
+    send_byte(command[1], 'r');
+    expect_byte(output[0], 'i');
+    node = await_checkbox(desktop, 1);
+    assert(node);
+    thumb = find_named(desktop, volume_thumb_label, 0);
+    assert(thumb);
+    value = atspi_accessible_get_value_iface(thumb);
+    assert(value && atspi_value_get_current_value(value, NULL) == .75);
+    g_object_unref(value);
+    g_object_unref(thumb);
+    click(node);
+    g_object_unref(node);
+    node = await_checkbox(desktop, 0);
+    assert(node);
+    g_object_unref(node);
+    AtspiAccessible *reopened_table = find_named(desktop, "Retained files", 0);
+    assert(reopened_table);
+    AtspiAccessible *reopened_header = find_named(reopened_table, table_header_label, 0);
+    assert(reopened_header);
+    expect_description(reopened_header, "Sorted ascending");
+    g_object_unref(reopened_header);
+    g_object_unref(reopened_table);
+    while (g_main_context_iteration(NULL, FALSE)) {
+    }
+    assert(sort_announcements == sizeof table_sort_cases / sizeof table_sort_cases[0]);
+    assert(atspi_event_listener_deregister(sort_listener, "object:announcement", NULL));
+    g_object_unref(sort_listener);
+    send_byte(command[1], 'q');
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    g_object_unref(desktop);
+    close(command[1]);
+    close(output[0]);
+    atspi_exit();
+    puts("Retained AT-SPI Click/Set Value, typed delivery, hide/show and idle SDL wake passed");
+    return 0;
+}

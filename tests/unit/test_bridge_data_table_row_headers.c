@@ -1,0 +1,690 @@
+/* SPDX-License-Identifier: MIT */
+#define CUI_BRIDGE_BUILD 1
+#include "../../src/bridge/cui_bridge.c"
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+
+static const uint32_t header_mask = CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1;
+static const uint32_t full_mask =
+    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1;
+static const char *const columns[] = {"Subject", "Status", "Owner"};
+static const uint32_t keys[] = {11, UINT32_MAX, 19, 30, 33, 34, 35, 36, 37, 38, 39, 40};
+static const char *const cells[] = {
+    "Report", "Ready", "Alex", "Notes",  "Draft", "Sam",  "Archive", "Ready", "Jo",
+    "Four",   "Ready", "Alex", "Five",   "Ready", "Alex", "Six",     "Ready", "Alex",
+    "Seven",  "Ready", "Alex", "Eight",  "Ready", "Alex", "Nine",    "Ready", "Alex",
+    "Ten",    "Ready", "Alex", "Eleven", "Ready", "Alex", "Twelve",  "Ready", "Alex",
+};
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node table;
+    cui_id id;
+} fixture;
+
+static fixture create(uint32_t max_events) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 420,
+                                        .height = 270,
+                                        .max_events = max_events};
+    cui_bridge_status status;
+    fixture f = {.app = cui_bridge_create(&options, &status)};
+    assert(f.app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(f.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_DATA_TABLE, "inbox", &f.table) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, root, 1, 0) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 205, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys,
+                                           sizeof keys / sizeof *keys) == CUI_BRIDGE_OK);
+    f.id = bridge_node(f.app, f.table)->id;
+    return f;
+}
+
+static void step(fixture f) {
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_OK);
+}
+
+static cui_draw_list draw(fixture f) {
+    assert(cui_begin_frame(f.app->ui, f.app->width, f.app->height, .016f));
+    bridge_render_node(f.app, f.app->root);
+    cui_draw_list list = cui_end_frame(f.app->ui);
+    assert(cui_last_error(f.app->ui) == CUI_OK);
+    return list;
+}
+
+static const cui_draw_command *text_paint(cui_draw_list list, const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < list.count; ++i) {
+        const cui_draw_command *command = &list.commands[i];
+        if (command->type == CUI_DRAW_TEXT && command->text.length == length &&
+            !memcmp(command->text.data, text, length))
+            return command;
+    }
+    return NULL;
+}
+
+static cui_bridge_rect bounds(fixture f, uint32_t row) {
+    cui_bridge_rect r;
+    assert(cui_bridge_data_table_row_header_bounds_v1(f.app, f.table, row, &r) == CUI_BRIDGE_OK);
+    return r;
+}
+
+static const cui_semantic *semantic(fixture f, cui_id id) {
+    size_t count;
+    const cui_semantic *items = cui_semantics(f.app->ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (items[i].id == id)
+            return &items[i];
+    return NULL;
+}
+
+static void click(fixture f, cui_bridge_rect r, cui_bridge_pointer_button button) {
+    float x = r.x + r.width * .5f, y = r.y + r.height * .5f;
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_DOWN, button, x, y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_UP, button, x, y) ==
+           CUI_BRIDGE_OK);
+}
+
+static void key(fixture f, cui_bridge_key code) {
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, code, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_UP, code, 0, 0) == CUI_BRIDGE_OK);
+}
+
+static cui_bridge_status poll(fixture f, uint32_t mask, cui_bridge_notification_v1 *out) {
+    uint32_t required;
+    char text[128];
+    return cui_bridge_poll_value_notification_v1(f.app, sizeof *out, mask, out, text, sizeof text,
+                                                 &required);
+}
+
+static uint64_t row_notice(fixture f, uint32_t reason, uint32_t row, uint32_t source,
+                           uint32_t index) {
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER &&
+           notice.kind == (reason == CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1
+                               ? CUI_BRIDGE_NOTIFY_ACTIVATE
+                               : CUI_BRIDGE_NOTIFY_REQUEST));
+    assert(notice.node.slot == f.table.slot && notice.node.generation == f.table.generation &&
+           notice.node_kind == CUI_BRIDGE_DATA_TABLE && notice.frame_sequence &&
+           notice.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && notice.text_length == 0);
+    cui_bridge_data_table_row_header_notice_v1 value = notice.payload.data_table_row_header;
+    assert(value.reason == reason && value.row == row && value.source == source &&
+           value.event_index == index && value.reserved == 0 &&
+           value.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    return notice.frame_sequence;
+}
+
+static void empty(fixture f) {
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_EMPTY);
+}
+
+static void selected(fixture f, uint32_t expected_row, uint32_t expected_column) {
+    uint32_t row, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(f.app, f.table, &row, &column, &sort, &direction) ==
+           CUI_BRIDGE_OK);
+    assert(row == expected_row && column == expected_column && !sort && !direction);
+}
+
+static void geometry_and_input(void) {
+    fixture f = create(16);
+    const uint32_t first = keys[0], second = keys[1];
+    cui_bridge_rect unchanged = {11, 12, 13, 14};
+    assert(cui_bridge_data_table_row_header_bounds_v1(f.app, f.table, first, &unchanged) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, NAN) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 257) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 0, 41) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+    cui_bridge_rect r = bounds(f, first), c;
+    assert(r.width == 40 && r.height == 32);
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 0, 0, &c) == CUI_BRIDGE_OK);
+    assert(c.x == r.x + r.width && c.y == r.y);
+    assert(cui_bridge_data_table_row_header_bounds_v1(f.app, f.table, 21, &unchanged) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_row_header_bounds_v1(f.app, f.table, keys[11], &unchanged) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(unchanged.x == 11 && unchanged.y == 12 && unchanged.width == 13 &&
+           unchanged.height == 14);
+    cui_id first_header = cui_table_row_header_id(f.id, first);
+    cui_id second_header = cui_table_row_header_id(f.id, second);
+    const cui_semantic *item = semantic(f, second_header);
+    assert(item && item->role == CUI_ROLE_ROWHEADER && item->name.length == 5 &&
+           !memcmp(item->name.data, "Notes", 5) && item->details.row_index == 2 &&
+           item->details.parent == cui_table_row_id(f.id, second) && !item->details.selected);
+
+    assert(cui_bridge_queue_scroll(f.app, c.x + 10, c.y + 10, -1, 0) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect shifted = bounds(f, first);
+    assert(shifted.x == r.x && shifted.y == r.y);
+    cui_bridge_rect shifted_cell;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 0, 0, &shifted_cell) == CUI_BRIDGE_OK);
+    assert(shifted_cell.x < c.x);
+    assert(cui_queue_accessibility_action(f.app->ui, first_header, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == first_header);
+    empty(f);
+
+    click(f, bounds(f, second), CUI_BRIDGE_POINTER_SECONDARY);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    uint64_t frame = row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_CONTEXT_V1, second,
+                                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 0);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION &&
+           notice.payload.data_table_interaction.reason == CUI_BRIDGE_DATA_TABLE_SELECTION_V1 &&
+           notice.payload.data_table_interaction.value.selection.row == first &&
+           notice.frame_sequence == frame);
+    assert(row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, first,
+                      CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3) == frame);
+    assert(row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, first,
+                      CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 5) == frame);
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    assert(notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE && notice.frame_sequence == frame);
+    empty(f);
+    assert(semantic(f, first_header)->details.selected);
+
+    key(f, CUI_BRIDGE_KEY_DOWN_ARROW);
+    step(f);
+    assert(cui_focused(f.app->ui) == second_header && semantic(f, second_header)->details.selected);
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload.data_table_interaction.value.selection.row == second);
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, second,
+               CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty(f);
+
+    assert(cui_bridge_data_table_configure_multi_selection_v1(f.app, f.table, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_selection_mode(f.app, f.table, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_data_table_selection_pair_v1 cell = {second, 3};
+    assert(cui_bridge_data_table_replace_selection_set_v1(f.app, f.table, &cell, 1) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, first_header)->details.readonly);
+    assert(cui_queue_accessibility_action(f.app->ui, first_header, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, first,
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    selected(f, second, 3);
+    empty(f);
+
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 64) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3,
+                                           (const char *const[]){"Edited", "", "", "New", "", ""},
+                                           (uint32_t[]){second, first}, 2) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect refreshed = bounds(f, second);
+    assert(refreshed.width == 64 && refreshed.y < bounds(f, first).y);
+    item = semantic(f, second_header);
+    assert(item && item->name.length == 6 && !memcmp(item->name.data, "Edited", 6));
+    empty(f);
+    click(f, refreshed, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, second,
+               CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    click(f, refreshed, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    empty(f);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(
+        !cui_accessibility_action_supported(f.app->ui, second_header, CUI_ACCESSIBILITY_ACTIVATE));
+    click(f, refreshed, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    empty(f);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 0, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, second_header));
+    assert(cui_bridge_data_table_row_header_bounds_v1(f.app, f.table, second, &unchanged) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_destroy(f.app);
+}
+
+static void compatibility_and_capacity(void) {
+    fixture f = create(2);
+    assert(cui_bridge_notification_value_payloads_v1() & header_mask);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 38) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect r = bounds(f, keys[0]);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cui_bridge_event_ex extended;
+    uint32_t required;
+    char text[128];
+    assert(cui_bridge_poll_event_ex(f.app, &extended, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(extended.type == CUI_BRIDGE_EVENT_CHANGE && extended.value == keys[0] &&
+           strstr(text, "selection"));
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cui_bridge_event legacy;
+    assert(cui_bridge_poll_event(f.app, &legacy) == CUI_BRIDGE_EMPTY);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_bridge_poll_event_ex(f.app, &extended, text, sizeof text, &required) ==
+           CUI_BRIDGE_EMPTY);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1, &notice) == CUI_BRIDGE_EMPTY);
+    for (size_t i = 0; i < 3; i++)
+        click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, keys[0],
+               CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, keys[0],
+               CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3);
+    empty(f);
+    click(f, r, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_bridge_node_remove(f.app, f.table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 0) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void loading_pauses_input_and_paging(void) {
+    fixture f = create(16);
+    const uint32_t first = keys[0], second = keys[1];
+    const cui_id header = cui_table_header_id(f.id, 1);
+    const cui_id first_cell = cui_table_cell_id(f.id, first, 1);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_load_more_v1(f.app, f.table, 1, 16) == CUI_BRIDGE_OK);
+    step(f);
+    click(f, bounds(f, first), CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cui_bridge_notification_v1 notice;
+    while (poll(f, full_mask, &notice) == CUI_BRIDGE_OK) {
+    }
+    selected(f, first, 0);
+    cui_bridge_rect second_bounds = bounds(f, second);
+    assert(cui_queue_accessibility_action(f.app->ui, header, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    cui_bridge_data_table_load_more_v1 edge = {.frame = 97};
+    assert(cui_bridge_data_table_poll_load_more_v1(f.app, f.table, sizeof edge, &edge) ==
+               CUI_BRIDGE_EMPTY &&
+           edge.frame == 97);
+    click(f, second_bounds, CUI_BRIDGE_POINTER_PRIMARY);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    assert(semantic(f, f.id)->details.busy && semantic(f, f.id)->disabled);
+    assert(!semantic(f, first_cell) && !semantic(f, cui_table_row_header_id(f.id, first)));
+    assert(!cui_accessibility_action_supported(f.app->ui, header, CUI_ACCESSIBILITY_ACTIVATE));
+    size_t count;
+    const cui_semantic *items = cui_semantics(f.app->ui, &count);
+    bool busy_status = false;
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].role == CUI_ROLE_STATUS && items[i].details.busy &&
+            items[i].details.parent == cui_table_body_id(f.id))
+            busy_status =
+                items[i].name.length == 12 && !memcmp(items[i].name.data, "Loading rows", 12);
+    assert(busy_status);
+    selected(f, first, 0);
+    empty(f);
+
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys, 2) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, f.id)->details.busy);
+    selected(f, first, 0);
+    assert(cui_bridge_data_table_poll_load_more_v1(f.app, f.table, sizeof edge, &edge) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, f.id)->details.busy && semantic(f, first_cell));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_poll_load_more_v1(f.app, f.table, sizeof edge, &edge) ==
+               CUI_BRIDGE_OK &&
+           edge.row_count == 2 && edge.last_row_key == second);
+    empty(f);
+    click(f, bounds(f, second), CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, second, 0);
+    assert(cui_bridge_node_remove(f.app, f.table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(f.app);
+}
+
+static void stable_passive_content(void) {
+    fixture f = create(32);
+    cui_bridge_node cell, header, label, title, badge, nested;
+    const uint32_t first = keys[0], second = keys[1];
+    cui_bridge_node untouched = {99, 98};
+    assert(cui_bridge_node_create(f.app, f.table, CUI_BRIDGE_ROW, "ordinary", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, first, 3, "bad", &untouched) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 999, 0, "absent", &untouched) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, first, 0, "subject-art",
+                                                   &cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, first, 0, "dup", &untouched) ==
+               CUI_BRIDGE_INVALID_STATE &&
+           untouched.slot == 99 && untouched.generation == 98);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 0, 1, "stage-heading",
+                                                   &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, cell, CUI_BRIDGE_ROW, "inner", &nested) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, nested, CUI_BRIDGE_BUTTON, "wrong", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(f.app, nested, CUI_BRIDGE_AVATAR, "decorative", &badge) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, badge, 16, 16) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, badge, "Reporter") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, nested, CUI_BRIDGE_LABEL, "file-label", &label) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, label, "Quarterly") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, header, CUI_BRIDGE_LABEL, "heading-label", &title) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, title, "Stage") == CUI_BRIDGE_OK);
+    cui_draw_list list = draw(f);
+    assert(text_paint(list, "Quarterly") && text_paint(list, "Stage"));
+    assert(!text_paint(list, "Report") && !text_paint(list, "Status") && text_paint(list, "Notes"));
+    cui_id cell_id = cui_table_cell_id(f.id, first, 1), header_id = cui_table_header_id(f.id, 2);
+    const cui_semantic *cell_semantic = semantic(f, cell_id),
+                       *header_semantic = semantic(f, header_id);
+    assert(cell_semantic && cell_semantic->name.length == 6 &&
+           !memcmp(cell_semantic->name.data, "Report", 6));
+    assert(header_semantic && header_semantic->name.length == 6 &&
+           !memcmp(header_semantic->name.data, "Status", 6));
+    assert(!semantic(f, bridge_node(f.app, badge)->id));
+
+    assert(cui_bridge_data_table_set_selection_mode(f.app, f.table, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect content;
+    assert(cui_bridge_node_bounds(f.app, label, &content) == CUI_BRIDGE_OK);
+    click(f, content, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, first, 1);
+    assert(cui_accessibility_action_supported(f.app->ui, cell_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.app->ui, header_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    uint32_t row, column, sort, direction;
+    assert(cui_bridge_data_table_get_state(f.app, f.table, &row, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           sort == 2 && direction);
+
+    assert(cui_bridge_data_table_set_keyed(
+               f.app, f.table, columns, 3,
+               (const char *const[]){"Notes", "Draft", "Sam", "Report", "Ready", "Alex"},
+               (uint32_t[]){second, first}, 2) == CUI_BRIDGE_OK);
+    list = draw(f);
+    cui_bridge_rect moved, cell_bounds;
+    assert(text_paint(list, "Quarterly"));
+    assert(cui_bridge_node_bounds(f.app, label, &moved) == CUI_BRIDGE_OK && moved.y > content.y);
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 1, 0, &cell_bounds) == CUI_BRIDGE_OK);
+    assert(moved.y >= cell_bounds.y &&
+           moved.y + moved.height <= cell_bounds.y + cell_bounds.height);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(!text_paint(list, "Quarterly") && text_paint(list, "Stage") &&
+           text_paint(list, "Loading rows"));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set(f.app, f.table, columns, 3, cells, 2) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Report") && text_paint(list, "Stage") &&
+           !text_paint(list, "Quarterly"));
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 1, 0, "positional",
+                                                   &untouched) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, &second, 1) ==
+           CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Report") && !text_paint(list, "Quarterly"));
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, &first, 1) ==
+           CUI_BRIDGE_OK);
+    assert(text_paint(draw(f), "Quarterly"));
+    assert(cui_bridge_node_remove(f.app, nested) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, header) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Report") && text_paint(list, "Status"));
+    assert(cui_bridge_node_remove(f.app, f.table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, cell, &moved) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(f.app);
+}
+
+static void sparse_content_limit(void) {
+    fixture f = create(8);
+    enum { row_count = 32, column_count = 3 };
+    uint32_t row_keys[row_count];
+    const char *values[row_count * column_count];
+    for (uint32_t row = 0; row < row_count; ++row) {
+        row_keys[row] = 1000 + row;
+        for (uint32_t column = 0; column < column_count; ++column)
+            values[row * column_count + column] = "Value";
+    }
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, column_count, values, row_keys,
+                                           row_count) == CUI_BRIDGE_OK);
+    cui_bridge_node last, label;
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, row_keys[row_count - 1], 0,
+                                                   "last", &last) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, last, CUI_BRIDGE_LABEL, "label", &label) == CUI_BRIDGE_OK);
+    const char *long_label = "Last item with a label much wider than its column";
+    assert(cui_bridge_set_text(f.app, label, long_label) == CUI_BRIDGE_OK);
+
+    cui_bridge_node first = {0};
+    for (uint32_t i = 0; i < CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1 - 1; ++i) {
+        char key[20];
+        snprintf(key, sizeof key, "cell-%u", (unsigned)i);
+        cui_bridge_node slot;
+        assert(cui_bridge_data_table_content_create_v1(f.app, f.table, row_keys[i / column_count],
+                                                       i % column_count, key,
+                                                       &slot) == CUI_BRIDGE_OK);
+        if (!i)
+            first = slot;
+    }
+    cui_bridge_node unchanged = {99, 98};
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 0, 0, "heading", &unchanged) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(unchanged.slot == 99 && unchanged.generation == 98);
+    assert(cui_bridge_node_remove(f.app, first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 0, 0, "heading", &unchanged) ==
+           CUI_BRIDGE_OK);
+
+    assert(!text_paint(draw(f), long_label));
+    cui_bridge_rect cell;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 0, 0, &cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(f.app, cell.x + 10, cell.y + 10, 0, -50) == CUI_BRIDGE_OK);
+    step(f);
+    cui_draw_list list = draw(f);
+    const cui_draw_command *paint = text_paint(list, long_label);
+    assert(paint);
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, row_count - 1, 0, &cell) ==
+           CUI_BRIDGE_OK);
+    assert(paint->bounds.x + paint->bounds.w > cell.x + cell.width);
+    float right_edges[32] = {INFINITY};
+    size_t depth = 0;
+    for (const cui_draw_command *command = list.commands; command < paint; ++command) {
+        if (command->type == CUI_DRAW_CLIP_PUSH) {
+            assert(depth + 1 < sizeof right_edges / sizeof *right_edges);
+            right_edges[depth + 1] =
+                fminf(right_edges[depth], command->bounds.x + command->bounds.w);
+            ++depth;
+        } else if (command->type == CUI_DRAW_CLIP_POP) {
+            assert(depth);
+            --depth;
+        }
+    }
+    assert(depth && right_edges[depth] <= cell.x + cell.width);
+    cui_bridge_destroy(f.app);
+}
+
+static cui_bridge_node region_label(fixture f, cui_bridge_data_table_region_v1 region,
+                                    const char *key, const char *text) {
+    cui_bridge_node slot, label;
+    assert(cui_bridge_data_table_region_content_create_v1(f.app, f.table, &region, sizeof region,
+                                                          key, &slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, slot, CUI_BRIDGE_LABEL, text, &label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, label, text) == CUI_BRIDGE_OK);
+    return slot;
+}
+
+static bool has_status(fixture f, const char *name, bool busy) {
+    size_t count;
+    const cui_semantic *items = cui_semantics(f.app->ui, &count);
+    const size_t length = strlen(name);
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].role == CUI_ROLE_STATUS && items[i].details.busy == busy &&
+            items[i].name.length == length && !memcmp(items[i].name.data, name, length))
+            return true;
+    return false;
+}
+
+static void grouped_and_status_regions(void) {
+    fixture f = create(32);
+    const uint32_t selected_key = keys[0];
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 64) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 290, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+
+    char original_label[] = "Work queue";
+    cui_bridge_data_table_group_v1 groups[] = {
+        {0, 1, original_label}, {0, 2, "Team details"}, {1, 1, "Work"},
+        {1, 1, "State"},        {1, 1, "Contact"},
+    };
+    const uint32_t size = sizeof *groups;
+    assert(cui_bridge_data_table_configure_groups_v1(f.app, f.table, groups, 5, size) ==
+           CUI_BRIDGE_OK);
+    assert(f.app->data_table_capacity_bytes > 0);
+    const size_t charged = f.app->data_table_capacity_bytes;
+    original_label[0] = 'X';
+    groups[1].span = 3;
+    assert(cui_bridge_data_table_configure_groups_v1(f.app, f.table, groups, 5, size) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    groups[1].span = 2;
+    groups[2].level = 2;
+    assert(cui_bridge_data_table_configure_groups_v1(f.app, f.table, groups, 5, size) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_configure_groups_v1(
+               f.app, f.table, (cui_bridge_data_table_group_v1[]){{0, 3, "Across the pin"}}, 1,
+               size) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    uint32_t pinned;
+    assert(cui_bridge_data_table_get_pinned_column_count_v1(f.app, f.table, &pinned) ==
+               CUI_BRIDGE_OK &&
+           pinned == 1);
+    assert(f.app->data_table_capacity_bytes == charged);
+    assert(text_paint(draw(f), "Work queue"));
+
+    cui_bridge_data_table_region_v1 invalid = {.kind = CUI_BRIDGE_DATA_TABLE_GROUP_HEADING_V1,
+                                               .group = 2};
+    cui_bridge_node output = {111, 111};
+    assert(cui_bridge_data_table_region_content_create_v1(f.app, f.table, &invalid, sizeof invalid,
+                                                          "bad",
+                                                          &output) == CUI_BRIDGE_INVALID_ARGUMENT &&
+           output.slot == 111 && output.generation == 111);
+    region_label(f,
+                 (cui_bridge_data_table_region_v1){.kind = CUI_BRIDGE_DATA_TABLE_ROW_HEADING_V1,
+                                                   .row_key = selected_key},
+                 "row-heading", "Task");
+    cui_bridge_node group_slot =
+        region_label(f,
+                     (cui_bridge_data_table_region_v1){
+                         .kind = CUI_BRIDGE_DATA_TABLE_GROUP_HEADING_V1, .group = 1},
+                     "team-heading", "Team");
+    region_label(
+        f, (cui_bridge_data_table_region_v1){.kind = CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1},
+        "loading", "Preparing the inbox");
+    region_label(f,
+                 (cui_bridge_data_table_region_v1){.kind = CUI_BRIDGE_DATA_TABLE_EMPTY_CONTENT_V1},
+                 "empty", "Inbox is clear");
+
+    cui_draw_list list = draw(f);
+    assert(text_paint(list, "Task") && text_paint(list, "Team") && text_paint(list, "Work queue"));
+    assert(!text_paint(list, "Team details") && !text_paint(list, "Preparing the inbox"));
+    const cui_semantic *team = semantic(f, cui_table_group_header_id(f.id, 0, 1));
+    assert(team && team->role == CUI_ROLE_COLUMNHEADER && team->details.column_index == 2 &&
+           team->name.length == 12 && !memcmp(team->name.data, "Team details", 12));
+    const cui_semantic *row = semantic(f, cui_table_row_header_id(f.id, selected_key));
+    assert(row && row->role == CUI_ROLE_ROWHEADER && row->name.length == 6 &&
+           !memcmp(row->name.data, "Report", 6));
+
+    click(f, bounds(f, selected_key), CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    selected(f, selected_key, 0);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, selected_key,
+               CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+
+    const cui_rect pin = cui_bounds(f.app->ui, cui_table_group_header_id(f.id, 0, 0));
+    const cui_rect team_before = cui_bounds(f.app->ui, cui_table_group_header_id(f.id, 0, 1));
+    assert(cui_bridge_queue_scroll(f.app, team_before.x + 32, team_before.y + 16, -1, 0) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bounds(f.app->ui, cui_table_group_header_id(f.id, 0, 0)).x == pin.x);
+    assert(cui_bounds(f.app->ui, cui_table_group_header_id(f.id, 0, 1)).x < team_before.x);
+
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Preparing the inbox") && text_paint(list, "Team"));
+    assert(!text_paint(list, "Task") && !text_paint(list, "Loading rows"));
+    assert(has_status(f, "Loading rows", true));
+
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, NULL, NULL, 0) ==
+           CUI_BRIDGE_OK);
+    assert(f.app->data_table_capacity_bytes == charged);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Inbox is clear") && text_paint(list, "Team"));
+    assert(!text_paint(list, "No rows") && has_status(f, "No rows", false));
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, &selected_key, 1) ==
+           CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Task") && text_paint(list, "Team") &&
+           !text_paint(list, "Inbox is clear"));
+    assert(cui_bridge_node_remove(f.app, group_slot) == CUI_BRIDGE_OK);
+    assert(text_paint(draw(f), "Team details"));
+
+    assert(cui_bridge_data_table_set(f.app, f.table, columns, 3, cells, 1) == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(!text_paint(list, "Work queue") && !text_paint(list, "Task"));
+    assert(f.app->data_table_capacity_bytes == 0);
+    cui_bridge_destroy(f.app);
+}
+
+int main(void) {
+    geometry_and_input();
+    compatibility_and_capacity();
+    loading_pauses_input_and_paging();
+    stable_passive_content();
+    sparse_content_limit();
+    grouped_and_status_regions();
+}

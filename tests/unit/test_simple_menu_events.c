@@ -149,13 +149,23 @@ int main(void) {
     assert(selected == 10 && result.command_count == 1);
     assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
     open_popup();
-    /* A supported accessibility target does not override the legacy cursor. */
+    assert(popup.list.active == 10);
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
     result = frame(true, false, false, false);
-    assert(result.command_count == 1 && selected == 10 && copies[calls - 1].command == 10);
+    assert(result.command_count == 1 && selected == 30 && copies[calls - 1].command == 30);
     assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     open_popup();
-    key(CUI_KEY_END); /* Existing reducer confirms its active cursor. */
+    key(CUI_KEY_HOME);
+    frame(true, false, false, false);
+    assert(popup.list.active == 10);
+    assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_FOCUS));
+    result = frame(true, false, false, false);
+    assert(!result.command_count && popup.overlay.open && popup.list.active == 30);
+    key(CUI_KEY_ENTER);
+    result = frame(true, false, false, false);
+    assert(result.command_count == 1 && copies[calls - 1].command == 30);
+    assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    open_popup();
     assert(cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));

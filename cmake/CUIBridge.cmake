@@ -9,8 +9,30 @@ if(TARGET cui_sdl3)
  target_sources(cui_bridge PRIVATE ${CUI_BRIDGE_ROOT}/src/bridge/cui_bridge_sdl.c)
  target_compile_definitions(cui_bridge PRIVATE CUI_BRIDGE_WITH_SDL=1)
  target_link_libraries(cui_bridge PRIVATE cui_sdl3)
+ if(TARGET cui_accessibility)
+  target_compile_definitions(cui_bridge PRIVATE CUI_BRIDGE_WITH_ACCESSKIT=1)
+  target_link_libraries(cui_bridge PRIVATE cui_accessibility)
+  target_link_options(cui_bridge PRIVATE
+   "LINKER:--exclude-libs,libaccesskit.a" "LINKER:--exclude-libs,libcui_accessibility.a")
+ endif()
 endif()
 cui_warnings(cui_bridge)
+if(TARGET cui_sdl3 AND TARGET cui_accessibility AND PkgConfig_FOUND
+   AND CUI_ACCESSKIT_DBUS AND CUI_ACCESSKIT_XVFB AND CUI_ACCESSKIT_GDBUS)
+ pkg_check_modules(CUI_BRIDGE_ATSPI QUIET IMPORTED_TARGET atspi-2 gobject-2.0)
+ if(CUI_BRIDGE_ATSPI_FOUND)
+  add_executable(test_bridge_accessibility ${CUI_BRIDGE_ROOT}/tests/integration/test_bridge_accessibility.c)
+  target_compile_definitions(test_bridge_accessibility PRIVATE
+   CUI_TEST_FONT="${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf")
+  target_link_libraries(test_bridge_accessibility PRIVATE
+   cui_bridge ${CUI_SDL_TARGET} PkgConfig::CUI_BRIDGE_ATSPI Threads::Threads)
+  cui_warnings(test_bridge_accessibility)
+  add_test(NAME bridge_accessibility_native
+   COMMAND ${CUI_BRIDGE_ROOT}/backends/accesskit/run_native.sh $<TARGET_FILE:test_bridge_accessibility>)
+  set_tests_properties(bridge_accessibility_native PROPERTIES TIMEOUT 30
+   ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+ endif()
+endif()
 add_executable(test_bridge_core ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_core.c)
 target_link_libraries(test_bridge_core PRIVATE cui_bridge)
 cui_warnings(test_bridge_core)
@@ -120,6 +142,21 @@ add_executable(test_bridge_data_table_capacity
 target_link_libraries(test_bridge_data_table_capacity PRIVATE cui_bridge)
 cui_warnings(test_bridge_data_table_capacity)
 add_test(NAME bridge_data_table_capacity COMMAND test_bridge_data_table_capacity)
+add_executable(test_bridge_data_table_geometry
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_data_table_geometry.c)
+target_link_libraries(test_bridge_data_table_geometry PRIVATE cui_bridge)
+cui_warnings(test_bridge_data_table_geometry)
+add_test(NAME bridge_data_table_geometry COMMAND test_bridge_data_table_geometry)
+add_executable(test_bridge_data_table_row_headers
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_data_table_row_headers.c)
+target_link_libraries(test_bridge_data_table_row_headers PRIVATE cui)
+cui_warnings(test_bridge_data_table_row_headers)
+add_test(NAME bridge_data_table_row_headers COMMAND test_bridge_data_table_row_headers)
+add_executable(test_bridge_data_table_selection_set
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_data_table_selection_set.c)
+target_link_libraries(test_bridge_data_table_selection_set PRIVATE cui_bridge)
+cui_warnings(test_bridge_data_table_selection_set)
+add_test(NAME bridge_data_table_selection_set COMMAND test_bridge_data_table_selection_set)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
  add_executable(test_bridge_data_table_capacity_allocations
   ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_data_table_capacity.c)
@@ -137,6 +174,14 @@ target_link_libraries(bridge_data_table_paging_example PRIVATE cui_bridge)
 cui_warnings(bridge_data_table_paging_example)
 add_test(NAME bridge_data_table_paging_example COMMAND bridge_data_table_paging_example)
 add_test(NAME bridge_data_table_capacity_example COMMAND bridge_data_table_paging_example --larger)
+add_executable(bridge_data_table_interactions_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/data_table_interactions.c)
+target_link_libraries(bridge_data_table_interactions_example PRIVATE cui_bridge)
+cui_warnings(bridge_data_table_interactions_example)
+add_test(NAME bridge_data_table_interactions_example COMMAND bridge_data_table_interactions_example)
+add_test(NAME bridge_data_table_selection_set_example COMMAND bridge_data_table_interactions_example --multi)
+add_test(NAME bridge_data_table_pinned_columns_example COMMAND bridge_data_table_interactions_example --pin)
+add_test(NAME bridge_data_table_content_example COMMAND bridge_data_table_interactions_example --content)
 add_test(NAME bridge_python
  COMMAND ${CMAKE_COMMAND} -E env
   PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python
@@ -602,12 +647,24 @@ if(CUI_GO_SKELETON_TESTS)
  endif()
 endif()
 option(CUI_GO_KEYED_DATA_TABLE_TESTS "Check keyed DataTable authoring and paging with Go on Linux" OFF)
-if(CUI_GO_KEYED_DATA_TABLE_TESTS)
+option(CUI_GO_DATA_TABLE_INTERACTION_TESTS "Check exact DataTable interactions with Go on Linux" OFF)
+option(CUI_RUST_DATA_TABLE_INTERACTION_TESTS "Check exact DataTable interactions with Rust on Linux" OFF)
+if(CUI_GO_DATA_TABLE_INTERACTION_TESTS OR CUI_RUST_DATA_TABLE_INTERACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "Go keyed DataTable provider tests currently support Linux only")
+  message(FATAL_ERROR "Exact DataTable provider tests currently support Linux only")
+ endif()
+ add_library(cui_data_table_interaction_fixture SHARED
+  ${CUI_BRIDGE_ROOT}/bindings/tests/data_table_interaction_provider.c)
+ target_include_directories(cui_data_table_interaction_fixture PRIVATE ${CUI_BRIDGE_ROOT}/include)
+ target_link_libraries(cui_data_table_interaction_fixture PRIVATE
+  "-Wl,--no-as-needed" cui_bridge "-Wl,--as-needed")
+ cui_warnings(cui_data_table_interaction_fixture)
+endif()
+if(CUI_GO_KEYED_DATA_TABLE_TESTS OR CUI_GO_DATA_TABLE_INTERACTION_TESTS)
+ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Go DataTable provider tests currently support Linux only")
  endif()
  find_program(CUI_GO_KEYED_DATA_TABLE_EXECUTABLE go REQUIRED)
- set(CUI_GO_KEYED_DATA_TABLE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional existing bridge without keyed tables")
  function(cui_go_data_table_test name library legacy)
   add_test(NAME bridge_go_${name} COMMAND ${CMAKE_COMMAND} -E env
    GOMAXPROCS=1 GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
@@ -616,6 +673,54 @@ if(CUI_GO_KEYED_DATA_TABLE_TESTS)
   set_tests_properties(bridge_go_${name} PROPERTIES
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
  endfunction()
+endif()
+
+if(CUI_GO_DATA_TABLE_INTERACTION_TESTS)
+ set(_go_table_interaction_tests "^Test(DataTableInteraction(Callbacks|Manual)|DataTableColumn(Geometry|Pinning)|DataTableContent|DataTableLoading|DataTableRowHeaders|DataTableSelectionSet(Dispatch|Management|Manual)|InteractionNotificationV1MixedFIFO)$")
+ cui_go_data_table_test(data_table_interactions_dynamic $<TARGET_FILE:cui_bridge> 0
+  test -tags cui_dynamic ./cui -count=1 -run "${_go_table_interaction_tests}")
+ cui_go_data_table_test(data_table_interactions_static "" 0
+  test ./cui -count=1 -run "${_go_table_interaction_tests}")
+ set_tests_properties(bridge_go_data_table_interactions_dynamic bridge_go_data_table_interactions_static
+  PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
+ cui_go_data_table_test(data_table_interactions_example "" 0 run ./examples/data_table_interactions)
+ cui_go_data_table_test(data_table_content_example "" 0 run ./examples/data_table_interactions -content)
+ cui_go_data_table_test(data_table_selection_set_example "" 0 run ./examples/data_table_interactions -multi)
+ set(CUI_GO_DATA_TABLE_SELECTION_LEGACY_LIBRARY "" CACHE FILEPATH
+  "Optional existing bridge with ButtonGroup but without DataTable selection sets")
+ if(CUI_GO_DATA_TABLE_SELECTION_LEGACY_LIBRARY)
+  cui_go_data_table_test(data_table_row_headers_legacy "${CUI_GO_DATA_TABLE_SELECTION_LEGACY_LIBRARY}" 0
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDataTableRowHeaderProvider$")
+  set_tests_properties(bridge_go_data_table_row_headers_legacy PROPERTIES ENVIRONMENT
+   "CUI_DATA_TABLE_INTERACTION_FIXTURE=row-header-legacy")
+  cui_go_data_table_test(data_table_selection_set_legacy "${CUI_GO_DATA_TABLE_SELECTION_LEGACY_LIBRARY}" 0
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDataTableSelectionSetLegacy$")
+  set_tests_properties(bridge_go_data_table_selection_set_legacy PROPERTIES ENVIRONMENT
+   "CUI_EXPECT_LEGACY_DATA_TABLE_SELECTION=1")
+ endif()
+ foreach(provider protocol no-category)
+  cui_go_data_table_test(data_table_interactions_${provider} $<TARGET_FILE:cui_data_table_interaction_fixture> 0
+   test -tags cui_dynamic ./cui -count=1 -run "^Test(DataTableInteractionProvider|DataTableSelectionSetProtocol)$")
+  set_tests_properties(bridge_go_data_table_interactions_${provider} PROPERTIES ENVIRONMENT
+   "CUI_TEST_DATA_TABLE_INTERACTION_PROVIDER=${provider};CUI_DATA_TABLE_INTERACTION_FIXTURE=${provider}")
+ endforeach()
+ foreach(mode no-category row-header-context row-header-accessibility row-header-invalid-source
+              row-header-reserved row-header-zero-key row-header-wrong-phase)
+  cui_go_data_table_test(data_table_row_headers_${mode} $<TARGET_FILE:cui_data_table_interaction_fixture> 0
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDataTableRowHeaderProvider$")
+  set_tests_properties(bridge_go_data_table_row_headers_${mode} PROPERTIES ENVIRONMENT
+   "CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}")
+ endforeach()
+ foreach(mode no-category geometry-valid geometry-nan)
+  cui_go_data_table_test(data_table_columns_${mode} $<TARGET_FILE:cui_data_table_interaction_fixture> 0
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDataTableColumnProvider$")
+  set_tests_properties(bridge_go_data_table_columns_${mode} PROPERTIES ENVIRONMENT
+   "CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}")
+ endforeach()
+endif()
+
+if(CUI_GO_KEYED_DATA_TABLE_TESTS)
+ set(CUI_GO_KEYED_DATA_TABLE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional existing bridge without keyed tables")
  cui_go_data_table_test(keyed_data_table_dynamic $<TARGET_FILE:cui_bridge> 0
   test -tags cui_dynamic ./cui -count=1 -run "^Test(KeyedDataTable|DataTable)$")
  cui_go_data_table_test(keyed_data_table_static "" 0
@@ -841,12 +946,11 @@ if(CUI_RUST_ICON_TESTS)
  endforeach()
 endif()
 option(CUI_RUST_KEYED_DATA_TABLE_TESTS "Check keyed DataTable authoring and paging with Rust on Linux" OFF)
-if(CUI_RUST_KEYED_DATA_TABLE_TESTS)
+if(CUI_RUST_KEYED_DATA_TABLE_TESTS OR CUI_RUST_DATA_TABLE_INTERACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  message(FATAL_ERROR "Rust keyed DataTable provider tests currently support Linux only")
+  message(FATAL_ERROR "Rust DataTable provider tests currently support Linux only")
  endif()
  find_program(CUI_RUST_KEYED_DATA_TABLE_CARGO cargo REQUIRED)
- set(CUI_RUST_KEYED_DATA_TABLE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional existing bridge without keyed tables")
  function(cui_rust_data_table_test name target library legacy)
   add_test(NAME bridge_rust_${name} COMMAND ${CMAKE_COMMAND} -E env
    --unset=CUI_BRIDGE_LIB_DIR --unset=LD_LIBRARY_PATH --unset=LD_PRELOAD
@@ -857,6 +961,64 @@ if(CUI_RUST_KEYED_DATA_TABLE_TESTS)
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/rust" RUN_SERIAL TRUE TIMEOUT 600)
  endfunction()
  set(_cui_rust_table_shared CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>)
+endif()
+
+if(CUI_RUST_DATA_TABLE_INTERACTION_TESTS)
+ set(CUI_RUST_DATA_TABLE_SELECTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional existing Linux bridge without DataTable multi-selection")
+ foreach(provider dynamic static)
+  set(target "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}")
+  set(library "")
+  if(provider STREQUAL "dynamic")
+   set(target "${CUI_RUST_SKELETON_TARGET_DIR}")
+   set(library "${_cui_rust_table_shared}")
+  endif()
+  cui_rust_data_table_test(data_table_interactions_${provider} "${target}" "${library}" 0
+   test --offline --locked -j1 --test data_table_interactions --test data_table_selection_sets --test value_notifications_v1 -- --test-threads=1)
+  set_tests_properties(bridge_rust_data_table_interactions_${provider} PROPERTIES ENVIRONMENT CUI_VALUE_REAL=1)
+ endforeach()
+ cui_rust_data_table_test(data_table_interactions_example "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}" "" 0
+  run --offline --locked -j1 --example data_table_interactions)
+ cui_rust_data_table_test(data_table_content_example "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}" "" 0
+  run --offline --locked -j1 --example data_table_interactions -- --content)
+ cui_rust_data_table_test(data_table_selection_example "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}" "" 0
+  run --offline --locked -j1 --example data_table_interactions -- --multi)
+ foreach(mode valid index-only wrong-phase wrong-target unknown-source no-category)
+  cui_rust_data_table_test(data_table_interactions_${mode} "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_PRELOAD=$<TARGET_FILE:cui_data_table_interaction_fixture>;CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}" 0
+   test --offline --locked -j1 --test data_table_interactions -- --exact optional_provider_and_wire_validation)
+ endforeach()
+ foreach(mode no-category row-header-context row-header-accessibility row-header-invalid-source
+              row-header-reserved row-header-zero-key row-header-wrong-phase)
+  cui_rust_data_table_test(data_table_row_headers_${mode} "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_PRELOAD=$<TARGET_FILE:cui_data_table_interaction_fixture>;CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}" 0
+   test --offline --locked -j1 --test data_table_interactions -- --exact row_header_optional_provider)
+ endforeach()
+ foreach(mode no-category geometry-valid geometry-nan)
+  cui_rust_data_table_test(data_table_columns_${mode} "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_PRELOAD=$<TARGET_FILE:cui_data_table_interaction_fixture>;CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}" 0
+   test --offline --locked -j1 --test data_table_interactions -- --exact column_optional_provider)
+ endforeach()
+ foreach(mode no-category set-valid set-duplicate set-no-op set-size set-count set-overflow)
+  cui_rust_data_table_test(data_table_selection_${mode} "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_PRELOAD=$<TARGET_FILE:cui_data_table_interaction_fixture>;CUI_DATA_TABLE_INTERACTION_FIXTURE=${mode}" 0
+   test --offline --locked -j1 --test data_table_selection_sets -- --exact optional_provider_and_wire_validation)
+ endforeach()
+ if(CUI_RUST_DATA_TABLE_SELECTION_LEGACY_LIBRARY)
+  set(provider_dir "${CMAKE_CURRENT_BINARY_DIR}/rust-table-selection-legacy")
+  file(MAKE_DIRECTORY "${provider_dir}")
+  file(CREATE_LINK "${CUI_RUST_DATA_TABLE_SELECTION_LEGACY_LIBRARY}"
+   "${provider_dir}/libcui_bridge.so" SYMBOLIC)
+  cui_rust_data_table_test(data_table_row_headers_legacy "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_LIBRARY_PATH=${provider_dir};CUI_DATA_TABLE_INTERACTION_FIXTURE=row-header-legacy" 0
+   test --offline --locked -j1 --test data_table_interactions -- --exact row_header_optional_provider)
+  cui_rust_data_table_test(data_table_selection_legacy "${CUI_RUST_SKELETON_TARGET_DIR}"
+   "${_cui_rust_table_shared};LD_LIBRARY_PATH=${provider_dir};CUI_DATA_TABLE_INTERACTION_FIXTURE=set-legacy" 0
+   test --offline --locked -j1 --test data_table_selection_sets -- --exact optional_provider_and_wire_validation)
+ endif()
+endif()
+
+if(CUI_RUST_KEYED_DATA_TABLE_TESTS)
+ set(CUI_RUST_KEYED_DATA_TABLE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional existing bridge without keyed tables")
  cui_rust_data_table_test(keyed_data_table_dynamic "${CUI_RUST_SKELETON_TARGET_DIR}" "${_cui_rust_table_shared}" 0
   test --offline --locked -j1 --test data_table_keyed)
  cui_rust_data_table_test(keyed_data_table_static "${CUI_RUST_SKELETON_STATIC_TARGET_DIR}" "" 0
@@ -1434,6 +1596,21 @@ add_test(NAME bridge_python_data_table_paging COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  CUI_DATA_TABLE_LEGACY_LIBRARY=${CUI_PYTHON_DATA_TABLE_LEGACY_LIBRARY}
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_data_table_paging.py)
+add_test(NAME bridge_python_data_table_interactions COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_data_table_interactions.py)
+add_test(NAME bridge_python_data_table_selection_set COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_data_table_selection_set.py)
+add_test(NAME bridge_python_data_table_interactions_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/data_table_interactions.py)
+add_test(NAME bridge_python_data_table_content_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/data_table_interactions.py --content)
+add_test(NAME bridge_python_data_table_selection_set_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/data_table_interactions.py --multi)
 add_test(NAME bridge_python_data_table_paging_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/data_table_paging.py)

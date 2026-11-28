@@ -263,7 +263,7 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Theme, density, colors and icons | `docs/DESIGN_SYSTEM.md`, `docs/THEME_GUIDE.md`, `docs/THEME_REGISTRY_GUIDE.md`, `docs/ICON.md` |
 | Accordion and Collapsible sizes, indicators, joined groups and trigger styles | `docs/DISCLOSURE.md`, `docs/DISCLOSURE_EVENTS.md`, `docs/BRIDGE_COMPONENTS.md#style-retained-accordion-and-collapsible-from-c` |
 | State, identity, ownership and failures | `docs/IMMEDIATE_AND_STATE.md`, `docs/IDS_AND_LIFETIMES.md`, `docs/DEBUGGING.md` |
-| Accessibility and touch | `docs/ACCESSIBILITY.md`, `docs/NATIVE_ACCESSIBILITY.md`, `docs/TOUCH_COMPONENT_COVERAGE.md` |
+| Accessibility and touch | `docs/ACCESSIBILITY.md`, `docs/NATIVE_ACCESSIBILITY.md`, `docs/TOUCH_COMPONENT_COVERAGE.md`. For targeted option and tab actions, see `docs/CHOICE.md` and `docs/TABS_EVENTS.md`. For menu rows and DropdownButton Link actions, see `docs/SIMPLE_MENU_EVENTS.md`, `docs/MENU_EVENTS.md` and `docs/DROPDOWN_EVENTS.md`. On Linux, use the optional AccessKit C adapter or a root-built retained SDL shared provider with `CUI_BUILD_ACCESSIBILITY=ON` and `CUI_BUILD_BRIDGE=ON`. The installed default binding packages omit AccessKit. |
 | Optional regex provider | `backends/regex/README.md`, `docs/INPUT_PATTERN_FORMATTING.md` |
 | Package/release provenance | `docs/PACKAGING.md`, `docs/RELEASING.md` |
 | Platform prerequisites and evidence | `docs/DEPENDENCIES.md`, `docs/PLATFORM_MATRIX.md`, `docs/V1_READINESS.md` |
@@ -572,6 +572,9 @@ or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. S
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.
+For targeted row Focus/Activate and branch buttons, read
+`docs/TREE_EVENTS.md`, Targeted accessibility actions. Linux X11 row Click
+uses the optional SDL shared provider and the same typed queue.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction
@@ -747,6 +750,31 @@ native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
+DataTable accessibility Focus reveals a mounted cell or header. Activate the
+stable target ID for cell and row actions or eligible column sort and selection.
+The Linux AccessKit adapter exposes sorted heading descriptions and sends
+polite AT-SPI announcements for published sort changes.
+Use `docs/TABLE_EVENTS.md` for ordered C callbacks and retained event limits.
+Retained C enables `cui_bridge_data_table_set_interactions_v1` and requests
+its typed payload in the shared queue. Follow the C inbox in
+`docs/BRIDGE_COMPONENTS.md`. Python, JS/TS and Rust use
+`on_data_table_interaction`. Go uses `OnDataTableInteraction`. All five
+bindings support manual capture and the shared typed poll. Read each binding's
+`BRIDGE_VALUE_NOTIFICATIONS` guide for its runnable DataTable inbox.
+For retained column resize and reorder, configure layouts in source order.
+Python, JS/TS and Rust use `configure_table_columns`, `table_column_layout`
+and optional `on_data_table_column_event`. Go uses `ConfigureTableColumns`,
+`TableColumnLayout` and `OnDataTableColumnEvent`. Source keys survive moves
+and same-column-count keyed refreshes. See the column guide in
+`docs/BRIDGE_COMPONENTS.md` for the C API and runnable binding examples.
+For retained C multi-selection, configure a bound DataTable's selection
+capacity and read or replace its set by source keys. Observe copied before
+and after sets with the collection poll. Python, JS/TS and Rust use
+`configure_table_multi_selection`, `table_selection_set`,
+`replace_table_selection_set` and `on_data_table_selection_set`. Go uses
+`ConfigureTableMultiSelection`, `DataTableSelectionSet`,
+`ReplaceDataTableSelectionSet` and `OnDataTableSelectionSet`. The binding
+notification guides include runnable multi-selection inboxes.
 Reuse the bound model between frames so only virtual cells are composed in
 long inboxes. See the measured SDL workload in `docs/PERFORMANCE.md`.
 For live DataTable updates in C, capture with `cui_table_capture_row_anchor`
@@ -1145,6 +1173,44 @@ own touch reorder while body/nonmovable header pan remains available. Follow
 `docs/TABLE.md`; do not infer Dialog reopen or all-consumer lifecycle completion.
 Use `cui_table_begin_row_ex` for a static Table's custom header and row fills.
 Set `striped` for DataTable body stripes. Selected cells take precedence.
+For retained DataTable loading, use `cui_bridge_data_table_set_loading_v1`
+after binding column headers. Python, JS/TS and Rust use `table_loading`; Go
+uses `TableLoading` or `SetDataTableLoading`. Loading replaces body rows with a
+busy status and pauses paging. Keyed replacement keeps the state until cleared.
+The app owns its fetch and stale-response policy. See `docs/BRIDGE_COMPONENTS.md`.
+For passive retained DataTable content in C, use
+`cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
+addresses a body cell and zero addresses a column heading. The zero-based
+source column stays stable across display reorder. Add passive children inside
+the owned slot. Matrix text remains the accessible name and fallback paint.
+Use up to 64 slots per table. Python and JS/TS expose `data_table_content`,
+Go exposes `DataTableContent`, and Rust exposes `App::build_data_table_content`.
+Probe provider support before opting in. The slot is passive. See the inbox
+examples in `docs/BRIDGE_COMPONENTS.md`.
+Retained C can configure display-span groups with
+`cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
+without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`
+for passive row headings, group headings, loading and empty content. These
+regions share the 64-slot limit. Language builders expose cell and column
+heading slots. See `docs/BRIDGE_COMPONENTS.md` for the retained C example.
+For retained pinning, use `cui_bridge_data_table_set_pinned_column_count_v1`
+after binding the matrix. Python, JS/TS and Rust use `pin_table_columns`.
+Go uses `PinTableColumns`. The first columns in display order stay fixed
+while the rest scroll. Zero clears the prefix. Layout support is optional
+and separate from notification capture. See `docs/BRIDGE_COMPONENTS.md`.
+When combining pinned columns with grouped headers in immediate C, keep each
+group on one side of the pin boundary. The composed DataTable gallery changes
+its group spans when enabling the pinned Name column.
+For a numbered sticky leading band in retained C, call
+`cui_bridge_data_table_configure_row_headers_v1` after binding. Use
+`cui_bridge_data_table_set_row_header_events_v1` and the
+`CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1` mask to observe row-key activation
+or context after step. Python, JS/TS and Rust use
+`configure_table_row_headers` and `on_data_table_row_header_event`. Go uses
+`ConfigureTableRowHeaders` and `OnDataTableRowHeaderEvent`. Check layout and
+event capabilities independently. Row mode allows selection. Cell and Column
+modes keep selection in the applied mode. Custom retained row header content
+remains open. See the inbox examples linked from `docs/BRIDGE_COMPONENTS.md`.
 
 For Skeleton, read `docs/SKELETON_PALETTE.md`: legacy phase APIs remain distinct
 from scheduled fixed-size `cui_skeleton_ex` and owned-color `cui_skeleton_with_palette`.

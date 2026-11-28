@@ -2,13 +2,59 @@
 #include "../../backends/sdl3/cui_sdl3_timed_frames_internal.h"
 #include "cui/cui_sdl3.h"
 #include "cui_bridge_internal.h"
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+#include <SDL3/SDL.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct {
     cui_font *font;
     cui_sdl3 *host;
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    cui_accessibility *accessibility;
+    Uint32 accessibility_wake_event;
+#endif
 } bridge_native;
+
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+static void bridge_accessibility_wake(void *user) {
+    const bridge_native *native = user;
+    /* Add directly to the thread-safe SDL queue without running app filters
+     * or watches under the adapter lock. The copied event has no pointers. */
+    SDL_Event event = {.type = native->accessibility_wake_event};
+    (void)SDL_PeepEvents(&event, 1, SDL_ADDEVENT, 0, 0);
+}
+
+static void bridge_accessibility_close(bridge_native *native) {
+    cui_accessibility_destroy(native->accessibility);
+    native->accessibility = NULL;
+}
+
+static void bridge_accessibility_publish(bridge_native *native, cui_context *ui) {
+    if (!cui_sdl3_is_visible(native->host))
+        return;
+    cui_accessibility_window window;
+    if (!cui_sdl3_accessibility_window(native->host, &window))
+        return;
+    if (!native->accessibility) {
+        const char *driver = SDL_GetCurrentVideoDriver();
+        if (!driver || (strcmp(driver, "x11") != 0 && strcmp(driver, "wayland") != 0))
+            return;
+        if (!native->accessibility_wake_event)
+            native->accessibility_wake_event = SDL_RegisterEvents(1);
+        if (!native->accessibility_wake_event)
+            return;
+        const cui_accessibility_options_v1 options = {.version = CUI_ACCESSIBILITY_OPTIONS_V1,
+                                                      .flags = CUI_ACCESSIBILITY_ENABLE_NUMERIC};
+        native->accessibility = cui_accessibility_create_with_options_v1(
+            (cui_accessibility_config){.wake = bridge_accessibility_wake, .user = native},
+            sizeof(options), &options);
+    }
+    if (native->accessibility)
+        (void)cui_accessibility_update(native->accessibility, ui, window);
+}
+#endif
 
 static bool bridge_set_font_placeholders(void *user, bool enabled) {
     bridge_native *native = user;
@@ -48,6 +94,9 @@ void cui_bridge_native_destroy(cui_bridge_app *app) {
     if (!app || !app->native)
         return;
     bridge_native *native = app->native;
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    bridge_accessibility_close(native);
+#endif
     cui_sdl3_destroy(native->host);
     cui_font_close(native->font);
     free(native);
@@ -60,6 +109,14 @@ cui_bridge_status cui_bridge_native_poll(cui_bridge_app *app) {
     if (!cui_sdl3_poll(native->host, app->ui))
         return CUI_BRIDGE_CLOSED;
     cui_sdl3_size(native->host, &app->width, &app->height);
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    if (native->accessibility) {
+        if (cui_sdl3_is_visible(native->host))
+            (void)cui_accessibility_drain(native->accessibility, app->ui);
+        else
+            bridge_accessibility_close(native);
+    }
+#endif
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_native_render(cui_bridge_app *app, const cui_draw_list *list) {
@@ -68,6 +125,10 @@ cui_bridge_status cui_bridge_native_render(cui_bridge_app *app, const cui_draw_l
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     (void)cui_sdl3_set_cursor(native->host, cui_pointer_cursor(app->ui));
     bool rendered = cui_sdl3_render(native->host, list, app->theme.background);
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    if (rendered)
+        bridge_accessibility_publish(native, app->ui);
+#endif
     return rendered ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
 }
 cui_bridge_status cui_bridge_native_set_font_fallbacks(cui_bridge_app *app,
@@ -161,7 +222,13 @@ cui_bridge_status cui_bridge_native_set_window_visible(cui_bridge_app *app, uint
     bridge_native *native = app->native;
     if (!native || !native->host)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-    return cui_sdl3_set_visible(native->host, visible != 0) ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
+    if (!cui_sdl3_set_visible(native->host, visible != 0))
+        return CUI_BRIDGE_CORE_ERROR;
+#ifdef CUI_BRIDGE_WITH_ACCESSKIT
+    if (!visible)
+        bridge_accessibility_close(native);
+#endif
+    return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_native_get_window_visible(cui_bridge_app *app, uint32_t *visible) {
     bridge_native *native = app->native;

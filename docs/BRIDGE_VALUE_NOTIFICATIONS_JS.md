@@ -275,6 +275,201 @@ Collapsible, the owner, previous and final expanded values, and available
 input evidence. The interaction poll returns the same `'disclosure-change'`
 variant when advertised. [JavaScript and TypeScript examples](DISCLOSURE_EVENTS.md#handle-expansion-in-javascript-and-typescript)
 
+## Handle DataTable interactions
+
+After checking `app.supports_data_table_interactions()`, provide a matrix and
+register `table.on_data_table_interaction(handler)`. This enables capture for
+the table. The handler runs after the step during `app.step()` or after paint
+during `app.run()`. The receiver and `event.node` are the originating DataTable.
+
+```typescript
+import {data_table} from '@cui/native';
+
+const inbox = data_table('inbox')
+  .table_data(['Subject'], [['Design feedback']], [80])
+  .on_data_table_interaction(function (event) {
+    switch (event.reason) {
+      case 'activate':
+        console.log('Open message', event.rowKey);
+        break;
+      case 'context':
+        console.log('Context request', event.area, event.rowKey, event.column);
+        break;
+    }
+  });
+```
+
+TypeScript narrows `DataTableInteractionNotificationV1` by `reason`.
+Selection and sort have phase `'change'` and carry the previous and applied
+values. Cell invocation has phase `'activate'`, including repeat invocations.
+A secondary press has phase `'request'` and identifies a cell or column header.
+Columns are one-based. A zero column or row key denotes absence. Frozen
+records include optional `source` and `eventIndex`, and an exact `bigint` frame.
+An owning app decides whether to sort its data or show a context menu.
+
+For manual polling, call `table.capture_data_table_interactions()`, submit
+with `app.step_only()`, and drain `app.poll_interaction_notification_v1()`.
+Clearing the handler with `null` leaves capture enabled for manual polling.
+Passing `false` to the capture method stops future exact records. Matrix
+replacement preserves capture. Existing `on_change` callbacks keep receiving
+selection and sort summaries. Choose one observation path for each side effect.
+Ordinary polls skip exact records while draining the shared FIFO.
+[Capacity and compatibility](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c)
+
+The [runnable inbox](../bindings/node/examples/data-table-interactions.cjs)
+sorts keyed messages and displays the activated subject or context target.
+Run it headlessly from the standalone Node build.
+
+```sh
+cmake -S bindings/node -B build-node -DCUI_BUILD_NATIVE=OFF
+cmake --build build-node --target cui_node_bindings
+node bindings/node/examples/data-table-interactions.cjs
+```
+
+To open the interactive window, configure with `-DCUI_BUILD_NATIVE=ON` and
+pass a font path to the example. See the platform dependencies in the
+[native binding guide](BINDING_NATIVE_RUN.md).
+
+```sh
+node bindings/node/examples/data-table-interactions.cjs /path/to/Inter-Regular.ttf
+```
+
+## Resize and reorder DataTable columns
+
+Set one layout per source column after setting the matrix. TypeScript
+narrows the frozen column record by `reason`. The inbox example updates a
+status label in its after-step handler.
+
+```typescript
+inbox.configure_table_columns([
+  {width: 220, minimum: 120, maximum: 360, resizable: true, movable: true},
+]).on_data_table_column_event(event => {
+  if (event.reason === 'width') console.log('Column width', event.column, event.width);
+  else console.log('Column position', event.column, event.index);
+});
+```
+
+Use `app.supports_data_table_columns()` to check layout and readback.
+`app.supports_data_table_column_events()` checks the independent capture
+and decode capability. Read `inbox.table_column_layout(0)` after mounting.
+It exposes the applied `layout` and zero-based `displayIndex`. The event's
+`column` is the stable one-based source key. Same-column-count keyed
+refreshes preserve width and order. Pass `null` to the layout setter to
+restore defaults. Layout setters are silent.
+
+For manual polling, enable `capture_data_table_column_events()`, call
+`app.step_only()`, and read `app.poll_interaction_notification_v1()`.
+The column events share the queue with source selection, sort and cell
+events. Clearing the handler with `null` leaves capture enabled. Passing
+`false` to the capture method stops future records.
+[C layout and queue contract](BRIDGE_COMPONENTS.md#resize-and-reorder-retained-datatable-columns-in-c)
+
+## Pin DataTable columns
+
+Pin a leading prefix in display order. The rest of the table scrolls
+horizontally. Same-count keyed refreshes preserve the pins. A positional
+replacement or changed column count clears them.
+
+```javascript
+const inbox = data_table('inbox')
+  .table_data(['Subject', 'Status'], [['Release notes', 'Ready']], [101])
+  .visual_size(168, 160);
+if (app.supports_data_table_column_pinning()) inbox.pin_table_columns(1);
+app.mount(column().children(inbox)).step_only();
+```
+
+Use `inbox.table_pinned_column_count()` after mounting. The same methods
+and numeric count are available in TypeScript. Pass zero to unpin.
+
+[Pinning and viewport behavior](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
+
+## Show DataTable loading
+
+On a DataTable with a bound matrix, call `table.table_loading()` before mounting
+or between steps. `app.supports_data_table_loading()` checks the optional
+provider API. Apply an accepted completion on the UI thread in JavaScript or
+TypeScript.
+
+```js
+table.table_data(['Subject', 'Status'], [['Release notes', 'Ready']], [11])
+  .table_loading(false);
+```
+
+The flag survives data replacement and pauses paging while set. [Loading and paging contract](BRIDGE_COMPONENTS.md#show-a-retained-datatable-loading-state)
+
+## Enable DataTable row headers
+
+Enable the numbered leading band on a bound matrix. The bound callback
+receives a frozen record after step. TypeScript narrows the record by
+`reason`.
+
+```typescript
+if (app.supports_data_table_row_headers() && app.supports_data_table_row_header_events()) {
+  inbox.configure_table_row_headers(true, 48).on_data_table_row_header_event(event => {
+    if (event.reason === 'activate') console.log('Open row', event.rowKey);
+    else console.log('Show row menu', event.rowKey);
+  });
+}
+```
+
+Omit the width or pass zero for the default 40 logical pixels. Read
+`table_row_header_bounds(rowKey)` after a completed step for the mounted
+rectangle. Keyed refreshes preserve the setting. Row mode enables header
+selection. Cell and Column modes keep the app's existing selection policy.
+
+Use `capture_data_table_row_header_events()` and
+`app.poll_interaction_notification_v1()` for manual draining after
+`app.step_only()`. Passing `null` to the handler setter keeps capture enabled.
+Pass `false` to the capture method to stop future records. The runnable inbox
+shows stable-key invocation and uses the same band to select a range in
+`--multi` mode. [Node inbox](../bindings/node/examples/data-table-interactions.cjs)
+
+## Select and archive several DataTable rows
+
+Supply stable row keys, choose a selection mode, and configure a positive
+capacity. Read or replace the live set independently of notification capture.
+
+```typescript
+import {data_table, label} from '@cui/native';
+
+const status = label('Choose messages');
+const inbox = data_table('inbox')
+  .table_data(['Subject'], [['Design feedback'], ['Release notes']], [31, 80])
+  .selection_mode('row')
+  .configure_table_multi_selection(32)
+  .replace_table_selection_set([{rowKey: 31, column: 0}])
+  .on_data_table_selection_set(event => {
+    status.label(`${event.value.length} messages selected`);
+  });
+```
+
+Probe `app.supports_data_table_multi_selection()` for state management and
+`app.supports_data_table_selection_set_events()` for exact observation. Row
+pairs use `column: 0`. Column pairs use `rowKey: 0` and a one-based source
+column. Cell pairs have both fields set. `inbox.table_selection_set()` returns
+a frozen copy in unspecified order. `replace_table_selection_set` is silent
+and makes the last pair the anchor for the next range. Pass an empty array
+to clear the set or configure capacity zero to return to single selection.
+A keyed refresh with the same column count keeps surviving pairs.
+
+Event snapshots contain frozen `previous` and `value` pairs in source-key
+order, the `previousPrimary` and `primary` pairs, and input source and
+event index when available. Ctrl or Command toggles a pair and Shift extends a
+range. For manual delivery use `capture_data_table_selection_sets()`,
+`app.step_only()`, and `app.poll_interaction_notification_v1()`. The
+callback and poll consume the same queue. Clear a callback with `null` and
+pass `false` to the capture method to stop creating new exact records.
+
+After building the Node addon, run the inbox headlessly. Add a font path
+to open the native example on an SDL-enabled provider.
+
+```sh
+node bindings/node/examples/data-table-interactions.cjs --multi
+```
+
+[Runnable inbox](../bindings/node/examples/data-table-interactions.cjs) ·
+[C selection and queue contract](BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c)
+
 ## Validation and reproduction
 
 `bindings/node/test/value-notifications-v1.test.cjs` uses actual queued input for

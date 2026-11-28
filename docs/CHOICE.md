@@ -117,6 +117,13 @@ returns true for every action activation, including repeated activation of the
 same command. Select returns true only when the selected ID changes. Applications
 dispatch menu commands themselves.
 
+Enabled List, Select and styled Combobox options publish accessibility
+actions. Hosts can query `cui_accessibility_action_supported` and queue
+`CUI_ACCESSIBILITY_FOCUS` or `CUI_ACCESSIBILITY_ACTIVATE` with
+`cui_queue_accessibility_action` while the option is mounted. Focus moves the
+cursor. Activation chooses the requested option, or toggles it in a
+multi-select list. Selection uses the existing return value and callbacks.
+
 Opening with click, Enter, released Space or Up/Down moves focus into the popup.
 Selection closes it synchronously and restores the enabled trigger. Escape and
 outside clicks dismiss without changing selection. The popup is a floating portal,

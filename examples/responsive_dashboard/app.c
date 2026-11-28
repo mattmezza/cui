@@ -42,9 +42,9 @@ void dashboard_scene(cui_context *ui, dashboard_app *app, float width, float hei
     float inner = fmaxf(0, width - padding * 2);
     const cui_responsive_column panes[] = {{220, 0}, {0, 1}};
     float pane_widths[2];
-    bool persistent = cui_responsive_at_least(container, CUI_BREAKPOINT_LG) &&
-                      cui_responsive_columns(cui_responsive_query(inner, NULL), panes, 2, gap,
-                                             pane_widths);
+    bool persistent =
+        cui_responsive_at_least(container, CUI_BREAKPOINT_LG) &&
+        cui_responsive_columns(cui_responsive_query(inner, NULL), panes, 2, gap, pane_widths);
     float main_width = persistent ? pane_widths[1] : inner;
     cui_begin_box(ui, DASH_ROOT,
                   (cui_box){.width = width,
@@ -62,13 +62,17 @@ void dashboard_scene(cui_context *ui, dashboard_app *app, float width, float hei
         changed(app, DASH_ACCOUNT_CHANGED);
     }
     cui_end_box(ui);
-    cui_begin_box(ui, 8201, (cui_box){.width = inner, .fixed_width = true, .height = -1,
-                                     .row = persistent, .gap = gap});
+    cui_begin_box(
+        ui, 8201,
+        (cui_box){
+            .width = inner, .fixed_width = true, .height = -1, .row = persistent, .gap = gap});
     if (persistent || app->drawer_open)
         navigation(ui, app, &theme, persistent ? pane_widths[0] : inner, persistent);
     cui_responsive main = cui_responsive_query(main_width, NULL);
-    cui_begin_box(ui, DASH_MAIN, (cui_box){.width = main_width, .fixed_width = true,
-                                          .height = -1, .gap = gap, .clip = true});
+    cui_begin_box(
+        ui, DASH_MAIN,
+        (cui_box){
+            .width = main_width, .fixed_width = true, .height = -1, .gap = gap, .clip = true});
     cui_label(ui, &theme, cui_string(app->page ? "Reports" : "Overview"));
     cui_label(ui, &theme, cui_string(app->signed_in ? "Your workspace" : "Public workspace"));
     const cui_responsive_column cards[] = {{260, 1}, {260, 1}};
@@ -76,16 +80,20 @@ void dashboard_scene(cui_context *ui, dashboard_app *app, float width, float hei
     bool row = cui_responsive_columns(main, cards, 2, gap, card_widths);
     cui_begin_box(ui, 8202,
                   (cui_box){.width = main_width, .fixed_width = true, .row = row, .gap = gap});
-    cui_begin_box(
-        ui, DASH_SUMMARY,
-        (cui_box){.width = row ? card_widths[0] : main_width, .fixed_width = true,
-                  .height = 100, .padding = 12, .background = theme.muted_background});
+    cui_begin_box(ui, DASH_SUMMARY,
+                  (cui_box){.width = row ? card_widths[0] : main_width,
+                            .fixed_width = true,
+                            .height = 100,
+                            .padding = 12,
+                            .background = theme.muted_background});
     cui_label(ui, &theme, cui_string("Projects: 12"));
     cui_end_box(ui);
-    cui_begin_box(
-        ui, DASH_ACTIVITY,
-        (cui_box){.width = row ? card_widths[1] : main_width, .fixed_width = true,
-                  .height = 100, .padding = 12, .background = theme.muted_background});
+    cui_begin_box(ui, DASH_ACTIVITY,
+                  (cui_box){.width = row ? card_widths[1] : main_width,
+                            .fixed_width = true,
+                            .height = 100,
+                            .padding = 12,
+                            .background = theme.muted_background});
     cui_label(ui, &theme, cui_string("Activity: all systems ready"));
     cui_end_box(ui);
     cui_end_box(ui);

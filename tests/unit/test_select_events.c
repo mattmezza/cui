@@ -98,12 +98,39 @@ int main(void) {
     assert(selected == 10 && result.events.change_count == 1);
     assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
     open_popup();
-    assert(!cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_queue_accessibility_action(ui, 20, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_last_error(ui) == CUI_ERROR_INVALID_ACTION);
+    cui_clear_error(ui);
+    assert(popup.list.active == 10);
+    assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    result = frame(true, false, false, false);
+    assert(result.legacy_changed && result.events.change_count == 1 && selected == 30);
+    assert(!popup.overlay.open && cui_focused(ui) == 2);
+    assert(copies[calls - 1].item == 30 && copies[calls - 1].previous == 10);
+    assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(!(copies[calls - 1].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    assert(!cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_clear_error(ui);
+
+    open_popup();
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    result = frame(true, false, false, false);
+    assert(!result.legacy_changed && result.events.change_count == 2 && selected == 30);
+    assert(copies[calls - 2].item == 10 && copies[calls - 1].item == 30);
+    assert(copies[calls - 2].event.event_index < copies[calls - 1].event.event_index);
+    assert(!popup.overlay.open);
+
+    open_popup();
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    result = frame(false, false, false, true);
+    assert(result.legacy_changed && !popup.overlay.open && selected == 10);
+    open_popup();
     assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_FOCUS));
     result = frame(true, false, false, false);
     assert(!result.events.change_count && selected == 10 && cui_focused(ui) == 30);
-    assert(popup.list.active == 10); /* Legacy cursor is independent of a11y focus. */
-    key(CUI_KEY_END);
+    assert(popup.list.active == 30);
     key(CUI_KEY_ENTER);
     result = frame(true, false, false, false);
     assert(selected == 30 && result.events.change_count == 1);
@@ -142,6 +169,11 @@ int main(void) {
     click(20, false);
     result = frame(true, false, false, false);
     assert(!result.events.change_count && popup.overlay.open && selected == 10);
+    assert(cui_queue_accessibility_action(ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    items[2].disabled = true;
+    result = frame(true, false, false, false);
+    assert(!result.events.change_count && popup.overlay.open && selected == 10);
+    items[2].disabled = false;
     click(2, false);
     frame(true, false, false, false);
     assert(!popup.overlay.open);

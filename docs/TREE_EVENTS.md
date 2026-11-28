@@ -80,12 +80,24 @@ invoking the row; navigation, search, repair and scrolling do not invent invocat
 Missing activation observer preserves the old action/result. All counts independently
 saturate at SIZE_MAX and share `count_overflow`.
 
-Current Core does not offer accessibility ACTIVATE for TREEITEM roles; querying
-support returns false and queuing it is rejected. This facade does not change that.
-Branch toggles have Button semantics and can support accessibility activation;
-the submit-before-reduce-only composition can provide accepted copied evidence.
-Normal Tree remains reduce-before-submit; this guide makes no new accessibility
-routing guarantee for it. Existing focus/navigation semantics stay unchanged.
+### Targeted accessibility actions
+
+Resolve a row with `cui_tree_row_id` or a branch's Expand/Collapse button with
+`cui_tree_toggle_id`. Check `cui_accessibility_action_supported` against the
+completed frame before queuing an action. Focus moves the Tree cursor and
+reveals the focused row if it was published through overscan. It emits no
+selection or invocation. Activation selects and invokes the requested row,
+including in manual-selection mode. It preserves keyboard focus. The branch
+button only changes expansion and transfers focus to its parent row. A row
+hidden by a collapse earlier in the same frame no longer accepts activation.
+
+Base and styled Tree retain reduce-before-submit timing. Their callbacks
+provide accessibility source and frame/index evidence without manufacturing
+an activation snapshot. Custom submit-before-reduce scenes can also read Core
+accepted activation snapshots. Retained Tree exposes the same source through
+its existing selection, expansion and opt-in activation payloads. Headless
+Chromium exercises the gallery mirror, and the opt-in Linux SDL shared provider
+has independent X11 AT-SPI coverage for retained row Click. [Native setup](NATIVE_ACCESSIBILITY.md#retained-sdl-applications)
 
 Move, rename, context-menu, async-load and rejectable expansion are separate
 owner operations. The C bridge and language builders report net changes.

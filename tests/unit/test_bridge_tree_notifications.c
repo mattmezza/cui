@@ -392,6 +392,37 @@ static void two_trees_reuse_workspace(void) {
     empty(first);
     cui_bridge_destroy(first.app);
 }
+static void accessibility_actions(void) {
+    tree_fixture f = create(8);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    cui_id beta = part(f, f.beta, false), leaf = part(f, f.leaf, false);
+    assert(cui_queue_accessibility_action(f.app->ui, beta, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == beta);
+    empty(f);
+
+    assert(cui_queue_accessibility_action(f.app->ui, leaf, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cui_bridge_notification_v1 selection = next(f, true);
+    assert(same(selection.legacy.selected, f.leaf));
+    evidence(selection.payload.tree, CUI_BRIDGE_TREE_SELECTION_V1, f.alpha,
+             CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.leaf,
+              CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(cui_focused(f.app->ui) == beta);
+    empty(f);
+
+    assert(cui_queue_accessibility_action(f.app->ui, part(f, f.beta, true),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.app->ui, leaf, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cui_bridge_notification_v1 branch = next(f, true);
+    assert(same(branch.node, f.beta) && !branch.legacy.checked);
+    evidence(branch.payload.tree, CUI_BRIDGE_TREE_EXPANSION_V1, f.tree,
+             CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -405,4 +436,5 @@ int main(void) {
     activation_filters_input();
     omitted_tree_does_not_replay_invocation();
     two_trees_reuse_workspace();
+    accessibility_actions();
 }

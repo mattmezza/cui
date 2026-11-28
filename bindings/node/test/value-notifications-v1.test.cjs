@@ -177,7 +177,8 @@ if (!process.env.CUI_EXPECT_OLD && !process.env.CUI_EXPECT_OLD_COMBOBOX &&
       'scalar', 'text', 'selection', 'attachment-action', 'dialog-action', 'dialog-close',
       'combobox-change', 'menu-command', 'date-change', 'time-change', 'color-change',
       'command', 'tree-change', 'tree-activation', 'input-submit', 'disclosure-change',
-      'button-group-change',
+      'data-table-interaction', 'data-table-geometry', 'data-table-selection-set',
+      'data-table-row-header', 'button-group-change',
     ]);
     assert(Object.isFrozen(categories));
     const next = () => app.poll_interaction_notification_v1();

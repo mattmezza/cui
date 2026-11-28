@@ -1521,19 +1521,120 @@ static void actions(unsigned mode, bool sets) {
     assert(b.f.activations[0].event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
     finish(&a.f);
     finish(&b.f);
-    /* Default table roles support a11y focus, but not ACTIVATE. Do not remap. */
-    action_init(&b);
-    o = options();
-    action_frame(&b, mode, sets, false, true, 0, o);
-    cui_id cell = cui_table_cell_id(90, 1, COL_A);
-    assert(cui_accessibility_action_supported(b.f.ui, cell, CUI_ACCESSIBILITY_FOCUS));
-    assert(!cui_accessibility_action_supported(b.f.ui, cell, CUI_ACCESSIBILITY_ACTIVATE));
-    assert(cui_queue_accessibility_action(b.f.ui, cell, CUI_ACCESSIBILITY_FOCUS));
-    assert(!action_frame(&b, mode, sets, false, true, 0, o).activation_count &&
-           cui_focused(b.f.ui) == cell);
-    assert(!cui_queue_accessibility_action(b.f.ui, cell, CUI_ACCESSIBILITY_ACTIVATE));
-    assert(cui_last_error(b.f.ui) == CUI_ERROR_INVALID_ACTION && !b.f.activation_calls);
-    finish(&b.f);
+}
+
+static void accessibility_actions(unsigned mode, bool sets) {
+    set_fixture s;
+    action_init(&s);
+    fixture *f = &s.f;
+    f->observe_mode = true;
+    cui_table_options o = options();
+    o.row_header = true;
+    const cui_id cell_a = cui_table_cell_id(90, 1, COL_A);
+    const cui_id cell_b = cui_table_cell_id(90, 2, COL_B);
+    const cui_id row = cui_table_row_header_id(90, 1);
+    const cui_id header_a = cui_table_header_id(90, COL_A);
+    const cui_id header_b = cui_table_header_id(90, COL_B);
+    action_frame(&s, mode, sets, false, true, 0, o);
+    const cui_id targets[] = {cell_a, cell_b, row, header_a, header_b};
+    for (size_t i = 0; i < sizeof targets / sizeof targets[0]; ++i) {
+        assert(cui_accessibility_action_supported(f->ui, targets[i], CUI_ACCESSIBILITY_FOCUS));
+        assert(cui_accessibility_action_supported(f->ui, targets[i], CUI_ACCESSIBILITY_ACTIVATE));
+    }
+    assert(!cui_accessibility_action_supported(f->ui, 90, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f->ui, cell_b, CUI_ACCESSIBILITY_FOCUS));
+    cui_table_event_result r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(!r.activation_count && !r.control.selection_changed && !r.sort_count &&
+           cui_focused(f->ui) == cell_b && f->state.cursor_row == 2 &&
+           f->state.cursor_column == COL_B);
+
+    assert(cui_queue_accessibility_action(f->ui, cell_a, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f->ui, row, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f->ui, header_a, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(r.activation_count == 2 && r.mode_request_count == 1 && r.sort_count == 2);
+    assert(r.control.sort_changed && r.control.selection_mode_requested &&
+           r.control.activated_row == 1 && r.control.activated_column == COL_A);
+    assert(cui_focused(f->ui) == cell_b && f->state.cursor_row == 2 &&
+           f->state.cursor_column == COL_B);
+    assert(f->activations[0].area == CUI_TABLE_ACTION_CELL && f->activations[0].row == 1 &&
+           f->activations[0].column == COL_A && f->activations[0].event.event_index == 0);
+    assert(f->activations[1].area == CUI_TABLE_ACTION_ROW_HEADER && f->activations[1].row == 1 &&
+           f->activations[1].column == 0 && f->activations[1].event.event_index == 1);
+    assert(f->modes[0].row == 1 && f->modes[0].event.event_index == 1);
+    assert(f->sorts[0].column == COL_A && f->sorts[0].event.event_index == 2 &&
+           f->sorts[1].column == COL_B && f->sorts[1].event.event_index == 3);
+    for (size_t i = 0; i < 2; ++i) {
+        assert(f->sorts[i].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+        assert(f->activations[i].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    }
+    assert(!memcmp(f->trace, sets ? "MAMAROO" : "SASAROO", 7));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(!r.activation_count && !r.mode_request_count && !r.sort_count);
+    if (!sets) {
+        assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+        f->consume_first = true;
+        r = action_frame(&s, mode, sets, false, true, 0, o);
+        assert(!r.sort_count && !r.control.sort_changed);
+        f->consume_first = false;
+    }
+
+    /* The earlier keyboard movement cannot replace the later explicit focus. */
+    key(f, CUI_KEY_UP);
+    assert(cui_queue_accessibility_action(f->ui, cell_b, CUI_ACCESSIBILITY_FOCUS));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(r.control.selection_changed && !r.activation_count && cui_focused(f->ui) == cell_b);
+    assert(f->state.cursor_row == 2 && f->state.cursor_column == COL_B);
+
+    /* Previously admitted actions are checked against the current submission. */
+    for (unsigned variant = 0; variant < 4; ++variant) {
+        assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+        o.loading = variant == 0;
+        o.disabled = variant == 1;
+        r = action_frame(&s, mode, sets, false, true, variant < 2 ? 0 : variant - 1, o);
+        assert(!r.sort_count && !r.control.sort_changed);
+        o.loading = o.disabled = false;
+        action_frame(&s, mode, sets, false, true, 0, o);
+    }
+    assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    f->columns[1].sortable = false;
+    assert(cui_table_bind(f->model, f->rows, 2, f->columns, 2) == CUI_TABLE_OK);
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(!r.sort_count &&
+           !cui_accessibility_action_supported(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(f->ui, header_b, CUI_ACCESSIBILITY_FOCUS));
+    o.selection_mode = CUI_TABLE_SELECT_COLUMN;
+    action_frame(&s, mode, sets, false, true, 0, o);
+    assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(r.control.selection_changed && f->state.column == COL_B && !r.sort_count);
+    assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    o.width = 100;
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(!r.selection_count && !r.control.selection_changed &&
+           !cui_accessibility_action_supported(f->ui, header_b, CUI_ACCESSIBILITY_ACTIVATE));
+    f->state.scroll_x = 0;
+    o.column_overscan = 1;
+    action_frame(&s, mode, sets, false, true, 0, o);
+    assert(f->state.scroll_x == 0);
+    assert(cui_queue_accessibility_action(f->ui, header_b, CUI_ACCESSIBILITY_FOCUS));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(f->state.header_cursor == COL_B && cui_focused(f->ui) == header_b &&
+           f->state.scroll_x > 0 && !r.sort_count && !r.control.selection_changed);
+    o.height = 32;
+    o.overscan = 1;
+    f->state.cursor_column = COL_A;
+    action_frame(&s, mode, sets, false, true, 0, o);
+    const float horizontal = f->state.scroll_x;
+    const cui_id second_row = cui_table_row_header_id(90, 2);
+    assert(horizontal > 0 && f->state.scroll_y == 0);
+    assert(cui_queue_accessibility_action(f->ui, second_row, CUI_ACCESSIBILITY_FOCUS));
+    r = action_frame(&s, mode, sets, false, true, 0, o);
+    assert(cui_focused(f->ui) == second_row && f->state.cursor_row == 2 &&
+           f->state.scroll_x == horizontal && f->state.scroll_y == 32 &&
+           !r.control.selection_changed && !r.activation_count);
+    finish(f);
 }
 static void contexts(unsigned mode, bool sets) {
     set_fixture a, b;
@@ -1752,6 +1853,8 @@ int main(void) {
         column_changes(mode, true);
         actions(mode, false);
         actions(mode, true);
+        accessibility_actions(mode, false);
+        accessibility_actions(mode, true);
         contexts(mode, false);
         contexts(mode, true);
     }

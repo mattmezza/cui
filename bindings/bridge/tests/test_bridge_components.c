@@ -41,8 +41,7 @@ static void test_textarea_layout(void) {
                                             .max_rows = 4,
                                             .flags = CUI_BRIDGE_TEXTAREA_AUTO_GROW_V1 |
                                                      CUI_BRIDGE_TEXTAREA_READONLY_V1};
-    assert(cui_bridge_textarea_configure_layout_v1(app, root, &layout) ==
-           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_textarea_configure_layout_v1(app, root, &layout) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_textarea_configure_layout_v1(app, area, &layout) == CUI_BRIDGE_OK);
     cui_bridge_textarea_layout_v1 copied = layout;
     layout.width = NAN;

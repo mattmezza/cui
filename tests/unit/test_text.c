@@ -475,7 +475,9 @@ static void fallback_contracts(const char *primary_path, cui_font *const *fallba
                                 CUI_BIDI_AUTO_LTR, 0, SIZE_MAX, NULL,
                                 &sentinel) == CUI_TEXT_LAYOUT_MISSING_GLYPH &&
            sentinel == layout);
-    const cui_str mixed = string("AB" "\xf4\x8f\xbf\xbf" "CD");
+    const cui_str mixed = string("AB"
+                                 "\xf4\x8f\xbf\xbf"
+                                 "CD");
     raster missing = {0};
     assert(!cui_font_draw(root, mixed, 24, 0, 0, emit, &missing) && missing.count == 0);
     assert(!cui_font_draw(root, string("abc\n\xf4\x8f\xbf\xbf"), 24, 0, 0, emit, &missing) &&
@@ -526,7 +528,8 @@ static void fallback_contracts(const char *primary_path, cui_font *const *fallba
     cui_font_close(root);
     raster retained_placeholder = {0};
     assert(cui_text_layout_draw(layout, 0, 0, emit, &retained_placeholder));
-    assert(retained_placeholder.hash == missing.hash && retained_placeholder.count == missing.count);
+    assert(retained_placeholder.hash == missing.hash &&
+           retained_placeholder.count == missing.count);
     cui_text_layout_destroy(layout);
     /* Fallback style registration selects a whole actual bold face; layouts
      * retain it even when the style is removed and source fonts are closed. */

@@ -251,6 +251,48 @@ synthetic cases. Configure with
 `-DCUI_RUST_DIALOG_CLOSE_LEGACY_LIBRARY=/path/to/libcui_bridge.so` to include a
 real earlier provider with named Footer activations and without close causes.
 
+## Handle DataTable interactions
+
+Check `app.supports_data_table_interactions()` when loading a shared provider.
+On a builder, bind headers and rows before calling
+`on_data_table_interaction(handler)`. With an existing table, use
+`app.on_data_table_interaction(table, handler)`. The handler enables capture and
+borrows the owning snapshot during `dispatch` or `run`, after the CUI step.
+Copy `event.interaction` or clone the record for later use. Match
+`DataTableInteractionV1::Selection`, `Sort`, `Activation` and `Context`.
+Context targets distinguish a body cell from a column header. Row keys are
+stable `u32` values. Columns are one-based. `source` and the frame-local
+`event_index` are independently optional.
+
+For manual delivery, enable `capture_data_table_interactions(true)` on a
+builder or call `app.set_data_table_interaction_capture(table, true)`. Read the
+`DataTableInteraction` variant from `app.poll_interaction_notification_v1()`.
+Clearing the handler leaves capture available for manual polling. Disabling
+capture preserves records already queued. Removing the table drops its
+pending records and releases the callback. Copied records can outlive the app.
+
+Exact operations and the aggregate selection and sort summaries share the
+existing bounded queue. The legacy poll skips the exact operations. Choose
+one path for each side effect. For older providers, keep capture disabled and
+handle the ordinary summaries. The app sorts and rebinds its own keyed rows.
+
+[Runnable Rust inbox](../bindings/rust/examples/data_table_interactions.rs)
+
+```sh
+cargo run --offline --manifest-path bindings/rust/Cargo.toml --example data_table_interactions
+```
+
+The default run verifies a sort headlessly. With an SDL-enabled provider, pass
+`-- --font /path/to/Inter-Regular.ttf` to open the interactive inbox. The sample
+collects operations during dispatch and applies row or status updates in the
+after-frame hook.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_RUST_DATA_TABLE_INTERACTION_TESTS=ON
+cmake --build build --parallel 2 --target cui_data_table_interaction_fixture
+python scripts/test_local.py --build-dir build -- -R '^bridge_rust_data_table_interactions_'
+```
+
 ## Evidence and reproduction
 
 `tests/value_notifications_v1.rs` uses actual NumberInput/Input/RadioGroup input in
@@ -295,3 +337,175 @@ and missing-query modes also run the real text test to verify no drain.
 
 Generated SDK/package publication is separate integrator work; no SDK copies change
 in this wrapper slice.
+
+## Resize and reorder DataTable columns
+
+Check `app.supports_data_table_columns()` when using an externally supplied
+library. Bind one copied layout per source column after binding the matrix.
+Apps that need after-step observations also check
+`app.supports_data_table_column_events()`.
+
+```rust
+use cui_builders::{DataTableColumnChangeV1 as Change, DataTableColumnLayout, Kind};
+
+let inbox = app
+    .build_child(root, Kind::DataTable, "inbox")?
+    .data_table_keyed(&["Subject", "Sender"], &[&["Release notes", "Build team"]], &[101])?
+    .configure_table_columns(Some(&[
+        DataTableColumnLayout {
+            width: 178., minimum: 108., maximum: 260., resizable: true, movable: true,
+        },
+        DataTableColumnLayout { movable: true, ..DataTableColumnLayout::fixed(142.) },
+    ]))?
+    .on_data_table_column_event(|event| match event.change {
+        Change::Width { width, .. } => println!("Column {} is {width:.0} wide", event.column),
+        Change::Move { index, .. } => println!("Column {} moved to position {}", event.column, index + 1),
+        _ => (),
+    })?
+    .finish();
+```
+
+Read `app.table_column_layout(inbox, 0)?` for source column zero. Display indices
+are zero-based. Input events carry one-based source keys. Drag the grip at the
+edge of the header to resize. Drag a movable heading or use Ctrl+Left/Right on
+the focused heading to reorder.
+
+Use `capture_data_table_column_events(true)` and match
+`InteractionNotificationV1::DataTableColumn` for manual polling. Poll before
+Dispatch when you need to drain the records yourself. Clearing the handler
+leaves capture enabled. Disabling capture preserves records already queued.
+Keyed refreshes with the same column count preserve the applied widths and order.
+Positional replacement, a different column count, or
+`app.configure_table_columns(inbox, None)` restores defaults.
+
+Run the full inbox headlessly with
+`cargo run --offline --manifest-path bindings/rust/Cargo.toml --example data_table_interactions`.
+Add `-- --font /absolute/path/to/font.ttf` for SDL.
+[Runnable Rust source](../bindings/rust/examples/data_table_interactions.rs)
+
+## Pin DataTable columns
+
+Pin a leading prefix in display order. The rest of the table scrolls
+horizontally. Same-count keyed refreshes preserve the pins. A positional
+replacement or changed column count clears them.
+
+```rust
+let pinned = app.supports_data_table_column_pinning();
+let inbox = app
+    .build_child(root, Kind::DataTable, "inbox")?
+    .data_table_keyed(&["Subject", "Status"], &[&["Release notes", "Ready"]], &[101])?
+    .visual_size(168., 160.)?
+    .finish();
+if pinned {
+    app.pin_table_columns(inbox, 1)?;
+}
+```
+
+Use `app.table_pinned_column_count(inbox)?` to read the applied prefix
+length. The builder also offers `.pin_table_columns(count)?` after the data
+is set. Pass zero to unpin.
+
+[Pinning and viewport behavior](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
+
+## Show DataTable loading
+
+Use `table_loading(true)?` on the builder after binding the matrix or
+`app.set_data_table_loading(table, true)?` between steps.
+`app.supports_data_table_loading()` checks the provider. Apply the accepted
+rows and clear loading on the UI thread.
+
+```rust
+app.data_table_keyed(table, &["Subject", "Status"],
+    &[&["Release notes", "Ready"]], &[11])?;
+app.set_data_table_loading(table, false)?;
+```
+
+The flag survives data replacement and pauses paging while set. [Loading and paging contract](BRIDGE_COMPONENTS.md#show-a-retained-datatable-loading-state)
+
+## Enable DataTable row headers
+
+Bind the keyed matrix first. For externally supplied bridges, probe
+`supports_data_table_row_headers()` for layout and
+`supports_data_table_row_header_events()` for event capture separately.
+
+```rust
+use cui_builders::{DataTableRowHeaderReasonV1 as Reason, Kind};
+
+let inbox = app
+    .build_child(root, Kind::DataTable, "inbox")?
+    .data_table_keyed(&["Subject"], &[&["Release notes"]], &[101])?
+    .configure_table_row_headers(true, 0.)?
+    .on_data_table_row_header_event(|event| match event.reason {
+        Reason::Activate => println!("Open message {}", event.row_key),
+        Reason::ContextRequest => println!("Show actions for message {}", event.row_key),
+        _ => (),
+    })?
+    .finish();
+```
+
+Width zero uses 40 logical pixels. Explicit widths are 16 through 256.
+After a completed step, `app.table_row_header_bounds(inbox, 101)?` returns
+the mounted box. Keyed refreshes preserve the band. Row mode allows
+selection through the band. Cell and Column modes preserve their
+selection when a row header is invoked.
+
+The owner handler runs in `dispatch()` after step. Clone a record to retain
+it. For manual polling, enable `capture_data_table_row_header_events(true)`
+and match `InteractionNotificationV1::DataTableRowHeader` before dispatch.
+Clearing the handler leaves capture enabled. Disabling capture preserves
+records already queued.
+
+From the repo root, run
+`cargo run --offline --manifest-path bindings/rust/Cargo.toml --example data_table_interactions`
+for a headless open by stable key. Add `-- --multi` to select and archive a
+range or `-- --font /absolute/path/to/font.ttf` to use a native SDL window.
+[Runnable Rust inbox](../bindings/rust/examples/data_table_interactions.rs)
+
+## Select and archive several DataTable rows
+
+Enable a bounded selection set on a bound table. Check
+`app.supports_data_table_multi_selection()` for live state and
+`app.supports_data_table_selection_set_events()` for exact notifications when
+the app can load an external bridge.
+
+```rust
+use cui_builders::{DataTableSelectionMode, Kind};
+
+let inbox = app
+    .build_child(root, Kind::DataTable, "inbox")?
+    .data_table_keyed(
+        &["Subject", "Sender"],
+        &[&["Release notes", "Build team"], &["Design review", "Morgan"]],
+        &[101, 205],
+    )?
+    .data_table_selection_mode(DataTableSelectionMode::Row)?
+    .configure_table_multi_selection(64)?
+    .on_data_table_selection_set(|change| {
+        println!("{} selected", change.value.len());
+    })?
+    .finish();
+
+let selected = app.table_selection_set(inbox)?;
+```
+
+Use Ctrl+click to toggle rows and Shift+click or Shift+Down to select a range.
+A row pair uses the stable row key and column zero. Column pairs use row key
+zero and a one-based source column. Cell pairs use both keys. Same-column-count
+keyed refreshes retain surviving pairs. `replace_table_selection_set` copies
+the supplied pairs and emits no event. Its last pair becomes the primary.
+
+The callback runs during dispatch after step. Clone its notification to retain
+both sorted snapshots and the historical input evidence. The primary can be
+outside the selected set after a toggle. Use the set itself for membership.
+For manual delivery, enable `capture_data_table_selection_sets(true)` on the
+builder and match `InteractionNotificationV1::DataTableSelectionSet` before
+dispatch drains the shared queue.
+
+Run the inbox headlessly, including its range-selection and archive checks.
+
+```sh
+cargo run --offline --manifest-path bindings/rust/Cargo.toml --example data_table_interactions -- --multi
+```
+
+Append `--font /absolute/path/to/font.ttf` to open a native window.
+[Runnable Rust inbox](../bindings/rust/examples/data_table_interactions.rs)

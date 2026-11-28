@@ -176,11 +176,11 @@ static void single(bool styled) {
     cui_destroy(f.ui);
     init(&f);
     frame(&f, styled, false, true, 0, o);
-    assert(!cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
-                                              .accessibility_target = 30,
-                                              .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
-    assert(cui_last_error(f.ui) == CUI_ERROR_INVALID_ACTION);
-    cui_clear_error(f.ui);
+    assert(f.state.active == 10);
+    assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(frame(&f, styled, false, true, 0, o).events.change_count == 1);
+    assert(f.selected == 30 && f.copies[0].item == 30);
+    assert(f.copies[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     cui_destroy(f.ui);
     init(&f);
     o.menu = true;
@@ -309,6 +309,15 @@ static void multi(bool styled) {
     key(&f, CUI_KEY_ESCAPE);
     assert(!multi_frame(&f, styled, false, true, 0, o).legacy_result && f.cancel_seen);
     assert(f.deferred_remove);
+    cui_destroy(f.ui);
+    init(&f);
+    multi_frame(&f, styled, false, true, 0, o);
+    assert(f.state.active == 10);
+    assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+    r = multi_frame(&f, styled, false, true, 0, o);
+    assert(r.legacy_result && r.change_count == 1 && !f.values[0] && f.values[2]);
+    assert(f.item_copies[0].item == 30 &&
+           f.item_copies[0].event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
     cui_destroy(f.ui);
     if (styled) {
         init(&f);

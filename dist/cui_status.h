@@ -1040,8 +1040,8 @@ typedef struct {
     bool (*card_shadows)(const void *user, cui_notification_card_shadows *);
 } cui_notification_retained_hooks;
 bool cui_notifications_retained(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
-                                cui_rect, double, bool responsive,
-                                cui_notification_retained_hooks, cui_notification_advance *);
+                                cui_rect, double, bool responsive, cui_notification_retained_hooks,
+                                cui_notification_advance *);
 #endif
 
 static cui_id cui_status_child_id(cui_id id, size_t i) {
@@ -1254,10 +1254,9 @@ typedef struct {
 } cui_status_close_icon;
 static void cui_status_notification_close_content(cui_context *ui, void *user) {
     const cui_status_close_icon *icon = user;
-    (void)cui_icon_named(ui, icon->id, icon->theme, icon->name,
-                         (cui_icon_options){.size = CUI_ICON_XSMALL,
-                                            .custom_color = true,
-                                            .color = icon->ink});
+    (void)cui_icon_named(
+        ui, icon->id, icon->theme, icon->name,
+        (cui_icon_options){.size = CUI_ICON_XSMALL, .custom_color = true, .color = icon->ink});
 }
 static cui_id cui_status_notification_element(cui_id id, cui_notification_id n) {
     return cui_status_child_id(id, (size_t)(n.type ^ (n.key + UINT64_C(0x9e3779b97f4a7c15) +
@@ -1444,11 +1443,10 @@ static void cui_status_notification_shadow(cui_context *ui, cui_id id, cui_rect 
                              (cui_box){.width = width,
                                        .height = height,
                                        .custom_corners = true,
-                                       .corner_radii = {
-                                           fmaxf(0, corners.top_left + extent),
-                                           fmaxf(0, corners.top_right + extent),
-                                           fmaxf(0, corners.bottom_left + extent),
-                                           fmaxf(0, corners.bottom_right + extent)},
+                                       .corner_radii = {fmaxf(0, corners.top_left + extent),
+                                                        fmaxf(0, corners.top_right + extent),
+                                                        fmaxf(0, corners.bottom_left + extent),
+                                                        fmaxf(0, corners.bottom_right + extent)},
                                        .background = ink,
                                        .inert = true},
                              (cui_rect){b.x - extent, b.y - extent + offset, width, height}, layer);
@@ -1628,11 +1626,9 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     cui_status_spacer(ui, cui_status_child_id(card, 312), 2);
 }
 
-static cui_notification_advance
-cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
-                                cui_notification_state *s, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_hooks hooks,
-                                bool *submitted) {
+static cui_notification_advance cui_status_notifications_render(
+    cui_context *ui, cui_id id, const cui_theme *t, cui_notification_state *s, cui_rect viewport,
+    double now, bool responsive, cui_notification_retained_hooks hooks, bool *submitted) {
     cui_notification_advance result = {0};
     if (!ui || !t || !s || !isfinite(now) || now < 0 || !isfinite(viewport.x) ||
         !isfinite(viewport.y) || !isfinite(viewport.w) || viewport.w <= 0 ||
@@ -1843,8 +1839,7 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                     ui, cui_status_child_id(card, 320),
                     (cui_rect){card_x, card_y, card_width, heights[position]},
                     card_box.corner_radii, alpha * alpha * alpha, (int16_t)(21 + position));
-            cui_begin_portal(ui, card, card_box,
-                             (cui_rect){card_x, card_y, card_width, n.height},
+            cui_begin_portal(ui, card, card_box, (cui_rect){card_x, card_y, card_width, n.height},
                              (int16_t)(21 + position));
             if (custom_shadow) {
                 for (size_t layer = 0; layer < shadows.count; ++layer)
@@ -1907,10 +1902,9 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                                  close_bounds, (int16_t)(21 + position));
                 cui_notification_close_style close_style;
                 bool custom_close = hooks.close_style && hooks.close_style(n.user, &close_style);
-                close = cui_status_notification_close_button(ui, card, &theme, close_bounds.w,
-                                                             button_height,
-                                                             custom_close ? &close_style : NULL,
-                                                             alpha);
+                close = cui_status_notification_close_button(
+                    ui, card, &theme, close_bounds.w, button_height,
+                    custom_close ? &close_style : NULL, alpha);
                 cui_end_box(ui);
             }
             cui_end_box(ui);

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets.",
+  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets. An opt-in root-built shared SDL provider on Linux connects retained apps to AT-SPI. The native C ABI fixture verifies X11 delivery. Prebuilt language SDKs and built-in Go/Rust static providers omit this adapter.",
   "bridge_node_kinds": 82,
   "additional_kinds": [
     "Row",
@@ -632,7 +632,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five language builders can poll for copied aggregate query and selection changes. All five language bindings also offer an optional typed handler with generic Change fallback. Retained C continues to use manual polling. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence."
+        "Retained C and all five language builders can poll for copied aggregate query and selection changes. All five language bindings also offer an optional typed handler with generic Change fallback. Retained C continues to use manual polling. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence.",
+        "Option accessibility input is a C host action. The language builders do not expose action injection."
       ]
     },
     {
@@ -789,7 +790,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step."
+        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
+        "Option accessibility input is a C host action. The language builders do not expose action injection."
       ]
     },
     {
@@ -904,7 +906,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step."
+        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
+        "Option accessibility input is a C host action. The language builders do not expose action injection."
       ]
     },
     {
@@ -1062,7 +1065,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C, Python, JavaScript, TypeScript, Go and Rust can request typed net selection and branch expansion changes with historical handles and available input evidence, and opt into typed row activation. All five language bindings dispatch typed Tree-owner handlers after step. Retained C uses the typed poll. Ordinary Change and opted-in Item Clicks share that queue. Immediate C exposes synchronous per-transition callbacks."
+        "Retained C, Python, JavaScript, TypeScript, Go and Rust can request typed net selection and branch expansion changes with historical handles and available input evidence, and opt into typed row activation. All five language bindings dispatch typed Tree-owner handlers after step. Retained C uses the typed poll. Ordinary Change and opted-in Item Clicks share that queue. Immediate C exposes synchronous per-transition callbacks. X11 AT-SPI row Click is verified through the optional retained C provider. Default language packages omit AccessKit, and screen-reader checks remain open."
       ]
     },
     {
@@ -1115,7 +1118,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "All five bindings support keyed replacement, opt-in near-end polling and opt-in capacity for up to 10,000 rows on compatible providers. Ordinary setters accept 32 rows. Custom cells and network transport are outside the bridge contract."
+        "All five bindings support keyed replacement, opt-in near-end polling and opt-in capacity for up to 10,000 rows on compatible providers. Ordinary setters accept 32 rows. The optional Linux SDL shared provider delivers AT-SPI column sorting and keyed cell selection through existing aggregate notifications. It publishes polite sort announcements and exposes the sorted column description. Retained C can also capture each selection, sort, cell activation and context request with input evidence. Python, JavaScript, TypeScript, Go and Rust provide owning records and an after-step handler for the same events. Retained C and all five language bindings expose independent column layout, pinned prefixes and exact resize and reorder records. They also support a provider-checked busy state that replaces body rows and pauses paging. Retained C, Python, JavaScript, TypeScript, Go and Rust expose live multi-selection and exact set snapshots through the collection poll. All five language bindings also dispatch snapshots after step. Retained C exposes a numbered sticky row header and exact activation and context records. All five language bindings expose row-header layout, stable-key bounds, exact polling and after-step callbacks. Retained C, Python, JavaScript, TypeScript, Go and Rust support passive cell and column heading slots on compatible providers. Matrix text remains the accessible name. Retained C also exposes display-span groups and passive row-heading, group-heading and status content. Language wrappers for these additional regions, interactive cells and network transport remain open."
       ]
     },
     {
@@ -1337,7 +1340,7 @@
     "limitations": [
       "Existing scalar builders retain legacy Slider behavior. Direct C Base reducer/state, owned Styled style/presentation state and result structs are not foreign-language records; the distinct bridge-owned Python/Node/TypeScript/Go/Rust double Single/Range request/receipt subset is documented in controlled_slider_v1.",
       "The Python/Node/TypeScript/Go/Rust bridge subsets do not expose custom owned Styled style values, direct C motion state, decorative getters or arbitrary C facade options. Rust has Linux dynamic and matching bundled-static proof on1.99.1; MSRV1.85.1 remains untested.",
-      "Visible V1 gradient thumbs reject atomically; bridge/gallery V1 routes do not consume V2 backgrounds. The separate C software V2 route does not provide a foreign authoring binding. The optional C Linux adapter supports AT-SPI Set Value on typed Slider thumbs. The five language runners do not expose its numeric-mode option. Physical AT acceptance remains open."
+      "Visible V1 gradient thumbs reject atomically; bridge/gallery V1 routes do not consume V2 backgrounds. The separate C software V2 route does not provide a foreign authoring binding. The optional Linux SDL shared provider enables AT-SPI Set Value on typed Slider thumbs, tested through the retained C ABI. The language runners have no separate numeric-mode switch. Physical AT acceptance remains open."
     ],
     "bridge_subset": "controlled_slider_v1"
   },

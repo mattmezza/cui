@@ -182,6 +182,60 @@ static void selection(void) {
     finish(&a);
     finish(&b);
 }
+static void accessibility(void) {
+    for (int manual = 0; manual < 2; ++manual) {
+        fixture f;
+        init(&f);
+        f.options.manual_activation = manual != 0;
+        assert(cui_accessibility_action_supported(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(!cui_accessibility_action_supported(f.ui, 20, CUI_ACCESSIBILITY_ACTIVATE));
+
+        /* Two targeted actions in one frame can cancel their selection changes. */
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_queue_accessibility_action(f.ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+        cui_tabs_event_result r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 10 && cui_focused(f.ui) == 10);
+
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_FOCUS));
+        r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 10 && cui_focused(f.ui) == 30);
+
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        r = frame(&f, true, true);
+        assert(r.changed && r.change_count == 1 && f.selected == 30 && f.panel_index == 2);
+        assert(cui_focused(f.ui) == 30 && f.calls_at_panel == 1);
+
+        /* Focus after an earlier arrow restores the exact target for Enter. */
+        key(&f, CUI_KEY_LEFT);
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_FOCUS));
+        key(&f, CUI_KEY_ENTER);
+        r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 30 && cui_focused(f.ui) == 30);
+
+        assert(cui_queue_accessibility_action(f.ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+        r = frame(&f, false, false);
+        assert(r.changed && f.selected == 10 && f.panel_index == 0 && cui_focused(f.ui) == 30);
+
+        /* Both a consumed action and a target disabled since publication stay silent. */
+        f.consume = true;
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 10);
+        f.consume = false;
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        f.items[2].disabled = true;
+        r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 10);
+        assert(!cui_accessibility_action_supported(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        f.items[2].disabled = false;
+        frame(&f, true, true);
+        assert(cui_queue_accessibility_action(f.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
+        f.layout = true;
+        r = frame(&f, true, true);
+        assert(!r.changed && !r.change_count && f.selected == 10);
+        finish(&f);
+    }
+}
 static void overflow(void) {
     fixture a, b;
     init(&a);
@@ -204,6 +258,7 @@ static void overflow(void) {
     click(&b, 3101);
     assert(!paired(&a, &b, true).change_count);
     assert(b.overflow.menu.overlay.open);
+    assert(!cui_accessibility_action_supported(b.ui, 30, CUI_ACCESSIBILITY_ACTIVATE));
     key(&a, CUI_KEY_DOWN);
     key(&b, CUI_KEY_DOWN);
     key(&a, CUI_KEY_ENTER);
@@ -264,6 +319,7 @@ static void base_maintenance(void) {
 }
 int main(void) {
     selection();
+    accessibility();
     overflow();
     drag_only();
     base_maintenance();

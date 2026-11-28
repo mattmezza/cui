@@ -68,7 +68,7 @@ and 128 columns. The model allocates two row-key hash banks once at creation;
 rendering, navigation, resize and movement do not allocate. Caller metadata stays
 valid until a successful bind. Rebind after changing row ordering or keys; the
 caller implements sorting/filtering and may keep selection keyed through both.
-Columns may be mutated through resize and move functions between frames. Columns marked fixed_left must form a contiguous prefix. Their header and cells remain fixed horizontally, with separate clip scopes preventing scrolling cells from receiving input beneath pinned cells. Column movement cannot cross the pinned boundary. Keep the total pinned width below the viewport width to leave space for scrolling columns. The column viewport describes the scrolling suffix; fixed columns are available through dedicated count/width accessors.
+Columns may be mutated through resize and move functions between frames. Columns marked fixed_left must form a contiguous prefix. Their header and cells remain fixed horizontally, with separate clip scopes preventing scrolling cells from receiving input beneath pinned cells. Column movement cannot cross the pinned boundary. Keep the total pinned width below the viewport width to leave space for scrolling columns. The column viewport describes the scrolling suffix; fixed columns are available through dedicated count/width accessors. The retained bridge and language builders can pin a leading prefix in display order. [Retained pinning guide](BRIDGE_COMPONENTS.md#pin-retained-datatable-columns-in-c)
 
 `cui_table_state` is caller controlled: selected row/column, keyboard cursor, sort
 column/direction, horizontal/vertical scroll and transient resize gesture. Row,
@@ -97,6 +97,14 @@ immovable column. Primary pointer dragging past four pixels reorders at header m
 pixel increments. Secondary clicks return a contextual row/column request without changing selection; the application composes and controls the menu. Widths clamp to configured bounds; secondary button gestures
 do not resize. Manual selection moves the cursor without changing selection.
 Disabled state prevents reducer mutation.
+
+Assistive technology can focus an enabled mounted header or cell to reveal it
+without changing selection. It can activate a cell, a row header, a sortable
+column header or a column header eligible for column selection. DataTable uses
+the requested stable ID and preserves focus on an existing target. Applications
+still own the row order. [Targeted actions and callback order](TABLE_EVENTS.md#targeted-accessibility-actions)
+The Linux adapter announces the active heading and direction when the published
+sort changes. [Native sort announcements](NATIVE_ACCESSIBILITY.md#datatable-sort-announcements)
 
 Enabled movable column headers opt into touch drag priority: a primary touch
 starting on the header reorders rather than handing off to ancestor scrolling.
@@ -207,6 +215,10 @@ examples also demonstrate logical cancellation and rejection of a late response.
 Custom leaf-header, group-header, row-header, whole-row and trailing-column render hooks use option userdata. Group headers accept up to sixteen levels of bounded spans. Every level must cover all data columns exactly, and no group may cross the fixed-column boundary; `cui_table_group_headers_valid` lets applications validate a configuration before rendering. Group cells expose column-header semantics at their first column; the callback receives the complete span. Whole-row callbacks run only for virtualized rows and can add row-level decoration or content before the cells. The optional trailing column uses a caller-selected width (12 logical pixels by default) and participates in horizontal scroll extent; its callback runs for each header level, the leaf header and visible rows. Loading replaces body rows with a busy status and suppresses input/load requests; empty and loading placeholders have optional render hooks and accessible default labels.
 
 Set `scrollbars` to reserve scrollbar gutters only when an axis overflows. `bar_thickness` controls their logical thickness. The drawing-free reducer delegates keyboard, track and thumb behavior to the reusable Scroll base primitive, while the styled table paints the same scrollbar state. The grid and scrollbar semantics share the table as their scroll owner. Applications that build a custom renderer can use `cui_table_scroll_layout` to obtain the reduced viewport and scroll maxima.
+
+Retained C and all five language builders can mount passive cell and column
+heading content at stable addresses. Use the matrix for the accessible names and the slots for
+custom paint. [Compose retained DataTable cells and headings](BRIDGE_COMPONENTS.md#compose-retained-datatable-cells-and-headings-in-c)
 
 Tests cover four-theme static sections/spans/caption geometry, multi-level group geometry and semantics, virtual whole-row and trailing-column callbacks, row-header selection mode requests, drag reorder/cancellation, empty/loading/custom hooks, bounded row/column/cell ranges, toggles, capacity rejection, and transactional validation, keyed lookup in 10,000 rows, fractional
 viewport arithmetic, clipped overscan, callback count and accessible labels,

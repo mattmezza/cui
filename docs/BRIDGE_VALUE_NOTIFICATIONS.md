@@ -20,6 +20,53 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 
 Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE, TREE_ACTIVATION, INPUT_SUBMIT and DISCLOSURE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
 
+Retained C clients can also negotiate `DATA_TABLE_INTERACTION` and enable its
+producer per DataTable. This category publishes individual selection, sort,
+cell activation and context request records with available input evidence.
+Python, JavaScript, TypeScript, Go and Rust expose the exact records and
+retain the existing summary.
+[C inbox](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c) ·
+[Python inbox](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-datatable-interactions) ·
+[JavaScript and TypeScript inbox](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-datatable-interactions) ·
+[Go inbox](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-datatable-interactions) ·
+[Rust inbox](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-datatable-interactions)
+
+Retained C can independently enable and negotiate `DATA_TABLE_GEOMETRY` for
+applied column widths and moves. The records have no text and share the
+same bounded queue, with one record for each applied change. Legacy polls
+and masks without this bit skip these records. Python, JavaScript,
+TypeScript, Go and Rust provide column configuration, readback and owning records.
+[C](BRIDGE_COMPONENTS.md#resize-and-reorder-retained-datatable-columns-in-c) ·
+[Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#resize-and-reorder-datatable-columns) ·
+[JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md#resize-and-reorder-datatable-columns) ·
+[Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md#resize-and-reorder-datatable-columns) ·
+[Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#resize-and-reorder-datatable-columns)
+
+Retained C can negotiate `CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1` and
+independently capture numbered row-header ACTIVATE and context REQUEST records.
+The fixed-size payload copies the stable row key and available input evidence.
+The value and collection polls both support it. Older polls and masks skip
+these records. The C ABI remains the same size. All five language bindings
+expose their own copied records and owner callbacks.
+[Retained C row headers](BRIDGE_COMPONENTS.md#enable-retained-datatable-row-headers-in-c) ·
+[Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#enable-datatable-row-headers) ·
+[JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md#enable-datatable-row-headers) ·
+[Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md#enable-datatable-row-headers) ·
+[Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#enable-datatable-row-headers)
+
+For retained C multi-selection, the collection poll adds
+`CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1` and copies both sets into
+caller-owned buffers. That category is available through the collection poll
+export. The original V1 capability mask and polling layout retain their
+existing categories. The collection poll also reads ButtonGroup snapshots
+from the same FIFO. Python, JavaScript, TypeScript, Go and Rust expose both through
+their shared typed poll and dispatch a DataTable set callback after step.
+[Python multi-selection](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#select-and-archive-several-datatable-rows) ·
+[JavaScript and TypeScript multi-selection](BRIDGE_VALUE_NOTIFICATIONS_JS.md#select-and-archive-several-datatable-rows) ·
+[Go multi-selection](BRIDGE_VALUE_NOTIFICATIONS_GO.md#select-and-archive-several-datatable-rows) ·
+[Rust multi-selection](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#select-and-archive-several-datatable-rows) ·
+[DataTable multi-selection guide](BRIDGE_COMPONENTS.md#select-multiple-retained-datatable-rows-or-cells-in-c)
+
 ## Complete scalar producer allowlist
 
 All five language builders can also dispatch these snapshots to a

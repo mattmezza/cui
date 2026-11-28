@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -10,11 +11,11 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 'web/gallery.js'
 EXTRACT = r'''
 import {readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 const source=readFileSync(process.argv[1],'utf8');
-const load = name => import('data:text/javascript;base64,' +
-    readFileSync(join(process.argv[2], name)).toString('base64'));
+const load = name => import(pathToFileURL(join(process.argv[2], name)).href);
 const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, liveDataTableUsage, pagedDataTableUsage,
        radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
        iconTextDefaultsUsage} =
@@ -33,7 +34,7 @@ const inline = {
 const standalone = {
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],
-    Attachment: [readFileSync(join(process.argv[2], '..', 'attachment_slots_example.h'), 'utf8')],
+    Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [liveDataTableUsage, pagedDataTableUsage],
@@ -70,9 +71,15 @@ def arguments(source, opening):
 
 
 def extract_usage():
-    return json.loads(subprocess.check_output(
-        ['node', '--input-type=module', '-e', EXTRACT, str(SOURCE), str(ROOT / 'web/modules')],
-        text=True))
+    with tempfile.TemporaryDirectory() as temporary:
+        # Load the browser modules as ESM on Node 18 and preserve relative imports.
+        module_root = Path(temporary)
+        (module_root / 'package.json').write_text('{"type":"module"}')
+        modules = module_root / 'modules'
+        shutil.copytree(ROOT / 'web/modules', modules)
+        return json.loads(subprocess.check_output(
+            ['node', '--input-type=module', '-e', EXTRACT, str(SOURCE), str(modules)],
+            text=True))
 
 
 def main():

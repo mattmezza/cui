@@ -32,8 +32,8 @@ static void step(cui_bridge_app *app) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 }
 
-static void key(cui_bridge_app *app, cui_bridge_key_phase phase, cui_bridge_key code,
-                uint32_t mods, uint32_t repeat) {
+static void key(cui_bridge_app *app, cui_bridge_key_phase phase, cui_bridge_key code, uint32_t mods,
+                uint32_t repeat) {
     assert(cui_bridge_queue_key(app, phase, code, mods, repeat) == CUI_BRIDGE_OK);
 }
 
@@ -60,15 +60,15 @@ static void empty_at(cui_bridge_app *app, int line) {
     const cui_bridge_status status = cui_bridge_poll_value_notification_v1(
         app, sizeof(n), mask, &n, text, sizeof(text), &required);
     if (status != CUI_BRIDGE_EMPTY)
-        fprintf(stderr, "line %d: expected empty, got status=%d kind=%u payload=%u slot=%u\n",
-                line, status, n.kind, n.payload_kind, n.node.slot);
+        fprintf(stderr, "line %d: expected empty, got status=%d kind=%u payload=%u slot=%u\n", line,
+                status, n.kind, n.payload_kind, n.node.slot);
     assert(status == CUI_BRIDGE_EMPTY);
 }
 
 #define empty(app) empty_at((app), __LINE__)
 
 static cui_bridge_notification_v1 next(cui_bridge_app *app, cui_bridge_node node,
-                                        const char *expected) {
+                                       const char *expected) {
     uint32_t required = 0;
     char text[96];
     cui_bridge_notification_v1 n;
@@ -82,7 +82,7 @@ static cui_bridge_notification_v1 next(cui_bridge_app *app, cui_bridge_node node
 }
 
 static uint64_t submit(cui_bridge_app *app, cui_bridge_node node, const char *expected,
-                        uint32_t index, uint32_t mods) {
+                       uint32_t index, uint32_t mods) {
     cui_bridge_notification_v1 n = next(app, node, expected);
     assert(n.kind == CUI_BRIDGE_NOTIFY_SUBMIT && n.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT);
     assert(n.legacy.type == CUI_BRIDGE_EVENT_SUBMIT && !n.legacy.checked && !n.legacy.value &&
@@ -119,7 +119,8 @@ static void check_field(cui_bridge_kind kind, bool form) {
     empty(app); /* Default step does not acquire new events. */
     assert(cui_bridge_input_set_submit_notifications_v1(app, root, 1) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_input_set_submit_notifications_v1(app, field, 1) == CUI_BRIDGE_OK);
-    assert(cui_bridge_input_set_submit_notifications_v1(app, field, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, field, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
 
     enter(app, CUI_BRIDGE_MOD_SHIFT);
     key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, CUI_BRIDGE_MOD_CTRL, 1);
@@ -167,9 +168,11 @@ static void check_projection_and_eligibility(void) {
     focus(app, field, false);
     step(app);
 
-    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER,
-                                                .ime_composing = true}));
-    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER,
+    assert(cui_queue_event(
+        app->ui,
+        (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER, .ime_composing = true}));
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                                .key = CUI_KEY_ENTER,
                                                 .prefer_character_input = true}));
     enter(app, 0);
     step(app);
@@ -183,7 +186,7 @@ static void check_projection_and_eligibility(void) {
     uint32_t required;
     cui_bridge_notification_v1 notification;
     assert(cui_bridge_poll_notification_v1(app, sizeof(notification), &notification, text,
-                                          sizeof(text), &required) == CUI_BRIDGE_OK);
+                                           sizeof(text), &required) == CUI_BRIDGE_OK);
     assert(notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
            notification.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY && !strcmp(text, "Arrival"));
     empty(app);
@@ -191,7 +194,8 @@ static void check_projection_and_eligibility(void) {
     enter(app, CUI_BRIDGE_MOD_ALT);
     step(app);
     cui_bridge_event_ex ordinary;
-    assert(cui_bridge_poll_event_ex(app, &ordinary, text, sizeof(text), &required) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event_ex(app, &ordinary, text, sizeof(text), &required) ==
+           CUI_BRIDGE_OK);
     assert(ordinary.type == CUI_BRIDGE_EVENT_SUBMIT && same_node(ordinary.node, field) &&
            !strcmp(text, "Arrival"));
     empty(app);
@@ -249,7 +253,9 @@ static void check_omitted_and_inert(void) {
     cui_bridge_node dialog = child(app, root, CUI_BRIDGE_DIALOG, "Modal");
     const cui_bridge_dialog_config_v1 config = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1 |
                                                          CUI_BRIDGE_DIALOG_NO_OUTSIDE_DISMISS_V1,
-                                                .width = 200, .height = 120, .margin = 12};
+                                                .width = 200,
+                                                .height = 120,
+                                                .margin = 12};
     assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof(config), &config) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
     step(app);

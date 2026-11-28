@@ -1316,6 +1316,17 @@
           ]
         },
         {
+          "name": "retained Linux native Checkbox activation",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "limitations": [
+            "A private X11 AT-SPI client verifies one typed Change, hidden-window withdrawal and idle wake using the opt-in shared SDL provider. Physical screen readers, Wayland and default binding packages remain outside this evidence."
+          ]
+        },
+        {
           "name": "applied boolean change callbacks in Python, JavaScript, TypeScript, Go and Rust",
           "status": "tested",
           "evidence": [
@@ -1614,6 +1625,16 @@
       "owner": "compound-controls",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "targeted accessibility on both Link controls",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_dropdown_events.c",
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "Immediate C and the WASM mirror activate the primary action or open the menu from each Link control. Opening reports no leaf command. A private Linux AT-SPI client exercises both Link halves. Physical screen-reader checks remain open."
+        },
         {
           "name": "split primary and menu actions",
           "status": "tested",
@@ -4937,6 +4958,17 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "accessibility actions on styled popup options",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_combobox_events.c",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "limitations": [
+            "Focus updates the popup cursor and activation commits the targeted enabled option. Base query-only reduction does not publish option nodes. Physical screen-reader acceptance remains open."
+          ]
+        },
+        {
           "name": "opt-in retained query and selection change reasons",
           "status": "tested",
           "evidence": [
@@ -6212,6 +6244,18 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "accessibility focus and targeted option activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_select_events.c",
+            "tests/web/test_choice_panel_width.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "limitations": [
+            "Current popup options use the existing selection event and focus restore. Full activation snapshots and physical screen-reader acceptance remain open."
+          ]
+        },
+        {
           "name": "retained applied selection callbacks in all five language builders",
           "status": "tested",
           "evidence": [
@@ -6382,10 +6426,11 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_accessibility.c",
-            "tests/integration/test_accessibility_native.c"
+            "tests/integration/test_accessibility_native.c",
+            "tests/integration/test_bridge_accessibility.c"
           ],
           "limitations": [
-            "Linux X11 private AT-SPI client exercised Set Value, owner rejection and passive read-only state. Increment and Decrement are covered through the C mailbox. Foreign host configuration, browser, other OS adapters and physical screen readers remain open."
+            "Linux X11 private AT-SPI clients exercised Set Value, immediate-owner rejection, retained receipt acceptance and passive read-only state. Increment and Decrement are covered through the C mailbox. Default binding packages, browser, other OS adapters and physical screen readers remain open."
           ]
         },
         {
@@ -7489,6 +7534,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "targeted accessibility activation of single and multiple options",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_list_events.c"
+          ],
+          "limitations": [
+            "Base and styled options use their existing selection callbacks. Physical screen-reader acceptance remains open."
+          ]
+        },
+        {
           "name": "retained applied selection callbacks in all five language builders",
           "status": "tested",
           "evidence": [
@@ -7596,6 +7651,17 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "targeted accessibility focus and command",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_simple_menu_events.c",
+            "tests/unit/test_menu_events.c",
+            "tests/web/test_dropdown_metadata_gallery.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "Flat and hierarchical C menus focus the requested enabled row without invoking a command. Activation targets the requested leaf or opens its submenu. Chromium checks the DropdownButton mirror of the hierarchical menu. A private Linux AT-SPI client invokes the requested flat command and verifies disabled actions. Physical screen-reader checks remain open."
+        },
         {
           "name": "roving item focus/actions",
           "status": "tested",
@@ -8525,6 +8591,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "targeted accessibility activation and focus",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_tabs_events.c",
+            "tests/web/test_choice_panel_width.py",
+            "tests/integration/test_accessibility_native.c"
+          ],
+          "scope": "Both modes accept exact enabled activation and focus without selection. Chromium verifies selection and offscreen reveal. Linux AT-SPI verifies manual activation. Screen-reader and retained host integration remain open."
+        },
+        {
           "name": "retained applied selection callbacks in all five language builders",
           "status": "tested",
           "evidence": [
@@ -8998,6 +9074,18 @@
           ]
         },
         {
+          "name": "targeted accessibility focus, row and branch activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_tree_events.c",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "tests/web/test_choice_panel_width.py",
+            "tests/integration/test_bridge_accessibility.c",
+            "docs/TREE_EVENTS.md"
+          ],
+          "scope": "Base and styled Tree reveal a focused published row without selecting. Exact activation invokes the row or expands the targeted branch. Chromium verifies the semantic mirror; X11 AT-SPI verifies the retained row Click and typed delivery. Physical screen readers and other native adapters remain open."
+        },
+        {
           "name": "independent headless reducers and actual themed rendering",
           "status": "tested",
           "evidence": [
@@ -9030,7 +9118,7 @@
             "bindings/rust/tests/value_notifications_v1.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Python, Node, Go and Rust cover the shared queue and actual older-provider fallback. TypeScript checks role and payload narrowing. Browser gallery validation of this bridge route and native accessibility remain open."
+          "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. The optional X11 provider verifies accessibility invocation through retained C. Python, Node, Go and Rust cover the shared queue and actual older-provider fallback. TypeScript checks role and payload narrowing. The gallery uses the immediate C route."
         },
         {
           "name": "retained Tree owner callbacks in all five language bindings",
@@ -9632,10 +9720,11 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_table.c",
-            "tests/unit/test_table_selection_contracts.c"
+            "tests/unit/test_table_selection_contracts.c",
+            "tests/web/test_table_selection_contracts.py"
           ],
           "limitations": [
-            "Controlled keyed columns, sort, pointer/keyboard resize/reorder and pinned-left geometry are covered; full source defaults, arbitrary pinning and exact palette/spacing remain incomplete."
+            "Controlled keyed columns, sort, pointer/keyboard resize/reorder and pinned-left geometry are covered. Headless Chromium verifies composed gallery groups remain visible and move with their own columns while pinned. Full source defaults, arbitrary pinning and exact palette/spacing remain incomplete."
           ]
         },
         {
@@ -9644,6 +9733,166 @@
           "evidence": [
             "tests/unit/test_table.c"
           ]
+        },
+        {
+          "name": "targeted accessibility focus, sort and cell or row-header activation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table_events.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "tests/web/test_choice_panel_width.py",
+            "docs/TABLE_EVENTS.md",
+            "docs/NATIVE_ACCESSIBILITY.md"
+          ],
+          "limitations": [
+            "Core and Chromium cover exact mounted targets. Private Linux AT-SPI covers header sort, keyed cell selection, heading descriptions and polite sort announcements. Physical screen-reader acceptance remains open."
+          ]
+        },
+        {
+          "name": "opt-in retained C, Python, JS/TS, Go and Rust selection, sort, cell activation and context records",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notifications.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "bindings/bridge/examples/data_table_interactions.py",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/examples/data-table-interactions.cjs",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_interactions_test.go",
+            "bindings/go/examples/data_table_interactions/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "bindings/rust/examples/data_table_interactions.rs",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
+            "docs/BRIDGE_COMPONENTS.md",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+          ],
+          "limitations": [
+            "The existing aggregate payload remains available. C exact records share the bounded queue and include available input evidence. Python, JavaScript, TypeScript, Go and Rust support shared typed polling and an after-step handler. Row headers and multi-selection use separate retained contracts."
+          ]
+        },
+        {
+          "name": "retained C and binding column resize and reorder",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_geometry.c",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_columns_test.go",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "limitations": [
+            "Bounded widths, pointer resize and reorder, keyboard reorder, stable source keys through keyed refreshes and opt-in exact CHANGE have retained C coverage. Python, JS/TS, Go and Rust expose layout and owning records. Physical input validation remains open."
+          ]
+        },
+        {
+          "name": "retained C and binding pinned display columns",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_geometry.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_columns_test.go",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "limitations": [
+            "Pinning a leading display prefix keeps its cells and headers fixed horizontally and separates reorder regions. Tested with keyed refresh, layout reset and narrow headless viewports. Choosing arbitrary columns requires reordering the displayed prefix first. Physical input validation remains open."
+          ]
+        },
+        {
+          "name": "retained DataTable busy presentation and paging pause",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_columns_test.go",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "tests/web/test_table_selection_contracts.py",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Retained C and all five language bindings can replace the body with the busy status and pause demand. Headless C verifies input suppression, accessibility semantics, selection and paging re-arm. The browser exercises the immediate C loading and empty presentation."
+        },
+        {
+          "name": "retained C and binding passive cell and column heading slots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_columns_test.go",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Slot content follows row keys and source columns through sorting and reordering in C, Python, JavaScript, TypeScript, Go and Rust. Headless C covers clipping, input and semantics, loading, dormant slots, virtualization and bounded capacity. Language tests cover stable placement and provider probing. Active cell controls remain open."
+        },
+        {
+          "name": "retained C grouped headings and passive row heading and status regions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Headless C covers copied labels, pinned group boundaries, keyed updates, row-heading activation, loading and empty semantics, default fallback and layout invalidation. The additional regions and group layout are available in retained C. Language wrappers remain open."
+        },
+        {
+          "name": "retained C and binding sticky row headers and exact activation and context",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "tests/integration/test_bridge_accessibility.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "bindings/bridge/examples/data_table_interactions.py",
+            "bindings/python/test_data_table_interactions.py",
+            "bindings/node/examples/data-table-interactions.cjs",
+            "bindings/node/test/data-table-interactions.test.cjs",
+            "bindings/node/test/data-table-interactions-protocol.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/go/cui/data_table_row_headers_test.go",
+            "bindings/go/examples/data_table_interactions/main.go",
+            "bindings/rust/tests/data_table_interactions.rs",
+            "bindings/rust/examples/data_table_interactions.rs",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "limitations": [
+            "Retained C covers a numbered sticky band, stable keys after keyed replacement, row selection, mode-preserving activation and separate exact records. Headless tests cover keyboard and pointer input and Linux AT-SPI covers Click. Python, JS/TS, Go and Rust cover configuration, keyed bounds, copied records and owner dispatch. Custom retained row header content and physical assistive technology validation remain open."
+          ]
+        },
+        {
+          "name": "bounded retained C and language binding multi-selection and exact set snapshots",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_selection_set.c",
+            "bindings/python/test_data_table_selection_set.py",
+            "bindings/rust/tests/data_table_selection_sets.rs",
+            "bindings/rust/examples/data_table_interactions.rs",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
+            "bindings/go/cui/data_table_selection_test.go",
+            "bindings/go/examples/data_table_interactions/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
+            "bindings/node/test/data-table-selection-set.test.cjs",
+            "bindings/node/test/data-table-interactions-protocol.test.cjs",
+            "bindings/node/test/data-table-interactions.types.ts",
+            "bindings/node/examples/data-table-interactions.cjs",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/bridge/examples/data_table_interactions.py",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "tests/integration/test_bridge_accessibility.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "Retained C supports row, column and cell sets, copied set replacement, keyed refresh, ordered exact snapshots and private X11 AT-SPI cell selection. Python, JavaScript, TypeScript, Go and Rust also support retained selection-set configuration, copied readback, exact typed polling and an after-step callback."
         },
         {
           "name": "bounded virtual rows and same-frame native inbox hover",

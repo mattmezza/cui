@@ -230,7 +230,6 @@ struct cui_bridge_app {
     cui_bridge_event *events;
     cui_bridge_event_payload *event_payloads;
     uint32_t max_events, event_head, event_count;
-    bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     cui_bridge_status frame_error;
     bool render_disabled;
     bool stepping, closed;
@@ -242,7 +241,6 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
-    bool (*set_font_placeholders)(void *native, bool enabled);
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */
@@ -257,6 +255,8 @@ struct cui_bridge_app {
     double presentation_wake_seconds;
     bool popover_anchor_requested;
     cui_button_group_surface_workspace *button_group_workspace;
+    bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
+    bool (*set_font_placeholders)(void *native, bool enabled);
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

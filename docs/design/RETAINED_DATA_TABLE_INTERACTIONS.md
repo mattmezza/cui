@@ -186,6 +186,54 @@ table's existing row, group or status semantics. Body slots do not run during
 loading. Missing keyed rows or groups leave their slots dormant. This slice
 exposes the additional regions and group layout in retained C.
 
+### Proposed body cell actions
+
+An inbox needs actions such as Archive or Retry on individual rows. A cell's
+own activation still selects or invokes the cell, while activating a button
+in that cell should invoke the button. The existing passive content factory
+keeps its contract.
+
+Start with one optional Button at a keyed body-cell address. A C factory
+returns a normal retained Button handle for its label, state and appearance.
+The address shares the existing sparse capacity and uniqueness limit. Rows and
+source columns retain their addresses through reorder, resize and keyed
+replacement. A missing row, missing column, positional replacement or loading
+state makes the node dormant. Removal releases the handle and frees the address.
+The layout uses a compact button within the cell's inner bounds.
+
+Register the Button as a semantic child of the grid cell. Core already routes
+clicks and key or accessibility activation to the exact target. The Table
+reducer recognizes its own cell and header IDs. A child activation must leave
+the grid cursor, selected set and sort intact. Clicking the cell's available
+background keeps the existing Table semantics. Wheel and touch pan continue
+to address the Table viewport, including gestures that begin on a Button. Use
+ordinary Tab order for visible buttons and the existing grid keys for cells.
+Keep completely clipped overscan out of that order. Inactive cells and disabled
+or hidden ancestors must suppress admission. Omission revokes focus and pending
+activation through the existing frame lifecycle.
+
+Queue one Button activation through the retained bridge's existing queue.
+The typed view should copy the table and button handles, row key, source
+column key and available input evidence. The legacy view should report the
+ordinary Button Click for the same record. Applications choose one drain.
+Neither view changes cell selection or implies a value request. The table's
+matrix strings continue to name its cells, and each Button needs its own label.
+
+An opt-in arbitrary interactive subtree would need additional policies for
+editing mode, multiple tab stops, keyboard ownership and inline popup
+placement. Treat those as later slices. Routing an action through grid cell
+activation would lose the Button's identity and conflate invocation with
+selection. A selectable command column with one synthetic event per row
+would also lose Core focus and activation evidence. The direct Button path
+uses existing submission, focus and notification mechanisms.
+
+Before exposing the factory, verify exact pointer, touch, Tab, keyboard and
+targeted accessibility behavior through headless frames. Exercise scrolling
+over a Button, clipped overscan, disabled and loading cells, stale targets,
+keyed row replacement, column reordering, queue capacity and legacy passive
+content. Add a runnable C inbox example. Language wrappers follow the C
+contract and remain outside this slice.
+
 ## Retained selection sets
 
 The retained bridge owns the mutable set and the reducer workspace. The

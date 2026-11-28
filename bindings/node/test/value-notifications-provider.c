@@ -19,6 +19,8 @@ static uint32_t component_mask(void) {
     if (is("tree-capacity"))
         return CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
                CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+    if (is("combobox-capacity"))
+        return CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("command-bad-index"))
         return CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("tree-bad-expansion"))
@@ -103,7 +105,8 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     const uint32_t expected = component ? component : is("base-only") ? 0u : 28u;
     if (size != sizeof(*out) || mask != expected)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (is("menu-capacity") || is("command-capacity") || is("tree-capacity")) {
+    if (is("menu-capacity") || is("command-capacity") || is("tree-capacity") ||
+        is("combobox-capacity")) {
         if (capacity != 4097u)
             return CUI_BRIDGE_INVALID_ARGUMENT;
         *required = 8193;

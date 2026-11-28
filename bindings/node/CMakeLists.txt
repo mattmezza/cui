@@ -152,6 +152,12 @@ add_test(NAME node_command_callbacks COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_command_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/examples/command-callbacks.cjs)
+add_test(NAME node_combobox_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.test.cjs)
+add_test(NAME node_combobox_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/combobox-callbacks.cjs)
 add_test(NAME node_tree_notifications COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/tree-notifications.test.cjs)
@@ -177,6 +183,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
   LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=tree-capacity
   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/tree-callbacks.test.cjs)
+ add_test(NAME node_combobox_callbacks_capacity COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+  LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=combobox-capacity
+  ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.test.cjs)
+ if(CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY)
+  add_test(NAME node_combobox_callbacks_legacy COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+   LD_PRELOAD=${CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY} CUI_EXPECT_OLD_COMBOBOX=1
+   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.test.cjs)
+ endif()
  set(CUI_NODE_TREE_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Existing bridge without typed Tree notifications")
  if(CUI_NODE_TREE_CALLBACKS_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_NODE_TREE_CALLBACKS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_TREE_CALLBACKS_LEGACY_LIBRARY}")
@@ -982,6 +998,10 @@ if(CUI_NODE_TSC_EXECUTABLE)
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/command-callbacks.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/command_callbacks.ts)
+ add_test(NAME node_combobox_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/combobox_callbacks.ts)
  add_test(NAME node_tree_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/tree-callbacks.types.ts
@@ -1003,6 +1023,9 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_command_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/command_callbacks.ts)
+ add_test(NAME node_combobox_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/combobox_callbacks.ts)
  add_test(NAME node_tree_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/tree_callbacks.ts)

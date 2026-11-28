@@ -180,6 +180,40 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
   python bindings/python/examples/combobox_callbacks.py
 ```
 
+### Handle ComboBox changes in JavaScript and TypeScript
+
+Use `supports_combobox_callbacks()` to check the addon and the bridge before
+mounting a ComboBox with `on_combobox_change`. The separate
+`supports_combobox_notifications()` probe checks manual polling support.
+An older addon can offer the poll without supporting dispatch. Registration on a
+mounted ComboBox checks capabilities before replacing the current handler.
+
+```js
+region.on_combobox_change(event => {
+  if (event.reason === 'query') filter.label('Filtering regions for ' + event.query);
+  else if (event.selectedNode === americas) destination.label('Deploying to Americas');
+});
+```
+
+The callback receives a frozen snapshot during `app.step()` or `app.run()`
+after C finishes its step. Its `node` and callback `this` identify the ComboBox.
+The historical `selectedHandle` survives removal. `selectedNode` is optional.
+Pass `null` to restore ordinary `on_change`, including for later events in the
+same drain. Pick callbacks or manual polling for each side effect.
+
+Run either full form headlessly from the repository root. Both print
+`Deploying to Americas`. The JavaScript example can take a font path to open
+an SDL window with an SDL-enabled addon. The TypeScript example uses Node 22.18
+or later for direct execution.
+[JavaScript example](../bindings/node/examples/combobox-callbacks.cjs) ·
+[TypeScript example](../bindings/typescript/examples/combobox_callbacks.ts) ·
+[Node setup](BINDING_BUILDERS.md#dependencies-and-compiler)
+
+```sh
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/combobox-callbacks.cjs
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/combobox_callbacks.ts
+```
+
 ### Read ComboBox changes from the language builders
 
 Use the opt-in poll after stepping without automatic dispatch. Each call

@@ -19,7 +19,7 @@ def deployment_form(app):
         elif event.selected_node in names:
             message = f"Deploying to {names[event.selected_node]}"
             selected_status.label(message)
-            messages.append(message)
+            messages[:] = [message]
 
     region = (cui.combobox("region").detail("Choose a region").children(europe, americas)
               .select(europe).on_combobox_change(update_region))

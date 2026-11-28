@@ -26,12 +26,15 @@ const CAPTURE_SUBMIT = Symbol('Capture Input Submit');
 const SUBMIT_CALLBACK = Symbol('Input Submit callback');
 const inputSubmitCategory = 1 << 19;
 const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
+const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
 const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
 const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
 const TREE_ACTIVATE_CALLBACK = Symbol('Tree activation callback');
 const TYPED_DISPATCH_CATEGORIES = Symbol('Typed dispatch categories');
+const comboboxTag = 11;
+const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
 const menuCommandCategory = 1 << menuCommandTag;
 const commandTag = 16;
@@ -228,6 +231,10 @@ const textareaFlagNames = ['auto_grow', 'no_wrap', 'readonly', 'no_indent'];
 const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
 const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...textareaFlagNames]);
 
+function requireComboBoxCallbacks(app) {
+  if (!app.supports_combobox_callbacks()) throw new Error('ComboBox notifications unavailable for callbacks');
+}
+
 function requireMenuCommandCallbacks(app) {
   if (typeof native.pollMenuDispatchEvent !== 'function' || !app.supports_menu_command_notifications())
     throw new Error('Menu command notifications unavailable for callbacks');
@@ -248,6 +255,10 @@ function requireTreeCallback(app, activate) {
 
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
   let typedCategories = 0;
+  if (node[COMBOBOX_CHANGE_CALLBACK]) {
+    requireComboBoxCallbacks(app);
+    typedCategories |= comboboxCategory;
+  }
   if (node[MENU_COMMAND_CALLBACK]) {
     requireMenuCommandCallbacks(app);
     typedCategories |= menuCommandCategory;
@@ -723,6 +734,22 @@ class Node {
   }
   current_text() { if(!editable.has(this.kind)) throw new Error('no editable text'); return this.owner ? native.getText(this.owner.handle,this[NODE]) : this.textValue; }
   on_change(callback) { if((!disabledKinds.has(this.kind) && ![46,64,74,80].includes(this.kind) || [4,19,60].includes(this.kind)) || typeof callback!=='function') throw new TypeError('invalid change callback'); this.changeValue=callback; return this; }
+  on_combobox_change(callback) {
+    if (this.kind !== 22) throw new TypeError('on_combobox_change requires ComboBox');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('on_combobox_change requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireComboBoxCallbacks(app);
+        app[TYPED_DISPATCH_CATEGORIES] |= comboboxCategory;
+      }
+    }
+    this[COMBOBOX_CHANGE_CALLBACK] = callback;
+    return this;
+  }
   on_menu_command(callback) {
     if (this.kind !== 41 && this.kind !== 23)
       throw new TypeError('on_menu_command requires Menu or DropdownButton');
@@ -1866,6 +1893,12 @@ class App {
       typeof native.pollComboboxNotificationV1 === 'function' &&
       native.comboboxNotifications(this.handle);
   }
+  supports_combobox_callbacks() {
+    this._alive();
+    return typeof native.pollTypedDispatchEvent === 'function' &&
+      typeof native.comboboxCallbackNotifications === 'function' &&
+      native.comboboxCallbackNotifications(this.handle);
+  }
   poll_combobox_notification_v1() {
     this._alive();
     if (typeof native.pollComboboxNotificationV1 !== 'function')
@@ -1937,7 +1970,7 @@ class App {
         cause: ['confirm', 'cancel', 'close-icon', 'escape', 'outside-press', 'request'][raw.cause - 1],
         source: raw.closeFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.closeFlags & 2 ? raw.eventIndex : undefined});
-      case 11: return Object.freeze({...common, kind: 'combobox-change',
+      case comboboxTag: return Object.freeze({...common, kind: 'combobox-change',
         reason: raw.reason === 1 ? 'query' : 'selection', query: raw.text, selectedHandle,
         selectedNode: this.nodes.get(keyFor(selectedHandle))});
       case menuCommandTag: return Object.freeze({...common, kind: 'menu-command', commandHandle: selectedHandle,
@@ -2006,7 +2039,7 @@ class App {
       (this.inputSubmitEvents ? inputSubmitCategory : 0);
     while (true) {
       let event;
-      if (typedCategories & (treeChangeCategory | treeActivationCategory)) {
+      if (typedCategories & (comboboxCategory | treeChangeCategory | treeActivationCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
         event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
@@ -2022,7 +2055,9 @@ class App {
       const node = this.nodes.get(keyFor(event));
       let callbackOwner = node;
       let typedCallback;
-      if ((typedCategories & commandCategory) && event.payloadKind === commandTag) {
+      if ((typedCategories & comboboxCategory) && event.payloadKind === comboboxTag) {
+        typedCallback = node?.[COMBOBOX_CHANGE_CALLBACK];
+      } else if ((typedCategories & commandCategory) && event.payloadKind === commandTag) {
         if (event.reason === 3) {
           callbackOwner = node && this.nodes.get(keyFor({
             slot: event.relatedSlot, generation: event.relatedGeneration,
@@ -2327,6 +2362,7 @@ class App {
     iconBadges.release(node);
     ratingOptions.release(node);
     dialogs.release(node);
+    if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
     if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;

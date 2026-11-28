@@ -4016,6 +4016,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("dialogCloseNotifications", dialog_close_notifications, 0);
     EXPORT("pollDialogNotificationV1", poll_dialog_notification_v1, 0);
     EXPORT("comboboxNotifications", combobox_notifications, 0);
+    EXPORT("comboboxCallbackNotifications", combobox_notifications, 0);
     EXPORT("pollComboboxNotificationV1", poll_combobox_notification_v1, 0);
     EXPORT("menuCommandNotifications", menu_command_notifications, 0);
     EXPORT("pollMenuCommandNotificationV1", poll_menu_command_notification_v1, 0);

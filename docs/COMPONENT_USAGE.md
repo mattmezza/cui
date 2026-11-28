@@ -623,7 +623,7 @@ Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEn
 
 **State:** Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.
 
-**Interaction:** cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. Python can handle both reasons after step with on_combobox_change.
+**Interaction:** cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. Python, JavaScript and TypeScript can handle both reasons after step with on_combobox_change.
 
 **Usage:** Retain the query editor and popup; filter application choices using the query and process returned changes.
 

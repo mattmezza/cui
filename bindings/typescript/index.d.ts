@@ -101,6 +101,7 @@ export class App {
   /** Consume the shared FIFO with built-in close causes and supported named Footer activations. */
   poll_dialog_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1 | undefined;
   supports_combobox_notifications(): boolean;
+  supports_combobox_callbacks(): boolean;
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
   supports_menu_command_notifications(): boolean;
@@ -249,7 +250,13 @@ export function accordion(key?: string): Composite & DisclosureConfigured & Disc
 export function item(key?: string, text?: string): Item;
 
 export interface Select extends Group, Label {detail(text: string): this}
-export interface ComboBox extends Select {current_text(): string}
+export interface ComboBox extends Select {
+  current_text(): string;
+  /** Observe applied query and selection changes after step. null restores on_change. */
+  on_combobox_change(callback: ((this: ComboBox, event: ComboBoxChangeNotificationV1 & {
+    readonly node: ComboBox;
+  }) => void) | null): this;
+}
 export function select(key?: string, text?: string): Select;
 export function combobox(key?: string, text?: string): ComboBox;
 export interface ComboBoxChangeNotificationV1 extends NotificationBaseV1 {

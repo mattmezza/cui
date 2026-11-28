@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -190,4 +191,170 @@ func TestAttachmentActions(t *testing.T) {
 	if opened.Action != AttachmentOpen || *opened.EventIndex != 1 || opened.Handle != discard.Handle || opened.Frame >= discard.Frame {
 		t.Fatal("polling, clearing or removing changed copied evidence")
 	}
+}
+
+func TestAttachmentActionCallbacks(t *testing.T) {
+	a := app(t)
+	var notices []AttachmentActionNotificationV1
+	var order []string
+	status := Label("Ready")
+	file := Attachment("report", "Report.pdf", "Ready to review").VisualSize(220, 0).
+		AttachmentStatus(AttachmentComplete).AttachmentActions(AttachmentOpen).
+		OnAttachmentAction(func(event AttachmentActionNotificationV1) {
+			order = append(order, "attachment")
+			notices = append(notices, event)
+			check(t, status.SetText("Preview requested"))
+		})
+	supported, err := a.SupportsAttachmentActions()
+	check(t, err)
+	if !supported {
+		t.Skip("provider predates the Attachment action callback API")
+	}
+	button := Button("refresh").Text("Refresh").OnClick(func(Event) { order = append(order, "refresh") })
+	grid := Button("grid").Text("Grid").OnClick(func(Event) { order = append(order, "grid") })
+	group := ButtonGroup("layout").Children(grid).ButtonGroupSelection(ButtonGroupSingle).
+		OnButtonGroupChange(func(event ButtonGroupChange) {
+			if !slices.Equal(event.SelectedButtons, []*Node{grid}) {
+				t.Fatalf("unexpected ButtonGroup selection: %+v", event)
+			}
+			order = append(order, "layout")
+		})
+	check(t, a.Mount(Column("root").Children(file, button, group, status)))
+	check(t, a.Step(.016))
+	press(t, a, file)
+	queueAttachmentKey(t, a, Enter)
+	press(t, a, button)
+	press(t, a, grid)
+	if len(order) != 0 {
+		t.Fatal("Step invoked an Attachment handler")
+	}
+	dispatchEdits(t, a, 5)
+	if !slices.Equal(order, []string{"attachment", "attachment", "refresh", "grid", "layout"}) {
+		t.Fatalf("unexpected dispatch order: %v", order)
+	}
+	dispatchEdits(t, a, 0)
+	first, second := notices[0], notices[1]
+	if first.EventIndex == nil || *first.EventIndex != 1 || first.Source != AttachmentSourcePointer ||
+		second.EventIndex == nil || *second.EventIndex != 0 || second.Source != AttachmentSourceKeyboard ||
+		first.Frame == 0 || first.Frame >= second.Frame || first.Handle == (Handle{}) || first.Handle != second.Handle {
+		t.Fatalf("unexpected action evidence: %+v %+v", first, second)
+	}
+	for _, notice := range notices {
+		if notice.Node != file || notice.Action != AttachmentOpen || notice.Part != AttachmentPartCard {
+			t.Fatalf("unexpected action: %+v", notice)
+		}
+	}
+	value, err := a.Text(status)
+	check(t, err)
+	if value != "Preview requested" {
+		t.Fatalf("callback failed to update the UI: %q", value)
+	}
+
+	press(t, a, file)
+	typed, ok, err := a.PollComponentNotificationV1()
+	check(t, err)
+	if !ok || typed.AttachmentAction == nil || typed.AttachmentAction.Action != AttachmentOpen {
+		t.Fatalf("manual typed poll: %+v", typed)
+	}
+	press(t, a, file)
+	legacy, ok, err := a.PollEvent()
+	check(t, err)
+	if !ok || legacy.Type != 1 || legacy.Node != file || legacy.Value != float64(AttachmentOpen) {
+		t.Fatalf("manual legacy poll: %+v", legacy)
+	}
+	dispatchEdits(t, a, 0)
+	if len(notices) != 2 {
+		t.Fatal("manual poll invoked an Attachment handler")
+	}
+	check(t, a.Close())
+	if file.attachmentActionHandler != nil || *first.EventIndex != 1 || *second.EventIndex != 0 {
+		t.Fatal("shutdown retained a handler or changed copied evidence")
+	}
+}
+
+func TestAttachmentActionCallbacksLifetime(t *testing.T) {
+	a := app(t)
+	supported, err := a.SupportsAttachmentActions()
+	check(t, err)
+	if !supported {
+		t.Skip("provider predates the Attachment action callback API")
+	}
+	calls := 0
+	card := Attachment("report", "Report.pdf", "Ready").VisualSize(220, 0)
+	clear := func(event AttachmentActionNotificationV1) {
+		calls++
+		check(t, event.Node.SetAttachmentActionHandler(nil))
+	}
+	enable := Button("enable").Text("Enable handler").OnClick(func(Event) {
+		check(t, card.SetAttachmentActionHandler(clear))
+	})
+	check(t, a.Mount(Column("root").Children(enable, card)))
+	check(t, a.Step(.016))
+
+	check(t, card.SetAttachmentActions(AttachmentOpen))
+	press(t, a, enable)
+	press(t, a, card)
+	dispatchEdits(t, a, 2)
+	if calls != 0 {
+		t.Fatal("handler registered in the middle of dispatch saw a record from that drain")
+	}
+	press(t, a, card)
+	press(t, a, card)
+	check(t, card.SetAttachmentActions(0))
+	dispatchEdits(t, a, 2)
+	if calls != 1 || card.attachmentActionHandler != nil {
+		t.Fatal("queued activation was lost or clearing the handler did not take effect")
+	}
+
+	var saved AttachmentActionNotificationV1
+	check(t, card.SetAttachmentActionHandler(func(event AttachmentActionNotificationV1) {
+		calls++
+		saved = event
+		check(t, event.Node.Remove())
+	}))
+	press(t, a, card)
+	dispatchEdits(t, a, 0)
+	check(t, card.SetAttachmentActions(AttachmentOpen))
+	press(t, a, card)
+	press(t, a, card)
+	dispatchEdits(t, a, 1)
+	if calls != 2 || !card.removed || card.attachmentActionHandler != nil ||
+		saved.Node != card || saved.Action != AttachmentOpen || saved.EventIndex == nil || *saved.EventIndex != 1 {
+		t.Fatalf("removal or copied event lifetime failed: %+v", saved)
+	}
+}
+
+func TestAttachmentActionCallbacksProvider(t *testing.T) {
+	a := app(t)
+	supported, err := a.SupportsAttachmentActions()
+	check(t, err)
+	handler := func(AttachmentActionNotificationV1) { t.Fatal("a passive card activated") }
+	card := Attachment("report", "Report.pdf", "Passive").VisualSize(220, 0).OnAttachmentAction(handler)
+	root := Column("root").Children(card)
+	if err := Label("Wrong kind").SetAttachmentActionHandler(handler); err == nil {
+		t.Fatal("accepted action handler on a Label")
+	}
+	if !supported {
+		if err := a.Mount(root); !errors.Is(err, ErrAttachmentActionsUnavailable) || a.root != nil || len(a.nodes) != 0 {
+			t.Fatalf("unsupported handler should fail before mount: %v", err)
+		}
+		check(t, card.SetAttachmentActionHandler(nil))
+	}
+	check(t, a.Mount(root))
+	if !supported {
+		if err := card.SetAttachmentActionHandler(handler); !errors.Is(err, ErrAttachmentActionsUnavailable) ||
+			card.attachmentActionHandler != nil || a.attachmentActionEvents {
+			t.Fatalf("unsupported mounted registration changed the handler: %v", err)
+		}
+	}
+	check(t, a.Step(.016))
+	press(t, a, card)
+	dispatchEdits(t, a, 0)
+}
+
+func queueAttachmentKey(t *testing.T, a *App, key Key) {
+	t.Helper()
+	check(t, a.QueueKey(KeyDown, key, 0, false))
+	check(t, a.QueueKey(KeyUp, key, 0, false))
+	check(t, a.Step(.016))
 }

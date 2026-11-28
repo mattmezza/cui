@@ -107,7 +107,7 @@ StatusBar, Toolbar, and TitleBar use `Item` children. StatusBar Item `StepStatus
 
 Icon takes a catalog name such as `check` and optional `VisualSize`; an unknown name is reported at `Step`. Message renders one filled message body with an optional header and configurable width. A failed mount removes its partial native tree, so a corrected tree can be mounted on the same app.
 
-Attachment renders status and progress from a title, description, `AttachmentStatus`, `Value(0..1)`, and optional width. `AttachmentActions` enables built-in Open, Remove and Retry requests. File operations belong to the application. Use `AttachmentSlot` to mount normal child controls in the card. [Attachment examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
+Attachment renders status and progress from a title, description, `AttachmentStatus`, `Value(0..1)`, and optional width. `AttachmentActions` enables built-in Open, Remove and Retry requests. Handle them with `OnAttachmentAction` during post-step dispatch or consume them through manual polling. File operations belong to the application. Use `AttachmentSlot` to mount normal child controls in the card. [Action workspace](ATTACHMENT_EVENTS.md#handle-actions-in-go) · [Slot examples](BRIDGE_COMPONENTS.md#compose-a-retained-attachment-in-a-language-builder)
 
 Compose a Dialog with `DialogOptions`, `DialogSlot` and `DialogAction` on
 direct Footer Buttons. For copied role and input evidence, check

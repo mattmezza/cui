@@ -1,43 +1,65 @@
-// A headless review panel. The injected click exercises the same queue used by a host.
+// An upload workspace with file actions. Pass -font to launch it natively.
 package main
 
 import (
+	"flag"
 	"fmt"
+	"slices"
 
 	"github.com/mattmezza/cui/bindings/go/cui"
 )
 
 func main() {
-	app, err := cui.New(cui.Options{Width: 420, Height: 280})
+	font := flag.String("font", "", "run a native window with this TTF or OTF font")
+	flag.Parse()
+	app, err := cui.New(cui.Options{Title: "Upload workspace", Width: 480, Height: 300,
+		Native: *font != "", FontPath: *font})
 	must(err)
 	defer app.Close()
-	file := cui.Attachment("report", "Report.pdf", "Ready for review").VisualSize(220, 0).
-		AttachmentStatus(cui.AttachmentComplete).AttachmentActions(cui.AttachmentAllActions)
-	status := cui.Label("Select a file action")
-	must(app.Mount(cui.Column("review").GapUnits(3).Children(file, status)))
-	must(app.Step(.016))
-	bounds, err := app.Bounds(file)
+	supported, err := app.SupportsAttachmentActions()
 	must(err)
-	for _, phase := range []cui.PointerPhase{cui.PointerDown, cui.PointerUp} {
-		must(app.QueuePointer(phase, bounds.X+bounds.Width/2, bounds.Y+bounds.Height/2))
+	if !supported {
+		panic(cui.ErrAttachmentActionsUnavailable)
 	}
+
+	status := cui.Label("Select a file action")
+	var observed []cui.AttachmentActions
+	file := cui.Attachment("report", "Report.pdf", "Upload failed").VisualSize(280, 0).
+		AttachmentStatus(cui.AttachmentFailed).AttachmentActions(cui.AttachmentAllActions).
+		OnAttachmentAction(func(event cui.AttachmentActionNotificationV1) {
+			must(applyFileAction(event.Node, status, event.Action))
+			message, err := app.Text(status)
+			must(err)
+			fmt.Println(message)
+			if *font == "" {
+				observed = append(observed, event.Action)
+			}
+		})
+	must(app.Mount(cui.Column("review").GapUnits(3).Children(cui.Label("Upload workspace"), file, status)))
+	if *font != "" {
+		must(app.Run(.016))
+		return
+	}
+
 	must(app.Step(.016))
-	for {
-		notice, present, err := app.PollComponentNotificationV1()
-		must(err)
-		if !present {
-			break
-		}
-		if action := notice.AttachmentAction; action != nil {
-			must(applyFileAction(file, status, action.Action))
+	must(app.Step(.016))
+	// Queue all three activations before dispatch. Retry then changes the
+	// visible controls, while the already accepted Remove remains queued.
+	for range 3 {
+		for _, key := range []cui.Key{cui.Tab, cui.Enter} {
+			must(app.QueueKey(cui.KeyDown, key, 0, false))
+			must(app.QueueKey(cui.KeyUp, key, 0, false))
+			must(app.Step(.016))
 		}
 	}
+	count, err := app.Dispatch()
+	must(err)
 	text, err := app.Text(status)
 	must(err)
-	if text != "Preview requested for Report.pdf" {
-		panic(text)
+	expected := []cui.AttachmentActions{cui.AttachmentOpen, cui.AttachmentRetry, cui.AttachmentRemove}
+	if count != len(expected) || !slices.Equal(observed, expected) || text != "Removed Report.pdf from the review" {
+		panic(fmt.Sprintf("unexpected file actions %v (%d events): %s", observed, count, text))
 	}
-	fmt.Println(text)
 }
 
 func applyFileAction(file, status *cui.Node, action cui.AttachmentActions) error {

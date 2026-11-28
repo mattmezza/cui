@@ -249,6 +249,49 @@ type ComponentNotificationV1 struct {
 
 var ErrAttachmentActionsUnavailable = errors.New("typed Attachment actions require a newer CUI bridge")
 
+// SetAttachmentActionHandler observes accepted Open, Remove and Retry actions
+// during Dispatch after Step. Nil clears the handler. Configure the accepted
+// actions separately with SetAttachmentActions.
+func (n *Node) SetAttachmentActionHandler(handler func(AttachmentActionNotificationV1)) error {
+	if n == nil || n.removed || n.kind != C.CUI_BRIDGE_ATTACHMENT {
+		return errors.New("action handler requires a live Attachment")
+	}
+	if n.app != nil {
+		if handler == nil {
+			if err := n.app.check(); err != nil {
+				return err
+			}
+		} else {
+			if err := n.app.requireAttachmentActions(); err != nil {
+				return err
+			}
+			n.app.attachmentActionEvents = true
+		}
+	}
+	n.attachmentActionHandler = handler
+	return nil
+}
+
+// OnAttachmentAction is the fluent form of SetAttachmentActionHandler.
+// Manual polling consumes the same records without invoking the handler.
+func (n *Node) OnAttachmentAction(handler func(AttachmentActionNotificationV1)) *Node {
+	if n.err == nil {
+		n.err = n.SetAttachmentActionHandler(handler)
+	}
+	return n
+}
+
+func (a *App) requireAttachmentActions() error {
+	supported, err := a.SupportsAttachmentActions()
+	if err != nil {
+		return err
+	}
+	if !supported {
+		return ErrAttachmentActionsUnavailable
+	}
+	return nil
+}
+
 // AttachmentActions enables the specified independent controls in a builder chain.
 func (n *Node) AttachmentActions(actions AttachmentActions) *Node {
 	if n.err == nil {

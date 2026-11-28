@@ -1439,6 +1439,7 @@ const (
 		C.CUI_BRIDGE_VALUE_SELECTION_V1 |
 		C.CUI_BRIDGE_VALUE_COMBOBOX_V1 |
 		C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+		C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 |
 		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
 		C.CUI_BRIDGE_VALUE_DATE_V1 | C.CUI_BRIDGE_VALUE_TIME_V1 | C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1
@@ -1467,6 +1468,7 @@ type App struct {
 	comboboxEvents          bool
 	pickerEvents            pickerCallbackMask
 	menuCommandEvents       bool
+	attachmentActionEvents  bool
 	commandEvents           bool
 	treeChangeEvents        bool
 	treeActivationEvents    bool
@@ -1499,6 +1501,7 @@ type Node struct {
 	selectionChangeHandler   func(SelectionChangeNotificationV1)
 	pickerCallbacks          pickerCallbacks
 	menuCommandHandler       func(MenuCommandNotificationV1)
+	attachmentActionHandler  func(AttachmentActionNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
 	commandActivateHandler   func(CommandNotificationV1)
 	treeChangeHandler        func(TreeChangeNotificationV1)
@@ -2239,6 +2242,7 @@ func (a *App) Close() error {
 		n.setSelectionChangeHandler(nil)
 		n.pickerCallbacks = pickerCallbacks{}
 		n.menuCommandHandler = nil
+		n.attachmentActionHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		n.treeChangeHandler, n.treeActivateHandler = nil, nil
 		if n.buttonGroup != nil {
@@ -2854,6 +2858,7 @@ func (a *App) Mount(root *Node) error {
 	selectionChangeHandlers := 0
 	usesComboBoxCallbacks := false
 	usesMenuCommands := false
+	usesAttachmentCallbacks := false
 	usesCommands := false
 	usesTreeChanges := false
 	usesTreeActivations := false
@@ -2976,6 +2981,12 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 			usesMenuCommands = true
+		}
+		if n.attachmentActionHandler != nil && !usesAttachmentCallbacks {
+			if err := a.requireAttachmentActions(); err != nil {
+				return err
+			}
+			usesAttachmentCallbacks = true
 		}
 		if (n.commandChangeHandler != nil || n.commandActivateHandler != nil) && !usesCommands {
 			if err := a.requireCommandCallbacks(); err != nil {
@@ -3853,6 +3864,7 @@ func (a *App) Mount(root *Node) error {
 	a.pickerEvents |= pickerCategories
 	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
+	a.attachmentActionEvents = a.attachmentActionEvents || usesAttachmentCallbacks
 	a.commandEvents = a.commandEvents || usesCommands
 	a.treeChangeEvents = a.treeChangeEvents || usesTreeChanges
 	a.treeActivationEvents = a.treeActivationEvents || usesTreeActivations
@@ -4488,6 +4500,9 @@ func (a *App) Dispatch() (int, error) {
 		if a.menuCommandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1
 		}
+		if a.attachmentActionEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1
+		}
 		if a.commandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_COMMAND_V1
 		}
@@ -4541,6 +4556,8 @@ func (a *App) Dispatch() (int, error) {
 			delivery.combobox.Node.comboboxChangeHandler(*delivery.combobox)
 		case delivery.menuCommand != nil:
 			delivery.menuCommand.Node.menuCommandHandler(*delivery.menuCommand)
+		case delivery.attachmentAction != nil:
+			delivery.attachmentAction.Node.attachmentActionHandler(*delivery.attachmentAction)
 		case delivery.palette != nil:
 			delivery.paletteHandler(*delivery.palette)
 		case delivery.treeChange != nil:
@@ -4650,6 +4667,7 @@ func (n *Node) Remove() error {
 		x.setSelectionChangeHandler(nil)
 		x.pickerCallbacks = pickerCallbacks{}
 		x.menuCommandHandler = nil
+		x.attachmentActionHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		x.treeChangeHandler, x.treeActivateHandler = nil, nil
 		if x.buttonGroup != nil {
@@ -5508,12 +5526,8 @@ func (a *App) SupportsAttachmentActions() (bool, error) {
 }
 
 func (n *Node) applyAttachmentActions(actions AttachmentActions) error {
-	ok, err := n.app.SupportsAttachmentActions()
-	if err != nil {
+	if err := n.app.requireAttachmentActions(); err != nil {
 		return err
-	}
-	if !ok {
-		return ErrAttachmentActionsUnavailable
 	}
 	return result(C.go_attachment_set_actions(n.app.ptr, n.handle, C.uint32_t(actions)))
 }
@@ -9145,6 +9159,7 @@ type retainedDispatchEvent struct {
 	time                *TimeChangeNotificationV1
 	color               *ColorChangeNotificationV1
 	menuCommand         *MenuCommandNotificationV1
+	attachmentAction    *AttachmentActionNotificationV1
 	palette             *CommandNotificationV1
 	paletteHandler      func(CommandNotificationV1)
 	treeChange          *TreeChangeNotificationV1
@@ -9244,6 +9259,9 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 != 0 && n != nil && n.menuCommandHandler != nil
+	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 != 0 && n != nil && n.attachmentActionHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		return mask&C.CUI_BRIDGE_VALUE_COMMAND_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_TREE:
@@ -9336,6 +9354,9 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		command, err := a.decodeMenuCommandNotificationV1(raw, text)
 		return retainedDispatchEvent{menuCommand: &command}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_ATTACHMENT_ACTION:
+		action, err := decodeAttachmentAction(raw, C.go_notification_attachment(&raw), a.nodes[keyID(raw.node)])
+		return retainedDispatchEvent{attachmentAction: &action}, err == nil, err
 	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
 		notice, err := a.decodeCommandNotificationV1(raw, text)
 		if err != nil {

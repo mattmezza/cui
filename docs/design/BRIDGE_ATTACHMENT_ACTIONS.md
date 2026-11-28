@@ -106,7 +106,12 @@ and preserves both legacy and manual delivery.
    capability negotiation, clearing and disposal, the typed declaration,
    and the ordinary text-buffer limit on Attachment-only dispatch. Both
    workspaces exercise Open, Remove and Retry.
-3. Add Go and Rust handlers with shared and bundled provider checks.
+3. **Implemented.** Go dispatches the existing action record with shared
+   and bundled providers. Headless tests cover mixed delivery, provider
+   rejection, callback mutations, clearing and owner removal. Go's
+   `PollEvent` still returns the legacy Click. Its ordinary `OnClick`
+   builder retains its original set of supported components.
+4. Add Rust handlers with shared and bundled provider checks.
 
 Retained C continues to poll. The immediate C observer keeps its
 synchronous timing. Native accessibility hardware remains a separate

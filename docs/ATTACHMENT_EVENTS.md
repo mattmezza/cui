@@ -144,7 +144,7 @@ poll reports unavailable before touching the queue.
 | --- | --- | --- |
 | Python | `card.attachment_actions(open=True, remove=True, retry=True)` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notifications_v1()` is also available. |
 | JS/TS | `card.attachment_actions({ open: true, remove: true, retry: true })` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notification_v1()` is also available. |
-| Go | `card.AttachmentActions(cui.AttachmentAllActions)` | `app.PollComponentNotificationV1()` returns the event, presence and error. Inspect `AttachmentAction` or `Value`. |
+| Go | `card.AttachmentActions(cui.AttachmentAllActions)` | `card.OnAttachmentAction(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.PollComponentNotificationV1()` is also available. |
 | Rust | `builder.attachment_actions(AttachmentActions::ALL)?` | `app.poll_component_notification_v1()?` returns `Option<ComponentNotificationV1>` with `AttachmentAction` or `Value`. |
 
 Each call replaces the three choices. Use `card.attachment_actions()` in
@@ -159,8 +159,8 @@ Use `app.step()` in Python, `app.step_only()` in JavaScript and TypeScript,
 `app.Step(dt)` in Go, or `app.step(dt)?` in Rust to advance the UI without
 consuming its event queue. Then drain the component poll and handle ordinary
 app events there too. Dispatch consumes the same records. Keep each file
-operation in one path. Go and Rust use the manual poll for typed
-actions. The headless examples exercise real keyboard input and demonstrate
+operation in one path. Rust uses the manual poll for typed actions.
+The headless examples exercise keyboard input and demonstrate
 how the app can handle the actions.
 
 Build the bridge and, for JavaScript and TypeScript, the Node addon. Set the
@@ -241,3 +241,48 @@ The [JavaScript workspace](../bindings/node/examples/attachment-actions.cjs)
 and [TypeScript workspace](../bindings/typescript/examples/attachment_actions.ts)
 check all three actions headlessly. To launch the JavaScript example natively,
 pass a TTF or OTF font path after its filename and use an SDL-enabled bridge.
+
+### Handle actions in Go
+
+Use `app.SupportsAttachmentActions()` to probe a shared provider. Configure
+the action mask independently from the callback. The native runner calls
+the handler after each frame. A manually stepped host calls `app.Dispatch()`
+after `app.Step(dt)`.
+
+```go
+status := cui.Label("Select a file action")
+report := cui.Attachment("report", "Report.pdf", "Ready to review").
+    AttachmentStatus(cui.AttachmentComplete).
+    AttachmentActions(cui.AttachmentOpen | cui.AttachmentRemove).
+    OnAttachmentAction(func(event cui.AttachmentActionNotificationV1) {
+        switch event.Action {
+        case cui.AttachmentOpen:
+            must(status.SetText("Preview requested for Report.pdf"))
+        case cui.AttachmentRemove:
+            must(event.Node.Remove())
+            must(status.SetText("Removed Report.pdf from the review"))
+        }
+    })
+must(app.Mount(cui.Column("review").Children(report, status)))
+```
+
+Pass `nil` to `SetAttachmentActionHandler` to clear it. In-progress dispatch
+checks the current handler for every record. The first registration for
+the Attachment category takes effect on the next drain. Removal discards
+the owner's unread records. A saved event keeps its handle, frame and input
+evidence after removal. Its `Node` reference follows the usual mounted
+widget lifetime. `PollComponentNotificationV1` and `PollEvent` drain without
+calling handlers. The legacy `PollEvent` record keeps the numeric action.
+
+Run the [upload workspace](../bindings/go/examples/attachment_actions/main.go)
+from `bindings/go` with the bundled provider. It exercises Open, Retry
+and Remove through the keyboard.
+
+```sh
+go run ./examples/attachment_actions
+go run -tags cui_native ./examples/attachment_actions -font /path/to/font.ttf
+```
+
+For a shared SDL provider, use `-tags cui_dynamic` and set
+`CUI_BRIDGE_LIBRARY` to the bridge path. The native flags and prerequisites
+are in the [Go setup guide](GO_BUILDERS.md).

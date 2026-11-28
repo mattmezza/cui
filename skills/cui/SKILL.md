@@ -876,8 +876,10 @@ work and never change transfer status. Python, JS/TS, Go and Rust support the
 independent actions through optional builders and manual component notification
 polls. Python and JS/TS also dispatch to `card.on_attachment_action(handler)`
 after step. In JS/TS probe `app.supports_attachment_action_callbacks()` to
-check the addon and bridge. Set the action mask separately. Clear the
-handler with Python `None` or JS/TS `null`.
+check the addon and bridge. Go uses `OnAttachmentAction` and probes
+`SupportsAttachmentActions` for either delivery path. Set the action mask
+separately. Clear the handler with Python `None`, JS/TS `null` or Go
+`SetAttachmentActionHandler(nil)`.
 Manual polling and dispatch share one queue. For immediate C
 slot composition, read `docs/MEDIA.md#compose-a-file-card-with-custom-slots` and
 `web/attachment_slots_example.h`. In retained C use

@@ -187,6 +187,9 @@ All five language builders dispatch typed scalar snapshots for Slider,
 NumberInput, Rating and Pagination. Retained C uses the shared typed poll.
 SliderModel uses its request and receipt path.
 [Scalar callback checkpoint](RETAINED_SCALAR_CALLBACKS.md)
+The [plain-text callback checkpoint](RETAINED_TEXT_CALLBACKS.md) audits Input,
+Textarea, Editor and InputGroup. Retained C and all five builders already
+have the manual TEXT poll. Typed owner handlers are proposed in that checkpoint.
 The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. Each language builder also has
 separate post-step handlers for changes and confirmations, with ordinary

@@ -567,12 +567,13 @@ from their shared typed poll. Go uses `RowActivation(true)` and
 ordinary Item Click handlers drain the same queue. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation`.
 
-Python Trees can register `on_tree_change` and `on_tree_activate`. Probe
-`supports_tree_change_notifications()` and `supports_tree_row_activation()`.
-The activation handler enables capture. `row_activation(False)` pauses future
-capture. Pass `None` to restore ordinary Change or Item Click delivery.
-See `docs/BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python` and
-`bindings/python/examples/tree_callbacks.py`.
+In Python and JS/TS, register `on_tree_change` and `on_tree_activate` on the
+Tree. Probe `supports_tree_change_notifications()` and
+`supports_tree_row_activation()`. The activation handler enables capture.
+Pause future capture with `row_activation(False)` in Python or
+`row_activation(false)` in JS/TS. Pass `None` or `null` to restore ordinary
+Change or Item Click delivery. See the Tree callback examples in
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation`.
 
 Check `interaction_notification_categories_v1` before reading the shared typed
 stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use

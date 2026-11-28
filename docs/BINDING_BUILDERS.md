@@ -627,10 +627,12 @@ anchor placement, focus entry and Escape dismissal in all five languages.
 AlertDialog uses its native confirmation actions. A Tree uses up to 64 flat Item
 children in preorder; Item `step_status(depth)` sets depth and `checked(True)`
 starts a branch expanded. In JavaScript use `checked(true)`.
-Python's `on_tree_change` receives net selection and branch expansion, and
-`on_tree_activate` enables capture of accepted row invocations. Use the
-[document preview example](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python)
-to wire both handlers to a rendered view. All builders support
+In Python, JavaScript and TypeScript, `on_tree_change` receives net selection
+and branch expansion, and `on_tree_activate` enables capture of accepted row
+invocations. The document previews wire both handlers to a rendered view in
+[Python](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python) and
+[JavaScript or TypeScript](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript).
+All builders support
 [manual Tree polling](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 
 `image_rgba(pixels, width, height, stride)` accepts decoded RGBA8 bytes. Both the

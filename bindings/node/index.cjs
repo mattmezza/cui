@@ -29,11 +29,17 @@ const inputSubmitUnavailable = 'Input submit notifications unavailable in this b
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
 const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
-const COMMAND_DISPATCH_CATEGORIES = Symbol('Command dispatch categories');
+const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
+const TREE_ACTIVATE_CALLBACK = Symbol('Tree activation callback');
+const TYPED_DISPATCH_CATEGORIES = Symbol('Typed dispatch categories');
 const menuCommandTag = 12;
 const menuCommandCategory = 1 << menuCommandTag;
 const commandTag = 16;
 const commandCategory = 1 << commandTag;
+const treeChangeTag = 17;
+const treeActivationTag = 18;
+const treeChangeCategory = 1 << treeChangeTag;
+const treeActivationCategory = 1 << treeActivationTag;
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
@@ -232,15 +238,31 @@ function requireCommandCallbacks(app) {
     throw new Error('Command notifications unavailable for callbacks');
 }
 
+function requireTreeCallback(app, activate) {
+  const supported = activate
+    ? typeof native.setTreeRowActivation === 'function' && app.supports_tree_row_activation()
+    : app.supports_tree_change_notifications();
+  if (typeof native.pollTypedDispatchEvent !== 'function' || !supported)
+    throw new Error(activate ? 'Tree row activation unavailable' : 'Tree change notifications unavailable');
+}
+
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
-  let commandCategories = 0;
+  let typedCategories = 0;
   if (node[MENU_COMMAND_CALLBACK]) {
     requireMenuCommandCallbacks(app);
-    commandCategories |= menuCommandCategory;
+    typedCategories |= menuCommandCategory;
   }
   if (node[COMMAND_CHANGE_CALLBACK] || node[COMMAND_ACTIVATE_CALLBACK]) {
     requireCommandCallbacks(app);
-    commandCategories |= commandCategory;
+    typedCategories |= commandCategory;
+  }
+  if (node[TREE_CHANGE_CALLBACK]) {
+    requireTreeCallback(app, false);
+    typedCategories |= treeChangeCategory;
+  }
+  if (node[TREE_ACTIVATE_CALLBACK]) {
+    requireTreeCallback(app, true);
+    typedCategories |= treeActivationCategory;
   }
   if (node[SUPPRESSED_EDIT_KEYS]?.length) {
     for (let parent = node.parent; parent; parent = parent.parent)
@@ -252,7 +274,7 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
       if (parent.kind === 80) throw new TypeError('Submit capture is unavailable for built-in Settings fields');
     if (!app.supports_input_submit()) throw new Error(inputSubmitUnavailable);
   }
-  if (node.treeRowActivationValue && !app.supports_tree_row_activation()) {
+  if (node.treeRowActivationValue && !node[TREE_ACTIVATE_CALLBACK] && !app.supports_tree_row_activation()) {
     throw new Error('Tree row activation unavailable');
   }
   if (node.textDefaultsValue && !app.supports_text_defaults()) {
@@ -339,10 +361,10 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   if (insideAttachmentSlot && node.kind === 62)
     throw new TypeError('Notifications use the app-wide stack, outside Attachment slots');
   for (const child of node.childrenValue) {
-    commandCategories |= preflightNodeOptions(app, child, insideDecoration || node.radioContentValue,
+    typedCategories |= preflightNodeOptions(app, child, insideDecoration || node.radioContentValue,
       insideAttachmentSlot || Boolean(slot));
   }
-  return commandCategories;
+  return typedCategories;
 }
 function keyFor(node) { return `${node.slot}:${node.generation}`; }
 function positive(value, name) {
@@ -712,7 +734,7 @@ class Node {
       if (app.closed) throw new Error('app is closed');
       if (callback) {
         requireMenuCommandCallbacks(app);
-        app[COMMAND_DISPATCH_CATEGORIES] |= menuCommandCategory;
+        app[TYPED_DISPATCH_CATEGORIES] |= menuCommandCategory;
       }
     }
     this[MENU_COMMAND_CALLBACK] = callback;
@@ -734,9 +756,35 @@ class Node {
       if (app.closed) throw new Error('app is closed');
       if (callback) {
         requireCommandCallbacks(app);
-        app[COMMAND_DISPATCH_CATEGORIES] |= commandCategory;
+        app[TYPED_DISPATCH_CATEGORIES] |= commandCategory;
       }
     }
+    this[slot] = callback;
+    return this;
+  }
+  on_tree_change(callback) {
+    return this.#setTreeCallback(TREE_CHANGE_CALLBACK, callback);
+  }
+  on_tree_activate(callback) {
+    return this.#setTreeCallback(TREE_ACTIVATE_CALLBACK, callback);
+  }
+  #setTreeCallback(slot, callback) {
+    if (this.kind !== 54) throw new TypeError('Tree callbacks require Tree');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('Tree callbacks require a callback or null');
+    const app = this.owner;
+    const activate = slot === TREE_ACTIVATE_CALLBACK;
+    const enableCapture = activate && callback !== null && !this.treeRowActivationValue;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireTreeCallback(app, activate);
+        if (enableCapture) native.setTreeRowActivation(app.handle, this[NODE], true);
+        app[TYPED_DISPATCH_CATEGORIES] |= activate ? treeActivationCategory : treeChangeCategory;
+      }
+    }
+    if (enableCapture) this.treeRowActivationValue = true;
     this[slot] = callback;
     return this;
   }
@@ -1512,7 +1560,7 @@ class App {
     // Keep this queue view once enabled so pending Submit records survive disabling capture.
     this.inputSubmitEvents = false;
     this.dialogDispatchCategories = 0;
-    this[COMMAND_DISPATCH_CATEGORIES] = 0;
+    this[TYPED_DISPATCH_CATEGORIES] = 0;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1551,7 +1599,7 @@ class App {
     if (this.root) throw new Error('app already has a root');
     if (!(root instanceof Node) || root.parent || root.owner || ![1,2,76].includes(root.kind)) throw new TypeError('root must be an unattached row, column or root_view');
     if (!this.supports_radio_motion() && requestsRadioMotion(root)) throw new Error(radioMotionUnavailable);
-    const commandCategories = preflightNodeOptions(this, root);
+    const typedCategories = preflightNodeOptions(this, root);
     preflightDataTables(this, root);
     skeletons.preflight(this, root);
     spinners.preflight(this, root);
@@ -1682,7 +1730,7 @@ class App {
       this.root = root;
       for (const node of this.nodes.values()) attachments.finishMount(node);
       this.dialogDispatchCategories |= dialogCategories;
-      this[COMMAND_DISPATCH_CATEGORIES] |= commandCategories;
+      this[TYPED_DISPATCH_CATEGORIES] |= typedCategories;
     } catch (error) { this.dispose(); throw error; }
     return this;
   }
@@ -1775,6 +1823,9 @@ class App {
     }
   }
   supports_attachment_actions() { this._alive(); return typeof native.attachmentActions === "function" && native.attachmentActions(this.handle); }
+  supports_tree_change_notifications() {
+    return this.interaction_notification_categories_v1()?.includes('tree-change') ?? false;
+  }
   supports_tree_row_activation() {
     this._alive();
     return typeof native.supportsTreeRowActivation === 'function' &&
@@ -1906,7 +1957,7 @@ class App {
           source: raw.commandFlags & 4 ? {1:'programmatic',2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
           eventIndex: raw.commandFlags & 2 ? raw.eventIndex : undefined});
       }
-      case 17: {
+      case treeChangeTag: {
         const relatedHandle = Object.freeze({slot: raw.relatedSlot, generation: raw.relatedGeneration});
         const relatedNode = this.nodes.get(keyFor(relatedHandle));
         const evidence = {
@@ -1921,7 +1972,7 @@ class App {
         return Object.freeze({...common, ...evidence, kind: 'tree-change', reason: 'expansion',
           treeHandle: relatedHandle, treeNode: relatedNode, expanded: raw.checkedRaw === 1});
       }
-      case 18: {
+      case treeActivationTag: {
         const treeHandle = Object.freeze({slot: raw.treeSlot, generation: raw.treeGeneration});
         return Object.freeze({...common, kind: 'tree-activation', treeHandle,
           treeNode: this.nodes.get(keyFor(treeHandle)),
@@ -1950,19 +2001,19 @@ class App {
     if(this.localizedTimeDispatching)throw new Error('nested localized TimeField dispatch unavailable');
     let delivered = 0;
     const dialogCategories = this.dialogDispatchCategories;
-    const commandCategories = this[COMMAND_DISPATCH_CATEGORIES];
-    const requestedCommands = commandCategories
-      ? commandCategories | dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0)
-      : 0;
+    const typedCategories = this[TYPED_DISPATCH_CATEGORIES];
+    const requestedCategories = typedCategories | dialogCategories |
+      (this.inputSubmitEvents ? inputSubmitCategory : 0);
     while (true) {
       let event;
-      if (commandCategories & commandCategory) {
-        event = native.pollCommandDispatchEvent(this.handle, requestedCommands);
-      } else if (commandCategories) {
-        event = native.pollMenuDispatchEvent(this.handle, requestedCommands);
+      if (typedCategories & (treeChangeCategory | treeActivationCategory)) {
+        event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
+      } else if (typedCategories & commandCategory) {
+        event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
+      } else if (typedCategories) {
+        event = native.pollMenuDispatchEvent(this.handle, requestedCategories);
       } else if (dialogCategories) {
-        const requested = dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0);
-        event = native.pollDialogDispatchEvent(this.handle, requested);
+        event = native.pollDialogDispatchEvent(this.handle, requestedCategories);
       } else {
         event = this.inputSubmitEvents ? native.pollInputSubmitDispatchEvent(this.handle) :
           this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
@@ -1971,7 +2022,7 @@ class App {
       const node = this.nodes.get(keyFor(event));
       let callbackOwner = node;
       let typedCallback;
-      if ((commandCategories & commandCategory) && event.payloadKind === commandTag) {
+      if ((typedCategories & commandCategory) && event.payloadKind === commandTag) {
         if (event.reason === 3) {
           callbackOwner = node && this.nodes.get(keyFor({
             slot: event.relatedSlot, generation: event.relatedGeneration,
@@ -1980,8 +2031,20 @@ class App {
         } else {
           typedCallback = node?.[COMMAND_CHANGE_CALLBACK];
         }
-      } else if ((commandCategories & menuCommandCategory) && event.payloadKind === menuCommandTag) {
+      } else if ((typedCategories & menuCommandCategory) && event.payloadKind === menuCommandTag) {
         typedCallback = node?.[MENU_COMMAND_CALLBACK];
+      } else if ((typedCategories & treeChangeCategory) && event.payloadKind === treeChangeTag) {
+        if (event.reason === 2) {
+          callbackOwner = node && this.nodes.get(keyFor({
+            slot: event.relatedSlot, generation: event.relatedGeneration,
+          }));
+        }
+        typedCallback = callbackOwner?.[TREE_CHANGE_CALLBACK];
+      } else if ((typedCategories & treeActivationCategory) && event.payloadKind === treeActivationTag) {
+        callbackOwner = node && this.nodes.get(keyFor({
+          slot: event.treeSlot, generation: event.treeGeneration,
+        }));
+        typedCallback = callbackOwner?.[TREE_ACTIVATE_CALLBACK];
       } else if (dialogCategories) {
         typedCallback = dialogs.callback(node, event, dialogCategories);
       }
@@ -2267,6 +2330,8 @@ class App {
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
     if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;
+    if (node[TREE_CHANGE_CALLBACK]) node[TREE_CHANGE_CALLBACK] = null;
+    if (node[TREE_ACTIVATE_CALLBACK]) node[TREE_ACTIVATE_CALLBACK] = null;
     if (node.kind === 81) node.requestValue = null;
   }
   close() {

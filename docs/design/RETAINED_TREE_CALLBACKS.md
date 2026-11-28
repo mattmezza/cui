@@ -72,7 +72,7 @@ and leave the immediate C API available for per-transition observation.
 | Immediate C | Synchronous per-transition observers and ordinary result access | Existing API remains authoritative for those lifetimes. |
 | Retained C | Manual shared FIFO, typed selection/expansion and opt-in invocation | Manual polling remains the supported retained C interface. |
 | Python | Typed manual poll, ordinary callbacks, explicit capture setter | Implemented owner handlers and a runnable document preview. Tests cover queue order, capture, fallbacks, compatibility and teardown. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python) |
-| JavaScript and TypeScript | Typed manual poll, ordinary callbacks, explicit capture setter | Owner handlers with declarations and addon mask tests, then a runnable example. |
+| JavaScript and TypeScript | Typed manual poll, ordinary callbacks, explicit capture setter | Implemented owner handlers, strict declaration checks, exact addon mask and text capacity tests, and runnable previews. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript) |
 | Go and Rust | Typed manual poll, ordinary callbacks, explicit capture setter | Owner handlers and examples with shared and bundled providers. |
 
 Test retained behavior with actual routed input, repeated invocation in one

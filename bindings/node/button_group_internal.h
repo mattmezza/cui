@@ -300,7 +300,8 @@ typedef enum {
     JS_INTERACTION_SUBMIT,
     JS_INTERACTION_DIALOG,
     JS_INTERACTION_MENU,
-    JS_INTERACTION_COMMAND
+    JS_INTERACTION_COMMAND,
+    JS_INTERACTION_TYPED_DISPATCH
 } js_interaction_view;
 
 static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
@@ -308,7 +309,7 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
     napi_value v[2];
     js_app *app;
     const bool masked = view == JS_INTERACTION_DIALOG || view == JS_INTERACTION_MENU ||
-                        view == JS_INTERACTION_COMMAND;
+                        view == JS_INTERACTION_COMMAND || view == JS_INTERACTION_TYPED_DISPATCH;
     if (!args(env, info, masked ? 2 : 1, v) ||
         !app_arg(env, v[0], &app))
         return NULL;
@@ -331,6 +332,11 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             required = CUI_BRIDGE_VALUE_COMMAND_V1;
             allowed |= required | CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
             invalid = "invalid Command dispatch categories";
+        } else if (view == JS_INTERACTION_TYPED_DISPATCH) {
+            allowed |= CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
+                       CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+            required = allowed;
+            invalid = "invalid typed dispatch categories";
         }
         if (!(requested & required) || (requested & ~allowed))
             return fail(env, invalid);
@@ -351,9 +357,14 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Menu command notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_COMMAND_V1)
             return fail(env, "Command notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_TREE_V1)
+            return fail(env, "Tree change notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1)
+            return fail(env, "Tree row activation unavailable");
         api.enabled = requested;
     }
-    const uint32_t bounded_text = CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_COMMAND_V1;
+    const uint32_t bounded_text = CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
+                                  CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
     const bool grow_text = !requested || (requested & ~bounded_text) != 0;
     if (api.group.poll)
         return read_button_group_notification(env, app, &api.group, api.enabled, true, true,
@@ -379,4 +390,8 @@ static napi_value poll_menu_dispatch_event(napi_env env, napi_callback_info info
 
 static napi_value poll_command_dispatch_event(napi_env env, napi_callback_info info) {
     return poll_interaction_view(env, info, JS_INTERACTION_COMMAND);
+}
+
+static napi_value poll_typed_dispatch_event(napi_env env, napi_callback_info info) {
+    return poll_interaction_view(env, info, JS_INTERACTION_TYPED_DISPATCH);
 }

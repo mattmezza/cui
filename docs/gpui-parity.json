@@ -8480,14 +8480,18 @@
           "scope": "Linux headless verifies pointer and Enter invocation, repeated and net-zero selection sequences, typed and ordinary Click views, queue saturation, stale origins, and disabled, inert and omitted Trees. Python, Node, Go and Rust cover the shared queue and actual older-provider fallback. TypeScript checks role and payload narrowing. Browser gallery validation of this bridge route and native accessibility remain open."
         },
         {
-          "name": "retained Tree owner callbacks in Python",
+          "name": "retained Tree owner callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "bindings/python/test_tree_callbacks.py",
             "bindings/python/examples/tree_callbacks.py",
+            "bindings/node/test/tree-callbacks.test.cjs",
+            "bindings/node/test/tree-callbacks.types.ts",
+            "bindings/node/examples/tree-callbacks.cjs",
+            "bindings/typescript/examples/tree_callbacks.ts",
             "docs/design/RETAINED_TREE_CALLBACKS.md"
           ],
-          "scope": "Headless Python exercises net selection and expansion, repeated pointer and keyboard invocations, ordinary fallback, independent capture, manual drains, an older provider, removal and shutdown. Retained C, JS/TS, Go and Rust have typed polling."
+          "scope": "Headless Python and Node exercise net selection and expansion, repeated pointer and keyboard invocations, ordinary fallback, independent capture, manual drains, an older provider, removal and shutdown. Node verifies coexistence with Menu, ButtonGroup and Input Submit, exact dispatch categories and the ordinary text bound. TypeScript checks owner and Item narrowing. Retained C, Go and Rust have typed polling."
         },
         {
           "name": "typeahead with copied host text",

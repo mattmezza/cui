@@ -962,13 +962,53 @@ consume the same FIFO without dispatching handlers.
 Run the [complete document preview](../bindings/python/examples/tree_callbacks.py)
 from the repo root on Linux with a built bridge. It opens Release notes with
 a headless keyboard sequence. Pass `--font /path/to/font.ttf` with an
-SDL-enabled bridge to use the same UI in a window. JavaScript, TypeScript,
-Go and Rust use the manual polls below.
+SDL-enabled bridge to use the same UI in a window.
 [Build and load the Python bridge](BINDING_BUILDERS.md#dependencies-and-compiler)
 
 ```sh
 PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
   python bindings/python/examples/tree_callbacks.py
+```
+
+### Handle Tree events in JavaScript and TypeScript
+
+Probe `app.supports_tree_change_notifications()` and
+`app.supports_tree_row_activation()` before registering. `app.step()` and
+`app.run()` dispatch on the Tree after submission. A regular callback
+function receives the owner Tree as `this`. TypeScript narrows
+`TreeChangeNotificationV1` using `reason`. Selection originates on the
+Tree, while expansion and invocation originate on an Item and carry the
+owner in `treeNode`.
+
+```js
+files.on_tree_change(event => {
+  if (event.reason === 'selection' && event.selectedNode === notes)
+    detail.label('Selected Release notes');
+  else if (event.reason === 'expansion')
+    detail.label(event.expanded ? 'Expanded' : 'Collapsed');
+}).on_tree_activate(event => {
+  if (event.node === notes) preview.label('Release notes');
+});
+```
+
+Registering an activation handler enables capture. `row_activation(false)`
+pauses future invocation records and keeps pending records and the handler.
+Pass `null` to either registration method to restore the corresponding
+ordinary Change or Item Click. Clearing a handler keeps the capture
+setting. The frozen records own their numeric evidence and handles.
+Related Items may become stale. Manual polls drain the same queue without
+invoking handlers. Retained C, Go and Rust use manual polling.
+
+Run either complete example from the repo root against a built Node addon.
+Both open Release notes headlessly. The JavaScript example also takes a font
+path when the addon is built with SDL. The TypeScript command uses Node
+22.18+ type stripping. [Build the Node addon](BINDING_BUILDERS.md#dependencies-and-compiler)
+· [JavaScript example](../bindings/node/examples/tree-callbacks.cjs)
+· [TypeScript example](../bindings/typescript/examples/tree_callbacks.ts)
+
+```sh
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/tree-callbacks.cjs
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/tree_callbacks.ts
 ```
 
 ### Open a Tree item from Python

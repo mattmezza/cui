@@ -92,6 +92,7 @@ export class App {
   poll_value_notification_v1(): ValueNotificationV1 | undefined;
   poll_component_notification_v1(): ComponentNotificationV1 | undefined;
   supports_attachment_actions(): boolean;
+  supports_tree_change_notifications(): boolean;
   supports_tree_row_activation(): boolean;
   supports_dialog_action_notifications(): boolean;
   /** Consume the shared FIFO with named Footer action snapshots enabled. */
@@ -419,8 +420,17 @@ export interface Attachment extends Visual, NumericControl {detail(text: string)
 export interface Image extends Visual {image_rgba(pixels: Uint8Array, width: number, height: number, stride?: number): this}
 export interface Tree extends Group {
   visual_size(width: number, height: number): this;
-  /** Opt into Item Clicks from Tree row invocations. Off by default. */
+  /** Capture future Tree row invocations. Off by default. Pending records remain queued. */
   row_activation(enabled?: boolean): this;
+  /** Observe net changes after step. Null restores the Tree's and branch Items' ordinary Change. */
+  on_tree_change(callback: ((this: Tree, event:
+    (TreeSelectionNotificationV1 & {readonly node: Tree}) |
+    (TreeExpansionNotificationV1 & {readonly node: Item; readonly treeNode: Tree})
+  ) => void) | null): this;
+  /** Enable capture and observe row invocations. Null restores Item Click while preserving capture. */
+  on_tree_activate(callback: ((this: Tree, event: TreeActivationNotificationV1 & {
+    readonly node: Item; readonly treeNode: Tree;
+  }) => void) | null): this;
 }
 export interface TimeField extends Label {time_value(hour: number, minute: number, second?: number): this; current_time(): [number,number,number]; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface ColorPicker extends Visual {color_rgba(value: number): this; current_color(): number; color_part_bounds(part: 1 | 2 | 3): Bounds; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}

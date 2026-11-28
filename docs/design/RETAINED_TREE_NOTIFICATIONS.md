@@ -6,7 +6,8 @@ The compatible C projection for net selection and expansion and all five
 language bindings are implemented. Retained C and all five language bindings
 also support opt-in row invocation.
 [Retained API](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
-Python also dispatches typed changes and invocations to owner handlers.
+Python, JavaScript and TypeScript also dispatch typed changes and invocations
+to owner handlers.
 [Callback checkpoint](RETAINED_TREE_CALLBACKS.md)
 
 ## Behavior before retained event extensions

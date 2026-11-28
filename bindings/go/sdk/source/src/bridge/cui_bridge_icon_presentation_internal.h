@@ -324,8 +324,9 @@ cui_bridge_status cui_bridge_icon_get_node_result_v1(cui_bridge_app *app, cui_br
 }
 
 static void bridge_icon_presentation_render(cui_bridge_app *app, cui_id id,
-                                            bridge_icon_presented *value) {
-    value->error =
-        cui_icon(app->ui, id, &app->theme, &value->resource->state, value->decoded.options);
+                                            bridge_icon_presented *value, bool decorative) {
+    cui_icon_options options = value->decoded.options;
+    options.decorative |= decorative;
+    value->error = cui_icon(app->ui, id, &app->theme, &value->resource->state, options);
     value->frame = app->last_core_frame;
 }

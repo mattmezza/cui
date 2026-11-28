@@ -7,6 +7,10 @@
 
 static const char *const page_names[] = {"Overview", "Projects", "Activity", "Reports", "Team",
                                          "Billing",  "Files",    "Usage",    "Help",    "Settings"};
+static const char *const page_icons[] = {
+    "layout-dashboard", "folder", "bell",  "chart-pie", "user",
+    "file-text",        "file",   "gauge", "info",      "settings",
+};
 static const char *const page_summaries[] = {
     "Track your team's activity and open projects.",
     "Three projects are active in this workspace.",
@@ -23,7 +27,7 @@ enum { PAGE_COUNT = sizeof page_names / sizeof page_names[0], ACCOUNT_PAGE = PAG
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node sidebar, toggle, account, title, summary, pages[PAGE_COUNT];
+    cui_bridge_node sidebar, toggle, account, account_compact, title, summary, pages[PAGE_COUNT];
     size_t current;
 } workspace;
 
@@ -54,13 +58,23 @@ static void build_workspace(workspace *view) {
     view->sidebar = child(app, body, CUI_BRIDGE_SIDEBAR, "Workspace navigation", NULL);
     require(cui_bridge_set_visual_size(app, view->sidebar, 232, 330));
 
-    cui_bridge_node header, footer;
+    cui_bridge_node header, footer, compact_header, compact_footer;
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
                                               "workspace-header", &header));
     require(cui_bridge_set_text_defaults_v1(app, header, 18, 0, 0));
     (void)child(app, header, CUI_BRIDGE_LABEL, "workspace-name", "Harbor Workspace");
-    for (size_t i = 0; i < PAGE_COUNT; i++)
+    require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar,
+                                              CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1,
+                                              "compact-header", &compact_header));
+    cui_bridge_node logo =
+        child(app, compact_header, CUI_BRIDGE_ICON, "workspace-logo", "building-2");
+    require(cui_bridge_set_visual_size(app, logo, 20, 20));
+    for (size_t i = 0; i < PAGE_COUNT; i++) {
         view->pages[i] = child(app, view->sidebar, CUI_BRIDGE_ITEM, page_names[i], page_names[i]);
+        cui_bridge_node icon =
+            child(app, view->pages[i], CUI_BRIDGE_ICON, page_icons[i], page_icons[i]);
+        require(cui_bridge_set_visual_size(app, icon, 16, 16));
+    }
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
                                               "workspace-footer", &footer));
     cui_bridge_node profile = child(app, footer, CUI_BRIDGE_ROW, "profile", NULL);
@@ -70,6 +84,12 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_set_visual_size(app, avatar, 32, 32));
     view->account = child(app, profile, CUI_BRIDGE_BUTTON, "account-action", "Alex Morgan");
     require(cui_bridge_set_button_variant(app, view->account, CUI_BRIDGE_BUTTON_OUTLINE));
+    require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar,
+                                              CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1,
+                                              "compact-footer", &compact_footer));
+    view->account_compact = child(app, compact_footer, CUI_BRIDGE_BUTTON, "account-monogram", "AM");
+    require(cui_bridge_set_design_size(app, view->account_compact, CUI_BRIDGE_SIZE_XS));
+    require(cui_bridge_set_button_variant(app, view->account_compact, CUI_BRIDGE_BUTTON_OUTLINE));
 
     cui_bridge_node content = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
     require(cui_bridge_set_gap(app, content, 10));
@@ -109,7 +129,8 @@ static cui_bridge_status after_frame(void *user) {
             if (status == CUI_BRIDGE_OK)
                 status = cui_bridge_set_text(view->app, view->toggle,
                                              open ? "Expand navigation" : "Collapse navigation");
-        } else if (same_node(event.node, view->account)) {
+        } else if (same_node(event.node, view->account) ||
+                   same_node(event.node, view->account_compact)) {
             status = open_page(view, ACCOUNT_PAGE);
         } else {
             for (size_t i = 0; i < PAGE_COUNT; i++)
@@ -166,6 +187,16 @@ int main(int argc, char **argv) {
         cui_bridge_node selected;
         require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
         if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[1]))
+            status = CUI_BRIDGE_INVALID_STATE;
+        headless_click(&view, view.toggle);
+        require(cui_bridge_step(view.app, .016f));
+        require(cui_bridge_step(view.app, .016f));
+        headless_click(&view, view.pages[0]);
+        if (view.current != 0)
+            status = CUI_BRIDGE_INVALID_STATE;
+        headless_click(&view, view.account_compact);
+        require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
+        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[0]))
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

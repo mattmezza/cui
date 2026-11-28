@@ -999,7 +999,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge inherits row focus reveal and adds pinned Header and Footer Columns with ordinary Button Clicks. The language builders expose flat Items. Custom pinned-region helpers, hierarchical Items, per-Sidebar scrollbar styling and physical assistive-technology acceptance remain open for the language builders."
+        "The retained C bridge inherits row focus reveal and adds expanded and compact pinned Columns, ordinary Button Clicks, and decorative Icon children on navigation Items. The language builders expose flat Items. Pinned-region and Item artwork helpers, hierarchical Items, per-Sidebar scrollbar styling and physical assistive-technology acceptance remain open for the language builders."
       ]
     },
     {

@@ -293,6 +293,10 @@ closing an overlay at a breakpoint. The starter also uses auto-measured
 reveals focused controls in short windows. Its Projects page keeps separate
 Resizable state per axis, sizes a bounded Tabs strip from the detail pane,
 and restores tab focus when the overflow button leaves the layout.
+For a retained C icon rail, see `docs/SIDEBAR.md`. Create separate expanded and
+compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative
+Icon child in each Item and set the Item text for its accessible name. Pinned
+Buttons keep ordinary Click records. The language builders expose flat Items.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
 one fraction per slide. In the retained C bridge, set the fraction on each
 Carousel Item with `cui_bridge_set_carousel_slide_basis_v1`. In the language

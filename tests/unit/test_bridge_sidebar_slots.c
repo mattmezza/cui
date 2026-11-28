@@ -68,7 +68,7 @@ static void assert_fixed(cui_bridge_rect before, cui_bridge_rect after) {
            before.height == after.height);
 }
 
-int main(void) {
+static cui_bridge_app *make_app(void) {
     cui_bridge_status status;
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -78,6 +78,11 @@ int main(void) {
                                   .max_nodes = 128};
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
+    return app;
+}
+
+static void test_pinned_regions(void) {
+    cui_bridge_app *app = make_app();
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "workspace");
     assert(cui_bridge_set_visual_size(app, sidebar, 240, 250) == CUI_BRIDGE_OK);
@@ -227,4 +232,158 @@ int main(void) {
     step(app);
     assert(owner->sidebar_state.viewport.h == unpinned_height);
     cui_bridge_destroy(app);
+}
+
+static void assert_item_label(cui_bridge_app *app, cui_id item, cui_id icon, const char *label) {
+    size_t count, matches = 0;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; i++) {
+        assert(nodes[i].id != icon);
+        if (nodes[i].id == item) {
+            assert(nodes[i].role == CUI_ROLE_TREEITEM);
+            assert(nodes[i].name.length == strlen(label));
+            assert(!memcmp(nodes[i].name.data, label, nodes[i].name.length));
+            ++matches;
+        }
+    }
+    assert(matches == 1);
+}
+
+static void test_compact_rail(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "navigation");
+    cui_bridge_node item = add(app, sidebar, CUI_BRIDGE_ITEM, "projects");
+    assert(cui_bridge_set_text(app, item, "Projects") == CUI_BRIDGE_OK);
+    cui_bridge_node art = add(app, item, CUI_BRIDGE_ICON, "projects-icon");
+    cui_bridge_node untouched = {71, 36};
+    assert(cui_bridge_node_create(app, item, CUI_BRIDGE_ICON, "another-icon", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, item, CUI_BRIDGE_BUTTON, "unrelated", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(untouched.slot == 71 && untouched.generation == 36);
+    step(app); /* A new Icon can be configured in a later step. */
+    assert(cui_bridge_set_text(app, art, "folder") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, art, 16, 16) == CUI_BRIDGE_OK);
+
+    cui_bridge_node expanded, compact_header, compact_footer;
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
+                                             "profile-footer", &expanded) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1,
+                                             "compact-header", &compact_header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1,
+                                             "compact-footer", &compact_footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1,
+                                             "duplicate", &untouched) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_sidebar_slot_create_v1(app, sidebar, CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 + 1,
+                                             "invalid", &untouched) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_node profile = add(app, expanded, CUI_BRIDGE_BUTTON, "profile");
+    assert(cui_bridge_set_text(app, profile, "Account settings") == CUI_BRIDGE_OK);
+    cui_bridge_node monogram = add(app, compact_footer, CUI_BRIDGE_BUTTON, "monogram");
+    assert(cui_bridge_set_text(app, monogram, "AM") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, monogram, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+    cui_bridge_node logo = add(app, compact_header, CUI_BRIDGE_ICON, "logo");
+    assert(cui_bridge_set_text(app, logo, "building-2") == CUI_BRIDGE_OK);
+
+    cui_id profile_id = bridge_node(app, profile)->id, monogram_id = bridge_node(app, monogram)->id;
+    cui_id item_id = bridge_node(app, item)->id, icon_id = bridge_node(app, art)->id;
+    step(app);
+    assert_item_label(app, item_id, icon_id, "Projects");
+    assert(cui_accessibility_action_supported(app->ui, profile_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_action_supported(app->ui, monogram_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, profile_id, CUI_ACCESSIBILITY_ACTIVATE));
+
+    assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    expect_empty(app);
+    assert(!cui_accessibility_action_supported(app->ui, profile_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(app->ui, monogram_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert_item_label(app, item_id, icon_id, "Projects");
+    const cui_rect body = bridge_node(app, sidebar)->sidebar_state.viewport;
+    const cui_bridge_rect header = bounds(app, logo), footer = bounds(app, monogram);
+    assert(header.y + header.height <= body.y);
+    assert(footer.y >= body.y + body.h);
+    const cui_bridge_rect row = bounds(app, item), icon = bounds(app, art);
+    assert(icon.width == 16 && icon.height == 16);
+    assert(icon.x >= row.x && icon.x + icon.width <= row.x + row.width);
+    assert(icon.y >= row.y && icon.y + icon.height <= row.y + row.height);
+    click(app, icon);
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, item);
+    expect_empty(app);
+    select_is(app, sidebar, item);
+
+    float x = icon.x + icon.width / 2, y = icon.y + icon.height / 2;
+    touch(app, CUI_EVENT_POINTER_DOWN, x, y);
+    touch(app, CUI_EVENT_POINTER_UP, x, y);
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, item);
+    expect_empty(app);
+
+    assert(cui_queue_accessibility_action(app->ui, item_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == item_id);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, item);
+    expect_empty(app);
+
+    static const char svg[] = "<svg width='16' height='16'><circle cx='8' cy='8' r='6'/></svg>";
+    cui_bridge_icon_limits_v1 limits = {.struct_size = sizeof limits, .schema_version = 1};
+    cui_bridge_icon_handle_v1 resource;
+    assert(cui_bridge_icon_create_v1(app, &limits, &resource) == CUI_BRIDGE_OK);
+    assert(cui_bridge_icon_set_source_v1(app, resource, CUI_BRIDGE_ICON_DATA_V1, svg,
+                                         sizeof svg - 1) == CUI_BRIDGE_OK);
+    cui_bridge_icon_options_v1 options = {.struct_size = sizeof options,
+                                          .schema_version = 1,
+                                          .flags =
+                                              CUI_BRIDGE_ICON_WIDTH_V1 | CUI_BRIDGE_ICON_HEIGHT_V1,
+                                          .width = 16,
+                                          .height = 16};
+    assert(cui_bridge_icon_configure_node_v1(app, art, resource, &options, "Projects icon", 13) ==
+           CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, item_id, CUI_ACCESSIBILITY_ACTIVATE));
+    click(app, icon);
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, item);
+    expect_empty(app);
+    assert_item_label(app, item_id, icon_id, "Projects");
+    cui_bridge_icon_result_v1 result = {.struct_size = sizeof result, .schema_version = 1};
+    assert(cui_bridge_icon_get_node_result_v1(app, art, &result) == CUI_BRIDGE_OK);
+    assert(result.icon_error == CUI_ICON_OK);
+
+    click(app, footer);
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, monogram);
+    expect_empty(app);
+    select_is(app, sidebar, item);
+    assert(cui_bridge_set_disabled(app, compact_footer, 1) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, monogram_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, monogram_id, CUI_ACCESSIBILITY_ACTIVATE));
+    expect_empty(app);
+
+    assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_accessibility_action_supported(app->ui, profile_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_action_supported(app->ui, monogram_id, CUI_ACCESSIBILITY_ACTIVATE));
+    select_is(app, sidebar, item);
+    assert(cui_bridge_node_remove(app, art) == CUI_BRIDGE_OK);
+    assert(cui_bridge_icon_destroy_v1(app, resource) == CUI_BRIDGE_OK);
+    cui_bridge_rect removed;
+    assert(cui_bridge_node_bounds(app, art, &removed) == CUI_BRIDGE_STALE_HANDLE);
+    art = add(app, item, CUI_BRIDGE_ICON, "replacement-icon");
+    step(app);
+    assert_item_label(app, item_id, bridge_node(app, art)->id, "Projects");
+    cui_bridge_destroy(app);
+}
+
+int main(void) {
+    test_pinned_regions();
+    test_compact_rail();
 }

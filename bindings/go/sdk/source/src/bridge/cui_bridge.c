@@ -708,6 +708,11 @@ static void bridge_radio_item_paint(cui_context *ui, void *user, cui_id id, bool
     scan->next_slot = node->next_sibling;
     bridge_radio_option_paint(ui, node, id, checked, disabled, paint);
 }
+static bool bridge_is_sidebar_item(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_ITEM && node->parent &&
+           app->nodes[node->parent].kind == CUI_BRIDGE_SIDEBAR;
+}
+
 static bool bridge_passive_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_ROW:
@@ -2087,9 +2092,11 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
             app->nodes[p->parent].kind == CUI_BRIDGE_TABLE && kind != CUI_BRIDGE_ITEM)
             return CUI_BRIDGE_INVALID_STATE;
-        if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
-            app->nodes[p->parent].kind == CUI_BRIDGE_SIDEBAR)
-            return CUI_BRIDGE_INVALID_STATE;
+        if (bridge_is_sidebar_item(app, p)) {
+            if (kind != CUI_BRIDGE_ICON || p->first_child)
+                return CUI_BRIDGE_INVALID_STATE;
+            sidebar_descendant = true;
+        }
         if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
             app->nodes[p->parent].kind == CUI_BRIDGE_QUESTIONNAIRE && kind != CUI_BRIDGE_ITEM)
             return CUI_BRIDGE_INVALID_STATE;
@@ -2411,7 +2418,7 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
 cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *app, cui_bridge_node sidebar,
                                                     uint32_t role, const char *key_utf8,
                                                     cui_bridge_node *out_slot) {
-    if (role != CUI_BRIDGE_SIDEBAR_HEADER_V1 && role != CUI_BRIDGE_SIDEBAR_FOOTER_V1)
+    if (role < CUI_BRIDGE_SIDEBAR_HEADER_V1 || role > CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_bridge_node_record *owner;
     cui_bridge_status status = bridge_valid_node(app, sidebar, &owner);
@@ -2546,6 +2553,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     }
     if (node->parent) {
         cui_bridge_node_record *parent = &app->nodes[node->parent];
+        sidebar_descendant |= bridge_is_sidebar_item(app, parent);
         if (node->kind == CUI_BRIDGE_ITEM &&
             (parent->kind == CUI_BRIDGE_RADIO_GROUP || parent->kind == CUI_BRIDGE_TABS ||
              parent->kind == CUI_BRIDGE_SELECT || parent->kind == CUI_BRIDGE_COMBOBOX ||
@@ -8954,6 +8962,38 @@ static void bridge_render_virtual_list(cui_bridge_app *app, uint32_t slot,
     if (result.scroll_changed && before != *offset)
         bridge_change(app, slot);
 }
+static void bridge_render_icon(cui_bridge_app *app, cui_bridge_node_record *node, bool decorative) {
+    bridge_icon_presented *configured = bridge_icon_node(app, node->own_slot);
+    if (configured) {
+        bridge_icon_presentation_render(app, node->id, configured, decorative);
+        return;
+    }
+    cui_icon_options options = {.decorative = decorative};
+    if (node->visual_width > 0) {
+        options.custom_width = true;
+        options.width = node->visual_width;
+    }
+    if (node->visual_height > 0) {
+        options.custom_height = true;
+        options.height = node->visual_height;
+    }
+    if (cui_icon_named(app->ui, node->id, &app->theme, cui_string(node->text), options) !=
+        CUI_ICON_OK)
+        app->frame_error = CUI_BRIDGE_INVALID_STATE;
+}
+
+static void bridge_sidebar_render_item_icon(cui_context *ui, const cui_theme *theme, bool collapsed,
+                                            void *user) {
+    (void)ui;
+    (void)collapsed;
+    cui_bridge_node_record *icon = user;
+    cui_bridge_app *app = icon->owner;
+    cui_color previous = app->theme.text;
+    app->theme.text = theme->text;
+    bridge_render_icon(app, icon, true);
+    app->theme.text = previous;
+}
+
 static void bridge_sidebar_activate(void *user) {
     cui_bridge_node_record *item = user;
     cui_bridge_app *app = item->owner;
@@ -8977,6 +9017,13 @@ static void bridge_sidebar_entry_content(cui_context *ui, const cui_theme *theme
                                   .disabled = sidebar->disabled || item->disabled,
                                   .on_activate = bridge_sidebar_activate,
                                   .user = item};
+    if (item->first_child) {
+        cui_bridge_node_record *icon = &item->owner->nodes[item->first_child];
+        if (icon->text[0] || bridge_icon_node(item->owner, item->first_child)) {
+            menu.icon_content = bridge_sidebar_render_item_icon;
+            menu.icon_user = icon;
+        }
+    }
     if (!cui_sidebar_menu(ui, item->id | (UINT64_C(1) << 61), theme, &menu, 1, collapsed))
         item->owner->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
@@ -9008,18 +9055,20 @@ static void bridge_render_sidebar(cui_bridge_app *app, cui_bridge_node_record *n
     }
     cui_sidebar_options options = cui_sidebar_default();
     cui_sidebar_entry entries[64] = {0};
+    uint32_t header_role =
+        node->checked ? CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1 : CUI_BRIDGE_SIDEBAR_HEADER_V1;
+    uint32_t footer_role =
+        node->checked ? CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 : CUI_BRIDGE_SIDEBAR_FOOTER_V1;
     size_t count = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         cui_bridge_node_record *item = &app->nodes[child];
         if (item->sidebar_slot_role) {
-            if (!node->checked && item->first_child) {
-                if (item->sidebar_slot_role == CUI_BRIDGE_SIDEBAR_HEADER_V1) {
-                    options.header = bridge_render_sidebar_slot;
-                    options.header_user = item;
-                } else {
-                    options.footer = bridge_render_sidebar_slot;
-                    options.footer_user = item;
-                }
+            if (item->first_child && item->sidebar_slot_role == header_role) {
+                options.header = bridge_render_sidebar_slot;
+                options.header_user = item;
+            } else if (item->first_child && item->sidebar_slot_role == footer_role) {
+                options.footer = bridge_render_sidebar_slot;
+                options.footer_user = item;
             }
             continue;
         }
@@ -10194,23 +10243,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_KBD) {
         bridge_render_kbd(app, node);
     } else if (node->kind == CUI_BRIDGE_ICON) {
-        bridge_icon_presented *configured = bridge_icon_node(app, slot);
-        if (configured) {
-            bridge_icon_presentation_render(app, node->id, configured);
-        } else {
-            cui_icon_options options = {0};
-            if (node->visual_width > 0) {
-                options.custom_width = true;
-                options.width = node->visual_width;
-            }
-            if (node->visual_height > 0) {
-                options.custom_height = true;
-                options.height = node->visual_height;
-            }
-            if (cui_icon_named(app->ui, node->id, &app->theme, cui_string(node->text), options) !=
-                CUI_ICON_OK)
-                app->frame_error = CUI_BRIDGE_INVALID_STATE;
-        }
+        bridge_render_icon(app, node, false);
     } else if (node->kind == CUI_BRIDGE_MESSAGE) {
         cui_message_body body = {.slot = {.present = true, .text = cui_string(node->text)},
                                  .typed_bubble = true,
@@ -10443,6 +10476,11 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
         box.width = -1;
         box.height = -1;
         box.padding = 16;
+    }
+    if (node->sidebar_slot_role == CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1 ||
+        node->sidebar_slot_role == CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1) {
+        box.width = -1;
+        box.align_x = CUI_ALIGN_CENTER;
     }
     cui_begin_box(app->ui, node->id, box);
     if (node->text_defaults.font_size || node->text_defaults.custom_color)

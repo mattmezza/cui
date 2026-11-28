@@ -92,7 +92,7 @@ or an extra responsive condition on each authored descendant.
 1. Extend the existing creation and rendering paths. Preserve the existing
    numeric roles and ABI. Use the same retained handles and event queue.
 2. Verify layout, visible artwork, one activation for mouse, touch,
-   keyboard and accessibility, disabled and omitted controls, resource
-   ownership, and round-trip collapse behavior.
+   and keyboard, accessibility focus and pinned Button activation, disabled
+   and omitted controls, resource ownership, and round-trip collapse behavior.
 3. Demonstrate both rail presentations in the C workspace. Update the guide,
    binding coverage and generated consumer resources.

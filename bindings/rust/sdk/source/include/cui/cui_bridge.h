@@ -617,14 +617,25 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_virtual_list_item_bounds(cui_bridge_
                                                                      cui_bridge_node list,
                                                                      cui_bridge_node item,
                                                                      cui_bridge_rect *out_bounds);
-enum { CUI_BRIDGE_SIDEBAR_HEADER_V1 = 1, CUI_BRIDGE_SIDEBAR_FOOTER_V1 = 2 };
+enum {
+    CUI_BRIDGE_SIDEBAR_HEADER_V1 = 1,
+    CUI_BRIDGE_SIDEBAR_FOOTER_V1 = 2,
+    CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1 = 3,
+    CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 = 4
+};
 /* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
  * Label, Icon, Avatar or Button descendants. Slots have their own handles and
- * do not count toward the 64 scrollable Items. Empty slots and Icon collapse
- * omit their content. Reopening restores live handles. Buttons emit ordinary
- * Click records independently of the selected Item. Disabling the Sidebar or
- * slot disables its Buttons. Call between steps on the owner thread. The
- * output is unchanged on failure. */
+ * do not count toward the 64 scrollable Items. Icon collapse uses the compact
+ * roles. Empty and inactive slots are omitted and keep their live handles.
+ * Buttons emit ordinary Click records independently of the selected Item.
+ * Disabling the Sidebar or slot disables its Buttons.
+ *
+ * An Item directly under the Sidebar accepts one Icon via node_create. Set a
+ * catalog name or configure an owned SVG. Its artwork is decorative in both
+ * layouts and an unconfigured Icon is omitted. The Item's text labels the
+ * navigation target and the Item still owns activation.
+ *
+ * Call between steps on the owner thread. Output is unchanged on failure. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *,
                                                                    cui_bridge_node sidebar,
                                                                    uint32_t role,

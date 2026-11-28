@@ -188,15 +188,38 @@ handle. An account Click leaves the selected Item and scroll position alone.
 Disabling the Sidebar or a slot also disables its Buttons.
 
 An empty slot reserves no height. `cui_bridge_set_open(app, sidebar, 0)` folds
-the rail into Icon mode and omits the pinned content. Reopening restores the
-same nodes. Put the expand control outside the rail so it stays available in
-both states. Icon artwork for retained navigation Items is pending. The
-immediate C Sidebar can render an icon rail today. Removing a slot removes its
-descendants. The versioned factory is available in retained C. The language
-builders continue to offer flat Items.
+the rail into Icon mode. Use `CUI_BRIDGE_SIDEBAR_COMPACT_HEADER_V1` and
+`CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1` for optional, separately keyed content in
+this mode. The compact Columns center their children in a 32-pixel lane. Only
+the pair for the active mode is submitted. The other pair keeps its handles
+while its controls leave pointer, keyboard and accessibility traversal.
+Use an expand Button outside the rail to offer the same control in both modes.
+Removing a slot removes its descendants.
+
+Add one decorative Icon as a direct child of each body Item. That child can
+use an embedded catalog name or an owned SVG from
+`cui_bridge_icon_configure_node_v1`. The Item's text stays its accessible name
+and tooltip label. Clicking or tapping the artwork activates the Item in
+either mode, just like keyboard activation. The Sidebar queues its Change
+before the Item Click. Accessibility exposes Focus for Items and Activate
+for pinned Buttons.
+
+```c
+cui_bridge_node artwork;
+cui_bridge_status status = cui_bridge_node_create(
+    app, projects, CUI_BRIDGE_ICON, "projects-icon", &artwork);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, artwork, "folder");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, artwork, 16, 16);
+```
+
+The slots and Item artwork are available in retained C. The language builders
+offer flat Items. Hierarchical retained Items and physical screen-reader
+acceptance remain open.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
-opens pages from the body and the account view from its footer. Use a C11
+opens pages from the body and the account view from either footer. Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
 for platform dependencies and the compiler and linker commands for a separate

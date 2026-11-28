@@ -1,4 +1,4 @@
-import {App, CornerRadii, button, column, notification, notification_slot,
+import {App, CornerRadii, button, column, notification, notification_slot, rating,
   type NotificationCardStyle, type NotificationCloseStyle} from '../index.cjs';
 
 declare const app: App;
@@ -19,6 +19,13 @@ const body = notification_slot('body', 'body').gap(6).textDefaults(14)
   .children(button('pin')).disabled(false);
 const actions = notification_slot('actions', 'actions').children(button('review'), button('archive'));
 card.children(body, [actions]);
+const score = rating('score').on_scalar_change(event => {
+  const value: number = event.value;
+  void value;
+});
+if (app.supports_notification_slot_kind(score.kind)) body.children(score);
+// @ts-expect-error The capability query takes a numeric Node.kind.
+app.supports_notification_slot_kind('rating');
 // @ts-expect-error Ordinary Columns are not slots.
 card.children(column());
 // @ts-expect-error Only Body or Actions is supported.

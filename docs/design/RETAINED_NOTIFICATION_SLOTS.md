@@ -178,3 +178,12 @@ available. Mount preflight uses the same check. Tests verify rejection before
 native allocation and ordered post-step Collapsible and Rating callbacks.
 The Reports example exercises the new content when eligible and keeps the
 original workspace available on an older provider.
+
+### Implemented expanded JavaScript and TypeScript slice
+
+The addon maps the optional C query to a boolean and returns null when
+the linked provider lacks it. JavaScript uses the original set for that
+case and for older addons. Mount validation and the public
+`supports_notification_slot_kind(widget.kind)` method use the same check.
+The tests cover preflight, ordered callbacks and older providers. The
+JavaScript and TypeScript examples both exercise the typed Rating callback.

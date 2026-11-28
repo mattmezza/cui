@@ -248,7 +248,7 @@ const radioTooltipUnavailable = 'Radio tooltips are unavailable in this bridge';
 const radioTabIndexUnavailable = 'Radio tab order is unavailable in this bridge';
 // Row, Column, Label, plain Badge, Avatar, Kbd, Tag, Icon and Image.
 const radioContentKinds = new Set([1, 2, 3, 11, 30, 34, 37, 50, 53]);
-const notificationContentKinds = new Set([
+const legacyNotificationContentKinds = new Set([
   ...radioContentKinds, 4, 5, 7, 8, 9, 10, 12, 13, 14, 35, 36,
 ]);
 function requestsRadioMotion(node) {
@@ -424,7 +424,7 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
     if (ancestor[CAROUSEL_SLOT] && !radioContentKinds.has(node.kind))
       throw new TypeError('Carousel slots require passive children');
-    if (ancestor[NOTIFICATION_SLOT] && !notificationContentKinds.has(node.kind))
+    if (ancestor[NOTIFICATION_SLOT] && !app.supports_notification_slot_kind(node.kind))
       throw new TypeError('Unsupported child inside a Notification slot');
   }
   if (node.notificationCardStyleWire && !app.supports_notification_card_style())
@@ -1766,7 +1766,7 @@ const localizedTimes = require('./time-field-localized.cjs')(native, Node, NODE,
 const icons = require('./icon-resources.cjs')(native);
 const iconBadges = require('./icon-badge.cjs')(native, Node, NODE, icons, designSizes);
 containers.add(iconBadges.badgeKind);
-notificationContentKinds.add(iconBadges.badgeKind);
+legacyNotificationContentKinds.add(iconBadges.badgeKind);
 const spinners = require('./spinner-presentation.cjs')(native, Node, NODE, icons);
 const skeletons = require('./skeleton-presentation.cjs')(native, Node, NODE);
 const popoverOptions = require('./popover-options.cjs')(native, Node, NODE);
@@ -1777,7 +1777,7 @@ const ratingOptions = require('./rating-options.cjs')(native, Node, NODE, icons,
 const attachments = require('./attachment-options.cjs')(native, Node, NODE, attachmentStatuses);
 const disclosures = disclosureBindings(native, Node, NODE, designSizes);
 const buttonGroups = require('./button-groups.cjs')(native, Node, NODE, keyFor, buttonFocusModes);
-notificationContentKinds.add(buttonGroups.kind);
+legacyNotificationContentKinds.add(buttonGroups.kind);
 containers.add(buttonGroups.kind);
 disabledKinds.add(buttonGroups.kind);
 class App {
@@ -2560,6 +2560,12 @@ class App {
     this._alive();
     return typeof native.notificationSlots === 'function' && typeof native.notificationSlot === 'function' &&
       native.notificationSlots(this.handle);
+  }
+  supports_notification_slot_kind(kind) {
+    if (!this.supports_notification_slots() ||
+        !Number.isInteger(kind) || kind < 0 || kind > 0xffffffff) return false;
+    const supported = native.notificationSlotKind?.(this.handle, kind);
+    return supported ?? legacyNotificationContentKinds.has(kind);
   }
   supports_attachment_options() { return attachments.supports(this); }
   supports_attachment_preview() { return attachments.supports(this,true); }

@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-- Retained C and Python Notification slots accept Alert, GroupBox, Collapsible
-  and Rating.
+- Retained C, Python, JavaScript and TypeScript Notification slots accept
+  Alert, GroupBox, Collapsible and Rating.
   `cui_bridge_notification_slot_supports_kind_v1` reports which kinds a shared
-  C bridge can mount in either slot. Python uses
-  `app.supports_notification_slot_kind(widget.kind)` and preserves the
+  C bridge can mount in either slot. Python, JavaScript and TypeScript use
+  `app.supports_notification_slot_kind(widget.kind)` and preserve the
   original supported set on an older bridge.
 
 - Retained C Buttons accept copied per-phase paint via

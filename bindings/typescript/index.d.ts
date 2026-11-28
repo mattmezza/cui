@@ -21,7 +21,7 @@ export type KeyPhase = 'down' | 'up';
 export type PointerPhase = 'move' | 'down' | 'up';
 export type PointerButton = 'primary' | 'secondary' | 'middle';
 export interface ClickEvent<T extends Node = Button> { node: T; frame: number }
-export interface Node { key(value: string): this; bounds(): Bounds; remove(): this }
+export interface Node { readonly kind: number; key(value: string): this; bounds(): Bounds; remove(): this }
 export interface Container extends Node { children(...items: (Node | Node[])[]): this; gap(value: number): this; gap_px(value: number): this; gap_units(value: number): this }
 export interface Row extends Container { textDefaults(size?: number | null, tint?: number | null): this }
 export interface Column extends Container { textDefaults(size?: number | null, tint?: number | null): this }
@@ -901,6 +901,7 @@ export interface SliderRequest {
 }
 export interface SliderPresentation {readonly renderStatus:number;readonly coreTime:number;readonly nextWakeSeconds:number}
 export class SliderModel implements Node {
+  readonly kind: number;
   constructor(key:string,config:SliderConfigInput,confirmed:SliderValue,text?:string);
   key(value:string):this; bounds():Bounds; remove():this;
   label(text:string):this; disabled(value?:boolean):this;
@@ -1419,7 +1420,11 @@ export interface App { supportsKbdStyle(): boolean; }
 
 export interface App { supports_notification_action(): boolean }
 
-export interface App { supports_notification_slots(): boolean }
+export interface App {
+  supports_notification_slots(): boolean;
+  /** Check a Node.kind for either Notification slot. Normal parent and factory rules apply. */
+  supports_notification_slot_kind(kind: Node['kind']): boolean;
+}
 
 export interface App {
   supports_notification_card_style(): boolean;

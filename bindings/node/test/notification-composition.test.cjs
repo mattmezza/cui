@@ -5,10 +5,14 @@ const assert = require('node:assert/strict');
 const c = require('../index.cjs');
 const native = require(process.env.CUI_NODE_ADDON);
 const olderBridge = process.env.CUI_EXPECT_LEGACY_NOTIFICATION_SLOTS === '1';
+const originalBridge = process.env.CUI_EXPECT_ORIGINAL_NOTIFICATION_SLOTS === '1';
 const littleEndian = require('node:os').endianness() === 'LE';
 
 function queueClick(app, node) {
-  const {x, y, width, height} = node.bounds();
+  queueClickBounds(app, node.bounds());
+}
+
+function queueClickBounds(app, {x, y, width, height}) {
   assert.ok(width > 0 && height > 0);
   app.pointer('down', x + width / 2, y + height / 2)
      .pointer('up', x + width / 2, y + height / 2);
@@ -120,6 +124,84 @@ test('Body can share the card with one legacy Button', {skip: olderBridge}, () =
   } finally {
     app.dispose();
   }
+});
+
+test('expanded content reports typed Rating changes after step',
+  {skip: olderBridge || originalBridge}, () => {
+    const app = new c.App({width: 260, height: 440});
+    try {
+      const changes = [];
+      const rating = c.rating('rating', 'Rate this build').total(3)
+        .on_scalar_change(event => changes.push(event));
+      const alert = c.alert('result', 'Checks passed').detail('Ready to publish.');
+      const group = c.group_box('checks', 'Checks').children(alert, rating);
+      const details = c.collapsible('details', 'Details').children(group)
+        .on_change(event => changes.push(event));
+      const body = c.notification_slot('body', 'body').children(details);
+      const card = c.notification('card', 'Build ready').children(body).open();
+      for (const widget of [rating, alert, group, details])
+        assert.equal(app.supports_notification_slot_kind(widget.kind), true);
+      for (const kind of [c.dialog().kind, 0xffffffff, -1, 2.5, 'rating'])
+        assert.equal(app.supports_notification_slot_kind(kind), false);
+      app.mount(c.column().children(card)).step_only(.4).step_only();
+      assert.equal(details.is_open(), false);
+      queueClick(app, details);
+      app.step_only();
+      assert.equal(details.is_open(), true);
+      assert.ok(alert.bounds().height > 0);
+      queueClickBounds(app, rating.numeric_part_bounds(11));
+      app.step_only();
+      assert.deepEqual(changes, []);
+      assert.equal(app.step(), 2);
+      assert.deepEqual(changes.map(event => event.node), [details, rating]);
+      assert.equal(changes[1].value, 2);
+      assert.equal(card.is_open(), true);
+      assert.equal(app.step(), 0);
+    } finally {
+      app.dispose();
+    }
+  });
+
+function checkOriginalSlotKinds() {
+  const app = new c.App();
+  try {
+    assert.equal(app.supports_notification_slots(), true);
+    const pin = c.checkbox('pin', 'Pin');
+    const rating = c.rating('rating');
+    assert.equal(app.supports_notification_slot_kind(pin.kind), true);
+    assert.equal(app.supports_notification_slot_kind(rating.kind), false);
+    const body = c.notification_slot('body', 'body').children(rating);
+    const root = c.column().children(c.notification('card').children(body));
+    assert.throws(() => app.mount(root), /Unsupported child inside a Notification slot/);
+    assert.equal(app.nodes.size, 0);
+    assert.equal(rating.owner, null);
+    const originalBody = c.notification_slot('compatible-body', 'body').children(pin);
+    const card = c.notification('compatible-card', 'Ready').children(originalBody).open();
+    app.mount(c.column().children(card)).step_only(.4).step_only();
+    assert.ok(pin.bounds().height > 0);
+  } finally {
+    app.dispose();
+  }
+}
+
+test('older addons keep the original set of slot kinds', {skip: olderBridge || originalBridge}, () => {
+  const saved = native.notificationSlotKind;
+  try {
+    native.notificationSlotKind = undefined;
+    checkOriginalSlotKinds();
+  } finally {
+    native.notificationSlotKind = saved;
+  }
+});
+
+test('a real original slot provider keeps the original set of kinds', {skip: !originalBridge}, () => {
+  const app = new c.App();
+  try {
+    assert.equal(native.notificationSlotKind(app.handle, c.rating('rating').kind), null);
+  } finally {
+    app.dispose();
+  }
+  checkOriginalSlotKinds();
 });
 
 test('card surface copies each field, replaces the mask and resets', {skip: olderBridge}, () => {
@@ -283,6 +365,7 @@ function checkFallback() {
   const app = new c.App();
   try {
     assert.equal(app.supports_notification_slots(), false);
+    assert.equal(app.supports_notification_slot_kind(c.checkbox('pin').kind), false);
     assert.equal(app.supports_notification_action(), true);
     const body = c.notification_slot('body', 'body');
     assert.throws(() => app.mount(c.column().children(c.notification('card').children(body))),

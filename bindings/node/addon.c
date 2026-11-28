@@ -580,6 +580,18 @@ static napi_value notification_slots(napi_env env, napi_callback_info info) {
         optional_bridge_symbol(&symbol, sizeof symbol, "cui_bridge_notification_slot_create_v1");
     return napi_get_boolean(env, supported, &result) == napi_ok ? result : NULL;
 }
+static napi_value notification_slot_kind(napi_env env, napi_callback_info info) {
+    napi_value v[2], result;
+    js_app *app;
+    uint32_t kind;
+    uint32_t (*query)(uint32_t) = NULL;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app) || !uint_arg(env, v[1], &kind))
+        return NULL;
+    if (!optional_bridge_symbol(&query, sizeof query,
+                                "cui_bridge_notification_slot_supports_kind_v1"))
+        return napi_get_null(env, &result) == napi_ok ? result : NULL;
+    return napi_get_boolean(env, query(kind) != 0, &result) == napi_ok ? result : NULL;
+}
 static napi_value notification_slot(napi_env env, napi_callback_info info) {
     napi_value v[4];
     js_app *app;
@@ -3976,6 +3988,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);
     EXPORT("notificationSlots", notification_slots, 0);
+    EXPORT("notificationSlotKind", notification_slot_kind, 0);
     EXPORT("notificationSlot", notification_slot, 0);
     EXPORT("attachmentSlots", attachment_slots, 0);
     EXPORT("attachmentSlot", attachment_slot, 0);

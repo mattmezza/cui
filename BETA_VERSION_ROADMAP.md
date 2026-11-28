@@ -191,9 +191,9 @@ Beta is ready only when all five outcomes below have evidence:
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and
-   its icon. Retained C and Python also support Alert, GroupBox, Collapsible
-   and Rating descendants. Capability checks and examples for the expanded
-   set remain open in JavaScript, TypeScript, Go and Rust.
+   its icon. Retained C, Python, JavaScript and TypeScript also support
+   Alert, GroupBox, Collapsible and Rating descendants. Capability checks
+   and examples for the expanded set remain open in Go and Rust.
    [Notification composition](docs/NOTIFICATION_COMPOSITION.md#style-the-close-button-in-the-language-builders)
 2. **Layout and typography.** Finish resize reflow, font families and weights,
    spacing and wrapping, and text gradients across supported renderers.

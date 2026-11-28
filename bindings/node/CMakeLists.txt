@@ -139,6 +139,24 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
    ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-composition.test.cjs)
  endif()
+ set(CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY "" CACHE FILEPATH "Existing bridge with named Notification slots and no slot-kind query")
+ if(CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY)
+  if(NOT EXISTS "${CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}")
+   message(FATAL_ERROR "CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY must name an existing shared provider")
+  endif()
+  set(notification_original_slot_dir "${CMAKE_CURRENT_BINARY_DIR}/notification-slot-original")
+  file(MAKE_DIRECTORY "${notification_original_slot_dir}")
+  file(CREATE_LINK "${CUI_NODE_NOTIFICATION_ORIGINAL_SLOT_LIBRARY}"
+   "${notification_original_slot_dir}/libcui_bridge.so" SYMBOLIC)
+  add_test(NAME node_notification_composition_original COMMAND ${CMAKE_COMMAND} -E env
+   LD_LIBRARY_PATH=${notification_original_slot_dir} CUI_EXPECT_ORIGINAL_NOTIFICATION_SLOTS=1
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/test/notification-composition.test.cjs)
+  add_test(NAME node_notification_composition_example_original COMMAND ${CMAKE_COMMAND} -E env
+   LD_LIBRARY_PATH=${notification_original_slot_dir}
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/examples/notification-composition.cjs)
+ endif()
 endif()
 
 add_test(NAME node_popover_options COMMAND ${CMAKE_COMMAND} -E env
@@ -1109,6 +1127,12 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_notification_composition_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/notification_composition.ts)
+ if(notification_original_slot_dir)
+  add_test(NAME node_notification_composition_types_example_original COMMAND ${CMAKE_COMMAND} -E env
+   LD_LIBRARY_PATH=${notification_original_slot_dir}
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/notification_composition.ts)
+ endif()
  add_test(NAME node_dialog_close_notifications_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_close_causes.ts)

@@ -36,8 +36,8 @@ that need to fit narrow cards.
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
 Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and
-Skeleton. Retained C and Python also accept Alert, GroupBox, Collapsible and
-Rating.
+Skeleton. Retained C, Python, JavaScript and TypeScript also accept Alert,
+GroupBox, Collapsible and Rating.
 Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
 for either slot. When loading shared providers, resolve this optional symbol
 before using the additions. A provider with only the slot factory has the
@@ -310,11 +310,17 @@ the rest of the card in place. TypeScript's `NotificationSlot` type accepts
 ordinary Column methods such as `gap` and `textDefaults` and can be used
 with either `'body'` or `'actions'`.
 
+Use `app.supports_notification_slot_kind(widget.kind)` before adding an
+optional descendant. The builder preflights the complete tree before
+allocating native nodes and keeps the original set when an older addon or
+bridge lacks the query. A Rating can use `on_scalar_change` to deliver the
+copied score through the ordinary queue after a step.
+
 Run the [JavaScript example](../bindings/node/examples/notification-composition.cjs)
 or the [TypeScript example](../bindings/typescript/examples/notification_composition.ts)
-from the checkout. Both examples render the Reports workspace and exercise its
-controls headlessly. Use Node 22.18 or later to run the TypeScript example
-directly.
+from the checkout. Both render the Reports workspace and exercise its
+controls headlessly, including the details panel and rating when eligible.
+Use Node 22.18 or later to run the TypeScript example directly.
 
 ```sh
 cmake -S bindings/node -B build-node -G Ninja -DCUI_BUILD_NATIVE=OFF

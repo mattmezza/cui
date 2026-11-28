@@ -1,7 +1,7 @@
 import {
-  App, CornerRadii, ShadowPart, ShadowPreset, button, checkbox, column, label,
-  notification, notification_slot,
-  type NotificationCardStyle, type NotificationCloseStyle, type NotificationSlot, type Node,
+  App, CornerRadii, ShadowPart, ShadowPreset, alert, button, checkbox, collapsible, column,
+  group_box, label, notification, notification_slot, rating,
+  type Bounds, type NotificationCardStyle, type NotificationCloseStyle, type NotificationSlot, type Node,
 } from '../../node/index.cjs';
 
 const app = new App({title: 'Reports workspace', width: 360, height: 480});
@@ -25,6 +25,14 @@ try {
   });
   const body: NotificationSlot = notification_slot('draft-content', 'body')
     .children(label('Visibility · Private'), pin);
+  const score = rating('draft-rating', 'Rate this draft').total(3)
+    .on_scalar_change(event => update(`Draft rated ${event.value} of 3`));
+  const summary = alert('checks-summary', 'Checks passed').detail('Ready to publish.');
+  const checks = group_box('checks', 'Checks').children(summary, score);
+  const details = collapsible('review-details', 'Review details').children(checks);
+  const expanded = [score, summary, checks, details]
+    .every(widget => app.supports_notification_slot_kind(widget.kind));
+  if (expanded) body.children(details);
   const actions = notification_slot('draft-actions', 'actions').gap(6).children(review, archive);
   card.children(body, actions).open();
   if (app.supports_notification_card_style()) {
@@ -47,17 +55,27 @@ try {
   app.step_only(.4).step_only();
 
   function tap(widget: Node) {
-    const {x, y, width, height} = widget.bounds();
+    return tapBounds(widget.bounds());
+  }
+
+  function tapBounds({x, y, width, height}: Bounds) {
     if (width <= 0 || height <= 0) throw new Error('Missing slot geometry');
     app.pointer('down', x + width / 2, y + height / 2)
        .pointer('up', x + width / 2, y + height / 2).step();
     return message;
   }
   if (tap(pin) !== 'Draft pinned' ||
-      tap(review) !== 'Reviewing the weekly report' ||
-      !card.is_open() ||
-      tap(archive) !== 'Archived the weekly report' || card.is_open()) {
+      tap(review) !== 'Reviewing the weekly report' || !card.is_open()) {
     throw new Error('The report controls did not update the workspace');
+  }
+  if (expanded) {
+    tap(details);
+    if (tapBounds(score.numeric_part_bounds(11)) !== 'Draft rated 2 of 3' || !card.is_open()) {
+      throw new Error('The rating did not update the open card');
+    }
+  }
+  if (tap(archive) !== 'Archived the weekly report' || card.is_open()) {
+    throw new Error('Archiving did not update the workspace');
   }
   app.step(.4);
   console.log(message);

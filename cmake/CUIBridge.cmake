@@ -271,10 +271,10 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
  endfunction()
  cui_go_dialog_action_test(dynamic $<TARGET_FILE:cui_bridge>
-  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition)|AttachmentActions|ValueNotificationV1)")
+  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1)")
  set_tests_properties(bridge_go_dialog_action_dynamic PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(static ""
-  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition)|AttachmentActions|ValueNotificationV1)")
+  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1)")
  set_tests_properties(bridge_go_dialog_action_static PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(example $<TARGET_FILE:cui_bridge>
   run -tags cui_dynamic ./examples/dialog_actions)
@@ -284,13 +284,17 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   run -tags cui_dynamic ./examples/dialog_close_causes)
  cui_go_dialog_action_test(close_example_static ""
   run ./examples/dialog_close_causes)
+ cui_go_dialog_action_test(callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/dialog_callbacks)
+ cui_go_dialog_action_test(callbacks_example_static ""
+  run ./examples/dialog_callbacks)
  set(CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY "" CACHE FILEPATH "Optional composed Dialog bridge without typed action notices")
  if(CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}")
    message(FATAL_ERROR "CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY must name an existing shared provider")
   endif()
   cui_go_dialog_action_test(legacy "${CUI_GO_DIALOG_ACTION_LEGACY_LIBRARY}"
-   test -tags cui_dynamic ./cui -count=1 -run "^TestDialogActionNotificationLegacyProvider$")
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDialog(ActionNotification|Callbacks)LegacyProvider$")
   set_tests_properties(bridge_go_dialog_action_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_LEGACY_DIALOG_ACTIONS=1")
  endif()
  set(CUI_GO_DIALOG_CLOSE_LEGACY_LIBRARY "" CACHE FILEPATH "Optional Dialog provider with named actions and no close causes")
@@ -299,7 +303,7 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
    message(FATAL_ERROR "CUI_GO_DIALOG_CLOSE_LEGACY_LIBRARY must name an existing shared provider")
   endif()
   cui_go_dialog_action_test(close_legacy "${CUI_GO_DIALOG_CLOSE_LEGACY_LIBRARY}"
-   test -tags cui_dynamic ./cui -count=1 -run "^TestDialogCloseNotificationLegacyProvider$")
+   test -tags cui_dynamic ./cui -count=1 -run "^TestDialog(CloseNotification|Callbacks)LegacyProvider$")
   set_tests_properties(bridge_go_dialog_action_close_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_LEGACY_DIALOG_CLOSE=1")
  endif()
  add_library(cui_go_dialog_action_provider SHARED ${CUI_BRIDGE_ROOT}/bindings/tests/dialog_action_notifications_fixture.c)

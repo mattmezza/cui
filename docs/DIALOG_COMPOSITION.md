@@ -837,6 +837,64 @@ node bindings/node/examples/dialog-close-causes.cjs
 node bindings/typescript/examples/dialog_close_causes.ts
 ```
 
+### Use typed callbacks in Go
+
+Register `OnDialogAction` on a direct Footer Button after setting its role.
+Register `OnCloseNotification` on the Dialog or AlertDialog. `Dispatch()`
+delivers the snapshots after `Step()`. `Run()` includes both operations.
+
+```go
+publish := cui.Button("publish").Text("Publish").
+    DialogAction(cui.DialogActionConfirm).
+    OnDialogAction(func(event cui.DialogActionNotificationV1) {
+        fmt.Println(event.Role, event.Source)
+    })
+dialog := cui.Dialog("review", "Publish the report?", "").
+    DialogOptions(&cui.DialogOptions{Centered: true}).
+    Children(cui.DialogSlot("actions", cui.DialogFooter).Children(publish)).
+    OnCloseNotification(func(event cui.DialogCompletedCloseNotificationV1) {
+        if event.Cause != nil {
+            fmt.Println("Dismissal cause", *event.Cause)
+        }
+        if event.Result == cui.SurfaceAccepted {
+            fmt.Println("Publish the report")
+        }
+    })
+```
+
+Each queued record selects one handler. Matching typed handlers take
+precedence over `OnClick` and `OnClose`. Ordinary Button activations still use
+`OnClick`. Use `SetDialogActionHandler(nil)` or
+`SetCloseNotificationHandler(nil)` to restore legacy delivery. These setters
+return registration errors directly. The fluent methods record them on the
+builder. For result-only closes, including dismissal by a named Footer
+Button, `Cause` and `EventIndex` are nil and `Source` is
+`ActivationSourceUnknownV1`. Use the completed close for work that requires
+acceptance.
+
+Changes to handlers affect later records in categories already active in
+the drain. A category first enabled in a handler starts on the next drain.
+`Dispatch()` still counts drained records. Removing a node releases its typed
+handlers and can discard its pending records. Its owner's separate close can
+still be delivered. Closing the App releases the typed handlers and stops
+the drain. The copied handles and input evidence remain usable.
+
+For shared providers, probe `SupportsDialogActionNotifications()` and
+`SupportsDialogCloseNotifications()`. Mount and live setters check their
+respective capabilities before changing native nodes or handler registration.
+Manual polls retain their existing shapes and consume the same queue without
+calling handlers.
+
+Run the [Reports workspace](../bindings/go/examples/dialog_callbacks/main.go) headlessly
+with the bundled bridge. For a native window, select an SDL-enabled shared
+bridge with `CUI_BRIDGE_LIBRARY` and add `-font /absolute/path/to/font.ttf`.
+
+```sh
+go -C bindings/go run ./examples/dialog_callbacks
+CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  go -C bindings/go run -tags cui_dynamic ./examples/dialog_callbacks
+```
+
 ### Read named Footer actions in Go
 
 Check `app.SupportsDialogActionNotifications()` when selecting a bridge.

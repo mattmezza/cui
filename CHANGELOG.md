@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Python, JavaScript and TypeScript Button, Dialog and AlertDialog can opt
+- Python, JavaScript, TypeScript and Go Button, Dialog and AlertDialog can opt
   into typed Footer action and completed-close callbacks. They use the existing
   queue, with ordinary Click and Close callbacks available as fallback.
 

@@ -1404,6 +1404,7 @@ type App struct {
 	buttonGroupEvents                bool
 	// Retain typed dispatch after disabling capture because records may be queued.
 	inputSubmitEvents bool
+	dialogCallbacks   dialogCallbackCategories
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1414,16 +1415,18 @@ type Options struct {
 	MaxNodes, MaxEvents      uint32
 }
 type Node struct {
-	popoverOptions     *PopoverOptions
-	inputLayout        *InputLayout
-	inputHint          string
-	textareaLayout     *TextareaLayout
-	suppressedEditKeys []EditKeyChord
-	captureSubmit      bool
-	onSubmit           func(InputSubmitNotificationV1)
-	dialogOptions      *DialogOptions
-	dialogSlot         DialogSlotRole
-	dialogAction       DialogAction
+	popoverOptions           *PopoverOptions
+	inputLayout              *InputLayout
+	inputHint                string
+	textareaLayout           *TextareaLayout
+	suppressedEditKeys       []EditKeyChord
+	captureSubmit            bool
+	onSubmit                 func(InputSubmitNotificationV1)
+	dialogOptions            *DialogOptions
+	dialogSlot               DialogSlotRole
+	dialogAction             DialogAction
+	dialogActionHandler      func(DialogActionNotificationV1)
+	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
 
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
@@ -2151,6 +2154,7 @@ func (a *App) Close() error {
 	C.go_destroy(a.ptr)
 	for _, n := range a.nodes {
 		n.timeChange, n.onSubmit = nil, nil
+		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		if n.buttonGroup != nil {
 			n.buttonGroup.change, n.change = nil, nil
 		}
@@ -2758,6 +2762,7 @@ func (a *App) Mount(root *Node) error {
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
 	usesInputSubmit := false
+	var dialogCallbacks dialogCallbackCategories
 	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
 	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
 		if n == nil || seen[n] || n.app != nil || n.removed {
@@ -2820,6 +2825,11 @@ func (a *App) Mount(root *Node) error {
 		if err := a.validateDialogComposition(n, parent); err != nil {
 			return err
 		}
+		categories := n.dialogHandlerCategories()
+		if err := a.requireDialogCallbacks(categories &^ dialogCallbacks); err != nil {
+			return err
+		}
+		dialogCallbacks |= categories
 		if err := a.validateAttachmentSlots(n, parent); err != nil {
 			return err
 		}
@@ -3670,6 +3680,7 @@ func (a *App) Mount(root *Node) error {
 	a.root = root
 	a.buttonGroupEvents = usesButtonGroupSelection
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
+	a.dialogCallbacks |= dialogCallbacks
 	return nil
 }
 func (a *App) Step(dt float32) error {
@@ -4094,10 +4105,10 @@ func (a *App) readValueNotificationV1(requiredMask C.uint32_t) (C.cui_bridge_not
 	if requiredMask == C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 {
 		wanted |= C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
 	}
-	return a.readValueNotificationMaskedV1(wanted, requiredMask, 0)
+	return a.readValueNotificationMaskedV1(wanted, requiredMask, 0, true)
 }
 
-func (a *App) readValueNotificationMaskedV1(wanted, requiredMask C.uint32_t, allowEmpty C.int) (C.cui_bridge_notification_v1, string, bool, error) {
+func (a *App) readValueNotificationMaskedV1(wanted, requiredMask C.uint32_t, allowEmpty C.int, allowLargeText bool) (C.cui_bridge_notification_v1, string, bool, error) {
 	var raw C.cui_bridge_notification_v1
 	if err := a.check(); err != nil {
 		return raw, "", false, err
@@ -4107,7 +4118,8 @@ func (a *App) readValueNotificationMaskedV1(wanted, requiredMask C.uint32_t, all
 	buffer, err := readNotificationTextV1(func(buffer []byte) (uint32, uint32, error) {
 		var required C.uint32_t
 		code := C.go_poll_value_notification_v1(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])), C.uint32_t(len(buffer)), &required, wanted, requiredMask, allowEmpty, &enabled)
-		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY && code != C.CUI_BRIDGE_CAPACITY {
+		if code != C.CUI_BRIDGE_OK && code != C.CUI_BRIDGE_EMPTY &&
+			!(code == C.CUI_BRIDGE_CAPACITY && allowLargeText) {
 			return 0, 0, result(code)
 		}
 		requiredCopy = uint32(required)
@@ -4205,9 +4217,19 @@ func (a *App) Dispatch() (int, error) {
 	if a != nil && (a.sliderDispatching || a.timeDispatching) {
 		return 0, errors.New("nested typed dispatch")
 	}
+	// Newly enabled Dialog categories participate beginning with the next drain.
+	var dialogMask C.uint32_t
+	if a != nil {
+		if a.dialogCallbacks&dialogActionCallbacks != 0 {
+			dialogMask |= C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
+		}
+		if a.dialogCallbacks&dialogCloseCallbacks != 0 {
+			dialogMask |= C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1
+		}
+	}
 	count := 0
 	for {
-		delivery, ok, err := a.pollDispatchEvent()
+		delivery, ok, err := a.pollDispatchEvent(dialogMask)
 		if err != nil {
 			return count, err
 		}
@@ -4226,28 +4248,30 @@ func (a *App) Dispatch() (int, error) {
 			return count, nil
 		}
 		count++
-		if delivery.submit != nil {
+		switch {
+		case delivery.action != nil:
+			delivery.action.Node.dialogActionHandler(*delivery.action)
+		case delivery.close != nil:
+			delivery.close.Node.closeNotificationHandler(*delivery.close)
+		case delivery.submit != nil:
 			if n := delivery.submit.Node; n != nil && n.onSubmit != nil {
 				n.onSubmit(*delivery.submit)
 			}
-			if a.closed {
-				return count, nil
+		default:
+			e := delivery.Event
+			if e.Type == 1 && e.Node.click != nil {
+				e.Node.click(e)
 			}
-			continue
-		}
-		e := delivery.Event
-		if e.Type == 1 && e.Node.click != nil {
-			e.Node.click(e)
-		}
-		if e.Type == 2 {
-			if delivery.Change != nil && e.Node.buttonGroup.change != nil {
-				e.Node.buttonGroup.change(*delivery.Change)
-			} else if e.Node.change != nil {
-				e.Node.change(e)
+			if e.Type == 2 {
+				if delivery.Change != nil && e.Node.buttonGroup.change != nil {
+					e.Node.buttonGroup.change(*delivery.Change)
+				} else if e.Node.change != nil {
+					e.Node.change(e)
+				}
 			}
-		}
-		if e.Type == 3 && e.Node.onClose != nil {
-			e.Node.onClose(e)
+			if e.Type == 3 && e.Node.onClose != nil {
+				e.Node.onClose(e)
+			}
 		}
 		if a.closed {
 			return count, nil
@@ -4320,6 +4344,7 @@ func (n *Node) Remove() error {
 			x.click = nil
 		}
 		x.timeChange, x.onSubmit = nil, nil
+		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		if x.buttonGroup != nil {
 			x.buttonGroup.change, x.change = nil, nil
 		}
@@ -8670,11 +8695,16 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
 	submit *InputSubmitNotificationV1
+	action *DialogActionNotificationV1
+	close  *DialogCompletedCloseNotificationV1
 }
 
-func (a *App) pollDispatchEvent() (retainedDispatchEvent, bool, error) {
+func (a *App) pollDispatchEvent(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
 	if a != nil && a.inputSubmitEvents {
-		return a.pollDispatchWithSubmit()
+		mask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
+	}
+	if mask != 0 {
+		return a.pollDispatchWithValues(mask)
 	}
 	if a != nil && a.buttonGroupEvents {
 		event, present, err := a.pollButtonGroupEvent(false)
@@ -8684,8 +8714,7 @@ func (a *App) pollDispatchEvent() (retainedDispatchEvent, bool, error) {
 	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, present, err
 }
 
-func (a *App) pollDispatchWithSubmit() (retainedDispatchEvent, bool, error) {
-	const mask = C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
+func (a *App) pollDispatchWithValues(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
 	if err := a.check(); err != nil {
 		return retainedDispatchEvent{}, false, err
 	}
@@ -8695,7 +8724,7 @@ func (a *App) pollDispatchWithSubmit() (retainedDispatchEvent, bool, error) {
 			return retainedDispatchEvent{}, false, err
 		}
 		raw := record.raw.notification
-		if raw.payload_kind != C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT {
+		if !a.usesTypedDispatch(raw, mask) {
 			event, err := a.decodeButtonGroupEvent(record)
 			return retainedDispatchEvent{ButtonGroupEvent: event}, err == nil, err
 		}
@@ -8703,25 +8732,64 @@ func (a *App) pollDispatchWithSubmit() (retainedDispatchEvent, bool, error) {
 		if err != nil {
 			return retainedDispatchEvent{}, false, err
 		}
-		return a.decodeDispatchSubmit(raw, text)
+		return a.decodeDispatchValue(raw, text)
 	}
-	raw, text, present, err := a.readValueNotificationMaskedV1(mask, mask, 0)
+	// Retain the legacy Dispatch buffer limit unless Submit was already enabled.
+	allowLargeText := mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+	raw, text, present, err := a.readValueNotificationMaskedV1(mask, mask, 0, allowLargeText)
 	if !present || err != nil {
 		return retainedDispatchEvent{}, false, err
 	}
-	if raw.payload_kind == C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT {
-		return a.decodeDispatchSubmit(raw, text)
+	if a.usesTypedDispatch(raw, mask) {
+		return a.decodeDispatchValue(raw, text)
 	}
 	event, err := a.legacyEvent(raw.legacy, text)
 	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, err == nil, err
 }
 
-func (a *App) decodeDispatchSubmit(raw C.cui_bridge_notification_v1, text string) (retainedDispatchEvent, bool, error) {
-	submit, err := a.decodeInputSubmit(raw, text)
-	if err != nil {
-		return retainedDispatchEvent{}, false, err
+func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_t) bool {
+	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
+		return mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 != 0 && n != nil && n.dialogActionHandler != nil
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE, C.CUI_BRIDGE_PAYLOAD_SURFACE:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 != 0 && n != nil && n.closeNotificationHandler != nil
+	default:
+		return false
 	}
-	return retainedDispatchEvent{submit: &submit}, true, nil
+}
+
+func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string) (retainedDispatchEvent, bool, error) {
+	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
+		submit, err := a.decodeInputSubmit(raw, text)
+		return retainedDispatchEvent{submit: &submit}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
+		action, err := a.decodeDialogActionNotificationV1(raw)
+		return retainedDispatchEvent{action: &action}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE:
+		close, err := a.decodeDialogCloseNotificationV1(raw)
+		event := DialogCompletedCloseNotificationV1{
+			Handle: close.Handle, Node: close.Node, Result: close.Result, Cause: &close.Cause,
+			Source: close.Source, EventIndex: close.EventIndex, Frame: close.Frame, Legacy: close.Legacy,
+		}
+		return retainedDispatchEvent{close: &event}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_SURFACE:
+		value, _, err := a.decodeValueNotificationV1(raw, text)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		event := DialogCompletedCloseNotificationV1{
+			Handle: value.Handle, Node: value.Node, Result: value.Surface.Result,
+			Frame: value.Frame, Legacy: value.Legacy,
+		}
+		return retainedDispatchEvent{close: &event}, true, nil
+	default:
+		return retainedDispatchEvent{}, false, errors.New("unsupported typed dispatch payload")
+	}
 }
 
 func (a *App) pollButtonGroupEvent(allowLargeText bool) (ButtonGroupEvent, bool, error) {
@@ -8891,7 +8959,7 @@ func (a *App) PollInteractionNotificationV1() (InteractionNotificationV1, bool, 
 		return InteractionNotificationV1{}, false, err
 	}
 	if !hasInteractionGroupV1() {
-		raw, text, present, err := a.readValueNotificationMaskedV1(enabled, 0, 1)
+		raw, text, present, err := a.readValueNotificationMaskedV1(enabled, 0, 1, true)
 		if !present || err != nil {
 			return InteractionNotificationV1{}, false, err
 		}

@@ -30,8 +30,8 @@ the typed handler when registered, falling back to the existing legacy handler
 otherwise. A Button without a Footer action at activation still has its
 ordinary Click. Changing its role after the step does not alter queued evidence.
 Two Button activations and an owner close remain three distinct records in FIFO
-order. Preserve each binding's return convention. Python `dispatch()` counts
-drained records. JavaScript `step()` counts invoked callbacks.
+order. Preserve each binding's return convention. Python `dispatch()` and Go `Dispatch()`
+count drained records. JavaScript `step()` counts invoked callbacks.
 
 Registration, replacement and removal are owner-thread operations between
 steps or in the binding's existing post-step callback phase. The handler is
@@ -73,9 +73,14 @@ selection reuses the existing typed decoding, queue and negotiation.
    checks cover current and older providers, ordinary callback counts,
    lifecycle and Input Submit and ButtonGroup coexistence.
    [JS/TS callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-javascript-and-typescript)
-3. Add Go and Rust parity with shared and packaged-provider validation.
+3. Go implements both categories through fluent builders and error-returning
+   live setters. Dialog-only dispatch retains the legacy text capacity.
+   Regression coverage includes bundled and shared bridges, older providers
+   with each capability missing, and the runnable Reports workspace.
+   [Go callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-go)
+4. Add Rust callbacks with shared and packaged-provider validation.
 
-Retained C and all five languages support manual typed polling. Go and Rust
-automatic typed callback support remains proposed.
+Retained C and all five languages support manual typed polling. Rust automatic
+typed callback support remains proposed.
 Immediate C's synchronous decision handler is separate from this retained
 contract.

@@ -93,10 +93,11 @@ activations and the resulting ordinary owner CLOSE remain separate.
 · [Go example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go)
 · [Rust example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-rust)
 
-Python, JavaScript and TypeScript can also register typed Footer and
+Python, JavaScript, TypeScript and Go can also register typed Footer and
 completed-close handlers. These handlers read the same FIFO through the
 existing typed decoder. [Python callback example](DIALOG_COMPOSITION.md#use-typed-callbacks-in-python) ·
-[JS/TS callback examples](DIALOG_COMPOSITION.md#use-typed-callbacks-in-javascript-and-typescript)
+[JS/TS callback examples](DIALOG_COMPOSITION.md#use-typed-callbacks-in-javascript-and-typescript) ·
+[Go callback example](DIALOG_COMPOSITION.md#use-typed-callbacks-in-go)
 
 ## ComboBox change reasons
 

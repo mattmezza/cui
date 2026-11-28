@@ -99,6 +99,20 @@ type DialogCloseNotificationV1 struct {
 	Legacy     LegacySnapshotV1
 }
 
+// DialogCompletedCloseNotificationV1 is delivered to a completed-close handler.
+// Cause is nil for a result-only close, which also has unknown Source and no
+// EventIndex. Node can become stale; the handle and copied fields remain usable.
+type DialogCompletedCloseNotificationV1 struct {
+	Handle     Handle
+	Node       *Node
+	Result     uint32
+	Cause      *DialogCloseCause
+	Source     ActivationSourceV1
+	EventIndex *uint32
+	Frame      uint64
+	Legacy     LegacySnapshotV1
+}
+
 // DialogInteractionNotificationV1 contains one nonnil field after a
 // successful poll. Named Footer activations use Action. Built-in dismissals
 // with known causes use Close. Other records use Value.
@@ -182,6 +196,109 @@ func (n *Node) DialogAction(action DialogAction) *Node {
 	}
 	n.dialogAction = action
 	return n
+}
+
+type dialogCallbackCategories uint8
+
+const (
+	dialogActionCallbacks dialogCallbackCategories = 1 << iota
+	dialogCloseCallbacks
+)
+
+// SetDialogActionHandler registers a handler for captured activations of a
+// named Footer Button. Passing nil restores legacy Click dispatch.
+func (n *Node) SetDialogActionHandler(handler func(DialogActionNotificationV1)) error {
+	if n == nil || n.removed || n.kind != 4 {
+		return errors.New("Dialog action handler requires a live Button")
+	}
+	if handler != nil && n.dialogAction == DialogActionNone {
+		return errors.New("configure the Button's DialogAction before registering a handler")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if handler != nil {
+			if err := n.app.requireDialogCallbacks(dialogActionCallbacks); err != nil {
+				return err
+			}
+			n.app.dialogCallbacks |= dialogActionCallbacks
+		}
+	}
+	n.dialogActionHandler = handler
+	return nil
+}
+
+// OnDialogAction is the fluent form of SetDialogActionHandler. It dispatches
+// after Step. Manual polling consumes the same records without invoking it.
+func (n *Node) OnDialogAction(handler func(DialogActionNotificationV1)) *Node {
+	if n.err == nil {
+		n.err = n.SetDialogActionHandler(handler)
+	}
+	return n
+}
+
+// SetCloseNotificationHandler registers a completed-close handler on a Dialog
+// or AlertDialog. Passing nil restores legacy Close dispatch.
+func (n *Node) SetCloseNotificationHandler(handler func(DialogCompletedCloseNotificationV1)) error {
+	if n == nil || n.removed || !n.isDialog() {
+		return errors.New("close notification handler requires a live Dialog or AlertDialog")
+	}
+	if n.app != nil {
+		if err := n.app.check(); err != nil {
+			return err
+		}
+		if handler != nil {
+			if err := n.app.requireDialogCallbacks(dialogCloseCallbacks); err != nil {
+				return err
+			}
+			n.app.dialogCallbacks |= dialogCloseCallbacks
+		}
+	}
+	n.closeNotificationHandler = handler
+	return nil
+}
+
+// OnCloseNotification is the fluent form of SetCloseNotificationHandler. The
+// handler observes an already completed close and cannot veto it.
+func (n *Node) OnCloseNotification(handler func(DialogCompletedCloseNotificationV1)) *Node {
+	if n.err == nil {
+		n.err = n.SetCloseNotificationHandler(handler)
+	}
+	return n
+}
+
+func (n *Node) dialogHandlerCategories() dialogCallbackCategories {
+	var categories dialogCallbackCategories
+	if n.dialogActionHandler != nil {
+		categories |= dialogActionCallbacks
+	}
+	if n.closeNotificationHandler != nil {
+		categories |= dialogCloseCallbacks
+	}
+	return categories
+}
+
+func (a *App) requireDialogCallbacks(categories dialogCallbackCategories) error {
+	if categories&dialogActionCallbacks != 0 {
+		supported, err := a.SupportsDialogActionNotifications()
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return ErrDialogActionNotificationsUnavailable
+		}
+	}
+	if categories&dialogCloseCallbacks != 0 {
+		supported, err := a.SupportsDialogCloseNotifications()
+		if err != nil {
+			return err
+		}
+		if !supported {
+			return ErrDialogCloseNotificationsUnavailable
+		}
+	}
+	return nil
 }
 
 func (a *App) validateDialogComposition(n, parent *Node) error {

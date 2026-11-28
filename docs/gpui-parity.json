@@ -295,7 +295,7 @@
           "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
         },
         {
-          "name": "retained typed Dialog callbacks in Python, JavaScript and TypeScript",
+          "name": "retained typed Dialog callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "bindings/python/test_dialog_callbacks.py",
@@ -304,9 +304,11 @@
             "bindings/node/test/dialog-callbacks.types.ts",
             "bindings/node/examples/dialog-callbacks.cjs",
             "bindings/typescript/examples/dialog_callbacks.ts",
+            "bindings/go/cui/dialog_callbacks_test.go",
+            "bindings/go/examples/dialog_callbacks/main.go",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript and TypeScript. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go and Rust offer manual typed polls."
+          "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript, TypeScript and Go. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go exercises the bundled and shared providers. Rust offers manual typed polls."
         }
       ],
       "upstream_doc": {
@@ -6755,7 +6757,7 @@
           "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
         },
         {
-          "name": "retained typed Dialog callbacks in Python, JavaScript and TypeScript",
+          "name": "retained typed Dialog callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "bindings/python/test_dialog_callbacks.py",
@@ -6764,9 +6766,11 @@
             "bindings/node/test/dialog-callbacks.types.ts",
             "bindings/node/examples/dialog-callbacks.cjs",
             "bindings/typescript/examples/dialog_callbacks.ts",
+            "bindings/go/cui/dialog_callbacks_test.go",
+            "bindings/go/examples/dialog_callbacks/main.go",
             "docs/DIALOG_COMPOSITION.md"
           ],
-          "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript and TypeScript. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go and Rust offer manual typed polls."
+          "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript, TypeScript and Go. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go exercises the bundled and shared providers. Rust offers manual typed polls."
         }
       ],
       "upstream_doc": {

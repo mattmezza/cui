@@ -101,6 +101,13 @@ For retained heading layers and joined dividers, probe
 `supports_disclosure_heading` and `supports_disclosure_divider` independently.
 Go uses `SupportsDisclosureHeading` and `SupportsDisclosureDivider`. Each
 language's workspace preferences example shows the typed setters.
+For typed expansion in retained C, probe `CUI_BRIDGE_VALUE_DISCLOSURE_V1`
+and request it when polling the shared V1 queue. The record carries the
+historical owner, previous and final expanded values, and available
+input evidence. Accordion keeps net changes in Item order. Collapsible
+retains its aggregate Change even after a net-zero toggle batch. Language
+builders still use ordinary Change. See
+`docs/DISCLOSURE_EVENTS.md#retained-expansion-notifications`.
 
 Use `cui_rating_present` for shared Rating sizes, custom SVG masks, colors and
 outline-only preview. The app owns the numeric value. Set

@@ -37,7 +37,7 @@ not mutate/rebind/free expanded state, active items/motion/style storage, input 
 context, recursively submit UI, or destroy resources. Unrelated flags may change.
 Defer omission, removal and teardown until the outer call returns and the frame's
 renderer has consumed retained resources. Existing header/panel callback contracts
-remain unchanged. This C facade adds no bridge or language-binding support.
+remain unchanged. The retained bridge has its own post-step queue.
 
 ## Accordion
 
@@ -64,3 +64,56 @@ navigation redirects the reducer cursor or single-open policy closes another ite
 semantic pass: Button checked values reflect initial registration and expanded
 details have not yet been finalized. Do not infer finalized semantics, panel paint
 or motion from a callback. No observers run for spring updates or passive cleanup.
+
+## Retained expansion notifications
+
+After `cui_bridge_step`, poll the shared V1 queue with
+`CUI_BRIDGE_VALUE_DISCLOSURE_V1`. Check the provider's advertised categories
+first. Each `CUI_BRIDGE_PAYLOAD_DISCLOSURE` record carries the affected Item
+or Collapsible as `node`. Read `payload.disclosure.owner` for the containing
+Accordion or the Collapsible itself. The payload contains the bools at the
+start and end of submission, and the last observed write's source and
+frame-local index when their flags are present.
+
+```c
+#include <cui/cui_bridge.h>
+#include <stdio.h>
+
+static cui_bridge_status read_changes(cui_bridge_app *app) {
+    const uint32_t mask = cui_bridge_notification_value_payloads_v1() &
+                          CUI_BRIDGE_VALUE_DISCLOSURE_V1;
+    cui_bridge_notification_v1 event;
+    char text[4097];
+    uint32_t required;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_value_notification_v1(
+                app, sizeof event, mask, &event, text, sizeof text, &required)) == CUI_BRIDGE_OK) {
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE) {
+            const cui_bridge_disclosure_notice_v1 change = event.payload.disclosure;
+            printf("Disclosure %u in %u expanded from %u to %u\n",
+                   (unsigned)event.node.slot, (unsigned)change.owner.slot,
+                   (unsigned)change.previous, (unsigned)change.expanded);
+        }
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+```
+
+The poll consumes ordinary events too. In a complete application, handle
+them in that same loop. Providers with the V1 value poll and without this
+category still return the legacy Change projection. Initial V1 and older
+polls continue to report the same `checked` value. The typed poll copies the
+historical handles and evidence and releases the queued record. Removing
+the affected node discards its unread records.
+
+Accordion reports net-changed Items in child order after it composes their
+panels. In single-open mode a disabled-open sibling can close with the input
+evidence of the activation that opened another Item. Collapsible reports
+one Change even if several toggles return it to its original value. Checked
+setters and animation alone are silent. A full queue preserves the prefix
+and can report capacity after the model has already changed.
+
+The [C workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
+uses the typed queue to update a summary and handles legacy Change records
+with older V1 providers. Python, JavaScript, TypeScript, Go and Rust continue
+to use ordinary Change for disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)

@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE, TREE_ACTIVATION and INPUT_SUBMIT. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
+Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE, TREE_ACTIVATION, INPUT_SUBMIT and DISCLOSURE. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
 
 ## Complete scalar producer allowlist
 
@@ -72,6 +72,13 @@ still carries the final text. Request INPUT_SUBMIT in the C value poll or read
 the Submit variant in the builder's typed interaction stream. Capture is off
 by default.
 [Enable Submit and run an example](INPUT_SUBMIT.md)
+
+## Accordion and Collapsible expansion
+
+Retained C can request DISCLOSURE to read the existing aggregate Change with
+its owner, previous and final expanded values, and available frame-local input
+evidence. The language builders continue to receive ordinary Change.
+[Read retained expansion and run the C workspace](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
 ## Complete selection producer allowlist
 

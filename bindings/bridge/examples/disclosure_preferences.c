@@ -6,7 +6,8 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node account, notifications, summary;
+    cui_bridge_node group, account, notifications, summary;
+    uint32_t notification_mask;
     unsigned summary_updates;
 } preferences;
 
@@ -16,18 +17,26 @@ static bool node(preferences *view, cui_bridge_node parent, cui_bridge_kind kind
            (!text || cui_bridge_set_text(view->app, *out, text) == CUI_BRIDGE_OK);
 }
 
+static bool same_node(cui_bridge_node left, cui_bridge_node right) {
+    return left.slot == right.slot && left.generation == right.generation;
+}
+
 static cui_bridge_status update_summary(void *user) {
     preferences *view = user;
-    cui_bridge_event_ex event;
+    cui_bridge_notification_v1 event;
     char payload[128];
     uint32_t required;
     cui_bridge_status status;
     bool changed = false;
-    while ((status = cui_bridge_poll_event_ex(view->app, &event, payload, sizeof payload,
-                                              &required)) == CUI_BRIDGE_OK)
-        changed |=
-            event.type == CUI_BRIDGE_EVENT_CHANGE &&
-            (event.node.slot == view->account.slot || event.node.slot == view->notifications.slot);
+    while ((status = cui_bridge_poll_value_notification_v1(
+                view->app, sizeof event, view->notification_mask, &event, payload, sizeof payload,
+                &required)) == CUI_BRIDGE_OK) {
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE)
+            changed |= same_node(event.payload.disclosure.owner, view->group);
+        else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE)
+            changed |=
+                same_node(event.node, view->account) || same_node(event.node, view->notifications);
+    }
     if (status != CUI_BRIDGE_EMPTY)
         return status;
     if (!changed)
@@ -74,20 +83,22 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     preferences view = {.app = cui_bridge_create(&options, &status)};
     CHECK(view.app && status == CUI_BRIDGE_OK);
-    cui_bridge_node root, title, group, account_text, advanced, advanced_text, notice_text;
+    view.notification_mask =
+        cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_DISCLOSURE_V1;
+    cui_bridge_node root, title, account_text, advanced, advanced_text, notice_text;
     CHECK(node(&view, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "preferences", NULL, &root));
     CHECK(node(&view, root, CUI_BRIDGE_LABEL, "title", "Workspace preferences", &title));
     CHECK(node(&view, root, CUI_BRIDGE_LABEL, "summary", "Viewing account preferences",
                &view.summary));
-    CHECK(node(&view, root, CUI_BRIDGE_ACCORDION, "sections", NULL, &group));
-    CHECK(node(&view, group, CUI_BRIDGE_ITEM, "account", "Account", &view.account));
+    CHECK(node(&view, root, CUI_BRIDGE_ACCORDION, "sections", NULL, &view.group));
+    CHECK(node(&view, view.group, CUI_BRIDGE_ITEM, "account", "Account", &view.account));
     CHECK(node(&view, view.account, CUI_BRIDGE_LABEL, "workspace", "Workspace: North Studio",
                &account_text));
     CHECK(
         node(&view, view.account, CUI_BRIDGE_COLLAPSIBLE, "details", "Account details", &advanced));
     CHECK(node(&view, advanced, CUI_BRIDGE_LABEL, "role", "Role: Workspace admin", &advanced_text));
-    CHECK(
-        node(&view, group, CUI_BRIDGE_ITEM, "notifications", "Notifications", &view.notifications));
+    CHECK(node(&view, view.group, CUI_BRIDGE_ITEM, "notifications", "Notifications",
+               &view.notifications));
     CHECK(node(&view, view.notifications, CUI_BRIDGE_LABEL, "digest", "Weekly email digest",
                &notice_text));
 
@@ -146,17 +157,20 @@ int main(int argc, char **argv) {
         .inset_right = 12,
         .color_rgba = 0x4d80c0aau,
     };
-    CHECK(cui_bridge_disclosure_configure_v1(view.app, group, &card) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_disclosure_configure_v1(view.app, view.group, &card) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_configure_v1(view.app, advanced, &nested) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_disclosure_set_heading_v1(
-              view.app, group, CUI_BRIDGE_DISCLOSURE_HEADING_NORMAL, &heading) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_disclosure_set_heading_v1(
-              view.app, group, CUI_BRIDGE_DISCLOSURE_HEADING_EXPANDED, &expanded) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_disclosure_set_heading_v1(view.app, view.group,
+                                               CUI_BRIDGE_DISCLOSURE_HEADING_NORMAL,
+                                               &heading) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_disclosure_set_heading_v1(view.app, view.group,
+                                               CUI_BRIDGE_DISCLOSURE_HEADING_EXPANDED,
+                                               &expanded) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_set_title_state_v1(
-              view.app, group, CUI_BRIDGE_DISCLOSURE_TITLE_HOVERED, &hover) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_disclosure_set_title_state_v1(
-              view.app, group, CUI_BRIDGE_DISCLOSURE_TITLE_FOCUS_VISIBLE, &focus) == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_disclosure_set_divider_v1(view.app, group, &divider) == CUI_BRIDGE_OK);
+              view.app, view.group, CUI_BRIDGE_DISCLOSURE_TITLE_HOVERED, &hover) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_disclosure_set_title_state_v1(view.app, view.group,
+                                                   CUI_BRIDGE_DISCLOSURE_TITLE_FOCUS_VISIBLE,
+                                                   &focus) == CUI_BRIDGE_OK);
+    CHECK(cui_bridge_disclosure_set_divider_v1(view.app, view.group, &divider) == CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_set_trigger_style_v1(view.app, view.account, &feedback) ==
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_disclosure_set_trigger_style_v1(view.app, view.notifications, &feedback) ==

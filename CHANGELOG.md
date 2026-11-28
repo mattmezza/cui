@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C can read typed expansion changes for Accordion Items and
+  Collapsible with `CUI_BRIDGE_VALUE_DISCLOSURE_V1`. The existing queue
+  keeps its Change count and ordering. Typed events add the owner, previous
+  and final expanded values, and available input evidence.
+
 - Python, JavaScript, TypeScript, Go and Rust Attachments can handle enabled Open,
   Remove and Retry actions with `on_attachment_action` or Go's
   `OnAttachmentAction`. The handler uses the existing typed snapshot during

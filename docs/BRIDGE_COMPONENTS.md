@@ -845,6 +845,8 @@ Accordion emits one record per Item whose final expansion differs from
 its previous value, in child order. Collapsible keeps its existing
 frame-level change record. The records carry the resulting `checked`
 value. Panel children follow expansion and share normal retained lifetimes.
+Retained C can also opt into copied owner, previous and final values, and
+available input evidence. [Retained expansion notifications](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
 #### Style retained headings and dividers
 

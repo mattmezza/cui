@@ -992,6 +992,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TREE 17u             /* opt-in Tree selection or expansion change */
 #define CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION 18u  /* opt-in Tree Item invocation */
 #define CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT 19u    /* opt-in Input or InputGroup submission */
+#define CUI_BRIDGE_PAYLOAD_DISCLOSURE 20u      /* opt-in applied Accordion or Collapsible change */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1119,6 +1120,18 @@ typedef struct {
 typedef struct {
     uint32_t source, flags, event_index, modifiers;
 } cui_bridge_input_submit_notice_v1;
+/* Existing aggregate CHANGE on an Accordion Item or Collapsible. Owner is
+ * the historical Accordion handle or the Collapsible itself. Previous and
+ * expanded are bools encoded as 0 or 1 for the start and end of submission.
+ * Collapsible may report equal values after a batch of toggles. Expanded
+ * matches legacy.checked. CUI_BRIDGE_ACTIVATION_HAS_* qualify the source and
+ * frame-local event index of the last observed write to this item's value. */
+typedef struct {
+    cui_bridge_node owner;
+    uint32_t event_index;
+    uint16_t source, flags;
+    uint16_t previous, expanded;
+} cui_bridge_disclosure_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1137,6 +1150,7 @@ typedef union {
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
     cui_bridge_input_submit_notice_v1 input_submit;
+    cui_bridge_disclosure_notice_v1 disclosure;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1182,6 +1196,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_TREE_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE)
 #define CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
 #define CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 (1u << CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)
+#define CUI_BRIDGE_VALUE_DISCLOSURE_V1 (1u << CUI_BRIDGE_PAYLOAD_DISCLOSURE)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1213,6 +1228,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * NONE and a zeroed union.
  * INPUT_SUBMIT: per-Enter text and keyboard evidence when capture is enabled.
  * Original V1 and masks without this bit consume and skip SUBMIT records.
+ * DISCLOSURE: opt-in typed view of existing Accordion Item and Collapsible
+ * CHANGE records. Accordion reports net changes in Item order. Collapsible
+ * reports one record for any toggles in its submission. Older views keep
+ * LEGACY. Style, animation and checked setters alone do not enqueue changes.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.

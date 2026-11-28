@@ -29,6 +29,16 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained C typed expansion notifications",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_disclosure.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/DISCLOSURE_EVENTS.md"
+          ],
+          "scope": "The existing net-changed Item records carry the Accordion handle, previous and final values, and available input evidence. Headless tests cover single-open sibling changes, Item queue order and overflow. Language builders use ordinary Change."
+        },
+        {
           "name": "single/multiple expanded items",
           "status": "tested",
           "evidence": [
@@ -1449,6 +1459,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C typed expansion notifications",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_disclosure.c",
+            "bindings/bridge/examples/disclosure_preferences.c",
+            "docs/DISCLOSURE_EVENTS.md"
+          ],
+          "scope": "The existing aggregate Change carries the Collapsible handle, previous and final values, and available input evidence. Headless tests cover repeated toggles, child queue order and key navigation. Language builders use ordinary Change."
+        },
         {
           "name": "controlled disclosure",
           "status": "tested",

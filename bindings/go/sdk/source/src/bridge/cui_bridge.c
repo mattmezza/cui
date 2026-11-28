@@ -5617,6 +5617,64 @@ static void bridge_change(cui_bridge_app *app, uint32_t slot) {
     bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0, NULL);
 }
 
+typedef struct {
+    uint32_t event_index;
+    uint16_t source, flags;
+} bridge_activation_evidence;
+
+static bridge_activation_evidence
+bridge_copy_activation_evidence(uint64_t frame, const cui_component_event_metadata *event) {
+    bridge_activation_evidence evidence = {0};
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) &&
+        (event->source == CUI_COMPONENT_EVENT_SOURCE_POINTER ||
+         event->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD ||
+         event->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY)) {
+        evidence.source = (uint16_t)event->source;
+        evidence.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    }
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_INDEX) && event->frame_sequence == frame &&
+        event->event_index <= UINT32_MAX) {
+        evidence.event_index = (uint32_t)event->event_index;
+        evidence.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    }
+    return evidence;
+}
+
+_Static_assert(sizeof(cui_bridge_disclosure_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_disclosure_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Disclosure must preserve the V1 payload union");
+
+typedef struct {
+    uint64_t frame;
+    bridge_activation_evidence *items;
+    size_t count;
+} bridge_disclosure_observations;
+
+static void bridge_observe_disclosure(void *user, const cui_disclosure_change *change) {
+    bridge_disclosure_observations *observations = user;
+    if (change->item_index < observations->count)
+        observations->items[change->item_index] =
+            bridge_copy_activation_evidence(observations->frame, &change->event);
+}
+
+static void bridge_disclosure_change(cui_bridge_app *app, uint32_t slot, uint32_t owner,
+                                     bool previous, bridge_activation_evidence evidence) {
+    cui_bridge_event_payload *payload =
+        bridge_change_at(app, slot, cui_frame_sequence(app->ui), 0, NULL);
+    if (!payload)
+        return;
+    payload->payload_kind = CUI_BRIDGE_PAYLOAD_DISCLOSURE;
+    payload->notification.disclosure = (cui_bridge_disclosure_notice_v1){
+        .owner = {owner, app->nodes[owner].generation},
+        .event_index = evidence.event_index,
+        .source = evidence.source,
+        .flags = evidence.flags,
+        .previous = previous,
+        .expanded = payload->checked,
+    };
+}
+
 static void bridge_combobox_change(cui_bridge_app *app, uint32_t slot, uint32_t reason) {
     bridge_change_at(app, slot, cui_frame_sequence(app->ui), reason, NULL);
 }
@@ -6236,6 +6294,10 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             .bordered = (flags & CUI_BRIDGE_DISCLOSURE_BORDERED_V1) != 0,
             .disabled = node->disabled,
         };
+        bridge_activation_evidence evidence[BRIDGE_GROUP_MAX_ITEMS] = {0};
+        bridge_disclosure_observations observations = {cui_frame_sequence(app->ui), evidence,
+                                                       count};
+        cui_disclosure_handler handler = {bridge_observe_disclosure, &observations};
         bool changed;
         bool styled_titles = node->disclosure_titles || title_count;
         if (count && (config || disclosure_style || node->disclosure_headings || heading_count ||
@@ -6290,10 +6352,15 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             changed = cui_accordion_present_with_title_states(
                           app->ui, node->id, &app->theme, scratch->disclosures, count,
                           scratch->opened, options, paint, styled_titles ? &interactions : NULL,
-                          bridge_group_panel, &scratch->binding, (cui_disclosure_handler){0})
+                          bridge_group_panel, &scratch->binding, handler)
                           .changed;
             free(titles);
             free(headings);
+        } else if (count) {
+            changed = cui_accordion_events(app->ui, node->id, &app->theme, scratch->disclosures,
+                                           count, scratch->opened, options, bridge_group_panel,
+                                           &scratch->binding, handler)
+                          .changed;
         } else {
             changed =
                 cui_accordion(app->ui, node->id, &app->theme, scratch->disclosures, count,
@@ -6303,8 +6370,10 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             for (size_t i = 0; i < count; i++) {
                 cui_bridge_node_record *item = &app->nodes[scratch->binding.slots[i]];
                 if (item->checked != scratch->opened[i]) {
+                    bool previous = item->checked;
                     item->checked = scratch->opened[i];
-                    bridge_change(app, scratch->binding.slots[i]);
+                    bridge_disclosure_change(app, scratch->binding.slots[i], slot, previous,
+                                             evidence[i]);
                 }
             }
         }
@@ -6563,20 +6632,13 @@ typedef struct {
 
 static cui_bridge_tree_notice_v1 bridge_tree_evidence(const bridge_tree_observations *observations,
                                                       const cui_component_event_metadata *event) {
-    cui_bridge_tree_notice_v1 notice = {0};
-    if ((event->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) &&
-        (event->source == CUI_COMPONENT_EVENT_SOURCE_POINTER ||
-         event->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD ||
-         event->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY)) {
-        notice.source = (uint16_t)event->source;
-        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
-    }
-    if ((event->flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
-        event->frame_sequence == observations->frame && event->event_index <= UINT32_MAX) {
-        notice.event_index = (uint32_t)event->event_index;
-        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
-    }
-    return notice;
+    bridge_activation_evidence evidence =
+        bridge_copy_activation_evidence(observations->frame, event);
+    return (cui_bridge_tree_notice_v1){
+        .event_index = evidence.event_index,
+        .source = evidence.source,
+        .flags = evidence.flags,
+    };
 }
 static void bridge_tree_observe_selection(void *user, const cui_tree_selection_change *change) {
     bridge_tree_observations *observations = user;
@@ -8781,6 +8843,10 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         bridge_panel_binding binding = {app, slot};
         const cui_bridge_disclosure_config_v1 *config = node->disclosure_config;
         cui_str title = cui_string(node->text);
+        bool previous = node->checked;
+        bridge_activation_evidence evidence = {0};
+        bridge_disclosure_observations observations = {cui_frame_sequence(app->ui), &evidence, 1};
+        cui_disclosure_handler handler = {bridge_observe_disclosure, &observations};
         bool changed;
         if (config || node->disclosure_style || node->disclosure_headings ||
             node->disclosure_titles) {
@@ -8800,17 +8866,19 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                 .disabled = node->disabled,
                 .borderless = config && (config->flags & CUI_BRIDGE_DISCLOSURE_BORDERLESS_V1),
             };
-            changed = cui_collapsible_present_with_title_states(
-                          app->ui, node->id, &app->theme, title, &node->checked, options, paint,
-                          node->disclosure_titles ? &interactions : NULL, bridge_panel, &binding,
-                          (cui_disclosure_handler){0})
-                          .changed;
+            changed =
+                cui_collapsible_present_with_title_states(
+                    app->ui, node->id, &app->theme, title, &node->checked, options, paint,
+                    node->disclosure_titles ? &interactions : NULL, bridge_panel, &binding, handler)
+                    .changed;
         } else {
-            changed = cui_collapsible(app->ui, node->id, &app->theme, title, &node->checked,
-                                      node->disabled, bridge_panel, &binding);
+            changed = cui_collapsible_events(app->ui, node->id, &app->theme, title, &node->checked,
+                                             (cui_collapsible_options){.disabled = node->disabled},
+                                             bridge_panel, &binding, handler)
+                          .changed;
         }
         if (changed)
-            bridge_change(app, slot);
+            bridge_disclosure_change(app, slot, slot, previous, evidence);
     } else if (node->kind == CUI_BRIDGE_ALERT) {
         cui_alert_options options = {.kind = CUI_ALERT_INFO,
                                      .title = cui_string(node->text),
@@ -9420,7 +9488,7 @@ uint32_t cui_bridge_notification_versions(void) {
     (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |       \
      CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |                        \
      CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
-     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1)
+     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1)
 
 static const uint32_t bridge_supported_value_payloads =
     BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |

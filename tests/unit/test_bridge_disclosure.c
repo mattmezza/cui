@@ -402,6 +402,160 @@ static void test_interaction_headings(void) {
     cui_bridge_destroy(app);
 }
 
+static bool same_handle(cui_bridge_node left, cui_bridge_node right) {
+    return left.slot == right.slot && left.generation == right.generation;
+}
+
+static cui_bridge_app *notification_app(uint32_t capacity) {
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .width = 480,
+                                  .height = 420,
+                                  .max_events = capacity};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    return app;
+}
+
+static cui_bridge_notification_v1 poll_disclosure(cui_bridge_app *app, uint32_t mask) {
+    cui_bridge_notification_v1 event;
+    char text = 'X';
+    uint32_t need = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, &text, 1,
+                                                 &need) == CUI_BRIDGE_OK);
+    assert(need == 1 && text == 0 && event.text_length == 0 && event.legacy.text_length == 0);
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence &&
+           event.frame_sequence == event.legacy.frame_sequence &&
+           same_handle(event.node, event.legacy.node));
+    return event;
+}
+
+static void expect_disclosure(cui_bridge_app *app, cui_bridge_node owner, cui_bridge_node node,
+                              uint16_t previous, uint16_t expanded, uint16_t source,
+                              uint32_t index) {
+    cui_bridge_notification_v1 event = poll_disclosure(app, CUI_BRIDGE_VALUE_DISCLOSURE_V1);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE);
+    assert(event.node_kind ==
+           (same_handle(owner, node) ? CUI_BRIDGE_COLLAPSIBLE : CUI_BRIDGE_ITEM));
+    assert(same_handle(event.node, node) && event.legacy.checked == expanded &&
+           !event.legacy.selected.slot && !event.legacy.selected.generation);
+    cui_bridge_disclosure_notice_v1 notice = event.payload.disclosure;
+    assert(same_handle(notice.owner, owner));
+    assert(notice.previous == previous && notice.expanded == expanded && notice.source == source);
+    assert(notice.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) &&
+           notice.event_index == index);
+}
+
+static void test_typed_disclosure_notifications(void) {
+    assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_DISCLOSURE_V1);
+    cui_bridge_app *app = notification_app(8);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node accordion = create(app, root, CUI_BRIDGE_ACCORDION, "Accordion");
+    cui_bridge_node alpha = create(app, accordion, CUI_BRIDGE_ITEM, "Alpha");
+    cui_bridge_node beta = create(app, accordion, CUI_BRIDGE_ITEM, "Beta");
+    cui_bridge_node card = create(app, root, CUI_BRIDGE_COLLAPSIBLE, "Card");
+    cui_bridge_node child = create(app, card, CUI_BRIDGE_BUTTON, "Child");
+    assert(cui_bridge_set_text(app, child, "Child") == CUI_BRIDGE_OK);
+    cui_bridge_disclosure_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_DISCLOSURE_SINGLE_V1 | CUI_BRIDGE_DISCLOSURE_ALLOW_COLLAPSE_V1,
+    };
+    assert(cui_bridge_disclosure_configure_v1(app, accordion, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, beta, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, beta, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, card, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+
+    pointer(app, alpha, CUI_BRIDGE_POINTER_DOWN);
+    pointer(app, alpha, CUI_BRIDGE_POINTER_UP);
+    step(app);
+    /* The reducer closes Beta first. The bridge keeps its Item order. */
+    expect_disclosure(app, accordion, alpha, 0, 1, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    expect_disclosure(app, accordion, beta, 1, 0, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    expect_empty(app);
+    pointer(app, beta, CUI_BRIDGE_POINTER_DOWN);
+    pointer(app, beta, CUI_BRIDGE_POINTER_UP);
+    step(app);
+    expect_empty(app);
+    activate(app, alpha);
+    activate(app, alpha);
+    step(app);
+    expect_empty(app); /* Accordion's two writes cancel. */
+
+    pointer(app, child, CUI_BRIDGE_POINTER_DOWN);
+    pointer(app, child, CUI_BRIDGE_POINTER_UP);
+    activate(app, card);
+    activate(app, card);
+    step(app);
+    cui_bridge_notification_v1 event = poll_disclosure(app, CUI_BRIDGE_VALUE_DISCLOSURE_V1);
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_NONE && same_handle(event.node, child));
+    /* Collapsible keeps its aggregate pulse and the last toggle's evidence. */
+    expect_disclosure(app, card, card, 1, 1, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 3);
+    expect_empty(app);
+
+    assert(
+        cui_queue_accessibility_action(app->ui, app->nodes[card.slot].id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    expect_disclosure(app, card, card, 1, 0, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    expect_empty(app);
+
+    activate(app, card);
+    step(app);
+    event = poll_disclosure(app, CUI_BRIDGE_VALUE_SELECTION_V1);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY && same_handle(event.node, card) &&
+           event.legacy.checked == 1);
+    pointer(app, child, CUI_BRIDGE_POINTER_DOWN);
+    pointer(app, child, CUI_BRIDGE_POINTER_UP);
+    assert(cui_bridge_set_checked(app, card, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app); /* A closed panel's child is omitted. */
+    activate(app, card);
+    step(app);
+    assert(cui_bridge_node_remove(app, card) == CUI_BRIDGE_OK);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_disclosure_queue_capacity(void) {
+    cui_bridge_app *app = notification_app(1);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Root");
+    cui_bridge_node group = create(app, root, CUI_BRIDGE_ACCORDION, "Group");
+    cui_bridge_node alpha = create(app, group, CUI_BRIDGE_ITEM, "Alpha");
+    cui_bridge_node beta = create(app, group, CUI_BRIDGE_ITEM, "Beta");
+    step(app);
+    activate(app, beta);
+    activate(app, alpha);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    uint32_t opened;
+    assert(cui_bridge_get_checked(app, alpha, &opened) == CUI_BRIDGE_OK && opened == 1);
+    assert(cui_bridge_get_checked(app, beta, &opened) == CUI_BRIDGE_OK && opened == 1);
+    cui_bridge_notification_v1 event = {0};
+    uint32_t required = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_DISCLOSURE_V1,
+                                                 &event, NULL, 0,
+                                                 &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && event.struct_size == 0);
+    expect_disclosure(app, group, alpha, 0, 1, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 1);
+    expect_empty(app);
+    step(app);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -577,4 +731,6 @@ int main(void) {
     cui_bridge_destroy(app);
     test_heading_appearance();
     test_interaction_headings();
+    test_typed_disclosure_notifications();
+    test_disclosure_queue_capacity();
 }

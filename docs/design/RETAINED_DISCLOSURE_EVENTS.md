@@ -57,7 +57,7 @@ to observe individual writes using its existing operation-borrowed handler.
 | Surface | Planned support |
 | --- | --- |
 | Immediate C | Existing per-write observer. Preserve timing and invocation count. |
-| Retained C | First slice. Add the opt-in typed aggregate via the existing manual queue view. |
+| Retained C | Implemented. The opt-in typed aggregate uses the existing manual queue view. [C preferences workspace](../../bindings/bridge/examples/disclosure_preferences.c) |
 | Python and JS/TS | Later slice. Add an owning manual view, capability check, and optional handler on the Accordion or Collapsible. JS/TS also need addon negotiation and declarations. |
 | Go and Rust | Later slices. Add the same owner route and manual view. Go owns the snapshot. Rust borrows it for the call and supports cloning. Exercise bundled, shared and released older providers. |
 
@@ -81,10 +81,11 @@ offers a migration path without a new input dispatcher or ownership model.
 
 The immediate disclosure, styled bridge, bridge preferences example,
 Attachment actions, Tree notifications and value notification baselines
-passed on a private X11 display. The C slice will cover actual pointer,
-keyboard and injected accessibility input, provider projection and ABI size,
-single-open ordering, multi-toggle aggregation, disabled and silent setter
-behavior, unrelated child events, capacity, and removal. Language slices will
+passed on a private X11 display. The C tests cover actual pointer, keyboard
+and injected accessibility input, legacy projection, single-open ordering,
+multi-toggle aggregation, disabled and silent setter behavior, unrelated
+child events, capacity, and removal. A compile-time assertion preserves the
+existing payload size and alignment limit. The language slices will
 exercise callback/result coexistence, ordinary fallback, and ownership using
 small runnable preferences panels. Physical accessibility verification is
 separate from injected input.

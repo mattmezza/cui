@@ -1,6 +1,6 @@
 # CUI beta roadmap
 
-Updated: **2026-11-28** · Status: **working alpha; beta scope unfinished**.
+Updated: **2026-11-29** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
@@ -307,7 +307,7 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 | [ ] | Shadows and backgrounds | Complete root, nested-part and popup shadow ownership across components/bindings; finish gradients and renderer support, clipping, opacity, resource limits and failure behavior. Preserve legacy rendering. |
 | [ ] | Typography and design tokens | Complete font-family/provider, weights/stretch/axes, tracking, line-height, wrapping and alignment coverage. The native C missing-glyph policy is verified with software and SDL software V1/V2. Retained C, Python, JS/TS, Go and Rust can configure it on SDL with bidi text. Verify sizes, spacing, rounding and gradient text across advertised hosts and bindings. |
 | [ ] | Events and async UX | All 78 C families have a documented event disposition and compatibility contract. The optional Linux async example has offline worker and transport tests. Extend foreign bindings and platform/accessibility proof within the documented contracts. [Event coverage](docs/design/COMPONENT_EVENTS_REMAINING.md) · [Async example](examples/async_fetch/README.md) |
-| [ ] | Touch, states and scrollbars | One retained C API styles the scrollbar on 19 bounded owners. Headless coverage includes independent overrides, hidden scrolling and auto-hide. Complete remaining bounded layouts, language helpers, physical touch and pointer acceptance, pan/pinch, custom cursors and disabled/loading/inert and hover/pressed/focus states wherever applicable. [Scrollbar guide](docs/SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) |
+| [ ] | Touch, states and scrollbars | One retained C API styles the scrollbar on 21 bounded owners. Tabs supports both axes, manual activation and an overflow menu. List supports a visible-row limit. Headless tests cover focus, selection and hidden scrolling. Physical touch and pointer acceptance, pan/pinch, custom cursors and enabled, disabled, loading and inert state checks remain open where applicable. Language helpers are follow-up. [Scrollbar guide](docs/SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) · [Bounded Tabs and List](docs/CHOICE.md#bounded-tabs-and-list-in-retained-c) |
 | [ ] | Accessibility and preferences | Complete semantic/adapter gaps and native system theme/contrast/reduced-motion observation. Real assistive-technology acceptance remains separate from semantic snapshot tests. |
 | [ ] | Native windows and platforms | Verify Linux host lifecycle, DPI, hidden startup, renderer recovery and installed consumers for the first beta. Track macOS and Windows acceptance as follow-up and preserve Retina and static-linking work. |
 | [ ] | Language authoring | Follow-up. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |

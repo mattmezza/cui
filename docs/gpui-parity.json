@@ -7528,11 +7528,21 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Stable keyed single/multiple selection, per-event activations, roving keyboard/typeahead, disabled items, semantic options and bounded visible window tested. remote data, full virtualization remain pending."
+        "Stable keyed single/multiple selection, per-event activations, roving keyboard/typeahead, disabled items, semantic options and bounded visible window tested. The retained C visible-row limit uses the standard 64 Items. Remote data, full virtualization and bounded-list language APIs remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "bounded retained C List with shared scrollbar style",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_scrollbar_style.c",
+            "bindings/bridge/examples/choice_workspace.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless retained C verifies windowed semantics, visible and hidden scrollbar paint, wheel and touch scrolling, keyboard reveal, committed selection and unbounded restoration."
+        },
         {
           "name": "targeted accessibility activation of single and multiple options",
           "status": "tested",
@@ -8126,7 +8136,7 @@
             "tests/unit/test_bridge_scrollbar_style.c",
             "docs/SCROLLBAR_APPEARANCE.md"
           ],
-          "scope": "Headless C verifies per-owner track and thumb paint, fade, reduced motion, nested style isolation, live reset, hidden wheel input and appearance on 19 retained component kinds."
+          "scope": "Headless C verifies per-owner track and thumb paint, fade, reduced motion, nested style isolation, live reset, hidden input and appearance on 21 retained component kinds."
         },
         {
           "name": "scroll bounds and nested clipping",
@@ -8626,11 +8636,21 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Stable-ID selection, keyboard navigation, five variants, custom body slots/close composition, measured UTF-8 ellipsis, wheel scrolling, overflow menu, application-applied drag requests, explicit/selected reveal and interactive scrollbars tested. Custom body width caps preserve short content and clip oversized bodies from the first frame. Structured per-item slots and text shaping remain incomplete. Cross-strip drag/autoscroll are not APIs in the frozen source."
+        "Stable-ID selection, keyboard navigation, five variants, custom body slots/close composition, measured UTF-8 ellipsis, wheel scrolling, overflow menu, application-applied drag requests, explicit/selected reveal and interactive scrollbars tested. Retained C supports optional bounded horizontal and vertical strips. Custom body width caps preserve short content and clip oversized bodies from the first frame. Structured retained per-item slots, text shaping and language layout APIs remain incomplete. Cross-strip drag/autoscroll are not APIs in the frozen source."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "bounded retained C tab strip with overflow menu",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_scrollbar_style.c",
+            "bindings/bridge/examples/choice_workspace.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless retained C verifies both orientations, custom and hidden bars, touch scrolling, selected tab reveal after resizing, keyboard activation, overflow selection, panel composition and reset."
+        },
         {
           "name": "targeted accessibility activation and focus",
           "status": "tested",

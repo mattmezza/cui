@@ -1050,6 +1050,13 @@ Icon collapse omits the slots and retains their handles. See the
 `bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands
 in `docs/SIDEBAR.md`.
 
+In retained C, use `cui_bridge_tabs_set_layout_v1` for a bounded horizontal
+or vertical strip. Set flags for manual activation and the All tabs menu.
+Use `cui_bridge_list_set_visible_rows_v1` for a bounded List. Both take
+per-node scrollbar styles and use the existing post-step selection queue.
+See `docs/CHOICE.md#bounded-tabs-and-list-in-retained-c` for the runnable
+Project Workspace example. The language builders expose the unbounded layouts.
+
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must
 explicitly clear for disabled if that is the intended result. Named selection

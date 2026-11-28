@@ -86,6 +86,11 @@ add_executable(bridge_sidebar_workspace_example ${CUI_BRIDGE_ROOT}/bindings/brid
 target_link_libraries(bridge_sidebar_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_sidebar_workspace_example)
 add_test(NAME bridge_sidebar_workspace_example COMMAND bridge_sidebar_workspace_example)
+add_executable(bridge_choice_workspace_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/choice_workspace.c)
+target_link_libraries(bridge_choice_workspace_example PRIVATE cui_bridge)
+cui_warnings(bridge_choice_workspace_example)
+add_test(NAME bridge_choice_workspace_example COMMAND bridge_choice_workspace_example)
 add_executable(test_bridge_notification_action ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_notification_action.c)
 target_link_libraries(test_bridge_notification_action PRIVATE cui cui_software)
 cui_warnings(test_bridge_notification_action)

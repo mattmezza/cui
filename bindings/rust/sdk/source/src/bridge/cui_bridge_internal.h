@@ -48,6 +48,7 @@ typedef struct bridge_disclosure_titles bridge_disclosure_titles;
 typedef struct bridge_kbd_owned bridge_kbd_owned;
 typedef struct bridge_dialog_owned bridge_dialog_owned;
 typedef struct bridge_popover_owned bridge_popover_owned;
+typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef enum {
     BRIDGE_STEPPER_BUTTONS,
     BRIDGE_STEPPER_FIXED,
@@ -204,6 +205,8 @@ typedef struct {
     uint16_t data_table_region;
     uint32_t data_table_row_key;
     cui_scrollbar_style *scrollbar_style;
+    bridge_tabs_owned *tabs;
+    uint32_t list_visible_rows;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;

@@ -29,7 +29,7 @@ TypeScript, Go and Rust.
 | Collapsible | `cui_collapsible`, optional `cui_collapsible_present` | open state, change, disabled | Child subtree is panel. [Retained C presentation](#style-retained-accordion-and-collapsible-from-c). |
 | Alert | `cui_alert` | copied title/message | Static informational alert |
 | RadioGroup | `cui_radio_group_present_with_content` | selected Item, description, change, disabled, optional animated selection and decorative children | Up to 64 Items |
-| Tabs | `cui_tabs` | selected Item, change, disabled | Up to 64 Items; Item subtree is panel |
+| Tabs | `cui_tabs` | selected Item, change, disabled | Up to 64 Items. Item subtree is the panel. [Bounded retained strip](CHOICE.md#bounded-tabs-and-list-in-retained-c). |
 | Accordion | `cui_accordion`, optional `cui_accordion_present` | per-Item open state, change, disabled | Up to 64 Items. [Retained C presentation and opening policy](#style-retained-accordion-and-collapsible-from-c). |
 | Item | Composite descriptor | label, disabled, optional panel children | Must belong to group |
 | Select | `cui_select` | selected Item, change, disabled | Up to 64 Items; viewport is app surface |
@@ -51,7 +51,7 @@ TypeScript, Go and Rust.
 | Tag | `cui_tag` | copied text | Default style |
 | Marker | `cui_marker` | copied text, retained state | Single text child |
 | Shimmer | `cui_shimmer_text` | copied text, retained state | Single line |
-| List | `cui_list` | selected Item, change, disabled | Up to 64 Items |
+| List | `cui_list` | selected Item, change, disabled | Up to 64 Items. [Optional visible-row limit](CHOICE.md#bounded-tabs-and-list-in-retained-c). |
 | Menu | `cui_menu` | menu Item action, change, disabled. Retained C and all five bindings can opt into [Item activations](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations). | Up to 64 leaf actions |
 | Pagination | `cui_pagination` | current page, total, change, disabled | One-based page, total <= 1,000,000. The retained bridge and language bindings add sizing, wrapping, page budgets, jump menus and localized navigation. [C](#configure-a-retained-pager-from-c) · [Python](BINDING_BUILDERS.md#configure-pagination-from-python) · [JS/TS](BINDING_BUILDERS.md#configure-pagination-from-javascript-and-typescript) · [Go](GO_BUILDERS.md#configure-pagination-from-go) · [Rust](RUST_BUILDERS.md#configure-pagination-from-rust). |
 | Rating | `cui_rating`, `cui_rating_present` | Value, maximum, queued change and disabled. Opt in to half steps, shared sizing, color and SVG masks. | Maximum 10. [Retained C example](#configure-a-retained-rating-from-c). |

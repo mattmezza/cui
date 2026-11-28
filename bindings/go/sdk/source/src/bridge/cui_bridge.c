@@ -2,6 +2,7 @@
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_kbd_internal.h"
 #include "../base/cui_table_internal.h"
+#include "../components/cui_choice_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_status_internal.h"
@@ -30,6 +31,13 @@ struct bridge_popover_owned {
     cui_bridge_popover_config_v1 config;
     uint64_t secondary_frame;
     bool secondary_pressed;
+};
+enum { BRIDGE_GROUP_MAX_ITEMS = 64 };
+struct bridge_tabs_owned {
+    cui_bridge_tabs_layout_v1 layout;
+    cui_tab_scroll_state scroll;
+    cui_tab_overflow overflow;
+    cui_id last_focus;
 };
 struct bridge_dialog_owned {
     cui_bridge_dialog_config_v1 config;
@@ -1399,6 +1407,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->resizable_slots);
     free(node->resizable_state);
     free(node->scrollbar_style);
+    free(node->tabs);
     bridge_text_view_free(node->text_view);
     bridge_chart_free(node->chart);
     bridge_data_table_free(node->owner, node->data_table);
@@ -1470,6 +1479,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->virtual_list = NULL;
     node->sidebar = NULL;
     node->scrollbar_style = NULL;
+    node->tabs = NULL;
     node->speech = NULL;
     node->questionnaire = NULL;
     node->dock = NULL;
@@ -4588,6 +4598,8 @@ uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind) {
     case CUI_BRIDGE_EDITOR:
     case CUI_BRIDGE_TEXT_VIEW:
     case CUI_BRIDGE_COMMAND:
+    case CUI_BRIDGE_TABS:
+    case CUI_BRIDGE_LIST:
     case CUI_BRIDGE_MENU:
     case CUI_BRIDGE_DROPDOWN_BUTTON:
     case CUI_BRIDGE_SELECT:
@@ -4657,6 +4669,76 @@ cui_bridge_status cui_bridge_set_scrollbar_style_v1(cui_bridge_app *app, cui_bri
         .reduced_motion = (style->flags & CUI_BRIDGE_SCROLLBAR_REDUCED_MOTION_V1) != 0,
     };
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_tabs_layout_v1) == 16 &&
+                   offsetof(cui_bridge_tabs_layout_v1, extent) == 12,
+               "Tabs layout V1 ABI");
+cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                const cui_bridge_tabs_layout_v1 *layout) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TABS)
+        return CUI_BRIDGE_INVALID_STATE;
+    bridge_tabs_owned *tabs = node->tabs;
+    if (!layout) {
+        if (tabs) {
+            cui_overlay_close(app->ui, &tabs->overflow.menu.overlay);
+            free(tabs);
+            node->tabs = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    const uint32_t valid_flags = CUI_BRIDGE_TABS_VERTICAL_V1 |
+                                 CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1 |
+                                 CUI_BRIDGE_TABS_OVERFLOW_MENU_V1;
+    if (layout->struct_size != sizeof *layout || layout->schema_version != 1 ||
+        (layout->flags & ~valid_flags) || !isfinite(layout->extent) || layout->extent <= 0 ||
+        layout->extent > 16384)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (tabs && tabs->layout.flags == layout->flags && tabs->layout.extent == layout->extent)
+        return CUI_BRIDGE_OK;
+    if (!tabs) {
+        tabs = calloc(1, sizeof *tabs);
+        if (!tabs)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        cui_tab_overflow_init(&tabs->overflow, node->id ^ UINT64_C(0xa7ce928dbe05f1c3),
+                              node->id ^ UINT64_C(0x4b3fdc93d8fc865e), NULL,
+                              BRIDGE_GROUP_MAX_ITEMS);
+        node->tabs = tabs;
+    }
+    if ((tabs->layout.flags ^ layout->flags) & CUI_BRIDGE_TABS_VERTICAL_V1)
+        tabs->scroll = (cui_tab_scroll_state){0};
+    else if (tabs->layout.extent != layout->extent)
+        tabs->scroll.last_selected = 0;
+    if (!(layout->flags & CUI_BRIDGE_TABS_OVERFLOW_MENU_V1))
+        cui_overlay_close(app->ui, &tabs->overflow.menu.overlay);
+    tabs->layout = *layout;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_list_set_visible_rows_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t rows) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_LIST)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (rows > BRIDGE_GROUP_MAX_ITEMS)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->list_visible_rows != rows) {
+        node->list_visible_rows = rows;
+        node->list_state.scroll_remainder = 0;
+        if (!rows)
+            node->list_state.first_visible = 0;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 
@@ -6761,7 +6843,6 @@ static void bridge_dock_content(cui_context *ui, uint64_t panel, void *user) {
     (void)panel;
     bridge_item_content(ui, user);
 }
-enum { BRIDGE_GROUP_MAX_ITEMS = 64 };
 typedef struct {
     cui_bridge_app *app;
     uint32_t slots[BRIDGE_GROUP_MAX_ITEMS];
@@ -7078,9 +7159,30 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 app->nodes[index].parent == slot)
                 selected = app->nodes[index].id;
         }
-        if (cui_tabs(app->ui, node->id, &app->theme, scratch->tabs, count, &selected,
-                     (cui_tabs_options){.disabled = node->disabled}, bridge_group_panel,
-                     &scratch->binding)) {
+        cui_tabs_options options = {.disabled = node->disabled};
+        bridge_tabs_owned *tabs = node->tabs;
+        if (tabs) {
+            options.vertical = (tabs->layout.flags & CUI_BRIDGE_TABS_VERTICAL_V1) != 0;
+            options.manual_activation =
+                (tabs->layout.flags & CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1) != 0;
+            options.scroll = &tabs->scroll;
+            options.bar_extent = tabs->layout.extent;
+            options.scrollbar = options.reveal_selected = true;
+            options.scrollbar_style = node->scrollbar_style;
+            if (tabs->layout.flags & CUI_BRIDGE_TABS_OVERFLOW_MENU_V1) {
+                options.overflow = &tabs->overflow;
+                options.overflow->entries = scratch->menu_entries;
+                options.overflow->options.popup.viewport =
+                    (cui_rect){0, 0, app->width, app->height};
+                options.overflow->options.popup.dt = cui_frame_delta(app->ui);
+            }
+        }
+        bool changed = cui_tabs_retain_focus_reveal(
+            app->ui, node->id, &app->theme, scratch->tabs, count, &selected, options,
+            bridge_group_panel, &scratch->binding, tabs ? &tabs->last_focus : NULL);
+        if (options.overflow)
+            options.overflow->entries = NULL;
+        if (changed) {
             for (size_t i = 0; i < count; i++)
                 if (scratch->tabs[i].id == selected)
                     node->value = scratch->binding.slots[i];
@@ -7095,19 +7197,33 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 selected = app->nodes[index].id;
         }
         cui_menu_command command = {0};
-        bool changed =
-            node->kind == CUI_BRIDGE_LIST
-                ? cui_list(app->ui, node->id, &app->theme, scratch->tabs, count, &selected,
-                           &node->list_state, (cui_list_options){0})
-                : cui_menu_events(
-                      app->ui, node->id, &app->theme, cui_string(node->text), scratch->tabs, count,
-                      &selected, &node->choice_popup,
-                      (cui_choice_popup_options){.disabled = node->disabled,
-                                                 .viewport = {0, 0, app->width, app->height},
-                                                 .dt = .016f,
-                                                 .scrollbar_style = node->scrollbar_style},
-                      (cui_menu_command_handler){bridge_capture_menu_command, &command})
-                      .legacy_activated;
+        bool changed;
+        if (node->kind == CUI_BRIDGE_LIST) {
+            cui_list_options options = {0};
+            cui_scrollbar_style scrollbar;
+            if (node->list_visible_rows) {
+                scrollbar = node->scrollbar_style ? *node->scrollbar_style : app->theme.scrollbar;
+                if (scrollbar.visibility == CUI_SCROLLBAR_INHERIT)
+                    scrollbar.visibility = CUI_SCROLLBAR_VISIBLE;
+                options = (cui_list_options){.disabled = node->disabled,
+                                             .visible_begin = node->list_state.first_visible,
+                                             .visible_count = node->list_visible_rows,
+                                             .dt = cui_frame_delta(app->ui),
+                                             .scrollbar_style = &scrollbar};
+            }
+            changed = cui_list(app->ui, node->id, &app->theme, scratch->tabs, count, &selected,
+                               &node->list_state, options);
+        } else {
+            changed = cui_menu_events(
+                          app->ui, node->id, &app->theme, cui_string(node->text), scratch->tabs,
+                          count, &selected, &node->choice_popup,
+                          (cui_choice_popup_options){.disabled = node->disabled,
+                                                     .viewport = {0, 0, app->width, app->height},
+                                                     .dt = .016f,
+                                                     .scrollbar_style = node->scrollbar_style},
+                          (cui_menu_command_handler){bridge_capture_menu_command, &command})
+                          .legacy_activated;
+        }
         if (changed) {
             for (size_t i = 0; i < count; i++)
                 if (scratch->tabs[i].id == selected)

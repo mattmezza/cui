@@ -315,12 +315,263 @@ static void test_surface(cui_bridge_kind kind, bool composed) {
     cui_bridge_destroy(app);
 }
 
+static const cui_semantic *choice_semantic(cui_bridge_app *app, cui_role role, cui_id id,
+                                           const char *name) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].role == role && (!id || nodes[i].id == id) &&
+            (!name || (nodes[i].name.length == strlen(name) &&
+                       !memcmp(nodes[i].name.data, name, nodes[i].name.length))))
+            return &nodes[i];
+    return NULL;
+}
+
+static void choice_click(cui_bridge_app *app, cui_rect hit) {
+    const float x = hit.x + hit.w / 2, y = hit.y + hit.h / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    step(app, .016f);
+}
+
+static void choice_key(cui_bridge_app *app, cui_bridge_key key) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, key, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, key, 0, 0) == CUI_BRIDGE_OK);
+    step(app, .016f);
+}
+
+static void choice_pan(cui_bridge_app *app, cui_rect area, float dx, float dy) {
+    const cui_event_type gesture[] = {CUI_EVENT_POINTER_DOWN, CUI_EVENT_POINTER_MOVE,
+                                      CUI_EVENT_POINTER_UP};
+    for (size_t i = 0; i < sizeof gesture / sizeof *gesture; ++i)
+        assert(cui_queue_event(app->ui, (cui_event){.type = gesture[i],
+                                                    .x = area.x + area.w * .7f + (i ? dx : 0),
+                                                    .y = area.y + area.h * .7f + (i ? dy : 0),
+                                                    .pointer_type = CUI_POINTER_TOUCH,
+                                                    .pointer_id = 18}));
+    step(app, .016f);
+}
+
+static void check_choice(cui_bridge_app *app, cui_bridge_node owner, cui_bridge_node selected,
+                         bool changed) {
+    cui_bridge_node actual;
+    assert(cui_bridge_get_selected(app, owner, &actual) == CUI_BRIDGE_OK);
+    assert(actual.slot == selected.slot && actual.generation == selected.generation);
+    uint32_t required;
+    char text[32];
+    cui_bridge_event_ex event;
+    cui_bridge_status status = cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required);
+    if (changed) {
+        assert(status == CUI_BRIDGE_OK && event.type == CUI_BRIDGE_EVENT_CHANGE);
+        assert(event.node.slot == owner.slot && event.selected.slot == selected.slot);
+        status = cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required);
+    }
+    assert(status == CUI_BRIDGE_EMPTY);
+}
+
+static void test_tabs_viewport(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node tabs = add(app, root, CUI_BRIDGE_TABS, "tabs", NULL);
+    cui_bridge_node first = add(app, tabs, CUI_BRIDGE_ITEM, "overview", "Overview");
+    cui_bridge_node second = add(app, tabs, CUI_BRIDGE_ITEM, "activity", "Activity");
+    cui_bridge_node third = add(app, tabs, CUI_BRIDGE_ITEM, "settings", "Settings");
+    add_rows(app, tabs, CUI_BRIDGE_ITEM, 9);
+    (void)add(app, second, CUI_BRIDGE_LABEL, "activity-panel", "Activity panel");
+    (void)add(app, third, CUI_BRIDGE_LABEL, "settings-panel", "Settings panel");
+    assert(cui_bridge_set_selected(app, tabs, first) == CUI_BRIDGE_OK);
+    cui_bridge_tabs_layout_v1 layout = {.struct_size = sizeof layout,
+                                        .schema_version = 1,
+                                        .flags = CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1 |
+                                                 CUI_BRIDGE_TABS_OVERFLOW_MENU_V1,
+                                        .extent = 175};
+    assert(cui_bridge_tabs_set_layout_v1(app, root, &layout) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    layout.extent = INFINITY;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_INVALID_ARGUMENT);
+    layout.extent = 175;
+    cui_bridge_scrollbar_style_v1 skin = style(CUI_BRIDGE_SCROLLBAR_VISIBLE_V1);
+    assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    step(app, .016f);
+    const cui_semantic *viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->bounds.w == 175 && viewport->details.scroll_max_x > 0);
+    assert(color_rect(thumb, true) && color_rect(thumb, true)->bounds.h == 14);
+    assert(choice_semantic(app, CUI_ROLE_TABPANEL, 0, "Overview"));
+    const cui_semantic *tab = choice_semantic(app, CUI_ROLE_TAB, 0, "Overview");
+    assert(tab);
+    choice_click(app, tab->bounds);
+    choice_key(app, CUI_BRIDGE_KEY_RIGHT);
+    tab = choice_semantic(app, CUI_ROLE_TAB, 0, "Activity");
+    assert(tab && tab->focused);
+    check_choice(app, tabs, first, false);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    check_choice(app, tabs, second, true);
+    assert(choice_semantic(app, CUI_ROLE_TABPANEL, 0, "Activity"));
+
+    const cui_semantic *overflow = choice_semantic(app, CUI_ROLE_BUTTON, 0, "All tabs");
+    assert(overflow);
+    choice_click(app, overflow->bounds);
+    step(app, .016f);
+    const cui_semantic *settings = choice_semantic(app, CUI_ROLE_MENUITEM, 0, "Settings");
+    assert(settings);
+    choice_click(app, settings->bounds);
+    check_choice(app, tabs, third, true);
+    assert(choice_semantic(app, CUI_ROLE_TABPANEL, 0, "Settings"));
+
+    skin.visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1;
+    assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    assert(!color_rect(thumb, false));
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->details.scroll_x > 0);
+    const float before = viewport->details.scroll_x;
+    choice_pan(app, viewport->bounds, -50, 0);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->details.scroll_x > before);
+    check_choice(app, tabs, third, false);
+
+    layout.extent = 500;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport);
+    assert(cui_bridge_queue_scroll(app, viewport->bounds.x + 20, viewport->bounds.y + 8, 20, 0) ==
+           CUI_BRIDGE_OK);
+    step(app, .016f);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->details.scroll_x == 0);
+    layout.extent = 140;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->details.scroll_x > 0);
+    check_choice(app, tabs, third, false);
+    assert(cui_queue_accessibility_action(app->ui, app->nodes[first.slot].id,
+                                          CUI_ACCESSIBILITY_FOCUS));
+    step(app, .016f);
+    tab = choice_semantic(app, CUI_ROLE_TAB, 0, "Overview");
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(tab && tab->focused && viewport && viewport->details.scroll_x == 0);
+    check_choice(app, tabs, third, false);
+
+    layout.flags |= CUI_BRIDGE_TABS_VERTICAL_V1;
+    layout.extent = 100;
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    skin.visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1;
+    assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    step(app, .016f);
+    viewport = choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport");
+    assert(viewport && viewport->bounds.h == 100 && viewport->details.scroll_max_y > 0 &&
+           viewport->details.scroll_x == 0);
+    assert(color_rect(thumb, true) && color_rect(thumb, true)->bounds.w == 14);
+    overflow = choice_semantic(app, CUI_ROLE_BUTTON, 0, "All tabs");
+    assert(overflow);
+    choice_click(app, overflow->bounds);
+    assert(choice_semantic(app, CUI_ROLE_MENUITEM, 0, "Settings"));
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, NULL) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    assert(!choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport"));
+    assert(!choice_semantic(app, CUI_ROLE_MENUITEM, 0, "Settings"));
+    assert(!color_rect(thumb, false));
+    check_choice(app, tabs, third, false);
+    assert(cui_bridge_node_remove(app, tabs) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static void test_list_viewport(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node list = add(app, root, CUI_BRIDGE_LIST, "list", NULL);
+    cui_bridge_node first = add(app, list, CUI_BRIDGE_ITEM, "first", "First");
+    add_rows(app, list, CUI_BRIDGE_ITEM, 12);
+    cui_bridge_node last = add(app, list, CUI_BRIDGE_ITEM, "last", "Last");
+    assert(cui_bridge_set_selected(app, list, first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_list_set_visible_rows_v1(app, root, 4) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_list_set_visible_rows_v1(app, list, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_list_set_visible_rows_v1(app, list, 65) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_scrollbar_style_v1 skin = style(CUI_BRIDGE_SCROLLBAR_VISIBLE_V1);
+    assert(cui_bridge_set_scrollbar_style_v1(app, list, &skin) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    step(app, .016f);
+    const cui_id id = app->nodes[list.slot].id;
+    const cui_semantic *box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && box->details.scroll_max_y > 0 && box->details.scroll_y == 0);
+    assert(!choice_semantic(app, CUI_ROLE_OPTION, 0, "Last"));
+    assert(color_rect(thumb, true) && color_rect(thumb, true)->bounds.w == 14);
+    skin.visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1;
+    assert(cui_bridge_set_scrollbar_style_v1(app, list, &skin) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    assert(!bar_for(app, list, true) && !color_rect(thumb, false));
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box);
+    const float x = box->bounds.x + 30, y = box->bounds.y + 24;
+    assert(cui_bridge_queue_scroll(app, x, y, 0, -3) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && box->details.scroll_y > 0 && !choice_semantic(app, CUI_ROLE_OPTION, 0, "First"));
+    const float after_wheel = box->details.scroll_y;
+    step(app, .016f);
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && box->details.scroll_y == after_wheel);
+    choice_pan(app, box->bounds, 0, -50);
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && box->details.scroll_y > after_wheel);
+    check_choice(app, list, first, false);
+
+    assert(cui_bridge_queue_scroll(app, x, y, 0, -3) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    const cui_semantic *row = choice_semantic(app, CUI_ROLE_OPTION, 0, "Row 9");
+    assert(row);
+    choice_click(app, row->bounds);
+    cui_bridge_node focused;
+    assert(cui_bridge_get_selected(app, list, &focused) == CUI_BRIDGE_OK);
+    assert(focused.slot != first.slot && focused.slot != last.slot);
+    check_choice(app, list, focused, true);
+    choice_key(app, CUI_BRIDGE_KEY_END);
+    row = choice_semantic(app, CUI_ROLE_OPTION, 0, "Last");
+    assert(row && row->focused);
+    check_choice(app, list, focused, false);
+    choice_key(app, CUI_BRIDGE_KEY_ENTER);
+    check_choice(app, list, last, true);
+    row = choice_semantic(app, CUI_ROLE_OPTION, 0, "Row 11");
+    assert(row);
+    const cui_id target = row->id;
+    assert(cui_queue_accessibility_action(app->ui, target, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app, .016f);
+    cui_bridge_node accessible;
+    assert(cui_bridge_get_selected(app, list, &accessible) == CUI_BRIDGE_OK);
+    assert(app->nodes[accessible.slot].id == target);
+    check_choice(app, list, accessible, true);
+    assert(cui_bridge_set_selected(app, list, last) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, list, 1) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && box->disabled);
+    assert(cui_bridge_queue_scroll(app, x, y, 0, 5) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    assert(choice_semantic(app, CUI_ROLE_OPTION, 0, "Last"));
+    check_choice(app, list, last, false);
+
+    assert(cui_bridge_list_set_visible_rows_v1(app, list, 0) == CUI_BRIDGE_OK);
+    step(app, .016f);
+    box = choice_semantic(app, CUI_ROLE_LISTBOX, id, NULL);
+    assert(box && !box->details.scrollable && choice_semantic(app, CUI_ROLE_OPTION, 0, "First"));
+    check_choice(app, list, last, false);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
-    assert(!cui_bridge_scrollbar_style_supported_v1(CUI_BRIDGE_LIST));
-    assert(!cui_bridge_scrollbar_style_supported_v1(CUI_BRIDGE_TABS));
+    assert(cui_bridge_scrollbar_style_supported_v1(CUI_BRIDGE_LIST));
+    assert(cui_bridge_scrollbar_style_supported_v1(CUI_BRIDGE_TABS));
+    assert(!cui_bridge_scrollbar_style_supported_v1(CUI_BRIDGE_TABLE));
     assert(!cui_bridge_scrollbar_style_supported_v1(UINT32_MAX));
     test_scrollable();
     test_auto_hide();
+    test_tabs_viewport();
+    test_list_viewport();
     const cui_bridge_kind kinds[] = {CUI_BRIDGE_SIDEBAR,   CUI_BRIDGE_VIRTUAL_LIST,
                                      CUI_BRIDGE_TREE,      CUI_BRIDGE_DATA_TABLE,
                                      CUI_BRIDGE_CAROUSEL,  CUI_BRIDGE_MESSAGE_SCROLLER,

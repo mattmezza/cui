@@ -2769,6 +2769,7 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 
 
 
+
 #include <math.h>
 /* Private Base reducer forwarding; not an application-facing List facade. */
 bool cui_choice_private_list_events(cui_context *, const cui_choice_item *, size_t, cui_id *,
@@ -3209,7 +3210,8 @@ static void cui_tab_overflow_artwork(cui_context *ui, const cui_choice_item *ite
 static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *theme,
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
-                            cui_tabs_handler handler, cui_tabs_event_result *events) {
+                            cui_tabs_handler handler, cui_tabs_event_result *events,
+                            cui_id *last_focus) {
     if (!theme || !items || !selected || !cui_design_valid(options.design_size) ||
         !cui_tabs_shadow_policy_valid(options))
         return false;
@@ -3293,6 +3295,16 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
     }
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
+        if (last_focus) {
+            cui_id focused = cui_focused(ui);
+            if (focused && focused != *last_focus && !scroll->reveal_id && !options.disabled)
+                for (size_t i = 0; i < count; ++i)
+                    if (items[i].id == focused && !items[i].disabled) {
+                        scroll->reveal_id = focused;
+                        break;
+                    }
+            *last_focus = focused;
+        }
         if (options.reveal_selected && scroll->last_selected != *selected && !scroll->reveal_id)
             scroll->reveal_id = *selected;
         scroll->last_selected = *selected;
@@ -3645,7 +3657,14 @@ bool cui_tabs(cui_context *ui, cui_id container, const cui_theme *theme,
               const cui_choice_item *items, size_t count, cui_id *selected,
               cui_tabs_options options, cui_tab_panel_fn panel, void *user) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL);
+                           (cui_tabs_handler){0}, NULL, NULL);
+}
+bool cui_tabs_retain_focus_reveal(cui_context *ui, cui_id container, const cui_theme *theme,
+                                  const cui_choice_item *items, size_t count, cui_id *selected,
+                                  cui_tabs_options options, cui_tab_panel_fn panel, void *user,
+                                  cui_id *last_focus) {
+    return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
+                           (cui_tabs_handler){0}, NULL, last_focus);
 }
 cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const cui_theme *theme,
                                       const cui_choice_item *items, size_t count, cui_id *selected,
@@ -3655,7 +3674,7 @@ cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const c
     if (!ui || !container || !selected)
         return result;
     result.changed = cui_tabs_common(ui, container, theme, items, count, selected, options, panel,
-                                     panel_user, handler, &result);
+                                     panel_user, handler, &result, NULL);
     return result;
 }
 

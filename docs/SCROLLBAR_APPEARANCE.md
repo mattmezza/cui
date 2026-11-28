@@ -166,13 +166,14 @@ Use `cui_bridge_scrollbar_style_supported_v1(kind)` for capability discovery.
 The retained C owners are:
 
 - Scrollable, Sidebar, VirtualList, Tree, DataTable, Carousel and MessageScroller.
-- Textarea, Editor, TextView and Command.
+- Textarea, Editor, TextView, Command, Tabs and List.
 - Menu, DropdownButton, Select and ComboBox.
 - Dialog, AlertDialog, Sheet and Popover.
 
 An overflow region and its axes come from the component's layout. A style
-leaves those choices and the component's interaction records intact. Table,
-standalone List and Tabs need a bounded scrolling owner in retained C.
+leaves those choices and the component's interaction records intact.
+Tabs and List must opt into [bounded retained layouts](CHOICE.md#bounded-tabs-and-list-in-retained-c).
+Wrap a basic retained Table in a Scrollable to give it a viewport.
 Dedicated style setters in Python, JavaScript, TypeScript, Go and Rust
 remain open. The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
 uses an idle-hiding thumb on its pinned Sidebar.

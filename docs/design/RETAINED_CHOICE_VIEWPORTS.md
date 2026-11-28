@@ -13,8 +13,10 @@ extent, orientation, manual activation and optional All tabs menu. The extent is
 the strip width on a horizontal layout and height on a vertical one. It excludes
 the All tabs button and the selected panel. The retained state owns offset and
 popup state. Menu entries use the bridge's existing per-submission group
-scratch. Use existing stable Item IDs and the styled Tabs reducer to reveal
-focus and selected tabs. Resetting the layout restores the existing path and
+scratch. Use existing stable Item IDs and reveal geometry. On a retained
+focus transition, reveal the focused tab before painting with a private
+styled path. Immediate C keeps its existing explicit and selected reveal.
+Resetting the layout restores the existing path and
 closes any overflow popup. Changing axes resets the previous axis offset.
 
 Give retained List a maximum visible row count with zero restoring the existing

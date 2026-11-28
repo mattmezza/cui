@@ -2524,6 +2524,25 @@ typedef struct {
 CUI_BRIDGE_API uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scrollbar_style_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_scrollbar_style_v1 *);
+enum {
+    CUI_BRIDGE_TABS_VERTICAL_V1 = 1u << 0,
+    CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1 = 1u << 1,
+    CUI_BRIDGE_TABS_OVERFLOW_MENU_V1 = 1u << 2
+};
+typedef struct {
+    uint32_t struct_size, schema_version; /* Exact size and version 1. */
+    uint32_t flags;
+    float extent; /* Strip width or height in logical pixels, positive and at most 16384. */
+} cui_bridge_tabs_layout_v1;
+/* Copies a bounded tab strip layout between steps. The extent excludes the
+ * overflow button and the selected panel. NULL restores the unbounded strip. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *, cui_bridge_node,
+                                                               const cui_bridge_tabs_layout_v1 *);
+/* Limit List to 1..64 visible Item rows. Zero restores the unbounded list.
+ * Layout and scrolling do not change the current selection. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_list_set_visible_rows_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     uint32_t rows);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *, cui_bridge_node,
                                                               float width, float height);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_selected(cui_bridge_app *, cui_bridge_node group,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets. An opt-in root-built shared SDL provider on Linux connects retained apps to AT-SPI. The native C ABI fixture verifies X11 delivery. Prebuilt language SDKs and built-in Go/Rust static providers omit this adapter. Per-node scrollbar styling is available on 19 retained kinds in C. The language builders keep their existing scrolling defaults.",
+  "scope": "Language authoring coverage. Python, JavaScript, TypeScript, Go and Rust can read supported typed interaction categories in one poll. Component marks describe tested subsets. An opt-in root-built shared SDL provider on Linux connects retained apps to AT-SPI. The native C ABI fixture verifies X11 delivery. Prebuilt language SDKs and built-in Go/Rust static providers omit this adapter. Per-node scrollbar styling is available on 21 retained kinds in C. The language builders keep their existing scrolling defaults.",
   "bridge_node_kinds": 82,
   "additional_kinds": [
     "Row",
@@ -791,7 +791,8 @@
       },
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
-        "Option accessibility input is a C host action. The language builders do not expose action injection."
+        "Option accessibility input is a C host action. The language builders do not expose action injection.",
+        "The bounded rows option and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded List."
       ]
     },
     {
@@ -1022,7 +1023,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step."
+        "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
+        "The bounded strip, alternate orientation, manual activation, overflow menu and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded horizontal strip."
       ]
     },
     {

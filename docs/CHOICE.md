@@ -75,6 +75,55 @@ toggle selection rules, and all five tab variants in all four themes. The
 sections below cover the optional overflow menu, label width caps and drag
 requests. Applications compose their own close control and removal policy.
 
+## Bounded Tabs and List in retained C
+
+Create Tabs and List with ordinary Item children. Apply the geometry on each
+owner after creation. Include `cui/cui_bridge.h`.
+
+```c
+const cui_bridge_tabs_layout_v1 strip = {
+    .struct_size = sizeof strip,
+    .schema_version = 1,
+    .flags = CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1 | CUI_BRIDGE_TABS_OVERFLOW_MENU_V1,
+    .extent = 270,
+};
+cui_bridge_status tab_status = cui_bridge_tabs_set_layout_v1(app, tabs, &strip);
+cui_bridge_status list_status = cui_bridge_list_set_visible_rows_v1(app, list, 4);
+```
+
+Set `CUI_BRIDGE_TABS_VERTICAL_V1` to measure the strip extent as a height.
+Otherwise it is a width. The selected tab's panel and the optional All tabs
+button sit outside the scrolling strip. In manual mode, moving focus reveals
+the tab and Enter or Space activates it. The All tabs menu also selects and
+reveals a tab. Call the layout setter again with a smaller extent when a host
+has less space. The selected tab is revealed again in the new extent.
+
+List shows up to the specified number of rows and scrolls when there are more.
+Arrow keys and Home/End move focus through the Items. Scrolling and moving
+focus keep the committed selection. Both widgets use the same retained
+selection queue. Read the selected Item after step using
+`cui_bridge_poll_event_ex` or the typed selection poll. The viewport and
+scrollbar settings do not produce selection records.
+
+Both controls show a bar on overflow by default. [Per-node appearance](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport)
+can hide it or change its track, thumb and idle behavior. Wheel and touch
+scrolling work with a hidden bar. Pass `NULL` for the tab layout or zero for
+the row limit to restore the unbounded path. Bounded List still uses the
+64-Item retained limit. For larger, variable-height data sets, see [VirtualList](VIRTUAL_LIST.md).
+The new geometry setters are available in C.
+
+The [Project Workspace example](../bindings/bridge/examples/choice_workspace.c)
+uses both viewports and updates a detail label after a project is selected.
+Build the native host as described in the [native starter guide](NATIVE_APP_STARTER.md).
+With the C bridge enabled, build and run the example from the project root.
+
+```sh
+cmake --build build --target bridge_choice_workspace_example
+./build/bridge_choice_workspace_example --native third_party/inter/Inter-Regular.otf
+```
+
+Run the executable without arguments for the headless example.
+
 ## List, Select and Menu
 
 `cui_dropdown_button` composes two adjacent, independently focusable actions: a

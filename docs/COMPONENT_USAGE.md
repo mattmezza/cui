@@ -937,9 +937,9 @@ API: `cui_dock_view_create`, `cui_dock_view_render`, `cui_dock_view_destroy`. [P
 
 **Interaction:** Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction.
 
-**Usage:** Keep keys stable; submit current items and selection, then handle activation/confirmation callbacks synchronously. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.
+**Usage:** Keep item keys stable. In immediate C, submit items and selection and handle activation callbacks synchronously. In retained C, use cui_bridge_list_set_visible_rows_v1 to bound the number of visible rows. The optional per-node scrollbar style leaves selection unchanged. In retained apps, observe the selected Item after step.
 
-API: `cui_list`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
+API: `cui_list`, `cui_bridge_list_set_visible_rows_v1`. [Public header](../include/cui/cui_choice.h) · [retained C header](../include/cui/cui_bridge.h) · [bounded retained layout](CHOICE.md#bounded-tabs-and-list-in-retained-c).
 
 Additional event includes: `cui/cui_list_events.h`.
 
@@ -1067,9 +1067,9 @@ API: `cui_status_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHR
 
 **Interaction:** Returns selection changes; cui_tab_panel_fn composes selected panel content.
 
-**Usage:** Submit tab descriptors and current selected key. For a bounded strip retain scroll state and specify bar_extent. The gallery and SDL3 adapter translate Shift plus vertical-only wheel into horizontal scrolling. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. Keep optional animation state across frames.
+**Usage:** Submit tab descriptors and the selected key. In immediate C, retain scroll state and specify bar_extent for a bounded strip. Retained C uses cui_bridge_tabs_set_layout_v1 for an opt-in strip extent, both axes, manual activation and the All tabs menu. The selected panel stays outside the strip. The gallery and SDL3 adapter translate Shift plus vertical-only wheel into horizontal scrolling. In retained apps, observe the selected Item after step.
 
-API: `cui_tabs`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
+API: `cui_tabs`, `cui_bridge_tabs_set_layout_v1`. [Public header](../include/cui/cui_choice.h) · [retained C header](../include/cui/cui_bridge.h) · [bounded retained layout](CHOICE.md#bounded-tabs-and-list-in-retained-c).
 
 Event API includes: `cui/cui_tabs_events.h`.
 

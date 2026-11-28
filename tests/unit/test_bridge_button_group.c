@@ -611,9 +611,9 @@ static void test_mixed_owned_payloads(void) {
     cui_bridge_button_group_notification_v1 note;
     char text[4];
     uint32_t selected_count = UINT32_MAX, text_required = UINT32_MAX;
-    assert(cui_bridge_poll_button_group_notification_v1(
-               app, sizeof note, CUI_BRIDGE_VALUE_TEXT_V1, &note, text, sizeof text, &text_required,
-               NULL, 0, &selected_count) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_button_group_notification_v1(app, sizeof note, CUI_BRIDGE_VALUE_TEXT_V1,
+                                                        &note, text, sizeof text, &text_required,
+                                                        NULL, 0, &selected_count) == CUI_BRIDGE_OK);
     assert(note.notification.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
            same(note.notification.node, input));
     assert(text_required == sizeof text && !strcmp(text, "Ada") && selected_count == 0 &&

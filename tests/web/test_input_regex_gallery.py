@@ -24,6 +24,14 @@ def serve(directory):
     return server
 
 
+def measure(*args):
+    return args[1] * args[2] * .6
+
+
+def unavailable(*_):
+    return 0
+
+
 def headless(directory, available):
     import wasmtime
     config = wasmtime.Config()
@@ -40,11 +48,19 @@ def headless(directory, available):
             with wasmtime.Module.from_file(engine, str(directory / 'gallery.wasm')) as module:
                 # Deterministic headless metrics match gallery's native fallback.
                 # Browser proof below independently uses actual Canvas metrics.
+                callbacks = {
+                    'measure': measure,
+                    'measure_styled': measure,
+                    'font_metrics': unavailable,
+                    # The WASI probe has no clipboard service.
+                    'clipboard_text': unavailable,
+                    'clipboard_write': unavailable,
+                }
                 for imported in module.imports:
                     if imported.module == 'host':
-                        assert imported.name in ('measure', 'measure_styled', 'font_metrics')
-                        callback = (lambda *args: 0) if imported.name == 'font_metrics' else (lambda *args: args[1] * args[2] * .6)
-                        linker.define(store, 'host', imported.name, wasmtime.Func(store, imported.type, callback))
+                        assert imported.name in callbacks, f'Unexpected gallery import {imported.name}'
+                        callback = wasmtime.Func(store, imported.type, callbacks[imported.name])
+                        linker.define(store, 'host', imported.name, callback)
                 e = linker.instantiate(store, module).exports(store)
                 def call(name, *args):
                     return e[name](store, *args)

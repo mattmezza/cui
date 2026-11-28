@@ -105,6 +105,7 @@ export class App {
   supports_menu_command_notifications(): boolean;
   /** Consume the shared FIFO with Menu and DropdownButton Item activations enabled. */
   poll_menu_command_notification_v1(): ValueNotificationV1 | MenuCommandNotificationV1 | undefined;
+  supports_command_notifications(): boolean;
   /** Optional typed categories. Undefined means the value-poll protocol is unavailable. */
   interaction_notification_categories_v1(): readonly InteractionNotificationCategoryV1[] | undefined;
   /** Read one record from the shared FIFO with all supported typed categories enabled. */
@@ -554,7 +555,18 @@ export function chart(key?: string,text?: string): Chart;
 export function table(key?: string,text?: string): Table;
 export function data_table(key?: string,text?: string): DataTable;
 export function plot(key?: string,text?: string): Plot;
-export interface Command extends Label, Composite {current_text(): string; selected(): Item | undefined; item_bounds(item: Item): Bounds; visual_size(width: number,height: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface Command extends Label, Composite {
+  current_text(): string;
+  selected(): Item | undefined;
+  item_bounds(item: Item): Bounds;
+  visual_size(width: number, height: number): this;
+  disabled(value?: boolean): this;
+  on_change(callback: (event: ChangeEvent) => void): this;
+  on_command_change(callback: ((this: Command, event: CommandChangeNotificationV1 & {readonly node: Command}) => void) | null): this;
+  on_command_activate(callback: ((this: Command, event: CommandActivationNotificationV1 & {
+    readonly node: Item; readonly relatedNode: Command;
+  }) => void) | null): this;
+}
 /** Main-axis width or height in logical pixels; zero uses the default 32. */
 export interface VirtualListRow {item: Item; extent: number}
 export type VirtualListAxis = 'vertical' | 'horizontal';
@@ -655,10 +667,19 @@ interface CommandNotificationBaseV1 extends NotificationBaseV1 {
   readonly source?: 'programmatic' | 'pointer' | 'keyboard' | 'accessibility';
   readonly eventIndex?: number;
 }
-export type CommandNotificationV1 = CommandNotificationBaseV1 & (
-  | {readonly reason: 'query' | 'selection'; readonly node?: Command; readonly relatedNode?: Item; readonly query: string}
-  | {readonly reason: 'activate'; readonly node?: Item; readonly relatedNode?: Command; readonly query?: undefined}
-);
+export type CommandChangeNotificationV1 = CommandNotificationBaseV1 & {
+  readonly reason: 'query' | 'selection';
+  readonly node?: Command;
+  readonly relatedNode?: Item;
+  readonly query: string;
+};
+export type CommandActivationNotificationV1 = CommandNotificationBaseV1 & {
+  readonly reason: 'activate';
+  readonly node?: Item;
+  readonly relatedNode?: Command;
+  readonly query?: undefined;
+};
+export type CommandNotificationV1 = CommandChangeNotificationV1 | CommandActivationNotificationV1;
 interface TreeChangeNotificationBaseV1 extends NotificationBaseV1 {
   readonly kind: 'tree-change';
   readonly source?: 'pointer' | 'keyboard' | 'accessibility';

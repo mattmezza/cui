@@ -55,8 +55,11 @@ changes.
    confirmation, keyboard and pointer evidence, manual polls, independent
    fallbacks, an older provider, removal and shutdown.
    [Python guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python)
-2. JavaScript and TypeScript, with the native addon's exact mask and unchanged
-   queue capacity behavior. Add declarations and headless examples.
+2. **Implemented.** JavaScript and TypeScript use the native addon's exact mask
+   and keep the ordinary queue's text limit for Menu and Command-only dispatch.
+   Tests cover compatibility with an older provider, legacy fallbacks, mixed
+   FIFO order, strict declarations and runnable headless examples.
+   [JavaScript and TypeScript guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-javascript-and-typescript)
 3. Go and Rust, with existing dispatch counts and borrowed/owned snapshots
    verified against shared and bundled providers.
 

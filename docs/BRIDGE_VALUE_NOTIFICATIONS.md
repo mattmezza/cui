@@ -596,8 +596,7 @@ drained.
 
 The Reports example types a query and confirms the selected action without
 a window. Pass `--font /path/to/font.ttf` to run it with an SDL-enabled
-bridge. JavaScript, TypeScript, Go and Rust currently use manual typed
-polling or ordinary callbacks.
+bridge.
 [Runnable example](../bindings/python/examples/command_callbacks.py)
 
 ```sh
@@ -605,8 +604,53 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
   python bindings/python/examples/command_callbacks.py
 ```
 
+### Handle Command events in JavaScript and TypeScript
+
+Use the matching Node addon and check `app.supports_command_notifications()`
+for the provider's V1 Command category. Register each handler on the Command.
+`on_command_change` receives `query` and `selection` snapshots. Their
+`node` is the Command and `relatedNode` can refer to the selected Item.
+`on_command_activate` receives an `activate` snapshot. Its `node` is the
+confirmed Item and `relatedNode` is the Command. A regular function receives
+the Command as `this` for both handlers.
+
+```javascript
+const {command, item, label} = require('@cui/native');
+const exportReport = item('export', 'Export report');
+const status = label('Choose a report action');
+const palette = command('Report actions').children(exportReport)
+  .on_command_change(event => {
+    if (event.reason === 'query') status.label(event.query || 'Choose a report action');
+  })
+  .on_command_activate(event => {
+    if (event.node === exportReport) status.label('Export selected');
+  });
+```
+
+`app.step()` returns the number of callbacks delivered. Changes use ordinary
+Command `on_change` when its typed handler is absent. Confirmations use the
+Item's ordinary `on_click` when the Command has no typed activation handler.
+Pass `null` to restore either fallback for later records. Enabling the Command
+category during dispatch takes effect on the next drain. Callbacks can update
+the UI after step and receive frozen snapshots. To poll explicitly, pair
+`app.step_only()` with `app.poll_interaction_notification_v1()`. Use one
+delivery path for each side effect.
+
+The Reports examples exercise selection and confirmation headlessly. The
+JavaScript example also accepts a font path for an SDL-enabled build.
+[JavaScript example](../bindings/node/examples/command-callbacks.cjs) ·
+[TypeScript example](../bindings/typescript/examples/command_callbacks.ts) ·
+[Build instructions](BINDING_BUILDERS.md)
+
+```sh
+export CUI_NODE_ADDON="$PWD/build-node/cui.node"
+node bindings/node/examples/command-callbacks.cjs
+node bindings/typescript/examples/command_callbacks.ts
+```
+
 ### Read Command events from Go and Rust
 
+Go and Rust use manual typed polling or ordinary callbacks.
 In Go, check for `InteractionCommandV1` and read the `Command` field of
 `InteractionNotificationV1`. The record has a typed `Reason`, the
 `RelatedHandle` and optional `RelatedNode`, and an optional copied `Query`.

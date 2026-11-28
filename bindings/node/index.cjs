@@ -27,9 +27,13 @@ const SUBMIT_CALLBACK = Symbol('Input Submit callback');
 const inputSubmitCategory = 1 << 19;
 const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
-const MENU_COMMAND_DISPATCH = Symbol('Dispatch typed Menu commands');
+const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
+const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
+const COMMAND_DISPATCH_CATEGORIES = Symbol('Command dispatch categories');
 const menuCommandTag = 12;
 const menuCommandCategory = 1 << menuCommandTag;
+const commandTag = 16;
+const commandCategory = 1 << commandTag;
 const CAROUSEL_SLOT = Symbol('Carousel slot');
 const ATTACHMENT_SLOT = Symbol('Attachment slot');
 const NOTIFICATION_SLOT = Symbol('Notification slot');
@@ -223,9 +227,21 @@ function requireMenuCommandCallbacks(app) {
     throw new Error('Menu command notifications unavailable for callbacks');
 }
 
+function requireCommandCallbacks(app) {
+  if (typeof native.pollCommandDispatchEvent !== 'function' || !app.supports_command_notifications())
+    throw new Error('Command notifications unavailable for callbacks');
+}
+
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
-  let menuCommands = Boolean(node[MENU_COMMAND_CALLBACK]);
-  if (menuCommands) requireMenuCommandCallbacks(app);
+  let commandCategories = 0;
+  if (node[MENU_COMMAND_CALLBACK]) {
+    requireMenuCommandCallbacks(app);
+    commandCategories |= menuCommandCategory;
+  }
+  if (node[COMMAND_CHANGE_CALLBACK] || node[COMMAND_ACTIVATE_CALLBACK]) {
+    requireCommandCallbacks(app);
+    commandCategories |= commandCategory;
+  }
   if (node[SUPPRESSED_EDIT_KEYS]?.length) {
     for (let parent = node.parent; parent; parent = parent.parent)
       if (parent.kind === 80) throw new TypeError('Editing shortcuts are unavailable for built-in Settings fields');
@@ -323,11 +339,10 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   if (insideAttachmentSlot && node.kind === 62)
     throw new TypeError('Notifications use the app-wide stack, outside Attachment slots');
   for (const child of node.childrenValue) {
-    const childMenuCommands = preflightNodeOptions(app, child, insideDecoration || node.radioContentValue,
+    commandCategories |= preflightNodeOptions(app, child, insideDecoration || node.radioContentValue,
       insideAttachmentSlot || Boolean(slot));
-    menuCommands ||= childMenuCommands;
   }
-  return menuCommands;
+  return commandCategories;
 }
 function keyFor(node) { return `${node.slot}:${node.generation}`; }
 function positive(value, name) {
@@ -697,10 +712,32 @@ class Node {
       if (app.closed) throw new Error('app is closed');
       if (callback) {
         requireMenuCommandCallbacks(app);
-        app[MENU_COMMAND_DISPATCH] = true;
+        app[COMMAND_DISPATCH_CATEGORIES] |= menuCommandCategory;
       }
     }
     this[MENU_COMMAND_CALLBACK] = callback;
+    return this;
+  }
+  on_command_change(callback) {
+    return this.#setCommandCallback(COMMAND_CHANGE_CALLBACK, callback);
+  }
+  on_command_activate(callback) {
+    return this.#setCommandCallback(COMMAND_ACTIVATE_CALLBACK, callback);
+  }
+  #setCommandCallback(slot, callback) {
+    if (this.kind !== 73) throw new TypeError('Command callbacks require Command');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('Command callbacks require a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireCommandCallbacks(app);
+        app[COMMAND_DISPATCH_CATEGORIES] |= commandCategory;
+      }
+    }
+    this[slot] = callback;
     return this;
   }
   detail(text) {
@@ -1475,6 +1512,7 @@ class App {
     // Keep this queue view once enabled so pending Submit records survive disabling capture.
     this.inputSubmitEvents = false;
     this.dialogDispatchCategories = 0;
+    this[COMMAND_DISPATCH_CATEGORIES] = 0;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1513,7 +1551,7 @@ class App {
     if (this.root) throw new Error('app already has a root');
     if (!(root instanceof Node) || root.parent || root.owner || ![1,2,76].includes(root.kind)) throw new TypeError('root must be an unattached row, column or root_view');
     if (!this.supports_radio_motion() && requestsRadioMotion(root)) throw new Error(radioMotionUnavailable);
-    const menuCommands = preflightNodeOptions(this, root);
+    const commandCategories = preflightNodeOptions(this, root);
     preflightDataTables(this, root);
     skeletons.preflight(this, root);
     spinners.preflight(this, root);
@@ -1644,7 +1682,7 @@ class App {
       this.root = root;
       for (const node of this.nodes.values()) attachments.finishMount(node);
       this.dialogDispatchCategories |= dialogCategories;
-      this[MENU_COMMAND_DISPATCH] ||= menuCommands;
+      this[COMMAND_DISPATCH_CATEGORIES] |= commandCategories;
     } catch (error) { this.dispose(); throw error; }
     return this;
   }
@@ -1795,6 +1833,9 @@ class App {
       throw new Error('Menu command notifications unavailable');
     return this._value_notification_v1(native.pollMenuCommandNotificationV1(this.handle));
   }
+  supports_command_notifications() {
+    return this.interaction_notification_categories_v1()?.includes('command') ?? false;
+  }
   interaction_notification_categories_v1() {
     this._alive();
     if (typeof native.interactionNotificationCategories !== 'function' ||
@@ -1857,7 +1898,7 @@ class App {
       case 14: return Object.freeze({...common, kind: 'time-change',
         time: Object.freeze([raw.hour, raw.minute, raw.second])});
       case 15: return Object.freeze({...common, kind: 'color-change', rgba: raw.rgba});
-      case 16: {
+      case commandTag: {
         const relatedHandle = Object.freeze({slot: raw.relatedSlot, generation: raw.relatedGeneration});
         return Object.freeze({...common, kind: 'command', reason: ['query', 'selection', 'activate'][raw.reason - 1],
           relatedHandle, relatedNode: this.nodes.get(keyFor(relatedHandle)),
@@ -1909,13 +1950,16 @@ class App {
     if(this.localizedTimeDispatching)throw new Error('nested localized TimeField dispatch unavailable');
     let delivered = 0;
     const dialogCategories = this.dialogDispatchCategories;
-    const menuCategories = this[MENU_COMMAND_DISPATCH]
-      ? menuCommandCategory | dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0)
+    const commandCategories = this[COMMAND_DISPATCH_CATEGORIES];
+    const requestedCommands = commandCategories
+      ? commandCategories | dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0)
       : 0;
     while (true) {
       let event;
-      if (menuCategories) {
-        event = native.pollMenuDispatchEvent(this.handle, menuCategories);
+      if (commandCategories & commandCategory) {
+        event = native.pollCommandDispatchEvent(this.handle, requestedCommands);
+      } else if (commandCategories) {
+        event = native.pollMenuDispatchEvent(this.handle, requestedCommands);
       } else if (dialogCategories) {
         const requested = dialogCategories | (this.inputSubmitEvents ? inputSubmitCategory : 0);
         event = native.pollDialogDispatchEvent(this.handle, requested);
@@ -1925,12 +1969,25 @@ class App {
       }
       if (event === undefined) break;
       const node = this.nodes.get(keyFor(event));
-      const typedCallback = menuCategories && event.payloadKind === menuCommandTag
-        ? node?.[MENU_COMMAND_CALLBACK]
-        : dialogCategories ? dialogs.callback(node, event, dialogCategories) : undefined;
+      let callbackOwner = node;
+      let typedCallback;
+      if ((commandCategories & commandCategory) && event.payloadKind === commandTag) {
+        if (event.reason === 3) {
+          callbackOwner = node && this.nodes.get(keyFor({
+            slot: event.relatedSlot, generation: event.relatedGeneration,
+          }));
+          typedCallback = callbackOwner?.[COMMAND_ACTIVATE_CALLBACK];
+        } else {
+          typedCallback = node?.[COMMAND_CHANGE_CALLBACK];
+        }
+      } else if ((commandCategories & menuCommandCategory) && event.payloadKind === menuCommandTag) {
+        typedCallback = node?.[MENU_COMMAND_CALLBACK];
+      } else if (dialogCategories) {
+        typedCallback = dialogs.callback(node, event, dialogCategories);
+      }
       const frame = Number(event.frame);
       if (typedCallback) {
-        typedCallback.call(node, this._value_notification_v1(event));
+        typedCallback.call(callbackOwner, this._value_notification_v1(event));
         delivered++;
       } else if (event.type === 1 && node?.clickValue) {
         node.clickValue({node, frame});
@@ -2208,6 +2265,8 @@ class App {
     ratingOptions.release(node);
     dialogs.release(node);
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
+    if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;
+    if (node[COMMAND_ACTIVATE_CALLBACK]) node[COMMAND_ACTIVATE_CALLBACK] = null;
     if (node.kind === 81) node.requestValue = null;
   }
   close() {

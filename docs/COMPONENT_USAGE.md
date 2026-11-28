@@ -1141,7 +1141,7 @@ The gallery custom tooltip toggle uses `cui_chart_tooltip_build_fn` with copied 
 
 **State:** Caller retains command state, row workspace, cui_edit query and command descriptors.
 
-**Interaction:** on_select/on_query/on_confirm/on_cancel observe synchronous interaction. Plain Up/Down move between results, while Command+Up/Down move the query caret or extend selection with Shift. A command item's action invokes application work. Retained C and all five language builders can opt into distinct Query, Selection and Item activation notifications on the existing queue. Python also dispatches these records through optional typed change and confirmation handlers. Legacy callbacks continue across all bindings.
+**Interaction:** on_select/on_query/on_confirm/on_cancel observe synchronous interaction. Plain Up/Down move between results, while Command+Up/Down move the query caret or extend selection with Shift. A command item's action invokes application work. Retained C and all five language builders can opt into distinct Query, Selection and Item activation notifications on the existing queue. Python, JavaScript and TypeScript also dispatch these records through optional typed change and confirmation handlers. Go and Rust use manual typed polling. Legacy callbacks continue across all bindings.
 
 **Usage:** Initialize bounded query/row storage, submit entries each frame, and execute actions only from confirmation/action events. Default search matches Unicode lowercase substrings in labels and keywords. Set width=-1 to grow inside a Dialog. Custom heights use the current width in an unclipped column with a fixed or resolvable percentage width. When layout still needs to allocate the width, heights settle on a follow-up frame.
 

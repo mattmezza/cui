@@ -130,7 +130,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript dispatch typed applied changes through on_boolean_change. Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript use on_boolean_change and Go uses OnBooleanChange for typed applied changes. Rust currently offers ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
       ]
     },
     {
@@ -555,7 +555,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript dispatch typed applied changes through on_boolean_change. Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript use on_boolean_change and Go uses OnBooleanChange for typed applied changes. Rust currently offers ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
       ]
     },
     {
@@ -578,7 +578,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript dispatch typed applied changes through on_boolean_change. Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript and TypeScript use on_boolean_change and Go uses OnBooleanChange for typed applied changes. Rust currently offers ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
       ]
     },
     {

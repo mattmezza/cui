@@ -228,7 +228,7 @@ APIs are post-alpha.3 development APIs; published alpha.3 packages lack them.
 
 **Interaction:** Returns true when the caller-owned value changes.
 
-**Usage:** Pass the current value by pointer and persist preferences in the change branch. In Python, JavaScript or TypeScript, use on_boolean_change for an applied bool after the frame.
+**Usage:** Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript and TypeScript or OnBooleanChange in Go for an applied bool after the frame.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 
@@ -543,7 +543,7 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.
 
-**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. In Python, JavaScript or TypeScript, use on_boolean_change for an applied bool after the frame.
+**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript and TypeScript or OnBooleanChange in Go for an applied bool after the frame.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 
@@ -569,7 +569,7 @@ API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/c
 
 **Interaction:** Returns activation/change; optional cui_boolean_change_fn receives the requested value.
 
-**Usage:** Keep the authoritative bool in application state; on_change may validate before accepting. In Python, JavaScript or TypeScript, use on_boolean_change for an applied bool after the frame.
+**Usage:** Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript and TypeScript or OnBooleanChange in Go for an applied bool after the frame.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 

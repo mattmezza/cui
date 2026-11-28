@@ -206,8 +206,7 @@ static cui_bridge_status go_run(cui_bridge_app *app, uintptr_t user) {
 typedef uint32_t (*notification_query_fn)(void);
 typedef cui_bridge_status (*notification_poll_fn)(cui_bridge_app *, uint32_t,
     cui_bridge_notification_v1 *, char *, uint32_t, uint32_t *);
-static cui_bridge_status go_poll_notification_v1(cui_bridge_app *app,
-    cui_bridge_notification_v1 *out, char *text, uint32_t capacity, uint32_t *required) {
+static cui_bridge_status go_notification_v1_setup(notification_poll_fn *out) {
  notification_query_fn size = NULL, versions = NULL;
  notification_poll_fn poll = NULL;
 #if defined(CUI_GO_STATIC)
@@ -230,7 +229,15 @@ static cui_bridge_status go_poll_notification_v1(cui_bridge_app *app,
  }
  if (!size || !versions || !poll || !(versions() & 1u))
   return CUI_BRIDGE_BACKEND_UNAVAILABLE;
- if (size() != sizeof(*out)) return CUI_BRIDGE_INVALID_ARGUMENT;
+ if (size() != sizeof(cui_bridge_notification_v1)) return CUI_BRIDGE_INVALID_ARGUMENT;
+ if (out) *out = poll;
+ return CUI_BRIDGE_OK;
+}
+static cui_bridge_status go_poll_notification_v1(cui_bridge_app *app,
+    cui_bridge_notification_v1 *out, char *text, uint32_t capacity, uint32_t *required) {
+ notification_poll_fn poll = NULL;
+ cui_bridge_status code = go_notification_v1_setup(&poll);
+ if (code != CUI_BRIDGE_OK) return code;
  return poll(app, (uint32_t)sizeof(*out), out, text, capacity, required);
 }
 typedef cui_bridge_status (*notification_value_poll_fn)(cui_bridge_app *, uint32_t, uint32_t,
@@ -1419,6 +1426,7 @@ type App struct {
 	// Retain typed dispatch after disabling capture because records may be queued.
 	inputSubmitEvents    bool
 	dialogCallbacks      dialogCallbackCategories
+	booleanChangeEvents  bool
 	comboboxEvents       bool
 	pickerEvents         pickerCallbackMask
 	menuCommandEvents    bool
@@ -1448,6 +1456,7 @@ type Node struct {
 	dialogActionHandler      func(DialogActionNotificationV1)
 	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
 	comboboxChangeHandler    func(ComboBoxChangeNotificationV1)
+	booleanChangeHandler     func(BooleanChangeNotificationV1)
 	pickerCallbacks          pickerCallbacks
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
@@ -2183,6 +2192,7 @@ func (a *App) Close() error {
 		n.timeChange, n.onSubmit = nil, nil
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		n.comboboxChangeHandler = nil
+		n.booleanChangeHandler = nil
 		n.pickerCallbacks = pickerCallbacks{}
 		n.menuCommandHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
@@ -2794,6 +2804,7 @@ func (a *App) Mount(root *Node) error {
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
 	usesInputSubmit := false
+	usesBooleanCallbacks := false
 	usesComboBoxCallbacks := false
 	usesMenuCommands := false
 	usesCommands := false
@@ -2875,6 +2886,12 @@ func (a *App) Mount(root *Node) error {
 			return err
 		}
 		dialogCallbacks |= categories
+		if n.booleanChangeHandler != nil && !usesBooleanCallbacks {
+			if !a.SupportsBooleanChangeCallbacks() {
+				return ErrBooleanChangeCallbacksUnavailable
+			}
+			usesBooleanCallbacks = true
+		}
 		picker := n.pickerCallbacks.categories()
 		if err := a.requirePickerCallbacks(picker &^ pickerCategories); err != nil {
 			return err
@@ -3749,6 +3766,7 @@ func (a *App) Mount(root *Node) error {
 	a.buttonGroupEvents = usesButtonGroupSelection
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	a.dialogCallbacks |= dialogCallbacks
+	a.booleanChangeEvents = a.booleanChangeEvents || usesBooleanCallbacks
 	a.pickerEvents |= pickerCategories
 	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
@@ -3996,6 +4014,27 @@ func (a *App) PollNotificationV1() (NotificationV1, bool, error) {
 		return NotificationV1{}, false, errors.New("unsupported notification V1 payload")
 	}
 	return out, true, nil
+}
+
+// SupportsBooleanChangeCallbacks checks the initial V1 symbols, version and layout.
+func (a *App) SupportsBooleanChangeCallbacks() bool {
+	return a.check() == nil && C.go_notification_v1_setup(nil) == C.CUI_BRIDGE_OK
+}
+
+func (a *App) readInitialDispatchNotificationV1() (C.cui_bridge_notification_v1, string, bool, error) {
+	var raw C.cui_bridge_notification_v1
+	var required C.uint32_t
+	buffer := make([]byte, 4097)
+	code := C.go_poll_notification_v1(a.ptr, &raw, (*C.char)(unsafe.Pointer(&buffer[0])),
+		C.uint32_t(len(buffer)), &required)
+	if code == C.CUI_BRIDGE_EMPTY {
+		return raw, "", false, nil
+	}
+	if err := result(code); err != nil {
+		return raw, "", false, err
+	}
+	text, err := decodeValueNotificationTextV1(raw, buffer, uint32(required), 0)
+	return raw, text, err == nil, err
 }
 
 // ValueNotificationKindV1 is separate from the unchanged initial V1 enum.
@@ -4300,6 +4339,7 @@ func (a *App) Dispatch() (int, error) {
 		return 0, errors.New("nested typed dispatch")
 	}
 	// Newly enabled owner categories participate in the next drain.
+	booleanChanges := a != nil && a.booleanChangeEvents
 	var dispatchMask C.uint32_t
 	if a != nil {
 		dispatchMask |= C.uint32_t(a.pickerEvents)
@@ -4330,7 +4370,7 @@ func (a *App) Dispatch() (int, error) {
 	}
 	count := 0
 	for {
-		delivery, ok, err := a.pollDispatchEvent(dispatchMask)
+		delivery, ok, err := a.pollDispatchEvent(dispatchMask, booleanChanges)
 		if err != nil {
 			return count, err
 		}
@@ -4350,6 +4390,8 @@ func (a *App) Dispatch() (int, error) {
 		}
 		count++
 		switch {
+		case delivery.booleanChange != nil:
+			delivery.booleanChange.Node.booleanChangeHandler(*delivery.booleanChange)
 		case delivery.date != nil:
 			delivery.date.Node.pickerCallbacks.date(*delivery.date)
 		case delivery.time != nil:
@@ -4463,6 +4505,7 @@ func (n *Node) Remove() error {
 		x.timeChange, x.onSubmit = nil, nil
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		x.comboboxChangeHandler = nil
+		x.booleanChangeHandler = nil
 		x.pickerCallbacks = pickerCallbacks{}
 		x.menuCommandHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
@@ -4484,10 +4527,17 @@ func (n *Node) Remove() error {
 	mark(n)
 	return nil
 }
-func Checkbox(key string) *Node { return &Node{kind: 5, key: key} }
+
+const (
+	checkboxKind = int(C.CUI_BRIDGE_CHECKBOX)
+	switchKind   = int(C.CUI_BRIDGE_SWITCH)
+	toggleKind   = int(C.CUI_BRIDGE_TOGGLE)
+)
+
+func Checkbox(key string) *Node { return &Node{kind: checkboxKind, key: key} }
 func Radio(key string) *Node    { return &Node{kind: 6, key: key} }
-func Switch(key string) *Node   { return &Node{kind: 7, key: key} }
-func Toggle(key string) *Node   { return &Node{kind: 8, key: key} }
+func Switch(key string) *Node   { return &Node{kind: switchKind, key: key} }
+func Toggle(key string) *Node   { return &Node{kind: toggleKind, key: key} }
 func Slider(key string) *Node   { return &Node{kind: 9, key: key, min: 0, max: 1, step: 0.01} }
 func Progress(key string) *Node { return &Node{kind: 10, key: key} }
 func Badge(text string) *Node   { return &Node{kind: 11, text: text} }
@@ -8827,6 +8877,7 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
+	booleanChange       *BooleanChangeNotificationV1
 	submit              *InputSubmitNotificationV1
 	action              *DialogActionNotificationV1
 	close               *DialogCompletedCloseNotificationV1
@@ -8843,12 +8894,12 @@ type retainedDispatchEvent struct {
 	treeActivateHandler func(TreeActivationNotificationV1)
 }
 
-func (a *App) pollDispatchEvent(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
+func (a *App) pollDispatchEvent(mask C.uint32_t, booleanChanges bool) (retainedDispatchEvent, bool, error) {
 	if mask&ownerDispatchMask == 0 && a != nil && a.inputSubmitEvents {
 		mask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
 	}
-	if mask != 0 {
-		return a.pollDispatchWithValues(mask)
+	if mask != 0 || booleanChanges {
+		return a.pollDispatchWithValues(mask, booleanChanges)
 	}
 	if a != nil && a.buttonGroupEvents {
 		event, present, err := a.pollButtonGroupEvent(false)
@@ -8858,7 +8909,7 @@ func (a *App) pollDispatchEvent(mask C.uint32_t) (retainedDispatchEvent, bool, e
 	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, present, err
 }
 
-func (a *App) pollDispatchWithValues(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
+func (a *App) pollDispatchWithValues(mask C.uint32_t, booleanChanges bool) (retainedDispatchEvent, bool, error) {
 	if err := a.check(); err != nil {
 		return retainedDispatchEvent{}, false, err
 	}
@@ -8868,7 +8919,7 @@ func (a *App) pollDispatchWithValues(mask C.uint32_t) (retainedDispatchEvent, bo
 			return retainedDispatchEvent{}, false, err
 		}
 		raw := record.raw.notification
-		if !a.usesTypedDispatch(raw, mask) {
+		if !a.usesTypedDispatch(raw, mask, booleanChanges) {
 			event, err := a.decodeButtonGroupEvent(record)
 			return retainedDispatchEvent{ButtonGroupEvent: event}, err == nil, err
 		}
@@ -8878,13 +8929,21 @@ func (a *App) pollDispatchWithValues(mask C.uint32_t) (retainedDispatchEvent, bo
 		}
 		return a.decodeDispatchValue(raw, text)
 	}
-	// Retain the legacy Dispatch buffer limit unless Submit was already enabled.
-	allowLargeText := mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
-	raw, text, present, err := a.readValueNotificationMaskedV1(mask, mask, 0, allowLargeText)
+	var raw C.cui_bridge_notification_v1
+	var text string
+	var present bool
+	var err error
+	if mask == 0 {
+		raw, text, present, err = a.readInitialDispatchNotificationV1()
+	} else {
+		// Retain the legacy Dispatch buffer limit unless Submit was already enabled.
+		allowLargeText := mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+		raw, text, present, err = a.readValueNotificationMaskedV1(mask, mask, 0, allowLargeText)
+	}
 	if !present || err != nil {
 		return retainedDispatchEvent{}, false, err
 	}
-	if a.usesTypedDispatch(raw, mask) {
+	if a.usesTypedDispatch(raw, mask, booleanChanges) {
 		return a.decodeDispatchValue(raw, text)
 	}
 	return a.legacyDispatchValue(raw.legacy, text)
@@ -8895,8 +8954,11 @@ func (a *App) legacyDispatchValue(raw C.cui_bridge_event_ex, text string) (retai
 	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, err == nil, err
 }
 
-func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_t) bool {
+func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_t, booleanChanges bool) bool {
 	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_BOOLEAN:
+		n := a.nodes[keyID(raw.node)]
+		return booleanChanges && n != nil && n.booleanChangeHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		return mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_DATE:
@@ -8933,6 +8995,21 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 
 func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string) (retainedDispatchEvent, bool, error) {
 	switch raw.payload_kind {
+	case C.CUI_BRIDGE_PAYLOAD_BOOLEAN:
+		n := a.nodes[keyID(raw.node)]
+		value := C.go_notification_boolean(&raw)
+		if n == nil || int(raw.node_kind) != n.kind || raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE ||
+			raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+			value > 1 || value != raw.legacy.checked || raw.text_length != 0 ||
+			raw.legacy.selected != (C.cui_bridge_node{}) {
+			return retainedDispatchEvent{}, false, errors.New("invalid V1 boolean notification")
+		}
+		legacy := copyLegacySnapshotV1(raw.legacy, text)
+		change := BooleanChangeNotificationV1{
+			Handle: legacy.Handle, Node: n, NodeKind: uint32(raw.node_kind), Frame: legacy.Frame,
+			HasFrame: true, Legacy: legacy, Value: value == 1,
+		}
+		return retainedDispatchEvent{booleanChange: &change}, true, nil
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		submit, err := a.decodeInputSubmit(raw, text)
 		return retainedDispatchEvent{submit: &submit}, err == nil, err

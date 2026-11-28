@@ -71,7 +71,8 @@ the immediate requests would change state authority and callback timing.
 | Retained C | Initial V1 manual typed polling | Reuse unchanged. |
 | Python | Initial V1 manual poll and ordinary Change | Implemented `on_boolean_change` and a [runnable preferences form](../../bindings/python/examples/boolean_callbacks.py). |
 | JavaScript and TypeScript | Initial V1 manual poll and ordinary Change | Implemented `on_boolean_change`, independent addon capability, and checked [JavaScript](../../bindings/node/examples/boolean-callbacks.cjs) and [TypeScript](../../bindings/typescript/examples/boolean_callbacks.ts) forms. |
-| Go and Rust | Initial V1 manual poll and ordinary Change | Add typed owner handler, shared/bundled provider checks and runnable preferences forms. |
+| Go | Initial V1 manual poll and ordinary Change | Implemented `OnBooleanChange` and checked the [preferences form](../../bindings/go/examples/boolean_callbacks/main.go) with shared and bundled providers. |
+| Rust | Initial V1 manual poll and ordinary Change | Add typed owner handler, shared/bundled provider checks and a runnable preferences form. |
 
 Test real pointer and keyboard changes, coalescing where supported by the legacy
 producer, interleaving with an ordinary activation and another typed category,

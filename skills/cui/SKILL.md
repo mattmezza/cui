@@ -597,7 +597,10 @@ Python, JavaScript and TypeScript Checkbox, Switch and Toggle use
 Probe `app.supports_boolean_change_callbacks()` and pass `None` or `null` to
 restore ordinary Change. Retained C and all five languages have the initial
 V1 manual boolean poll. Immediate C retains the controlled request APIs.
-See `docs/BRIDGE_NOTIFICATIONS.md` for the workspace preferences examples.
+Go uses `OnBooleanChange` and `SetBooleanChangeHandler(nil)`, with
+`app.SupportsBooleanChangeCallbacks()` for dynamic providers. See
+`docs/BRIDGE_NOTIFICATIONS.md` and `docs/BRIDGE_NOTIFICATIONS_GO_RUST.md` for
+the workspace preferences examples.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and

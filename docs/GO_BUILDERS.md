@@ -10,6 +10,9 @@ Use `OnComboBoxChange` to handle query edits and applied ComboBox selections.
 Use `OnDateChange`, `OnTimeValueChange` and `OnColorChange` to handle applied
 picker values. [Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-go)
 
+Use `OnBooleanChange` on Checkbox, Switch and Toggle to handle applied values
+after a frame. [Workspace preferences](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-go)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

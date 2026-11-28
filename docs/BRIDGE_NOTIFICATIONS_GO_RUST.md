@@ -1,12 +1,11 @@
-# Manual queued notifications in Go and Rust
+# Queued notifications in Go and Rust
 
 `App.PollNotificationV1()` in Go and `App::poll_notification_v1()` in Rust drain
 one notification from the same native FIFO used by legacy polling and dispatch.
-They invoke no handlers. `Step`/`step` already leave that queue alone; no alternate
-step method is needed. Existing dispatch, frame and run behavior is unchanged.
-Choose one queue owner: mixing dispatch and manual polls consumes each entry once,
-in call order. These are asynchronous committed snapshots, not synchronous
-controlled-component requests or binding callback subscriptions.
+They invoke no handlers. `Step` and `step` leave that queue alone. Mixing
+dispatch and manual polls consumes each entry once in call order. Both paths
+observe changes already applied by the bridge. The synchronous controlled
+requests are available in immediate C.
 
 Go returns `(NotificationV1, bool, error)`; false with nil error means empty.
 `Kind` selects activation, Boolean change, table change, surface close or Legacy;
@@ -60,12 +59,60 @@ reports and malformed schema/tag/UTF-8 responses fail explicitly. Validation aft
 a successful native read cannot undo that read; no promise of retaining malformed
 third-party library responses is made. No silent Legacy fallback is performed.
 
+## Handle applied boolean changes in Go
+
+Register `OnBooleanChange` on a Checkbox, Switch or Toggle. The handler
+receives a `BooleanChangeNotificationV1` with the copied `Value`, frame,
+captured handle, original legacy fields and live owner `Node`. It runs
+synchronously during `Dispatch` after `Step`. `Run` dispatches for you.
+
+```go
+status := cui.Label("Weekly digest disabled")
+digest := cui.Checkbox("digest").Text("Weekly digest").
+    OnBooleanChange(func(event cui.BooleanChangeNotificationV1) {
+        label := "Weekly digest disabled"
+        if event.Value {
+            label = "Weekly digest enabled"
+        }
+        if err := status.SetText(label); err != nil {
+            // Report the UI update failure using the application's error handler.
+            log.Print(err)
+        }
+    })
+```
+
+Probe `app.SupportsBooleanChangeCallbacks()` with a dynamic provider. It
+checks initial V1 availability, so no optional value category is required.
+`SetBooleanChangeHandler` returns registration errors directly. Passing `nil`
+restores `OnChange` for later queued records. The handler replaces ordinary
+Change for each event it receives. Programmatic `Checked` updates remain
+silent. Boolean-only dispatch preserves the 4097-byte text bound. The
+shared queue also preserves ordinary activation and ButtonGroup Change order.
+Handlers are released when cleared, removed with the owner, or closed with the
+app. The callback sees an applied snapshot and has no effect on acceptance or
+input consumption.
+
+The [workspace preferences form](../bindings/go/examples/boolean_callbacks/main.go)
+uses the bundled Linux bridge when run headlessly.
+
+```sh
+cd bindings/go
+go run ./examples/boolean_callbacks
+go run -tags cui_native ./examples/boolean_callbacks -font /path/to/font.ttf
+```
+
+The windowed command needs SDL3, FreeType and HarfBuzz. See the
+[Go builders guide](GO_BUILDERS.md) for dependencies and shared-library setup.
+
 ## Verification
 
 `bindings/go/cui/notifications_v1_test.go` and Rust `tests/notifications_v1.rs`
 exercise the real C queue: Boolean entry snapshots, FIFO/manual ownership, stale
 origin removal, copied UTF-8 text and multi-column table payloads. Go also
 interleaves legacy polling and verifies no automatic callbacks.
+`bindings/go/cui/boolean_callbacks_test.go` checks callback routing with both
+the shared and bundled providers. Linux provider shims exercise initial-only
+capability, unavailable capability and bounded capacity with manual retry.
 `bindings/tests/notification_v1_fixture.c` is a separate test-only shared shim:
 its `CUI_NOTIFICATION_FIXTURE` modes `edges`, `capacity`, `limit`, `zero`, `repeat`,
 `size`, and `unavailable` inject protocol responses. These are not evidence that

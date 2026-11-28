@@ -157,8 +157,9 @@ node bindings/typescript/examples/boolean_callbacks.ts
 All five language bindings provide owning manual views. Existing callbacks
 retain their after-frame timing and payload conversions, including legacy
 boolean column loss and JS Number frame precision limits. The
-[Go and Rust manual guide](BRIDGE_NOTIFICATIONS_GO_RUST.md) and the
-[binding audit](design/COMPONENT_EVENTS_BINDINGS.md) describe coverage.
+[Go and Rust guide](BRIDGE_NOTIFICATIONS_GO_RUST.md) covers manual polling
+and [Go boolean callbacks](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-go).
+The [binding audit](design/COMPONENT_EVENTS_BINDINGS.md) describes coverage.
 
 `bindings/python/test_boolean_callbacks.py` exercises the Python owner handler
 with real pointer and keyboard changes, ordinary Change and ButtonGroup

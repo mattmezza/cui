@@ -1,0 +1,62 @@
+# Retained Sidebar pinned content
+
+## Coverage at the checkpoint
+
+| Path | State and results | Callbacks, payloads and lifetime |
+| --- | --- | --- |
+| Immediate C Sidebar | The owner supplies collapse state, cache and visible entry descriptors. Header and Footer compose outside the scrolling body. | Synchronous content callbacks receive a borrowed theme and effective collapsed state. Child controls own their interaction results. |
+| Immediate C Sidebar menu | Entry activation, caret toggling and controlled expansion are separate. | Typed activation and expansion requests carry available input evidence. Legacy row callbacks keep their timing. |
+| Retained C Sidebar | The app owns a stable Sidebar node and up to 64 ordered Item children. `checked` controls Icon collapse. The selected Item is independent of keyboard focus. | A legacy Item activation updates selection during step, queues the Sidebar Change and then the Item Click. The queue owns its records and applications drain it after step. |
+| Retained C pinned content | Authored pinned descendants are available through immediate C. The retained Sidebar accepts Item children. | The ordinary retained Button already queues a Click on activation and identifies itself by its node handle. |
+| Python, JavaScript, TypeScript, Go and Rust | Flat retained Sidebar and its existing setters and events remain supported. | Pinned region creation will initially be a C API. Language helpers remain pending. |
+
+Coverage references [immediate C Sidebar](../../include/cui/cui_sidebar.h),
+[typed menu events](../../include/cui/cui_sidebar_events.h),
+[retained rendering](../../src/bridge/cui_bridge.c) and
+[retained keyboard checks](../../tests/unit/test_bridge_selection_notifications.c).
+The [frozen Sidebar reference](https://github.com/longbridge/gpui-kit/blob/87d10ae5e1299d1be18670a37570c5402f952e34/website/component/sidebar.md)
+shows separate header, navigation and footer content.
+
+## Proposed contract
+
+Add `cui_bridge_sidebar_slot_create_v1` for the Header and Footer of an
+existing Sidebar. A slot is a retained Column with ordinary child nodes. Give
+each slot an application key and return its normal handle. Support one slot per
+role. A missing or empty slot uses no pinned space. Keep both slots outside
+the 64-item body limit. Removing a slot invalidates its descendants and pending
+targets through the ordinary node lifecycle.
+
+Reuse the immediate Sidebar's Header and Footer callbacks. The scrolling
+body takes the remaining height and follows the existing selection and
+focus-reveal rules. In the first slice the authored regions render in the
+expanded rail. Icon collapse omits them and retains their nodes so expansion
+can restore them. The application can keep its expand button outside the rail.
+Separate compact presentations can follow after the expanded API is exercised.
+
+Use Row, Column, Label, Icon, Avatar and Button descendants in this slice.
+Propagate disabled ancestry and keep the pinned controls in normal visual Tab
+order. A slot is structural. A Button in a slot owns its pointer, keyboard or
+accessibility activation and uses the ordinary Click record. The activation
+leaves Sidebar selection and scroll offset alone. An application handles the
+Click after step and can then show the account menu or update the active page.
+Omitting a slot on collapse skips its submission and withdraws its targets.
+
+## Alternatives and implementation
+
+Wrapping the Sidebar with sibling rows addresses simple fixed-height layouts.
+A named region uses the same parent and clip as the rail and lets its measured
+height participate in body layout. A generic child Item would scroll and also
+inherit selection behavior. A separate custom event would duplicate the
+ordinary Button event and add another drain path.
+
+1. Add the factory, placement and child support without changing legacy Item
+   creation or activation. Keep the region contract in the C bridge header.
+2. Verify pinned bounds while the body scrolls, mouse and keyboard activation,
+   targeted accessibility activation, selection independence, collapse, disabled
+   ancestry, duplicate roles, capacity and removal.
+3. Document a runnable native workspace with a pinned header and account
+   Button. Record C availability and binding omissions in the existing source
+   metadata and regenerate distributions.
+
+The Sidebar family remains partially verified. Hierarchical retained items,
+compact authored regions and physical assistive-technology acceptance are open.

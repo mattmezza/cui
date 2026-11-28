@@ -1885,8 +1885,10 @@ cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app *app, cui_brid
     return CUI_BRIDGE_INVALID_STATE;
 }
 static void bridge_free_event_payload(cui_bridge_event_payload *payload) {
-    free(payload->text);
-    free(payload->button_group);
+    if (payload->has_button_group)
+        free(payload->button_group);
+    else
+        free(payload->text);
 }
 static void bridge_consume_event(cui_bridge_app *app) {
     bridge_free_event_payload(&app->event_payloads[app->event_head]);
@@ -8204,6 +8206,7 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
     app->event_payloads[tail] = (cui_bridge_event_payload){
         .node_kind = CUI_BRIDGE_BUTTON_GROUP,
         .payload_kind = CUI_BRIDGE_PAYLOAD_LEGACY,
+        .has_button_group = true,
         .value = count,
         .selected = single ? snapshot->selected[0] : (cui_bridge_node){0},
         .button_group = snapshot};
@@ -9523,7 +9526,8 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
             continue;
         }
         uint32_t required = payload.text_length + 1;
-        const bridge_button_group_snapshot *snapshot = group ? payload.button_group : NULL;
+        const bridge_button_group_snapshot *snapshot =
+            group && payload.has_button_group ? payload.button_group : NULL;
         uint32_t count = snapshot ? snapshot->change.selected_count : 0;
         if (group)
             *group->required_count = count;

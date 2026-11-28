@@ -209,10 +209,13 @@ typedef struct {
     uint32_t node_kind, payload_kind;
     cui_bridge_notification_value_v1 notification;
     uint32_t checked;
+    bool has_button_group;
     double value;
-    char *text;
-    bridge_button_group_snapshot *button_group;
-    uint32_t text_length;
+    union {
+        char *text;
+        bridge_button_group_snapshot *button_group;
+    };
+    uint32_t text_length; /* Zero for ButtonGroup snapshots. */
     cui_bridge_node selected;
 } cui_bridge_event_payload;
 typedef struct {

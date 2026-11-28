@@ -588,6 +588,42 @@ static void test_selection(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_mixed_owned_payloads(void) {
+    /* ButtonGroup selections must fit the original event record, even if
+     * the application never creates a group. */
+    _Static_assert(sizeof(void *) != 8 || sizeof(cui_bridge_event_payload) == 72,
+                   "retained event queue budget");
+    cui_bridge_app *app = create_with_events(8, 4);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node input = add(app, root, CUI_BRIDGE_INPUT, "name");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "group");
+    cui_bridge_node choice = add(app, group, CUI_BRIDGE_BUTTON, "week");
+    const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_MULTIPLE_V1;
+    assert(cui_bridge_button_group_set_selection_v1(app, group, mode, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_focus(app->ui, app->nodes[input.slot].id);
+    assert(cui_bridge_queue_text(app, "Ada") == CUI_BRIDGE_OK);
+    step(app);
+    click(app, choice);
+    step(app);
+
+    cui_bridge_button_group_notification_v1 note;
+    char text[4];
+    uint32_t selected_count = UINT32_MAX, text_required = UINT32_MAX;
+    assert(cui_bridge_poll_button_group_notification_v1(
+               app, sizeof note, CUI_BRIDGE_VALUE_TEXT_V1, &note, text, sizeof text, &text_required,
+               NULL, 0, &selected_count) == CUI_BRIDGE_OK);
+    assert(note.notification.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT &&
+           same(note.notification.node, input));
+    assert(text_required == sizeof text && !strcmp(text, "Ada") && selected_count == 0 &&
+           note.change.mode == 0);
+    expect_click(app, choice);
+    expect_change(app, group, choice, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &choice, 1);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_selection_capacity(void) {
     cui_bridge_app *app = create_with_events(8, 2);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -633,5 +669,6 @@ int main(void) {
     test_paint();
     test_selection();
     test_selection_capacity();
+    test_mixed_owned_payloads();
     return 0;
 }

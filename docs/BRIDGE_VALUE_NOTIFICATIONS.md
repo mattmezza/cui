@@ -22,8 +22,9 @@ Dynamic consumers resolve the two optional symbols before calling them. With an 
 
 ## Complete scalar producer allowlist
 
-Python can also dispatch these snapshots to a typed owner handler.
-[Python scalar callbacks and the order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes)
+Python, JavaScript and TypeScript can also dispatch these snapshots to a
+typed owner handler. [Python order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes) ·
+[JavaScript and TypeScript order previews](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes)
 
 | Existing bridge producer | New opt-in payload | Precision and event boundary |
 | --- | --- | --- |

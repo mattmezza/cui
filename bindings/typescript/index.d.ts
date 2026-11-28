@@ -103,6 +103,7 @@ export class App {
   supports_combobox_notifications(): boolean;
   supports_combobox_callbacks(): boolean;
   supports_boolean_change_callbacks(): boolean;
+  supports_scalar_change_callbacks(): boolean;
   picker_callback_categories_v1(): readonly ('date-change' | 'time-change' | 'color-change')[];
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
@@ -168,7 +169,13 @@ export interface BooleanChangeControl extends BooleanControl {
   }) => void) | null): this;
 }
 export interface NumericControl extends Node {value(value: number): this; current_value(): number}
-export interface Slider extends NumericControl {range(minimum: number, maximum: number, step?: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface ScalarChangeControl extends NumericControl {
+  /** Handle an applied numeric value after step. null restores ordinary Change. */
+  on_scalar_change(callback: ((this: ScalarChangeControl, event: ScalarChangeNotificationV1 & {
+    readonly node: ScalarChangeControl;
+  }) => void) | null): this;
+}
+export interface Slider extends ScalarChangeControl {range(minimum: number, maximum: number, step?: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Input extends Label {current_text(): string; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface NumberInput extends Input, Slider, EditShortcutField {}
 export function checkbox(key?: string, text?: string): BooleanChangeControl & PartShadowStyled<0|1|2>;
@@ -381,7 +388,7 @@ export function icon(key?: string, name?: string): Visual;
 export function message(key?: string, text?: string): Message;
 
 export interface Item extends Label {detail(text: string): this; step_status(value: number): this; checked(value?: boolean): this; is_checked(): boolean}
-export interface PagedNumericControl extends NumericControl {total(value: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this; numeric_part_bounds(part: number): Bounds}
+export interface PagedNumericControl extends ScalarChangeControl {total(value: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this; numeric_part_bounds(part: number): Bounds}
 export interface PaginationConfig {
   counter?: boolean; iconOnly?: boolean; chevrons?: boolean; jumpMenu?: boolean;
   visiblePages?: number; availableWidth?: number;

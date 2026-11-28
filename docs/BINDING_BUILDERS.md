@@ -633,9 +633,10 @@ disabled behavior, numeric ranges, UTF-8 edits, grouped selection and panel visi
 Design sizes, rounding, and custom hover styling currently apply to Button;
 other component styling APIs are a separate unfinished bridge capability.
 
-For Python Slider, NumberInput, Rating and Pagination, use
+For Slider, NumberInput, Rating and Pagination in Python, JavaScript or TypeScript, use
 `on_scalar_change` for the typed applied value after step.
-[Numeric callbacks and runnable order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes)
+[Python order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes) ·
+[JavaScript and TypeScript order previews](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes)
 
 ## Dialogs, trees, images and date entry
 

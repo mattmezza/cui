@@ -154,9 +154,9 @@ Beta is ready only when all five outcomes below have evidence:
    Switch and Toggle values. All five language builders also dispatch these
    changes to optional typed owner handlers.
    [Boolean callbacks](docs/design/RETAINED_BOOLEAN_CALLBACKS.md)
-   Python now dispatches typed applied values for Slider, NumberInput, Rating
-   and Pagination. Retained C and the other bindings support typed manual
-   polling. Matching handlers for JavaScript, TypeScript, Go and Rust remain open.
+   Python, JavaScript and TypeScript dispatch typed applied values for Slider,
+   NumberInput, Rating and Pagination. Retained C, Go and Rust support typed
+   manual polling. Matching Go and Rust handlers remain open.
    [Scalar callbacks](docs/design/RETAINED_SCALAR_CALLBACKS.md)
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.

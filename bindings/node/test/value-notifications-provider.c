@@ -12,6 +12,8 @@ static int is(const char *s) {
     return strcmp(mode(), s) == 0;
 }
 static uint32_t component_mask(void) {
+    if (is("scalar-callback-capacity"))
+        return CUI_BRIDGE_VALUE_SCALAR_V1;
     if (is("menu-capacity"))
         return CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     if (is("command-capacity"))
@@ -57,7 +59,11 @@ uint32_t cui_bridge_notification_value_payloads_v1(void) {
 #endif
 
 static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) {
-    if (is("command-bad-index")) {
+    if (is("scalar-callback-capacity")) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_SCALAR;
+        out->node_kind = CUI_BRIDGE_NUMBER_INPUT;
+        out->payload.scalar_value = out->legacy.value = 16777216.5;
+    } else if (is("command-bad-index")) {
         out->payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
         out->node_kind = CUI_BRIDGE_COMMAND;
         out->payload.command = (cui_bridge_command_notice_v1){
@@ -121,10 +127,11 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
         *required = is("limit") ? 1048577u : is("zero") ? 0u : capacity + 1u;
         return CUI_BRIDGE_CAPACITY;
     }
-    if (delivered >= (component ? 2u : 4u))
+    bool scalar_capacity = is("scalar-callback-capacity");
+    if (delivered >= (scalar_capacity ? 1u : component ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
     bool tree_notice = is("tree-bad-expansion") || is("tree-activation-bad-owner");
-    uint32_t length = tree_notice ? 0u : is("capacity") ? 8192u : 3u;
+    uint32_t length = tree_notice ? 0u : (scalar_capacity || is("capacity")) ? 8192u : 3u;
     if (capacity <= length) {
         *required = length + 1;
         return CUI_BRIDGE_CAPACITY;

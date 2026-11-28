@@ -2978,15 +2978,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied numeric callbacks in Python",
+          "name": "retained applied numeric callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_value_notifications.c",
             "bindings/python/test_scalar_callbacks.py",
-            "bindings/python/examples/scalar_callbacks.py"
+            "bindings/python/examples/scalar_callbacks.py",
+            "bindings/node/test/scalar-callbacks.test.cjs",
+            "bindings/node/test/scalar-callbacks.types.ts",
+            "bindings/node/examples/scalar-callbacks.cjs",
+            "bindings/typescript/examples/scalar_callbacks.ts"
           ],
           "limitations": [
-            "Preserves the aggregate applied change queue and actual producer precision. Other retained bindings support typed manual polling."
+            "Preserves the aggregate applied change queue and actual producer precision. Retained C, Go and Rust support typed manual polling."
           ]
         },
         {
@@ -3524,15 +3528,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied numeric callbacks in Python",
+          "name": "retained applied numeric callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_value_notifications.c",
             "bindings/python/test_scalar_callbacks.py",
-            "bindings/python/examples/scalar_callbacks.py"
+            "bindings/python/examples/scalar_callbacks.py",
+            "bindings/node/test/scalar-callbacks.test.cjs",
+            "bindings/node/test/scalar-callbacks.types.ts",
+            "bindings/node/examples/scalar-callbacks.cjs",
+            "bindings/typescript/examples/scalar_callbacks.ts"
           ],
           "limitations": [
-            "Preserves the aggregate applied change queue and actual producer precision. Other retained bindings support typed manual polling."
+            "Preserves the aggregate applied change queue and actual producer precision. Retained C, Go and Rust support typed manual polling."
           ]
         },
         {
@@ -5671,15 +5679,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied numeric callbacks in Python",
+          "name": "retained applied numeric callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_value_notifications.c",
             "bindings/python/test_scalar_callbacks.py",
-            "bindings/python/examples/scalar_callbacks.py"
+            "bindings/python/examples/scalar_callbacks.py",
+            "bindings/node/test/scalar-callbacks.test.cjs",
+            "bindings/node/test/scalar-callbacks.types.ts",
+            "bindings/node/examples/scalar-callbacks.cjs",
+            "bindings/typescript/examples/scalar_callbacks.ts"
           ],
           "limitations": [
-            "Preserves the aggregate applied change queue and actual producer precision. Other retained bindings support typed manual polling."
+            "Preserves the aggregate applied change queue and actual producer precision. Retained C, Go and Rust support typed manual polling."
           ]
         },
         {
@@ -6060,15 +6072,19 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied numeric callbacks in Python",
+          "name": "retained applied numeric callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_value_notifications.c",
             "bindings/python/test_scalar_callbacks.py",
-            "bindings/python/examples/scalar_callbacks.py"
+            "bindings/python/examples/scalar_callbacks.py",
+            "bindings/node/test/scalar-callbacks.test.cjs",
+            "bindings/node/test/scalar-callbacks.types.ts",
+            "bindings/node/examples/scalar-callbacks.cjs",
+            "bindings/typescript/examples/scalar_callbacks.ts"
           ],
           "limitations": [
-            "Preserves the aggregate applied change queue and actual producer precision. Other retained bindings support typed manual polling."
+            "Preserves the aggregate applied change queue and actual producer precision. Retained C, Go and Rust support typed manual polling."
           ]
         },
         {

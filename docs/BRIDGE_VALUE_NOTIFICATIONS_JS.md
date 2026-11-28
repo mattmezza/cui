@@ -2,9 +2,8 @@
 
 `App.poll_value_notification_v1(): ValueNotificationV1 | undefined` is an explicit,
 manual drain of the **same queue** used by `poll_notification_v1()`, legacy dispatch,
-`step()` and `run()`. It adds no listeners or synchronous requests. Existing V1
-API/types and automatic dispatch stay unchanged. Use `step_only()` when the caller
-owns draining; mixing consumers divides events rather than broadcasting them.
+`step()` and `run()`. Use `step_only()` when the caller owns draining.
+Each poll consumes one record from the queue.
 
 ```js
 const c = require('@cui/native');
@@ -56,6 +55,43 @@ does not consume the live record. A successful native poll consumes before valid
 malformed tags/kinds, frame/legacy mismatches, flags, scalar values, selection handles,
 UTF-8 or termination cause a protocol error and cannot roll that record back. No
 unavailable source, activation or input-index evidence is fabricated.
+
+## Handle applied numeric changes
+
+Register `on_scalar_change(callback)` on Slider, NumberInput, Rating or
+Pagination to receive a frozen `ScalarChangeNotificationV1` through `step()`
+or `run()`. A function callback receives the live owner as both `this` and
+`event.node`. Read the captured value from `event.value`. An edit captures the
+frame as a BigInt. A NumberInput reset from Settings between frames has
+`hasFrame: false` and `frame: 0n`.
+
+After building the Node addon, run the order preview from the repository root.
+It updates a total, confidence rating and page using the applied change handlers.
+Both commands run headlessly. Pass a font path as the first argument to run the
+native UI with an SDL-enabled addon. Running TypeScript directly requires Node
+with type stripping. [Node addon build](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch)
+
+```sh
+node bindings/node/examples/scalar-callbacks.cjs
+node bindings/typescript/examples/scalar_callbacks.ts
+```
+
+Use `app.supports_scalar_change_callbacks()` to check both the addon and its C
+provider. Register before mounting or on an existing live field. The handler
+takes precedence over `on_change` for that record. Pass `null` to resume
+ordinary Change. The last removal drops the scalar callback category at the
+next drain. If a callback registers the first scalar handler, it starts at the
+next drain. Changes to an active category's handlers take effect on later
+records as they are delivered. A manual poll consumes the same record without
+dispatching it. Choose one path for each side effect.
+
+Handlers run synchronously after step and observe an applied value. Value
+setters and the controlled SliderModel use their existing APIs. Numeric
+snapshots retain their values and metadata after removal or disposal.
+Scalar-only dispatch uses the ordinary 4097-byte text buffer. A capacity
+failure leaves the record queued for a manual poll.
+[JavaScript example](../bindings/node/examples/scalar-callbacks.cjs) ·
+[TypeScript example](../bindings/typescript/examples/scalar_callbacks.ts)
 
 ## Named Dialog action activations
 

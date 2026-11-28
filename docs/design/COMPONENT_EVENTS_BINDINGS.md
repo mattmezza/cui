@@ -23,6 +23,7 @@ current dated snapshot below. Original sections retain their historical scope.
 The later [retained Attachment action API](../ATTACHMENT_EVENTS.md#retained-actions-from-language-builders)
 provides a negotiated manual queue view in C, Python, JS/TS, Go and Rust.
 It carries one copied activation per action category per card and frame.
+Python also supports optional owner handlers during post-step dispatch.
 
 The [retained named Dialog action view](../DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c)
 adds copied role, owner and available activation evidence to the existing

@@ -4,7 +4,9 @@ import ctypes as C
 from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 import unittest
+import weakref
 import cui_bridge as c
+from test_value_notifications_v1 import click
 
 
 def activate(app):
@@ -36,6 +38,128 @@ class AttachmentActions(unittest.TestCase):
             activate(app); self.assertEqual(list(app.poll_component_notifications_v1()), [])
         self.assertEqual(event.action, 'open')
 
+    @unittest.skipIf(os.getenv("CUI_TEST_LEGACY_ATTACHMENT_ACTIONS") == "1", "legacy runtime")
+    def test_typed_dispatch_preserves_mixed_queue_order_and_manual_polls(self):
+        delivered = []
+        card = (c.attachment('file', 'Plan.pdf').attachment_actions(open=True)
+                .on_attachment_action(delivered.append))
+        other = c.button('Other action').on_click(delivered.append)
+        with c.App() as app:
+            app.mount(c.column().children(card, other))
+            app.step(); app.step()
+            app.queue_key('down', 'tab'); app.queue_key('up', 'tab'); app.step()
+            activate(app)
+            click(app, other)
+            click(app, card)
+            self.assertEqual(delivered, [])
+            self.assertEqual(app.dispatch(), 3)
+            first, ordinary, last = delivered
+            self.assertIs(type(ordinary), c.Event)
+            self.assertEqual((ordinary.node, ordinary.type), (other, 'click'))
+            self.assertLess(first.frame_sequence, ordinary.frame_sequence)
+            self.assertLess(ordinary.frame_sequence, last.frame_sequence)
+            for notice, source, index in ((first, 'keyboard', 0), (last, 'pointer', 1)):
+                self.assertIsInstance(notice, c.AttachmentActionNotificationV1)
+                self.assertEqual((notice.node, notice.action, notice.part), (card, 'open', 'card'))
+                self.assertEqual((notice.source, notice.event_index), (source, index))
+
+            activate(app)
+            typed, = app.poll_component_notifications_v1()
+            self.assertEqual((typed.action, typed.node), ('open', card))
+            activate(app)
+            ordinary, = app.poll_events()
+            self.assertIs(type(ordinary), c.Event)
+            self.assertEqual((ordinary.type, ordinary.value), ('click', 1))
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(len(delivered), 3)
+
+            click(app, card)
+            card.attachment_actions()
+            self.assertEqual(app.dispatch(), 1)  # Already accepted before reset.
+            app.step()
+            click(app, card)
+            self.assertEqual(app.dispatch(), 0)
+            self.assertEqual(len(delivered), 4)
+        self.assertEqual((first.action, first.source), ('open', 'keyboard'))
+
+    @unittest.skipIf(os.getenv("CUI_TEST_LEGACY_ATTACHMENT_ACTIONS") == "1", "legacy runtime")
+    def test_handler_does_not_enable_actions(self):
+        card = c.attachment('file', 'Plan.pdf').on_attachment_action(self.fail)
+        with c.App() as app:
+            app.mount(c.column().children(card))
+            app.step(); app.step()
+            click(app, card)
+            self.assertEqual(app.dispatch(), 0)
+
+    @unittest.skipIf(os.getenv("CUI_TEST_LEGACY_ATTACHMENT_ACTIONS") == "1", "legacy runtime")
+    def test_attachment_action_alongside_group_change(self):
+        delivered = []
+        card = (c.attachment('file', 'Plan.pdf').attachment_actions(open=True)
+                .on_attachment_action(delivered.append))
+        grid = c.button('Grid').on_click(delivered.append)
+        layout = (c.button_group('layout').selection('single').children(grid)
+                  .on_change(delivered.append))
+        with c.App() as app:
+            app.mount(c.column().children(card, layout))
+            app.step(); app.step()
+            click(app, card)
+            click(app, grid)
+            self.assertEqual(app.dispatch(), 3)
+            notice, clicked, changed = delivered
+            self.assertIsInstance(notice, c.AttachmentActionNotificationV1)
+            self.assertIs(clicked.node, grid)
+            self.assertIs(changed.node, layout)
+            self.assertIsInstance(changed, c.ButtonGroupChange)
+            self.assertEqual(app.dispatch(), 0)
+
+    @unittest.skipIf(os.getenv("CUI_TEST_LEGACY_ATTACHMENT_ACTIONS") == "1", "legacy runtime")
+    def test_registration_during_drain_and_clearing_by_handler(self):
+        calls = []
+        card = c.attachment('file', 'Plan.pdf').attachment_actions(open=True)
+        status = c.input('status', 'Ready')
+
+        class Handler:
+            def __bool__(self):
+                return False
+
+            def __call__(self, event):
+                calls.append(event.action)
+                status.label('Opened')
+                card.on_attachment_action(None)
+
+        enable = c.button('Enable').on_click(lambda _event: card.on_attachment_action(Handler()))
+        with c.App() as app:
+            app.mount(c.column().children(enable, card, status))
+            app.step(); app.step()
+            click(app, enable)
+            click(app, card)
+            self.assertEqual(app.dispatch(), 2)
+            self.assertEqual(calls, [])
+
+            click(app, card)
+            click(app, card)
+            self.assertEqual(app.dispatch(), 2)
+            self.assertEqual(calls, ['open'])
+            self.assertEqual(status.current_text(), 'Opened')
+            self.assertEqual(app.dispatch(), 0)
+
+            handler = Handler()
+            ref = weakref.ref(handler)
+            card.on_attachment_action(handler)
+            del handler
+            self.assertIsNotNone(ref())
+            click(app, card)  # Pending record is retired at shutdown.
+        self.assertIsNone(ref())
+        self.assertEqual(calls, ['open'])
+        with self.assertRaises(RuntimeError):
+            card.on_attachment_action(Handler())
+
+    def test_callback_rejects_wrong_kind_and_non_callable(self):
+        with self.assertRaises(TypeError):
+            c.button('Button').on_attachment_action(lambda _: None)
+        with self.assertRaises(TypeError):
+            c.attachment('file', 'Plan.pdf').on_attachment_action('open')
+
     def test_runtime_capability(self):
         if os.getenv("CUI_TEST_LEGACY_ATTACHMENT_ACTIONS") != "1": return
         with c.App() as app:
@@ -44,8 +168,21 @@ class AttachmentActions(unittest.TestCase):
             card.attachment_actions(open=True).attachment_actions()
             app.mount(c.column().children(card)); app.step()
             with self.assertRaises(RuntimeError): card.attachment_actions(open=True)
+            with self.assertRaises(c.BridgeError): card.on_attachment_action(self.fail)
+            self.assertEqual(app.dispatch(), 0)
             with self.assertRaises(c.BridgeError): next(app.poll_component_notifications_v1())
             self.assertEqual(list(app.poll_value_notifications_v1()), [])
+        with c.App() as app:
+            card = c.attachment('detached', 'Legacy file').on_attachment_action(self.fail)
+            root = c.column().children(card)
+            with self.assertRaises(c.BridgeError):
+                app.mount(root)
+            self.assertIsNone(root._handle)
+            self.assertIsNone(card._handle)
+            card.on_attachment_action(None)
+            app.mount(root)
+            app.step()
+            self.assertEqual(app.dispatch(), 0)
 
     def test_no_drain_and_mount_preflight(self):
         with c.App() as app:
@@ -68,6 +205,11 @@ class AttachmentActions(unittest.TestCase):
                     card = c.attachment('new', 'New').attachment_actions(open=True)
                     with self.assertRaises(RuntimeError): app.mount(c.column().children(card))
                     self.assertIsNone(card._handle)
+                    observer = c.attachment('callback', 'Callback').on_attachment_action(self.fail)
+                    root = c.column().children(observer)
+                    with self.assertRaises(c.BridgeError): app.mount(root)
+                    self.assertIsNone(root._handle)
+                    self.assertIsNone(observer._handle)
                 for name, result in (("notification_v1_size", 0), ("notification_versions", 0),
                                      ("notification_value_payloads_v1", 28 | (1 << 31))):
                     invalid = dict(symbols)

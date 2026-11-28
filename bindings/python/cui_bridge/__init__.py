@@ -851,7 +851,8 @@ class InputSubmitNotificationV1(NotificationV1):
 _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
-_ATTACHMENT_ACTION_CATEGORY = 1 << 8
+_ATTACHMENT_ACTION_TAG = 8
+_ATTACHMENT_ACTION_CATEGORY = 1 << _ATTACHMENT_ACTION_TAG
 _SURFACE_CLOSE_TAG = 6
 _DIALOG_ACTION_TAG = 9
 _DIALOG_CLOSE_TAG = 10
@@ -1012,6 +1013,7 @@ class Widget:
         self._picker_change_callback: Callable[..., object] | None = None
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
+        self._attachment_action_callback: Callable[[AttachmentActionNotificationV1], object] | None = None
         self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
         self._command_activate_callback: Callable[[CommandNotificationV1], object] | None = None
         self._tree_change_callback: Callable[[TreeChangeNotificationV1], object] | None = None
@@ -2214,6 +2216,23 @@ class Widget:
         from .attachment_actions import configure
         return configure(self, open, remove, retry)
 
+    def on_attachment_action(
+        self, callback: Callable[[AttachmentActionNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe enabled actions after step. None restores ordinary event handling."""
+        if self.kind != "attachment":
+            raise TypeError("on_attachment_action requires Attachment")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_attachment_action requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_ATTACHMENT_ACTION_CATEGORY)
+                self._app._typed_dispatch_categories |= _ATTACHMENT_ACTION_CATEGORY
+        self._attachment_action_callback = callback
+        return self
+
     def attachment_options(self, options: AttachmentOptions | None) -> "Widget":
         from .attachment_options import configure
         return configure(self, options)
@@ -2762,6 +2781,7 @@ class Widget:
             node._picker_change_callback = None
             node._combobox_change_callback = None
             node._menu_command_callback = None
+            node._attachment_action_callback = None
             node._command_change_callback = node._command_activate_callback = None
             node._tree_change_callback = node._tree_activate_callback = None
             for child in node._children:
@@ -3676,6 +3696,8 @@ class App:
                 typed_categories |= _COMBOBOX_CATEGORY
             if node._menu_command_callback is not None:
                 typed_categories |= _MENU_COMMAND_CATEGORY
+            if node._attachment_action_callback is not None:
+                typed_categories |= _ATTACHMENT_ACTION_CATEGORY
             if node._command_change_callback is not None or node._command_activate_callback is not None:
                 typed_categories |= _COMMAND_CATEGORY
             if node._tree_change_callback is not None:
@@ -4095,7 +4117,7 @@ class App:
                 typed_dispatch=typed_categories, boolean_dispatch=boolean_dispatch,
                 allow_large_text=bool(mask & ~(_SCALAR_CHANGE_CATEGORY | _TEXT_CHANGE_CATEGORY |
                                                _SELECTION_CHANGE_CATEGORY |
-                                               _COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
+                                               _COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY | _ATTACHMENT_ACTION_CATEGORY |
                                                _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
                                                _PICKER_CATEGORIES)))
             return
@@ -4302,6 +4324,11 @@ class App:
             raise BridgeError(9, "ComboBox notifications unavailable")
         if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
             raise BridgeError(9, "Menu command notifications unavailable")
+        if mask & _ATTACHMENT_ACTION_CATEGORY and (
+            not available & _ATTACHMENT_ACTION_CATEGORY or
+            not hasattr(self._api.lib, "cui_bridge_attachment_set_actions_v1")
+        ):
+            raise BridgeError(9, "Attachment actions unavailable")
         if mask & _COMMAND_CATEGORY and not available & _COMMAND_CATEGORY:
             raise BridgeError(9, "Command notifications unavailable")
         if mask & _TREE_CATEGORY and not available & _TREE_CATEGORY:
@@ -4459,7 +4486,8 @@ class App:
             node = self._by_handle.get(handle)
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
             if (tag > _INPUT_SUBMIT_TAG or
-                    (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
+                    (tag in (0, _ATTACHMENT_ACTION_TAG, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG,
+                             _TREE_ACTIVATION_TAG) and raw.kind != 1) or
                     (tag in (1, _SCALAR_CHANGE_TAG, _TEXT_CHANGE_TAG, _SELECTION_CHANGE_TAG, 5, _COMBOBOX_TAG,
                              _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
@@ -4504,6 +4532,7 @@ class App:
                     (typed_dispatch & _PICKER_CATEGORIES & (1 << tag) and
                      node._picker_change_callback is not None) or
                     (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
+                    (tag == _ATTACHMENT_ACTION_TAG and node._attachment_action_callback is not None) or
                     command_callback is not None or
                     tree_callback is not None or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
@@ -4520,7 +4549,7 @@ class App:
                 if change is not None:
                     yield change
                     continue
-            if tag == 8:
+            if tag == _ATTACHMENT_ACTION_TAG:
                 a = raw.payload.attachment_action
                 if (raw.node_kind != 52 or not raw.node.slot or not raw.node.generation or
                         raw.text_length or raw.legacy.checked or selected != (0, 0) or
@@ -4781,6 +4810,8 @@ class App:
                 callback = event.node._combobox_change_callback
             elif isinstance(event, MenuCommandNotificationV1):
                 callback = event.node._menu_command_callback
+            elif isinstance(event, AttachmentActionNotificationV1):
+                callback = event.node._attachment_action_callback
             elif isinstance(event, CommandNotificationV1):
                 callback = (event.related_node._command_activate_callback if event.reason == "activate"
                             else event.node._command_change_callback)
@@ -5121,6 +5152,7 @@ class App:
                 node._picker_change_callback = None
                 node._combobox_change_callback = None
                 node._menu_command_callback = None
+                node._attachment_action_callback = None
                 node._command_change_callback = node._command_activate_callback = None
                 node._tree_change_callback = node._tree_activate_callback = None
                 if isinstance(node, SliderModel):

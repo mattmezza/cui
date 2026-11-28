@@ -1,4 +1,4 @@
-"""Optional retained Attachment actions; no callbacks or second queue."""
+"""Configure optional retained Attachment actions on the shared queue."""
 import ctypes as C
 from . import _Handle, _NotificationV1
 

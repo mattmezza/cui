@@ -142,7 +142,7 @@ poll reports unavailable before touching the queue.
 
 | Language | Enable actions on the card | Read the event after stepping |
 | --- | --- | --- |
-| Python | `card.attachment_actions(open=True, remove=True, retry=True)` | `app.poll_component_notifications_v1()` yields values and `AttachmentActionNotificationV1` records. |
+| Python | `card.attachment_actions(open=True, remove=True, retry=True)` | `card.on_attachment_action(handler)` receives `AttachmentActionNotificationV1` during dispatch. `app.poll_component_notifications_v1()` is also available. |
 | JS/TS | `card.attachment_actions({ open: true, remove: true, retry: true })` | `app.poll_component_notification_v1()` returns an ordinary value or a record with `kind === 'attachment-action'`, or `undefined` when empty. |
 | Go | `card.AttachmentActions(cui.AttachmentAllActions)` | `app.PollComponentNotificationV1()` returns the event, presence and error. Inspect `AttachmentAction` or `Value`. |
 | Rust | `builder.attachment_actions(AttachmentActions::ALL)?` | `app.poll_component_notification_v1()?` returns `Option<ComponentNotificationV1>` with `AttachmentAction` or `Value`. |
@@ -158,11 +158,10 @@ carry the full frame as `bigint`.
 Use `app.step()` in Python, `app.step_only()` in JavaScript and TypeScript,
 `app.Step(dt)` in Go, or `app.step(dt)?` in Rust to advance the UI without
 consuming its event queue. Then drain the component poll and handle ordinary
-app events there too. Existing automatic dispatch consumes the same records.
-Keep each side effect in one path. The built-in language runners continue to
-use the existing dispatch contract. Typed reads belong to a manually stepped
-loop. The examples below inject input headlessly and apply file actions after
-polling. They show how the app can update status or remove a card.
+app events there too. Dispatch consumes the same records. Keep each file
+operation in one path. JS/TS, Go and Rust use the manual poll for typed
+actions. The headless examples exercise real keyboard input and demonstrate
+how the app can handle the actions.
 
 Build the bridge and, for JavaScript and TypeScript, the Node addon. Set the
 paths for your platform from the [language-builder instructions](BRIDGE_COMPONENTS.md#show-an-attachment-preview-in-a-language-builder). Then run the examples from the repository root on Linux.
@@ -178,3 +177,38 @@ cargo run --manifest-path bindings/rust/Cargo.toml --example attachment_actions
 Use Node with built-in TypeScript stripping for the TypeScript example. The
 [TypeScript type check](../bindings/node/test/attachment-actions.types.ts)
 shows how to narrow the union. It uses the same runtime as the JavaScript example.
+
+### Handle actions in Python
+
+Set the action mask and register a callback independently. The callback
+receives the same immutable snapshot as the manual poll during
+`app.dispatch()` after `app.step()`. The SDL runner dispatches it
+automatically. For example, update a status label when a file action is
+accepted. File operations and transfer state stay with the app.
+
+```python
+from cui_bridge import AttachmentActionNotificationV1, attachment, label
+
+status = label("Select a file action")
+report = attachment("report", "Quarterly report.pdf").attachment_status("failed")
+
+def report_action(event: AttachmentActionNotificationV1) -> None:
+    status.label(f"Requested {event.action} for Quarterly report.pdf")
+
+if app.supports_attachment_actions():
+    report.attachment_actions(open=True, remove=True, retry=True)
+    report.on_attachment_action(report_action)
+```
+
+Call `report.on_attachment_action(None)` to clear the handler. Ordinary
+polling can still read the legacy Click with its numeric action code.
+Action settings keep their current values. A record drained by a poll is
+already consumed when dispatch runs. Callback registration during dispatch
+takes effect on the next drain if the Attachment category was previously
+inactive. Callback clearing during a drain takes effect for later records
+in the same drain. Returned values leave the accepted activation unchanged.
+
+The [complete Python workspace](../bindings/python/examples/attachment_actions.py)
+runs headlessly by default and checks all three actions. Use
+`--font /path/to/font.ttf` with an SDL-enabled shared bridge to open the
+workspace in a native window.

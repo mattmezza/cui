@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python Attachments can handle enabled Open, Remove and Retry actions with
+  `on_attachment_action`. The handler uses the existing typed snapshot during
+  post-step dispatch. Manual polling stays available.
+
 - Retained C and all five language builders' Notification slots accept
   Alert, GroupBox, Collapsible and Rating.
   `cui_bridge_notification_slot_supports_kind_v1` reports which kinds a shared

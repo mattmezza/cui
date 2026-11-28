@@ -94,10 +94,12 @@ actions as a side effect of registration would change presentation and
 acceptance. Reusing the copied record keeps those policies with the app
 and preserves both legacy and manual delivery.
 
-1. Add Python handlers and extend the runnable Attachment workspace.
-   Verify pointer and keyboard evidence, mixed FIFO order, exactly one
-   delivery per record, manual drains, dynamic clearing and registration,
-   disabled behavior, shutdown and a provider without the action feature.
+1. **Implemented.** Python handlers and the runnable Attachment workspace
+   share the existing decoder and queue. Tests cover pointer and keyboard
+   evidence, mixed FIFO order, exactly one delivery per record, manual
+   drains, dynamic clearing and registration, action-mask reset, shutdown
+   and a provider without the action feature. Python's ordinary poll exposes
+   the legacy Click record when requested.
 2. Add JS/TS handlers and their declaration and native-provider checks.
 3. Add Go and Rust handlers with shared and bundled provider checks.
 

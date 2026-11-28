@@ -1343,7 +1343,7 @@
   },
   "language_builder_node_kinds": 80,
   "controlled_slider_v1": {
-    "status": "all_five_bridge_subsets_tested_unreleased",
+    "status": "all_five_bridge_subsets_tested",
     "node_kind": 81,
     "languages": {
       "python": "tested_subset",
@@ -1362,7 +1362,7 @@
       "Node historical optional-group tests require CUI_NODE_SLIDER_OLD_LIBRARY; TypeScript requires an existing compiler. Direct C Styled style/motion objects remain unbound.",
       "Go tests cover dynamic current/actual-old modules and matching default embedded-source closure on Linux. Existing historical notification/shadow/visibility fixture skips are separate; first legacy run missing FontPath was retained and recovered with bundled Inter.",
       "Copied-wire conformance is partial: Python now rejects noncanonical absent-input/repeat/nonfinite/source/inactive-numeric evidence and missing receipt authority; Go/JS/TS now reject inactive numeric evidence before publishing copied request authority; the broader inactive type-field matrix remains open. See docs/design/SLIDER_BINDING_WIRE_CONFORMANCE.md and focused validation receipts.",
-      "Rust Linux dynamic current/actual-old group, copied-provider, authored UI and matching default bundled-static source closure passed on1.99.1; MSRV1.85.1 remains a required follow-up. Historical optional Rust fixture branches are separately environment-gated; no package-release claim."
+      "Rust Linux dynamic current/actual-old group, copied-provider, authored UI and matching bundled-static source tests passed on Rust 1.99.1. The clean-install Go and Rust smoke checks exercise these examples in range, rejected vertical range and single-thumb modes. Minimum-compiler acceptance for the examples and physical host acceptance remain open."
     ],
     "docs": [
       "docs/BRIDGE_SLIDER_MODEL.md",
@@ -1396,7 +1396,8 @@
       "bindings/rust/tests/slider_model_protocol.rs",
       "bindings/rust/tests/fixtures/slider_model_provider.c",
       "bindings/rust/tests/test_slider_protocol.py",
-      "bindings/rust/examples/slider_model.rs"
+      "bindings/rust/examples/slider_model.rs",
+      "scripts/test_compiled_binding_packages.py"
     ]
   },
   "language_builder_node_kinds_scope": "80 shared legacy kinds; Python, Node/TypeScript and Go additionally expose configured Badge kind82 when its optional API group is available. Controlled Slider kind81 support is tracked separately.",

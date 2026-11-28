@@ -1112,6 +1112,10 @@ Linux1.99.1 dynamic and matching bundled-static checks passed; MSRV1.85.1
 remains a required follow-up. Source closure proof is not package publication. Native numeric delivery and V2
 gradient adapters remain pending.
 
+The Go and Rust Slider examples verify real proposals in headless mode by
+default. Pass `-font` in Go or `--font` in Rust with an SDL-enabled provider
+to run the UI and inspect proposed and confirmed values interactively.
+
 For controlled Python Slider provider records, absent input fields and inactive
 numeric evidence must be zero, coordinates/numeric evidence finite, repeat 0/1,
 and absent source UNKNOWN. Invalid copied evidence raises BridgeError before

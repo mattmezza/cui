@@ -1,6 +1,6 @@
 # Rust controlled Single/Range Slider
 
-Unreleased bridge-owned V1 subset, separate from `Kind::Slider` and its existing
+Bridge-owned V1 subset, separate from `Kind::Slider` and its existing
 scalar float/autocommit/CHANGE behavior. This binds owned controlled values and
 receipts, not arbitrary direct C Styled style/motion records. Native numeric AT,
 typed SET/touch injection, V2 gradient adapters and vertical registered-scroll
@@ -16,11 +16,10 @@ Read the [C authority](BRIDGE_SLIDER_MODEL.md).
 ## Complete authored UI
 
 [Copy the complete Rust program](../bindings/rust/examples/slider_model.rs).
-It authors a nested Row/Column control, heading/status labels, an acceptance
-button and an external Single/Range owner. Its restricted callback explicitly
-accepts whole pairs and then updates the owner and real status label. It focuses
-actual thumb bounds, queues a key and checks acceptance or rejection. Default
-execution is windowless; this is not a launcher-only example.
+It builds a nested Row and Column layout with a Slider, an acceptance policy
+button and an external Single/Range owner. The restricted callback accepts
+whole pairs and shows proposed and confirmed values. The default windowless
+run focuses the rendered thumb and verifies a keyboard proposal.
 
 Use existing [C11/CMake/Ninja prerequisites](DEPENDENCIES.md), Rust 1.85.1 or
 newer and the dependency-free crate. From the repository root:
@@ -38,6 +37,18 @@ existing Linux source build compiles the matching bundled SDK. That path passed 
 not compatibility with arbitrary older static archives. Dynamic old libraries are supported through optional-symbol fallback.
 No command installs dependencies. Automated native tests must use the private
 `scripts/test_local.py` wrapper; physical display/GPU/AT proof is separate.
+
+Pass `--font` to run the same UI in a native window with an SDL-enabled
+provider. The example can also use the bundled `native` feature.
+
+```sh
+CUI_BRIDGE_LIB_DIR=/absolute/path/to/native/bridge \
+  cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml \
+  --example slider_model -- --font /absolute/path/to/font.ttf
+```
+
+The clean-install package check runs the default, vertical rejection and
+single-thumb modes without a display.
 
 ## Owned records and explicit authority
 

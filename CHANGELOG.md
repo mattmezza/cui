@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Go and Rust controlled Slider examples can open native SDL windows and
+  show proposed and confirmed values. The clean-install package smoke tests
+  run acceptance, vertical rejection and single-thumb modes headlessly.
 - Retained C can read typed expansion changes for Accordion Items and
   Collapsible with `CUI_BRIDGE_VALUE_DISCLOSURE_V1`. The existing queue
   keeps its Change count and ordering. Typed events add the owner, previous

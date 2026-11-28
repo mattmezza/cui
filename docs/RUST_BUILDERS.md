@@ -523,13 +523,14 @@ in exhaustive `ShadowPart` matches. [Typed part shadows](BRIDGE_PART_SHADOWS.md)
 
 ## Controlled Single/Range Slider
 
-The unreleased [controlled Rust subset](RUST_SLIDER_MODEL.md) supplies owned
+The [controlled Rust subset](RUST_SLIDER_MODEL.md) supplies owned
 f64 Single/Range requests, u64 identities and explicit issued-receipt acceptance.
 It uses a restricted borrowed `SliderRequestContext`, preserving legacy callback
-signatures and scalar Slider autoacceptance. Its complete windowless authored UI
-is `bindings/rust/examples/slider_model.rs`. Linux dynamic current/old/provider, UI and matching bundled-static source
-checks passed on1.99.1; MSRV1.85.1 validation remains a required follow-up. Direct C custom style/motion and native numeric AT
-are not exposed by this subset.
+signatures and scalar Slider autoacceptance. The example verifies proposals in
+headless mode and accepts `--font` for an SDL window. Linux dynamic and bundled
+source tests passed with Rust 1.99.1. Minimum-compiler acceptance for this example,
+adapter opt-in for native numeric accessibility and direct Styled customization
+remain open.
 
 ## Responsive loading placeholders
 

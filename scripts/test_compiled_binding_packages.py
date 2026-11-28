@@ -12,6 +12,12 @@ import zipfile
 import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
+def run_examples(examples, cwd, env):
+    for name, executable in examples:
+        modes = ((), ("--reject", "--vertical"), ("--single",)) if name == "slider_model" else ((),)
+        for arguments in modes:
+            subprocess.run([str(executable), *arguments], cwd=cwd, env=env, check=True)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--go-artifacts", type=Path, required=True)
@@ -65,7 +71,7 @@ def main():
         examples = ("time_field_localized", "pagination_options", "radio_delivery",
                     "rating_options", "stepper_visual", "virtual_list_inbox", "disclosure_preferences",
                     "attachment_actions", "attachment_slots", "dialog_composition", "account_menu",
-                    "text_defaults")
+                    "text_defaults", "slider_model")
         for example in examples:
             destination = consumer / example
             destination.mkdir()
@@ -79,7 +85,7 @@ def main():
             executable = clean / f"go-{example}"
             subprocess.run(["go", "build", "-tags", tags, "-o", str(executable), f"./{example}"],
                            cwd=consumer, env=env, check=True)
-            go_examples.append(executable)
+            go_examples.append((example, executable))
         # Static executables carry CUI; dynamic artifacts carry an embedded bridge.
         (clean / "go-modules").rename(clean / "unused-go-modules")
         blocked = clean / "blocked-toolchain"
@@ -90,8 +96,7 @@ def main():
             executable.chmod(0o755)
         runtime_env = dict(env, PATH=str(blocked) + os.pathsep + env["PATH"])
         subprocess.run([str(binary)], cwd=clean, env=runtime_env, check=True)
-        for executable in go_examples:
-            subprocess.run([str(executable)], cwd=clean, env=runtime_env, check=True)
+        run_examples(go_examples, clean, runtime_env)
         # Repeat independent consumers; dynamic cache creation must serialize writes.
         if args.go_dynamic: shutil.rmtree(clean / "runtime-cache")
         go_runtime = runtime_env
@@ -132,11 +137,10 @@ def main():
         for example in examples:
             executable = clean / f"rust-{example}"
             shutil.copy2(clean / "cargo-target/debug" / example, executable)
-            rust_examples.append(executable)
+            rust_examples.append((example, executable))
         (clean / "cargo-target").rename(clean / "unused-cargo-target")
         (clean / "crates").rename(clean / "unused-crates")
         subprocess.run([str(rust_binary)], cwd=clean, env=runtime_env, check=True)
-        for executable in rust_examples:
-            subprocess.run([str(executable)], cwd=clean, env=runtime_env, check=True)
+        run_examples(rust_examples, clean, runtime_env)
 if __name__ == "__main__":
     main()

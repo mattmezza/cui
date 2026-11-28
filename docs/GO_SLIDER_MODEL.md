@@ -1,6 +1,6 @@
 # Go controlled Single/Range Slider
 
-Unreleased bridge-owned V1 subset, separate from legacy `Slider(key)` scalar
+Bridge-owned V1 subset, separate from legacy `Slider(key)` scalar
 float/autocommit behavior and CHANGE timing. This does not bind arbitrary direct
 C Styled style/motion records, native numeric AT, typed SET/touch injection, V2
 gradient adapters or vertical registered-scroll admission. The [Rust
@@ -10,10 +10,10 @@ full Slider closure remains open. Read the [C contract](BRIDGE_SLIDER_MODEL.md).
 ## Complete authored UI
 
 [Copy the complete Go program](../bindings/go/examples/slider_model/main.go).
-It defines external Single/Range owner storage, a real nested Row/Column control,
-labels, an acceptance-policy button and callback. It focuses actual thumb bounds,
-submits keyboard input and verifies explicit acceptance/rejection; it is not a
-native launcher. Default execution is windowless.
+It builds a nested Row and Column layout with external Single/Range owner
+storage, a Slider, a policy button and labels for proposed and confirmed values.
+The default windowless run focuses the rendered thumb, submits a keyboard
+proposal and checks acceptance or rejection against the live value.
 
 With existing [C11/Go/CMake prerequisites](DEPENDENCIES.md), Go 1.23+ and no fetched
 dependencies, first build the C bridge from the repository root:
@@ -28,14 +28,23 @@ GOMAXPROCS=1 GOPROXY=off GOTOOLCHAIN=local go run -tags cui_dynamic -p1 ./exampl
 GOMAXPROCS=1 GOPROXY=off GOTOOLCHAIN=local go run -tags cui_dynamic -p1 ./examples/slider_model -single
 ```
 
+Pass `-font` to open a native window with an SDL-enabled bridge. Use
+`-vertical` for a vertical Slider or `-single` for one thumb. The policy button
+switches between accepting proposals and leaving the confirmed value in place.
+
+```sh
+CUI_BRIDGE_LIBRARY=/absolute/path/to/native/libcui_bridge.so \
+  go run -tags cui_dynamic ./examples/slider_model -font /absolute/path/to/font.ttf
+```
+
 Use an absolute shared-library path appropriate for the platform. The existing
 Linux default build without `cui_dynamic` embeds matching source SDK objects;
 that source build can require more compilation than the dynamic commands above.
 Do not assume optional weak symbols imply successful static extraction: the
 `TestSliderStaticClosure` test requires actual support and typed UI geometry.
-Automated native tests run only through the private `scripts/test_local.py`
-wrapper; SDL native tests additionally require an explicit pinned font. Local
-proof is Linux, not a registry/package release or physical accessibility claim.
+The clean-install package check runs the default, vertical rejection and
+single-thumb modes without a display. Automated SDL tests use the private
+`scripts/test_local.py` wrapper and an explicit font.
 
 ## Owned values and explicit decisions
 

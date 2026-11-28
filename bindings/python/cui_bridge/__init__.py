@@ -555,7 +555,8 @@ _SIZE = {name: i for i, name in enumerate(("inherit", "xs", "sm", "base", "md", 
                                            "7xl", "8xl", "9xl"))}
 _KIND = {"row": 1, "column": 2, "label": 3, "button": 4, "checkbox": 5,
          "radio": 6, "switch": 7, "toggle": 8, "slider": 9, "progress": 10, "badge": 11, "input": 12, "textarea": 13, "number_input": 14, "collapsible": 15, "alert": 16, "radio_group": 17, "tabs": 18, "accordion": 19, "item": 20, "select": 21, "combobox": 22, "dropdown_button": 23, "dialog": 24, "alert_dialog": 25, "sheet": 26, "popover": 27, "tooltip": 28, "hover_card": 29, "avatar": 30, "bubble": 31, "empty_view": 32, "group_box": 33, "kbd": 34, "skeleton": 35, "spinner": 36, "tag": 37, "marker": 38, "shimmer": 39, "list_view": 40, "menu": 41, "pagination": 42, "rating": 43, "stepper": 44, "description_list": 45, "scrollable": 46, "status_bar": 47, "toolbar": 48, "title_bar": 49, "icon": 50, "message": 51, "attachment": 52, "image": 53, "tree": 54, "time_field": 55, "color_picker": 56, "calendar": 57, "date_picker": 58, "otp_input": 59, "form": 60, "input_group": 61, "notification": 62, "focus_trap": 63, "message_scroller": 64, "carousel": 65, "resizable": 66, "text_view": 67, "editor": 68, "chart": 69, "table": 70, "data_table": 71, "plot": 72, "command": 73, "virtual_list": 74, "sidebar": 75, "root_view": 76, "speech": 77, "questionnaire": 78, "dock": 79, "settings": 80}
-_BOOLEAN = {"checkbox", "radio", "switch", "toggle"}
+_BOOLEAN_CHANGE_CONTROLS = {"checkbox", "switch", "toggle"}
+_BOOLEAN = _BOOLEAN_CHANGE_CONTROLS | {"radio"}
 _NUMERIC = {"slider", "progress", "number_input", "pagination", "rating"}
 _KIND["slider_model"] = 81
 _KIND["configured_badge"] = 82
@@ -987,6 +988,7 @@ class Widget:
         self._dialog_action_callback: Callable[[DialogActionNotificationV1], object] | None = None
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
+        self._boolean_change_callback: Callable[[BooleanChangeNotificationV1], object] | None = None
         self._picker_change_callback: Callable[..., object] | None = None
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
@@ -1465,6 +1467,23 @@ class Widget:
         if self.kind not in _CHANGE | {"scrollable", "toolbar"} or not callable(callback):
             raise ValueError("on_change requires an interactive component and callable")
         self._change_callback = callback
+        return self
+
+    def on_boolean_change(
+        self, callback: Callable[[BooleanChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe an applied Checkbox, Switch or Toggle change. None restores on_change."""
+        if self.kind not in _BOOLEAN_CHANGE_CONTROLS:
+            raise TypeError("boolean change handler requires Checkbox, Switch or Toggle")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("boolean change handler requires a callable or None")
+            if self._app is not None:
+                self._app._base_notification_api_v1()
+                self._app._dispatch_boolean_changes = True
+        self._boolean_change_callback = callback
         return self
 
     def _set_picker_change_callback(
@@ -2614,6 +2633,7 @@ class Widget:
         def retire(node):
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
+            node._boolean_change_callback = None
             node._picker_change_callback = None
             node._combobox_change_callback = None
             node._menu_command_callback = None
@@ -3119,6 +3139,7 @@ class App:
         # Keep draining queued Submit records after a field disables capture.
         self._input_submit_events = False
         self._typed_dispatch_categories = 0
+        self._dispatch_boolean_changes = False
 
     def _ensure_open(self) -> None:
         if not self._ptr:
@@ -3528,6 +3549,9 @@ class App:
                 typed_categories |= _TREE_ACTIVATION_CATEGORY
         if typed_categories:
             self._require_typed_callbacks(typed_categories)
+        boolean_dispatch = any(node._boolean_change_callback is not None for node, _, _ in order)
+        if boolean_dispatch:
+            self._base_notification_api_v1()
         if any(isinstance(node, RotatingSpinner) for node, _, _ in order):
             from .spinner_presentation import require_api
             require_api(self)
@@ -3749,6 +3773,7 @@ class App:
                                         node._mode != "action" for node, _, _ in order)
         self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
         self._typed_dispatch_categories |= typed_categories
+        self._dispatch_boolean_changes |= boolean_dispatch
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
             attachment_finish_mount(node)
@@ -3901,7 +3926,7 @@ class App:
         """Drain ordinary events, ButtonGroupChanges and opted-in Submit snapshots once."""
         yield from self._poll_events()
 
-    def _poll_events(self, typed_categories: int = 0):
+    def _poll_events(self, typed_categories: int = 0, *, boolean_dispatch: bool = False):
         from .button_group import _GroupPoll
 
         self._ensure_open()
@@ -3915,10 +3940,17 @@ class App:
             group_poll = _GroupPoll() if self._button_group_events else None
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
-                typed_dispatch=typed_categories,
+                typed_dispatch=typed_categories, boolean_dispatch=boolean_dispatch,
                 allow_large_text=bool(mask & ~(_COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
                                                _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
                                                _PICKER_CATEGORIES)))
+            return
+        if boolean_dispatch:
+            poll = self._base_notification_api_v1()
+            group_poll = _GroupPoll() if self._button_group_events else None
+            yield from self._read_value_notifications_v1(
+                poll, None, group_poll=group_poll, legacy_events=True,
+                boolean_dispatch=True, allow_large_text=False)
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3942,13 +3974,7 @@ class App:
             if event is not None:
                 yield event
 
-    def poll_notifications_v1(self) -> Iterator[NotificationV1]:
-        """Consume owning V1 snapshots without callbacks; shares the legacy queue.
-
-        Requires optional V1 symbols, exact native layout and a <=1MiB payload
-        including NUL. Capacity failures retain the event for a capable consumer.
-        Existing step/dispatch behavior is unchanged.
-        """
+    def _base_notification_api_v1(self):
         self._ensure_open()
         try:
             size = self._api.lib.cui_bridge_notification_v1_size
@@ -3963,6 +3989,24 @@ class App:
         poll.restype = C.c_int
         poll.argtypes = [C.c_void_p, C.c_uint32, C.POINTER(_NotificationV1),
                          C.c_void_p, C.c_uint32, C.POINTER(C.c_uint32)]
+        return poll
+
+    def supports_boolean_change_callbacks(self) -> bool:
+        """Check the initial V1 notification capability and exact ABI layout."""
+        try:
+            self._base_notification_api_v1()
+        except BridgeError:
+            return False
+        return True
+
+    def poll_notifications_v1(self) -> Iterator[NotificationV1]:
+        """Consume owning V1 snapshots without callbacks; shares the legacy queue.
+
+        Requires optional V1 symbols, exact native layout and a <=1MiB payload
+        including NUL. Capacity failures retain the event for a capable consumer.
+        Existing step/dispatch behavior is unchanged.
+        """
+        poll = self._base_notification_api_v1()
         while self._ptr:
             raw = _NotificationV1()
             capacity = 4097
@@ -4180,22 +4224,25 @@ class App:
             raise BridgeError(9, "V1 value notification categories unavailable")
         yield from self._read_value_notifications_v1(poll, mask)
 
-    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None,
+    def _read_value_notifications_v1(self, poll, mask: int | None, *, group_poll=None,
                                      legacy_events=False, typed_dispatch: int = 0,
-                                     allow_large_text: bool = True):
+                                     boolean_dispatch: bool = False, allow_large_text: bool = True):
         while self._ptr:
             raw = _NotificationV1() if group_poll is None else group_poll.wire.notification
             capacity = 4097
             for attempt in range(2):
                 buffer = C.create_string_buffer(capacity)
                 required = C.c_uint32()
-                if group_poll is None:
-                    status = poll(self._ptr, C.sizeof(raw), mask, C.byref(raw), buffer,
-                                  capacity, C.byref(required))
-                else:
-                    status = group_poll.poll(self, buffer, required, mask)
+                if group_poll is not None:
+                    status = group_poll.poll(self, buffer, required, mask or 0)
                     if status == 5 and group_poll.count.value > len(group_poll.selected):
                         raise BridgeError(8, "invalid ButtonGroup required selection count")
+                elif mask is None:
+                    status = poll(self._ptr, C.sizeof(raw), C.byref(raw), buffer,
+                                  capacity, C.byref(required))
+                else:
+                    status = poll(self._ptr, C.sizeof(raw), mask, C.byref(raw), buffer,
+                                  capacity, C.byref(required))
                 if status != 5 or not allow_large_text:
                     break
                 if attempt or required.value <= capacity or required.value > 1024 * 1024:
@@ -4231,7 +4278,7 @@ class App:
                     (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, _COMBOBOX_TAG, _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
-                    ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
+                    ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not (mask or 0) & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
             command_callback = None
             if legacy_events and typed_dispatch & _COMMAND_CATEGORY and tag == _COMMAND_TAG and node is not None:
@@ -4255,8 +4302,10 @@ class App:
                     owner = self._by_handle.get((tree.slot, tree.generation))
                     if owner is not None:
                         tree_callback = owner._tree_activate_callback
+            typed_boolean = (boolean_dispatch and tag == 1 and node is not None and
+                             node._boolean_change_callback is not None)
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
-                typed_dispatch and node is not None and (
+                typed_boolean or (typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _COMBOBOX_TAG and typed_dispatch & _COMBOBOX_CATEGORY and
                      node._combobox_change_callback is not None) or
@@ -4268,7 +4317,7 @@ class App:
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
                      typed_dispatch & _DIALOG_CLOSE_CATEGORY and
                      node._close_notification_callback is not None)
-                )
+                ))
             ):
                 ordinary = self._decode_event(raw.legacy, text, group_poll)
                 if ordinary is not None:
@@ -4467,9 +4516,13 @@ class App:
             elif tag == 0:
                 yield ActivationNotificationV1(*common)
             elif tag == 1:
-                if raw.payload.boolean_value > 1:
+                value = raw.payload.boolean_value
+                if (value > 1 or (typed_boolean and (
+                        not all(handle) or raw.node_kind != _KIND[node.kind] or
+                        not raw.frame_sequence or raw.text_length or
+                        raw.legacy.checked != value or selected != (0, 0)))):
                     raise BridgeError(8, "invalid V1 boolean payload")
-                yield BooleanChangeNotificationV1(*common, bool(raw.payload.boolean_value))
+                yield BooleanChangeNotificationV1(*common, bool(value))
             elif tag == 2:
                 value = raw.payload.scalar_value
                 if not math.isfinite(value) or value != raw.legacy.value:
@@ -4503,12 +4556,15 @@ class App:
         if self._slider_dispatching:
             raise RuntimeError("nested controlled Slider dispatch is unavailable")
         count = 0
-        events = (self._poll_events(self._typed_dispatch_categories)
-                  if self._typed_dispatch_categories else self.poll_events())
+        events = (self._poll_events(self._typed_dispatch_categories,
+                                    boolean_dispatch=self._dispatch_boolean_changes)
+                  if self._typed_dispatch_categories or self._dispatch_boolean_changes else self.poll_events())
         for event in events:
             typed_notification = True
             if isinstance(event, (DateChangeNotificationV1, TimeChangeNotificationV1, ColorChangeNotificationV1)):
                 callback = event.node._picker_change_callback
+            elif isinstance(event, BooleanChangeNotificationV1):
+                callback = event.node._boolean_change_callback
             elif isinstance(event, ComboBoxChangeNotificationV1):
                 callback = event.node._combobox_change_callback
             elif isinstance(event, MenuCommandNotificationV1):
@@ -4837,6 +4893,7 @@ class App:
                 node._disposed = True
                 node._dialog_action_callback = None
                 node._close_notification_callback = None
+                node._boolean_change_callback = None
                 node._picker_change_callback = None
                 node._combobox_change_callback = None
                 node._menu_command_callback = None

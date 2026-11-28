@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Python Checkbox, Switch and Toggle offer typed applied boolean callbacks
+  after step. Ordinary Change remains available.
+
 - Calendar, DatePicker, default TimeField and ColorPicker can handle typed
   applied values after step in Python, JavaScript, TypeScript, Go and Rust.
   Ordinary Change remains available.

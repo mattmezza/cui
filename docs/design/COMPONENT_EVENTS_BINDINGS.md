@@ -422,7 +422,7 @@ representation. **No notification emission promise is inferred from membership.*
 | Manifest families (disjoint accounting) | Current dedicated typed view / omission |
 | --- | --- |
 | Button | Initial ACTIVATE/NONE for existing CLICK; native accepted pointer/key evidence and per-input handler semantics are not exported. |
-| Checkbox, Switch, Toggle | Initial applied BOOLEAN; native controlled request/readonly/entry snapshot facades are not exported. |
+| Checkbox, Switch, Toggle | Initial applied BOOLEAN in all five manual typed polls. Python dispatches a typed owner handler with ordinary Change fallback. Native controlled requests remain immediate C. [Callback checkpoint](RETAINED_BOOLEAN_CALLBACKS.md) |
 | DataTable | Initial TABLE at existing selection/sort enqueues only; newer native set/span workspace, per-transition multiplicity, stable uint64 keys, column width/move, activation/context/mode requests are not exported. |
 | AlertDialog, Dialog | SURFACE at existing CLOSE enqueues. Retained C can opt into DIALOG_CLOSE with a known built-in or programmatic cause. C and all five language builders can poll for named Footer Button Clicks and known close causes. All five language builders also support typed callbacks after step. [Callback contract](RETAINED_DIALOG_CALLBACKS.md) |
 | Sheet, Popover, Notification | SURFACE at existing CLOSE enqueues. Retained Notification slots in C and all five language bindings keep ordinary child notifications and the existing owner result. Retained native observer registration, synchronous decision and general lifecycle streams remain outside this view. |

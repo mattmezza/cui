@@ -150,6 +150,10 @@ Beta is ready only when all five outcomes below have evidence:
    owner handlers. Retained C uses the shared typed poll. Configured localized
    TimeField keeps its separate queue.
    [Picker callbacks](docs/design/RETAINED_PICKER_CALLBACKS.md)
+   Retained C and all five language bindings can poll for applied Checkbox,
+   Switch and Toggle values. Python also dispatches these changes to an
+   optional typed handler. The other builder handlers remain open.
+   [Boolean callbacks](docs/design/RETAINED_BOOLEAN_CALLBACKS.md)
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
    All five language builders also dispatch typed changes and confirmations

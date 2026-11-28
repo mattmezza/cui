@@ -38,6 +38,9 @@ applied changes through post-step dispatch in Python, JavaScript and TypeScript.
 [Python launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python) ·
 [JavaScript and TypeScript launch settings forms](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-javascript-and-typescript)
 
+Python Checkbox, Switch and Toggle can observe an applied boolean change with
+`on_boolean_change`. [Python workspace preferences](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python)
+
 ## Dependencies and compiler
 
 Build from the repository root with CMake 3.20+, Ninja, a C11 compiler and

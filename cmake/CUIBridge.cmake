@@ -1336,6 +1336,12 @@ add_test(NAME bridge_python_sidebar_workspace COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME bridge_python_notifications_v1 COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_notifications_v1.py)
+add_test(NAME bridge_python_boolean_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_boolean_callbacks.py)
+add_test(NAME bridge_python_boolean_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/boolean_callbacks.py)
 
 set(CUI_PY_MENU_COMMAND_LEGACY_LIBRARY "" CACHE FILEPATH "Optional retained Menu bridge without typed command notices")
 add_test(NAME bridge_python_value_notifications COMMAND ${CMAKE_COMMAND} -E env

@@ -349,8 +349,9 @@
       ],
       "state_ownership": "Caller retains bool or cui_check_state value; context owns focus.",
       "interaction": "Returns true when the caller-owned value changes.",
-      "usage": "Pass the current value by pointer and persist preferences in the change branch.",
+      "usage": "Pass the current value by pointer and persist preferences in the change branch. For a retained Python control, use on_boolean_change for an applied bool after the frame.",
       "docs": [
+        "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/CONTROL_EVENTS.md",
         "docs/NAMED_SELECTION_INDICATORS.md",
@@ -1136,8 +1137,9 @@
       ],
       "state_ownership": "Caller retains bool value and optional cui_switch_state motion.",
       "interaction": "Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.",
-      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame.",
+      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. For a retained Python control, use on_boolean_change for an applied bool after the frame.",
       "docs": [
+        "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
@@ -1184,8 +1186,9 @@
       ],
       "state_ownership": "Caller retains bool pressed value.",
       "interaction": "Returns activation/change; optional cui_boolean_change_fn receives the requested value.",
-      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting.",
+      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. For a retained Python control, use on_boolean_change for an applied bool after the frame.",
       "docs": [
+        "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md"
       ],

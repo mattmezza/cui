@@ -128,7 +128,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python also dispatches typed applied changes through on_boolean_change. JavaScript, TypeScript, Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+      ]
     },
     {
       "name": "Clipboard",
@@ -550,7 +553,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python also dispatches typed applied changes through on_boolean_change. JavaScript, TypeScript, Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+      ]
     },
     {
       "name": "Tag",
@@ -570,7 +576,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python also dispatches typed applied changes through on_boolean_change. JavaScript, TypeScript, Go and Rust currently offer ordinary Change and manual typed polling for this family. Synchronous controlled requests remain immediate C."
+      ]
     },
     {
       "name": "Tooltip",

@@ -31,7 +31,7 @@ The table is the complete typed producer allowlist for this slice. Do not enable
 | Enqueue producer | `kind` / `payload_kind` | Typed payload |
 | --- | --- | --- |
 | Existing CLICK enqueue, including simple click adapters | ACTIVATE / NONE | No inferred input evidence. |
-| Checkbox, Switch, Toggle CHANGE | CHANGE / BOOLEAN | `payload.boolean_value`, exactly0/1, already applied bridge state. |
+| Checkbox, Switch, Toggle CHANGE | CHANGE / BOOLEAN | `payload.boolean_value`, exactly 0 or 1, already applied bridge state. |
 | DataTable selection and sort | CHANGE / TABLE | `payload.table`: reason, row, column, sort_column, sort_direction, copied directly at the original enqueue point. |
 | Existing CLOSE enqueue (surfaces and notification close) | LIFECYCLE / SURFACE | `payload.surface_result`, existing ACCEPTED/CANCELLED/CLOSED constants. |
 | Every other CHANGE producer | CHANGE / LEGACY | Complete `legacy` fields and copied UTF-8 text; no guessed typed meaning. |
@@ -75,11 +75,61 @@ JS `step()` and `run()` retain automatic legacy callback dispatch. Choose `step_
 
 JS returns frozen records with discriminants `activation`, `boolean-change`, `table-change`, `surface-close`, or `legacy`. Shared fields are `schemaVersion:1`, frozen `handle`, optional `node`, exact uint64 `frame:bigint`, `hasFrame`, `nodeKind`, and frozen `legacy` (`type`, `checkedRaw`, `value`, `text`, frozen `selectedHandle`). Boolean records add `value`; table records add `reason`, `row`, `column`, `sortColumn`, `sortDirection`; surface records add numeric `result`; legacy records add optional `selectedNode`. TypeScript exports the discriminated `NotificationV1` union and requires BigInt-capable compilation/runtime (for example ES2020/Node18). Convert BigInt explicitly when serializing JSON; converting to Number can lose precision.
 
-Text and raw handle copies survive later frames, removal and app destruction. Optional node references are resolved by exact slot **and generation** at delivery, never by slot alone; they are live wrapper objects, not independent node ownership, and may later become invalid. Returned record immutability does not freeze the referenced node. Python lazily checks optional C symbols, V1 capability and exact native struct size; older libraries remain usable through existing APIs and manual V1 polling raises an explicit unavailable/mismatch error. Node checks both addon availability and optional native symbols/layout. Neither wrapper registers listeners, auto-dispatches new views, or interprets reserved payload tags as scalar/text/selection values.
+Text and raw handle copies survive later frames, removal and app destruction. Optional node references resolve by exact slot **and generation** at delivery. The node remains a live wrapper and can become invalid. Python checks optional C symbols, V1 capability and exact native struct size. Older libraries continue to support legacy polling. Manual V1 polling raises an explicit unavailable or mismatch error. Node checks both addon availability and optional native symbols and layout. Manual polls consume records without invoking any handlers.
+
+## Handle applied boolean changes in Python
+
+Give a Checkbox, Switch or Toggle an `on_boolean_change` handler to receive a
+frozen `BooleanChangeNotificationV1` with a Python `bool`. It runs synchronously
+during `app.dispatch()` after the frame, including when `app.run()` owns the loop.
+
+```python
+status = label("Weekly digest disabled")
+digest = checkbox("digest", "Weekly digest").on_boolean_change(
+    lambda event: status.label("Weekly digest enabled" if event.value else "Weekly digest disabled")
+)
+```
+
+`app.supports_boolean_change_callbacks()` checks the initial V1 capability.
+The boolean payload is already part of V1 and requires no optional value
+category. Registering a typed handler on a provider without V1 fails before
+mounting the tree or changing the mounted handler.
+
+Dispatch delivers a record to the typed handler when installed. Clearing it
+with `on_boolean_change(None)` restores ordinary `on_change` for subsequent
+records, even within the same drain. Changes use the existing per-submission
+aggregate. The snapshot preserves the value applied during the frame.
+`checked(...)` updates the live value silently. Input source evidence is
+unavailable, and the callback's return value has no effect on acceptance or
+input routing. Use [immediate C](BOOLEAN_EVENTS.md) for controlled requests.
+
+The builder retains the handler until clearing, owner removal or app close.
+`poll_events()`, `poll_notifications_v1()` and `dispatch()` share the FIFO.
+Consume a record once through the path where you want to perform its side
+effects. Boolean-only dispatch keeps the ordinary 4097-byte text buffer.
+For a capacity failure, retry with the manual V1 poll.
+
+See the [workspace preferences example](../bindings/python/examples/boolean_callbacks.py).
+After [building the bridge and setting the Python environment](BINDING_BUILDERS.md#python-build-and-launch),
+run from the repository root:
+
+```sh
+python bindings/python/examples/boolean_callbacks.py                         # headless
+python bindings/python/examples/boolean_callbacks.py /path/to/your/font.ttf  # SDL window
+```
 
 ## Supported boundary and proof
 
-Python and JS/TypeScript provide owning manual views; Go/Rust availability is independent of this slice. Existing callbacks retain their after-frame timing and old payload conversions, including legacy boolean column loss and JS Number frame precision limits. There are no new dispatch/fanout hooks, listener lifetimes, promises, synchronous rejection or request bindings. The [binding audit](design/COMPONENT_EVENTS_BINDINGS.md) remains authoritative for those existing limitations. No full family uniformity or parity is claimed.
+All five language bindings provide owning manual views. Existing callbacks
+retain their after-frame timing and payload conversions, including legacy
+boolean column loss and JS Number frame precision limits. The
+[Go and Rust manual guide](BRIDGE_NOTIFICATIONS_GO_RUST.md) and the
+[binding audit](design/COMPONENT_EVENTS_BINDINGS.md) describe coverage.
+
+`bindings/python/test_boolean_callbacks.py` exercises the Python owner handler
+with real pointer and keyboard changes, ordinary Change and ButtonGroup
+delivery, picker callbacks, and removal and shutdown. For provider checks it
+projects the real bridge down to the initial-only and pre-V1 symbol sets.
 
 `tests/unit/test_bridge_notifications.c` uses the real headless bridge to verify old ABI layouts, shared-queue old/new interleaving, FIFO boolean snapshots versus later mutation, queue exhaustion without false rollback, stale origin cleanup/generation reuse, stale selected-handle retention, size/capacity failures and exact retries, UTF-8/4096-byte copies, all16 DataTable columns plus sort fields, legacy raw fields/JSON and surface close outcomes. Legacy bridge C and Python regression suites remain required. Native CTest runs use the invisible wrapper:
 

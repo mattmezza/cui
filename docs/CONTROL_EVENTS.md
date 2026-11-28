@@ -2,6 +2,9 @@
 
 `cui_control_events.h` and the Styled declarations in `cui_components.h` add typed synchronous event facades for Button and Checkbox/Check. Existing entry points keep their behavior. [Switch/Toggle facades](BOOLEAN_EVENTS.md) are also implemented; group controls and language request bindings remain deferred; this is not uniform coverage of all 78 families. See the [design checkpoint](design/COMPONENT_EVENTS_CONTRACT.md), [coverage inventory](design/COMPONENT_EVENTS_COVERAGE.md) and [binding limitations](design/COMPONENT_EVENTS_BINDINGS.md).
 
+The retained Python Checkbox can also observe an applied value after the
+frame. [Python boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python)
+
 ## Controlled Checkbox requests
 
 The value is an immutable entry snapshot. The application accepts by assigning its own value, or rejects by leaving it unchanged. Subsequent events, painting and semantics in this invocation still use the entry snapshot; the next submission observes accepted owner state. No notification of an external assignment is synthesized.

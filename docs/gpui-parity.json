@@ -1249,6 +1249,18 @@
           "limitations": [
             "Disabled and required/invalid snapshots, Enter and Space are covered. OS accessibility bridge is not implied."
           ]
+        },
+        {
+          "name": "applied boolean changes in the retained Python builder",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notifications.c",
+            "bindings/python/test_boolean_callbacks.py",
+            "bindings/python/examples/boolean_callbacks.py"
+          ],
+          "limitations": [
+            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python. Retained C and the other language builders have typed manual polling."
+          ]
         }
       ],
       "upstream_doc": {
@@ -4085,6 +4097,18 @@
           "limitations": [
             "Four themes x four sizes x enabled/on states assert role, checked, disabled, track/thumb geometry/colors; retained spring, interruption, deadlines and reduced motion also tested."
           ]
+        },
+        {
+          "name": "applied boolean changes in the retained Python builder",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notifications.c",
+            "bindings/python/test_boolean_callbacks.py",
+            "bindings/python/examples/boolean_callbacks.py"
+          ],
+          "limitations": [
+            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python. Retained C and the other language builders have typed manual polling."
+          ]
         }
       ],
       "upstream_doc": {
@@ -4251,6 +4275,18 @@
           "evidence": [
             "tests/unit/test_components.c",
             "tests/unit/test_choice.c"
+          ]
+        },
+        {
+          "name": "applied boolean changes in the retained Python builder",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notifications.c",
+            "bindings/python/test_boolean_callbacks.py",
+            "bindings/python/examples/boolean_callbacks.py"
+          ],
+          "limitations": [
+            "Aggregate after-frame applied change on the existing queue. Typed dispatch is available in Python. Retained C and the other language builders have typed manual polling."
           ]
         }
       ],

@@ -188,6 +188,44 @@ fn typed_and_manual_routes_preserve_legacy_fallback_and_capture_lifetime() -> Re
 }
 
 #[test]
+fn settings_reset_delivers_boolean_without_frame() -> Result<()> {
+    let mut app = App::headless(640., 480.)?;
+    let root = app.root(Kind::Column, "root")?;
+    let settings = app
+        .build_child(root, Kind::Settings, "settings")?
+        .visual_size(520., 360.)?
+        .finish();
+    let general = app
+        .build_child(settings, Kind::Item, "general")?
+        .text("General")?
+        .finish();
+    let group = app
+        .build_child(general, Kind::Item, "prefs")?
+        .text("Preferences")?
+        .finish();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let out = seen.clone();
+    let updates = app
+        .build_child(group, Kind::Switch, "updates")?
+        .text("Automatic updates")?
+        .on_boolean_change(move |event| out.borrow_mut().push(event.clone()))?
+        .finish();
+    app.step(0.016)?;
+    app.checked(updates, true)?;
+    assert_eq!(app.dispatch()?, 0);
+    app.settings_reset_page(settings, general)?;
+    assert_eq!(app.dispatch()?, 1);
+    assert_eq!(app.dispatch()?, 0);
+    let records = seen.borrow();
+    assert_eq!(records.len(), 1);
+    let event = &records[0];
+    assert_eq!(event.metadata.node, Some(updates));
+    assert!(!event.value && !event.metadata.has_frame);
+    assert_eq!(event.metadata.frame, 0);
+    Ok(())
+}
+
+#[test]
 fn provider_capability_and_capacity() -> Result<()> {
     let Ok(mode) = std::env::var("CUI_BOOLEAN_PROVIDER") else {
         return Ok(());

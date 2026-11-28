@@ -162,6 +162,33 @@ func TestBooleanCallbacksCloseWhileDispatching(t *testing.T) {
 	}
 }
 
+func TestBooleanCallbacksSettingsResetWithoutFrame(t *testing.T) {
+	a, err := New(Options{Width: 640, Height: 480})
+	check(t, err)
+	defer func() { check(t, a.Close()) }()
+	var seen []BooleanChangeNotificationV1
+	updates := Switch("updates").Text("Automatic updates").OnBooleanChange(func(event BooleanChangeNotificationV1) {
+		seen = append(seen, event)
+	})
+	general := Item("general", "General").Children(Item("prefs", "Preferences").Children(updates))
+	settings := Settings("settings").VisualSize(520, 360).Children(general)
+	check(t, a.Mount(Column("root").Children(settings)))
+	check(t, a.Step(.016))
+	check(t, updates.Checked(true).Err())
+	count, err := a.Dispatch()
+	check(t, err)
+	if count != 0 {
+		t.Fatal("programmatic setter enqueued an event")
+	}
+	check(t, a.ResetSettingsPage(settings, general))
+	count, err = a.Dispatch()
+	check(t, err)
+	if count != 1 || len(seen) != 1 || seen[0].Node != updates || seen[0].Value ||
+		seen[0].HasFrame || seen[0].Frame != 0 {
+		t.Fatalf("count %d, reset records %+v", count, seen)
+	}
+}
+
 func TestBooleanCallbacksProvider(t *testing.T) {
 	mode := os.Getenv("CUI_BOOLEAN_PROVIDER")
 	if mode == "" {

@@ -123,7 +123,6 @@ impl App {
             || raw.kind != 2
             || raw.node.slot == 0
             || raw.node.generation == 0
-            || raw.frame == 0
             || raw.text_length != 0
             || raw.legacy.selected != RawNode::default()
             || value > 1

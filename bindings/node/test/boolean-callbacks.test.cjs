@@ -122,6 +122,31 @@ test('initial V1 dispatch can stop when a callback closes the app', current, () 
   }
 });
 
+test('Settings page reset delivers a Boolean Change without a frame', current, () => {
+  const seen = [];
+  const updates = cui.switch_control('updates', 'Automatic updates')
+    .on_boolean_change(event => seen.push(event));
+  const general = cui.item('general', 'General').children(cui.item('prefs', 'Preferences').children(updates));
+  const settings = cui.settings('settings').visual_size(520, 360).children(general);
+  const app = new cui.App({width: 640, height: 480});
+  try {
+    app.mount(cui.column().children(settings)).step_only();
+    updates.checked(true);
+    assert.equal(app.step(), 0);
+    settings.settings_reset(general);
+    assert.equal(app.step(), 1);
+    assert.equal(app.step(), 0);
+  } finally {
+    app.dispose();
+  }
+  const [event] = seen;
+  assert.equal(event.kind, 'boolean-change');
+  assert.equal(event.node, updates);
+  assert.equal(event.value, false);
+  assert.equal(event.hasFrame, false);
+  assert.equal(event.frame, 0n);
+});
+
 test('initial V1 does not use the optional value poll', {skip: !initialOnly}, () => {
   const app = new cui.App();
   try {

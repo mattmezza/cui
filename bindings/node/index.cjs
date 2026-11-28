@@ -2153,7 +2153,7 @@ class App {
       if (booleanDispatch && event.payloadKind === booleanChangeTag) {
         typedCallback = node?.[BOOLEAN_CHANGE_CALLBACK];
         if (typedCallback &&
-            (event.nodeKind !== node.kind || !event.slot || !event.generation || !event.hasFrame ||
+            (event.nodeKind !== node.kind || !event.slot || !event.generation ||
              event.text.length || event.selectedSlot || event.selectedGeneration ||
              event.checkedRaw !== Number(event.booleanValue)))
           throw new Error('invalid V1 boolean payload');

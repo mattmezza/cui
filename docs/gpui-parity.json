@@ -1267,7 +1267,7 @@
             "bindings/rust/examples/boolean_callbacks.rs"
           ],
           "limitations": [
-            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
+            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling. Settings reset callbacks preserve absent frame metadata."
           ]
         }
       ],
@@ -4147,7 +4147,7 @@
             "bindings/rust/examples/boolean_callbacks.rs"
           ],
           "limitations": [
-            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
+            "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling. Settings reset callbacks preserve absent frame metadata."
           ]
         }
       ],

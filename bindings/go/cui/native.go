@@ -8999,7 +8999,7 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 		n := a.nodes[keyID(raw.node)]
 		value := C.go_notification_boolean(&raw)
 		if n == nil || int(raw.node_kind) != n.kind || raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE ||
-			raw.node.slot == 0 || raw.node.generation == 0 || raw.frame_sequence == 0 ||
+			raw.node.slot == 0 || raw.node.generation == 0 ||
 			value > 1 || value != raw.legacy.checked || raw.text_length != 0 ||
 			raw.legacy.selected != (C.cui_bridge_node{}) {
 			return retainedDispatchEvent{}, false, errors.New("invalid V1 boolean notification")
@@ -9007,7 +9007,7 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 		legacy := copyLegacySnapshotV1(raw.legacy, text)
 		change := BooleanChangeNotificationV1{
 			Handle: legacy.Handle, Node: n, NodeKind: uint32(raw.node_kind), Frame: legacy.Frame,
-			HasFrame: true, Legacy: legacy, Value: value == 1,
+			HasFrame: raw.flags&C.CUI_BRIDGE_NOTIFY_HAS_FRAME != 0, Legacy: legacy, Value: value == 1,
 		}
 		return retainedDispatchEvent{booleanChange: &change}, true, nil
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:

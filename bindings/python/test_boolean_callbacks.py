@@ -133,6 +133,26 @@ class BooleanCallbacks(unittest.TestCase):
                 self.assertIs(type(seen[1]), cui.BooleanChangeNotificationV1)
                 self.assertFalse(seen[1].value)
 
+    def test_settings_page_reset_reports_boolean_without_frame(self):
+        seen = []
+        updates = cui.switch("updates", "Automatic updates").on_boolean_change(seen.append)
+        general = cui.item("general", "General").children(cui.item("prefs", "Preferences").children(updates))
+        settings = cui.settings("settings").visual_size(520, 360).children(general)
+        with cui.App(width=640, height=480) as app:
+            app.mount(cui.column().children(settings))
+            app.step()
+            updates.checked(True)
+            self.assertEqual(app.dispatch(), 0)
+            settings.settings_reset(general)
+            self.assertEqual(app.dispatch(), 1)
+            self.assertEqual(app.dispatch(), 0)
+        record, = seen
+        self.assertIs(type(record), cui.BooleanChangeNotificationV1)
+        self.assertIs(record.node, updates)
+        self.assertFalse(record.value)
+        self.assertFalse(record.has_frame)
+        self.assertEqual(record.frame_sequence, 0)
+
     def test_dispatch_bound_and_invalid_applied_value(self):
         control = cui.toggle("compact", "Compact layout").on_boolean_change(self.fail)
         with cui.App() as app:

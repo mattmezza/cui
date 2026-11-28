@@ -347,9 +347,9 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
  cui_go_dialog_action_test(picker_callbacks_example_static ""
   run ./examples/picker_callbacks)
  cui_go_dialog_action_test(boolean_callbacks $<TARGET_FILE:cui_bridge>
-  test -tags cui_dynamic ./cui -count=1 -run "^TestBooleanCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|CloseWhileDispatching)$")
+  test -tags cui_dynamic ./cui -count=1 -run "^TestBooleanCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|CloseWhileDispatching|SettingsResetWithoutFrame)$")
  cui_go_dialog_action_test(boolean_callbacks_static ""
-  test ./cui -count=1 -run "^TestBooleanCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|CloseWhileDispatching)$")
+  test ./cui -count=1 -run "^TestBooleanCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|CloseWhileDispatching|SettingsResetWithoutFrame)$")
  cui_go_dialog_action_test(boolean_callbacks_example $<TARGET_FILE:cui_bridge>
   run -tags cui_dynamic ./examples/boolean_callbacks)
  cui_go_dialog_action_test(boolean_callbacks_example_static ""

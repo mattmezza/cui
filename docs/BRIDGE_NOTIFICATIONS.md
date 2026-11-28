@@ -98,8 +98,10 @@ mounting the tree or changing the mounted handler.
 Dispatch delivers a record to the typed handler when installed. Clearing it
 with `on_boolean_change(None)` restores ordinary `on_change` for subsequent
 records, even within the same drain. Changes use the existing per-submission
-aggregate. The snapshot preserves the value applied during the frame.
-`checked(...)` updates the live value silently. Input source evidence is
+aggregate. The snapshot preserves the applied value.
+`checked(...)` updates the live value silently. A Settings page reset can
+report a Checkbox or Switch restored to its default. A reset between frames
+has frame zero and an unset frame-presence flag. Input source evidence is
 unavailable, and the callback's return value has no effect on acceptance or
 input routing. Use [immediate C](BOOLEAN_EVENTS.md) for controlled requests.
 

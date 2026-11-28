@@ -4565,8 +4565,7 @@ class App:
                 value = raw.payload.boolean_value
                 if (value > 1 or (typed_boolean and (
                         not all(handle) or raw.node_kind != _KIND[node.kind] or
-                        not raw.frame_sequence or raw.text_length or
-                        raw.legacy.checked != value or selected != (0, 0)))):
+                        raw.text_length or raw.legacy.checked != value or selected != (0, 0)))):
                     raise BridgeError(8, "invalid V1 boolean payload")
                 yield BooleanChangeNotificationV1(*common, bool(value))
             elif tag == _SCALAR_CHANGE_TAG:

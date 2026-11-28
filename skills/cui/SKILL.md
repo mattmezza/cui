@@ -596,7 +596,8 @@ Python, JavaScript and TypeScript Checkbox, Switch and Toggle use
 `on_boolean_change` for frozen applied values during post-step dispatch.
 Probe `app.supports_boolean_change_callbacks()` and pass `None` or `null` to
 restore ordinary Change. Retained C and all five languages have the initial
-V1 manual boolean poll. Immediate C retains the controlled request APIs.
+V1 manual boolean poll. Settings reset notifications can have no captured
+frame. Immediate C retains the controlled request APIs.
 Go uses `OnBooleanChange` and `SetBooleanChangeHandler(nil)`, with
 `app.SupportsBooleanChangeCallbacks()` for dynamic providers. Rust uses
 `on_boolean_change` with a borrowed typed snapshot. Clone it to retain it.
@@ -606,8 +607,9 @@ after dispatch. See `docs/BRIDGE_NOTIFICATIONS.md` and `docs/BRIDGE_NOTIFICATION
 the workspace preferences examples.
 
 Python Slider, NumberInput, Rating and Pagination use `on_scalar_change`
-for a frozen `ScalarChangeNotificationV1` during post-step dispatch. Probe
-`supports_scalar_change_callbacks()`; pass `None` to resume ordinary Change.
+for a frozen `ScalarChangeNotificationV1` during post-step dispatch. Use
+`supports_scalar_change_callbacks()` to probe the provider and pass `None` to
+resume ordinary Change.
 JavaScript, TypeScript, Go and Rust can poll the same typed snapshots.
 See the order preview in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`. SliderModel
 keeps its separate request and receipt API.

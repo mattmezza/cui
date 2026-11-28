@@ -90,7 +90,8 @@ silent. Boolean-only dispatch preserves the 4097-byte text bound. The
 shared queue also preserves ordinary activation and ButtonGroup Change order.
 Handlers are released when cleared, removed with the owner, or closed with the
 app. The callback sees an applied snapshot and has no effect on acceptance or
-input consumption.
+input consumption. A Settings page reset between frames can deliver a Checkbox
+or Switch default with `HasFrame` false and frame zero.
 
 The [workspace preferences form](../bindings/go/examples/boolean_callbacks/main.go)
 uses the bundled Linux bridge when run headlessly.
@@ -109,8 +110,9 @@ The windowed command needs SDL3, FreeType and HarfBuzz. See the
 `on_boolean_change` on Checkbox, Switch or Toggle receives
 `&BooleanChangeNotificationV1` during `dispatch` after `step`. Its `value`
 is the applied `bool`. Its metadata contains the captured frame, handle,
-live Node and legacy snapshot. Clone the notification to keep it after
-the call.
+live Node and legacy snapshot. A Settings page reset between frames
+carries `has_frame` false and frame zero. Clone the notification to keep it
+after the call.
 
 ```rust
 use cui_builders::{App, Kind};

@@ -234,11 +234,11 @@ subsets. Detailed ledgers and headers remain authoritative.
 The working integration branch has existing repository-wide clang-format
 failures. Clear these before using that branch as a release candidate.
 
-The frozen bridge Icon regression still matches draw commands, pixels and
-events. Its allocation check fails because the retained app, node and event
-records exceed the frozen sizes. The older field offsets now pass on native
-and WASM. Audit which retained state can move to opt-in storage before
-closing the allocation regression.
+The frozen bridge Icon regression passes its draw, pixel, event and
+allocation checks. Attachment presentation state is allocated per live
+Attachment. ButtonGroup snapshots fit the original event queue record.
+At default limits, Linux x86-64 bridge constructor allocation requests
+fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-startup-allocations)
 
 | Done | Area | Remaining work |
 | --- | --- | --- |

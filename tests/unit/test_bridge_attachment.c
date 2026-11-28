@@ -1,10 +1,26 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_media.h"
 #include "cui/cui_software.h"
 #include <assert.h>
+#include <stdlib.h>
+
+static bool fail_attachment_state;
+static unsigned attachment_state_allocations;
+
+static void *attachment_test_calloc(size_t count, size_t size) {
+    if (count == 1 && size == sizeof(cui_attachment_state)) {
+        ++attachment_state_allocations;
+        if (fail_attachment_state)
+            return NULL;
+    }
+    return calloc(count, size);
+}
 
 #define CUI_BRIDGE_BUILD 1
 #define CUI_BRIDGE_WITH_SDL 1
+#define calloc attachment_test_calloc
 #include "../../src/bridge/cui_bridge.c"
+#undef calloc
 
 static const char filename[] = "Delivery review with a very long filename for the workspace.pdf";
 static const char details[] = "PDF document";
@@ -109,8 +125,18 @@ int main(void) {
     cui_bridge_node root, card;
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "files", &root) ==
            CUI_BRIDGE_OK);
+    assert(!attachment_state_allocations && !app->nodes[root.slot].attachment_state);
+    uint64_t next_id = app->next_id;
+    cui_bridge_node unchanged = root;
+    fail_attachment_state = true;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ATTACHMENT, "delivery", &unchanged) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(unchanged.slot == root.slot && unchanged.generation == root.generation);
+    assert(app->next_id == next_id && !app->nodes[root.slot].first_child);
+    fail_attachment_state = false;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ATTACHMENT, "delivery", &card) ==
            CUI_BRIDGE_OK);
+    assert(attachment_state_allocations == 2 && app->nodes[card.slot].attachment_state);
     assert(cui_bridge_set_text(app, card, filename) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_detail_text(app, card, details) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_visual_size(app, card, 176, 0) == CUI_BRIDGE_OK);
@@ -258,5 +284,18 @@ int main(void) {
     assert(cui_bridge_attachment_configure_v1(app, card, &config) == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_attachment_set_preview_rgba_v1(app, card, NULL, 0, 0, 0, 0) ==
            CUI_BRIDGE_STALE_HANDLE);
+
+    cui_bridge_node label, sibling;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_LABEL, "replacement", &label) ==
+           CUI_BRIDGE_OK);
+    assert(label.slot == card.slot && label.generation != card.generation);
+    assert(attachment_state_allocations == 2 && !app->nodes[label.slot].attachment_state);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ATTACHMENT, "delivery", &card) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_ATTACHMENT, "sibling", &sibling) ==
+           CUI_BRIDGE_OK);
+    assert(attachment_state_allocations == 4 && app->nodes[card.slot].attachment_state &&
+           app->nodes[sibling.slot].attachment_state);
+    assert(app->nodes[card.slot].attachment_state != app->nodes[sibling.slot].attachment_state);
     cui_bridge_destroy(app);
 }

@@ -509,7 +509,7 @@
             "tests/unit/test_media.c",
             "docs/BRIDGE_COMPONENTS.md"
           ],
-          "scope": "Headless draw geometry, copy and replacement, media aspect, status overrides, normalized progress and accessible full labels."
+          "scope": "Headless draw geometry, copy and replacement, media aspect, status overrides, normalized progress and accessible full labels. Attachment presentation state is allocated at creation. The test verifies allocation failure, retry and slot reuse by another kind."
         },
         {
           "name": "retained Attachment in language builders",

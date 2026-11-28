@@ -4,6 +4,26 @@ Development host: Intel Core Ultra 5 235U (14 logical CPUs), Arch Linux x86_64 k
 
 SDL_Renderer has bounded persistent glyph textures (256 LRU entries,4MiB coverage budget), text tint reuse tested. SDL_GPU has a1024×1024 grayscale atlas with4096 cached masks and32768 per-frame quad entries; uploads only after newly cached glyph masks. Atlas exhaustion returns failure instead of claiming successful output. GPU batching/regression thresholds and workload-specific measurement remain pending.
 
+## Retained bridge startup allocations
+
+On Linux x86-64 the bridge node record fell from 73,440 to 6,848 bytes.
+Only live Attachment nodes now allocate the 66,600-byte state that owns
+their title animation and tooltip. The event record also returned from
+80 to 72 bytes by sharing storage for text and ButtonGroup snapshots.
+
+At the default limits of 256 nodes and 256 events, the four bridge
+constructor allocations total 1,785,928 bytes, down from 18,902,120 bytes
+before these changes. The calculation uses the compiled record sizes and
+includes the reserved node at index zero. It excludes allocator overhead,
+Core and native host allocations, and resources owned by live nodes.
+These are allocation requests. Resident memory depends on which pages
+the app touches and how many Attachments it creates.
+
+The [frozen bridge regression](../tests/test_bridge_icon_legacy.py) checks
+draw commands, nontext pixels and events against its original fixture. Its
+allocation checks keep the same constructor allocation counts and event
+record sizes and enforce the frozen node and total byte limits.
+
 ## Native DataTable inbox
 
 The SDL software fixture keeps the viewport and columns constant and moves

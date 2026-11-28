@@ -135,7 +135,7 @@ typedef struct {
     cui_scroll_state scroll_state;
     float content_width, content_height;
     cui_title_bar_state title_bar_state;
-    cui_attachment_state attachment_state;
+    cui_attachment_state *attachment_state;
     uint32_t attachment_actions;
     uint32_t attachment_role;
     cui_bridge_attachment_status attachment_status;

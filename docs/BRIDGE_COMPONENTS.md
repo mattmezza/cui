@@ -556,6 +556,10 @@ The TypeScript example uses Node's TypeScript execution support.
 
 ### Configure a retained Attachment from C
 
+The bridge allocates each Attachment's presentation state at node creation
+and releases it on removal. If allocation fails, creation returns
+`CUI_BRIDGE_OUT_OF_MEMORY` and the parent and output handle remain unchanged.
+
 Set the filename, detail, width, transfer status and fractional progress with
 the ordinary bridge setters. Call `cui_bridge_attachment_configure_v1` to opt
 into one-line metadata with ellipsis and full semantic labels. An empty title

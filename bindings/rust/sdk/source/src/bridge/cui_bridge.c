@@ -1302,6 +1302,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->disclosure_titles);
     free(node->disclosure_divider);
     free(node->attachment_config);
+    free(node->attachment_state);
     free(node->part_shadows);
     free(node->notification_card_style);
     free(node->notification_close_style);
@@ -1362,6 +1363,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->disclosure_titles = NULL;
     node->disclosure_divider = NULL;
     node->attachment_config = NULL;
+    node->attachment_state = NULL;
     node->part_shadows = NULL;
     node->notification_card_style = NULL;
     node->notification_close_style = NULL;
@@ -2131,6 +2133,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     }
     char *edit_buffer = NULL;
     char *otp_buffer = NULL;
+    cui_attachment_state *attachment_state = NULL;
     cui_edit *edit = NULL;
     cui_textarea_line *lines = NULL;
     if (kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR ||
@@ -2164,6 +2167,14 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             free(detail);
             return CUI_BRIDGE_OUT_OF_MEMORY;
         }
+    } else if (kind == CUI_BRIDGE_ATTACHMENT) {
+        attachment_state = calloc(1, sizeof *attachment_state);
+        if (!attachment_state) {
+            free(key);
+            free(text);
+            free(detail);
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
     }
     cui_bridge_node_record *node = &app->nodes[slot];
     uint32_t generation = node->generation + 1;
@@ -2172,6 +2183,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .live = true,
         .kind = kind,
         .attachment_role = attachment_role,
+        .attachment_state = attachment_state,
         .carousel_slot_role = carousel_role,
         .dialog_slot_role = (uint8_t)dialog_role,
         .notification_slot_role = (uint8_t)notification_role,
@@ -6608,7 +6620,7 @@ static void bridge_render_attachment(cui_bridge_app *app, cui_bridge_node_record
     if (node->disabled)
         interaction_flags |= CUI_ATTACHMENT_DISABLED;
     cui_attachment_result result =
-        cui_attachment_present_events(app->ui, node->id, &app->theme, &node->attachment_state,
+        cui_attachment_present_events(app->ui, node->id, &app->theme, node->attachment_state,
                                       options, handler, config ? &metadata : NULL,
                                       interaction_flags)
             .control;

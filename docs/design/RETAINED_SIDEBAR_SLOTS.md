@@ -96,3 +96,52 @@ or an extra responsive condition on each authored descendant.
    and omitted controls, resource ownership, and round-trip collapse behavior.
 3. Demonstrate both rail presentations in the C workspace. Update the guide,
    binding coverage and generated consumer resources.
+
+## Retained hierarchy checkpoint
+
+| Path | State and scope at checkpoint | Existing interaction |
+| --- | --- | --- |
+| Immediate C menu | The application owns the tree descriptors. Branches use component-owned state or a caller-owned expanded boolean. The outer Sidebar virtualizes caller-supplied entries. | Rows activate independently of carets. Controlled carets deliver a synchronous typed expansion request with available input evidence. |
+| Retained C | An Item has one optional decorative Icon. The Sidebar owns the selected handle. Direct Items have a 64-Item limit and each owns an outer virtual entry. | Row activation produces Sidebar Change followed by Item Click during step. Both records are drained from the existing queue. |
+| Bindings | Python, JS/TS, Go and Rust offer the existing flat builders. | Existing callbacks and polling remain supported. Nested authoring and Sidebar disclosure helpers remain C-only. |
+
+Allow Items to own child Items and one Icon. Keep one outer virtual entry per
+top-level branch. The immediate menu renders the branch and handles its
+caret, indentation, focus and same-frame child submission. Use at most 64
+Items per level of siblings and 32 Item levels. The existing application node
+budget bounds the total. An expanded branch is the unit of virtualization.
+Use branch height estimates when its open descendants change away from the
+viewport. Reuse per-Sidebar descriptor storage sized to the largest visited
+branch. Add no public record or allocator.
+
+Use set_open and get_open for retained Item expansion. The app can set the
+intent before it adds children. Icon collapse hides descendants but preserves
+their open and selected state. The normal frame omission rules withdraw
+hidden input and accessibility targets. The Sidebar and a disabled branch
+disable descendant rows and carets. A user caret action synchronously applies
+the existing controlled request to the retained storage. It queues the
+existing disclosure CHANGE with the Item as origin and the Sidebar as owner.
+Each accepted change has its own copied value and available source/index.
+Reads and programmatic settings enqueue nothing.
+
+Use set_selected and get_selected for any Item that belongs to the Sidebar,
+including one inside a closed branch. Opening a branch leaves selection alone.
+Activating a row leaves its open state alone and keeps Sidebar Change, then
+Item Click. The copied selection includes the full descendant handle.
+Removing a selected Item or one of its ancestors clears selection. Normal
+subtree removal invalidates handles and skips queued records with dead
+origins. A surviving Sidebar record remains a historical snapshot.
+
+Replacing each branch with independently virtualized child rows would admit
+larger open branches within the same frame budget, but would require defining
+when a caret changes the virtual row list, adjusting focus reveal, and
+duplicating or extracting row layout. An independent Tree control inside the
+Sidebar would split navigation and expansion ownership. Reuse the current
+immediate Sidebar interaction and rendering paths. Nesting adds no general
+event dispatcher, propagation or callback lifetime rules.
+
+1. Implement C Item creation, state and removal with ordinary handles.
+2. Render expandable branches and typed caret observations. Verify repeated
+   changes, quiet setters, selection snapshots, input, clipping and omission.
+3. Add nesting to the existing workspace example and update the C guide,
+   source metadata, binding limits and generated consumer skill.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.18
+
 - Retained C DataTable can group displayed columns and customize the passive
   content of row headings, group headings, empty and loading states. Existing
   selection, heading actions and accessibility labels stay with the table.

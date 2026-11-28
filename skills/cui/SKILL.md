@@ -611,8 +611,10 @@ Slider, NumberInput, Rating and Pagination in Python and JS/TS use
 Use `supports_scalar_change_callbacks()` to probe the provider. Pass `None`
 in Python or `null` in JS/TS to resume ordinary Change. Go uses
 `SupportsScalarChangeCallbacks`, `OnScalarChange` and
-`SetScalarChangeHandler(nil)` to restore ordinary Change. Rust can poll the
-same snapshots. The order previews are in the Python, JS and Go
+`SetScalarChangeHandler(nil)` to restore ordinary Change. Rust uses
+`supports_scalar_change_callbacks`, `on_scalar_change` and
+`clear_scalar_change_handler`. Its callbacks borrow the snapshot. Clone to
+retain it and update the UI after dispatch. See the order previews in the
 `docs/BRIDGE_VALUE_NOTIFICATIONS_*.md` guides. SliderModel uses its request
 and receipt API.
 

@@ -1,6 +1,8 @@
 //! Owned Rust builders over the CUI bridge. All operations stay on the creating thread.
 mod boolean_callbacks;
 pub use boolean_callbacks::BooleanChangeNotificationV1;
+mod scalar_callbacks;
+pub use scalar_callbacks::ScalarChangeNotificationV1;
 mod button_focus;
 pub use button_focus::ButtonFocusMode;
 mod button_group;
@@ -1402,6 +1404,7 @@ pub struct App {
     dialog_callbacks: dialog::Handlers,
     combobox_callbacks: combobox_notifications::Handlers,
     boolean_callbacks: boolean_callbacks::Handlers,
+    scalar_callbacks: scalar_callbacks::Handlers,
     picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
@@ -1605,6 +1608,7 @@ impl App {
             dialog_callbacks: dialog::Handlers::default(),
             combobox_callbacks: combobox_notifications::Handlers::default(),
             boolean_callbacks: boolean_callbacks::Handlers::default(),
+            scalar_callbacks: scalar_callbacks::Handlers::default(),
             picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
@@ -1652,6 +1656,7 @@ impl App {
         self.dialog_callbacks.created(raw, kind);
         self.combobox_callbacks.created(raw, kind);
         self.boolean_callbacks.created(raw, kind);
+        self.scalar_callbacks.created(raw, kind);
         self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
@@ -1680,6 +1685,7 @@ impl App {
         self.dialog_callbacks.removed(still_live);
         self.combobox_callbacks.removed(still_live);
         self.boolean_callbacks.removed(still_live);
+        self.scalar_callbacks.removed(still_live);
         self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
@@ -2792,13 +2798,10 @@ impl App {
                 }
                 Ok(ValueNotificationV1::BooleanChange(meta, value != 0))
             }
-            2 if raw.kind == 2 => {
-                let value = unsafe { raw.payload.scalar };
-                if !value.is_finite() || value != old.value {
-                    return Err(NOTIFICATION_PROTOCOL_ERROR);
-                }
-                Ok(ValueNotificationV1::ScalarChange(meta, value))
-            }
+            scalar_callbacks::PAYLOAD_V1 => Ok(ValueNotificationV1::ScalarChange(
+                meta,
+                scalar_callbacks::notification_value(&raw)?,
+            )),
             3 if raw.kind == 2 => {
                 let value = meta.legacy.text.clone();
                 Ok(ValueNotificationV1::TextChange(meta, value))
@@ -2887,6 +2890,7 @@ impl App {
         }
         let dialog_mask = self.dialog_callbacks.mask();
         let combobox_poll = self.combobox_callbacks.dispatch_poll();
+        let scalar_poll = self.scalar_callbacks.dispatch_poll();
         let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
@@ -2894,7 +2898,13 @@ impl App {
         let mut count = 0;
         loop {
             let event = self.next_retained_event(
-                dialog_mask, combobox_poll, picker_poll, menu_poll, command_poll, tree_poll,
+                dialog_mask,
+                combobox_poll,
+                scalar_poll,
+                picker_poll,
+                menu_poll,
+                command_poll,
+                tree_poll,
             )?;
             let (e, text) = match event {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
@@ -2928,6 +2938,13 @@ impl App {
                 }
                 Some(button_group::DispatchEvent::BooleanChange(node, change)) => {
                     if let Some(handler) = self.boolean_callbacks.callbacks.get_mut(&node) {
+                        handler(&change);
+                        count += 1;
+                    }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::ScalarChange(node, change)) => {
+                    if let Some(handler) = self.scalar_callbacks.callbacks.get_mut(&node) {
                         handler(&change);
                         count += 1;
                     }
@@ -3083,6 +3100,7 @@ impl App {
         self.dialog_callbacks.closes.clear();
         self.combobox_callbacks.callbacks.clear();
         self.boolean_callbacks.callbacks.clear();
+        self.scalar_callbacks.callbacks.clear();
         self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();

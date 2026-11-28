@@ -59,6 +59,10 @@ Use `on_boolean_change` on Checkbox, Switch or Toggle for an applied `bool`
 during post-step dispatch. Clone the borrowed snapshot to keep it.
 [Typed boolean callbacks and the runnable preferences form](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-applied-boolean-changes-in-rust)
 
+Use `on_scalar_change` on Slider, NumberInput, Rating or Pagination for the
+applied `f64` and its metadata during post-step dispatch.
+[Scalar callbacks and the runnable order preview](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes)
+
 Grouped `Item` handles in RadioGroup, Tabs, Select, and ComboBox can be selected with `select`; `selected` returns `None` before a choice. `detail_text` sets Alert body text, Select placeholder, or DropdownButton menu label; `open` controls disclosure state. `dropdown_part_bounds` locates split action and menu targets for host input.
 
 The [Rust workspace preferences example](BRIDGE_COMPONENTS.md#style-disclosure-from-language-builders) shows optional Accordion and Collapsible presentation and how to take changes into the next frame.

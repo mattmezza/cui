@@ -1,10 +1,9 @@
 # Rust owning value notifications
 
 `App::poll_value_notification_v1(&mut self) -> Result<Option<ValueNotificationV1>>`
-is a separate opt-in owning view over the existing queue. The original
-`NotificationV1` enum and `poll_notification_v1` method remain unchanged, including
-exhaustive matches. This adds no listeners, foreign synchronous requests or dispatch
-hooks. Polling and `dispatch`/`run` divide the same FIFO; they do not broadcast copies.
+is a separate opt-in owning view over the existing queue. It returns the
+`ValueNotificationV1` enum. A successful poll consumes one record from the
+same FIFO read by `poll_notification_v1`, `dispatch` and `run`.
 
 Use `poll_interaction_notification_v1` to receive the supported typed categories together,
 including ButtonGroup changes. [Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
@@ -71,6 +70,41 @@ before decode; malformed output cannot be rolled back. Validation covers schema,
 flags, kind/tag, legacy/frame/identity consistency, negotiated tags, finite scalar
 values, selected identities, UTF-8 and NUL termination. Invalid UTF-8 returns `Error(7)`;
 other malformed output returns `NOTIFICATION_PROTOCOL_ERROR`.
+
+## Handle applied numeric changes
+
+Use `app.supports_scalar_change_callbacks()` to probe the provider. Register
+`on_scalar_change` through the builder or with a live Slider, NumberInput,
+Rating or Pagination handle on `App`. The handler receives
+`&ScalarChangeNotificationV1` with `value: f64` and copied metadata. Clone
+the snapshot to keep it after the handler returns. The live owner handle can
+expire independently of the value. `metadata.has_frame` distinguishes a
+captured frame from a NumberInput Settings reset made between steps.
+
+The handler runs synchronously during `dispatch` after `step`, or through
+`run_with`. It observes the applied value and takes precedence over ordinary
+Change for that record. Store application state in the callback and update the
+UI after dispatch or in the `run_with` after-frame hook. Choose a handler or
+manual polling for each side effect because both consume the same records.
+
+Use `clear_scalar_change_handler(node)` to restore ordinary Change. Removal
+and close release registered handlers. When dispatch starts with zero scalar
+handlers, it leaves the scalar callback category disabled. Scalar-only
+dispatch uses the ordinary 4097-byte buffer. A capacity error leaves the
+record queued for a manual retry.
+
+The order preview updates a total, confidence rating and page using the four
+supported controls. Run it from the repository root. The first command runs
+headlessly and prints `Order preview updated`. The second opens the app with
+the native feature and uses SDL3, FreeType and HarfBuzz.
+[Example source](../bindings/rust/examples/scalar_callbacks.rs) ·
+[Rust setup](RUST_BUILDERS.md)
+
+```sh
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --example scalar_callbacks
+cargo run --offline --locked --manifest-path bindings/rust/Cargo.toml --features native \
+  --example scalar_callbacks -- third_party/inter/Inter-Regular.otf
+```
 
 ## Named Dialog action activations
 

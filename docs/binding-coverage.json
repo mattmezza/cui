@@ -376,7 +376,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings support typed scalar polling. Python, JavaScript and TypeScript support on_scalar_change. Go supports OnScalarChange. Rust exposes ordinary Change for callbacks.",
+        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "The retained C V1 bridge and all five language bindings expose named sizes and navigation options. Numeric custom height is available in immediate C, the retained C bridge, the WASM gallery and all five language bindings. Foreign builders require both optional height symbols for this operation. Retained bindings dispatch the scalar event after the frame. Synchronous typed aggregate observation is available in immediate C."
       ]
     },
@@ -413,7 +413,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings support typed scalar polling. Python, JavaScript and TypeScript support on_scalar_change. Go supports OnScalarChange. Rust exposes ordinary Change for callbacks.",
+        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Python, JavaScript, TypeScript, Go and Rust expose the optional retained Rating configuration. Earlier providers keep whole steps. The bridge and builders report queued scalar changes. Immediate C owns the synchronous callback path. Native platform accessibility acceptance remains open."
       ]
     },
@@ -737,7 +737,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings support typed scalar polling. Python, JavaScript and TypeScript support on_scalar_change. Go supports OnScalarChange. Rust exposes ordinary Change for callbacks.",
+        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
       ]
     },
@@ -787,7 +787,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings support typed scalar polling. Python, JavaScript and TypeScript support on_scalar_change. Go supports OnScalarChange. Rust exposes ordinary Change for callbacks."
+        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange."
       ]
     },
     {

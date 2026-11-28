@@ -634,11 +634,12 @@ Design sizes, rounding, and custom hover styling currently apply to Button;
 other component styling APIs are a separate unfinished bridge capability.
 
 For Slider, NumberInput, Rating and Pagination, use `on_scalar_change` in
-Python, JavaScript and TypeScript or `OnScalarChange` in Go to handle the
-typed applied value after step.
+Python, JavaScript, TypeScript and Rust or `OnScalarChange` in Go to handle
+the typed applied value after step.
 [Python order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes) ·
 [JavaScript and TypeScript order previews](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes) ·
-[Go order preview](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes)
+[Go order preview](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes) ·
+[Rust order preview](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes)
 
 ## Dialogs, trees, images and date entry
 

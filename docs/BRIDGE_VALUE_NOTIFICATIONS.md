@@ -22,10 +22,11 @@ Dynamic consumers resolve the two optional symbols before calling them. With an 
 
 ## Complete scalar producer allowlist
 
-Python, JavaScript, TypeScript and Go can also dispatch these snapshots to a
+All five language builders can also dispatch these snapshots to a
 typed owner handler. [Python order preview](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-numeric-changes) ·
 [JavaScript and TypeScript order previews](BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes) ·
-[Go order preview](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes)
+[Go order preview](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes) ·
+[Rust order preview](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes)
 
 | Existing bridge producer | New opt-in payload | Precision and event boundary |
 | --- | --- | --- |

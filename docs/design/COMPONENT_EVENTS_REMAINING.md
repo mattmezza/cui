@@ -183,10 +183,9 @@ Initial V1 provides applied Checkbox, Switch and Toggle values in retained C
 and all five language builders. Each language builder also dispatches an
 optional typed owner handler with ordinary Change fallback.
 [Boolean callback checkpoint](RETAINED_BOOLEAN_CALLBACKS.md)
-Python, JavaScript, TypeScript and Go also dispatch typed scalar snapshots for
-Slider, NumberInput, Rating and Pagination. Rust supports the same manual poll
-and its owner handlers remain open. SliderModel uses its request and receipt
-path.
+All five language builders dispatch typed scalar snapshots for Slider,
+NumberInput, Rating and Pagination. Retained C uses the shared typed poll.
+SliderModel uses its request and receipt path.
 [Scalar callback checkpoint](RETAINED_SCALAR_CALLBACKS.md)
 The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. Each language builder also has

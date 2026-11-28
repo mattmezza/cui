@@ -69,7 +69,7 @@ requests would change authority and native dispatch timing.
 | Python | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change` and a [runnable order preview](../../bindings/python/examples/scalar_callbacks.py). |
 | JavaScript and TypeScript | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change`, [Node tests](../../bindings/node/test/scalar-callbacks.test.cjs), [TypeScript shape checks](../../bindings/node/test/scalar-callbacks.types.ts) and [runnable order previews](../BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes). |
 | Go | Owning manual scalar poll and ordinary callbacks. | Implemented `OnScalarChange` and `SetScalarChangeHandler` with bundled and shared bridge checks. [Tests](../../bindings/go/cui/scalar_callbacks_test.go) · [Order preview](../BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes) |
-| Rust | Owning manual scalar poll and ordinary callbacks. | Add typed owner handlers and check bundled plus shared providers. |
+| Rust | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change` and `clear_scalar_change_handler` with bundled and shared bridge checks. [Tests](../../bindings/rust/tests/scalar_callbacks.rs) · [Order preview](../BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes) |
 
 Existing C tests cover all four producers, double precision, queue exhaustion,
 legacy interleaving, disabled and omitted owners, and manual retry. Existing

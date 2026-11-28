@@ -48,6 +48,43 @@ overrides inherited density. Custom choice views carry the design size. Speech
 waveform width defaults to six font units and height to the scale control height;
 explicit waveform dimensions remain authoritative.
 
+## Retained C controls
+
+Include `cui/cui_bridge.h` and call `cui_bridge_set_design_size` after creating
+an eligible node. These calls assume `tabs`, `list` and `export_button` are
+handles in the same app. Check each returned `cui_bridge_status` as usual.
+
+```c
+cui_bridge_status tab_status = cui_bridge_set_design_size(app, tabs, CUI_BRIDGE_SIZE_SM);
+cui_bridge_status list_status = cui_bridge_set_design_size(app, list, CUI_BRIDGE_SIZE_BASE);
+cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button, CUI_BRIDGE_SIZE_LG);
+```
+
+Use it with Button, Avatar, Stepper, Pagination, Attachment, Tabs, List, Menu,
+DropdownButton, Select, ComboBox, and plain or configured Badge. The setting
+applies to the next frame. It leaves the selected Item, search query and
+queued events intact. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
+For a configured Badge, the setter updates the indicator size in its copied
+configuration. The children and explicit Icon geometry keep their own sizes.
+Rust’s generic retained setter delegates to the same C function. Python,
+JavaScript, TypeScript and Go builder sizing for the added choice and plain
+Badge routes remains open. Configured Badge builders already accept a size
+in their own options.
+
+The [Project Workspace](../bindings/bridge/examples/choice_workspace.c) uses
+small Tabs and a base-sized List. Follow its [build commands](CHOICE.md#bounded-tabs-and-list-in-retained-c).
+
+## Menus and split controls
+
+In immediate C, set `cui_menu_tree_options.popup.design_size` to size the
+Menu trigger and hierarchical rows. For DropdownButton, an explicit root
+`design_size` also sizes the menu rows when the menu leaves both its named
+size and legacy size at their defaults. Set `menu.popup.design_size` to give
+the menu a separate named size. A non-default legacy `menu.size` keeps its
+own dimensions when the named popup size inherits. `popup.row_height` can
+set the row height directly on a named-size menu. Large labels need a wide
+enough popup, and bounded popups may show fewer rows at larger sizes.
+
 ## Gallery and Tabs
 
 The gallery exposes the shared fourteen-size selector for these families and hides
@@ -58,7 +95,8 @@ more application layout space.
 The Tabs overflow trigger has square geometry, a centered SVG chevron and a minimum
 32-pixel hit area even at compact xs. Its semantic Button is named “All tabs”.
 Horizontal and vertical overflow use the existing menu, keyboard and selection
-reducer. This change does not alter shared host wheel routing.
+reducer. Set `overflow.options.popup.design_size` to size its menu rows. The
+retained Tabs setter applies the chosen size to the overflow menu automatically.
 
 ## Validation
 
@@ -67,11 +105,11 @@ through all fourteen sizes at normal, compact and doubled density, then check
 actual submitted dimensions, text fonts, invalid-input atomicity and compound
 propagation. `tests/web/test_design_sizes.py` runs a built gallery in real Chromium,
 checks all twelve newly exposed story families and both circular Progress variants at
-every size, compact density,
-and both overflow axes with centered SVGs and actual menu activation.
+every size and compact density. It also exercises sized menu rows and both
+overflow axes with centered SVGs and actual menu activation. The retained
+regressions verify size changes with open popups and selection through the
+existing queue.
 
-Run the ordinary warning build and CTest, build the gallery with
-`python3 scripts/build_web.py`, then use
+Run the warning build and `python scripts/test_local.py --build-dir build`
+on Linux. Build the gallery with `python3 scripts/build_web.py`, then use
 `uv run tests/web/test_design_sizes.py --directory build/web --chromium /path/to/chrome`.
-Distribution regeneration belongs to the integrator; source-only worker validation
-may report the expected stale-distribution check.

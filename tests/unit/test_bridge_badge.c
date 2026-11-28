@@ -511,6 +511,66 @@ static void text_defaults(void) {
     cui_bridge_destroy(app);
 }
 
+static void shared_badge_sizes(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node plain = create(app, root, CUI_BRIDGE_BADGE, "plain");
+    assert(cui_bridge_set_text(app, plain, "New") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect legacy = bounds(app, plain);
+    expect_text("New", app->theme.font_size * .8f, app->theme.on_primary);
+    for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
+        cui_design_metrics design;
+        assert(cui_design_measure((cui_design_size)size, app->theme.font_size / 16, &design));
+        assert(cui_bridge_set_design_size(app, plain, size) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        expect_text("New", design.font_size * .8f, app->theme.on_primary);
+    }
+    assert(cui_bridge_set_design_size(app, plain, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect restored = bounds(app, plain);
+    assert(restored.width == legacy.width && restored.height == legacy.height);
+
+    cui_bridge_badge_config_v1 cfg = defaults();
+    cfg.variant = CUI_BRIDGE_BADGE_ICON_V1;
+    cfg.artwork = art(app);
+    cui_bridge_icon_options_v1 artwork = {.struct_size = sizeof artwork, .schema_version = 1};
+    cui_bridge_node badge;
+    assert(cui_bridge_badge_create_v1(app, root, "badge", &cfg, &artwork, "Unread", 6, NULL, 0,
+                                      &badge) == CUI_BRIDGE_OK);
+    cui_bridge_node child = create(app, badge, CUI_BRIDGE_BUTTON, "inbox");
+    assert(cui_bridge_set_text(app, child, "Inbox") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_bridge_rect content = bounds(app, child);
+    const cui_bridge_design_size sizes[] = {CUI_BRIDGE_SIZE_XS, CUI_BRIDGE_SIZE_3XL};
+    for (size_t i = 0; i < sizeof sizes / sizeof *sizes; ++i) {
+        cui_design_metrics design;
+        assert(cui_design_measure((cui_design_size)sizes[i], app->theme.font_size / 16, &design));
+        assert(cui_bridge_set_design_size(app, badge, sizes[i]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_design_size(app, badge, CUI_BRIDGE_SIZE_9XL + 1) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
+        (void)result(app, badge, CUI_BRIDGE_EMPTY);
+        assert(cui_bridge_badge_get_config_v1(app, badge, &cfg, &artwork) == CUI_BRIDGE_OK);
+        assert(cfg.design_size == (uint32_t)sizes[i] && artwork.size == CUI_ICON_INHERITED);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        cui_bridge_rect solved;
+        assert(cui_bridge_badge_indicator_bounds_v1(app, badge, &solved) == CUI_BRIDGE_OK);
+        assert(solved.width == design.indicator_size && solved.height == design.indicator_size);
+        bool drawn = false;
+        for (size_t j = 0; j < bridge_draw.count; ++j) {
+            const cui_draw_command *cmd = &bridge_draw.commands[j];
+            if (cmd->type == CUI_DRAW_IMAGE && cmd->bounds.w == design.indicator_size - 2 &&
+                cmd->bounds.h == design.indicator_size - 2)
+                drawn = true;
+        }
+        assert(drawn && result(app, badge, CUI_BRIDGE_OK).icon_error == CUI_ICON_OK);
+        cui_bridge_rect current = bounds(app, child);
+        assert(current.width == content.width && current.height == content.height);
+    }
+    click(app, child, true);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     assert(cui_bridge_badge_versions() == 1);
     assert(cui_bridge_badge_record_size_v1(CUI_BRIDGE_BADGE_CONFIG_RECORD_V1) == 64);
@@ -519,4 +579,5 @@ int main(void) {
     badge_visuals();
     badge_admission();
     text_defaults();
+    shared_badge_sizes();
 }

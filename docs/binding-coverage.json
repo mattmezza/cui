@@ -83,7 +83,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C sizes both Badge kinds through cui_bridge_set_design_size. The configured Badge options in the language builders already accept named sizes. The Rust generic retained size setter delegates to the C bridge. Python, JavaScript, TypeScript and Go builders do not expose the added plain Badge route."
+      ]
     },
     {
       "name": "Bubble",
@@ -206,7 +209,8 @@
             "cui_dropdown_button_with_metadata_events"
           ],
           "note": "Packaged source SDKs include the additive C API; language builders/bridge do not expose custom names, tab descriptors or checked/value options. Optional toggled presence remains a separate Core/adapter gap."
-        }
+        },
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {
@@ -633,7 +637,8 @@
       },
       "omissions": [
         "Retained C and all five language builders can poll for copied aggregate query and selection changes. All five language bindings also offer an optional typed handler with generic Change fallback. Retained C continues to use manual polling. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence.",
-        "Option accessibility input is a C host action. The language builders do not expose action injection."
+        "Option accessibility input is a C host action. The language builders do not expose action injection.",
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {
@@ -792,7 +797,8 @@
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
         "Option accessibility input is a C host action. The language builders do not expose action injection.",
-        "The bounded rows option and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded List."
+        "The bounded rows option and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded List.",
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {
@@ -908,7 +914,8 @@
       },
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
-        "Option accessibility input is a C host action. The language builders do not expose action injection."
+        "Option accessibility input is a C host action. The language builders do not expose action injection.",
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {
@@ -921,7 +928,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "An opt-in poll returns the final Item command in a step and its available input evidence. All five language builders provide optional post-step typed handlers with a legacy Change fallback. Synchronous per-command callbacks are immediate C."
+        "An opt-in poll returns the final Item command in a step and its available input evidence. All five language builders provide optional post-step typed handlers with a legacy Change fallback. Synchronous per-command callbacks are immediate C.",
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {
@@ -1024,7 +1032,8 @@
       },
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step.",
-        "The bounded strip, alternate orientation, manual activation, overflow menu and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded horizontal strip."
+        "The bounded strip, alternate orientation, manual activation, overflow menu and per-node scrollbar styling are retained C APIs. The language builders submit an unbounded horizontal strip.",
+        "Retained C accepts the shared scale through cui_bridge_set_design_size. The Rust generic retained size setter delegates to the C bridge. Dedicated Python, JavaScript, TypeScript and Go builder sizing remains open."
       ]
     },
     {

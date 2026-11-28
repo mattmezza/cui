@@ -139,6 +139,43 @@ def main():
                     if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)))===name)
                       return e.gallery_semantic(i,4);}""", name)
                 assert actual == 56 * .875, (family, actual)
+            def semantic_rect(name):
+                return page.evaluate("""name=>{const e=cuiGallery.exports,d=new TextDecoder();
+                  for(let i=0;i<e.gallery_semantic_count();i++)
+                    if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
+                        e.gallery_semantic_length(i)))===name)
+                      return {x:e.gallery_semantic(i,1),y:e.gallery_semantic(i,2),
+                              w:e.gallery_semantic(i,3),h:e.gallery_semantic(i,4)};}""", name)
+
+            def menu_invocations():
+                return page.evaluate("""()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                  for(let i=0;i<e.gallery_count();i++){
+                    const text=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                        e.gallery_command_length(i)));
+                    if(text.startsWith('Actions invoked: '))return Number(text.slice(17));}}""")
+
+            # Open each hierarchical popup and activate a row at the chosen size.
+            for family, name in [('DropdownButton', 'Export options'), ('Menu', 'Actions')]:
+                page.goto(f'http://127.0.0.1:{server.server_port}/#{family}')
+                page.wait_for_function('(s)=>window.cuiGallery?.renderedComponent===s', arg=family)
+                for size, height in [('1', 20), ('7', 56)]:
+                    choose('#design-size', size)
+                    trigger = semantic_rect(name)
+                    assert trigger and trigger['h'] == height, (family, size, trigger)
+                    canvas = page.locator('canvas').bounding_box()
+                    page.mouse.click(canvas['x']+trigger['x']+trigger['w']/2,
+                                     canvas['y']+trigger['y']+trigger['h']/2)
+                    option = page.locator('#accessible').get_by_role('menuitem', name='Standard', exact=True)
+                    option.wait_for(state='attached')
+                    row = semantic_rect('Standard')
+                    assert row and row['h'] == height, (family, size, row)
+                    before = menu_invocations()
+                    # Opening the popup can move the preview when its controls reflow.
+                    canvas = page.locator('canvas').bounding_box()
+                    page.mouse.click(canvas['x']+row['x']+row['w']/2, canvas['y']+row['y']+row['h']/2)
+                    option.wait_for(state='detached')
+                    assert menu_invocations() == before + 1, (family, size)
+
             # Both overflow layouts retain a square, centered SVG trigger and operable menu.
             page.set_viewport_size({'width': 900, 'height': 1200})
             page.goto(f'http://127.0.0.1:{server.server_port}/#Tabs')

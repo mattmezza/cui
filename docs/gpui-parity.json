@@ -840,6 +840,14 @@
             "docs/BRIDGE_BADGE.md",
             "bindings/rust/tests/icon_badge.rs"
           ]
+        },
+        {
+          "name": "shared scale for retained C plain and configured Badge",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_badge.c",
+            "docs/DESIGN_SIZES.md"
+          ]
         }
       ],
       "upstream_doc": {
@@ -1613,7 +1621,9 @@
         "tests/test_dropdown_button_styles_distribution.py",
         "tests/unit/test_dropdown_button_metadata.c",
         "tests/test_dropdown_button_metadata_distribution.py",
-        "tests/web/test_dropdown_metadata_gallery.py"
+        "tests/web/test_dropdown_metadata_gallery.py",
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/web/test_design_sizes.py"
       ],
       "status": "tested",
       "platforms": {
@@ -1718,6 +1728,15 @@
           ],
           "limitations": [
             "Action checked/value convention only; no optional toggled presence or binding facade."
+          ]
+        },
+        {
+          "name": "shared scale for retained C DropdownButton",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/web/test_design_sizes.py",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -4944,7 +4963,8 @@
       "tests": [
         "tests/unit/test_choice.c",
         "tests/unit/test_bridge_selection_notifications.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_choice_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5060,6 +5080,14 @@
           ],
           "limitations": [
             "The gallery verifies keyboard and touch selection separately from the editable query. Physical devices and other compositions remain open."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Combobox",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -6230,7 +6258,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_choice.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_choice_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6322,6 +6351,14 @@
           ],
           "limitations": [
             "The gallery verifies centered trigger text, keyboard selection and actual touch input. Physical devices and other compositions remain open."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Select",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -7520,7 +7557,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_choice.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_choice_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7611,6 +7649,14 @@
           "evidence": [
             "tests/unit/test_choice.c"
           ]
+        },
+        {
+          "name": "shared scale for retained C List",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "docs/DESIGN_SIZES.md"
+          ]
         }
       ],
       "upstream_doc": {
@@ -7648,7 +7694,9 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_choice.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/web/test_design_sizes.py"
       ],
       "status": "tested",
       "platforms": {
@@ -7727,6 +7775,15 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_choice.c"
+          ]
+        },
+        {
+          "name": "shared scale for retained C Menu",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/web/test_design_sizes.py",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -8627,7 +8684,10 @@
       "tests": [
         "tests/unit/test_choice.c",
         "tests/integration/test_sdl_tabs_wheel.c",
-        "tests/integration/test_sdl_tabs_overflow.c"
+        "tests/integration/test_sdl_tabs_overflow.c",
+        "tests/unit/test_bridge_choice_sizes.c",
+        "tests/unit/test_bridge_scrollbar_style.c",
+        "tests/web/test_design_sizes.py"
       ],
       "status": "tested",
       "platforms": {
@@ -8757,6 +8817,16 @@
           ],
           "limitations": [
             "Application composition is covered with injected input and private-X11 SDL software rendering. Physical input and other hosts remain open."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Tabs",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_choice_sizes.c",
+            "tests/unit/test_bridge_scrollbar_style.c",
+            "tests/web/test_design_sizes.py",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],

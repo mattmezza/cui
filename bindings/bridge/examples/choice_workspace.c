@@ -43,6 +43,7 @@ static void build_workspace(workspace *view) {
         .extent = 270,
     };
     require(cui_bridge_tabs_set_layout_v1(app, tabs, &layout));
+    require(cui_bridge_set_design_size(app, tabs, CUI_BRIDGE_SIZE_SM));
     cui_bridge_node overview = child(app, tabs, CUI_BRIDGE_ITEM, "projects", "Projects");
     const char *const pages[][2] = {
         {"Activity", "The team published two project updates this week."},
@@ -58,6 +59,7 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_set_selected(app, tabs, overview));
     view->list = child(app, overview, CUI_BRIDGE_LIST, "project-list", NULL);
     require(cui_bridge_list_set_visible_rows_v1(app, view->list, 4));
+    require(cui_bridge_set_design_size(app, view->list, CUI_BRIDGE_SIZE_BASE));
     for (size_t i = 0; i < PROJECT_COUNT; ++i)
         view->project[i] = child(app, view->list, CUI_BRIDGE_ITEM, projects[i], projects[i]);
     require(cui_bridge_set_selected(app, view->list, view->project[0]));

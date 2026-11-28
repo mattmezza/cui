@@ -113,7 +113,8 @@ the row limit to restore the unbounded path. Bounded List still uses the
 The new geometry setters are available in C.
 
 The [Project Workspace example](../bindings/bridge/examples/choice_workspace.c)
-uses both viewports and updates a detail label after a project is selected.
+uses both viewports, sets the [shared sizes](DESIGN_SIZES.md#retained-c-controls),
+and updates a detail label after a project is selected.
 Build the native host as described in the [native starter guide](NATIVE_APP_STARTER.md).
 With the C bridge enabled, build and run the example from the project root.
 
@@ -403,7 +404,8 @@ as well as custom row drawing, right-side checks and preferred popup placement.
 property as unset. Both halves then use `action_variant` and `action_size`.
 With these flags false, the outer `variant` and `size` take precedence, including
 when explicitly set to the zero-valued defaults. Existing zero-initialized options
-retain their original defaults.
+retain their original defaults. See [shared menu sizes](DESIGN_SIZES.md#menus-and-split-controls)
+for the named scale and independent popup options.
 
 A ghost pair surfaces both enabled halves when either half is hovered and retains
 that surface while its menu is open. The hovered half receives the stronger hover

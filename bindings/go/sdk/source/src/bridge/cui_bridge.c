@@ -6117,15 +6117,39 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_AVATAR &&
-        node->kind != CUI_BRIDGE_STEPPER && node->kind != CUI_BRIDGE_PAGINATION &&
-        node->kind != CUI_BRIDGE_ATTACHMENT)
+    switch (node->kind) {
+    case CUI_BRIDGE_BUTTON:
+    case CUI_BRIDGE_AVATAR:
+    case CUI_BRIDGE_STEPPER:
+    case CUI_BRIDGE_PAGINATION:
+    case CUI_BRIDGE_ATTACHMENT:
+    case CUI_BRIDGE_BADGE:
+    case CUI_BRIDGE_BADGE_CONFIGURED:
+    case CUI_BRIDGE_TABS:
+    case CUI_BRIDGE_LIST:
+    case CUI_BRIDGE_MENU:
+    case CUI_BRIDGE_DROPDOWN_BUTTON:
+    case CUI_BRIDGE_SELECT:
+    case CUI_BRIDGE_COMBOBOX:
+        break;
+    default:
         return CUI_BRIDGE_INVALID_STATE;
+    }
     if (size < CUI_BRIDGE_SIZE_INHERIT || size > CUI_BRIDGE_SIZE_9XL)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    node->size = size;
-    if (node->kind == CUI_BRIDGE_ATTACHMENT)
+    if (node->kind == CUI_BRIDGE_BADGE_CONFIGURED) {
+        bridge_badge_configured *badge = bridge_badge_node(app, handle.slot);
+        if (!badge)
+            return CUI_BRIDGE_INVALID_STATE;
+        if (badge->config.design_size != (uint32_t)size) {
+            badge->config.design_size = size;
+            badge->frame = 0;
+            cui_invalidate(app->ui);
+        }
+    } else if (node->size != size) {
+        node->size = size;
         cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_avatar_identity(cui_bridge_app *app, cui_bridge_node handle,
@@ -7159,7 +7183,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 app->nodes[index].parent == slot)
                 selected = app->nodes[index].id;
         }
-        cui_tabs_options options = {.disabled = node->disabled};
+        cui_tabs_options options = {.disabled = node->disabled,
+                                    .design_size = (cui_design_size)node->size};
         bridge_tabs_owned *tabs = node->tabs;
         if (tabs) {
             options.vertical = (tabs->layout.flags & CUI_BRIDGE_TABS_VERTICAL_V1) != 0;
@@ -7175,6 +7200,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 options.overflow->options.popup.viewport =
                     (cui_rect){0, 0, app->width, app->height};
                 options.overflow->options.popup.dt = cui_frame_delta(app->ui);
+                options.overflow->options.popup.design_size = options.design_size;
             }
         }
         bool changed = cui_tabs_retain_focus_reveal(
@@ -7211,6 +7237,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                                              .dt = cui_frame_delta(app->ui),
                                              .scrollbar_style = &scrollbar};
             }
+            options.design_size = (cui_design_size)node->size;
             changed = cui_list(app->ui, node->id, &app->theme, scratch->tabs, count, &selected,
                                &node->list_state, options);
         } else {
@@ -7220,6 +7247,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                           (cui_choice_popup_options){.disabled = node->disabled,
                                                      .viewport = {0, 0, app->width, app->height},
                                                      .dt = .016f,
+                                                     .design_size = (cui_design_size)node->size,
                                                      .scrollbar_style = node->scrollbar_style},
                           (cui_menu_command_handler){bridge_capture_menu_command, &command})
                           .legacy_activated;
@@ -7283,6 +7311,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_menu_command command = {0};
         cui_dropdown_button_options options = {
             .disabled = node->disabled,
+            .design_size = (cui_design_size)node->size,
             .menu = {.popup = {.viewport = {0, 0, app->width, app->height}, .dt = .016f},
                      .scrollbar_style = node->scrollbar_style}};
         cui_dropdown_button_result result =
@@ -7311,6 +7340,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_choice_popup_options options = {.disabled = node->disabled,
                                             .viewport = {0, 0, app->width, app->height},
                                             .dt = .016f,
+                                            .design_size = (cui_design_size)node->size,
                                             .scrollbar_style = node->scrollbar_style};
         bool changed = false;
         if (node->kind == CUI_BRIDGE_SELECT) {
@@ -10709,7 +10739,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_BADGE) {
-        cui_badge(app->ui, node->id, &app->theme, cui_string(node->text));
+        if (!cui_badge_label_sized(app->ui, node->id, &app->theme, cui_string(node->text),
+                                   (cui_design_size)node->size))
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_INPUT) {
         cui_str name = cui_string(node->text);
         cui_input_options options = bridge_input_options(node);

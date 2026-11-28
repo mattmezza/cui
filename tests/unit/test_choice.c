@@ -4606,6 +4606,39 @@ static void test_tabs_dropdown_design_scale(void) {
     }
 }
 
+static void test_dropdown_menu_design_precedence(void) {
+    cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    theme.font_size = 14;
+    const float density = theme.font_size / 16;
+    cui_menu_tree_state state;
+    cui_menu_tree_init(&state, 2200);
+    cui_id action = 0;
+    cui_dropdown_button_options options = {
+        .design_size = CUI_DESIGN_XS,
+        .menu = {.popup = {.viewport = {0, 0, 640, 480}, .width = 260}}};
+    dropdown_scene(ui, &state, &action, &theme, options);
+    click(ui, 2002);
+    dropdown_scene(ui, &state, &action, &theme, options);
+    assert(state.overlay.open && cui_bounds(ui, 2101).h == 20 * density);
+
+    options.menu.size = CUI_MENU_LARGE;
+    dropdown_scene(ui, &state, &action, &theme, options);
+    assert(cui_bounds(ui, 2101).h ==
+           cui_menu_size_metrics(CUI_MENU_LARGE, density, theme.radius).row_height);
+    options.menu.popup.design_size = CUI_DESIGN_2XL;
+    dropdown_scene(ui, &state, &action, &theme, options);
+    assert(cui_bounds(ui, 2101).h == 56 * density);
+    options.menu.popup.row_height = 60;
+    dropdown_scene(ui, &state, &action, &theme, options);
+    assert(cui_bounds(ui, 2101).h == 60);
+    click(ui, 2101);
+    assert(dropdown_scene(ui, &state, &action, &theme, options).menu_activated);
+    assert(action == 2101 && !state.overlay.open);
+    cui_destroy(ui);
+}
+
 static void test_tab_overflow_square_both_axes(void) {
     for (int axis = 0; axis < 2; axis++) {
         cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
@@ -4647,6 +4680,7 @@ int main(void) {
     test_select_trigger_center();
     test_tab_overflow_square_both_axes();
     test_tabs_dropdown_design_scale();
+    test_dropdown_menu_design_precedence();
     test_design_scale_rows_and_triggers();
     test_menu_popup_paint_composition();
     test_dropdown_real_artwork();

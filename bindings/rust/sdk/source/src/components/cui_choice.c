@@ -453,6 +453,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                             cui_tabs_handler handler, cui_tabs_event_result *events,
                             cui_id *last_focus) {
     if (!theme || !items || !selected || !cui_design_valid(options.design_size) ||
+        (options.overflow && !cui_design_valid(options.overflow->options.popup.design_size)) ||
         !cui_tabs_shadow_policy_valid(options))
         return false;
     cui_id viewport_id = container ^ UINT64_C(0x739b1b53a6cef421);
@@ -797,12 +798,18 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         cui_tab_overflow_artwork(ui, &trigger, 0, &icon);
         cui_end_box(ui);
         cui_set_semantic_details(ui, overflow->trigger, (cui_semantic_details){.parent = list_id});
-        overflow->menu.row_height = theme->control_height;
-        overflow->menu.padding = theme->padding;
-        if (overflow->menu.overlay.open)
-            cui_choice_menu_level(ui, theme, overflow->entries, count, &overflow->menu, 0,
-                                  cui_bounds(ui, overflow->trigger), overflow->options,
-                                  cui_string("All tabs"));
+        cui_rect anchor = cui_bounds(ui, overflow->trigger);
+        if (overflow->options.popup.design_size) {
+            (void)cui_menu_popup_paint(ui, supplied_theme, cui_string("All tabs"),
+                                       overflow->entries, count, &overflow->menu, anchor,
+                                       overflow->options);
+        } else {
+            overflow->menu.row_height = theme->control_height;
+            overflow->menu.padding = theme->padding;
+            if (overflow->menu.overlay.open)
+                cui_choice_menu_level(ui, theme, overflow->entries, count, &overflow->menu, 0,
+                                      anchor, overflow->options, cui_string("All tabs"));
+        }
     }
 
     cui_end_box(ui);
@@ -1838,11 +1845,29 @@ cui_menu_metrics cui_menu_size_metrics(cui_menu_size size, float density, float 
                               .icon_size = 12 * density,
                               .radius = size == CUI_MENU_SMALL ? radius / 2 : radius};
 }
-static cui_menu_metrics cui_choice_menu_metrics(const cui_theme *theme,
-                                                cui_menu_tree_options options) {
+static float cui_choice_menu_density(const cui_theme *theme, cui_menu_tree_options options) {
     float density =
         options.density > 0 && isfinite(options.density) ? options.density : theme->font_size / 16;
-    return cui_menu_size_metrics(options.size, density, theme->radius);
+    return isfinite(density) && density > 0 ? density : 1;
+}
+static cui_menu_metrics cui_choice_menu_metrics(const cui_theme *theme,
+                                                cui_menu_tree_options options) {
+    float density = cui_choice_menu_density(theme, options);
+    cui_menu_metrics metrics = cui_menu_size_metrics(options.size, density, theme->radius);
+    cui_design_metrics design;
+    if (options.popup.design_size &&
+        cui_design_measure(options.popup.design_size, density, &design)) {
+        metrics.row_height = design.control_height;
+        metrics.label_height = design.line_height;
+        metrics.gap = design.gap;
+        metrics.padding = design.padding_y;
+        metrics.padding_x = design.padding_x;
+        metrics.font_size = design.font_size;
+        metrics.icon_size = design.indicator_size;
+        if (isfinite(options.popup.row_height) && options.popup.row_height > 0)
+            metrics.row_height = options.popup.row_height;
+    }
+    return metrics;
 }
 static float cui_choice_menu_row_height(const cui_menu_entry *entry, cui_menu_metrics metrics) {
     return entry->kind == CUI_MENU_SEPARATOR ? metrics.separator_height
@@ -1883,7 +1908,9 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
                                   cui_menu_tree_options options, cui_str name) {
     cui_menu_metrics metrics = cui_choice_menu_metrics(theme, options);
     cui_list_state *cursor = &state->levels[level];
-    float density = metrics.padding / 4;
+    float density = cui_choice_menu_density(theme, options);
+    float line_height =
+        options.popup.design_size ? metrics.label_height : metrics.font_size * 1.618034f;
     float maximum_height = options.max_height > 0 && isfinite(options.max_height)
                                ? options.max_height
                                : fminf(options.popup.viewport.h / 2, 450 * density);
@@ -2040,7 +2067,7 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
             (cui_box){.height = cui_choice_menu_row_height(entry, metrics),
                       .width = -1,
                       .radius = entry->kind == CUI_MENU_SEPARATOR ? 0 : metrics.radius,
-                      .gap = 4 * density,
+                      .gap = options.popup.design_size ? metrics.gap : 4 * density,
                       .row = true,
                       .align_y = CUI_ALIGN_CENTER,
                       .background = highlighted ? theme->accent : (cui_color){0},
@@ -2051,7 +2078,7 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
                 ui, 0, (cui_box){.height = 2 * density, .width = -1, .background = theme->border});
             cui_end_box(ui);
         } else {
-            cui_begin_box(ui, 0, (cui_box){.width = metrics.padding_x - 4 * density});
+            cui_begin_box(ui, 0, (cui_box){.width = fmaxf(0, metrics.padding_x - 4 * density)});
             cui_end_box(ui);
             if (has_left_icon) {
                 /* Paint-only wrapper: derive anonymous identity from its row,
@@ -2074,13 +2101,13 @@ static void cui_choice_menu_level(cui_context *ui, const cui_theme *theme,
             else
                 cui_text_with_line_height(ui, entry->label, metrics.font_size,
                                           entry->kind == CUI_MENU_LABEL ? theme->muted : foreground,
-                                          metrics.font_size * 1.618034f);
+                                          line_height);
             cui_end_box(ui);
             if (checked && options.checks_on_right)
                 cui_checkmark(ui, icon_size, foreground);
             if (entry->shortcut.length)
                 cui_text_with_line_height(ui, entry->shortcut, metrics.font_size, foreground,
-                                          metrics.font_size * 1.618034f);
+                                          line_height);
             if (entry->kind == CUI_MENU_SUBMENU)
                 (void)cui_icon_named(ui, entry->id ^ UINT64_C(0x9e3f5d2a91bca002), theme,
                                      cui_string("chevron-right"),
@@ -2126,11 +2153,14 @@ static bool cui_choice_render_menu_tree(cui_context *ui, cui_id trigger, const c
                                         cui_menu_command_handler handler,
                                         cui_menu_command_result *observed) {
     if (!theme || !state || !state->overlay.id || !action || (!items && count) ||
-        !isfinite(theme->control_height) || theme->control_height <= 0 ||
-        !isfinite(theme->padding) || theme->padding < 0 || !isfinite(options.popup.viewport.x) ||
-        !isfinite(options.popup.viewport.y) || !isfinite(options.popup.viewport.w) ||
-        !isfinite(options.popup.viewport.h) || options.popup.viewport.w <= 0 ||
-        options.popup.viewport.h <= 2 * theme->padding)
+        !cui_design_valid(options.popup.design_size) || !isfinite(theme->control_height) ||
+        theme->control_height <= 0 || !isfinite(theme->padding) || theme->padding < 0 ||
+        !isfinite(options.popup.viewport.x) || !isfinite(options.popup.viewport.y) ||
+        !isfinite(options.popup.viewport.w) || !isfinite(options.popup.viewport.h) ||
+        options.popup.viewport.w <= 0 || options.popup.viewport.h <= 2 * theme->padding)
+        return false;
+    cui_theme trigger_theme;
+    if (!cui_choice_design_theme(theme, options.popup.design_size, &trigger_theme))
         return false;
     state->drag_scroll = options.drag_scroll;
     bool activated;
@@ -2144,7 +2174,8 @@ static bool cui_choice_render_menu_tree(cui_context *ui, cui_id trigger, const c
             cui_base_menu_tree(ui, trigger, name, items, count, action, state,
                                options.popup.disabled, options.popup.dt, options.keep_open_checks);
     cui_choice_item trigger_item = {trigger, name, options.popup.disabled};
-    cui_choice_draw(ui, &trigger_item, theme, false, options.popup.disabled, CUI_TAB_DEFAULT);
+    cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.popup.disabled,
+                    CUI_TAB_DEFAULT);
     cui_choice_menu_retain_metrics(state, cui_choice_menu_metrics(theme, options));
     if (state->overlay.open)
         cui_choice_menu_level(ui, theme, items, count, state, 0, cui_bounds(ui, trigger), options,
@@ -2177,13 +2208,13 @@ bool cui_menu_popup_paint(cui_context *ui, const cui_theme *theme, cui_str name,
                           const cui_menu_entry *items, size_t count, cui_menu_tree_state *state,
                           cui_rect anchor, cui_menu_tree_options options) {
     if (!ui || !theme || !state || !state->overlay.id || (!items && count) ||
-        !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(theme->radius) ||
-        theme->radius < 0 || !isfinite(options.popup.viewport.x) ||
-        !isfinite(options.popup.viewport.y) || !isfinite(options.popup.viewport.w) ||
-        !isfinite(options.popup.viewport.h) || options.popup.viewport.w <= 0 ||
-        options.popup.viewport.h <= 8 || !isfinite(options.popup.width) ||
-        !isfinite(options.density) || options.density < 0 || !isfinite(options.max_height) ||
-        options.max_height < 0 || options.size < CUI_MENU_MEDIUM ||
+        !cui_design_valid(options.popup.design_size) || !isfinite(theme->font_size) ||
+        theme->font_size <= 0 || !isfinite(theme->radius) || theme->radius < 0 ||
+        !isfinite(options.popup.viewport.x) || !isfinite(options.popup.viewport.y) ||
+        !isfinite(options.popup.viewport.w) || !isfinite(options.popup.viewport.h) ||
+        options.popup.viewport.w <= 0 || options.popup.viewport.h <= 8 ||
+        !isfinite(options.popup.width) || !isfinite(options.density) || options.density < 0 ||
+        !isfinite(options.max_height) || options.max_height < 0 || options.size < CUI_MENU_MEDIUM ||
         options.size > CUI_MENU_XSMALL || !isfinite(anchor.x) || !isfinite(anchor.y) ||
         !isfinite(anchor.w) || !isfinite(anchor.h) || anchor.w < 0 || anchor.h < 0)
         return false;
@@ -2201,11 +2232,11 @@ static bool cui_choice_render_context_menu(cui_context *ui, cui_id target, const
                                            cui_menu_command_handler handler,
                                            cui_menu_command_result *observed) {
     if (!theme || !state || !state->overlay.id || !action || (!items && count) ||
-        !isfinite(theme->control_height) || theme->control_height <= 0 ||
-        !isfinite(theme->padding) || theme->padding < 0 || !isfinite(options.popup.viewport.x) ||
-        !isfinite(options.popup.viewport.y) || !isfinite(options.popup.viewport.w) ||
-        !isfinite(options.popup.viewport.h) || options.popup.viewport.w <= 0 ||
-        options.popup.viewport.h <= 2 * theme->padding)
+        !cui_design_valid(options.popup.design_size) || !isfinite(theme->control_height) ||
+        theme->control_height <= 0 || !isfinite(theme->padding) || theme->padding < 0 ||
+        !isfinite(options.popup.viewport.x) || !isfinite(options.popup.viewport.y) ||
+        !isfinite(options.popup.viewport.w) || !isfinite(options.popup.viewport.h) ||
+        options.popup.viewport.w <= 0 || options.popup.viewport.h <= 2 * theme->padding)
         return false;
     state->drag_scroll = options.drag_scroll;
     bool activated;
@@ -2722,11 +2753,12 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
         !cui_dropdown_patch_valid(copied.container))
         return result;
     styles = cui_dropdown_styles_active(&copied) ? &copied : NULL;
-    if (!ui || !theme || !state || !cui_design_valid(options.design_size) || !state->overlay.id ||
-        !menu_action || (!items && count) || !container ||
-        (options.hide_action && options.hide_menu) || (!options.hide_action && !action_id) ||
-        (!options.hide_menu && !trigger_id) || action_id == trigger_id || container == action_id ||
-        container == trigger_id || !isfinite(theme->control_height) || theme->control_height <= 0 ||
+    if (!ui || !theme || !state || !cui_design_valid(options.design_size) ||
+        !cui_design_valid(options.menu.popup.design_size) || !state->overlay.id || !menu_action ||
+        (!items && count) || !container || (options.hide_action && options.hide_menu) ||
+        (!options.hide_action && !action_id) || (!options.hide_menu && !trigger_id) ||
+        action_id == trigger_id || container == action_id || container == trigger_id ||
+        !isfinite(theme->control_height) || theme->control_height <= 0 ||
         !isfinite(theme->padding) || theme->padding < 0 || !isfinite(options.width))
         return result;
     if (options.inherit_action_variant)
@@ -2745,6 +2777,11 @@ static cui_dropdown_button_result cui_choice_render_dropdown(
             return (cui_dropdown_button_result){0};
         metrics = (cui_dropdown_button_metrics){d.control_height, d.padding_x, d.font_size, d.gap,
                                                 d.indicator_size};
+        if (!options.menu.popup.design_size && options.menu.size == CUI_MENU_MEDIUM) {
+            options.menu.popup.design_size = options.design_size;
+            if (options.menu.density == 0)
+                options.menu.density = density;
+        }
     }
     state->drag_scroll = options.menu.drag_scroll;
     /* Register the published role before Core validates routed accessibility actions. */

@@ -86,7 +86,9 @@ name applies to the status marker. The artwork remains decorative.
   UTF-8 strings atomically. A failed update preserves the previous resource,
   children, and result. Remove or reconfigure the node before destroying a
   referenced resource. Use `cui_bridge_set_disabled` to disable its child
-  controls. Use the dedicated configure API for size and presentation.
+  controls. Set only the shared indicator size with `cui_bridge_set_design_size`.
+  It updates the copied configuration and clears the old frame result until the
+  next submission. Use the dedicated configure API for other presentation fields.
 - Call `cui_bridge_badge_get_result_v1` after stepping. `submitted` records
   composition admission and `frame_status` records the step result. Read
   `icon_error` only when `CUI_BRIDGE_BADGE_ICON_OBSERVED_V1` is set. An artwork

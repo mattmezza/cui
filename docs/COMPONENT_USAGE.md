@@ -188,6 +188,8 @@ API: `cui_badge_defaults`, `cui_badge_ex`, `cui_badge_with_icon`, `cui_badge_ico
 Retained C apps can create a configured Badge node around ordinary retained
 children. [Bridge header](../include/cui/cui_bridge.h), [retained guide](BRIDGE_BADGE.md).
 
+Use `cui_badge_label_sized` for a standalone sized pill. Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
+
 ## Bubble
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.
@@ -293,6 +295,8 @@ API: `cui_dropdown_button`, `cui_dropdown_button_events`,
 [Legacy header](../include/cui/cui_choice.h);
 [paint header](../include/cui/cui_dropdown_button_styles.h);
 [paint guide](DROPDOWN_BUTTON_STYLES.md).
+
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
 
 ## Empty
 
@@ -652,6 +656,8 @@ Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEn
 
 API: `cui_combobox`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
+
 ## DatePicker
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
@@ -781,6 +787,8 @@ Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum b
 **Usage:** Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.
 
 API: `cui_select`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
+
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
 
 ## Slider
 
@@ -943,6 +951,8 @@ API: `cui_list`, `cui_bridge_list_set_visible_rows_v1`. [Public header](../inclu
 
 Additional event includes: `cui/cui_list_events.h`.
 
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
+
 ## Menu
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
@@ -954,6 +964,8 @@ Additional event includes: `cui/cui_list_events.h`.
 **Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.
 
 API: `cui_menu_tree`, `cui_menu`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
+
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
 
 ## Popover
 
@@ -1072,6 +1084,8 @@ API: `cui_status_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHR
 API: `cui_tabs`, `cui_bridge_tabs_set_layout_v1`. [Public header](../include/cui/cui_choice.h) · [retained C header](../include/cui/cui_bridge.h) · [bounded retained layout](CHOICE.md#bounded-tabs-and-list-in-retained-c).
 
 Event API includes: `cui/cui_tabs_events.h`.
+
+Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_design_size` in retained C.
 
 ## Theme
 

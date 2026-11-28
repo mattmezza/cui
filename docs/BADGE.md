@@ -50,7 +50,8 @@ icon and callback data are borrowed during submission. Invalid variant, size or
 nonempty null strings submit nothing and do not invoke the content callback.
 
 The older `cui_badge` draws a standalone text pill. Use it for tags such as
-“In review”; use `cui_badge_ex` for an indicator attached to content.
+“In review”. Use `cui_badge_label_sized` with a [shared design size](DESIGN_SIZES.md)
+to set its text and padding. Use `cui_badge_ex` for an indicator attached to content.
 
 Headless tests cover first-frame layout, all sizes/variants, overflow text,
 custom colors, icon draw commands, nonfocusable status semantics, zero-count

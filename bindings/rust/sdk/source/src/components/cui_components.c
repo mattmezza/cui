@@ -2222,6 +2222,28 @@ void cui_badge(cui_context *ui, cui_id id, const cui_theme *t, cui_str label) {
     cui_text(ui, label, t->font_size * .8f, t->on_primary);
     cui_end_box(ui);
 }
+bool cui_badge_label_sized(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label,
+                           cui_design_size size) {
+    cui_design_metrics metrics;
+    if (!ui || !theme || !cui_components_design(theme, size, &metrics))
+        return false;
+    if (size == CUI_DESIGN_INHERIT) {
+        cui_badge(ui, id, theme, label);
+        return true;
+    }
+    cui_begin_box(ui, id,
+                  (cui_box){.custom_padding = true,
+                            .padding_edges = {.left = metrics.padding_x,
+                                              .right = metrics.padding_x,
+                                              .top = metrics.padding_y,
+                                              .bottom = metrics.padding_y},
+                            .radius = theme->radius,
+                            .background = theme->primary});
+    cui_text_with_line_height(ui, label, metrics.font_size * .8f, theme->on_primary,
+                              metrics.line_height * .8f);
+    cui_end_box(ui);
+    return true;
+}
 cui_id cui_badge_indicator_id(cui_id id) {
     return id ? id ^ UINT64_C(0x2780a7c4f39251db) : 0;
 }
@@ -2302,7 +2324,8 @@ static bool cui_badge_compose(cui_context *ui, cui_id id, const cui_theme *t, cu
             cui_icon_options artwork = configured->options;
             artwork.decorative = true;
             if (artwork.inherited_text_size == 0)
-                artwork.inherited_text_size = o.size == CUI_CONTROL_LARGE    ? 14
+                artwork.inherited_text_size = o.design_size                  ? fmaxf(1, extent - 2)
+                                              : o.size == CUI_CONTROL_LARGE  ? 14
                                               : o.size == CUI_CONTROL_MEDIUM ? 10
                                                                              : 8;
             if (!artwork.custom_inherited_color) {

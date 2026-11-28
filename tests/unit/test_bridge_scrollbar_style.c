@@ -458,6 +458,7 @@ static void test_tabs_viewport(void) {
     layout.flags |= CUI_BRIDGE_TABS_VERTICAL_V1;
     layout.extent = 100;
     assert(cui_bridge_tabs_set_layout_v1(app, tabs, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, tabs, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
     skin.visibility = CUI_BRIDGE_SCROLLBAR_VISIBLE_V1;
     assert(cui_bridge_set_scrollbar_style_v1(app, tabs, &skin) == CUI_BRIDGE_OK);
     step(app, .016f);
@@ -469,7 +470,8 @@ static void test_tabs_viewport(void) {
     overflow = choice_semantic(app, CUI_ROLE_BUTTON, 0, "All tabs");
     assert(overflow);
     choice_click(app, overflow->bounds);
-    assert(choice_semantic(app, CUI_ROLE_MENUITEM, 0, "Settings"));
+    settings = choice_semantic(app, CUI_ROLE_MENUITEM, 0, "Settings");
+    assert(settings && settings->bounds.h == 20);
     assert(cui_bridge_tabs_set_layout_v1(app, tabs, NULL) == CUI_BRIDGE_OK);
     step(app, .016f);
     assert(!choice_semantic(app, CUI_ROLE_GROUP, 0, "Tab viewport"));

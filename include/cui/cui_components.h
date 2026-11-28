@@ -545,6 +545,9 @@ cui_input_result cui_input(cui_context *, cui_id, const cui_theme *, cui_str nam
 void cui_label(cui_context *, const cui_theme *, cui_str);
 /* Legacy Badge caller id is its standalone pill; badge_ex id wraps content. */
 void cui_badge(cui_context *, cui_id, const cui_theme *, cui_str);
+/* The standalone label pill with an explicit shared size. INHERIT uses
+ * cui_badge's legacy geometry. An invalid size submits nothing. */
+bool cui_badge_label_sized(cui_context *, cui_id, const cui_theme *, cui_str, cui_design_size);
 typedef enum { CUI_BADGE_COUNT, CUI_BADGE_DOT, CUI_BADGE_ICON } cui_badge_variant;
 typedef struct {
     cui_badge_variant variant;

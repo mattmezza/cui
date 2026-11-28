@@ -224,7 +224,9 @@
         "cui_badge_with_icon",
         "cui_bridge_badge_create_v1",
         "cui_bridge_badge_configure_v1",
-        "cui_bridge_badge_get_result_v1"
+        "cui_bridge_badge_get_result_v1",
+        "cui_bridge_set_design_size",
+        "cui_badge_label_sized"
       ],
       "state_types": [
         "cui_badge_icon_content",
@@ -241,7 +243,8 @@
         "docs/GO_ICON_BADGE.md",
         "docs/RUST_ICON_BADGE.md",
         "docs/COMPONENTS.md",
-        "docs/ELEMENT_SHADOWS.md"
+        "docs/ELEMENT_SHADOWS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_button_content_fn"
@@ -429,7 +432,8 @@
         "cui_dropdown_button_styled_ex",
         "cui_dropdown_button_styled_events",
         "cui_dropdown_button_with_metadata_ex",
-        "cui_dropdown_button_with_metadata_events"
+        "cui_dropdown_button_with_metadata_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_menu_tree_state",
@@ -448,7 +452,8 @@
         "docs/DROPDOWN_EVENTS.md",
         "docs/DROPDOWN_BUTTON_STYLES.md",
         "docs/DROPDOWN_BUTTON_METADATA.md",
-        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_button_style_fn"
@@ -459,7 +464,8 @@
       "composition": "application model + frame composition",
       "additional_public_headers": [
         "include/cui/cui_dropdown_button_styles.h",
-        "include/cui/cui_dropdown_button_metadata.h"
+        "include/cui/cui_dropdown_button_metadata.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {
@@ -1372,7 +1378,8 @@
     {
       "api_symbols": [
         "cui_combobox",
-        "cui_combobox_events"
+        "cui_combobox_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_choice_popup",
@@ -1384,7 +1391,8 @@
       "docs": [
         "docs/CHOICE.md",
         "docs/COMBOBOX_EVENTS.md",
-        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_choice_render_fn"
@@ -1392,7 +1400,10 @@
       "scope": "styled frame component",
       "name": "Combobox",
       "public_header": "include/cui/cui_choice.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -1733,7 +1744,8 @@
     {
       "api_symbols": [
         "cui_select",
-        "cui_select_events"
+        "cui_select_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_choice_popup",
@@ -1748,7 +1760,8 @@
         "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
         "docs/CHOICE.md",
-        "docs/SELECT_EVENTS.md"
+        "docs/SELECT_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_choice_render_fn"
@@ -1756,7 +1769,10 @@
       "scope": "styled frame component",
       "name": "Select",
       "public_header": "include/cui/cui_choice.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -2143,7 +2159,8 @@
         "cui_list",
         "cui_list_events",
         "cui_list_multi_events",
-        "cui_bridge_list_set_visible_rows_v1"
+        "cui_bridge_list_set_visible_rows_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_list_state",
@@ -2158,7 +2175,8 @@
         "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
         "docs/CHOICE.md",
-        "docs/LIST_EVENTS.md"
+        "docs/LIST_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_choice_activation_fn",
@@ -2180,7 +2198,8 @@
         "cui_menu",
         "cui_menu_tree_events",
         "cui_menu_events",
-        "cui_context_menu_events"
+        "cui_context_menu_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_menu_tree_state",
@@ -2192,7 +2211,8 @@
       "docs": [
         "docs/CHOICE.md",
         "docs/MENU_EVENTS.md",
-        "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+        "docs/BRIDGE_VALUE_NOTIFICATIONS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_menu_render_fn"
@@ -2200,7 +2220,10 @@
       "scope": "styled frame component",
       "name": "Menu",
       "public_header": "include/cui/cui_choice.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -2460,7 +2483,8 @@
       "api_symbols": [
         "cui_tabs",
         "cui_tabs_events",
-        "cui_bridge_tabs_set_layout_v1"
+        "cui_bridge_tabs_set_layout_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_choice_item",
@@ -2479,7 +2503,8 @@
         "docs/CHOICE.md",
         "docs/TABS_EVENTS.md",
         "docs/TABS_SCROLL_CHAINING.md",
-        "docs/NATIVE_APP_STARTER.md"
+        "docs/NATIVE_APP_STARTER.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_tab_panel_fn"

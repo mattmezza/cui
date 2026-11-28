@@ -6289,6 +6289,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         tabs_overflow.options.popup.viewport = (cui_rect){0, 0, width, height};
         tabs_overflow.options.popup.dt = host_dt;
         tabs_overflow.options.popup.width = 200;
+        tabs_overflow.options.popup.design_size = design_size;
         if (tabs_mode && cui_button(ui, cui_id_from(ui, "tabs-reveal"), &t,
                                     cui_string("Reveal last tab"), disabled)) {
             selected_tab = items[11].id;
@@ -7134,7 +7135,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_menu_tree_options options = {.popup = {.disabled = disabled,
                                                    .viewport = {0, 0, width, height},
                                                    .width = width > 500 ? 240 : (width - 48) * .7f,
-                                                   .dt = host_dt},
+                                                   .dt = host_dt,
+                                                   .design_size = story == 32 ? design_size : 0},
                                          .keep_open_checks = true};
         bool invoked;
         if (story == 47) {

@@ -153,6 +153,12 @@ class _InputSubmitNoticeV1(C.Structure):
                 ("source", "flags", "event_index", "modifiers")]
 
 
+class _DisclosureNoticeV1(C.Structure):
+    _fields_ = [("owner", _Handle), ("event_index", C.c_uint32),
+                ("source", C.c_uint16), ("flags", C.c_uint16),
+                ("previous", C.c_uint16), ("expanded", C.c_uint16)]
+
+
 class _Time(C.Structure):
     _fields_ = [("hour", C.c_uint32), ("minute", C.c_uint32), ("second", C.c_uint32)]
 
@@ -170,7 +176,7 @@ class _NotificationValueV1(C.Union):
                 ("date", _Date), ("time", _Time), ("color_rgba", C.c_uint32),
                 ("command", _CommandNoticeV1), ("tree", _TreeNoticeV1),
                 ("tree_activation", _TreeActivationNoticeV1),
-                ("input_submit", _InputSubmitNoticeV1)]
+                ("input_submit", _InputSubmitNoticeV1), ("disclosure", _DisclosureNoticeV1)]
 
 
 class _NotificationV1(C.Structure):
@@ -758,6 +764,19 @@ class MenuCommandNotificationV1(NotificationV1):
 
 
 @dataclass(frozen=True)
+class DisclosureChangeNotificationV1(NotificationV1):
+    """Applied expansion of an Accordion Item or a Collapsible."""
+
+    owner_handle: tuple[int, int]
+    owner_node: "Widget | None"
+    previous: bool
+    expanded: bool
+    source: Literal["pointer", "keyboard", "accessibility"] | None
+    event_index: int | None
+    kind: ClassVar[Literal["disclosure-change"]] = "disclosure-change"
+
+
+@dataclass(frozen=True)
 class DateChangeNotificationV1(NotificationV1):
     """An owned Gregorian (year, month, day) from a Calendar or DatePicker."""
 
@@ -882,6 +901,8 @@ _TREE_ACTIVATION_CATEGORY = 1 << _TREE_ACTIVATION_TAG
 _INPUT_SUBMIT_TAG = 19
 _INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
 _INPUT_SUBMIT_KINDS = {"input", "input_group"}
+_DISCLOSURE_TAG = 20
+_DISCLOSURE_CATEGORY = 1 << _DISCLOSURE_TAG
 _SCALAR_CHANGE_TAG = 2
 _SCALAR_CHANGE_CATEGORY = 1 << _SCALAR_CHANGE_TAG
 _TEXT_CHANGE_TAG = 3
@@ -892,7 +913,8 @@ _VALUE_NOTIFICATION_CATEGORIES = _SCALAR_CHANGE_CATEGORY | _TEXT_CHANGE_CATEGORY
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
-    "command", "tree-change", "tree-activation", "input-submit", "button-group-change",
+    "command", "tree-change", "tree-activation", "input-submit", "disclosure-change",
+    "button-group-change",
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     _SCALAR_CHANGE_CATEGORY: "scalar",
@@ -910,6 +932,7 @@ _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] =
     _TREE_CATEGORY: "tree-change",
     _TREE_ACTIVATION_CATEGORY: "tree-activation",
     _INPUT_SUBMIT_CATEGORY: "input-submit",
+    _DISCLOSURE_CATEGORY: "disclosure-change",
 }
 _INTERACTION_VALUE_MASK_V1 = sum(_INTERACTION_VALUE_CATEGORIES_V1)
 
@@ -1014,6 +1037,7 @@ class Widget:
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
         self._attachment_action_callback: Callable[[AttachmentActionNotificationV1], object] | None = None
+        self._disclosure_change_callback: Callable[[DisclosureChangeNotificationV1], object] | None = None
         self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
         self._command_activate_callback: Callable[[CommandNotificationV1], object] | None = None
         self._tree_change_callback: Callable[[TreeChangeNotificationV1], object] | None = None
@@ -1675,6 +1699,23 @@ class Widget:
                 self._app._require_typed_callbacks(_MENU_COMMAND_CATEGORY)
                 self._app._typed_dispatch_categories |= _MENU_COMMAND_CATEGORY
         self._menu_command_callback = callback
+        return self
+
+    def on_disclosure_change(
+        self, callback: Callable[[DisclosureChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe applied expansion after step. None restores ordinary Change routing."""
+        if self.kind not in {"accordion", "collapsible"}:
+            raise TypeError("on_disclosure_change requires Accordion or Collapsible")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_disclosure_change requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_DISCLOSURE_CATEGORY)
+                self._app._typed_dispatch_categories |= _DISCLOSURE_CATEGORY
+        self._disclosure_change_callback = callback
         return self
 
     def _enable_command_callback(self, callback: Callable[[CommandNotificationV1], object] | None) -> None:
@@ -2782,6 +2823,7 @@ class Widget:
             node._combobox_change_callback = None
             node._menu_command_callback = None
             node._attachment_action_callback = None
+            node._disclosure_change_callback = None
             node._command_change_callback = node._command_activate_callback = None
             node._tree_change_callback = node._tree_activate_callback = None
             for child in node._children:
@@ -3698,6 +3740,8 @@ class App:
                 typed_categories |= _MENU_COMMAND_CATEGORY
             if node._attachment_action_callback is not None:
                 typed_categories |= _ATTACHMENT_ACTION_CATEGORY
+            if node._disclosure_change_callback is not None:
+                typed_categories |= _DISCLOSURE_CATEGORY
             if node._command_change_callback is not None or node._command_activate_callback is not None:
                 typed_categories |= _COMMAND_CATEGORY
             if node._tree_change_callback is not None:
@@ -4119,7 +4163,7 @@ class App:
                                                _SELECTION_CHANGE_CATEGORY |
                                                _COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY | _ATTACHMENT_ACTION_CATEGORY |
                                                _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
-                                               _PICKER_CATEGORIES)))
+                                               _PICKER_CATEGORIES | _DISCLOSURE_CATEGORY)))
             return
         if boolean_dispatch:
             poll = self._base_notification_api_v1()
@@ -4324,6 +4368,8 @@ class App:
             raise BridgeError(9, "ComboBox notifications unavailable")
         if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
             raise BridgeError(9, "Menu command notifications unavailable")
+        if mask & _DISCLOSURE_CATEGORY and not available & _DISCLOSURE_CATEGORY:
+            raise BridgeError(9, "Disclosure change notifications unavailable")
         if mask & _ATTACHMENT_ACTION_CATEGORY and (
             not available & _ATTACHMENT_ACTION_CATEGORY or
             not hasattr(self._api.lib, "cui_bridge_attachment_set_actions_v1")
@@ -4367,6 +4413,14 @@ class App:
         except BridgeError:
             return False
         return bool(categories & _MENU_COMMAND_CATEGORY)
+
+    def supports_disclosure_change_notifications(self) -> bool:
+        """Check for typed expansion notifications and a matching V1 ABI."""
+        try:
+            self._require_typed_callbacks(_DISCLOSURE_CATEGORY)
+        except BridgeError:
+            return False
+        return True
 
     def supports_command_notifications(self) -> bool:
         """Check for the typed Command category and its exact V1 layout."""
@@ -4485,14 +4539,39 @@ class App:
                                       text, selected)
             node = self._by_handle.get(handle)
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > _INPUT_SUBMIT_TAG or
+            if (tag > _DISCLOSURE_TAG or
                     (tag in (0, _ATTACHMENT_ACTION_TAG, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG,
                              _TREE_ACTIVATION_TAG) and raw.kind != 1) or
                     (tag in (1, _SCALAR_CHANGE_TAG, _TEXT_CHANGE_TAG, _SELECTION_CHANGE_TAG, 5, _COMBOBOX_TAG,
-                             _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
+                             _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG, _DISCLOSURE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not (mask or 0) & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
+            if tag == _DISCLOSURE_TAG:
+                notice = raw.payload.disclosure
+                owner_handle = (notice.owner.slot, notice.owner.generation)
+                owner_kind = "collapsible" if owner_handle == handle else "accordion"
+                origin_kind = "collapsible" if owner_handle == handle else "item"
+                disclosure_owner = self._by_handle.get(owner_handle)
+                if (raw.node_kind != _KIND[origin_kind] or not all(handle) or
+                        not all(owner_handle) or not raw.frame_sequence or raw.text_length or
+                        selected != (0, 0) or notice.previous not in (0, 1) or
+                        notice.expanded not in (0, 1) or raw.legacy.checked != notice.expanded or
+                        (origin_kind == "item" and notice.previous == notice.expanded) or
+                        (disclosure_owner is not None and disclosure_owner.kind != owner_kind) or
+                        notice.flags & ~6 or
+                        notice.source not in ((2, 3, 4) if notice.flags & 4 else (0,)) or
+                        (not notice.flags & 2 and notice.event_index != 0)):
+                    raise BridgeError(8, "invalid disclosure change notification")
+                if (not legacy_events or
+                        (typed_dispatch & _DISCLOSURE_CATEGORY and disclosure_owner is not None and
+                         disclosure_owner._disclosure_change_callback is not None)):
+                    yield DisclosureChangeNotificationV1(
+                        *common, owner_handle, disclosure_owner, bool(notice.previous),
+                        bool(notice.expanded),
+                        {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(notice.source),
+                        notice.event_index if notice.flags & 2 else None)
+                    continue
             command_callback = None
             if legacy_events and typed_dispatch & _COMMAND_CATEGORY and tag == _COMMAND_TAG and node is not None:
                 if raw.kind == 1:
@@ -4812,6 +4891,8 @@ class App:
                 callback = event.node._menu_command_callback
             elif isinstance(event, AttachmentActionNotificationV1):
                 callback = event.node._attachment_action_callback
+            elif isinstance(event, DisclosureChangeNotificationV1):
+                callback = event.owner_node._disclosure_change_callback
             elif isinstance(event, CommandNotificationV1):
                 callback = (event.related_node._command_activate_callback if event.reason == "activate"
                             else event.node._command_change_callback)
@@ -5153,6 +5234,7 @@ class App:
                 node._combobox_change_callback = None
                 node._menu_command_callback = None
                 node._attachment_action_callback = None
+                node._disclosure_change_callback = None
                 node._command_change_callback = node._command_activate_callback = None
                 node._tree_change_callback = node._tree_activate_callback = None
                 if isinstance(node, SliderModel):
@@ -5297,7 +5379,7 @@ InteractionNotificationV1 = (ComponentNotificationV1 | DialogActionNotificationV
                              TimeChangeNotificationV1 | ColorChangeNotificationV1 |
                              CommandNotificationV1 | TreeChangeNotificationV1 |
                              TreeActivationNotificationV1 | InputSubmitNotificationV1 |
-                             ButtonGroupNotificationV1)
+                             ButtonGroupNotificationV1 | DisclosureChangeNotificationV1)
 __all__ += ["ButtonGroup", "ButtonGroupChange", "ButtonGroupMode", "ButtonGroupNotificationV1",
             "InteractionNotificationCategoryV1", "InteractionNotificationV1", "button_group",
-            "InputSubmitNotificationV1"]
+            "InputSubmitNotificationV1", "DisclosureChangeNotificationV1"]

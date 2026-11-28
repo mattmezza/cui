@@ -6,6 +6,9 @@
   Collapsible with `CUI_BRIDGE_VALUE_DISCLOSURE_V1`. The existing queue
   keeps its Change count and ordering. Typed events add the owner, previous
   and final expanded values, and available input evidence.
+- Python Accordion and Collapsible builders can dispatch those snapshots
+  with `on_disclosure_change` or read them from the typed interaction poll.
+  Existing Change callbacks continue to work.
 
 - Python, JavaScript, TypeScript, Go and Rust Attachments can handle enabled Open,
   Remove and Retry actions with `on_attachment_action` or Go's

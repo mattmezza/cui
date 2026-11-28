@@ -4,6 +4,9 @@ add_test(NAME bridge_python_disclosure COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME bridge_python_disclosure_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/workspace_preferences.py)
+add_test(NAME bridge_python_disclosure_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_disclosure_callbacks.py)
 
 option(CUI_DISCLOSURE_BINDING_TESTS "Check Go and Rust retained disclosure on Linux" OFF)
 if(NOT CUI_DISCLOSURE_BINDING_TESTS)
@@ -59,4 +62,10 @@ if(CUI_DISCLOSURE_LEGACY_LIBRARY)
  add_test(NAME bridge_python_disclosure_legacy COMMAND ${CMAKE_COMMAND} -E env
   PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=${CUI_DISCLOSURE_LEGACY_LIBRARY}
   CUI_TEST_LEGACY_DISCLOSURE=1 ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_disclosure.py)
+ add_test(NAME bridge_python_disclosure_callbacks_legacy COMMAND ${CMAKE_COMMAND} -E env
+  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=${CUI_DISCLOSURE_LEGACY_LIBRARY}
+  CUI_TEST_LEGACY_DISCLOSURE=1 ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_disclosure_callbacks.py)
+ add_test(NAME bridge_python_disclosure_example_legacy COMMAND ${CMAKE_COMMAND} -E env
+  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=${CUI_DISCLOSURE_LEGACY_LIBRARY}
+  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/workspace_preferences.py)
 endif()

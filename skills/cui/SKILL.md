@@ -105,8 +105,10 @@ For typed expansion in retained C, probe `CUI_BRIDGE_VALUE_DISCLOSURE_V1`
 and request it when polling the shared V1 queue. The record carries the
 historical owner, previous and final expanded values, and available
 input evidence. Accordion keeps net changes in Item order. Collapsible
-retains its aggregate Change even after a net-zero toggle batch. Language
-builders still use ordinary Change. See
+retains its aggregate Change even after a net-zero toggle batch. Python can
+probe `supports_disclosure_change_notifications` and register
+`on_disclosure_change` on the owner or use the typed interaction poll.
+JavaScript, TypeScript, Go and Rust use ordinary Change. See
 `docs/DISCLOSURE_EVENTS.md#retained-expansion-notifications`.
 
 Use `cui_rating_present` for shared Rating sizes, custom SVG masks, colors and

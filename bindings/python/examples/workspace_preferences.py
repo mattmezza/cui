@@ -12,18 +12,35 @@ def main():
     status = label("Open a section to edit your preferences.")
     updates = []
 
-    def on_editor_change(event):
-        if event.checked:
-            text = "Editing workspace preferences."
-            status.label(text)
-            updates.append(text)
+    def show_status(text):
+        status.label(text)
+        updates.append(text)
 
-    editor = item("editor", "Editor").children(label("Auto-save is enabled.")).on_change(on_editor_change)
+    def on_section_expansion(event):
+        if event.expanded:
+            text = ("Editing workspace preferences." if event.node is editor
+                    else "Editing account details.")
+            show_status(text)
+
+    def on_advanced_expansion(event):
+        text = ("Advanced preferences are open." if event.expanded
+                else "Advanced preferences are closed.")
+        show_status(text)
+
+    editor = item("editor", "Editor").children(label("Auto-save is enabled."))
     account = item("account", "Account").children(label("Personal details"))
     sections = accordion("sections").children(account, editor)
     advanced = collapsible("advanced", "Advanced").children(label("Keep local cache"))
     with App(backend="sdl" if args.font else "none", font_path=args.font,
              width=480, height=320, title="Workspace preferences") as app:
+        if app.supports_disclosure_change_notifications():
+            sections.on_disclosure_change(on_section_expansion)
+            advanced.on_disclosure_change(on_advanced_expansion)
+        else:
+            def on_editor_change(event):
+                if event.checked:
+                    show_status("Editing workspace preferences.")
+            editor.on_change(on_editor_change)
         if app.supports_disclosure_presentation():
             sections.disclosure_configure(DisclosureConfig(
                 width=360, design_size="lg", joined=True, bordered=True,

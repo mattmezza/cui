@@ -247,6 +247,16 @@ unchanged callbacks and synthetic protocol validation. Set
 `CUI_PY_DIALOG_CLOSE_LEGACY_LIBRARY` to a pre-cause provider that supports named
 actions to exercise live compatibility.
 
+## Accordion and Collapsible expansion
+
+`App.supports_disclosure_change_notifications()` checks the DISCLOSURE
+category and V1 layout. An Accordion or Collapsible can register
+`on_disclosure_change`. The handler receives an owned
+`DisclosureChangeNotificationV1` with the retained owner, affected node,
+previous and final expanded values, and available input evidence. The
+same record is available in `poll_interaction_notifications_v1()`.
+[Expansion handler and runnable example](DISCLOSURE_EVENTS.md#handle-expansion-in-python)
+
 ## Tests and compatibility
 
 [The new Python fixture](../bindings/python/test_value_notifications_v1.py) covers real NumberInput key mutation beyond float precision, copied UTF-8, selection/live and historical generations, old/new shared draining, existing boolean/table views, immutable fields and snapshots surviving app close. Its synthetic Python protocol provider separately checks exact UINT64_MAX frames/uint32 handles, compiled-known capability masking, wrong layout, malformed typed output, large retry and capacity limits. These are conversion/protocol tests, not fabricated UI input evidence. Existing initial V1 and legacy Python suites remain required.

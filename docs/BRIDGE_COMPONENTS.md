@@ -918,6 +918,11 @@ settings. Probe `cui_bridge_disclosure_set_heading_v1` and
 `cui_bridge_disclosure_set_divider_v1` separately for headings and dividers.
 Older providers still offer ordinary Accordion and Collapsible nodes.
 
+Python also supports `on_disclosure_change` on an Accordion or Collapsible
+after probing `supports_disclosure_change_notifications()`. It observes
+the existing applied Change with the original and final values.
+[Handle expansion in Python](DISCLOSURE_EVENTS.md#handle-expansion-in-python)
+
 #### Style retained titles for pointer and keyboard
 
 Use `cui_bridge_disclosure_set_title_state_v1` with the same heading record to

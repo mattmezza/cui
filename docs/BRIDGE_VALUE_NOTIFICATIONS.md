@@ -77,8 +77,9 @@ by default.
 
 Retained C can request DISCLOSURE to read the existing aggregate Change with
 its owner, previous and final expanded values, and available frame-local input
-evidence. The language builders continue to receive ordinary Change.
-[Read retained expansion and run the C workspace](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
+evidence. Python can poll the typed record or register an owner handler with
+`on_disclosure_change`. JavaScript, TypeScript, Go and Rust use ordinary Change.
+[C and Python expansion examples](DISCLOSURE_EVENTS.md#retained-expansion-notifications)
 
 ## Complete selection producer allowlist
 

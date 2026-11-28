@@ -115,5 +115,68 @@ and can report capacity after the model has already changed.
 
 The [C workspace preferences example](../bindings/bridge/examples/disclosure_preferences.c)
 uses the typed queue to update a summary and handles legacy Change records
-with older V1 providers. Python, JavaScript, TypeScript, Go and Rust continue
-to use ordinary Change for disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
+with older V1 providers. JavaScript, TypeScript, Go and Rust continue to use
+ordinary Change for disclosure. [Binding checkpoint](design/RETAINED_DISCLOSURE_EVENTS.md)
+
+## Handle expansion in Python
+
+Probe `app.supports_disclosure_change_notifications()` before registering a
+handler. Register `on_disclosure_change(handler)` on the Accordion or
+Collapsible. The copied `DisclosureChangeNotificationV1` reports the affected
+widget in `event.node` and the registered owner in `event.owner_node`. The
+owner and origin are the same for Collapsible. Check `previous` and `expanded`
+for the applied values. `source` and `event_index` are optional.
+
+```python
+from cui_bridge import App, accordion, column, item, label
+
+status = label("Select a preference section.")
+editor = item("editor", "Editor").children(label("Auto-save is enabled."))
+sections = accordion("sections").children(editor)
+
+with App() as app:
+    if app.supports_disclosure_change_notifications():
+        sections.on_disclosure_change(
+            lambda event: status.label("Editor open" if event.expanded else "Editor closed")
+        )
+    else:
+        editor.on_change(
+            lambda event: status.label("Editor open" if event.checked else "Editor closed")
+        )
+    app.mount(column().children(sections, status))
+    app.step()
+    x, y, _, _ = app.bounds(editor)
+    app.queue_pointer("down", x + 20, y + 12)
+    app.queue_pointer("up", x + 20, y + 12)
+    app.step()
+    app.dispatch()
+```
+
+Dispatch runs after step. Each record goes to the owner's typed handler when
+registered. Otherwise it goes to the affected Item or Collapsible through
+ordinary `on_change`. Pass `None` to restore ordinary routing. If a callback
+first enables the category during a drain, the next drain uses it. Once the
+category is active, dispatch uses the current handler for each record.
+Older providers support ordinary Change and reject typed registration.
+
+To process records yourself, use `app.poll_interaction_notifications_v1()`.
+It returns a `DisclosureChangeNotificationV1` for each typed disclosure
+record from a capable provider and consumes the shared queue without invoking
+callbacks. Use one delivery path per side effect. The frozen event owns its
+scalar values and handle tuples. Its widget references can be absent and
+stop being usable when the App retires them. Read `handle` and
+`owner_handle` to keep the historical identities. An explicit post-step
+handler can close its App. Shutdown releases handlers and discards unread events.
+
+Run the [Python workspace preferences example](../bindings/python/examples/workspace_preferences.py)
+with a matching bridge. It uses Accordion and Collapsible handlers together.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target cui_bridge
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/workspace_preferences.py
+```
+
+For a native window, build a native-capable bridge and add `--font FONT.ttf`.
+[Python setup](PYTHON_SKELETON.md)

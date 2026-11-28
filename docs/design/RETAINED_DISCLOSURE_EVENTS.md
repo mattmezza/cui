@@ -58,7 +58,8 @@ to observe individual writes using its existing operation-borrowed handler.
 | --- | --- |
 | Immediate C | Existing per-write observer. Preserve timing and invocation count. |
 | Retained C | Implemented. The opt-in typed aggregate uses the existing manual queue view. [C preferences workspace](../../bindings/bridge/examples/disclosure_preferences.c) |
-| Python and JS/TS | Later slice. Add an owning manual view, capability check, and optional handler on the Accordion or Collapsible. JS/TS also need addon negotiation and declarations. |
+| Python | Implemented. The interaction poll owns the copied values. The optional Accordion or Collapsible handler takes precedence for its record during dispatch. [Python preferences workspace](../../bindings/python/examples/workspace_preferences.py) |
+| JS/TS | Later slice. Add the same owner route, addon negotiation and declarations. |
 | Go and Rust | Later slices. Add the same owner route and manual view. Go owns the snapshot. Rust borrows it for the call and supports cloning. Exercise bundled, shared and released older providers. |
 
 The proposed owner handler receives the affected Item or Collapsible. It
@@ -87,5 +88,7 @@ multi-toggle aggregation, disabled and silent setter behavior, unrelated
 child events, capacity, and removal. A compile-time assertion preserves the
 existing payload size and alignment limit. The language slices will
 exercise callback/result coexistence, ordinary fallback, and ownership using
-small runnable preferences panels. Physical accessibility verification is
+small runnable preferences panels. Python has matching and older provider
+tests for shared ordering, legacy fallback, no replay, callback-driven changes,
+and snapshot and handler lifetimes. Physical accessibility verification is
 separate from injected input.

@@ -104,6 +104,7 @@ export class App {
   supports_combobox_callbacks(): boolean;
   supports_boolean_change_callbacks(): boolean;
   supports_scalar_change_callbacks(): boolean;
+  supports_text_change_callbacks(): boolean;
   picker_callback_categories_v1(): readonly ('date-change' | 'time-change' | 'color-change')[];
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
@@ -177,6 +178,12 @@ export interface ScalarChangeControl extends NumericControl {
 }
 export interface Slider extends ScalarChangeControl {range(minimum: number, maximum: number, step?: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Input extends Label {current_text(): string; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface TextChangeControl extends Input {
+  /** Handle an applied plain-text snapshot after step. null restores ordinary Change. */
+  on_text_change(callback: ((this: TextChangeControl, event: TextChangeNotificationV1 & {
+    readonly node: TextChangeControl;
+  }) => void) | null): this;
+}
 export interface NumberInput extends Input, Slider, EditShortcutField {}
 export function checkbox(key?: string, text?: string): BooleanChangeControl & PartShadowStyled<0|1|2>;
 /** Packed colors are numeric 0xRRGGBBAA. Explicit zero remains present.
@@ -219,7 +226,7 @@ export interface InputLayout {
   readonly?: boolean;
   text_align?: 'start' | 'center' | 'end';
 }
-export interface SingleLineInput extends Input, EditShortcutField, SubmitField<SingleLineInput> {
+export interface SingleLineInput extends TextChangeControl, EditShortcutField, SubmitField<SingleLineInput> {
   /** Replace options. Omit the argument or pass null to restore defaults. */
   input_layout(options?: Readonly<InputLayout> | null): this;
   /** Copy an empty-field hint. An empty string clears it. */
@@ -239,7 +246,7 @@ export interface TextareaLayout {
   readonly?: boolean;
   no_indent?: boolean;
 }
-export interface Textarea extends Input, EditShortcutField {
+export interface Textarea extends TextChangeControl, EditShortcutField {
   /** Copy replacement options. Omit the argument or pass null to reset. */
   textarea_layout(options?: Readonly<TextareaLayout> | null): this;
 }
@@ -512,7 +519,7 @@ export interface Disclosure {is_open(): boolean}
 /** Item click callbacks are supported for InputGroup addons. */
 export interface Item {on_click(callback: (event: ClickEvent<Item>) => void): this}
 export interface Form extends Visual, Composite {disabled(value?: boolean): this}
-export interface InputGroup extends Input, Composite, EditShortcutField, SubmitField<InputGroup> {detail(text: string): this; visual_size(width: number, height: number): this}
+export interface InputGroup extends TextChangeControl, Composite, EditShortcutField, SubmitField<InputGroup> {detail(text: string): this; visual_size(width: number, height: number): this}
 export type NotificationSlotRole = 'body' | 'actions';
 declare const notificationSlotBrand: unique symbol;
 export interface NotificationSlot extends Column, ShadowStyled, PartShadowStyled<0|1> {
@@ -570,7 +577,7 @@ export interface Carousel extends Group {carousel_adjacent(next?: boolean): Item
 export interface Resizable extends Label, Composite {visual_size(width: number,height: number): this; disabled(value?: boolean): this; resizable_handle_bounds(preceding: Item): Bounds}
 export interface Item {panel_size(size: number): this; current_panel_size(): number}
 export interface TextView extends Label {current_text(): string; text_format(format: 'markdown'|'html'|'plain'): this; select_text(anchor: number,cursor: number): this; selection_text(): string; visual_size(width: number,height: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface Editor extends Input, EditShortcutField {detail(language: string): this; visual_size(width: number,height: number): this}
+export interface Editor extends TextChangeControl, EditShortcutField {detail(language: string): this; visual_size(width: number,height: number): this}
 export function message_scroller(key?: string,text?: string): MessageScroller;
 export function carousel(key?: string,text?: string): Carousel;
 export function resizable(key?: string,text?: string): Resizable;

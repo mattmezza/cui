@@ -5109,16 +5109,21 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied text callbacks in Python",
+          "name": "retained applied text callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_text_notifications.c",
             "bindings/python/test_text_callbacks.py",
             "bindings/python/examples/text_callbacks.py",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "bindings/node/test/text-callbacks.test.cjs",
+            "bindings/node/test/text-callbacks.types.ts",
+            "bindings/node/examples/text-callbacks.cjs",
+            "bindings/typescript/examples/text_callbacks.ts",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
           ],
           "limitations": [
-            "Aggregate plain-text Change with ordinary fallback. Retained C, JavaScript, TypeScript, Go and Rust support manual TEXT polling."
+            "Aggregate plain-text Change with ordinary fallback. Retained C, Go and Rust support manual TEXT polling."
           ]
         },
         {
@@ -5380,16 +5385,21 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied text callbacks in Python",
+          "name": "retained applied text callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_text_notifications.c",
             "bindings/python/test_text_callbacks.py",
             "bindings/python/examples/text_callbacks.py",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "bindings/node/test/text-callbacks.test.cjs",
+            "bindings/node/test/text-callbacks.types.ts",
+            "bindings/node/examples/text-callbacks.cjs",
+            "bindings/typescript/examples/text_callbacks.ts",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
           ],
           "limitations": [
-            "Aggregate plain-text Change with ordinary fallback. Retained C, JavaScript, TypeScript, Go and Rust support manual TEXT polling."
+            "Aggregate plain-text Change with ordinary fallback. Retained C, Go and Rust support manual TEXT polling."
           ]
         },
         {
@@ -5650,16 +5660,21 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied text callbacks in Python",
+          "name": "retained applied text callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_text_notifications.c",
             "bindings/python/test_text_callbacks.py",
             "bindings/python/examples/text_callbacks.py",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "bindings/node/test/text-callbacks.test.cjs",
+            "bindings/node/test/text-callbacks.types.ts",
+            "bindings/node/examples/text-callbacks.cjs",
+            "bindings/typescript/examples/text_callbacks.ts",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
           ],
           "limitations": [
-            "Aggregate plain-text Change with ordinary fallback. Retained C, JavaScript, TypeScript, Go and Rust support manual TEXT polling."
+            "Aggregate plain-text Change with ordinary fallback. Retained C, Go and Rust support manual TEXT polling."
           ]
         },
         {
@@ -6370,16 +6385,21 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied text callbacks in Python",
+          "name": "retained applied text callbacks in Python, JavaScript and TypeScript",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_text_notifications.c",
             "bindings/python/test_text_callbacks.py",
             "bindings/python/examples/text_callbacks.py",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
+            "bindings/node/test/text-callbacks.test.cjs",
+            "bindings/node/test/text-callbacks.types.ts",
+            "bindings/node/examples/text-callbacks.cjs",
+            "bindings/typescript/examples/text_callbacks.ts",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
           ],
           "limitations": [
-            "Aggregate plain-text Change with ordinary fallback. Retained C, JavaScript, TypeScript, Go and Rust support manual TEXT polling."
+            "Aggregate plain-text Change with ordinary fallback. Retained C, Go and Rust support manual TEXT polling."
           ]
         },
         {

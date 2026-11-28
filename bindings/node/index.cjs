@@ -30,6 +30,8 @@ const BOOLEAN_CHANGE_CALLBACK = Symbol('Boolean change callback');
 const BOOLEAN_DISPATCH = Symbol('Boolean change dispatch');
 const SCALAR_CHANGE_CALLBACK = Symbol('Scalar change callback');
 const SCALAR_CHANGE_OWNERS = Symbol('Scalar change owners');
+const TEXT_CHANGE_CALLBACK = Symbol('Text change callback');
+const TEXT_CHANGE_OWNERS = Symbol('Text change owners');
 const PICKER_CHANGE_CALLBACK = Symbol('Picker change callback');
 const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
@@ -43,6 +45,9 @@ const booleanChangeKinds = new Set([5, 7, 8]);
 const scalarChangeTag = 2;
 const scalarCategory = 1 << scalarChangeTag;
 const scalarChangeKinds = new Set([9, 14, 42, 43]);
+const textChangeTag = 3;
+const textCategory = 1 << textChangeTag;
+const textChangeKinds = new Set([12, 13, 61, 68]);
 const comboboxTag = 11;
 const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
@@ -275,6 +280,11 @@ function requireScalarChangeCallbacks(app) {
     throw new Error('V1 scalar change notifications unavailable for callbacks');
 }
 
+function requireTextChangeCallbacks(app) {
+  if (!app.supports_text_change_callbacks())
+    throw new Error('V1 text change notifications unavailable for callbacks');
+}
+
 function requireComboBoxCallbacks(app) {
   if (!app.supports_combobox_callbacks()) throw new Error('ComboBox notifications unavailable for callbacks');
 }
@@ -301,6 +311,7 @@ function preflightNodeOptions(app, node, insideDecoration = false, insideAttachm
   let typedCategories = 0;
   if (node[BOOLEAN_CHANGE_CALLBACK]) requireBooleanChangeCallbacks(app);
   if (node[SCALAR_CHANGE_CALLBACK]) requireScalarChangeCallbacks(app);
+  if (node[TEXT_CHANGE_CALLBACK]) requireTextChangeCallbacks(app);
   if (node[PICKER_CHANGE_CALLBACK]) {
     const category = pickerByKind.get(node.kind);
     requirePickerCallback(app, category);
@@ -821,6 +832,27 @@ class Node {
       throw new Error('node is removed');
     }
     this[SCALAR_CHANGE_CALLBACK] = callback;
+    return this;
+  }
+  on_text_change(callback) {
+    if (!textChangeKinds.has(this.kind))
+      throw new TypeError('text change handler requires Input, Textarea, Editor or InputGroup');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('text change handler requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireTextChangeCallbacks(app);
+        app[TEXT_CHANGE_OWNERS].add(this);
+      } else {
+        app[TEXT_CHANGE_OWNERS].delete(this);
+      }
+    } else if (this[NODE]) {
+      throw new Error('node is removed');
+    }
+    this[TEXT_CHANGE_CALLBACK] = callback;
     return this;
   }
   on_date_change(callback) {
@@ -1706,6 +1738,7 @@ class App {
     this[TYPED_DISPATCH_CATEGORIES] = 0;
     this[BOOLEAN_DISPATCH] = false;
     this[SCALAR_CHANGE_OWNERS] = new Set();
+    this[TEXT_CHANGE_OWNERS] = new Set();
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1876,6 +1909,7 @@ class App {
       for (const node of this.nodes.values()) {
         attachments.finishMount(node);
         if (node[SCALAR_CHANGE_CALLBACK]) this[SCALAR_CHANGE_OWNERS].add(node);
+        if (node[TEXT_CHANGE_CALLBACK]) this[TEXT_CHANGE_OWNERS].add(node);
       }
       this.dialogDispatchCategories |= dialogCategories;
       this[TYPED_DISPATCH_CATEGORIES] |= typedCategories;
@@ -2148,7 +2182,7 @@ class App {
       case 0: return Object.freeze({...common, kind: 'activation'});
       case 1: return Object.freeze({...common, kind: 'boolean-change', value: raw.booleanValue});
       case scalarChangeTag: return Object.freeze({...common, kind: 'scalar-change', value: raw.value});
-      case 3: return Object.freeze({...common, kind: 'text-change', text: raw.text});
+      case textChangeTag: return Object.freeze({...common, kind: 'text-change', text: raw.text});
       case 4: return Object.freeze({...common, kind: 'selection-change', selectedHandle,
         selectedNode: this.nodes.get(keyFor(selectedHandle))});
       case 5: return Object.freeze({...common, kind: 'table-change', reason: raw.reason === 1 ? 'selection' : 'sort',
@@ -2163,13 +2197,14 @@ class App {
     let delivered = 0;
     const dialogCategories = this.dialogDispatchCategories;
     const typedCategories = this[TYPED_DISPATCH_CATEGORIES] |
-      (this[SCALAR_CHANGE_OWNERS].size ? scalarCategory : 0);
+      (this[SCALAR_CHANGE_OWNERS].size ? scalarCategory : 0) |
+      (this[TEXT_CHANGE_OWNERS].size ? textCategory : 0);
     const booleanDispatch = this[BOOLEAN_DISPATCH];
     const requestedCategories = typedCategories | dialogCategories |
       (this.inputSubmitEvents ? inputSubmitCategory : 0);
     while (true) {
       let event;
-      if (typedCategories & (scalarCategory | pickerCategories | comboboxCategory |
+      if (typedCategories & (scalarCategory | textCategory | pickerCategories | comboboxCategory |
         treeChangeCategory | treeActivationCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
@@ -2201,6 +2236,12 @@ class App {
             (event.nodeKind !== node.kind || !event.slot || !event.generation ||
              event.text.length || event.selectedSlot || event.selectedGeneration))
           throw new Error('invalid V1 scalar payload');
+      } else if ((typedCategories & textCategory) && event.payloadKind === textChangeTag) {
+        typedCallback = node?.[TEXT_CHANGE_CALLBACK];
+        if (typedCallback &&
+            (event.nodeKind !== node.kind || !event.slot || !event.generation ||
+             event.selectedSlot || event.selectedGeneration || Buffer.byteLength(event.text) > 4096))
+          throw new Error('invalid V1 text payload');
       } else if (typedCategories & pickerCategories & (1 << event.payloadKind)) {
         typedCallback = node?.[PICKER_CHANGE_CALLBACK];
       } else if ((typedCategories & comboboxCategory) && event.payloadKind === comboboxTag) {
@@ -2267,6 +2308,10 @@ class App {
   supports_scalar_change_callbacks() {
     this._alive();
     return (typedCallbackMask(this) & scalarCategory) !== 0;
+  }
+  supports_text_change_callbacks() {
+    this._alive();
+    return (typedCallbackMask(this) & textCategory) !== 0;
   }
   supports_icon_presentation() { return iconBadges.supported(this, 'iconNode'); }
   supports_configured_badge() { return iconBadges.supported(this, 'configuredBadge'); }
@@ -2524,6 +2569,10 @@ class App {
     if (node[SCALAR_CHANGE_CALLBACK]) {
       this[SCALAR_CHANGE_OWNERS].delete(node);
       node[SCALAR_CHANGE_CALLBACK] = null;
+    }
+    if (node[TEXT_CHANGE_CALLBACK]) {
+      this[TEXT_CHANGE_OWNERS].delete(node);
+      node[TEXT_CHANGE_CALLBACK] = null;
     }
     if (node[PICKER_CHANGE_CALLBACK]) node[PICKER_CHANGE_CALLBACK] = null;
     if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;

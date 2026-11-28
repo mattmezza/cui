@@ -93,6 +93,62 @@ failure leaves the record queued for a manual poll.
 [JavaScript example](../bindings/node/examples/scalar-callbacks.cjs) ·
 [TypeScript example](../bindings/typescript/examples/scalar_callbacks.ts)
 
+## Handle applied text changes
+
+Register `on_text_change(callback)` on Input, Textarea, Editor or InputGroup to
+receive a frozen `TextChangeNotificationV1` during dispatch after step. A
+regular function receives the live owner as both `this` and `event.node`.
+`event.text` owns up to 4096 UTF-8 bytes from the producer. Each field
+submission can combine multiple edits into one final snapshot. A Settings
+Input reset uses the existing Change record, including when the restored text
+matches the stored value. A reset between frames has `hasFrame: false` and
+`frame: 0n`.
+
+```javascript
+const {App, column, input, label} = require('./bindings/node/index.cjs');
+const app = new App();
+try {
+  const title = input('title').placeholder('Release title');
+  const preview = label('Untitled release');
+  const refresh = event => preview.label(event.text || 'Untitled release');
+  if (app.supports_text_change_callbacks()) title.on_text_change(refresh);
+  else title.on_change(refresh);
+  app.mount(column().children(title, preview));
+  app.step();
+} finally {
+  app.dispose();
+}
+```
+
+The capability probe checks both the addon and the C provider. Register a
+handler before mounting or on a live field. Pass `null` to restore
+ordinary Change. Each record goes to its typed handler when the category was
+active at dispatch entry and the owner still has a handler. Enabling the
+first handler for a category during dispatch takes effect at the next drain.
+Manual polling consumes the same record without invoking a handler. Handle
+each side effect through one path.
+
+The captured text survives later model writes, owner removal and app disposal.
+Direct text setters remain silent. For a separate snapshot at each eligible
+Enter, use [Submit](INPUT_SUBMIT.md), which keeps its own keyboard evidence
+and delivery order.
+
+Run the release draft from the repository root with a built addon. Both
+examples use all four text controls to update a rendered summary. They run
+headlessly by default. Pass a font path to use the native SDL window with
+an SDL-enabled addon. Running TypeScript directly requires Node with type
+stripping.
+
+```sh
+export CUI_NODE_ADDON="$PWD/build-node/cui.node"
+node bindings/node/examples/text-callbacks.cjs
+node bindings/typescript/examples/text_callbacks.ts
+```
+
+[Node addon build](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch) ·
+[JavaScript source](../bindings/node/examples/text-callbacks.cjs) ·
+[TypeScript source](../bindings/typescript/examples/text_callbacks.ts)
+
 ## Named Dialog action activations
 
 Check `app.supports_dialog_action_notifications()` before opting in with

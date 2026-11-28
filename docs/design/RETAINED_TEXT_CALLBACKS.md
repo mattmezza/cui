@@ -69,7 +69,7 @@ state-ownership contract.
 | --- | --- | --- |
 | Immediate and retained C | Existing immediate callbacks and the retained V1 TEXT poll. | Preserve the C ABI and existing producer behavior. |
 | Python | Owning manual TEXT poll and ordinary Change. | Implemented `on_text_change` and `supports_text_change_callbacks` with [headless tests](../../bindings/python/test_text_callbacks.py) and a [runnable release draft](../BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes). |
-| JavaScript and TypeScript | Owning manual TEXT poll and ordinary Change. | Add `on_text_change`, declarations, runtime/type checks and a runnable UI. |
+| JavaScript and TypeScript | Owning manual TEXT poll and ordinary Change. | Implemented `on_text_change` and `supports_text_change_callbacks` with [headless runtime checks](../../bindings/node/test/text-callbacks.test.cjs), [type checks](../../bindings/node/test/text-callbacks.types.ts) and [runnable release drafts](../BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes). |
 | Go | Owning manual TEXT poll and ordinary Change. | Add `OnTextChange` and mounted registration with bundled/shared checks and a runnable UI. |
 | Rust | Owning manual TEXT poll and ordinary Change. | Add `on_text_change` and mounted registration with bundled/shared checks and a runnable UI. |
 

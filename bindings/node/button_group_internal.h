@@ -296,8 +296,8 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
 }
 
 static const uint32_t js_typed_dispatch_categories =
-    CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
-    CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
+    CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+    CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
     CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
     CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
     CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
@@ -368,6 +368,8 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
         const uint32_t missing = requested & ~api.enabled;
         if (missing & CUI_BRIDGE_VALUE_SCALAR_V1)
             return fail(env, "V1 scalar change notifications unavailable for callbacks");
+        if (missing & CUI_BRIDGE_VALUE_TEXT_V1)
+            return fail(env, "V1 text change notifications unavailable for callbacks");
         if (missing & CUI_BRIDGE_VALUE_DIALOG_ACTION_V1)
             return fail(env, "Dialog action notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1)
@@ -392,8 +394,8 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Tree row activation unavailable");
         api.enabled = requested;
     }
-    const uint32_t bounded_text = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
-                                  CUI_BRIDGE_VALUE_TIME_V1 |
+    const uint32_t bounded_text = CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 |
+                                  CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
                                   CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
                                   CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
                                   CUI_BRIDGE_VALUE_COMMAND_V1 |

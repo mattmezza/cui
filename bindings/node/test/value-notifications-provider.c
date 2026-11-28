@@ -14,6 +14,8 @@ static int is(const char *s) {
 static uint32_t component_mask(void) {
     if (is("scalar-callback-capacity"))
         return CUI_BRIDGE_VALUE_SCALAR_V1;
+    if (is("text-callback-capacity") || is("text-callback-bad-owner"))
+        return CUI_BRIDGE_VALUE_TEXT_V1;
     if (is("menu-capacity"))
         return CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     if (is("command-capacity"))
@@ -63,6 +65,10 @@ static void fill_component(cui_bridge_notification_v1 *out, unsigned delivered) 
         out->payload_kind = CUI_BRIDGE_PAYLOAD_SCALAR;
         out->node_kind = CUI_BRIDGE_NUMBER_INPUT;
         out->payload.scalar_value = out->legacy.value = 16777216.5;
+    } else if (is("text-callback-capacity") || is("text-callback-bad-owner")) {
+        out->payload_kind = CUI_BRIDGE_PAYLOAD_TEXT;
+        out->node_kind = is("text-callback-bad-owner") ? CUI_BRIDGE_EDITOR : CUI_BRIDGE_INPUT;
+        out->node = out->legacy.node = (cui_bridge_node){2, 1};
     } else if (is("command-bad-index")) {
         out->payload_kind = CUI_BRIDGE_PAYLOAD_COMMAND;
         out->node_kind = CUI_BRIDGE_COMMAND;
@@ -127,11 +133,12 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
         *required = is("limit") ? 1048577u : is("zero") ? 0u : capacity + 1u;
         return CUI_BRIDGE_CAPACITY;
     }
-    bool scalar_capacity = is("scalar-callback-capacity");
-    if (delivered >= (scalar_capacity ? 1u : component ? 2u : 4u))
+    bool large_text = is("scalar-callback-capacity") || is("text-callback-capacity");
+    bool single = large_text || is("text-callback-bad-owner");
+    if (delivered >= (single ? 1u : component ? 2u : 4u))
         return CUI_BRIDGE_EMPTY;
     bool tree_notice = is("tree-bad-expansion") || is("tree-activation-bad-owner");
-    uint32_t length = tree_notice ? 0u : (scalar_capacity || is("capacity")) ? 8192u : 3u;
+    uint32_t length = tree_notice ? 0u : (large_text || is("capacity")) ? 8192u : 3u;
     if (capacity <= length) {
         *required = length + 1;
         return CUI_BRIDGE_CAPACITY;

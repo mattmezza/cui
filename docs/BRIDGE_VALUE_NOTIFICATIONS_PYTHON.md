@@ -40,7 +40,7 @@ The generator resolves optional V1 size/version and value-category/poll symbols 
 
 Text starts with4097 bytes including NUL and retries once for a strictly larger requested capacity, at most1MiB including NUL. Oversized, zero/non-increasing or repeated capacity responses raise `BridgeError`; no truncation occurs. C CAPACITY leaves the live record queued; allocation failures propagate. Invalid size/version/flags/frame presence, inconsistent legacy metadata, missing NUL/invalid UTF-8, unsupported tag/kind/category or malformed typed values raise protocol errors. A decode error follows a successful consuming C poll and does not restore that record. No fallback or replay is attempted.
 
-Payloads are notifications of applied bridge behavior. Reading a record does not invoke its Widget callback; calling `dispatch()` separately drains later records through the existing legacy path. No callback fanout or ownership change is added. The borrowed C text is copied into Python strings before yielding; result reads do not reference a mutable C text buffer.
+Payloads are notifications of applied bridge behavior. Reading a record does not invoke its Widget callback. `dispatch()` consumes only the records still queued and selects one handler for each record. The borrowed C text is copied into Python strings before yielding; result reads do not reference a mutable C text buffer.
 
 ## Named Dialog action activations
 
@@ -60,11 +60,11 @@ Each frozen action record contains the activating Button handle, the full
 following Surface CLOSE carries the outcome. This poll also keeps the ordinary
 Surface projection for built-in dismissals.
 
-Use this poll in a manual frame loop. Existing value and initial V1 polls still
-see the Button as an ordinary activation. All paths drain one FIFO and
-`App.run()` continues to use the ordinary callbacks. The
-[composition guide](DIALOG_COMPOSITION.md#read-named-footer-actions-in-python)
-shows the complete example. The
+Use this poll in a manual frame loop or register the Button's
+`on_dialog_action` handler for post-step dispatch. Existing value and initial
+V1 polls still see the Button as an ordinary activation. All paths drain one
+FIFO. The [composition guide](DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
+shows the callback example. The
 [headless fixture](../bindings/python/test_dialog_action_notifications.py)
 exercises repeated actions, keyboard, removal and an older provider when
 configured with `CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY`.
@@ -81,9 +81,10 @@ A `dialog-close` record carries the copied owner handle, frame, result and
 `DialogCloseCause`. The optional `node` can resolve to a live owner.
 `source` and `event_index` are independently optional. A programmatic
 request carries neither. An unavailable category raises before the poll
-consumes any event. Other polls and `dispatch()` retain their existing
-behavior and share the same FIFO. See the
-[Reports workspace example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-python).
+consumes any event. Register `on_close_notification` for this typed close or a
+generic `SurfaceCloseNotificationV1` in post-step dispatch. Use ordinary
+`on_close` to keep the legacy `Event`. See the
+[Reports workspace example](DIALOG_COMPOSITION.md#use-typed-callbacks-in-python).
 
 The [headless fixture](../bindings/python/test_dialog_close_notifications.py)
 exercises Escape, outside press, programmatic requests, named Footer ordering,

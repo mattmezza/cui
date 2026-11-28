@@ -60,14 +60,15 @@ access manual would preserve compatibility but leave the ordinary builder
 dispatch without the evidence already provided by retained C. Opt-in handler
 selection reuses the existing typed decoding, queue and negotiation.
 
-1. Add Python typed callbacks and a runnable UI example. Qualify default and
-   legacy-provider compatibility, exact ordering and multiplicity, manual
-   drains, action and lifecycle evidence, callback mutation and shutdown, and
-   coexistence with Input Submit and ButtonGroup.
+1. Python implements typed callbacks and a runnable UI example. Headless
+   suites qualify default and legacy-provider compatibility, ordering and
+   multiplicity, manual drains, action and lifecycle evidence, callback
+   mutation and shutdown, and coexistence with Input Submit and ButtonGroup.
+   [Python callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
 2. Add JavaScript and TypeScript parity on the same provider capabilities.
 3. Add Go and Rust parity with shared and packaged-provider validation.
 
-At the checkpoint, retained C and all five languages support manual typed
-polling. The callback slices above are proposed until their implementation and
-binding coverage are recorded. Immediate C's synchronous decision handler is
-separate from this retained contract.
+Retained C and all five languages support manual typed polling. JavaScript,
+TypeScript, Go and Rust automatic typed callback support remains proposed.
+Immediate C's synchronous decision handler is separate from this retained
+contract.

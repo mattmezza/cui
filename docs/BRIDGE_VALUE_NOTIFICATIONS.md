@@ -93,6 +93,10 @@ activations and the resulting ordinary owner CLOSE remain separate.
 · [Go example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-go)
 · [Rust example](DIALOG_COMPOSITION.md#read-built-in-close-causes-in-rust)
 
+Python can also register typed Footer and completed-close handlers for
+`dispatch()` and `run()`. These handlers read the same FIFO through the existing
+typed decoder. [Python callback example](DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
+
 ## ComboBox change reasons
 
 Retained C apps can ask the existing V1 queue for

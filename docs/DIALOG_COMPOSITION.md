@@ -588,6 +588,67 @@ mask return the original surface result. These projections read the same
 queue and each record is delivered once. Retained C and all five language
 builders can opt into the cause.
 
+### Use typed callbacks in Python
+
+Use `on_dialog_action` on a direct Footer Button after setting its named role.
+Use `on_close_notification` on the Dialog or AlertDialog to observe the
+completed dismissal. The two callbacks handle separate records.
+
+```python
+from cui_bridge import DialogCloseNotificationV1, button, dialog, dialog_slot
+
+def activated(event):
+    print(event.role, event.source)
+
+def dismissed(event):
+    if isinstance(event, DialogCloseNotificationV1):
+        print(event.cause)
+    if event.result == 1:
+        print("Publish the report")
+
+confirm = button("Publish").dialog_action("confirm").on_dialog_action(activated)
+confirmation = (dialog("publish", "Publish the report?")
+                .dialog_options(centered=True)
+                .children(dialog_slot("actions", "footer").children(confirm))
+                .on_close_notification(dismissed))
+```
+
+`app.dispatch()` and `app.run()` call the handlers after the step. The action
+handler receives an owning `DialogActionNotificationV1` for each named
+activation. The close handler receives `DialogCloseNotificationV1` when the
+cause is known and `SurfaceCloseNotificationV1` for a result-only close, such as
+one triggered by a named Footer Button. An action may be followed by a separate
+close. Apply a side effect that requires a completed dismissal from the close
+handler. Retained callbacks run after the decision and cannot veto it.
+
+Each record selects one callback. A typed handler takes precedence over
+`on_click` or `on_close` for that record. Passing `None` restores legacy
+delivery. A Button whose role was `none` at activation still uses `on_click`.
+Replacing or removing a handler also affects later records of the same
+negotiated kind. A kind first enabled during dispatch starts on the next
+drain.
+The callback can update the UI or close the App using its ordinary post-step
+rules. `App.close()` releases registered typed handlers. Snapshots remain
+readable afterward. Their optional live widgets may be disposed.
+
+Probe `app.supports_dialog_action_notifications()` or
+`app.supports_dialog_close_notifications()` when loading shared providers of
+different vintages. An unsupported registration on a mounted node fails before
+replacing the handler. Before mount, registration is checked during preflight.
+Manual polling and callback dispatch consume the same FIFO. `poll_events()`
+still returns the ordinary Click and Close. JavaScript, TypeScript, Go and Rust
+use the typed polls below for this evidence.
+
+Build the shared bridge as above and run the full Reports workspace. The
+default run exercises Confirm and Escape headlessly. Pass `--font` with a
+font path to interact with the window on an SDL-enabled bridge.
+[Complete Python example](../bindings/python/examples/dialog_callbacks.py)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+    python bindings/python/examples/dialog_callbacks.py
+```
+
 ### Read named Footer actions in Python
 
 Check `app.supports_dialog_action_notifications()` when an app may load an
@@ -618,9 +679,8 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" pyth
 
 Polling consumes the same queue as `dispatch()`. The manual poll does not
 invoke click or close callbacks. A later `dispatch()` handles only records still
-queued. Choose a single delivery path for each side effect. `app.run()` uses
-ordinary callback delivery. Older libraries can use the ordinary Click and
-separate Surface CLOSE.
+queued. Use one delivery path for each side effect. Older libraries can use the
+ordinary Click and separate Surface CLOSE.
 
 ### Read built-in close causes in Python
 

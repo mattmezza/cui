@@ -293,6 +293,16 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
+        },
+        {
+          "name": "retained typed Dialog callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "bindings/python/test_dialog_callbacks.py",
+            "bindings/python/examples/dialog_callbacks.py",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Python opt-in Footer activation and completed-close dispatch reuse the shared FIFO. Headless checks cover FIFO, pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. JavaScript, TypeScript, Go and Rust offer manual typed polls."
         }
       ],
       "upstream_doc": {
@@ -6739,6 +6749,16 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Opt-in C bridge, Python, JavaScript, TypeScript, Go and Rust views of existing CLOSE. Covers default Confirm and Cancel, close icon, Escape, outside press and programmatic request, with optional input evidence. Python, Node, Go and Rust verify current and pre-cause providers. Physical accessibility validation remains open."
+        },
+        {
+          "name": "retained typed Dialog callbacks in Python",
+          "status": "tested",
+          "evidence": [
+            "bindings/python/test_dialog_callbacks.py",
+            "bindings/python/examples/dialog_callbacks.py",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Python opt-in Footer activation and completed-close dispatch reuse the shared FIFO. Headless checks cover FIFO, pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. JavaScript, TypeScript, Go and Rust offer manual typed polls."
         }
       ],
       "upstream_doc": {

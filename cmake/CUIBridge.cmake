@@ -180,6 +180,14 @@ add_test(NAME bridge_python_dialog_close_notifications COMMAND ${CMAKE_COMMAND} 
 add_test(NAME bridge_python_dialog_close_notifications_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/dialog_close_causes.py)
+add_test(NAME bridge_python_dialog_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY=${CUI_PY_DIALOG_ACTION_LEGACY_LIBRARY}
+ CUI_PY_DIALOG_CLOSE_LEGACY_LIBRARY=${CUI_PY_DIALOG_CLOSE_LEGACY_LIBRARY}
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_dialog_callbacks.py)
+add_test(NAME bridge_python_dialog_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/dialog_callbacks.py)
 add_test(NAME bridge_python_pagination COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_pagination_options.py)

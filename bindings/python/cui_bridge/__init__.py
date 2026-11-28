@@ -841,8 +841,11 @@ _DIALOG_CLOSE_CAUSES: tuple[DialogCloseCause, ...] = (
     "confirm", "cancel", "close-icon", "escape", "outside-press", "request",
 )
 _ATTACHMENT_ACTION_CATEGORY = 1 << 8
-_DIALOG_ACTION_CATEGORY = 1 << 9
-_DIALOG_CLOSE_CATEGORY = 1 << 10
+_SURFACE_CLOSE_TAG = 6
+_DIALOG_ACTION_TAG = 9
+_DIALOG_CLOSE_TAG = 10
+_DIALOG_ACTION_CATEGORY = 1 << _DIALOG_ACTION_TAG
+_DIALOG_CLOSE_CATEGORY = 1 << _DIALOG_CLOSE_TAG
 _COMBOBOX_CATEGORY = 1 << 11
 _MENU_COMMAND_CATEGORY = 1 << 12
 _DATE_CATEGORY = 1 << 13
@@ -968,6 +971,9 @@ class Widget:
         self._dialog_slot = None
         self._dialog_config = None
         self._dialog_action = 0
+        self._dialog_action_callback: Callable[[DialogActionNotificationV1], object] | None = None
+        self._close_notification_callback: Callable[
+            [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
         self._attachment_slot: tuple[int, float] | None = None
         self._image = None
         self._time = (0, 0, 0)
@@ -1236,6 +1242,23 @@ class Widget:
         """Give a direct Footer Button a typed close result."""
         from .dialog_composition import action
         return action(self, value)
+
+    def on_dialog_action(self, callback: Callable[[DialogActionNotificationV1], object] | None) -> "Widget":
+        """Handle a named Footer activation after step. None restores ordinary Click dispatch."""
+        if self.kind != "button":
+            raise TypeError("on_dialog_action requires a Button")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_dialog_action requires a callable or None")
+            if not self._dialog_action:
+                raise ValueError("Configure the Button's dialog_action before registering a handler")
+            if self._app is not None:
+                self._app._require_dialog_callbacks(_DIALOG_ACTION_CATEGORY)
+                self._app._dialog_dispatch_categories |= _DIALOG_ACTION_CATEGORY
+        self._dialog_action_callback = callback
+        return self
 
     def disabled(self, value: bool = True) -> "Widget":
         if (self.kind not in _DISABLED and self._attachment_slot is None and
@@ -1745,6 +1768,23 @@ class Widget:
         if self.kind not in _SURFACE or not callable(callback):
             raise ValueError("on_close requires a surface and callback")
         self._close_callback = callback
+        return self
+
+    def on_close_notification(
+        self, callback: Callable[[DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None,
+    ) -> "Widget":
+        """Handle a Dialog or AlertDialog's completed close after step. None restores on_close."""
+        if self.kind not in {"dialog", "alert_dialog"}:
+            raise TypeError("on_close_notification requires Dialog or AlertDialog")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_close_notification requires a callable or None")
+            if self._app is not None:
+                self._app._require_dialog_callbacks(_DIALOG_CLOSE_CATEGORY)
+                self._app._dialog_dispatch_categories |= _DIALOG_CLOSE_CATEGORY
+        self._close_notification_callback = callback
         return self
 
     def carousel_axis(self, axis: str) -> "Widget":
@@ -2932,6 +2972,7 @@ class App:
         self._button_group_events = False
         # Keep draining queued Submit records after a field disables capture.
         self._input_submit_events = False
+        self._dialog_dispatch_categories = 0
 
     def _ensure_open(self) -> None:
         if not self._ptr:
@@ -3320,6 +3361,14 @@ class App:
                 validate(child, node, f"{path}/{index}", depth + 1, lineage + (node,),
                          radio_content or node._radio_content)
         validate(tree, None, "root", 0)
+        dialog_categories = 0
+        for node, _, _ in order:
+            if node._dialog_action_callback is not None:
+                dialog_categories |= _DIALOG_ACTION_CATEGORY
+            if node._close_notification_callback is not None:
+                dialog_categories |= _DIALOG_CLOSE_CATEGORY
+        if dialog_categories:
+            self._require_dialog_callbacks(dialog_categories)
         if any(isinstance(node, RotatingSpinner) for node, _, _ in order):
             from .spinner_presentation import require_api
             require_api(self)
@@ -3540,6 +3589,7 @@ class App:
         self._button_group_events = any(isinstance(node, ButtonGroup) and
                                         node._mode != "action" for node, _, _ in order)
         self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
+        self._dialog_dispatch_categories |= dialog_categories
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
             attachment_finish_mount(node)
@@ -3690,16 +3740,22 @@ class App:
 
     def poll_events(self) -> Iterator[Event | InputSubmitNotificationV1]:
         """Drain ordinary events, ButtonGroupChanges and opted-in Submit snapshots once."""
+        yield from self._poll_events()
+
+    def _poll_events(self, dialog_categories: int = 0):
         from .button_group import _GroupPoll
 
         self._ensure_open()
-        if self._input_submit_events:
+        mask = dialog_categories | (_INPUT_SUBMIT_CATEGORY if self._input_submit_events else 0)
+        if mask:
             poll, categories = self._value_notification_api_v1()
-            if not categories & _INPUT_SUBMIT_CATEGORY:
+            if self._input_submit_events and not categories & _INPUT_SUBMIT_CATEGORY:
                 raise BridgeError(9, "Input submit notifications unavailable")
+            if dialog_categories:
+                self._require_dialog_callbacks(dialog_categories, categories)
             group_poll = _GroupPoll() if self._button_group_events else None
             yield from self._read_value_notifications_v1(
-                poll, _INPUT_SUBMIT_CATEGORY, group_poll=group_poll, legacy_events=True)
+                poll, mask, group_poll=group_poll, legacy_events=True, dialog_dispatch=dialog_categories)
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3830,6 +3886,14 @@ class App:
             return False
         return bool(categories & _DIALOG_CLOSE_CATEGORY)
 
+    def _require_dialog_callbacks(self, mask: int, available: int | None = None) -> None:
+        if available is None:
+            _, available = self._value_notification_api_v1()
+        if mask & _DIALOG_ACTION_CATEGORY and not available & _DIALOG_ACTION_CATEGORY:
+            raise BridgeError(9, "Dialog action notifications unavailable")
+        if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
+            raise BridgeError(9, "Dialog close notifications unavailable")
+
     def poll_dialog_notifications_v1(
         self,
     ) -> Iterator[ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1]:
@@ -3919,7 +3983,8 @@ class App:
             raise BridgeError(9, "V1 value notification categories unavailable")
         yield from self._read_value_notifications_v1(poll, mask)
 
-    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None, legacy_events=False):
+    def _read_value_notifications_v1(self, poll, mask: int, *, group_poll=None,
+                                     legacy_events=False, dialog_dispatch: int = 0):
         while self._ptr:
             raw = _NotificationV1() if group_poll is None else group_poll.wire.notification
             capacity = 4097
@@ -3962,14 +4027,21 @@ class App:
             selected = (raw.legacy.selected.slot, raw.legacy.selected.generation)
             legacy = LegacySnapshotV1(raw.legacy.type, raw.legacy.checked, raw.legacy.value,
                                       text, selected)
-            common = (handle, self._by_handle.get(handle), raw.frame_sequence,
-                      bool(raw.flags & 1), raw.node_kind, legacy)
-            if (tag > _INPUT_SUBMIT_TAG or (tag in (0, 8, 9, 12, 18) and raw.kind != 1) or
+            node = self._by_handle.get(handle)
+            common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
+            if (tag > _INPUT_SUBMIT_TAG or (tag in (0, 8, _DIALOG_ACTION_TAG, 12, 18) and raw.kind != 1) or
                     (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, 17) and raw.kind != 2) or
-                    (tag in (6, 10) and raw.kind != 3) or
+                    (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
-            if legacy_events and tag != _INPUT_SUBMIT_TAG:
+            if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
+                dialog_dispatch and node is not None and (
+                    (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
+                    (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and
+                     dialog_dispatch & _DIALOG_CLOSE_CATEGORY and
+                     node._close_notification_callback is not None)
+                )
+            ):
                 ordinary = self._decode_event(raw.legacy, text, group_poll)
                 if ordinary is not None:
                     yield ordinary
@@ -3994,7 +4066,7 @@ class App:
                     ("unknown", "card", "remove", "media-retry", "description-retry")[a.part],
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(a.source),
                     a.event_index if a.flags & 2 else None)
-            elif tag == 9:
+            elif tag == _DIALOG_ACTION_TAG:
                 action = raw.payload.dialog_action
                 dialog_handle = (action.dialog.slot, action.dialog.generation)
                 if (raw.node_kind != _KIND["button"] or not all(handle) or
@@ -4011,7 +4083,7 @@ class App:
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(action.source),
                     action.event_index if action.flags & 2 else None,
                 )
-            elif tag == 10:
+            elif tag == _DIALOG_CLOSE_TAG:
                 close = raw.payload.dialog_close
                 if (raw.node_kind not in (_KIND["dialog"], _KIND["alert_dialog"]) or
                         not all(handle) or not raw.flags & 1 or raw.text_length or
@@ -4189,7 +4261,7 @@ class App:
                 yield TableChangeNotificationV1(*common,
                     "selection" if table.reason == 1 else "sort", table.row, table.column,
                     table.sort_column, table.sort_direction)
-            elif tag == 6:
+            elif tag == _SURFACE_CLOSE_TAG:
                 if raw.payload.surface_result not in (1, 2, 3):
                     raise BridgeError(8, "invalid V1 surface payload")
                 yield SurfaceCloseNotificationV1(*common, raw.payload.surface_result)
@@ -4203,13 +4275,20 @@ class App:
         if self._slider_dispatching:
             raise RuntimeError("nested controlled Slider dispatch is unavailable")
         count = 0
-        for event in self.poll_events():
-            if isinstance(event, InputSubmitNotificationV1):
+        events = (self._poll_events(self._dialog_dispatch_categories)
+                  if self._dialog_dispatch_categories else self.poll_events())
+        for event in events:
+            dialog_notification = isinstance(event, (DialogActionNotificationV1,
+                                                     DialogCloseNotificationV1, SurfaceCloseNotificationV1))
+            if dialog_notification:
+                callback = (event.node._dialog_action_callback if isinstance(event, DialogActionNotificationV1)
+                            else event.node._close_notification_callback)
+            elif isinstance(event, InputSubmitNotificationV1):
                 callback = event.node._submit_callback if event.node is not None else None
             else:
                 callback = (event.node._callback if event.type == "click" else
                             event.node._close_callback if event.type == "close" else event.node._change_callback)
-            if callback:
+            if callback is not None and (dialog_notification or callback):
                 callback(event)
             count += 1
         if self._slider_enabled and self._ptr:
@@ -4511,6 +4590,8 @@ class App:
             for node in self._by_handle.values():
                 node._app = node._handle = None
                 node._disposed = True
+                node._dialog_action_callback = None
+                node._close_notification_callback = None
                 if isinstance(node, SliderModel):
                     node._request_callback = None
                 if isinstance(node, LocalizedTimeField):

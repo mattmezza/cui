@@ -43,7 +43,7 @@ int main(void) {
     assert(stop);
     assert(cui_bridge_run(app, NULL, NULL) == CUI_BRIDGE_CLOSED);
     SDL_WaitThread(stop, NULL);
-    assert(app->notifications->count == 0 && app->notification_wake_seconds == 0);
+    assert(app->notifications->count == 0 && app->presentation_wake_seconds == 0);
     assert(app->event_count == 1);
     const cui_bridge_event *event = &app->events[app->event_head];
     assert(event->type == CUI_BRIDGE_EVENT_CLOSE && event->node.slot == notice.slot &&

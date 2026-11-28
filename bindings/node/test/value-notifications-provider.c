@@ -21,6 +21,9 @@ static uint32_t component_mask(void) {
                CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
     if (is("combobox-capacity"))
         return CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_COMMAND_V1;
+    if (is("picker-callback-capacity"))
+        return CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
+               CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
     if (is("command-bad-index"))
         return CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("tree-bad-expansion"))
@@ -102,11 +105,13 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     static unsigned delivered;
     (void)app;
     uint32_t component = component_mask();
-    const uint32_t expected = component ? component : is("base-only") ? 0u : 28u;
+    uint32_t expected = component ? component : is("base-only") ? 0u : 28u;
+    if (is("picker-callback-capacity"))
+        expected = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1;
     if (size != sizeof(*out) || mask != expected)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (is("menu-capacity") || is("command-capacity") || is("tree-capacity") ||
-        is("combobox-capacity")) {
+        is("combobox-capacity") || is("picker-callback-capacity")) {
         if (capacity != 4097u)
             return CUI_BRIDGE_INVALID_ARGUMENT;
         *required = 8193;

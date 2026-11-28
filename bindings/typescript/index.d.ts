@@ -102,6 +102,7 @@ export class App {
   poll_dialog_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1 | undefined;
   supports_combobox_notifications(): boolean;
   supports_combobox_callbacks(): boolean;
+  picker_callback_categories_v1(): readonly ('date-change' | 'time-change' | 'color-change')[];
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
   supports_menu_command_notifications(): boolean;
@@ -439,10 +440,49 @@ export interface Tree extends Group {
     readonly node: Item; readonly treeNode: Tree;
   }) => void) | null): this;
 }
-export interface TimeField extends Label {time_value(hour: number, minute: number, second?: number): this; current_time(): [number,number,number]; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface ColorPicker extends Visual {color_rgba(value: number): this; current_color(): number; color_part_bounds(part: 1 | 2 | 3): Bounds; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface Calendar extends Label {date_value(year: number, month: number, day: number): this; current_date(): [number,number,number]; calendar_day_bounds(year: number, month: number, day: number): Bounds; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
-export interface DatePicker extends Label, OpenState {date_value(year: number, month: number, day: number): this; current_date(): [number,number,number]; visual_size(width: number, height: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface TimeField extends Label {
+  time_value(hour: number, minute: number, second?: number): this;
+  current_time(): [number, number, number];
+  disabled(value?: boolean): this;
+  on_change(callback: (event: ChangeEvent) => void): this;
+  /** Handle a default TimeField's applied time after step. null restores on_change. */
+  on_time_value_change(callback: ((this: TimeField, event: TimeChangeNotificationV1 & {
+    readonly node: TimeField;
+  }) => void) | null): this;
+}
+export interface ColorPicker extends Visual {
+  color_rgba(value: number): this;
+  current_color(): number;
+  color_part_bounds(part: 1 | 2 | 3): Bounds;
+  disabled(value?: boolean): this;
+  on_change(callback: (event: ChangeEvent) => void): this;
+  /** Handle an applied color after step. null restores on_change. */
+  on_color_change(callback: ((this: ColorPicker, event: ColorChangeNotificationV1 & {
+    readonly node: ColorPicker;
+  }) => void) | null): this;
+}
+export interface Calendar extends Label {
+  date_value(year: number, month: number, day: number): this;
+  current_date(): [number, number, number];
+  calendar_day_bounds(year: number, month: number, day: number): Bounds;
+  disabled(value?: boolean): this;
+  on_change(callback: (event: ChangeEvent) => void): this;
+  /** Handle an applied single date after step. null restores on_change. */
+  on_date_change(callback: ((this: Calendar, event: DateChangeNotificationV1 & {
+    readonly node: Calendar;
+  }) => void) | null): this;
+}
+export interface DatePicker extends Label, OpenState {
+  date_value(year: number, month: number, day: number): this;
+  current_date(): [number, number, number];
+  visual_size(width: number, height: number): this;
+  disabled(value?: boolean): this;
+  on_change(callback: (event: ChangeEvent) => void): this;
+  /** Handle an applied single date after step. null restores on_change. */
+  on_date_change(callback: ((this: DatePicker, event: DateChangeNotificationV1 & {
+    readonly node: DatePicker;
+  }) => void) | null): this;
+}
 export interface OtpInput extends Input {total(cells: number): this}
 export function attachment(key?: string, text?: string): Attachment;
 export function image(key?: string, text?: string): Image;

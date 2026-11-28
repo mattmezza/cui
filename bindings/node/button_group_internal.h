@@ -295,6 +295,25 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
     return result;
 }
 
+static const uint32_t js_typed_dispatch_categories =
+    CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 |
+    CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+    CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
+    CUI_BRIDGE_VALUE_COMMAND_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
+    CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+
+static napi_value typed_dispatch_categories(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    js_interaction_api api = {0};
+    if (resolve_interaction(&api))
+        return undefined(env);
+    return napi_create_uint32(env, api.enabled & js_typed_dispatch_categories, &result) == napi_ok
+               ? result : NULL;
+}
+
 typedef enum {
     JS_INTERACTION_ALL,
     JS_INTERACTION_SUBMIT,
@@ -333,9 +352,7 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             allowed |= required | CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
             invalid = "invalid Command dispatch categories";
         } else if (view == JS_INTERACTION_TYPED_DISPATCH) {
-            allowed |= CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
-                       CUI_BRIDGE_VALUE_COMMAND_V1 |
-                       CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+            allowed = js_typed_dispatch_categories;
             required = allowed;
             invalid = "invalid typed dispatch categories";
         }
@@ -356,6 +373,12 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Input submit notifications unavailable in this bridge");
         if (missing & CUI_BRIDGE_VALUE_COMBOBOX_V1)
             return fail(env, "ComboBox notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_DATE_V1)
+            return fail(env, "Date change notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_TIME_V1)
+            return fail(env, "Time change notifications unavailable");
+        if (missing & CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
+            return fail(env, "Color change notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
             return fail(env, "Menu command notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_COMMAND_V1)
@@ -366,7 +389,9 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Tree row activation unavailable");
         api.enabled = requested;
     }
-    const uint32_t bounded_text = CUI_BRIDGE_VALUE_COMBOBOX_V1 | CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+    const uint32_t bounded_text = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |
+                                  CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+                                  CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
                                   CUI_BRIDGE_VALUE_COMMAND_V1 |
                                   CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
     const bool grow_text = !requested || (requested & ~bounded_text) != 0;

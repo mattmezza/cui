@@ -251,7 +251,7 @@ test('Tree dispatch negotiates the exact mask with the ordinary text bound', {sk
     const listing = cui.tree('files').on_tree_change(noop).on_tree_activate(noop);
     app.mount(cui.column().children(menu, command, listing));
     assert.throws(() => native.pollTypedDispatchEvent(app.handle, 0), /invalid typed dispatch categories/);
-    assert.throws(() => native.pollTypedDispatchEvent(app.handle, (1 << 17) | (1 << 14)),
+    assert.throws(() => native.pollTypedDispatchEvent(app.handle, (1 << 17) | (1 << 4)),
       /invalid typed dispatch categories/);
     assert.throws(() => app._dispatch(), {message: 'capacity'});
   } finally {

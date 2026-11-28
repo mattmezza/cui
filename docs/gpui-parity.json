@@ -4402,9 +4402,13 @@
           "evidence": [
             "bindings/python/test_picker_callbacks.py",
             "bindings/python/examples/picker_callbacks.py",
+            "bindings/node/test/picker-callbacks.test.cjs",
+            "bindings/node/test/picker-callbacks.types.ts",
+            "bindings/node/examples/picker-callbacks.cjs",
+            "bindings/typescript/examples/picker_callbacks.ts",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python dispatches a copied single date through an optional post-step owner handler. It shares the existing queue and restores ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript and TypeScript dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "date/leap-year/month geometry",
@@ -4554,9 +4558,13 @@
           "evidence": [
             "bindings/python/test_picker_callbacks.py",
             "bindings/python/examples/picker_callbacks.py",
+            "bindings/node/test/picker-callbacks.test.cjs",
+            "bindings/node/test/picker-callbacks.types.ts",
+            "bindings/node/examples/picker-callbacks.cjs",
+            "bindings/typescript/examples/picker_callbacks.ts",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python dispatches a copied packed RGBA through an optional post-step owner handler. It shares the existing queue and restores ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript and TypeScript dispatch a copied packed RGBA through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "color-space model and conversion",
@@ -4835,9 +4843,13 @@
           "evidence": [
             "bindings/python/test_picker_callbacks.py",
             "bindings/python/examples/picker_callbacks.py",
+            "bindings/node/test/picker-callbacks.test.cjs",
+            "bindings/node/test/picker-callbacks.types.ts",
+            "bindings/node/examples/picker-callbacks.cjs",
+            "bindings/typescript/examples/picker_callbacks.ts",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python dispatches a copied single date through an optional post-step owner handler. It shares the existing queue and restores ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript and TypeScript dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "calendar popup composition",
@@ -6288,9 +6300,13 @@
           "evidence": [
             "bindings/python/test_picker_callbacks.py",
             "bindings/python/examples/picker_callbacks.py",
+            "bindings/node/test/picker-callbacks.test.cjs",
+            "bindings/node/test/picker-callbacks.types.ts",
+            "bindings/node/examples/picker-callbacks.cjs",
+            "bindings/typescript/examples/picker_callbacks.ts",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python dispatches a copied default time through an optional post-step owner handler. It shares the existing queue and restores ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript and TypeScript dispatch a copied default time through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "segmented hour/minute/second model",

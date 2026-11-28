@@ -1422,6 +1422,40 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
   python bindings/python/examples/picker_callbacks.py
 ```
 
+### Handle picker changes in JavaScript and TypeScript
+
+Calendar and DatePicker use `on_date_change`. Default TimeField uses
+`on_time_value_change`, and ColorPicker uses `on_color_change`. Check the
+matching category in `app.picker_callback_categories_v1()`. This probe reports
+the categories that both the addon and bridge can dispatch. A bridge can
+support manual typed polling with an older addon that lacks picker callbacks.
+
+```js
+calendar.on_date_change(({date: [year, month, day]}) => {
+  const monthDay = [month, day].map(value => String(value).padStart(2, '0'));
+  dateLabel.label([year, ...monthDay].join('-'));
+});
+```
+
+The handler runs during `app.step()` or `app.run()` after the C step. In a
+function handler, `this` and `event.node` both reference the mounted owner.
+The copied value remains readable after later updates and shutdown. Pass
+`null` to restore ordinary `on_change`, including for later records in the
+same drain. The configured localized TimeField continues to use
+`on_localized_change` and its own queue.
+
+Run the launch settings forms to verify the date, time and accent handlers.
+The CommonJS form also opens an SDL window when given a font path and an
+SDL-enabled addon. The TypeScript command uses Node's type stripping.
+[Node build and setup](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch) ·
+[CommonJS form source](../bindings/node/examples/picker-callbacks.cjs) ·
+[TypeScript form source](../bindings/typescript/examples/picker_callbacks.ts)
+
+```sh
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/picker-callbacks.cjs
+CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/picker_callbacks.ts
+```
+
 ### Read picker changes in the language builders
 
 The shared interaction poll can report `date-change` with `date` as

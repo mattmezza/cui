@@ -33,9 +33,10 @@ Python, JavaScript and TypeScript ComboBox have an optional
 [Python deployment form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-combobox-changes-in-python) ·
 [JavaScript and TypeScript deployment forms](BRIDGE_VALUE_NOTIFICATIONS.md#handle-combobox-changes-in-javascript-and-typescript)
 
-Python Calendar, DatePicker, default TimeField and ColorPicker can handle
-typed applied changes through post-step dispatch.
-[Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python)
+Calendar, DatePicker, default TimeField and ColorPicker can handle typed
+applied changes through post-step dispatch in Python, JavaScript and TypeScript.
+[Python launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python) ·
+[JavaScript and TypeScript launch settings forms](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-javascript-and-typescript)
 
 ## Dependencies and compiler
 

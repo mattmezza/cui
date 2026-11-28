@@ -26,6 +26,7 @@ const CAPTURE_SUBMIT = Symbol('Capture Input Submit');
 const SUBMIT_CALLBACK = Symbol('Input Submit callback');
 const inputSubmitCategory = 1 << 19;
 const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
+const PICKER_CHANGE_CALLBACK = Symbol('Picker change callback');
 const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
 const COMMAND_CHANGE_CALLBACK = Symbol('Command change callback');
@@ -37,6 +38,17 @@ const comboboxTag = 11;
 const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
 const menuCommandCategory = 1 << menuCommandTag;
+const dateTag = 13;
+const timeTag = 14;
+const colorTag = 15;
+const dateCategory = 1 << dateTag;
+const timeCategory = 1 << timeTag;
+const colorCategory = 1 << colorTag;
+const pickerCategories = dateCategory | timeCategory | colorCategory;
+const pickerByKind = new Map([[55, timeCategory], [56, colorCategory], [57, dateCategory], [58, dateCategory]]);
+const pickerCategoryNames = new Map([
+  [dateCategory, 'date-change'], [timeCategory, 'time-change'], [colorCategory, 'color-change'],
+]);
 const commandTag = 16;
 const commandCategory = 1 << commandTag;
 const treeChangeTag = 17;
@@ -231,6 +243,19 @@ const textareaFlagNames = ['auto_grow', 'no_wrap', 'readonly', 'no_indent'];
 const textareaRowNames = ['rows', 'min_rows', 'max_rows'];
 const textareaOptionNames = new Set(['width', 'height', ...textareaRowNames, ...textareaFlagNames]);
 
+function pickerCallbackMask(app) {
+  if (typeof native.pollTypedDispatchEvent !== 'function' ||
+      typeof native.typedDispatchCategories !== 'function') return 0;
+  return (native.typedDispatchCategories(app.handle) ?? 0) & pickerCategories;
+}
+
+function requirePickerCallback(app, category) {
+  if (!(pickerCallbackMask(app) & category)) {
+    const name = pickerCategoryNames.get(category);
+    throw new Error(`${name} notifications unavailable for callbacks`);
+  }
+}
+
 function requireComboBoxCallbacks(app) {
   if (!app.supports_combobox_callbacks()) throw new Error('ComboBox notifications unavailable for callbacks');
 }
@@ -255,6 +280,11 @@ function requireTreeCallback(app, activate) {
 
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
   let typedCategories = 0;
+  if (node[PICKER_CHANGE_CALLBACK]) {
+    const category = pickerByKind.get(node.kind);
+    requirePickerCallback(app, category);
+    typedCategories |= category;
+  }
   if (node[COMBOBOX_CHANGE_CALLBACK]) {
     requireComboBoxCallbacks(app);
     typedCategories |= comboboxCategory;
@@ -734,6 +764,33 @@ class Node {
   }
   current_text() { if(!editable.has(this.kind)) throw new Error('no editable text'); return this.owner ? native.getText(this.owner.handle,this[NODE]) : this.textValue; }
   on_change(callback) { if((!disabledKinds.has(this.kind) && ![46,64,74,80].includes(this.kind) || [4,19,60].includes(this.kind)) || typeof callback!=='function') throw new TypeError('invalid change callback'); this.changeValue=callback; return this; }
+  on_date_change(callback) {
+    return this.#setPickerChangeCallback(callback, dateCategory, 'Calendar or DatePicker');
+  }
+  on_time_value_change(callback) {
+    return this.#setPickerChangeCallback(callback, timeCategory, 'default TimeField');
+  }
+  on_color_change(callback) {
+    return this.#setPickerChangeCallback(callback, colorCategory, 'ColorPicker');
+  }
+  #setPickerChangeCallback(callback, category, control) {
+    if (pickerByKind.get(this.kind) !== category ||
+        (category === timeCategory && this instanceof localizedTimes.exports.LocalizedTimeField))
+      throw new TypeError(`picker change handler requires ${control}`);
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('picker change handler requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requirePickerCallback(app, category);
+        app[TYPED_DISPATCH_CATEGORIES] |= category;
+      }
+    }
+    this[PICKER_CHANGE_CALLBACK] = callback;
+    return this;
+  }
   on_combobox_change(callback) {
     if (this.kind !== 22) throw new TypeError('on_combobox_change requires ComboBox');
     if (callback !== null && typeof callback !== 'function')
@@ -1887,6 +1944,12 @@ class App {
       throw new Error('Dialog close notifications unavailable');
     return this._value_notification_v1(native.pollDialogNotificationV1(this.handle));
   }
+  picker_callback_categories_v1() {
+    this._alive();
+    const mask = pickerCallbackMask(this);
+    return Object.freeze([...pickerCategoryNames].filter(([category]) => mask & category)
+      .map(([, name]) => name));
+  }
   supports_combobox_notifications() {
     this._alive();
     return typeof native.comboboxNotifications === 'function' &&
@@ -1977,11 +2040,11 @@ class App {
         commandNode: this.nodes.get(keyFor(selectedHandle)),
         source: raw.commandFlags & 4 ? {2:'pointer',3:'keyboard',4:'accessibility'}[raw.source] : undefined,
         eventIndex: raw.commandFlags & 2 ? raw.eventIndex : undefined});
-      case 13: return Object.freeze({...common, kind: 'date-change',
+      case dateTag: return Object.freeze({...common, kind: 'date-change',
         date: Object.freeze([raw.year, raw.month, raw.day])});
-      case 14: return Object.freeze({...common, kind: 'time-change',
+      case timeTag: return Object.freeze({...common, kind: 'time-change',
         time: Object.freeze([raw.hour, raw.minute, raw.second])});
-      case 15: return Object.freeze({...common, kind: 'color-change', rgba: raw.rgba});
+      case colorTag: return Object.freeze({...common, kind: 'color-change', rgba: raw.rgba});
       case commandTag: {
         const relatedHandle = Object.freeze({slot: raw.relatedSlot, generation: raw.relatedGeneration});
         return Object.freeze({...common, kind: 'command', reason: ['query', 'selection', 'activate'][raw.reason - 1],
@@ -2039,7 +2102,7 @@ class App {
       (this.inputSubmitEvents ? inputSubmitCategory : 0);
     while (true) {
       let event;
-      if (typedCategories & (comboboxCategory | treeChangeCategory | treeActivationCategory)) {
+      if (typedCategories & (pickerCategories | comboboxCategory | treeChangeCategory | treeActivationCategory)) {
         event = native.pollTypedDispatchEvent(this.handle, requestedCategories);
       } else if (typedCategories & commandCategory) {
         event = native.pollCommandDispatchEvent(this.handle, requestedCategories);
@@ -2055,7 +2118,9 @@ class App {
       const node = this.nodes.get(keyFor(event));
       let callbackOwner = node;
       let typedCallback;
-      if ((typedCategories & comboboxCategory) && event.payloadKind === comboboxTag) {
+      if (typedCategories & pickerCategories & (1 << event.payloadKind)) {
+        typedCallback = node?.[PICKER_CHANGE_CALLBACK];
+      } else if ((typedCategories & comboboxCategory) && event.payloadKind === comboboxTag) {
         typedCallback = node?.[COMBOBOX_CHANGE_CALLBACK];
       } else if ((typedCategories & commandCategory) && event.payloadKind === commandTag) {
         if (event.reason === 3) {
@@ -2362,6 +2427,7 @@ class App {
     iconBadges.release(node);
     ratingOptions.release(node);
     dialogs.release(node);
+    if (node[PICKER_CHANGE_CALLBACK]) node[PICKER_CHANGE_CALLBACK] = null;
     if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;
     if (node[COMMAND_CHANGE_CALLBACK]) node[COMMAND_CHANGE_CALLBACK] = null;

@@ -393,6 +393,21 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   set_tests_properties(bridge_go_dialog_action_text_callbacks_${mode} PROPERTIES
    ENVIRONMENT "CUI_VALUE_FIXTURE=${mode}")
  endforeach()
+ set(_go_selection_checks "^TestSelectionCallbacks(Owners|HistoricalItemAndTeardown|SharedFIFO|HandlerMutation|SelectNetZeroAndUnsupportedOwners)$")
+ cui_go_dialog_action_test(selection_callbacks $<TARGET_FILE:cui_bridge>
+  test -tags cui_dynamic ./cui -count=1 -run "${_go_selection_checks}")
+ cui_go_dialog_action_test(selection_callbacks_static ""
+  test ./cui -count=1 -run "${_go_selection_checks}")
+ cui_go_dialog_action_test(selection_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/selection_callbacks)
+ cui_go_dialog_action_test(selection_callbacks_example_static ""
+  run ./examples/selection_callbacks)
+ foreach(mode base-only selection-callback-capacity selection-callback-bad-owner selection-callback-bad-slot)
+  cui_go_dialog_action_test(selection_callbacks_${mode} $<TARGET_FILE:cui_initial_notification_provider>
+   test -tags cui_dynamic ./cui -count=1 -run "^TestSelectionCallbacksProvider$")
+  set_tests_properties(bridge_go_dialog_action_selection_callbacks_${mode} PROPERTIES
+   ENVIRONMENT "CUI_VALUE_FIXTURE=${mode}")
+ endforeach()
  if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
   cui_go_dialog_action_test(picker_callbacks_legacy "${CUI_PICKER_CALLBACKS_LEGACY_LIBRARY}"
    test -tags cui_dynamic ./cui -count=1 -run "^TestPickerCallbacksLegacyProvider$")

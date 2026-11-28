@@ -3268,7 +3268,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied selection callbacks in Python, JavaScript and TypeScript",
+          "name": "retained applied selection callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
@@ -3279,10 +3279,13 @@
             "bindings/node/test/selection-callbacks.types.ts",
             "bindings/node/examples/selection-callbacks.cjs",
             "bindings/typescript/examples/selection_callbacks.ts",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/go/cui/selection_callbacks_test.go",
+            "bindings/go/examples/selection_callbacks/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md"
           ],
           "limitations": [
-            "Post-step RadioGroup selection. Standalone Radio keeps its separate contract. Retained C, Go and Rust use manual typed polling."
+            "Post-step RadioGroup selection. Standalone Radio keeps its separate contract. Retained C and Rust use manual typed polling."
           ]
         },
         {
@@ -4005,7 +4008,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied selection callbacks in Python, JavaScript and TypeScript",
+          "name": "retained applied selection callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
@@ -4016,10 +4019,13 @@
             "bindings/node/test/selection-callbacks.types.ts",
             "bindings/node/examples/selection-callbacks.cjs",
             "bindings/typescript/examples/selection_callbacks.ts",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/go/cui/selection_callbacks_test.go",
+            "bindings/go/examples/selection_callbacks/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md"
           ],
           "limitations": [
-            "Applied Item snapshots from the retained navigation result. Retained C, Go and Rust use manual typed polling."
+            "Applied Item snapshots from the retained navigation result. Retained C and Rust use manual typed polling."
           ]
         },
         {
@@ -6094,7 +6100,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied selection callbacks in Python, JavaScript and TypeScript",
+          "name": "retained applied selection callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
@@ -6105,10 +6111,13 @@
             "bindings/node/test/selection-callbacks.types.ts",
             "bindings/node/examples/selection-callbacks.cjs",
             "bindings/typescript/examples/selection_callbacks.ts",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/go/cui/selection_callbacks_test.go",
+            "bindings/go/examples/selection_callbacks/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md"
           ],
           "limitations": [
-            "One final retained selection per submission. Returning to the initial Item can be silent. Retained C, Go and Rust use manual typed polling."
+            "One final retained selection per submission. Returning to the initial Item can be silent. Retained C and Rust use manual typed polling."
           ]
         },
         {
@@ -7363,7 +7372,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied selection callbacks in Python, JavaScript and TypeScript",
+          "name": "retained applied selection callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
@@ -7374,10 +7383,13 @@
             "bindings/node/test/selection-callbacks.types.ts",
             "bindings/node/examples/selection-callbacks.cjs",
             "bindings/typescript/examples/selection_callbacks.ts",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/go/cui/selection_callbacks_test.go",
+            "bindings/go/examples/selection_callbacks/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md"
           ],
           "limitations": [
-            "Single selection only. A repeated activation can report the same Item. Retained C, Go and Rust use manual typed polling."
+            "Single selection only. A repeated activation can report the same Item. Retained C and Rust use manual typed polling."
           ]
         },
         {
@@ -8393,7 +8405,7 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "retained applied selection callbacks in Python, JavaScript and TypeScript",
+          "name": "retained applied selection callbacks in Python, JavaScript, TypeScript and Go",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_selection_notifications.c",
@@ -8404,10 +8416,13 @@
             "bindings/node/test/selection-callbacks.types.ts",
             "bindings/node/examples/selection-callbacks.cjs",
             "bindings/typescript/examples/selection_callbacks.ts",
-            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md"
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+            "bindings/go/cui/selection_callbacks_test.go",
+            "bindings/go/examples/selection_callbacks/main.go",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md"
           ],
           "limitations": [
-            "Applied Item snapshots from the existing retained Tabs enqueue. Retained C, Go and Rust use manual typed polling."
+            "Applied Item snapshots from the existing retained Tabs enqueue. Retained C and Rust use manual typed polling."
           ]
         },
         {

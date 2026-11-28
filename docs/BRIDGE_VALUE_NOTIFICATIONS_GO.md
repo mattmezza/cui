@@ -154,6 +154,56 @@ go run ./examples/text_callbacks
 go run -tags cui_native ./examples/text_callbacks -font ../../third_party/inter/Inter-Regular.otf
 ```
 
+## Handle applied selection
+
+Use `OnSelectionChange(func(cui.SelectionChangeNotificationV1))` on a
+RadioGroup, Tabs, Select, single List or Stepper. Call
+`app.SupportsSelectionChangeCallbacks()` before registration when the app
+may load an older shared bridge. `SetSelectionChangeHandler` returns
+`ErrSelectionChangeCallbacksUnavailable` on an unsupported mounted
+provider. Mount checks a builder's opt-in before attaching its nodes.
+
+```go
+staging, production := cui.Item("staging", "Staging"), cui.Item("production", "Production")
+environment := cui.RadioGroup("environment").Children(staging, production).Selected(staging)
+if app.SupportsSelectionChangeCallbacks() {
+    environment.OnSelectionChange(func(event cui.SelectionChangeNotificationV1) {
+        fmt.Println("Deployment target selected", event.SelectedHandle)
+    })
+} else {
+    environment.OnChange(func(event cui.Event) {
+        fmt.Println("Deployment target selected", event.SelectedHandle)
+    })
+}
+```
+
+Handlers run synchronously on the app's goroutine during `Dispatch` after
+`Step` or through `Run`. The typed handler takes precedence over ordinary
+Change for that record. Pass `nil` to restore ordinary Change. The first
+registration during a drain takes effect on the next drain. Within an active
+category, each delivery uses its owner's current handler.
+
+`SelectedHandle` preserves the Item slot and generation at enqueue.
+`SelectedNode` resolves the exact Item while it is mounted and can be nil
+after removal. The copied handle and frame remain available after close.
+Programmatic selection setters stay silent. List can report the same Item
+on another activation. Select may suppress a submission that returns to
+its initial choice. Manual polling consumes the same record without calling a
+handler. A dispatch capacity error leaves the record available for manual retry.
+
+The deployment review binds RadioGroup, Select and Stepper to a rendered
+summary. The default run checks all three headlessly. The optional native
+run needs SDL3, FreeType and HarfBuzz.
+
+```sh
+cd bindings/go
+go run ./examples/selection_callbacks
+go run -tags cui_native ./examples/selection_callbacks -font ../../third_party/inter/Inter-Regular.otf
+```
+
+[Example source](../bindings/go/examples/selection_callbacks/main.go) ·
+[Go SDK setup](GO_BUILDERS.md#packaged-build-time-cui-bridge)
+
 ## Named Dialog action activations
 
 `SupportsDialogActionNotifications()` checks the matching optional category.

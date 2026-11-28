@@ -3,7 +3,8 @@
 ## Unreleased
 
 - RadioGroup, Tabs, Select, List and Stepper can observe applied Item selection
-  through `on_selection_change` after step in Python, JavaScript and TypeScript.
+  after step through `on_selection_change` in Python, JavaScript and TypeScript
+  or `OnSelectionChange` in Go.
 
 - Input, Textarea, Editor and InputGroup can handle copied plain-text changes
   after step with `on_text_change` in Python, JavaScript, TypeScript and Rust or

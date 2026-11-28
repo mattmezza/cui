@@ -16,6 +16,9 @@ after a frame. [Workspace preferences](BRIDGE_NOTIFICATIONS_GO_RUST.md#handle-ap
 Use `OnTextChange` on Input, Textarea, Editor and InputGroup to handle
 applied text after a frame. [Release draft example](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes)
 
+Use `OnSelectionChange` on RadioGroup, Tabs, Select, List and Stepper to
+observe the selected Item after a frame. [Deployment review](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-selection)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

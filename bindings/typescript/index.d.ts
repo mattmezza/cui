@@ -102,6 +102,7 @@ export class App {
   poll_dialog_notification_v1(): ValueNotificationV1 | DialogActionNotificationV1 | DialogCloseNotificationV1 | undefined;
   supports_combobox_notifications(): boolean;
   supports_combobox_callbacks(): boolean;
+  supports_boolean_change_callbacks(): boolean;
   picker_callback_categories_v1(): readonly ('date-change' | 'time-change' | 'color-change')[];
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
@@ -160,11 +161,17 @@ export class App {
 
 export interface ChangeEvent {node: Node; frame: number; checked: boolean; value: number; text: string; selectedHandle: {slot: number; generation: number}}
 export interface BooleanControl extends Label {checked(value?: boolean): this; is_checked(): boolean; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface BooleanChangeControl extends BooleanControl {
+  /** Handle an applied boolean after step. null restores ordinary Change. */
+  on_boolean_change(callback: ((this: BooleanChangeControl, event: BooleanChangeNotificationV1 & {
+    readonly node: BooleanChangeControl;
+  }) => void) | null): this;
+}
 export interface NumericControl extends Node {value(value: number): this; current_value(): number}
 export interface Slider extends NumericControl {range(minimum: number, maximum: number, step?: number): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Input extends Label {current_text(): string; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface NumberInput extends Input, Slider, EditShortcutField {}
-export function checkbox(key?: string, text?: string): BooleanControl & PartShadowStyled<0|1|2>;
+export function checkbox(key?: string, text?: string): BooleanChangeControl & PartShadowStyled<0|1|2>;
 /** Packed colors are numeric 0xRRGGBBAA. Explicit zero remains present.
  * Geometry and text metrics are BASE-only; description fields require direct Items.
  * RadioGroup accepts root fields on BASE and DISABLED only. */
@@ -191,8 +198,8 @@ export interface RadioTooltip {
   radio_tooltip(text: string | null, delayMs?: number): this;
 }
 export function radio(key?: string, text?: string): BooleanControl & RadioPaintStyled & RadioSelectionMotion & RadioTabOrder & RadioTooltip & PartShadowStyled<0|1|2>;
-export function switch_control(key?: string, text?: string): BooleanControl & PartShadowStyled<0|1|3|4>;
-export function toggle(key?: string, text?: string): BooleanControl;
+export function switch_control(key?: string, text?: string): BooleanChangeControl & PartShadowStyled<0|1|3|4>;
+export function toggle(key?: string, text?: string): BooleanChangeControl;
 export function slider(key?: string): Slider & PartShadowStyled<0|1|3>;
 export function progress(key?: string): NumericControl;
 export function badge(key?: string, text?: string): Label & ShadowStyled & PartShadowStyled<0|1>;

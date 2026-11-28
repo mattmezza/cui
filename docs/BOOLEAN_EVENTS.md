@@ -6,8 +6,8 @@ one inside its same-ID layout box. Switch retains `CUI_ROLE_SWITCH`; Toggle
 retains `CUI_ROLE_BUTTON`. Neither is implemented by remapping Check semantics.
 The separate shared `cui_control_events.h` provides the result and metadata types.
 `cui_components.h` adds Styled `cui_switch_events` and `cui_toggle_events`.
-The retained bridge and its language bindings expose queued applied changes,
-including the [Python owner handler](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
+The retained bridge and its language bindings expose queued applied changes.
+Python, JavaScript and TypeScript have [owner handlers](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 
 ```c
 #include <cui/cui_boolean_events.h>

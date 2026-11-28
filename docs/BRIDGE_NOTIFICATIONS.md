@@ -71,7 +71,7 @@ while ((event = app.poll_notification_v1()) !== undefined) {
 }
 ```
 
-JS `step()` and `run()` retain automatic legacy callback dispatch. Choose `step_only()` and own the drain for manual mode; it has the same alive/running guards and default `dt=1/60` as `step`. Mixing default dispatch with manual polling consumes successive records from one queue; it never fans out copies. Python `dispatch()` likewise drains the same queue.
+JS `step()` and `run()` dispatch legacy and installed typed callbacks. Choose `step_only()` and own the drain for manual mode. It has the same alive/running guards and default `dt=1/60` as `step`. Mixing default dispatch with manual polling consumes successive records from one queue. Python `dispatch()` also drains that queue.
 
 JS returns frozen records with discriminants `activation`, `boolean-change`, `table-change`, `surface-close`, or `legacy`. Shared fields are `schemaVersion:1`, frozen `handle`, optional `node`, exact uint64 `frame:bigint`, `hasFrame`, `nodeKind`, and frozen `legacy` (`type`, `checkedRaw`, `value`, `text`, frozen `selectedHandle`). Boolean records add `value`; table records add `reason`, `row`, `column`, `sortColumn`, `sortDirection`; surface records add numeric `result`; legacy records add optional `selectedNode`. TypeScript exports the discriminated `NotificationV1` union and requires BigInt-capable compilation/runtime (for example ES2020/Node18). Convert BigInt explicitly when serializing JSON; converting to Number can lose precision.
 
@@ -118,6 +118,40 @@ python bindings/python/examples/boolean_callbacks.py                         # h
 python bindings/python/examples/boolean_callbacks.py /path/to/your/font.ttf  # SDL window
 ```
 
+## Handle applied boolean changes in JavaScript and TypeScript
+
+Use `on_boolean_change` on Checkbox, Switch or Toggle with a recent Node
+addon. `app.supports_boolean_change_callbacks()` checks that the addon has the
+initial V1 provider. Both languages receive a frozen `BooleanChangeNotificationV1`
+with a boolean `value`, an exact `bigint` frame, and the live owner node.
+
+```js
+const status = label('Weekly digest disabled');
+const digest = checkbox('digest', 'Weekly digest').on_boolean_change(event => {
+  status.label(event.value ? 'Weekly digest enabled' : 'Weekly digest disabled');
+});
+```
+
+The handler runs synchronously during `app.step()` or `app.run()` after C
+applies the change. Pass `null` to restore ordinary Change for later records.
+`app.step_only()` leaves pending records for `app.poll_notification_v1()`, so
+you can choose manual consumption. Boolean-only dispatch preserves the
+ordinary text capacity and ButtonGroup selection events when enabled.
+The Python contract above also applies to aggregation, copied values and
+handler release.
+
+Build the [Node addon](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch).
+Run the [JavaScript](../bindings/node/examples/boolean-callbacks.cjs) or
+[TypeScript](../bindings/typescript/examples/boolean_callbacks.ts) example from
+the repository root. The TypeScript example uses Node 22.18 or later. Add an
+installed font path as the first argument to open the SDL window.
+
+```sh
+export CUI_NODE_ADDON="$PWD/build-node/cui.node"
+node bindings/node/examples/boolean-callbacks.cjs
+node bindings/typescript/examples/boolean_callbacks.ts
+```
+
 ## Supported boundary and proof
 
 All five language bindings provide owning manual views. Existing callbacks
@@ -130,6 +164,10 @@ boolean column loss and JS Number frame precision limits. The
 with real pointer and keyboard changes, ordinary Change and ButtonGroup
 delivery, picker callbacks, and removal and shutdown. For provider checks it
 projects the real bridge down to the initial-only and pre-V1 symbol sets.
+The Node test `bindings/node/test/boolean-callbacks.test.cjs` exercises those
+same queue paths. Linux preloaded providers check initial-only capability,
+unavailable capability and capacity handling. Strict TypeScript tests
+exercise the readonly event contract and reject the handler on standalone Radio.
 
 `tests/unit/test_bridge_notifications.c` uses the real headless bridge to verify old ABI layouts, shared-queue old/new interleaving, FIFO boolean snapshots versus later mutation, queue exhaustion without false rollback, stale origin cleanup/generation reuse, stale selected-handle retention, size/capacity failures and exact retries, UTF-8/4096-byte copies, all16 DataTable columns plus sort fields, legacy raw fields/JSON and surface close outcomes. Legacy bridge C and Python regression suites remain required. Native CTest runs use the invisible wrapper:
 

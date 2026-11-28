@@ -151,8 +151,8 @@ Beta is ready only when all five outcomes below have evidence:
    TimeField keeps its separate queue.
    [Picker callbacks](docs/design/RETAINED_PICKER_CALLBACKS.md)
    Retained C and all five language bindings can poll for applied Checkbox,
-   Switch and Toggle values. Python also dispatches these changes to an
-   optional typed handler. The other builder handlers remain open.
+   Switch and Toggle values. Python, JavaScript and TypeScript also dispatch
+   these changes to optional typed handlers. Go and Rust handlers remain open.
    [Boolean callbacks](docs/design/RETAINED_BOOLEAN_CALLBACKS.md)
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.

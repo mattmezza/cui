@@ -424,3 +424,43 @@ static napi_value poll_command_dispatch_event(napi_env env, napi_callback_info i
 static napi_value poll_typed_dispatch_event(napi_env env, napi_callback_info info) {
     return poll_interaction_view(env, info, JS_INTERACTION_TYPED_DISPATCH);
 }
+
+static napi_value boolean_change_callbacks_supported(napi_env env, napi_callback_info info) {
+    napi_value v[1], result;
+    js_app *app;
+    if (!args(env, info, 1, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    notification_poll_fn poll;
+    return napi_get_boolean(env, notification_api_v1(&poll) == NULL, &result) == napi_ok
+               ? result : NULL;
+}
+
+static napi_value poll_boolean_dispatch_event(napi_env env, napi_callback_info info) {
+    napi_value v[2];
+    js_app *app;
+    bool grouped;
+    if (!args(env, info, 2, v) || !app_arg(env, v[0], &app))
+        return NULL;
+    if (napi_get_value_bool(env, v[1], &grouped) != napi_ok)
+        return fail(env, "expected a ButtonGroup dispatch flag");
+    notification_poll_fn poll;
+    const char *error = notification_api_v1(&poll);
+    if (error)
+        return fail(env, error);
+    if (grouped) {
+        js_button_group_api group = {0};
+        if (!(resolve_button_group(&group) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
+            return fail(env, "ButtonGroup selection requires a compatible bridge");
+        return read_button_group_notification(env, app, &group, 0, true, true, false);
+    }
+    char text[4097] = {0};
+    uint32_t required = 0;
+    cui_bridge_notification_v1 event = {0};
+    cui_bridge_status code = poll(app->bridge, sizeof event, &event, text, sizeof text, &required);
+    if (code == CUI_BRIDGE_EMPTY || code == CUI_BRIDGE_CLOSED)
+        return undefined(env);
+    if (code != CUI_BRIDGE_OK)
+        return status(env, code);
+    error = value_notification_error(&event, text, sizeof text, required, 0);
+    return error ? fail(env, error) : notification_object(env, &event, text);
+}

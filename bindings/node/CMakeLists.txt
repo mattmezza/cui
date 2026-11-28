@@ -79,6 +79,12 @@ add_test(NAME node_sidebar_workspace COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_notifications_v1 COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/notifications-v1.test.cjs)
+add_test(NAME node_boolean_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/boolean-callbacks.test.cjs)
+add_test(NAME node_boolean_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/boolean-callbacks.cjs)
 add_test(NAME node_button_focus COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_BUTTON_FOCUS=1 ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/button-focus.test.cjs)
@@ -132,6 +138,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    LD_PRELOAD=$<TARGET_FILE:cui_notification_v1_fixture> CUI_NOTIFICATION_FIXTURE=${mode}
    ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/notifications-v1-protocol.test.cjs)
  endforeach()
+ foreach(mode capacity unavailable)
+  add_test(NAME node_boolean_callbacks_${mode} COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+   LD_PRELOAD=$<TARGET_FILE:cui_notification_v1_fixture> CUI_NOTIFICATION_FIXTURE=${mode}
+   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/boolean-callbacks.test.cjs)
+ endforeach()
 endif()
 
 add_test(NAME node_value_notifications_v1 COMMAND ${CMAKE_COMMAND} -E env
@@ -177,6 +189,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_library(cui_value_notification_fixture SHARED test/value-notifications-provider.c)
  target_include_directories(cui_value_notification_fixture PRIVATE ../../include)
  target_compile_options(cui_value_notification_fixture PRIVATE -Wall -Wextra -Wpedantic -Werror)
+ add_test(NAME node_boolean_callbacks_base_only COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+  LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=base-only
+  ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/boolean-callbacks.test.cjs)
  add_test(NAME node_menu_callbacks_capacity COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
   LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=menu-capacity
@@ -1022,6 +1038,10 @@ if(CUI_NODE_TSC_EXECUTABLE)
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/picker-callbacks.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/picker_callbacks.ts)
+ add_test(NAME node_boolean_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/boolean-callbacks.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/boolean_callbacks.ts)
  add_test(NAME node_combobox_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.types.ts
@@ -1050,6 +1070,9 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_picker_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/picker_callbacks.ts)
+ add_test(NAME node_boolean_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/boolean_callbacks.ts)
  add_test(NAME node_combobox_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/combobox_callbacks.ts)

@@ -38,8 +38,10 @@ applied changes through post-step dispatch in Python, JavaScript and TypeScript.
 [Python launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python) ·
 [JavaScript and TypeScript launch settings forms](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-javascript-and-typescript)
 
-Python Checkbox, Switch and Toggle can observe an applied boolean change with
-`on_boolean_change`. [Python workspace preferences](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python)
+Checkbox, Switch and Toggle can observe an applied boolean change with
+`on_boolean_change` in Python, JavaScript and TypeScript.
+[Python workspace preferences](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python) ·
+[JavaScript and TypeScript workspace preferences](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-javascript-and-typescript)
 
 ## Dependencies and compiler
 

@@ -592,11 +592,12 @@ and `PollInteractionNotificationV1`. The poll includes supported ButtonGroup
 selections and invokes no callbacks. See the runnable examples in
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
 
-Python Checkbox, Switch and Toggle use `on_boolean_change` for frozen applied
-values during post-step dispatch. Probe `app.supports_boolean_change_callbacks()`
-and pass `None` to restore ordinary Change. Retained C and all five language
-bindings have the initial V1 manual boolean poll. Immediate C retains the
-controlled request APIs. See `docs/BRIDGE_NOTIFICATIONS.md` for the preferences form.
+Python, JavaScript and TypeScript Checkbox, Switch and Toggle use
+`on_boolean_change` for frozen applied values during post-step dispatch.
+Probe `app.supports_boolean_change_callbacks()` and pass `None` or `null` to
+restore ordinary Change. Retained C and all five languages have the initial
+V1 manual boolean poll. Immediate C retains the controlled request APIs.
+See `docs/BRIDGE_NOTIFICATIONS.md` for the workspace preferences examples.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and

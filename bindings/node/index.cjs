@@ -26,6 +26,8 @@ const CAPTURE_SUBMIT = Symbol('Capture Input Submit');
 const SUBMIT_CALLBACK = Symbol('Input Submit callback');
 const inputSubmitCategory = 1 << 19;
 const inputSubmitUnavailable = 'Input submit notifications unavailable in this bridge';
+const BOOLEAN_CHANGE_CALLBACK = Symbol('Boolean change callback');
+const BOOLEAN_DISPATCH = Symbol('Boolean change dispatch');
 const PICKER_CHANGE_CALLBACK = Symbol('Picker change callback');
 const COMBOBOX_CHANGE_CALLBACK = Symbol('ComboBox change callback');
 const MENU_COMMAND_CALLBACK = Symbol('Menu Item command callback');
@@ -34,6 +36,8 @@ const COMMAND_ACTIVATE_CALLBACK = Symbol('Command activation callback');
 const TREE_CHANGE_CALLBACK = Symbol('Tree change callback');
 const TREE_ACTIVATE_CALLBACK = Symbol('Tree activation callback');
 const TYPED_DISPATCH_CATEGORIES = Symbol('Typed dispatch categories');
+const booleanChangeTag = 1;
+const booleanChangeKinds = new Set([5, 7, 8]);
 const comboboxTag = 11;
 const comboboxCategory = 1 << comboboxTag;
 const menuCommandTag = 12;
@@ -256,6 +260,11 @@ function requirePickerCallback(app, category) {
   }
 }
 
+function requireBooleanChangeCallbacks(app) {
+  if (!app.supports_boolean_change_callbacks())
+    throw new Error('V1 boolean change notifications unavailable for callbacks');
+}
+
 function requireComboBoxCallbacks(app) {
   if (!app.supports_combobox_callbacks()) throw new Error('ComboBox notifications unavailable for callbacks');
 }
@@ -280,6 +289,7 @@ function requireTreeCallback(app, activate) {
 
 function preflightNodeOptions(app, node, insideDecoration = false, insideAttachmentSlot = false) {
   let typedCategories = 0;
+  if (node[BOOLEAN_CHANGE_CALLBACK]) requireBooleanChangeCallbacks(app);
   if (node[PICKER_CHANGE_CALLBACK]) {
     const category = pickerByKind.get(node.kind);
     requirePickerCallback(app, category);
@@ -764,6 +774,23 @@ class Node {
   }
   current_text() { if(!editable.has(this.kind)) throw new Error('no editable text'); return this.owner ? native.getText(this.owner.handle,this[NODE]) : this.textValue; }
   on_change(callback) { if((!disabledKinds.has(this.kind) && ![46,64,74,80].includes(this.kind) || [4,19,60].includes(this.kind)) || typeof callback!=='function') throw new TypeError('invalid change callback'); this.changeValue=callback; return this; }
+  on_boolean_change(callback) {
+    if (!booleanChangeKinds.has(this.kind))
+      throw new TypeError('boolean change handler requires Checkbox, Switch or Toggle');
+    if (callback !== null && typeof callback !== 'function')
+      throw new TypeError('boolean change handler requires a callback or null');
+    const app = this.owner;
+    if (app) {
+      app._alive();
+      if (app.closed) throw new Error('app is closed');
+      if (callback) {
+        requireBooleanChangeCallbacks(app);
+        app[BOOLEAN_DISPATCH] = true;
+      }
+    }
+    this[BOOLEAN_CHANGE_CALLBACK] = callback;
+    return this;
+  }
   on_date_change(callback) {
     return this.#setPickerChangeCallback(callback, dateCategory, 'Calendar or DatePicker');
   }
@@ -1645,6 +1672,7 @@ class App {
     this.inputSubmitEvents = false;
     this.dialogDispatchCategories = 0;
     this[TYPED_DISPATCH_CATEGORIES] = 0;
+    this[BOOLEAN_DISPATCH] = false;
     this.handle = native.create({width: positive(options.width ?? 640, 'width'), height: positive(options.height ?? 480, 'height'),
       backend: options.backend === 'sdl' ? 1 : options.backend === undefined || options.backend === 'headless' ? 0 : NaN,
       maxNodes: options.maxNodes ?? 1024, maxEvents: options.maxEvents ?? 1024,
@@ -1815,6 +1843,7 @@ class App {
       for (const node of this.nodes.values()) attachments.finishMount(node);
       this.dialogDispatchCategories |= dialogCategories;
       this[TYPED_DISPATCH_CATEGORIES] |= typedCategories;
+      this[BOOLEAN_DISPATCH] ||= [...this.nodes.values()].some(node => node[BOOLEAN_CHANGE_CALLBACK]);
     } catch (error) { this.dispose(); throw error; }
     return this;
   }
@@ -2098,6 +2127,7 @@ class App {
     let delivered = 0;
     const dialogCategories = this.dialogDispatchCategories;
     const typedCategories = this[TYPED_DISPATCH_CATEGORIES];
+    const booleanDispatch = this[BOOLEAN_DISPATCH];
     const requestedCategories = typedCategories | dialogCategories |
       (this.inputSubmitEvents ? inputSubmitCategory : 0);
     while (true) {
@@ -2110,6 +2140,8 @@ class App {
         event = native.pollMenuDispatchEvent(this.handle, requestedCategories);
       } else if (dialogCategories) {
         event = native.pollDialogDispatchEvent(this.handle, requestedCategories);
+      } else if (booleanDispatch && !this.inputSubmitEvents) {
+        event = native.pollBooleanDispatchEvent(this.handle, this.buttonGroupEvents);
       } else {
         event = this.inputSubmitEvents ? native.pollInputSubmitDispatchEvent(this.handle) :
           this.buttonGroupEvents ? native.pollButtonGroup(this.handle, false) : native.poll(this.handle);
@@ -2118,7 +2150,14 @@ class App {
       const node = this.nodes.get(keyFor(event));
       let callbackOwner = node;
       let typedCallback;
-      if (typedCategories & pickerCategories & (1 << event.payloadKind)) {
+      if (booleanDispatch && event.payloadKind === booleanChangeTag) {
+        typedCallback = node?.[BOOLEAN_CHANGE_CALLBACK];
+        if (typedCallback &&
+            (event.nodeKind !== node.kind || !event.slot || !event.generation || !event.hasFrame ||
+             event.text.length || event.selectedSlot || event.selectedGeneration ||
+             event.checkedRaw !== Number(event.booleanValue)))
+          throw new Error('invalid V1 boolean payload');
+      } else if (typedCategories & pickerCategories & (1 << event.payloadKind)) {
         typedCallback = node?.[PICKER_CHANGE_CALLBACK];
       } else if ((typedCategories & comboboxCategory) && event.payloadKind === comboboxTag) {
         typedCallback = node?.[COMBOBOX_CHANGE_CALLBACK];
@@ -2174,6 +2213,12 @@ class App {
     if(this.sliderEnabled && !this.closed && !this.disposed)delivered+=sliderModels.dispatch(this);
     if(this.localizedTimeEnabled && !this.closed && !this.disposed)delivered+=localizedTimes.dispatch(this);
     return delivered;
+  }
+  supports_boolean_change_callbacks() {
+    this._alive();
+    return typeof native.pollBooleanDispatchEvent === 'function' &&
+      typeof native.booleanChangeCallbacksSupported === 'function' &&
+      native.booleanChangeCallbacksSupported(this.handle);
   }
   supports_icon_presentation() { return iconBadges.supported(this, 'iconNode'); }
   supports_configured_badge() { return iconBadges.supported(this, 'configuredBadge'); }
@@ -2427,6 +2472,7 @@ class App {
     iconBadges.release(node);
     ratingOptions.release(node);
     dialogs.release(node);
+    if (node[BOOLEAN_CHANGE_CALLBACK]) node[BOOLEAN_CHANGE_CALLBACK] = null;
     if (node[PICKER_CHANGE_CALLBACK]) node[PICKER_CHANGE_CALLBACK] = null;
     if (node[COMBOBOX_CHANGE_CALLBACK]) node[COMBOBOX_CHANGE_CALLBACK] = null;
     if (node[MENU_COMMAND_CALLBACK]) node[MENU_COMMAND_CALLBACK] = null;

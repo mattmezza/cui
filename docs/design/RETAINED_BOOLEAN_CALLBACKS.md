@@ -70,7 +70,7 @@ the immediate requests would change state authority and callback timing.
 | Immediate C | Controlled typed requests plus existing aggregate mutable facades | Existing contracts remain authoritative. |
 | Retained C | Initial V1 manual typed polling | Reuse unchanged. |
 | Python | Initial V1 manual poll and ordinary Change | Implemented `on_boolean_change` and a [runnable preferences form](../../bindings/python/examples/boolean_callbacks.py). |
-| JavaScript and TypeScript | Initial V1 manual poll and ordinary Change | Add checked opt-in owner handler, native dispatch capability and strict declaration coverage. |
+| JavaScript and TypeScript | Initial V1 manual poll and ordinary Change | Implemented `on_boolean_change`, independent addon capability, and checked [JavaScript](../../bindings/node/examples/boolean-callbacks.cjs) and [TypeScript](../../bindings/typescript/examples/boolean_callbacks.ts) forms. |
 | Go and Rust | Initial V1 manual poll and ordinary Change | Add typed owner handler, shared/bundled provider checks and runnable preferences forms. |
 
 Test real pointer and keyboard changes, coalescing where supported by the legacy

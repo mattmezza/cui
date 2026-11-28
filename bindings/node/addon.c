@@ -1578,34 +1578,30 @@ static napi_value notification_object(napi_env env, const cui_bridge_notificatio
         return NULL;
     return result;
 }
+typedef cui_bridge_status (*notification_poll_fn)(cui_bridge_app *, uint32_t,
+                                                   cui_bridge_notification_v1 *, char *,
+                                                   uint32_t, uint32_t *);
+
+static const char *notification_api_v1(notification_poll_fn *poll) {
+    uint32_t (*size)(void) = NULL, (*versions)(void) = NULL;
+    if (!optional_bridge_symbol(&size, sizeof size, "cui_bridge_notification_v1_size") ||
+        !optional_bridge_symbol(&versions, sizeof versions, "cui_bridge_notification_versions") ||
+        !optional_bridge_symbol(poll, sizeof *poll, "cui_bridge_poll_notification_v1"))
+        return "V1 notification symbols unavailable";
+    if (!(versions() & 1u) || size() != sizeof(cui_bridge_notification_v1))
+        return "V1 notification capability/layout mismatch";
+    return NULL;
+}
+
 static napi_value poll_notification_v1(napi_env env, napi_callback_info info) {
     napi_value args_value[1];
     js_app *app;
     if (!args(env, info, 1, args_value) || !app_arg(env, args_value[0], &app))
         return NULL;
-    typedef uint32_t (*query_fn)(void);
-    typedef cui_bridge_status (*poll_fn)(cui_bridge_app *, uint32_t, cui_bridge_notification_v1 *,
-                                         char *, uint32_t, uint32_t *);
-    query_fn size_query = NULL, versions_query = NULL;
-    poll_fn poll_query = NULL;
-#if defined(_WIN32)
-    HMODULE module = GetModuleHandleA("cui_bridge.dll");
-    FARPROC size_symbol = module ? GetProcAddress(module, "cui_bridge_notification_v1_size") : NULL;
-    FARPROC versions_symbol =
-        module ? GetProcAddress(module, "cui_bridge_notification_versions") : NULL;
-    FARPROC poll_symbol = module ? GetProcAddress(module, "cui_bridge_poll_notification_v1") : NULL;
-#else
-    void *size_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_notification_v1_size");
-    void *versions_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_notification_versions");
-    void *poll_symbol = dlsym(RTLD_DEFAULT, "cui_bridge_poll_notification_v1");
-#endif
-    if (!size_symbol || !versions_symbol || !poll_symbol)
-        return fail(env, "V1 notification symbols unavailable");
-    memcpy(&size_query, &size_symbol, sizeof size_query);
-    memcpy(&versions_query, &versions_symbol, sizeof versions_query);
-    memcpy(&poll_query, &poll_symbol, sizeof poll_query);
-    if (!(versions_query() & 1u) || size_query() != sizeof(cui_bridge_notification_v1))
-        return fail(env, "V1 notification capability/layout mismatch");
+    notification_poll_fn poll_query;
+    const char *error = notification_api_v1(&poll_query);
+    if (error)
+        return fail(env, error);
     uint32_t capacity = 4097, required = 0;
     char *text = malloc(capacity);
     if (!text)
@@ -3930,6 +3926,8 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollCommandDispatchEvent", poll_command_dispatch_event, 0);
     EXPORT("pollTypedDispatchEvent", poll_typed_dispatch_event, 0);
     EXPORT("typedDispatchCategories", typed_dispatch_categories, 0);
+    EXPORT("pollBooleanDispatchEvent", poll_boolean_dispatch_event, 0);
+    EXPORT("booleanChangeCallbacksSupported", boolean_change_callbacks_supported, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);

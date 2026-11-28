@@ -2402,7 +2402,8 @@
         "cui_sidebar_menu_events",
         "cui_base_sidebar_item_events",
         "cui_sidebar_header_events",
-        "cui_sidebar_footer_events"
+        "cui_sidebar_footer_events",
+        "cui_bridge_sidebar_slot_create_v1"
       ],
       "state_types": [
         "cui_sidebar_state",
@@ -2410,11 +2411,12 @@
       ],
       "state_ownership": "Caller retains sidebar state/cache, entry descriptors and selected application route.",
       "interaction": "cui_sidebar_content_fn composes regions; menu-item results expose selection/activation.",
-      "usage": "Initialize measurement cache, submit current entries, and update routing from menu-item events. The body reveals newly keyboard-focused mounted rows between pinned regions. Hidden scrollbars return their lane to the rows.",
+      "usage": "Initialize measurement cache, submit current entries, and update routing from menu-item events. The body reveals newly keyboard-focused mounted rows between pinned regions. Hidden scrollbars return their lane to the rows. In retained C, use cui_bridge_sidebar_slot_create_v1 to compose a pinned workspace header and account footer. Their Buttons use ordinary Click records.",
       "docs": [
         "docs/SIDEBAR.md",
         "docs/SIDEBAR_EVENTS.md",
-        "docs/NATIVE_APP_STARTER.md"
+        "docs/NATIVE_APP_STARTER.md",
+        "docs/BRIDGE_COMPONENTS.md"
       ],
       "callback_symbols": [
         "cui_sidebar_content_fn"
@@ -2422,7 +2424,10 @@
       "scope": "styled frame component",
       "name": "Sidebar",
       "public_header": "include/cui/cui_sidebar.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

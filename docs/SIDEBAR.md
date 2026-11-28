@@ -42,9 +42,9 @@ The scrollbar lane uses the configured thickness after the normal geometry
 clamp. Set `scrollbar_style` to override the theme. Hidden bars and non-overflowing
 bodies use the full row width and omit the scrollbar control. An auto-hide bar
 reserves its lane while faded so row widths do not shift.
-The retained bridge uses the same focus reveal and theme geometry. Custom pinned
-regions and per-Sidebar scrollbar style are available through direct C
-composition.
+The retained bridge uses the same focus reveal and theme geometry. Immediate C
+can override the scrollbar style. Retained C also supports authored pinned
+regions.
 
 Defaults are width 255, left side, expanded, Icon collapse mode and a 200ms cubic
 in-out transition. Icon collapse renders children at 48px immediately and animates
@@ -160,3 +160,54 @@ and row sizes follow source; it does not claim four selectable sizes where the
 frozen API has no Sizable interface.
 
 The browser gallery forwards pixel wheel deltas as precise CUI scroll events for Scrollable, Sidebar and VirtualList. Fractional deltas retain their distance rather than being multiplied by the widget's discrete wheel step. Native hosts can opt into the same contract with `cui_event.scroll_precise = true`; discrete wheel events continue to use the configured step. Sidebar's absolute content position follows its scroll model, while the scrollbar stays anchored in the viewport.
+
+
+## Pin a header and account footer in retained C
+
+Create the Sidebar and its navigation Items normally. Use
+`cui_bridge_sidebar_slot_create_v1` to add one optional Column at each pinned
+edge. The slots use the app's normal node and key ownership and sit outside the
+64-Item body limit. Author Row, Column, Label, Icon, Avatar and Button descendants.
+
+```c
+cui_bridge_node footer, account;
+cui_bridge_status status = cui_bridge_sidebar_slot_create_v1(
+    app, sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1, "account-footer", &footer);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON,
+                                    "account", &account);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, account, "Account settings");
+```
+
+Use `CUI_BRIDGE_SIDEBAR_HEADER_V1` to attach the workspace name or a header
+action. Scroll input moves the Item body. The pinned Buttons keep their own
+geometry and activation, including standard Tab and accessibility actions.
+Use the app's ordinary Click drain after step and match each Button's full
+handle. An account Click leaves the selected Item and scroll position alone.
+Disabling the Sidebar or a slot also disables its Buttons.
+
+An empty slot reserves no height. `cui_bridge_set_open(app, sidebar, 0)` folds
+the rail into Icon mode and omits the pinned content. Reopening restores the
+same nodes. Put the expand control outside the rail so it stays available in
+both states. Icon artwork for retained navigation Items is pending. The
+immediate C Sidebar can render an icon rail today. Removing a slot removes its
+descendants. The versioned factory is available in retained C. The language
+builders continue to offer flat Items.
+
+The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
+opens pages from the body and the account view from its footer. Use a C11
+compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
+backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
+for platform dependencies and the compiler and linker commands for a separate
+application. The example target links the C bridge for you.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_sidebar_workspace_example
+./build/bridge_sidebar_workspace_example
+./build/bridge_sidebar_workspace_example --native /path/to/your-font.ttf
+```
+
+The first invocation verifies the navigation and account actions without a
+window. The second opens the workspace in an SDL-enabled build.

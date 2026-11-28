@@ -1,0 +1,175 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *const page_names[] = {"Overview", "Projects", "Activity", "Reports", "Team",
+                                         "Billing",  "Files",    "Usage",    "Help",    "Settings"};
+static const char *const page_summaries[] = {
+    "Track your team's activity and open projects.",
+    "Three projects are active in this workspace.",
+    "The design team published the June update.",
+    "Your weekly report is ready.",
+    "Manage workspace members and invitations.",
+    "Review invoices and payment details.",
+    "Browse files shared with your team.",
+    "Review the resources used by this workspace.",
+    "Find answers and contact workspace support.",
+    "Manage the settings shared by your workspace.",
+};
+enum { PAGE_COUNT = sizeof page_names / sizeof page_names[0], ACCOUNT_PAGE = PAGE_COUNT };
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node sidebar, toggle, account, title, summary, pages[PAGE_COUNT];
+    size_t current;
+} workspace;
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "Workspace: %s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                             const char *key, const char *label) {
+    cui_bridge_node result;
+    require(cui_bridge_node_create(app, parent, kind, key, &result));
+    if (label)
+        require(cui_bridge_set_text(app, result, label));
+    return result;
+}
+
+static void build_workspace(workspace *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    require(cui_bridge_set_gap(app, root, 14));
+    view->toggle = child(app, root, CUI_BRIDGE_BUTTON, "nav-toggle", "Collapse navigation");
+    require(cui_bridge_set_button_variant(app, view->toggle, CUI_BRIDGE_BUTTON_OUTLINE));
+    cui_bridge_node body = child(app, root, CUI_BRIDGE_ROW, "workspace-body", NULL);
+    require(cui_bridge_set_gap(app, body, 24));
+    view->sidebar = child(app, body, CUI_BRIDGE_SIDEBAR, "Workspace navigation", NULL);
+    require(cui_bridge_set_visual_size(app, view->sidebar, 232, 330));
+
+    cui_bridge_node header, footer;
+    require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
+                                              "workspace-header", &header));
+    require(cui_bridge_set_text_defaults_v1(app, header, 18, 0, 0));
+    (void)child(app, header, CUI_BRIDGE_LABEL, "workspace-name", "Harbor Workspace");
+    for (size_t i = 0; i < PAGE_COUNT; i++)
+        view->pages[i] = child(app, view->sidebar, CUI_BRIDGE_ITEM, page_names[i], page_names[i]);
+    require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
+                                              "workspace-footer", &footer));
+    cui_bridge_node profile = child(app, footer, CUI_BRIDGE_ROW, "profile", NULL);
+    require(cui_bridge_set_gap(app, profile, 8));
+    cui_bridge_node avatar =
+        child(app, profile, CUI_BRIDGE_AVATAR, "profile-avatar", "Alex Morgan");
+    require(cui_bridge_set_visual_size(app, avatar, 32, 32));
+    view->account = child(app, profile, CUI_BRIDGE_BUTTON, "account-action", "Alex Morgan");
+    require(cui_bridge_set_button_variant(app, view->account, CUI_BRIDGE_BUTTON_OUTLINE));
+
+    cui_bridge_node content = child(app, body, CUI_BRIDGE_COLUMN, "page", NULL);
+    require(cui_bridge_set_gap(app, content, 10));
+    cui_bridge_node title = child(app, content, CUI_BRIDGE_COLUMN, "title-style", NULL);
+    require(cui_bridge_set_text_defaults_v1(app, title, 28, 0, 0));
+    view->title = child(app, title, CUI_BRIDGE_LABEL, "page-title", page_names[0]);
+    view->summary = child(app, content, CUI_BRIDGE_LABEL, "page-summary", page_summaries[0]);
+}
+
+static bool same_node(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+static cui_bridge_status open_page(workspace *view, size_t page) {
+    bool account = page == ACCOUNT_PAGE;
+    cui_bridge_status status =
+        cui_bridge_set_text(view->app, view->title, account ? "Account" : page_names[page]);
+    if (status == CUI_BRIDGE_OK)
+        status =
+            cui_bridge_set_text(view->app, view->summary,
+                                account ? "Alex Morgan · alex@example.com" : page_summaries[page]);
+    if (status == CUI_BRIDGE_OK)
+        view->current = page;
+    return status;
+}
+
+static cui_bridge_status after_frame(void *user) {
+    workspace *view = user;
+    cui_bridge_event event;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_event(view->app, &event)) == CUI_BRIDGE_OK) {
+        if (same_node(event.node, view->toggle)) {
+            uint32_t open;
+            status = cui_bridge_get_open(view->app, view->sidebar, &open);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_set_open(view->app, view->sidebar, !open);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_set_text(view->app, view->toggle,
+                                             open ? "Expand navigation" : "Collapse navigation");
+        } else if (same_node(event.node, view->account)) {
+            status = open_page(view, ACCOUNT_PAGE);
+        } else {
+            for (size_t i = 0; i < PAGE_COUNT; i++)
+                if (same_node(event.node, view->pages[i])) {
+                    status = open_page(view, i);
+                    break;
+                }
+        }
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static void headless_click(workspace *view, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    require(cui_bridge_node_bounds(view->app, node, &rect));
+    float x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_frame(view));
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                        .title_utf8 = "Harbor Workspace",
+                                        .font_path_utf8 = font,
+                                        .width = 720,
+                                        .height = 440};
+    cui_bridge_status status;
+    workspace view = {.app = cui_bridge_create(&options, &status)};
+    require(status);
+    build_workspace(&view);
+    if (font) {
+        status = cui_bridge_run(view.app, after_frame, &view);
+    } else {
+        require(cui_bridge_step(view.app, .016f));
+        require(cui_bridge_step(view.app, .016f));
+        headless_click(&view, view.pages[1]);
+        if (view.current != 1)
+            status = CUI_BRIDGE_INVALID_STATE;
+        headless_click(&view, view.account);
+        cui_bridge_node selected;
+        require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
+        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[1]))
+            status = CUI_BRIDGE_INVALID_STATE;
+    }
+    cui_bridge_destroy(view.app);
+    if (status != CUI_BRIDGE_CLOSED)
+        require(status);
+    return EXIT_SUCCESS;
+}

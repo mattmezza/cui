@@ -8416,6 +8416,7 @@
       "tests": [
         "tests/unit/test_sidebar.c",
         "tests/unit/test_bridge_selection_notifications.c",
+        "tests/unit/test_bridge_sidebar_slots.c",
         "tests/web/test_browser.py",
         "examples/native_starter/test_app.c",
         "tests/integration/test_continuous_resize.c"
@@ -8427,7 +8428,7 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial; see docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports a pinned Header and Footer around a flat scrolling body. Compact authored regions, retained Item icons and hierarchy, language helpers and physical assistive-technology acceptance remain open for that path. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8463,6 +8464,16 @@
             "docs/SIDEBAR.md"
           ],
           "scope": "Native tests cover custom and hidden scrollbar lanes, new keyboard and accessibility focus, and partial-row pointer focus. The retained bridge verifies Tab reveal and Enter selection. Chromium checks byte-identical pinned regions, wheel pixels, thumb dragging and Tab traversal at 1x and 2x. Platform assistive technology and foreign composition authoring remain open."
+        },
+        {
+          "name": "retained C pinned header and account footer",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "bindings/bridge/examples/sidebar_workspace.c",
+            "docs/SIDEBAR.md"
+          ],
+          "scope": "Headless C checks pinned geometry while scrolling, independent pointer, keyboard and semantic accessibility activation, disabled ancestry, body capacity, Icon collapse and removal. The workspace example exercises ordinary after-step Click dispatch. Physical screen readers remain open."
         },
         {
           "name": "responsive native sidebar with pinned account footer",

@@ -617,6 +617,20 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_virtual_list_item_bounds(cui_bridge_
                                                                      cui_bridge_node list,
                                                                      cui_bridge_node item,
                                                                      cui_bridge_rect *out_bounds);
+enum { CUI_BRIDGE_SIDEBAR_HEADER_V1 = 1, CUI_BRIDGE_SIDEBAR_FOOTER_V1 = 2 };
+/* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
+ * Label, Icon, Avatar or Button descendants. Slots have their own handles and
+ * do not count toward the 64 scrollable Items. Empty slots and Icon collapse
+ * omit their content. Reopening restores live handles. Buttons emit ordinary
+ * Click records independently of the selected Item. Disabling the Sidebar or
+ * slot disables its Buttons. Call between steps on the owner thread. The
+ * output is unchanged on failure. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *,
+                                                                   cui_bridge_node sidebar,
+                                                                   uint32_t role,
+                                                                   const char *key_utf8,
+                                                                   cui_bridge_node *out_slot);
+
 enum { CUI_BRIDGE_VIRTUAL_LIST_VERTICAL, CUI_BRIDGE_VIRTUAL_LIST_HORIZONTAL };
 /* Optional main-axis selection. Vertical is the default. An axis change takes
  * effect at the next step. The pixel offset and item handles are kept, with

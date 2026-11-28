@@ -1034,7 +1034,12 @@ For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus
 reveal mounted controls using the previous completed geometry. Pass a
 `scrollbar_style` to configure the lane. See `docs/SIDEBAR.md` for scroll,
-focus and virtualization behavior.
+focus and virtualization behavior. In retained C, create pinned Columns with
+`cui_bridge_sidebar_slot_create_v1` and fill them with ordinary children. Match
+Button Click records after stepping to handle workspace or account actions.
+Icon collapse omits the slots and retains their handles. See the
+`bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands
+in `docs/SIDEBAR.md`.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

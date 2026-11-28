@@ -163,7 +163,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "An opt-in poll returns the final Item command in a step and its available input evidence. The shared queue also carries the separate primary Click. Python additionally dispatches typed Item commands through on_menu_command, with a legacy Change fallback. JS/TS, Go and Rust offer manual typed polling and ordinary Change callbacks.",
+        "An opt-in poll returns the final Item command in a step and its available input evidence. The shared queue also carries the separate primary Click. Python, JavaScript and TypeScript dispatch typed Item commands through on_menu_command, with a legacy Change fallback. Go and Rust offer manual typed polling and ordinary Change callbacks.",
         {
           "header": "include/cui/cui_dropdown_button_styles.h",
           "languages": [
@@ -881,7 +881,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "An opt-in poll returns the final Item command in a step and its available input evidence. Python also provides post-step on_menu_command with a legacy Change fallback. JS/TS, Go and Rust offer manual typed polling and ordinary Change callbacks. Synchronous per-command callbacks are immediate C."
+        "An opt-in poll returns the final Item command in a step and its available input evidence. Python, JavaScript and TypeScript provide post-step on_menu_command with a legacy Change fallback. Go and Rust offer manual typed polling and ordinary Change callbacks. Synchronous per-command callbacks are immediate C."
       ]
     },
     {

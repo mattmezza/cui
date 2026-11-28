@@ -65,14 +65,17 @@ reuses the existing typed decoder and capability probes.
    repeated activation and silent programmatic/disabled paths, manual drains,
    callback replacement and shutdown, and an older provider. Run alongside
    Dialog, Input Submit and ButtonGroup dispatch tests.
-2. JS/TS adds the same behavior and typed declarations. Verify negotiated
-   masks, the dispatch callback count and both records from DropdownButton.
+2. **Implemented.** JS/TS adds the same behavior and typed declarations.
+   Headless tests verify negotiated masks, callback counts, both DropdownButton
+   records, removal and disposal, and older providers. The Menu-only view
+   preserves the ordinary text-buffer limit.
 3. Go and Rust add builders using bundled and shared provider validation.
    Preserve each binding's dispatch count, ownership and error conventions.
    Add headless runnable examples and current and older provider proof.
 
-[Python](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-python) supports
-manual polling and post-step typed callbacks. JavaScript, TypeScript, Go and Rust
-support manual typed polling and ordinary Change callbacks. Immediate C provides
-synchronous per-invocation observers. Native accessibility and physical host
-acceptance retain their existing verification scopes.
+[Python](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-python) and
+[JavaScript/TypeScript](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-javascript-or-typescript)
+support manual polling and post-step typed callbacks. Go and Rust support
+manual typed polling and ordinary Change callbacks. Immediate C provides
+synchronous per-invocation observers. Native accessibility and physical
+host acceptance retain their existing verification scopes.

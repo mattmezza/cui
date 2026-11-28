@@ -2086,7 +2086,8 @@ static const char *value_notification_error(const cui_bridge_notification_v1 *no
 }
 
 static napi_value read_value_notification(napi_env env, js_app *app,
-                                          value_notification_poll_fn poll_query, uint32_t enabled) {
+                                          value_notification_poll_fn poll_query, uint32_t enabled,
+                                          bool grow_text) {
     uint32_t capacity = 4097, required = 0;
     char *text = malloc(capacity);
     if (!text)
@@ -2094,7 +2095,7 @@ static napi_value read_value_notification(napi_env env, js_app *app,
     cui_bridge_notification_v1 event;
     cui_bridge_status code =
         poll_query(app->bridge, sizeof event, enabled, &event, text, capacity, &required);
-    if (code == CUI_BRIDGE_CAPACITY) {
+    if (code == CUI_BRIDGE_CAPACITY && grow_text) {
         if (required <= capacity || required > 1024u * 1024u) {
             free(text);
             return fail(env, "V1 notification payload exceeds limit or invalid capacity retry");
@@ -2154,7 +2155,7 @@ static napi_value poll_component_values(napi_env env, napi_callback_info info, u
             return fail(env, "Menu command notifications unavailable");
         return fail(env, "V1 value notification categories unavailable");
     }
-    return read_value_notification(env, app, poll_query, enabled);
+    return read_value_notification(env, app, poll_query, enabled, true);
 }
 static napi_value poll_value_notification_v1(napi_env env, napi_callback_info info) {
     return poll_component_values(env, info, 0);
@@ -3925,6 +3926,7 @@ static napi_value init(napi_env env, napi_value exports) {
     EXPORT("pollInteractionNotificationV1", poll_interaction_notification_v1, 0);
     EXPORT("pollInputSubmitDispatchEvent", poll_input_submit_dispatch_event, 0);
     EXPORT("pollDialogDispatchEvent", poll_dialog_dispatch_event, 0);
+    EXPORT("pollMenuDispatchEvent", poll_menu_dispatch_event, 0);
     EXPORT("setNotificationAutoHide", set_notification_auto_hide, 0);
     EXPORT("notificationActions", notification_actions, 0);
     EXPORT("notificationAction", notification_action, 0);

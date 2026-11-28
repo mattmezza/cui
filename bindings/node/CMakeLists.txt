@@ -140,6 +140,12 @@ add_test(NAME node_value_notifications_v1 COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_input_submit COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/input-submit.test.cjs)
+add_test(NAME node_menu_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/menu-callbacks.test.cjs)
+add_test(NAME node_menu_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/menu-callbacks.cjs)
 add_test(NAME node_tree_notifications COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/tree-notifications.test.cjs)
@@ -147,6 +153,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_library(cui_value_notification_fixture SHARED test/value-notifications-provider.c)
  target_include_directories(cui_value_notification_fixture PRIVATE ../../include)
  target_compile_options(cui_value_notification_fixture PRIVATE -Wall -Wextra -Wpedantic -Werror)
+ add_test(NAME node_menu_callbacks_capacity COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+  LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=menu-capacity
+  ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/menu-callbacks.test.cjs)
+ set(CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY "" CACHE FILEPATH "Existing bridge without typed Menu commands")
+ if(CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY)
+  if(NOT EXISTS "${CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY}")
+   message(FATAL_ERROR "CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY must name an existing shared provider")
+  endif()
+  add_test(NAME node_menu_callbacks_legacy COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+   LD_PRELOAD=${CUI_NODE_MENU_COMMAND_LEGACY_LIBRARY} CUI_EXPECT_LEGACY_MENU_COMMANDS=1
+   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/menu-callbacks.test.cjs)
+ endif()
  foreach(mode edges capacity size unavailable limit zero repeat tag kind utf8 nul flags)
   add_test(NAME node_value_notifications_protocol_${mode} COMMAND ${CMAKE_COMMAND} -E env
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
@@ -914,6 +934,10 @@ if(CUI_NODE_TSC_EXECUTABLE)
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/dialog-callbacks.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_callbacks.ts)
+ add_test(NAME node_menu_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/menu-callbacks.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/menu_callbacks.ts)
 endif()
 if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_notification_composition_types_example COMMAND ${CMAKE_COMMAND} -E env
@@ -925,6 +949,9 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_dialog_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/dialog_callbacks.ts)
+ add_test(NAME node_menu_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/menu_callbacks.ts)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_library(cui_node_dialog_close_provider SHARED ../tests/dialog_close_notifications_fixture.c)

@@ -12,6 +12,8 @@ static int is(const char *s) {
     return strcmp(mode(), s) == 0;
 }
 static uint32_t component_mask(void) {
+    if (is("menu-capacity"))
+        return CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     if (is("command-bad-index"))
         return CUI_BRIDGE_VALUE_COMMAND_V1;
     if (is("tree-bad-expansion"))
@@ -96,6 +98,12 @@ cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uin
     const uint32_t expected = component ? component : is("base-only") ? 0u : 28u;
     if (size != sizeof(*out) || mask != expected)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (is("menu-capacity")) {
+        if (capacity != 4097u)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        *required = 8193;
+        return CUI_BRIDGE_CAPACITY;
+    }
     if (is("limit") || is("zero") || is("repeat")) {
         *required = is("limit") ? 1048577u : is("zero") ? 0u : capacity + 1u;
         return CUI_BRIDGE_CAPACITY;

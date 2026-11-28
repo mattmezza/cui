@@ -337,8 +337,7 @@ Dispatch counts records drained. A callback can update other widgets and
 replace or clear an existing handler for later records. If the callback
 enables a new category during a drain, the new category applies on the
 next drain. Manual polling consumes records before dispatch can see them,
-so choose one path per side effect. JavaScript, TypeScript, Go and Rust
-currently expose typed commands through manual polling.
+so choose one path per side effect.
 
 The runnable Reports workspace updates its status and the split button's
 preferred export format. Add `--font /path/to/font.ttf` to use an SDL-enabled
@@ -348,6 +347,49 @@ bridge. With no argument the example exercises both actions headlessly.
 ```sh
 PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
   python bindings/python/examples/menu_callbacks.py
+```
+
+### Handle commands in JavaScript or TypeScript
+
+Register `on_menu_command(handler)` on a Menu or DropdownButton.
+`app.step()` drains the shared queue after stepping the C frame and
+returns the number of callbacks invoked. With `app.step_only()`, the
+existing manual polls are available. On a command record, a typed callback
+takes precedence over `on_change`. Pass `null` to restore ordinary Change
+delivery. The primary DropdownButton action keeps its own `on_click`.
+
+```javascript
+const {dropdown_button, item} = require('@cui/native');
+const csv = item('csv', 'CSV');
+const json = item('json', 'JSON');
+const exportButton = dropdown_button('export', 'Export CSV').children(csv, json)
+  .on_click(() => console.log('Export CSV'))
+  .on_menu_command(event => {
+    if (event.commandNode === csv) console.log('Export CSV');
+    if (event.commandNode === json) console.log('Export JSON');
+  });
+```
+
+Use the matching Node addon and check
+`app.supports_menu_command_notifications()` before opting in. An unsupported
+provider rejects the request before mounting or replacing a handler.
+TypeScript knows the callback's owning control and the immutable copied
+record. The `frame` uses `bigint`. `commandNode` can be absent after Item
+removal, and `source` and `eventIndex` are optional. The lifecycle and
+category rules match Python. Go and Rust currently expose typed Menu
+commands through manual polling.
+
+The Reports workspace exercises export and format switching headlessly.
+For a native window, pass the JavaScript example a font path and use an
+SDL-enabled addon. The TypeScript example runs with Node's type stripping.
+[Build the addon](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch) ·
+[JavaScript source](../bindings/node/examples/menu-callbacks.cjs) ·
+[TypeScript source](../bindings/typescript/examples/menu_callbacks.ts)
+
+```sh
+export CUI_NODE_ADDON="$PWD/build-node/cui.node"
+node bindings/node/examples/menu-callbacks.cjs
+node bindings/typescript/examples/menu_callbacks.ts
 ```
 
 ## Command query, selection and activation

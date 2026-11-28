@@ -202,7 +202,8 @@ static bool valid_interaction_group(const cui_bridge_button_group_notification_v
 
 static napi_value read_button_group_notification(napi_env env, js_app *app,
                                                  const js_button_group_api *api,
-                                                 uint32_t enabled, bool manual, bool interaction) {
+                                                 uint32_t enabled, bool manual, bool interaction,
+                                                 bool grow_text) {
     cui_bridge_button_group_notification_v1 event = {0};
     cui_bridge_node selected[CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN] = {{0}};
     char small[4097] = {0}, *text = small;
@@ -210,7 +211,8 @@ static napi_value read_button_group_notification(napi_env env, js_app *app,
     cui_bridge_status code =
         api->poll(app->bridge, sizeof event, enabled, &event, text, capacity, &required, selected,
                   CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN, &count);
-    if (code == CUI_BRIDGE_CAPACITY && manual && required > capacity && required <= 1024u * 1024u &&
+    if (code == CUI_BRIDGE_CAPACITY && grow_text && required > capacity &&
+        required <= 1024u * 1024u &&
         count <= CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN) {
         capacity = required;
         text = malloc(capacity);
@@ -250,7 +252,7 @@ static napi_value poll_button_group_notification(napi_env env, napi_callback_inf
     js_button_group_api api = {0};
     if (!(resolve_button_group(&api) & CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1))
         return fail(env, "ButtonGroup selection requires a compatible bridge");
-    return read_button_group_notification(env, app, &api, 0, manual, false);
+    return read_button_group_notification(env, app, &api, 0, manual, false, manual);
 }
 
 typedef struct {
@@ -296,27 +298,34 @@ static napi_value interaction_notification_categories(napi_env env, napi_callbac
 typedef enum {
     JS_INTERACTION_ALL,
     JS_INTERACTION_SUBMIT,
-    JS_INTERACTION_DIALOG
+    JS_INTERACTION_DIALOG,
+    JS_INTERACTION_MENU
 } js_interaction_view;
 
 static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
                                         js_interaction_view view) {
     napi_value v[2];
     js_app *app;
-    if (!args(env, info, view == JS_INTERACTION_DIALOG ? 2 : 1, v) ||
+    if (!args(env, info, view == JS_INTERACTION_DIALOG || view == JS_INTERACTION_MENU ? 2 : 1, v) ||
         !app_arg(env, v[0], &app))
         return NULL;
     uint32_t requested = 0;
     if (view == JS_INTERACTION_SUBMIT) {
         requested = CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
-    } else if (view == JS_INTERACTION_DIALOG) {
+    } else if (view == JS_INTERACTION_DIALOG || view == JS_INTERACTION_MENU) {
         if (!uint_arg(env, v[1], &requested))
             return NULL;
         const uint32_t dialog_categories = CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
                                            CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
-        if (!(requested & dialog_categories) ||
-            (requested & ~(dialog_categories | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)))
-            return fail(env, "invalid Dialog dispatch categories");
+        uint32_t required = dialog_categories;
+        uint32_t allowed = dialog_categories | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
+        if (view == JS_INTERACTION_MENU) {
+            required = CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
+            allowed |= required;
+        }
+        if (!(requested & required) || (requested & ~allowed))
+            return fail(env, view == JS_INTERACTION_MENU ? "invalid Menu dispatch categories"
+                                                        : "invalid Dialog dispatch categories");
     }
     js_interaction_api api = {0};
     const char *error = resolve_interaction(&api);
@@ -330,11 +339,15 @@ static napi_value poll_interaction_view(napi_env env, napi_callback_info info,
             return fail(env, "Dialog close notifications unavailable");
         if (missing & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)
             return fail(env, "Input submit notifications unavailable in this bridge");
+        if (missing & CUI_BRIDGE_VALUE_MENU_COMMAND_V1)
+            return fail(env, "Menu command notifications unavailable");
         api.enabled = requested;
     }
+    bool grow_text = view != JS_INTERACTION_MENU || requested != CUI_BRIDGE_VALUE_MENU_COMMAND_V1;
     if (api.group.poll)
-        return read_button_group_notification(env, app, &api.group, api.enabled, true, true);
-    return read_value_notification(env, app, api.poll, api.enabled);
+        return read_button_group_notification(env, app, &api.group, api.enabled, true, true,
+                                              grow_text);
+    return read_value_notification(env, app, api.poll, api.enabled, grow_text);
 }
 
 static napi_value poll_interaction_notification_v1(napi_env env, napi_callback_info info) {
@@ -347,4 +360,8 @@ static napi_value poll_input_submit_dispatch_event(napi_env env, napi_callback_i
 
 static napi_value poll_dialog_dispatch_event(napi_env env, napi_callback_info info) {
     return poll_interaction_view(env, info, JS_INTERACTION_DIALOG);
+}
+
+static napi_value poll_menu_dispatch_event(napi_env env, napi_callback_info info) {
+    return poll_interaction_view(env, info, JS_INTERACTION_MENU);
 }

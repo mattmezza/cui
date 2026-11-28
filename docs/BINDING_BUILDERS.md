@@ -281,6 +281,9 @@ response. Add `--font /path/to/font.ttf` for the interactive SDL inbox.
 The [Attachment guide](BRIDGE_COMPONENTS.md#show-an-attachment-preview-in-a-language-builder)
 shows fitted file labels and copied RGBA previews in a runnable example.
 
+The [Reports workspace](BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-javascript-or-typescript)
+uses typed commands to handle the menu side of a split export button.
+
 ```sh
 cmake -S bindings/node -B build-node -G Ninja
 cmake --build build-node --target cui_node_bindings test_bridge_core test_bridge_components

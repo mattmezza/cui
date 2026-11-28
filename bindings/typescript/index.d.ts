@@ -259,7 +259,16 @@ export interface ComboBoxChangeNotificationV1 extends NotificationBaseV1 {
   readonly selectedNode?: Item;
 }
 
-export interface DropdownButton extends Group, Label {on_click(callback: (event: ClickEvent<DropdownButton>) => void): this; part_bounds(part: 'action' | 'menu'): Bounds}
+export interface Menu extends Group {
+  /** Handles the copied Item activation after a step. null restores on_change. */
+  on_menu_command(callback: ((event: MenuCommandNotificationV1 & {readonly node: Menu}) => void) | null): this;
+}
+export interface DropdownButton extends Group, Label {
+  on_click(callback: (event: ClickEvent<DropdownButton>) => void): this;
+  /** Handles the copied Item activation after a step. null restores on_change. */
+  on_menu_command(callback: ((event: MenuCommandNotificationV1 & {readonly node: DropdownButton}) => void) | null): this;
+  part_bounds(part: 'action' | 'menu'): Bounds;
+}
 export function dropdown_button(key?: string, text?: string): DropdownButton;
 export interface MenuCommandNotificationV1 extends NotificationBaseV1 {
   readonly kind: 'menu-command';
@@ -382,7 +391,7 @@ export interface Rating extends PagedNumericControl {
   get_config(): Readonly<Required<RatingConfig>> | undefined;
 }
 export function list_view(key?: string, text?: string): Group;
-export function menu(key?: string, text?: string): Group;
+export function menu(key?: string, text?: string): Menu;
 export interface Stepper extends Group, DesignSized {
   stepper_fill(vertical?: boolean, density?: "md" | "xs" | "sm" | "lg", width?: number, height?: number): this;
   /** Wrap Title/description in equal horizontal lanes or beside vertical indicators; zero width grows, zero height is intrinsic. */

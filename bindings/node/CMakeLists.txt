@@ -97,6 +97,12 @@ add_test(NAME node_text_callbacks COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME node_text_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/examples/text-callbacks.cjs)
+add_test(NAME node_selection_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/test/selection-callbacks.test.cjs)
+add_test(NAME node_selection_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+ ${CMAKE_CURRENT_SOURCE_DIR}/examples/selection-callbacks.cjs)
 add_test(NAME node_button_focus COMMAND ${CMAKE_COMMAND} -E env
  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> CUI_EXPECT_BUTTON_FOCUS=1 ${NODE_EXECUTABLE}
  ${CMAKE_CURRENT_SOURCE_DIR}/test/button-focus.test.cjs)
@@ -216,6 +222,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
    CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
    LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode}
    ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/text-callbacks.test.cjs)
+ endforeach()
+ foreach(mode base-only selection-callback-capacity selection-callback-bad-owner selection-callback-bad-slot)
+  add_test(NAME node_selection_callbacks_${mode} COMMAND ${CMAKE_COMMAND} -E env
+   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
+   LD_PRELOAD=$<TARGET_FILE:cui_value_notification_fixture> CUI_VALUE_FIXTURE=${mode}
+   ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/selection-callbacks.test.cjs)
  endforeach()
  add_test(NAME node_menu_callbacks_capacity COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings>
@@ -1074,6 +1086,10 @@ if(CUI_NODE_TSC_EXECUTABLE)
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/text-callbacks.types.ts
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/text_callbacks.ts)
+ add_test(NAME node_selection_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
+  --target ES2022 --module NodeNext --moduleResolution NodeNext
+  ${CMAKE_CURRENT_SOURCE_DIR}/test/selection-callbacks.types.ts
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/selection_callbacks.ts)
  add_test(NAME node_combobox_callbacks_types COMMAND "${CUI_NODE_TSC_EXECUTABLE}" --noEmit --strict
   --target ES2022 --module NodeNext --moduleResolution NodeNext
   ${CMAKE_CURRENT_SOURCE_DIR}/test/combobox-callbacks.types.ts
@@ -1111,6 +1127,9 @@ if(CUI_NODE_VERSION VERSION_GREATER_EQUAL "22.18")
  add_test(NAME node_text_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/text_callbacks.ts)
+ add_test(NAME node_selection_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
+  CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/selection_callbacks.ts)
  add_test(NAME node_combobox_callbacks_types_example COMMAND ${CMAKE_COMMAND} -E env
   CUI_NODE_ADDON=$<TARGET_FILE:cui_node_bindings> ${NODE_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/../typescript/examples/combobox_callbacks.ts)

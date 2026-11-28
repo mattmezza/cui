@@ -149,6 +149,65 @@ node bindings/typescript/examples/text_callbacks.ts
 [JavaScript source](../bindings/node/examples/text-callbacks.cjs) ·
 [TypeScript source](../bindings/typescript/examples/text_callbacks.ts)
 
+## Handle applied selection
+
+Register `on_selection_change` on a RadioGroup, Tabs, Select, List or Stepper
+to receive a frozen `SelectionChangeNotificationV1` after step. Probe
+`app.supports_selection_change_callbacks()` before registering a handler when
+the app may load an older addon or bridge. Use ordinary `on_change` as a
+fallback.
+
+```js
+const {App, column, item, label, radio_group} = require('@cui/native');
+const app = new App();
+try {
+  const staging = item('staging', 'Staging');
+  const production = item('production', 'Production');
+  const summary = label('Deploy to staging');
+  const environment = radio_group('environment').children(staging, production).select(staging);
+  const show = selected => summary.label(selected ? 'Deploy to production' : 'Deploy to staging');
+  if (app.supports_selection_change_callbacks()) {
+    environment.on_selection_change(event => show(event.selectedNode === production));
+  } else {
+    environment.on_change(() => show(environment.selected() === production));
+  }
+  app.mount(column().children(environment, summary)).step();
+} finally {
+  app.dispose();
+}
+```
+
+The handler runs synchronously after step, with the live owner as both
+`this` and `event.node`. It replaces ordinary Change for the same record.
+Pass `null` to restore ordinary Change. Dispatch takes its category mask at
+entry and checks the current owner handler at delivery. A newly enabled
+category takes effect on the next drain. Programmatic selection setters
+are silent. List can report the same Item on repeated activation, and
+Select can suppress a submission that returns to the starting selection.
+
+`selectedHandle` preserves the Item's slot and generation. `selectedNode`
+resolves that exact pair while the Item is mounted and is `undefined` if it
+has been removed. The copied handle survives later frames and app disposal.
+The frame field is a `bigint` and the event carries no input source or reason.
+Owner removal and app shutdown release the handler. A capacity error leaves
+the record available for a manual poll. Manual polling consumes the same
+record without invoking a callback. Use one delivery path for each side effect.
+
+The deployment review updates a summary from RadioGroup, Select and Stepper.
+Run either example from the repository root with a built addon. The default
+run is headless. Pass a font path to use an SDL-enabled addon to open the app
+window. Running the TypeScript source directly requires Node with type stripping.
+
+```sh
+export CUI_NODE_ADDON="$PWD/build-node/cui.node"
+node bindings/node/examples/selection-callbacks.cjs
+node bindings/typescript/examples/selection_callbacks.ts
+```
+
+[Node addon build](BINDING_BUILDERS.md#javascript-and-typescript-build-and-launch) ·
+[JavaScript source](../bindings/node/examples/selection-callbacks.cjs) ·
+[TypeScript source](../bindings/typescript/examples/selection_callbacks.ts)
+
 ## Named Dialog action activations
 
 Check `app.supports_dialog_action_notifications()` before opting in with

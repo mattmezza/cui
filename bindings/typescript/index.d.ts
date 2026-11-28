@@ -105,6 +105,7 @@ export class App {
   supports_boolean_change_callbacks(): boolean;
   supports_scalar_change_callbacks(): boolean;
   supports_text_change_callbacks(): boolean;
+  supports_selection_change_callbacks(): boolean;
   picker_callback_categories_v1(): readonly ('date-change' | 'time-change' | 'color-change')[];
   /** Consume the shared FIFO with ComboBox query and selection reasons enabled. */
   poll_combobox_notification_v1(): ValueNotificationV1 | ComboBoxChangeNotificationV1 | undefined;
@@ -256,6 +257,12 @@ export function number_input(key?: string): NumberInput;
 export interface Composite extends Node {children(...items: (Node | Node[])[]): this}
 export interface Disclosure extends Label, Composite, DisclosureTriggerStyled {open(value?: boolean): this; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
 export interface Group extends Composite {select(item: Item): this; selected(): Item | undefined; disabled(value?: boolean): this; on_change(callback: (event: ChangeEvent) => void): this}
+export interface SelectionChangeControl extends Group {
+  /** Observe applied selection after step. null restores on_change. */
+  on_selection_change(callback: ((this: SelectionChangeControl, event: SelectionChangeNotificationV1 & {
+    readonly node: SelectionChangeControl;
+  }) => void) | null): this;
+}
 export interface Item extends Disclosure, RadioTooltip, RadioPaintStyled {
   /** Direct Carousel Item viewport fraction in [0, 1]; zero resets. */
   carousel_fit(enabled?: boolean): this;
@@ -266,8 +273,8 @@ export interface Item extends Disclosure, RadioTooltip, RadioPaintStyled {
 export interface Alert extends Label {detail(text: string): this}
 export function collapsible(key?: string, text?: string): Disclosure & DisclosureConfigured;
 export function alert(key?: string, text?: string): Alert;
-export function radio_group(key?: string): Group & RadioPaintStyled & RadioSelectionMotion & RadioTabOrder & PartShadowStyled<0>;
-export function tabs(key?: string): Group;
+export function radio_group(key?: string): SelectionChangeControl & RadioPaintStyled & RadioSelectionMotion & RadioTabOrder & PartShadowStyled<0>;
+export function tabs(key?: string): SelectionChangeControl;
 export function accordion(key?: string): Composite & DisclosureConfigured & DisclosureDividerStyled;
 export function item(key?: string, text?: string): Item;
 
@@ -279,7 +286,7 @@ export interface ComboBox extends Select {
     readonly node: ComboBox;
   }) => void) | null): this;
 }
-export function select(key?: string, text?: string): Select;
+export function select(key?: string, text?: string): Select & SelectionChangeControl;
 export function combobox(key?: string, text?: string): ComboBox;
 export interface ComboBoxChangeNotificationV1 extends NotificationBaseV1 {
   readonly kind: 'combobox-change';
@@ -421,7 +428,7 @@ export interface Rating extends PagedNumericControl {
   reset_config(): this;
   get_config(): Readonly<Required<RatingConfig>> | undefined;
 }
-export function list_view(key?: string, text?: string): Group;
+export function list_view(key?: string, text?: string): SelectionChangeControl;
 export function menu(key?: string, text?: string): Menu;
 export interface Stepper extends Group, DesignSized {
   stepper_fill(vertical?: boolean, density?: "md" | "xs" | "sm" | "lg", width?: number, height?: number): this;
@@ -432,7 +439,7 @@ export interface Stepper extends Group, DesignSized {
   stepper_visual(enabled?: boolean, vertical?: boolean, density?: "md" | "xs" | "sm" | "lg"): this;
   numeric_part_bounds(part: number): Bounds;
 }
-export function stepper(key?: string, text?: string): Stepper;
+export function stepper(key?: string, text?: string): Stepper & SelectionChangeControl;
 export function pagination(key?: string, text?: string): Pagination;
 export function rating(key?: string, text?: string): Rating;
 export function description_list(key?: string, text?: string): Composite;

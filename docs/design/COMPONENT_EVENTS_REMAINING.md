@@ -192,8 +192,8 @@ The [plain-text callback checkpoint](RETAINED_TEXT_CALLBACKS.md) audits Input,
 Textarea, Editor and InputGroup. All five language builders dispatch typed
 owner handlers.
 Retained C and all five builders have the manual TEXT poll.
-Python also dispatches typed single-selection owner handlers. Retained C,
-JavaScript, TypeScript, Go and Rust use manual SELECTION polling.
+Python, JavaScript and TypeScript also dispatch typed single-selection owner
+handlers. Retained C, Go and Rust use manual SELECTION polling.
 [Selection callback checkpoint](RETAINED_SELECTION_CALLBACKS.md)
 The same stream exposes [Command reasons and input evidence](../BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
 in retained C and all five language builders. Each language builder also has

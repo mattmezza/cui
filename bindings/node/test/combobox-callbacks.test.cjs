@@ -184,7 +184,7 @@ test('dispatch negotiates the exact ComboBox mask and keeps the ordinary capacit
     const noop = () => {};
     const command = cui.command('actions').on_command_change(noop);
     app.mount(cui.column().children(region.on_combobox_change(noop), command));
-    assert.throws(() => native.pollTypedDispatchEvent(app.handle, 1 << 11 | 1 << 4),
+    assert.throws(() => native.pollTypedDispatchEvent(app.handle, (1 << 11) | (1 << 30)),
       /invalid typed dispatch categories/);
     assert.throws(() => app._dispatch(), {message: 'capacity'});
   } finally {

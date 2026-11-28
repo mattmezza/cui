@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Buttons accept copied per-phase paint via
+  `cui_bridge_button_set_paint_v1`. This covers standalone Buttons, joined
+  group members and named Dialog and Notification actions.
+
 - Immediate C ButtonGroup can apply Button paint callbacks to individual joined
   children, preserving square joins and controlled selection. The Button gallery
   demonstrates state-dependent shadows on horizontal and vertical groups.

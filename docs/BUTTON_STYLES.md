@@ -283,9 +283,9 @@ adding semantics. It does not manufacture action callbacks.
 Decoration uses the existing Core copied-layer path and its frame/resource,
 clipping, opacity and rendering limits. Layout-only work allocates no shadow
 paint. A later named-element setter replaces the list, and a retained bridge
-root override is applied after owner paint and also wins. This C facade has no
-event/group overload and no Python/JS/TS/Go/Rust phase authoring binding. Those
-builders' existing static root shadows remain their separately bounded API.
+root override is applied after owner paint and also wins. The group uses
+`cui_button_group_surface_ex` for per-child callbacks. The retained C
+bridge accepts copied values for the same phases.
 
 Focused tests freeze 60 pre-change old-library command/software/event-state
 triples across six legacy routes. New tests cover phase replay, explicit clear,
@@ -295,3 +295,62 @@ software pixels, passive behavior and descriptor mutation during real accepted
 callbacks. Text command content is checked separately from fontless software
 paint. Linux portable software proof does not establish hardware GPU, browser
 or complete source paint parity.
+
+## Configure copied paint in retained C
+
+Call `cui_bridge_button_set_paint_v1` on a Button handle between steps.
+It accepts standalone Buttons, direct ButtonGroup children and named Dialog or
+Notification actions. The bridge owns the copied phase until it is replaced,
+cleared, or the Button is removed. Use the Selected phase on children of a
+selection ButtonGroup. Focus treatment belongs to the group for joined children.
+Bridge storage is lazy and bounded to six records per configured Button.
+Clearing the last phase frees that storage.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status style_view_control(cui_bridge_app *app, cui_bridge_node button) {
+    const cui_bridge_button_paint_v1 hover = {
+        .struct_size = sizeof hover,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1,
+        .background_rgba = 0x20658aff
+    };
+    cui_bridge_status status =
+        cui_bridge_button_set_paint_v1(app, button, CUI_BRIDGE_BUTTON_PAINT_HOVER_V1, &hover);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_button_paint_v1 selected = {
+        .struct_size = sizeof selected,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1 |
+                  CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1,
+        .background_rgba = 0x154467ff,
+        .foreground_rgba = 0xffffffff,
+        .shadow_count = 1,
+        .shadows = {{.offset_y = 1, .sigma = 1, .kind = 1, .rgba = 0x00000066}}
+    };
+    return cui_bridge_button_set_paint_v1(app, button, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1,
+                                         &selected);
+}
+```
+
+Set the relevant field bits to replace an inherited value. This includes a
+transparent color, zero opacity, square corners, or a present empty shadow
+list. Colors use `0xRRGGBBAA`. Use `cui_bridge_box_shadow_from_css_v1` to
+convert CSS blur radius to sigma when authoring a shadow. Inset shadows
+use kind 1 and drop shadows use kind 0.
+
+The same Button phase order applies. Instance fields replay after selected
+and disabled paint. Focus applies last when the focus indicator is visible.
+On a joined Button, radius fields can change exposed corners while joins stay
+square. The existing root shadow setter overrides the phase's shadow list
+and its radii. Resetting that setter reveals the resolved phase shadows again.
+Pass `NULL` or a valid record with `fields = 0` to clear a phase. Errors
+preserve previous paint. Setting or clearing paint schedules a redraw and
+emits no event.
+
+The copied paint API is available on the integration branch in retained C.
+The language builders expose the existing focus modes and root shadows.
+[Retained groups](BUTTON_GROUP.md#retained-action-groups-in-c) ·
+[Root shadow precedence](BRIDGE_SHADOWS.md)

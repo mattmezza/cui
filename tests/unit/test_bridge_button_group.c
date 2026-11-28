@@ -148,7 +148,7 @@ static void test_group(void) {
     assert(!app->button_group_workspace);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range");
-    cui_button_group_style_workspace *workspace = app->button_group_workspace;
+    cui_button_group_surface_workspace *workspace = app->button_group_workspace;
     assert(workspace);
     assert(cui_bridge_set_text(app, group, "Time range") == CUI_BRIDGE_OK);
     cui_bridge_node day = add(app, group, CUI_BRIDGE_BUTTON, "day");
@@ -330,6 +330,137 @@ static uint32_t expect_change(cui_bridge_app *app, cui_bridge_node group, cui_br
     return notification.change.event_index;
 }
 
+static const cui_draw_command *group_paint(cui_bridge_rect box, cui_draw_type type) {
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *draw = &rendered.commands[i];
+        bool shadow = type == CUI_DRAW_DROP_SHADOW || type == CUI_DRAW_INSET_SHADOW;
+        if (draw->type == type && matches_box(shadow ? draw->shadow.caster : draw->bounds, box))
+            return draw;
+    }
+    return NULL;
+}
+
+static void test_paint(void) {
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "view");
+    cui_bridge_node list = add(app, group, CUI_BRIDGE_BUTTON, "list");
+    cui_bridge_node grid = add(app, group, CUI_BRIDGE_BUTTON, "grid");
+    assert(cui_bridge_set_text(app, list, "List") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, grid, "Grid") == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_selection_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1,
+                                                    &list, 1) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect before = bounds(app, grid);
+    assert(!app->nodes[grid.slot].button_paints);
+    cui_bridge_button_paint_v1 layer = {.struct_size = sizeof layer, .schema_version = 1};
+    assert(cui_bridge_button_set_paint_v1(app, group, 0, &layer) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_button_set_paint_v1(app, grid, UINT32_MAX, NULL) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layer.fields = CUI_BRIDGE_BUTTON_PAINT_CORNERS_V1 | CUI_BRIDGE_BUTTON_PAINT_BORDER_V1;
+    layer.border_rgba = 0x444488ff;
+    layer.top_left = 2;
+    layer.top_right = 4;
+    layer.bottom_left = 6;
+    layer.bottom_right = 8;
+    layer.opacity = NAN; /* Inactive. */
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    layer.fields = CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1 | CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1;
+    layer.radius = 10;
+    layer.background_rgba = 0x0c7a56ff;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_HOVER_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    layer.radius = NAN;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_HOVER_V1, &layer) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layer.fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1;
+    layer.background_rgba = 0x553380ff;
+    layer.shadow_count = 1;
+    assert(cui_bridge_box_shadow_from_css_v1(0, 2, 4, 0, 0x111222aa, 1, sizeof layer.shadows[0],
+                                             &layer.shadows[0]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_ACTIVE_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    layer.background_rgba = 0x921644ff;
+    layer.shadows[0].kind = 0;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    layer.shadow_count = 9;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &layer) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layer.shadow_count = 1;
+    layer.shadows[0].sigma = -1;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &layer) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    layer.fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_OPACITY_V1;
+    layer.background_rgba = 0x554433ff;
+    layer.opacity = .5f;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_DISABLED_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    layer = (cui_bridge_button_paint_v1){0}; /* All accepted descriptors were copied. */
+
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, before.x + before.width / 2,
+                                    before.y + before.height / 2) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_draw_command *stroke = group_paint(before, CUI_DRAW_BORDER);
+    assert(stroke && stroke->border_edges.left == 0 && stroke->corner_radii.top_left == 0 &&
+           stroke->corner_radii.top_right == 10 && stroke->corner_radii.bottom_right == 10);
+    assert(has_fill(before, bridge_rgba_color(0x0c7a56ff)));
+    expect_empty(app);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, before.x + before.width / 2,
+                                    before.y + before.height / 2) == CUI_BRIDGE_OK);
+    step(app);
+    assert(has_fill(before, bridge_rgba_color(0x553380ff)) &&
+           group_paint(before, CUI_DRAW_INSET_SHADOW));
+    expect_empty(app);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, before.x + before.width / 2,
+                                    before.y + before.height / 2) == CUI_BRIDGE_OK);
+    step(app);
+    expect_click(app, grid);
+    expect_change(app, group, grid, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1,
+                  CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &grid, 1);
+    expect_empty(app);
+    assert(semantic(app, grid)->checked && has_fill(before, bridge_rgba_color(0x921644ff)));
+    const cui_draw_command *shadow = group_paint(before, CUI_DRAW_DROP_SHADOW);
+    assert(shadow && shadow->shadow.radii.top_left == 0 && shadow->shadow.radii.bottom_left == 0 &&
+           shadow->shadow.radii.top_right == 4 && shadow->shadow.radii.bottom_right == 8);
+    const cui_bridge_box_shadows_v1 clear = {.struct_size = sizeof clear, .schema_version = 1};
+    assert(cui_bridge_set_box_shadows_v1(app, grid, sizeof clear, &clear) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!group_paint(before, CUI_DRAW_DROP_SHADOW));
+    assert(cui_bridge_reset_box_shadows(app, grid) == CUI_BRIDGE_OK);
+    step(app);
+    assert(group_paint(before, CUI_DRAW_DROP_SHADOW));
+
+    assert(cui_bridge_set_disabled(app, group, 1) == CUI_BRIDGE_OK);
+    click(app, grid);
+    step(app);
+    assert(semantic(app, grid)->checked && semantic(app, grid)->disabled &&
+           has_fill(before, bridge_rgba_color(0x5544337f)) &&
+           !group_paint(before, CUI_DRAW_DROP_SHADOW));
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, group, 0) == CUI_BRIDGE_OK);
+    layer = (cui_bridge_button_paint_v1){.struct_size = sizeof layer, .schema_version = 1};
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(!has_fill(before, bridge_rgba_color(0x921644ff)) &&
+           !group_paint(before, CUI_DRAW_DROP_SHADOW));
+    for (uint32_t phase = 0; phase <= CUI_BRIDGE_BUTTON_PAINT_FOCUS_V1; ++phase)
+        assert(cui_bridge_button_set_paint_v1(app, grid, phase, NULL) == CUI_BRIDGE_OK);
+    assert(!app->nodes[grid.slot].button_paints);
+    layer.fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1;
+    layer.background_rgba = 0x224466ff;
+    assert(cui_bridge_button_set_paint_v1(app, grid, CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1, &layer) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, grid) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_set_paint_v1(app, grid, 0, &layer) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_node reused = add(app, group, CUI_BRIDGE_BUTTON, "other");
+    assert(reused.slot == grid.slot && !app->nodes[reused.slot].button_paints);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 static void test_selection(void) {
     cui_bridge_app *app = create(12);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -499,6 +630,7 @@ static void test_selection_capacity(void) {
 int main(void) {
     test_group();
     test_capacity();
+    test_paint();
     test_selection();
     test_selection_capacity();
     return 0;

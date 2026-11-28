@@ -20,11 +20,15 @@ static void cui_dialog_capture_button(void *user, const cui_button_click_event *
 static bool cui_dialog_styled_action(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t,
                                      cui_id id, cui_str name, cui_dialog_action_kind kind,
                                      cui_button_options o, cui_button_focus_mode focus_mode,
+                                     const cui_button_surface_styles *styles,
+                                     cui_button_surface_status *status,
                                      cui_dialog_close_cause cause) {
     if (!ui || !f || !f->active || f->ui != ui || !t || !id || (unsigned)kind > CUI_DIALOG_CLOSE ||
         !cui_frame_is_submitting(ui)) {
         if (ui)
             cui_report_diagnostic(ui, &(cui_diagnostic){.error = CUI_ERROR_INVALID_ACTION});
+        if (status)
+            *status = (cui_button_surface_status){0};
         return false;
     }
     o.disabled |= !f->layout->surface->overlay.open;
@@ -34,7 +38,9 @@ static bool cui_dialog_styled_action(cui_context *ui, const cui_dialog_frame *f,
         o.on_click_event = cui_dialog_capture_button;
         o.action_user = &capture;
     }
-    bool activated = cui_button_focus_ex(ui, id, t, name, o, focus_mode);
+    bool activated =
+        styles ? cui_button_surface_focus_ex(ui, id, t, name, o, *styles, focus_mode, status)
+               : cui_button_focus_ex(ui, id, t, name, o, focus_mode);
     if (activated)
         (void)cui_dialog_action_reduce(ui, f, kind, observe ? &capture.evidence : NULL);
     return activated;
@@ -42,7 +48,15 @@ static bool cui_dialog_styled_action(cui_context *ui, const cui_dialog_frame *f,
 bool cui_dialog_action_focus_v1(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t,
                                 cui_id id, cui_str name, cui_dialog_action_kind kind,
                                 cui_button_options o, cui_button_focus_mode focus_mode) {
-    return cui_dialog_styled_action(ui, f, t, id, name, kind, o, focus_mode,
+    return cui_dialog_styled_action(ui, f, t, id, name, kind, o, focus_mode, NULL, NULL,
+                                    CUI_DIALOG_CLOSE_CAUSE_NONE);
+}
+bool cui_dialog_action_surface_v1(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t,
+                                  cui_id id, cui_str name, cui_dialog_action_kind kind,
+                                  cui_button_options o, cui_button_surface_styles styles,
+                                  cui_button_focus_mode focus_mode,
+                                  cui_button_surface_status *status) {
+    return cui_dialog_styled_action(ui, f, t, id, name, kind, o, focus_mode, &styles, status,
                                     CUI_DIALOG_CLOSE_CAUSE_NONE);
 }
 bool cui_dialog_builtin_action(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t,
@@ -51,7 +65,8 @@ bool cui_dialog_builtin_action(cui_context *ui, const cui_dialog_frame *f, const
     cui_dialog_close_cause cause = kind == CUI_DIALOG_CONFIRM  ? CUI_DIALOG_CLOSE_CAUSE_CONFIRM
                                    : kind == CUI_DIALOG_CANCEL ? CUI_DIALOG_CLOSE_CAUSE_CANCEL
                                                                : CUI_DIALOG_CLOSE_CAUSE_ICON;
-    return cui_dialog_styled_action(ui, f, t, id, name, kind, o, CUI_BUTTON_FOCUS_LEGACY, cause);
+    return cui_dialog_styled_action(ui, f, t, id, name, kind, o, CUI_BUTTON_FOCUS_LEGACY, NULL,
+                                    NULL, cause);
 }
 bool cui_dialog_action_v1(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t, cui_id id,
                           cui_str name, cui_dialog_action_kind kind, cui_button_options o) {

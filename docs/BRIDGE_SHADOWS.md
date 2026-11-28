@@ -32,6 +32,11 @@ nor input consumption. A missing expected root is a frame error. Radii are
 explicit; presets do not guess theme/state-dependent component radii. The Core
 paint, clipping, resource and renderer limits remain in [ELEMENT_SHADOWS.md](ELEMENT_SHADOWS.md).
 
+For retained C Buttons, this root override is applied after
+`cui_bridge_button_set_paint_v1` resolves the phase shadows. Reset the root
+override to use the Button's phase shadows and effective corners again.
+[Retained Button paint](BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
+
 Python values are immutable and sequences are copied:
 
 ```python

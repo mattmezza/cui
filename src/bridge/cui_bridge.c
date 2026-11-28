@@ -853,20 +853,22 @@ static cui_corner_radii bridge_shadow_radii(const cui_bridge_box_shadows_v1 *val
     return (cui_corner_radii){value->top_left, value->top_right, value->bottom_left,
                               value->bottom_right};
 }
+static bool bridge_shadow_layer_valid(cui_bridge_box_shadow_v1 value, cui_corner_radii radii) {
+    cui_rect ignored;
+    return value.kind <= CUI_BOX_SHADOW_INSET &&
+           cui_drop_shadow_bounds(
+               (cui_drop_shadow_paint){.caster = {0, 0, 1, 1},
+                                       .radii = radii,
+                                       .layer = bridge_shadow_layer(value).layer},
+               &ignored);
+}
 static bool bridge_shadows_valid(const cui_bridge_box_shadows_v1 *value) {
     if (!value || value->struct_size != sizeof(*value) || value->schema_version != 1 ||
         value->count > 8 || value->reserved)
         return false;
-    for (uint32_t i = 0; i < value->count; ++i) {
-        cui_box_shadow layer = bridge_shadow_layer(value->layers[i]);
-        cui_rect ignored;
-        if (value->layers[i].kind > CUI_BOX_SHADOW_INSET ||
-            !cui_drop_shadow_bounds((cui_drop_shadow_paint){.caster = {0, 0, 1, 1},
-                                                            .radii = bridge_shadow_radii(value),
-                                                            .layer = layer.layer},
-                                    &ignored))
+    for (uint32_t i = 0; i < value->count; ++i)
+        if (!bridge_shadow_layer_valid(value->layers[i], bridge_shadow_radii(value)))
             return false;
-    }
     return true;
 }
 cui_bridge_status cui_bridge_set_box_shadows_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -1287,6 +1289,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     bridge_radio_tooltip_remove(node->owner, node->own_slot);
     free(node->radio_paints);
     node->radio_paints = NULL;
+    free(node->button_paints);
+    node->button_paints = NULL;
     free(node->disclosure_config);
     free(node->disclosure_style);
     free(node->disclosure_headings);
@@ -4947,6 +4951,89 @@ cui_bridge_status cui_bridge_set_button_focus_v1(cui_bridge_app *app, cui_bridge
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+enum { BRIDGE_BUTTON_PAINT_PHASE_COUNT = CUI_BRIDGE_BUTTON_PAINT_FOCUS_V1 + 1 };
+struct bridge_button_paints {
+    uint32_t mask;
+    cui_bridge_button_paint_v1 layers[BRIDGE_BUTTON_PAINT_PHASE_COUNT];
+};
+_Static_assert(sizeof(cui_bridge_button_paint_v1) == 248 &&
+                   offsetof(cui_bridge_button_paint_v1, radius) == 32 &&
+                   offsetof(cui_bridge_button_paint_v1, opacity) == 52 &&
+                   offsetof(cui_bridge_button_paint_v1, shadows) == 56 && CUI_BOX_SHADOW_MAX == 8,
+               "Button paint V1 record layout");
+_Static_assert((int)CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1 == (int)CUI_BUTTON_STYLE_INSTANCE &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_HOVER_V1 == (int)CUI_BUTTON_STYLE_HOVER &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_ACTIVE_V1 == (int)CUI_BUTTON_STYLE_ACTIVE &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1 == (int)CUI_BUTTON_STYLE_SELECTED &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_DISABLED_V1 == (int)CUI_BUTTON_STYLE_DISABLED &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_FOCUS_V1 == (int)CUI_BUTTON_STYLE_FOCUS,
+               "Button paint phase values");
+_Static_assert((int)CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 == (int)CUI_BUTTON_PAINT_BACKGROUND &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_BORDER_V1 == (int)CUI_BUTTON_PAINT_BORDER &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1 == (int)CUI_BUTTON_PAINT_FOREGROUND &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1 == (int)CUI_BUTTON_PAINT_RADIUS &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_CORNERS_V1 == (int)CUI_BUTTON_PAINT_CORNERS &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_OPACITY_V1 == (int)CUI_BUTTON_PAINT_OPACITY &&
+                   (int)CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1 == (int)CUI_BUTTON_SURFACE_SHADOWS,
+               "Button paint field flags");
+static bool bridge_button_paint_valid(const cui_bridge_button_paint_v1 *paint) {
+    if (paint->struct_size != sizeof *paint || paint->schema_version != 1 || paint->reserved)
+        return false;
+    uint32_t fields = paint->fields;
+    if (fields & ~((CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1 << 1) - 1u))
+        return false;
+    if ((fields & CUI_BRIDGE_BUTTON_PAINT_OPACITY_V1) &&
+        (!isfinite(paint->opacity) || paint->opacity < 0 || paint->opacity > 1))
+        return false;
+    if ((fields & CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1) &&
+        (!isfinite(paint->radius) || paint->radius < 0 || paint->radius > 16384))
+        return false;
+    if (fields & CUI_BRIDGE_BUTTON_PAINT_CORNERS_V1) {
+        const float radii[] = {paint->top_left, paint->top_right, paint->bottom_left,
+                               paint->bottom_right};
+        for (size_t i = 0; i < sizeof radii / sizeof radii[0]; ++i)
+            if (!isfinite(radii[i]) || radii[i] < 0 || radii[i] > 16384)
+                return false;
+    }
+    if (fields & CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1) {
+        if (paint->shadow_count > CUI_BOX_SHADOW_MAX)
+            return false;
+        for (uint32_t i = 0; i < paint->shadow_count; ++i)
+            if (!bridge_shadow_layer_valid(paint->shadows[i], (cui_corner_radii){0}))
+                return false;
+    }
+    return true;
+}
+cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint32_t phase,
+                                                 const cui_bridge_button_paint_v1 *paint) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_button(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (phase >= BRIDGE_BUTTON_PAINT_PHASE_COUNT || (paint && !bridge_button_paint_valid(paint)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    uint32_t bit = 1u << phase;
+    if (paint && paint->fields) {
+        if (!node->button_paints) {
+            node->button_paints = calloc(1, sizeof *node->button_paints);
+            if (!node->button_paints)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        node->button_paints->mask |= bit;
+        node->button_paints->layers[phase] = *paint;
+    } else {
+        if (!node->button_paints || !(node->button_paints->mask & bit))
+            return CUI_BRIDGE_OK;
+        node->button_paints->mask &= ~bit;
+        if (!node->button_paints->mask) {
+            free(node->button_paints);
+            node->button_paints = NULL;
+        }
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
 _Static_assert((int)CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN == (int)CUI_BUTTON_GROUP_MAX_ITEMS,
                "Retained ButtonGroup child limit");
 
@@ -7921,6 +8008,50 @@ static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_
     }
     return options;
 }
+static void bridge_button_paint_layer(void *user, const cui_button_style_info *info,
+                                      const cui_button_surface_paint *current,
+                                      cui_button_surface_patch *out) {
+    (void)current;
+    const bridge_button_paints *paint = user;
+    const cui_bridge_button_paint_v1 *layer = &paint->layers[info->phase];
+    unsigned fields = layer->fields;
+    out->fields = fields;
+    cui_box *root = &out->value.paint.root;
+    if (fields & CUI_BUTTON_PAINT_BACKGROUND)
+        root->background = bridge_rgba_color(layer->background_rgba);
+    if (fields & CUI_BUTTON_PAINT_BORDER)
+        root->border = bridge_rgba_color(layer->border_rgba);
+    if (fields & CUI_BUTTON_PAINT_FOREGROUND)
+        out->value.paint.foreground = bridge_rgba_color(layer->foreground_rgba);
+    if (fields & CUI_BUTTON_PAINT_RADIUS) {
+        root->radius = layer->radius;
+        /* Reset previous explicit corners for a uniform radius. */
+        out->fields |= CUI_BUTTON_PAINT_CORNERS;
+    }
+    if (fields & CUI_BUTTON_PAINT_CORNERS) {
+        root->custom_corners = true;
+        root->corner_radii = (cui_corner_radii){layer->top_left, layer->top_right,
+                                                layer->bottom_left, layer->bottom_right};
+    }
+    if (fields & CUI_BUTTON_PAINT_OPACITY)
+        root->opacity = layer->opacity;
+    if (fields & CUI_BUTTON_SURFACE_SHADOWS) {
+        out->value.shadow_count = layer->shadow_count;
+        for (uint32_t i = 0; i < layer->shadow_count; ++i)
+            out->value.shadows[i] = bridge_shadow_layer(layer->shadows[i]);
+    }
+}
+static cui_button_surface_styles bridge_button_styles(bridge_button_paints *paint) {
+    uint32_t mask = paint ? paint->mask : 0;
+    return (cui_button_surface_styles){
+        .instance = mask & (1u << CUI_BUTTON_STYLE_INSTANCE) ? bridge_button_paint_layer : NULL,
+        .hovered = mask & (1u << CUI_BUTTON_STYLE_HOVER) ? bridge_button_paint_layer : NULL,
+        .active = mask & (1u << CUI_BUTTON_STYLE_ACTIVE) ? bridge_button_paint_layer : NULL,
+        .selected = mask & (1u << CUI_BUTTON_STYLE_SELECTED) ? bridge_button_paint_layer : NULL,
+        .disabled = mask & (1u << CUI_BUTTON_STYLE_DISABLED) ? bridge_button_paint_layer : NULL,
+        .focused = mask & (1u << CUI_BUTTON_STYLE_FOCUS) ? bridge_button_paint_layer : NULL,
+        .user = paint};
+}
 static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
                                  float width, bool disabled, const cui_dialog_frame *dialog) {
     cui_button_options options = bridge_button_options(app, node, width, disabled);
@@ -7934,10 +8065,19 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
     options.action_user = &binding;
     cui_str label = cui_string(node->text);
     cui_button_focus_mode focus_mode = (cui_button_focus_mode)node->button_focus_mode;
-    if (binding.dialog_action)
-        (void)cui_dialog_action_focus_v1(app->ui, dialog, &app->theme, node->id, label,
-                                         (cui_dialog_action_kind)(binding.dialog_action - 1), options,
-                                         focus_mode);
+    if (binding.dialog_action) {
+        cui_dialog_action_kind kind = (cui_dialog_action_kind)(binding.dialog_action - 1);
+        if (node->button_paints)
+            (void)cui_dialog_action_surface_v1(app->ui, dialog, &app->theme, node->id, label, kind,
+                                               options, bridge_button_styles(node->button_paints),
+                                               focus_mode, NULL);
+        else
+            (void)cui_dialog_action_focus_v1(app->ui, dialog, &app->theme, node->id, label, kind,
+                                             options, focus_mode);
+    } else if (node->button_paints)
+        (void)cui_button_surface_focus_ex(app->ui, node->id, &app->theme, label, options,
+                                          bridge_button_styles(node->button_paints), focus_mode,
+                                          NULL);
     else
         (void)cui_button_focus_ex(app->ui, node->id, &app->theme, label, options, focus_mode);
 }
@@ -8007,9 +8147,10 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
 }
 
 static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
-    cui_button_group_style_workspace *workspace = app->button_group_workspace;
+    cui_button_group_surface_workspace *workspace = app->button_group_workspace;
     bridge_button_group_frame frame = {.group = group};
     bridge_button_group_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
+    bool styled = false;
     for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
         cui_bridge_node_record *child = &app->nodes[slot];
         size_t index = frame.count++;
@@ -8019,16 +8160,19 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         cui_button_options options = bridge_button_options(app, child, 0, child->disabled);
         options.on_click_event = bridge_button_group_click;
         options.action_user = &bindings[index];
-        workspace->items[index] = (cui_button_group_styled_item){
+        workspace->group.items[index] = (cui_button_group_styled_item){
             .id = child->id, .label = cui_string(child->text), .options = options};
+        workspace->styles[index] = bridge_button_styles(child->button_paints);
+        styled |= child->button_paints != NULL;
     }
     cui_button_group_style_options options = {
         .behavior = {.disabled = group->disabled,
                      .vertical = group->button_group_vertical,
                      .accessibility_label = cui_string(group->text)}};
-    if (!cui_button_group_focus_ex(app->ui, group->id, &app->theme, workspace->items,
-                                   frame.selected, frame.count, workspace, options,
-                                   (cui_button_focus_mode)group->button_focus_mode, NULL)) {
+    if (!cui_button_group_surface_ex(app->ui, group->id, &app->theme, workspace->group.items,
+                                     frame.selected, frame.count, styled ? workspace->styles : NULL,
+                                     workspace, options,
+                                     (cui_button_focus_mode)group->button_focus_mode, NULL)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }

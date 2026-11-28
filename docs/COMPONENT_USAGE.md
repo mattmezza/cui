@@ -222,7 +222,10 @@ APIs are post-alpha.3 development APIs; published alpha.3 packages lack them.
 
 `cui_button_group_surface_ex` applies the same phases to individual joined
 children, with a workspace that exposes each child's rejection bits.
-[Segment styles and example](BUTTON_GROUP.md#style-each-segment)
+Retained C uses `cui_bridge_button_set_paint_v1` to copy a phase onto a Button,
+including joined members and named actions.
+[Segment styles](BUTTON_GROUP.md#style-each-segment) ·
+[Retained C example](BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
 
 ## Checkbox
 

@@ -4,6 +4,26 @@
 #include "cui_all.h"
 #include <assert.h>
 static unsigned calls[CUI_DIALOG_SLOT_COUNT];
+static void dialog_action_paint(void *user, const cui_button_style_info *info,
+                                const cui_button_surface_paint *current,
+                                cui_button_surface_patch *out) {
+    (void)user;
+    (void)current;
+    assert(info->phase == CUI_BUTTON_STYLE_INSTANCE);
+    out->fields = CUI_BUTTON_PAINT_BACKGROUND;
+    out->value.paint.root.background = (cui_color){11, 42, 125, 255};
+}
+static void dialog_consumer_action(cui_context *ui, const cui_dialog_frame *frame, void *user) {
+    (void)user;
+    ++calls[CUI_DIALOG_FOOTER];
+    cui_theme theme = cui_theme_light();
+    cui_button_surface_status status = {UINT32_MAX};
+    assert(!cui_dialog_action_surface_v1(
+        ui, frame, &theme, 999, cui_string("Apply"), CUI_DIALOG_CONFIRM, (cui_button_options){0},
+        (cui_button_surface_styles){.instance = dialog_action_paint}, CUI_BUTTON_FOCUS_VARIANT,
+        &status));
+    assert(!status.rejected_phases);
+}
 static void dialog_consumer_emit(cui_context *ui, const cui_dialog_frame *frame, void *user) {
     (void)frame;
     unsigned kind = *(const unsigned *)user;
@@ -56,10 +76,18 @@ int main(void) {
     cui_root_composed_dialog_v1 entry = {
         .layout = &layout, .options = options, .composition = &composition};
     cui_theme theme = cui_theme_light();
+    composition.slots[CUI_DIALOG_FOOTER] = (cui_dialog_slot){dialog_consumer_action, NULL};
     assert(cui_root_dialog_open_composed_v1(&root, ui, &entry, 0));
     assert(cui_begin_frame(ui, 400, 300, .016f));
     assert(cui_root_render(ui, 908, &root, &theme, options.viewport, NULL, app_content, NULL, 0));
-    (void)cui_end_frame(ui);
+    draw = cui_end_frame(ui);
+    bool found_action_fill = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = &draw.commands[i];
+        found_action_fill |= command->type == CUI_DRAW_RECT && command->color.r == 11 &&
+                             command->color.g == 42 && command->color.b == 125;
+    }
+    assert(found_action_fill);
     assert(cui_last_error(ui) == CUI_OK && layout.completed[0].w == 368);
     for (unsigned i = 0; i < CUI_DIALOG_SLOT_COUNT; ++i)
         assert(calls[i] == 2);

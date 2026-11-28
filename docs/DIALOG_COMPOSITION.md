@@ -134,9 +134,11 @@ update; it is not an immediate between-frame close callback.
 
 Use `cui_dialog_action_focus_v1` to choose the keyboard focus mode for a Styled
 action. It submits the same Button and runs the same action reducer in order.
-For retained Footer actions, set focus treatment on the Button handle.
+Use `cui_dialog_action_surface_v1` to add Button phase callbacks to the same
+Styled action. For retained Footer actions, set focus treatment and copied
+phase paint on the Button handle.
 [Immediate focus modes](BUTTON_STYLES.md#choose-how-keyboard-focus-appears) ·
-[Retained focus options](BRIDGE_COMPONENTS.md#choose-focus-paint-for-a-retained-button)
+[Retained Button paint](BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
 
 Slot/action/decide/on_close callbacks may close the owner through supported
 helpers. Stop emitting application children after that close. They must not free

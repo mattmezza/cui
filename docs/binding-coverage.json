@@ -110,7 +110,14 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_button_styles", "cui_button_surface_styles", "cui_button_group_surface_workspace"],
           "symbols": ["cui_button_surface_ex", "cui_button_surface_paint_only", "cui_button_styled_focus_ex", "cui_button_styled_focus_paint", "cui_button_surface_focus_ex", "cui_button_surface_focus_paint_only", "cui_button_group_surface_ex"],
-          "note": "Per-phase style callbacks and owned shadow layers for standalone and joined Buttons are immediate C. The retained Button setter selects the built-in focus treatments across all five builders."
+          "note": "Per-phase style callbacks for standalone and joined Buttons are immediate C. The retained Button setter selects the built-in focus treatments across all five builders."
+        },
+        {
+          "header": "include/cui/cui_bridge.h",
+          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "types": ["cui_bridge_button_paint_v1"],
+          "symbols": ["cui_bridge_button_set_paint_v1"],
+          "note": "Copied per-phase Button paint is available in retained C on standalone Buttons, joined children and named Dialog/Notification actions. Foreign builder exposure remains open."
         },
         {
           "header": "include/cui/cui_button_styles.h",

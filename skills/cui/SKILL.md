@@ -386,8 +386,12 @@ mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies
 to the structural border. Retained C and all five language builders support
 joined action and selection groups, with shared orientation and focus paint.
-Immediate C can request synchronous selection approval. Binding style
-callbacks remain open.
+Immediate C can request synchronous selection approval. Retained C uses
+`cui_bridge_button_set_paint_v1` for copied instance, hover, active, selected,
+disabled and focus paint. Set it on an individual Button, also inside groups
+and named Dialog/Notification actions. Foreign builders currently expose
+built-in focus and root shadows. See
+`docs/BUTTON_STYLES.md#configure-copied-paint-in-retained-c`.
 
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`

@@ -135,8 +135,10 @@ Beta is ready only when all five outcomes below have evidence:
 1. **Component APIs and bindings.** Extend typed interactions and compound
    styling in retained builders. Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
-   paint phases for joined segments. Copied paint configuration in retained
-   builders is still open. [Segment styling](docs/BUTTON_GROUP.md#style-each-segment)
+   paint phases for joined segments. Retained C copies the same phases for
+   standalone Buttons, joined children and named Dialog/Notification actions.
+   Foreign builder exposure remains open.
+   [Retained Button paint](docs/BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
    Typed Dialog Footer actions are in C and all five
    bindings. C and all five bindings report known built-in dismissal causes on
    existing CLOSE records. All five language bindings dispatch both typed

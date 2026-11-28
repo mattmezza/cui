@@ -2167,6 +2167,41 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_text_defaults_v1(cui_bridge_app 
  * layout, focus policy, queued clicks and Dialog action reduction are unchanged. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_focus_v1(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t mode);
+enum {
+    CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1 = 0,
+    CUI_BRIDGE_BUTTON_PAINT_HOVER_V1,
+    CUI_BRIDGE_BUTTON_PAINT_ACTIVE_V1,
+    CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1,
+    CUI_BRIDGE_BUTTON_PAINT_DISABLED_V1,
+    CUI_BRIDGE_BUTTON_PAINT_FOCUS_V1
+};
+enum {
+    CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 = 1u << 0,
+    CUI_BRIDGE_BUTTON_PAINT_BORDER_V1 = 1u << 1,
+    CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1 = 1u << 2,
+    CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1 = 1u << 3,
+    CUI_BRIDGE_BUTTON_PAINT_CORNERS_V1 = 1u << 4,
+    CUI_BRIDGE_BUTTON_PAINT_OPACITY_V1 = 1u << 5,
+    CUI_BRIDGE_BUTTON_PAINT_SHADOWS_V1 = 1u << 6
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields, reserved;
+    uint32_t background_rgba, border_rgba, foreground_rgba, shadow_count;
+    float radius, top_left, top_right, bottom_left, bottom_right, opacity;
+    cui_bridge_box_shadow_v1 shadows[8];
+} cui_bridge_button_paint_v1;
+/* Copy one phase on a Button, including joined members and named actions.
+ * Between steps, on the owner thread. Exact size (248), schema 1, reserved 0.
+ * NULL or a valid zero mask clears the phase. Present colors use 0xRRGGBBAA.
+ * Radii are [0,16384] and opacity is [0,1], all finite. Explicit corners win
+ * over a uniform radius in the same phase. Joined sides stay square.
+ * SHADOWS replaces the list (0..8) using the Button's effective corners.
+ * The separate root shadow setter takes precedence over these shadow lists.
+ * Inactive fields are ignored. Errors preserve existing paint. Paint affects
+ * neither layout nor events. Order follows the immediate Button surface API. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *, cui_bridge_node,
+                                                                uint32_t phase,
+                                                                const cui_bridge_button_paint_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *app,
                                                                cui_bridge_node node,
                                                                cui_bridge_button_variant variant);

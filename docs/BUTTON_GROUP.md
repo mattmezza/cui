@@ -132,6 +132,9 @@ Create a `CUI_BRIDGE_BUTTON_GROUP` under a retained container and add direct
 Use its ordinary text setter to name the toolbar for accessibility. Each
 child keeps its own label, size, variant, disabled state and supported Button
 shadows. Configure orientation and a shared focus treatment on the group.
+Use `cui_bridge_button_set_paint_v1` on a child for copied phase paint.
+The Selected phase sees the committed group selection during the same step.
+[Retained paint example](BUTTON_STYLES.md#configure-copied-paint-in-retained-c)
 
 ```c
 #include <cui/cui_bridge.h>

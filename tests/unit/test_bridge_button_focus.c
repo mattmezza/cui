@@ -69,6 +69,27 @@ static void expect_event(cui_bridge_app *app, cui_bridge_node node, cui_bridge_e
            event.type == type);
 }
 
+static void configure_focus_ink(cui_bridge_app *app, cui_bridge_node button) {
+    const cui_bridge_button_paint_v1 paint = {.struct_size = sizeof paint,
+                                              .schema_version = 1,
+                                              .fields = CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1,
+                                              .foreground_rgba = 0x1256abff};
+    assert(cui_bridge_button_set_paint_v1(app, button, CUI_BRIDGE_BUTTON_PAINT_FOCUS_V1, &paint) ==
+           CUI_BRIDGE_OK);
+}
+
+static bool has_focus_ink(const char *label) {
+    size_t length = strlen(label);
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *draw = &rendered.commands[i];
+        if (draw->type == CUI_DRAW_TEXT && draw->text.length == length &&
+            !memcmp(label, draw->text.data, length) && draw->color.r == 0x12 &&
+            draw->color.g == 0x56 && draw->color.b == 0xab && draw->color.a == 255)
+            return true;
+    }
+    return false;
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -88,11 +109,13 @@ int main(void) {
     assert(cui_bridge_set_button_focus_v1(app, save, CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_set_button_focus_v1(app, save, UINT32_MAX) == CUI_BRIDGE_INVALID_ARGUMENT);
+    configure_focus_ink(app, save);
     frame(app);
     cui_bridge_rect original = bounds(app, save);
-    assert(!band(app, original, 3, 3, halo));
+    assert(!band(app, original, 3, 3, halo) && !has_focus_ink("Save"));
     press(app, CUI_BRIDGE_KEY_TAB);
     assert(cui_focused(app->ui) == app->nodes[save.slot].id && band(app, original, 3, 3, halo));
+    assert(has_focus_ink("Save"));
     assert(cui_bridge_set_button_focus_v1(app, save, CUI_BRIDGE_BUTTON_FOCUS_VARIANT_V1) ==
            CUI_BRIDGE_OK);
     frame(app);
@@ -120,11 +143,12 @@ int main(void) {
            CUI_BRIDGE_OK);
     assert(cui_bridge_dialog_set_action_v1(app, accept, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
            CUI_BRIDGE_OK);
+    configure_focus_ink(app, accept);
     assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
     frame(app);
     press(app, CUI_BRIDGE_KEY_TAB);
     assert(cui_focused(app->ui) == app->nodes[accept.slot].id);
-    assert(band(app, bounds(app, accept), 3, 3, halo));
+    assert(band(app, bounds(app, accept), 3, 3, halo) && has_focus_ink("Apply"));
     press(app, CUI_BRIDGE_KEY_ENTER);
     expect_event(app, accept, CUI_BRIDGE_EVENT_CLICK);
     expect_event(app, dialog, CUI_BRIDGE_EVENT_CLOSE);
@@ -141,12 +165,13 @@ int main(void) {
     assert(cui_bridge_set_text(app, review, "Review") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_button_focus_v1(app, review, CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1) ==
            CUI_BRIDGE_OK);
+    configure_focus_ink(app, review);
     assert(cui_bridge_set_open(app, notice, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .4f) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .4f) == CUI_BRIDGE_OK);
     cui_focus(app->ui, app->nodes[review.slot].id);
     frame(app);
-    assert(band(app, bounds(app, review), 3, 3, halo));
+    assert(band(app, bounds(app, review), 3, 3, halo) && has_focus_ink("Review"));
     press(app, CUI_BRIDGE_KEY_ENTER);
     expect_event(app, review, CUI_BRIDGE_EVENT_CLICK);
     assert(cui_bridge_poll_event(app, &other) == CUI_BRIDGE_EMPTY);

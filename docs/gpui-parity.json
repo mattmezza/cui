@@ -1081,7 +1081,17 @@
             "tests/web/test_selected_usage_gallery.py",
             "docs/BUTTON_GROUP.md"
           ],
-          "scope": "Immediate C and WASM apply shared Button paint phases to each segment while preserving corner masks, border widths, bounds and controlled selection. Retained builder configuration remains open."
+          "scope": "Immediate C and WASM apply shared Button paint phases to each segment while preserving corner masks, border widths, bounds and controlled selection. Retained C supports the same phases through copied descriptors."
+        },
+        {
+          "name": "copied retained C Button phase paint",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_button_group.c",
+            "tests/unit/test_bridge_button_focus.c",
+            "docs/BUTTON_STYLES.md"
+          ],
+          "scope": "Retained C supports paint phases for standalone Buttons, joined members and named Dialog and Notification actions. Tests cover state precedence, copied ownership, reset, invalid input preserving prior paint, and legacy event order. Foreign builder exposure remains open."
         },
         {
           "name": "current-frame constrained label ellipsis with full semantic name",

@@ -19,7 +19,12 @@ contracts.
 
 The three BOOLEAN producers capture the origin generation, the frame and the
 applied 0 or 1 in legacy and typed fields, with empty text. Separate input
-evidence is unavailable. The bridge can report at most one aggregate change per
+evidence is unavailable. A Settings Checkbox or Switch uses the same producer
+through `bridge_settings_field_change`. An explicit Settings page reset can
+enqueue the applied default between frames. V1 carries frame zero and clears
+HAS_FRAME in that case. Typed dispatch must accept the coherent absent frame
+and preserve it, as manual polling and legacy dispatch already do. A headless
+Settings reset regression in every binding protects this path. The bridge can report at most one aggregate change per
 owner submission. A later setter can change live state without changing a copied
 record. Programmatic `set_checked` is silent. Disabled, inert, omitted and
 removed components continue to use their existing routing and generation rules.

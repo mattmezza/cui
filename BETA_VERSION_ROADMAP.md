@@ -176,6 +176,9 @@ Beta is ready only when all five outcomes below have evidence:
    [JavaScript and TypeScript release drafts](docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-text-changes) ·
    [Go release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-text-changes) ·
    [Rust release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
+   RadioGroup, Tabs, Select, List and Stepper have typed manual polling.
+   Owner callbacks remain open.
+   [Selection callback checkpoint](docs/design/RETAINED_SELECTION_CALLBACKS.md)
    Retained C and all five language bindings support
    Notification Body and Actions slots and style the card fill, border,
    corners and shadow. All five also style the independent Close Button and

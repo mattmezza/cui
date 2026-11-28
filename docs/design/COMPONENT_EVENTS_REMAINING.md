@@ -148,6 +148,7 @@ surface-close views. [Opt-in values](../BRIDGE_VALUE_NOTIFICATIONS.md) add only:
 - SCALAR: Slider, NumberInput, Rating, Pagination.
 - TEXT: Input, Textarea, Editor, InputGroup.
 - SELECTION: RadioGroup, Tabs, Select, List, Stepper.
+  [Retained owner callback checkpoint](RETAINED_SELECTION_CALLBACKS.md)
 
 Python, JS/TypeScript, Go and Rust have owning manual value polls documented in
 those guides. They preserve the existing shared queue, aggregate producer timing,

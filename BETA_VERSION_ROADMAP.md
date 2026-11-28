@@ -234,6 +234,12 @@ subsets. Detailed ledgers and headers remain authoritative.
 The working integration branch has existing repository-wide clang-format
 failures. Clear these before using that branch as a release candidate.
 
+The frozen bridge Icon regression still matches draw commands, pixels and
+events. Its allocation check fails because the retained app, node and event
+records exceed the frozen sizes. The older field offsets now pass on native
+and WASM. Audit which retained state can move to opt-in storage before
+closing the allocation regression.
+
 | Done | Area | Remaining work |
 | --- | --- | --- |
 | [ ] | Component parity | Audit all 78 families against the frozen baseline; complete missing behavior, styling, lifecycle and documented exceptions. See the family breakdown below. |

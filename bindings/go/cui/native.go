@@ -1387,9 +1387,11 @@ const (
 	textareaKind           = C.CUI_BRIDGE_TEXTAREA
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
+	comboboxKind           = C.CUI_BRIDGE_COMBOBOX
 	commandKind            = C.CUI_BRIDGE_COMMAND
 	treeKind               = C.CUI_BRIDGE_TREE
-	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | C.CUI_BRIDGE_VALUE_COMMAND_V1 |
+	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_COMBOBOX_V1 | C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1
 )
 
@@ -1409,6 +1411,7 @@ type App struct {
 	// Retain typed dispatch after disabling capture because records may be queued.
 	inputSubmitEvents    bool
 	dialogCallbacks      dialogCallbackCategories
+	comboboxEvents       bool
 	menuCommandEvents    bool
 	commandEvents        bool
 	treeChangeEvents     bool
@@ -1435,6 +1438,7 @@ type Node struct {
 	dialogAction             DialogAction
 	dialogActionHandler      func(DialogActionNotificationV1)
 	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
+	comboboxChangeHandler    func(ComboBoxChangeNotificationV1)
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
 	commandActivateHandler   func(CommandNotificationV1)
@@ -2168,6 +2172,7 @@ func (a *App) Close() error {
 	for _, n := range a.nodes {
 		n.timeChange, n.onSubmit = nil, nil
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
+		n.comboboxChangeHandler = nil
 		n.menuCommandHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		n.treeChangeHandler, n.treeActivateHandler = nil, nil
@@ -2778,6 +2783,7 @@ func (a *App) Mount(root *Node) error {
 	usesResponsiveSkeleton := false
 	usesButtonGroupSelection := false
 	usesInputSubmit := false
+	usesComboBoxCallbacks := false
 	usesMenuCommands := false
 	usesCommands := false
 	usesTreeChanges := false
@@ -2857,6 +2863,12 @@ func (a *App) Mount(root *Node) error {
 			return err
 		}
 		dialogCallbacks |= categories
+		if n.comboboxChangeHandler != nil && !usesComboBoxCallbacks {
+			if err := a.requireComboBoxCallbacks(); err != nil {
+				return err
+			}
+			usesComboBoxCallbacks = true
+		}
 		if n.menuCommandHandler != nil && !usesMenuCommands {
 			if err := a.requireMenuCommandCallbacks(); err != nil {
 				return err
@@ -3720,6 +3732,7 @@ func (a *App) Mount(root *Node) error {
 	a.buttonGroupEvents = usesButtonGroupSelection
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	a.dialogCallbacks |= dialogCallbacks
+	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
 	a.commandEvents = a.commandEvents || usesCommands
 	a.treeChangeEvents = a.treeChangeEvents || usesTreeChanges
@@ -4277,6 +4290,9 @@ func (a *App) Dispatch() (int, error) {
 		if a.dialogCallbacks&dialogCloseCallbacks != 0 {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1
 		}
+		if a.comboboxEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_COMBOBOX_V1
+		}
 		if a.menuCommandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1
 		}
@@ -4315,6 +4331,8 @@ func (a *App) Dispatch() (int, error) {
 		}
 		count++
 		switch {
+		case delivery.combobox != nil:
+			delivery.combobox.Node.comboboxChangeHandler(*delivery.combobox)
 		case delivery.menuCommand != nil:
 			delivery.menuCommand.Node.menuCommandHandler(*delivery.menuCommand)
 		case delivery.palette != nil:
@@ -4419,6 +4437,7 @@ func (n *Node) Remove() error {
 		}
 		x.timeChange, x.onSubmit = nil, nil
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
+		x.comboboxChangeHandler = nil
 		x.menuCommandHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		x.treeChangeHandler, x.treeActivateHandler = nil, nil
@@ -4918,7 +4937,7 @@ func (a *App) Selected(n *Node) (*Node, error) {
 func Select(key, name, placeholder string) *Node {
 	return &Node{kind: 21, key: key, text: name, detail: placeholder}
 }
-func ComboBox(key, label string) *Node { return &Node{kind: 22, key: key, detail: label} }
+func ComboBox(key, label string) *Node { return &Node{kind: comboboxKind, key: key, detail: label} }
 func DropdownButton(key, label, menuLabel string) *Node {
 	return &Node{kind: 23, key: key, text: label, detail: menuLabel}
 }
@@ -8785,6 +8804,7 @@ type retainedDispatchEvent struct {
 	submit              *InputSubmitNotificationV1
 	action              *DialogActionNotificationV1
 	close               *DialogCompletedCloseNotificationV1
+	combobox            *ComboBoxChangeNotificationV1
 	menuCommand         *MenuCommandNotificationV1
 	palette             *CommandNotificationV1
 	paletteHandler      func(CommandNotificationV1)
@@ -8850,6 +8870,9 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	switch raw.payload_kind {
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		return mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
+	case C.CUI_BRIDGE_PAYLOAD_COMBOBOX:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_COMBOBOX_V1 != 0 && n != nil && n.comboboxChangeHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 != 0 && n != nil && n.menuCommandHandler != nil
@@ -8875,6 +8898,9 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		submit, err := a.decodeInputSubmit(raw, text)
 		return retainedDispatchEvent{submit: &submit}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_COMBOBOX:
+		notice, err := a.decodeComboBoxChangeNotificationV1(raw, text)
+		return retainedDispatchEvent{combobox: &notice}, err == nil, err
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		command, err := a.decodeMenuCommandNotificationV1(raw, text)
 		return retainedDispatchEvent{menuCommand: &command}, err == nil, err

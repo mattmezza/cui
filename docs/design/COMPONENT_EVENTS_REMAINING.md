@@ -167,9 +167,9 @@ the committed selection and reports source and event index when present.
 The retained [ComboBox view](../BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
 adds an opt-in reason to the existing query and selection records in C and
 all five language builders. The ordinary value polls retain their existing
-LEGACY ComboBox view. Python, JavaScript and TypeScript also dispatch both
-reasons through a typed owner handler. Go and Rust retain typed polling or
-ordinary callback dispatch. [ComboBox callback checkpoint](RETAINED_COMBOBOX_CALLBACKS.md)
+LEGACY ComboBox view. All five language builders also dispatch both reasons
+through a typed owner handler with ordinary Change fallback. Retained C uses
+manual polling. [ComboBox callback checkpoint](RETAINED_COMBOBOX_CALLBACKS.md)
 The retained [Menu and DropdownButton poll](../BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations)
 provides an opt-in ACTIVATE view of the aggregate CHANGE record in C and all
 five language builders. Each builder also dispatches this view through an

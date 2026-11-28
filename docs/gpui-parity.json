@@ -4673,9 +4673,13 @@
             "bindings/node/test/combobox-callbacks.test.cjs",
             "bindings/node/test/combobox-callbacks.types.ts",
             "bindings/typescript/examples/combobox_callbacks.ts",
+            "bindings/go/cui/combobox_callbacks_test.go",
+            "bindings/go/examples/combobox_callbacks/main.go",
+            "bindings/rust/tests/combobox_callbacks.rs",
+            "bindings/rust/examples/combobox_callbacks.rs",
             "docs/design/RETAINED_COMBOBOX_CALLBACKS.md"
           ],
-          "scope": "Python, JavaScript and TypeScript dispatch typed aggregate Query and Selection after step, with ordinary Change fallback on the shared FIFO. Tests cover same-step ordering, copied values, manual polling, callback-driven mutation and shutdown, and a provider without the category. Node also verifies old addon compatibility and the exact dispatch mask and buffer cap."
+          "scope": "All five language bindings dispatch typed aggregate Query and Selection after step, with ordinary Change fallback on the shared FIFO. Tests cover same-step ordering, copied values, manual polling, callback-driven mutation and shutdown, and a provider without the category. Node verifies old addon compatibility and the exact dispatch mask and buffer cap. Go and Rust run against shared and bundled bridges."
         },
         {
           "name": "filter/single/multiple selection",

@@ -214,6 +214,55 @@ CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/node/examples/combobox-c
 CUI_NODE_ADDON="$PWD/build-node/cui.node" node bindings/typescript/examples/combobox_callbacks.ts
 ```
 
+### Handle ComboBox changes in Go and Rust
+
+Both runtimes use their existing ComboBox notification probe. In Go,
+`OnComboBoxChange` registers the typed handler on a builder and
+`SetComboBoxChangeHandler` registers or replaces it on a mounted ComboBox.
+`SetComboBoxChangeHandler(nil)` restores ordinary Change. The handler
+receives an owning snapshot and can update mounted widgets during dispatch
+on the app's owner thread. `Dispatch` counts dequeued records.
+
+```go
+region.OnComboBoxChange(func(change cui.ComboBoxChangeNotificationV1) {
+    switch change.Reason {
+    case cui.ComboBoxQueryChange:
+        must(filter.SetText("Filtering " + change.Query))
+    case cui.ComboBoxSelectionChange:
+        if change.SelectedNode == americas {
+            must(destination.SetText("Deploying to Americas"))
+        }
+    }
+})
+```
+
+In Rust, call `on_combobox_change` on the builder or app.
+`clear_combobox_change_handler` restores ordinary Change for that owner.
+Handlers borrow the snapshot and can clone it. Apply widget updates after
+`dispatch()` or in the `run_with` after-frame hook when the app is mutably
+available. Rust counts invoked handlers. A failed registration leaves the
+previous callback and live node available.
+
+```rust
+app.on_combobox_change(region, move |change| {
+    if change.reason == ComboBoxChangeReason::Selection && change.selected_node == Some(americas) {
+        pending.borrow_mut().destination = Some("Americas");
+    }
+})?;
+```
+
+Both runnable deployment forms print `Deploying to Americas`. For native
+SDL builds, pass `-font /path/to/font.ttf` in Go or `-- /path/to/font.ttf`
+in Rust.
+[Go form](../bindings/go/examples/combobox_callbacks/main.go) ·
+[Rust form](../bindings/rust/examples/combobox_callbacks.rs) ·
+[Go setup](GO_BUILDERS.md) · [Rust setup](RUST_BUILDERS.md)
+
+```sh
+(cd bindings/go && go run ./examples/combobox_callbacks)
+cargo run --manifest-path bindings/rust/Cargo.toml --example combobox_callbacks
+```
+
 ### Read ComboBox changes from the language builders
 
 Use the opt-in poll after stepping without automatic dispatch. Each call

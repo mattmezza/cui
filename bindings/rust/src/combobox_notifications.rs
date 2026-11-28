@@ -1,10 +1,44 @@
 use crate::{
-    checked_value_notification_functions_v1, App, Kind, MetadataV1, Node, RawHandle, RawNode,
-    Result, ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
+    checked_value_notification_functions_v1, App, Builder, Error, Kind, MetadataV1, Node,
+    RawHandle, RawNode, Result, ValueNotificationPollV1, ValueNotificationV1,
+    NOTIFICATION_PROTOCOL_ERROR,
 };
 
+use std::collections::{HashMap, HashSet};
+
 pub(crate) const PAYLOAD_V1: u32 = 11;
-const CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+pub(super) const CATEGORY_V1: u32 = 1 << PAYLOAD_V1;
+
+type Handler = Box<dyn FnMut(&ComboBoxChangeNotificationV1)>;
+
+#[derive(Default)]
+pub(super) struct Handlers {
+    owners: HashSet<RawNode>,
+    pub(super) callbacks: HashMap<RawNode, Handler>,
+    poll: Option<ValueNotificationPollV1>,
+}
+
+impl Handlers {
+    pub(super) fn created(&mut self, node: RawNode, kind: Kind) {
+        if kind == Kind::ComboBox {
+            self.owners.insert(node);
+        }
+    }
+
+    pub(super) fn removed(&mut self, still_live: impl Fn(&RawNode) -> bool) {
+        self.owners.retain(&still_live);
+        self.callbacks.retain(|node, _| still_live(node));
+    }
+
+    pub(super) fn dispatch_poll(&self) -> Option<ValueNotificationPollV1> {
+        self.poll.filter(|_| !self.callbacks.is_empty())
+    }
+}
+
+impl Error {
+    /// The provider lacks the exact V1 ComboBox change category.
+    pub const COMBOBOX_NOTIFICATIONS_UNAVAILABLE: Self = Self(9);
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -47,6 +81,40 @@ impl App {
     pub fn supports_combobox_notifications(&self) -> bool {
         checked_value_notification_functions_v1()
             .is_ok_and(|(categories, _)| categories & CATEGORY_V1 != 0)
+    }
+
+    /// Observe applied query and selection after step. The borrowed snapshot
+    /// can be cloned. The handler replaces ordinary Change for this owner.
+    pub fn on_combobox_change(
+        &mut self,
+        combo: Node,
+        callback: impl FnMut(&ComboBoxChangeNotificationV1) + 'static,
+    ) -> Result<&mut Self> {
+        let raw = self.check_combobox_callback_node(combo)?;
+        let (categories, poll) = checked_value_notification_functions_v1()?;
+        if categories & CATEGORY_V1 == 0 {
+            return Err(Error::COMBOBOX_NOTIFICATIONS_UNAVAILABLE);
+        }
+        self.combobox_callbacks.poll = Some(poll);
+        self.combobox_callbacks
+            .callbacks
+            .insert(raw, Box::new(callback));
+        Ok(self)
+    }
+
+    /// Restore ordinary Change for this ComboBox.
+    pub fn clear_combobox_change_handler(&mut self, combo: Node) -> Result<&mut Self> {
+        let raw = self.check_combobox_callback_node(combo)?;
+        self.combobox_callbacks.callbacks.remove(&raw);
+        Ok(self)
+    }
+
+    fn check_combobox_callback_node(&self, combo: Node) -> Result<RawNode> {
+        let raw = self.check_callback_node(combo)?;
+        if !self.combobox_callbacks.owners.contains(&raw) {
+            return Err(Error(8));
+        }
+        Ok(raw)
     }
 
     /// Consume one shared-queue record after `step`, without invoking handlers.
@@ -98,5 +166,16 @@ impl App {
             selected_handle: selected.into(),
             selected_node: self.value_notification_node_v1(selected),
         })
+    }
+}
+
+impl Builder<'_> {
+    /// Observe copied query and selection changes after step.
+    pub fn on_combobox_change(
+        self,
+        callback: impl FnMut(&ComboBoxChangeNotificationV1) + 'static,
+    ) -> Result<Self> {
+        self.app.on_combobox_change(self.node, callback)?;
+        Ok(self)
     }
 }

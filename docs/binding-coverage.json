@@ -618,7 +618,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five language builders can poll for copied aggregate query and selection changes. Python, JavaScript and TypeScript also offer on_combobox_change with generic Change fallback. Go and Rust use ordinary callbacks or typed polling. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence."
+        "Retained C and all five language builders can poll for copied aggregate query and selection changes. All five language bindings also offer an optional typed handler with generic Change fallback. Retained C continues to use manual polling. Immediate selection observers remain C-only. Retained ComboBox has no synchronous rejection or per-input evidence."
       ]
     },
     {

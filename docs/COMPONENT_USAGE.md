@@ -1041,7 +1041,7 @@ Additional event includes: `cui/cui_surface_events.h`.
 
 **Interaction:** cui_sidebar_content_fn composes regions; menu-item results expose selection/activation.
 
-**Usage:** Initialize measurement cache, submit current entries, and update routing from menu-item events. The body reveals newly keyboard-focused mounted rows between pinned regions. Hidden scrollbars return their lane to the rows. In retained C, use cui_bridge_sidebar_slot_create_v1 to compose expanded and compact pinned regions. Their Buttons use ordinary Click records. A catalog or custom SVG Icon child paints within its Item and the Item text labels the navigation target.
+**Usage:** Initialize measurement cache, submit current entries, and update routing from menu-item events. The body reveals newly keyboard-focused mounted rows between pinned regions. Hidden scrollbars return their lane to the rows. In retained C, use cui_bridge_sidebar_slot_create_v1 to compose expanded and compact pinned regions. Their Buttons use ordinary Click records. Nest Items to group routes, read caret changes through the disclosure notification, and use the Item text to label its optional decorative SVG artwork.
 
 API: `cui_sidebar_state_init`, `cui_sidebar`, `cui_bridge_sidebar_slot_create_v1`.
 [Frame header](../include/cui/cui_sidebar.h) · [retained C header](../include/cui/cui_bridge.h)

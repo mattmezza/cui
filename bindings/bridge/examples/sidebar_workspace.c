@@ -23,7 +23,14 @@ static const char *const page_summaries[] = {
     "Find answers and contact workspace support.",
     "Manage the settings shared by your workspace.",
 };
-enum { PAGE_COUNT = sizeof page_names / sizeof page_names[0], ACCOUNT_PAGE = PAGE_COUNT };
+enum {
+    OVERVIEW_PAGE = 0,
+    PROJECTS_PAGE,
+    ACTIVITY_PAGE,
+    REPORTS_PAGE,
+    PAGE_COUNT = sizeof page_names / sizeof page_names[0],
+    ACCOUNT_PAGE = PAGE_COUNT
+};
 
 typedef struct {
     cui_bridge_app *app;
@@ -70,11 +77,15 @@ static void build_workspace(workspace *view) {
         child(app, compact_header, CUI_BRIDGE_ICON, "workspace-logo", "building-2");
     require(cui_bridge_set_visual_size(app, logo, 20, 20));
     for (size_t i = 0; i < PAGE_COUNT; i++) {
-        view->pages[i] = child(app, view->sidebar, CUI_BRIDGE_ITEM, page_names[i], page_names[i]);
+        cui_bridge_node parent =
+            i == ACTIVITY_PAGE || i == REPORTS_PAGE ? view->pages[PROJECTS_PAGE] : view->sidebar;
+        view->pages[i] = child(app, parent, CUI_BRIDGE_ITEM, page_names[i], page_names[i]);
         cui_bridge_node icon =
             child(app, view->pages[i], CUI_BRIDGE_ICON, page_icons[i], page_icons[i]);
         require(cui_bridge_set_visual_size(app, icon, 16, 16));
     }
+    require(cui_bridge_set_open(app, view->pages[PROJECTS_PAGE], 1));
+    require(cui_bridge_set_selected(app, view->sidebar, view->pages[OVERVIEW_PAGE]));
     require(cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
                                               "workspace-footer", &footer));
     cui_bridge_node profile = child(app, footer, CUI_BRIDGE_ROW, "profile", NULL);
@@ -180,23 +191,23 @@ int main(int argc, char **argv) {
     } else {
         require(cui_bridge_step(view.app, .016f));
         require(cui_bridge_step(view.app, .016f));
-        headless_click(&view, view.pages[1]);
-        if (view.current != 1)
+        headless_click(&view, view.pages[ACTIVITY_PAGE]);
+        if (view.current != ACTIVITY_PAGE)
             status = CUI_BRIDGE_INVALID_STATE;
         headless_click(&view, view.account);
         cui_bridge_node selected;
         require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
-        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[1]))
+        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[ACTIVITY_PAGE]))
             status = CUI_BRIDGE_INVALID_STATE;
         headless_click(&view, view.toggle);
         require(cui_bridge_step(view.app, .016f));
         require(cui_bridge_step(view.app, .016f));
-        headless_click(&view, view.pages[0]);
-        if (view.current != 0)
+        headless_click(&view, view.pages[OVERVIEW_PAGE]);
+        if (view.current != OVERVIEW_PAGE)
             status = CUI_BRIDGE_INVALID_STATE;
         headless_click(&view, view.account_compact);
         require(cui_bridge_get_selected(view.app, view.sidebar, &selected));
-        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[0]))
+        if (view.current != ACCOUNT_PAGE || !same_node(selected, view.pages[OVERVIEW_PAGE]))
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

@@ -33,6 +33,7 @@ typedef struct bridge_spinner_app bridge_spinner_app;
 typedef struct bridge_radio_hint bridge_radio_hint;
 typedef struct bridge_text_view_owned bridge_text_view_owned;
 typedef struct bridge_chart_owned bridge_chart_owned;
+typedef struct bridge_sidebar_owned bridge_sidebar_owned;
 typedef struct bridge_speech_owned bridge_speech_owned;
 typedef struct bridge_questionnaire_owned bridge_questionnaire_owned;
 typedef struct bridge_part_shadows bridge_part_shadows;
@@ -187,7 +188,7 @@ typedef struct {
     float virtual_extent;
     bool virtual_keep_anchor, virtual_scroll_requested, virtual_horizontal;
     cui_sidebar_state sidebar_state;
-    cui_sidebar_cache *sidebar_cache;
+    bridge_sidebar_owned *sidebar;
     cui_sidebar_item_state sidebar_item_state;
     bridge_speech_owned *speech;
     bridge_questionnaire_owned *questionnaire;

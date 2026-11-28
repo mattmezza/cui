@@ -999,7 +999,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The retained C bridge inherits row focus reveal and adds expanded and compact pinned Columns, ordinary Button Clicks, and decorative Icon children on navigation Items. The language builders expose flat Items. Pinned-region and Item artwork helpers, hierarchical Items, per-Sidebar scrollbar styling and physical assistive-technology acceptance remain open for the language builders."
+        "Retained C supports expanded and compact pinned Columns, decorative Item Icons, and nested Items with separate selection and typed caret disclosure. The language builders expose flat Items. Dedicated pinned-region, artwork and hierarchy authoring, per-Sidebar scrollbar styling, and physical assistive-technology acceptance remain open."
       ]
     },
     {

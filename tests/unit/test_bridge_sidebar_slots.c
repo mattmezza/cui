@@ -383,7 +383,231 @@ static void test_compact_rail(void) {
     cui_bridge_destroy(app);
 }
 
+static const cui_semantic *semantic_for(cui_bridge_app *app, cui_id id) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (nodes[i].id == id)
+            return &nodes[i];
+    return NULL;
+}
+
+static cui_bridge_rect part_bounds(cui_bridge_app *app, cui_id id) {
+    const cui_semantic *node = semantic_for(app, id);
+    assert(node && node->bounds.w > 0 && node->bounds.h > 0);
+    return (cui_bridge_rect){node->bounds.x, node->bounds.y, node->bounds.w, node->bounds.h};
+}
+
+static void disclosure(cui_bridge_app *app, cui_bridge_node sidebar, cui_bridge_node item,
+                       bool previous, bool expanded, uint16_t source, uint32_t index) {
+    cui_bridge_notification_v1 event;
+    char text;
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_DISCLOSURE_V1,
+                                                 &event, &text, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.node_kind == CUI_BRIDGE_ITEM &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE && required == 1 && !text);
+    assert(event.node.slot == item.slot && event.node.generation == item.generation);
+    assert(event.legacy.checked == expanded && !event.legacy.selected.slot);
+    const cui_bridge_disclosure_notice_v1 notice = event.payload.disclosure;
+    assert(notice.owner.slot == sidebar.slot && notice.owner.generation == sidebar.generation);
+    assert(notice.previous == previous && notice.expanded == expanded);
+    assert((notice.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) && notice.source == source);
+    assert((notice.flags & CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) && notice.event_index == index);
+}
+
+static void branch_open_is(cui_bridge_app *app, cui_bridge_node item, bool expected) {
+    uint32_t open;
+    assert(cui_bridge_get_open(app, item, &open) == CUI_BRIDGE_OK && open == expected);
+}
+
+static void test_hierarchy(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "navigation");
+    cui_bridge_node branch = add(app, sidebar, CUI_BRIDGE_ITEM, "Work");
+    assert(cui_bridge_set_open(app, branch, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    branch_open_is(app, branch, false);
+    cui_bridge_node projects = add(app, branch, CUI_BRIDGE_ITEM, "Projects");
+    cui_bridge_node released = add(app, projects, CUI_BRIDGE_ITEM, "Released");
+    cui_bridge_node logo = add(app, branch, CUI_BRIDGE_ICON, "branch-icon");
+    assert(cui_bridge_set_text(app, branch, "Work") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, logo, "folder") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, projects, "Projects") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, released, "Released") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, projects, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node other = add(app, root, CUI_BRIDGE_SIDEBAR, "other-navigation");
+    cui_bridge_node foreign = add(app, other, CUI_BRIDGE_ITEM, "Foreign");
+    assert(cui_bridge_set_text(app, foreign, "Other") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, sidebar, foreign) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_selected(app, sidebar, logo) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_selected(app, sidebar, released) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    expect_empty(app);
+    select_is(app, sidebar, released);
+
+    const cui_id branch_id = bridge_node(app, branch)->id;
+    const cui_id caret = cui_sidebar_part_id(branch_id, 0);
+    const cui_id projects_id = bridge_node(app, projects)->id;
+    const cui_id released_id = bridge_node(app, released)->id;
+    assert(!semantic_for(app, projects_id) && !semantic_for(app, released_id));
+    const cui_bridge_rect toggle = part_bounds(app, caret);
+    click(app, toggle);
+    click(app, toggle);
+    step(app);
+    disclosure(app, sidebar, branch, false, true, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    disclosure(app, sidebar, branch, true, false, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3);
+    expect_empty(app);
+    branch_open_is(app, branch, false);
+    assert(!semantic_for(app, released_id));
+    select_is(app, sidebar, released);
+
+    assert(cui_queue_accessibility_action(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    disclosure(app, sidebar, branch, false, true, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    expect_empty(app);
+    branch_open_is(app, branch, true);
+    branch_open_is(app, projects, true);
+    const cui_semantic *released_sem = semantic_for(app, released_id);
+    assert(released_sem && released_sem->details.level == 3 && released_sem->details.selected);
+    assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == released_id);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    step(app);
+    cui_bridge_event_ex selected;
+    assert(poll(app, &selected) == CUI_BRIDGE_OK && selected.node.slot == sidebar.slot &&
+           selected.type == CUI_BRIDGE_EVENT_CHANGE && selected.selected.slot == released.slot &&
+           selected.selected.generation == released.generation);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, released);
+    expect_empty(app);
+
+    click(app, bounds(app, branch));
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, branch);
+    branch_open_is(app, branch, true);
+    select_is(app, sidebar, branch);
+    expect_empty(app);
+    assert(cui_bridge_set_selected(app, sidebar, released) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_set_disabled(app, branch, 1) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    expect_empty(app);
+    assert(!cui_accessibility_action_supported(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_set_disabled(app, branch, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_queue_accessibility_action(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    assert(!semantic_for(app, caret) && !semantic_for(app, released_id));
+    branch_open_is(app, branch, true);
+    select_is(app, sidebar, released);
+
+    assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == released_id);
+    assert(cui_bridge_set_open(app, projects, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!semantic_for(app, released_id));
+    assert(cui_focused(app->ui) != released_id);
+    expect_empty(app);
+    select_is(app, sidebar, released);
+    assert(cui_bridge_set_open(app, projects, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    click(app, bounds(app, released));
+    step(app);
+    assert(cui_bridge_node_remove(app, projects) == CUI_BRIDGE_OK);
+    select_is(app, sidebar, (cui_bridge_node){0});
+    assert(cui_bridge_set_selected(app, sidebar, released) == CUI_BRIDGE_STALE_HANDLE);
+    /* The Sidebar Change is history. The removed Item's queued Click is stale. */
+    assert(poll(app, &selected) == CUI_BRIDGE_OK && selected.node.slot == sidebar.slot &&
+           selected.type == CUI_BRIDGE_EVENT_CHANGE && selected.selected.slot == released.slot &&
+           selected.selected.generation == released.generation);
+    step(app);
+    assert(!semantic_for(app, caret));
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_hierarchy_capacity(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "navigation");
+    cui_bridge_node broad = add(app, sidebar, CUI_BRIDGE_ITEM, "broad");
+    cui_bridge_node icon = add(app, broad, CUI_BRIDGE_ICON, "optional-icon");
+    assert(cui_bridge_set_text(app, icon, "folder") == CUI_BRIDGE_OK);
+    for (size_t i = 0; i < 64; i++) {
+        char key[24];
+        snprintf(key, sizeof key, "child-%zu", i);
+        (void)add(app, broad, CUI_BRIDGE_ITEM, key);
+    }
+    cui_bridge_node untouched = {70, 22};
+    assert(cui_bridge_node_create(app, broad, CUI_BRIDGE_ITEM, "child-64", &untouched) ==
+           CUI_BRIDGE_CAPACITY);
+    cui_bridge_node deep = add(app, sidebar, CUI_BRIDGE_ITEM, "deep");
+    for (size_t i = 1; i < BRIDGE_SIDEBAR_DEPTH_LIMIT; i++) {
+        char key[24];
+        snprintf(key, sizeof key, "deep-%zu", i);
+        assert(cui_bridge_set_open(app, deep, 1) == CUI_BRIDGE_OK);
+        deep = add(app, deep, CUI_BRIDGE_ITEM, key);
+    }
+    assert(cui_bridge_node_create(app, deep, CUI_BRIDGE_ITEM, "one-too-many", &untouched) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(untouched.slot == 70 && untouched.generation == 22);
+    assert(cui_bridge_set_visual_size(app, sidebar, 1100, 300) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
+static void test_offscreen_branch_extent(void) {
+    cui_bridge_app *app = make_app();
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node sidebar = add(app, root, CUI_BRIDGE_SIDEBAR, "navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 240, 120) == CUI_BRIDGE_OK);
+    for (size_t i = 0; i < 20; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Page %zu", i);
+        cui_bridge_node page = add(app, sidebar, CUI_BRIDGE_ITEM, name);
+        assert(cui_bridge_set_text(app, page, name) == CUI_BRIDGE_OK);
+    }
+    cui_bridge_node branch = add(app, sidebar, CUI_BRIDGE_ITEM, "Reports");
+    (void)add(app, branch, CUI_BRIDGE_ITEM, "Weekly");
+    (void)add(app, branch, CUI_BRIDGE_ITEM, "Annual");
+    step(app);
+    step(app);
+    cui_bridge_node_record *owner = bridge_node(app, sidebar);
+    cui_id branch_id = bridge_node(app, branch)->id;
+    assert(!semantic_for(app, branch_id));
+    const size_t branch_index = owner->sidebar_state.count - 1;
+    const float closed = owner->sidebar_state.cache[branch_index].height;
+    assert(cui_bridge_set_open(app, branch, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!semantic_for(app, branch_id));
+    assert(owner->sidebar_state.cache[branch_index].height > closed);
+    assert(owner->sidebar_state.scroll.y == 0);
+    assert(cui_bridge_set_open(app, branch, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(owner->sidebar_state.cache[branch_index].height == closed);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_pinned_regions();
     test_compact_rail();
+    test_hierarchy();
+    test_hierarchy_capacity();
+    test_offscreen_branch_extent();
 }

@@ -167,7 +167,7 @@ The browser gallery forwards pixel wheel deltas as precise CUI scroll events for
 Create the Sidebar and its navigation Items normally. Use
 `cui_bridge_sidebar_slot_create_v1` to add one optional Column at each pinned
 edge. The slots use the app's normal node and key ownership and sit outside the
-64-Item body limit. Author Row, Column, Label, Icon, Avatar and Button descendants.
+64 top-level body Items. Author Row, Column, Label, Icon, Avatar and Button descendants.
 
 ```c
 cui_bridge_node footer, account;
@@ -214,12 +214,44 @@ if (status == CUI_BRIDGE_OK)
     status = cui_bridge_set_visual_size(app, artwork, 16, 16);
 ```
 
-The slots and Item artwork are available in retained C. The language builders
-offer flat Items. Hierarchical retained Items and physical screen-reader
-acceptance remain open.
+### Group routes under an Item
+
+Use the regular Item constructor below another Item. Set the parent open once
+to start with its children visible. The app can select any descendant with
+`cui_bridge_set_selected`, including one in a closed group.
+
+```c
+cui_bridge_node activity;
+cui_bridge_status status = cui_bridge_node_create(
+    app, projects, CUI_BRIDGE_ITEM, "activity", &activity);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, activity, "Activity");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_open(app, projects, 1);
+```
+
+The row opens its route. The separate caret expands or collapses its children.
+Icon mode displays the top-level Items while keeping descendant selection and
+expansion for when the rail reopens. Disabling a branch disables its
+descendant rows and carets. Removing a selected Item or its ancestor clears
+selection.
+
+Use the existing queue after step. A caret action queues one
+`CUI_BRIDGE_VALUE_DISCLOSURE_V1` change with the Item as origin and the Sidebar
+as owner. Its payload includes the previous and new open values and the
+available input source and index. A row action queues Sidebar Change with
+the selected Item handle and then Item Click. Choose one record for routing
+the page. Programmatic setters enqueue no interaction records. The Sidebar
+virtualizes top-level branches. An open branch submits its nested Items
+together. Keep branches within the frame budget of the rest of your UI.
+
+Pinned regions, nested Items and Item artwork are available in retained C.
+The language builders offer flat Items. C exposes accessibility Focus for
+Items and Activate for their carets. Physical screen-reader acceptance
+remains open.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
-opens pages from the body and the account view from either footer. Use a C11
+opens Activity under Projects and the account view from either footer. Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)
 for platform dependencies and the compiler and linker commands for a separate

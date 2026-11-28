@@ -625,15 +625,22 @@ enum {
 };
 /* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
  * Label, Icon, Avatar or Button descendants. Slots have their own handles and
- * do not count toward the 64 scrollable Items. Icon collapse uses the compact
+ * do not count toward the 64 top-level Items. Icon collapse uses the compact
  * roles. Empty and inactive slots are omitted and keep their live handles.
  * Buttons emit ordinary Click records independently of the selected Item.
  * Disabling the Sidebar or slot disables its Buttons.
  *
- * An Item directly under the Sidebar accepts one Icon via node_create. Set a
- * catalog name or configure an owned SVG. Its artwork is decorative in both
- * layouts and an unconfigured Icon is omitted. The Item's text labels the
- * navigation target and the Item still owns activation.
+ * Sidebar Items accept child Items and one decorative Icon via node_create.
+ * A Sidebar supports 64 Items per sibling list and up to 32 Item levels within
+ * the application's node and frame budgets. A catalog name or an owned SVG
+ * supplies artwork. The Item's text labels the navigation target.
+ *
+ * Use set_open/get_open on an Item to control its branch independently of
+ * activation. A user caret change queues a DISCLOSURE notification with the
+ * Item as its origin and the Sidebar as owner. Icon collapse omits nested
+ * Items and their carets while retaining branch state and selection. Use
+ * set_selected/get_selected with any descendant Item. Row activation queues
+ * Sidebar Change and then Item Click. Programmatic setters enqueue neither.
  *
  * Call between steps on the owner thread. Output is unchanged on failure. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *,

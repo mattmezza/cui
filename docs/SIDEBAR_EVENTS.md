@@ -198,3 +198,28 @@ accessibility activation and consumption, old-before-new ordering, typed-only
 and legacy-only paths, omitted handlers, inert/layout-only work, invalid arguments,
 and copied payload lifetime. Existing Sidebar and Settings regressions remain
 part of the bounded verification.
+
+## Retained C navigation
+
+Create Items under a Sidebar or under another of its Items. Use
+`cui_bridge_set_open` for app-driven branch expansion and
+`cui_bridge_set_selected` for app-driven routing. These setters update
+retained state quietly. A row click queues the Sidebar Change with its
+selected descendant handle, then the Item Click. It preserves branch
+expansion.
+
+A caret activation commits the bridge-owned open value during the step.
+Each change queues a Disclosure V1 record with the branch Item as origin,
+the Sidebar as owner, previous and expanded booleans, and available input
+source and index. Read it with `cui_bridge_poll_value_notification_v1`
+and `CUI_BRIDGE_VALUE_DISCLOSURE_V1`. The extended legacy poll exposes
+the expanded value in the Item Change's checked field. Both polls drain
+the same queue. Reading them applies no input or state change.
+
+Closing a branch or collapsing to Icon mode omits its nested interaction
+targets and retains descendant handles. Carets accept targeted
+accessibility Activate. Item rows support accessibility Focus and ordinary
+keyboard activation. A disabled branch disables its caret and descendant
+targets. Subtree removal clears a contained selected Item and skips queued
+records whose origin was removed. A queued Change with a surviving Sidebar
+origin retains its historical selected handle.

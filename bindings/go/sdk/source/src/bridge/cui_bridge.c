@@ -10,6 +10,7 @@
 #include "../core/cui_text_paint_internal.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_dialog_composition_styled.h"
+#include "cui/cui_form_events.h"
 #include "cui/cui_kbd.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
@@ -3438,6 +3439,23 @@ cui_bridge_status cui_bridge_set_suppressed_edit_keys_v1(
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_input_set_submit_notifications_v1(
+    cui_bridge_app *app, cui_bridge_node field, uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, field, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_INPUT_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
+    for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
+        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
+            return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->input_submit_notifications = enabled != 0;
+    return CUI_BRIDGE_OK;
+}
+
 static bool bridge_input_layout_valid(const cui_bridge_input_layout_v1 *layout) {
     return layout->struct_size == sizeof *layout &&
            layout->schema_version == CUI_BRIDGE_INPUT_LAYOUT_V1 && !layout->reserved &&
@@ -5250,8 +5268,8 @@ typedef struct {
     uint32_t slot, dialog_action;
     cui_bridge_node dialog;
 } bridge_click_binding;
-static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint32_t slot,
-                                                      uint64_t frame,
+static cui_bridge_event_payload *bridge_enqueue_event(cui_bridge_app *app, uint32_t slot,
+                                                      uint64_t frame, cui_bridge_event_type type,
                                                       cui_bridge_event_payload payload) {
     if (app->event_count == app->max_events) {
         app->frame_error = CUI_BRIDGE_CAPACITY;
@@ -5262,10 +5280,16 @@ static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint3
     payload.node_kind = node->kind;
     app->event_payloads[tail] = payload;
     app->events[tail] = (cui_bridge_event){
-        .type = CUI_BRIDGE_EVENT_CLICK, .node = {slot, node->generation}, .frame_sequence = frame};
+        .type = type, .node = {slot, node->generation}, .frame_sequence = frame};
     app->event_count++;
     return &app->event_payloads[tail];
 }
+static cui_bridge_event_payload *bridge_enqueue_click(cui_bridge_app *app, uint32_t slot,
+                                                      uint64_t frame,
+                                                      cui_bridge_event_payload payload) {
+    return bridge_enqueue_event(app, slot, frame, CUI_BRIDGE_EVENT_CLICK, payload);
+}
+
 static uint32_t bridge_button_evidence(const cui_button_click_event *event, uint32_t *source,
                                        uint32_t *index) {
     cui_component_event_metadata activation;
@@ -5755,6 +5779,69 @@ static cui_id bridge_input_group_field_id(cui_id id) {
     return id | (UINT64_C(1) << 61);
 }
 
+_Static_assert(sizeof(cui_bridge_input_submit_notice_v1) <= sizeof(cui_bridge_table_notification_v1) &&
+                   _Alignof(cui_bridge_input_submit_notice_v1) <=
+                       _Alignof(cui_bridge_table_notification_v1),
+               "Input submit must preserve the V1 payload union");
+_Static_assert((unsigned)CUI_MOD_SHIFT == CUI_BRIDGE_MOD_SHIFT &&
+                   (unsigned)CUI_MOD_CTRL == CUI_BRIDGE_MOD_CTRL &&
+                   (unsigned)CUI_MOD_ALT == CUI_BRIDGE_MOD_ALT &&
+                   (unsigned)CUI_MOD_META == CUI_BRIDGE_MOD_META,
+               "Input submit preserves bridge modifier bits");
+
+static void bridge_input_submit(void *user, const cui_component_text_event *event) {
+    if (event->event.kind != CUI_COMPONENT_EVENT_SUBMIT)
+        return;
+    const cui_bridge_node_record *node = user;
+    cui_bridge_app *app = node->owner;
+    if (app->event_count == app->max_events) {
+        app->frame_error = CUI_BRIDGE_CAPACITY;
+        return;
+    }
+
+    const cui_component_event_metadata *metadata = &event->event;
+    cui_bridge_input_submit_notice_v1 notice = {0};
+    if ((metadata->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) &&
+        metadata->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD) {
+        notice.source = CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1;
+        notice.flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    }
+    size_t count;
+    const cui_event *events = cui_frame_events(app->ui, &count);
+    if (events && (metadata->flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
+        metadata->event_index < count && metadata->event_index <= UINT32_MAX) {
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        notice.event_index = (uint32_t)metadata->event_index;
+        notice.modifiers = events[metadata->event_index].modifiers &
+                           (CUI_BRIDGE_MOD_SHIFT | CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_ALT |
+                            CUI_BRIDGE_MOD_META);
+    }
+
+    cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT};
+    if (event->has_text) {
+        size_t length = event->text.length;
+        if (length > 4096) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
+        if (length) {
+            payload.text = malloc(length + 1);
+            if (!payload.text) {
+                app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+                return;
+            }
+            memcpy(payload.text, event->text.data, length);
+            payload.text[length] = 0;
+            payload.text_length = (uint32_t)length;
+        }
+        notice.flags |= CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1;
+    }
+    payload.notification.input_submit = notice;
+    if (!bridge_enqueue_event(app, node->own_slot, metadata->frame_sequence, CUI_BRIDGE_EVENT_SUBMIT,
+                              payload))
+        free(payload.text);
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     cui_input_group_addon addons[64];
@@ -5775,9 +5862,14 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                        .name = cui_string(node->key),
                                        .placeholder = cui_string(node->detail),
                                        .input = {.disabled = node->disabled}};
-    cui_input_group_result result =
-        cui_input_group(app->ui, node->id, bridge_input_group_field_id(node->id), &app->theme,
-                        node->edit, &node->input_group_state, addons, count, options);
+    cui_id field = bridge_input_group_field_id(node->id);
+    cui_input_group_result result = node->input_submit_notifications
+        ? cui_input_group_events(app->ui, node->id, field, &app->theme, node->edit,
+                                 &node->input_group_state, addons, count, options,
+                                 (cui_input_group_handler){.on_text = bridge_input_submit,
+                                                           .user = node}).control
+        : cui_input_group(app->ui, node->id, field, &app->theme, node->edit,
+                          &node->input_group_state, addons, count, options);
     if (result.error != CUI_FORM_OK || result.input.error != CUI_EDIT_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     if (result.input.changed)
@@ -8701,9 +8793,14 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_BADGE) {
         cui_badge(app->ui, node->id, &app->theme, cui_string(node->text));
     } else if (node->kind == CUI_BRIDGE_INPUT) {
-        cui_input_result result =
-            cui_input_ex(app->ui, node->id, &app->theme, cui_string(node->text), node->edit,
-                         &node->input_state, bridge_input_options(node));
+        cui_str name = cui_string(node->text);
+        cui_input_options options = bridge_input_options(node);
+        cui_input_result result = node->input_submit_notifications
+            ? cui_input_events(app->ui, node->id, &app->theme, name, node->edit,
+                               &node->input_state, options,
+                               (cui_component_text_handler){bridge_input_submit, node}).control
+            : cui_input_ex(app->ui, node->id, &app->theme, name, node->edit,
+                           &node->input_state, options);
         if (result.changed)
             bridge_change(app, slot);
         if (result.error != CUI_EDIT_OK)
@@ -9179,7 +9276,7 @@ uint32_t cui_bridge_notification_versions(void) {
 static const uint32_t bridge_supported_value_payloads =
     BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |
     CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
-    CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+    CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -9202,7 +9299,9 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         uint32_t index = app->event_head;
         cui_bridge_event event = app->events[index];
         cui_bridge_event_payload payload = app->event_payloads[index];
-        if (!bridge_node(app, event.node)) {
+        if (!bridge_node(app, event.node) ||
+            (event.type == CUI_BRIDGE_EVENT_SUBMIT &&
+             !(enabled_payloads & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1))) {
             bridge_consume_event(app);
             continue;
         }
@@ -9222,7 +9321,8 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         value.schema_version = CUI_BRIDGE_NOTIFICATION_V1;
         value.kind = event.type == CUI_BRIDGE_EVENT_CLICK   ? CUI_BRIDGE_NOTIFY_ACTIVATE
                      : event.type == CUI_BRIDGE_EVENT_CLOSE ? CUI_BRIDGE_NOTIFY_LIFECYCLE
-                                                            : CUI_BRIDGE_NOTIFY_CHANGE;
+                     : event.type == CUI_BRIDGE_EVENT_SUBMIT ? CUI_BRIDGE_NOTIFY_SUBMIT
+                                                             : CUI_BRIDGE_NOTIFY_CHANGE;
         uint32_t payload_bit = 1u << payload.payload_kind;
         value.payload_kind =
             (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)

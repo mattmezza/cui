@@ -7,6 +7,7 @@ Input, Textarea, Editor, Input Group and NumberInput can reserve individual
 editing key combinations per field in retained C, Python, JavaScript,
 TypeScript, Go and Rust.
 [Keyboard configuration](INPUT.md#default-keyboard-editing)
+· [Retained Input and InputGroup submits](INPUT_SUBMIT.md)
 
 | Kind | Native CUI renderer | State and events | Current limit |
 | --- | --- | --- | --- |

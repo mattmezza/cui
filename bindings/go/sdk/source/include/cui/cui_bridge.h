@@ -943,7 +943,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_suppressed_edit_keys_v1(
 typedef enum {
     CUI_BRIDGE_EVENT_CLICK = 1,
     CUI_BRIDGE_EVENT_CHANGE = 2,
-    CUI_BRIDGE_EVENT_CLOSE = 3
+    CUI_BRIDGE_EVENT_CLOSE = 3,
+    CUI_BRIDGE_EVENT_SUBMIT = 4 /* Only when capture is enabled for a field. */
 } cui_bridge_event_type;
 typedef enum {
     CUI_BRIDGE_SURFACE_ACCEPTED = 1,
@@ -970,6 +971,7 @@ typedef struct {
 #define CUI_BRIDGE_NOTIFY_ACTIVATE 1u
 #define CUI_BRIDGE_NOTIFY_CHANGE 2u
 #define CUI_BRIDGE_NOTIFY_LIFECYCLE 3u
+#define CUI_BRIDGE_NOTIFY_SUBMIT 4u
 #define CUI_BRIDGE_PAYLOAD_NONE 0u
 #define CUI_BRIDGE_PAYLOAD_BOOLEAN 1u
 #define CUI_BRIDGE_PAYLOAD_SCALAR 2u    /* opt-in only; old V1 poll returns LEGACY */
@@ -989,6 +991,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_COMMAND 16u          /* opt-in Command change or Item activation */
 #define CUI_BRIDGE_PAYLOAD_TREE 17u             /* opt-in Tree selection or expansion change */
 #define CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION 18u  /* opt-in Tree Item invocation */
+#define CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT 19u    /* opt-in Input or InputGroup submission */
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1108,6 +1111,14 @@ typedef struct {
     cui_bridge_node tree;
     uint32_t source, flags, event_index;
 } cui_bridge_tree_activation_notice_v1;
+#define CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1 (1u << 3)
+/* An Input or InputGroup SUBMIT. Source and event_index use the
+ * CUI_BRIDGE_ACTIVATION_HAS_* flags. Modifiers are the CUI_BRIDGE_MOD_*
+ * bits of the indexed Enter key. HAS_TEXT distinguishes an available
+ * empty value from redacted text. The UTF-8 snapshot is copied separately. */
+typedef struct {
+    uint32_t source, flags, event_index, modifiers;
+} cui_bridge_input_submit_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1125,6 +1136,7 @@ typedef union {
     cui_bridge_command_notice_v1 command;
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
+    cui_bridge_input_submit_notice_v1 input_submit;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1133,14 +1145,15 @@ typedef struct {
     uint64_t frame_sequence;
     uint32_t text_length; /* excluding NUL; text copied separately */
     cui_bridge_notification_value_v1 payload;
-    cui_bridge_event_ex legacy; /* complete old scalar/handle snapshot */
+    cui_bridge_event_ex legacy; /* complete extended-queue snapshot */
 } cui_bridge_notification_v1;
 CUI_BRIDGE_API uint32_t cui_bridge_notification_v1_size(void);
 /* Bit0 advertises V1. Optional symbol lookup supports older libraries. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_versions(void);
 /* Drains the SAME queue as old polling, never broadcasts or dispatches callbacks.
  * Exact struct_size required. CAPACITY changes only required_capacity; a live
- * event stays queued, but preceding stale origins may already have been freed.
+ * event stays queued, but preceding stale origins or unrequested new records
+ * may already have been freed.
  * Other failures/EMPTY preserve all outputs. Success copies complete text plus
  * NUL, then consumes once. Payloads are notifications of existing behavior, never
  * requests. No source/index/evidence is invented; flags mark frame presence only.
@@ -1168,6 +1181,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_COMMAND_V1 (1u << CUI_BRIDGE_PAYLOAD_COMMAND)
 #define CUI_BRIDGE_VALUE_TREE_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE)
 #define CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 (1u << CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION)
+#define CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 (1u << CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1197,10 +1211,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * TREE_ACTIVATION: a typed ACTIVATE view of an Item Click recorded only when
  * its Tree has enabled row activation. Unrequested Item Clicks have payload
  * NONE and a zeroed union.
+ * INPUT_SUBMIT: per-Enter text and keyboard evidence when capture is enabled.
+ * Original V1 and masks without this bit consume and skip SUBMIT records.
  * Capability queries may include additional bits. Request only understood bits. */
 CUI_BRIDGE_API uint32_t cui_bridge_notification_value_payloads_v1(void);
 /* Unsupported mask bits/invalid size fail before queue cleanup or consumption.
- * Unrequested categories retain their original projection; existing tags stay unchanged.
+ * Existing categories retain their original projections when unrequested.
  * Capacity/lifetime/output rules match cui_bridge_poll_notification_v1. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_value_notification_v1(
     cui_bridge_app *, uint32_t struct_size, uint32_t enabled_payloads,
@@ -1217,6 +1233,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_value_notification_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridge_app *,
                                                                        cui_bridge_node tree,
                                                                        uint32_t enabled);
+
+/* Enable SUBMIT notifications for an Input or InputGroup between steps.
+ * Accepts 0 or 1. Default is off. Settings-owned fields are excluded.
+ * Each eligible non-repeated Enter copies the text at submission into the
+ * existing queue. Those records precede the field's final aggregate CHANGE.
+ * Disabling capture leaves pending records intact. poll_event_ex returns
+ * SUBMIT for opted-in fields. Use the value poll and INPUT_SUBMIT mask
+ * for input evidence. No setter, poll or observer changes input acceptance. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_submit_notifications_v1(
+    cui_bridge_app *, cui_bridge_node field, uint32_t enabled);
 
 typedef struct {
     uint32_t struct_size; /* Must equal cui_bridge_options_size(). */

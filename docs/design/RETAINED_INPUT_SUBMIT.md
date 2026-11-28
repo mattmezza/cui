@@ -3,7 +3,8 @@
 Reviewed against `a9dd65c5`. Immediate C already exposes eligible Enter
 submissions through [Input events](../TEXT_INPUT_STYLED_EVENTS.md) and
 [InputGroup events](../INPUT_GROUP_EVENTS.md). This checkpoint proposes an
-opt-in retained submission notification using the existing queue.
+opt-in retained submission notification using the existing queue. The C slice
+is implemented. Language binding slices remain open. [C guide](../INPUT_SUBMIT.md)
 
 | Surface | State, results and timing today | Ownership and forwarding |
 | --- | --- | --- |

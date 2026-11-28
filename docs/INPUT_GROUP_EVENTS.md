@@ -86,8 +86,9 @@ progress before capacity error, readonly addons, disabled/loading, custom childr
 missing handlers, invalid admission, actual passive/inert scopes and deferred
 omission. Existing `form`, `form_base_only`, `input`, `text_input_events` remain
 regressions through `scripts/test_local.py`. No browser or full-family parity claim.
-Bridge and language wrappers retain existing queued generic text notifications;
-this does not expose synchronous typed addon/per-event handlers through bindings.
+The [retained C Submit event](INPUT_SUBMIT.md) copies the nested Input value
+at each eligible Enter. The language builders keep their existing queued
+Change and addon Click events.
 
 Focused regressions inspect committed/preedit draw commands, secret semantics,
 custom model-offset hit testing, forbidden custom presentation, actual owner state

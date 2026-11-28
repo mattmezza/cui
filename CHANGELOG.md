@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Input and InputGroup can opt into typed Submit notifications
+  with the text at each eligible Enter. Existing Change delivery is preserved.
+
 - Input, Textarea, Editor, Input Group and NumberInput support exact per-field
   shortcut overrides in retained C, Python, JavaScript, TypeScript, Go and Rust.
   Their headless hosts can queue Home/End, Page Up/Down, Backspace/Delete and

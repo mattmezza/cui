@@ -18,7 +18,7 @@ static cui_bridge_status next_scalar(cui_bridge_app *app,
 }
 ```
 
-Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE and TREE_ACTIVATION. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
+Dynamic consumers resolve the two optional symbols before calling them. With an older library, retain old APIs or report the capability as unavailable while leaving the queue intact. The category query advertises SCALAR, TEXT, SELECTION, ATTACHMENT_ACTION, DIALOG_ACTION, DIALOG_CLOSE, COMBOBOX, MENU_COMMAND, DATE, TIME, COLOR_RGBA, COMMAND, TREE, TREE_ACTIVATION and INPUT_SUBMIT. Each bit is `1u << payload_tag`. Request only categories understood by your decoder. Attachment emits ACTIVATE with a typed action and optional evidence. Owning value polling is available in [Python](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md), [JavaScript and TypeScript](BRIDGE_VALUE_NOTIFICATIONS_JS.md), [Go](BRIDGE_VALUE_NOTIFICATIONS_GO.md) and [Rust](BRIDGE_VALUE_NOTIFICATIONS_RUST.md). Rust static builds use the paired SDK and dynamic builds negotiate exports. Existing V1 manual methods retain their initial typed allowlist. The component polls take the same events with typed Attachment actions enabled. Bundled Go and Rust SDK source snapshots include the C API. [Attachment actions](ATTACHMENT_EVENTS.md#retained-actions)
 
 ## Complete scalar producer allowlist
 
@@ -39,7 +39,15 @@ Input, Textarea, Editor and InputGroup emit CHANGE / TEXT only when their existi
 
 Text classification occurs only after the existing enqueue copy succeeds; allocation/queue failure behavior is unchanged. A later setter changes the model without rewriting queued bytes or producing an event of its own. Old V1 and unrequested TEXT masks still return the complete LEGACY text. Textarea/Editor do not gain secure masking. The bridge currently exposes no masked/password configuration and copies underlying plain model bytes; direct C Input facade redaction does not carry over. OTP, Speech and TextView remain LEGACY. Future secure support must address both typed and legacy queued copies before exposing a security option; this API makes no secure-text promise.
 
-The public bridge key enum lacks Backspace/Delete/select-all keys, so the portable fixture cannot prove deletion-to-empty through that input surface. It tests initial empty model/setter silence instead of fabricating an empty edit event. The general V1 empty-text capacity contract remains one byte for NUL.
+The portable key queue supports Backspace, Delete and Ctrl+A. An empty copied string requires one byte for NUL.
+
+## Input and InputGroup submission
+
+Retained C can enable a separate record for each eligible Enter, with the
+text at the moment it was submitted. The existing aggregate Change still
+carries the final text. Request INPUT_SUBMIT in the value poll to receive
+the typed keyboard evidence. The producer is off by default.
+[Enable Submit and run a C example](INPUT_SUBMIT.md)
 
 ## Complete selection producer allowlist
 

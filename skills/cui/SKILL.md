@@ -459,7 +459,10 @@ key chords on Input, Textarea, Editor, Input Group and NumberInput. Empty
 restores defaults. Python, JS/TS and Rust use `supports_edit_shortcuts` and
 `suppress_edit_keys`. Go uses `SupportsEditShortcuts` and `SuppressEditKeys`.
 Use the provider probe before configuring a field. `docs/INPUT.md` has runnable
-examples and the exclusions for composed controls. Editable NumberInput
+examples and the exclusions for composed controls. `docs/INPUT_SUBMIT.md`
+shows how retained C can opt into Submit with text at Enter on Input and
+InputGroup. Submit wrappers are pending in the five language bindings.
+Editable NumberInput
 shares horizontal word keys and uses Up/Down to step. Single-line Input keeps
 its caret in place on Up/Down. Textarea
 navigates visual rows and keeps a full-width wrap caret and its IME anchor inside

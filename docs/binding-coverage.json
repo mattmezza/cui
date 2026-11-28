@@ -698,7 +698,8 @@
       },
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout.",
-        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
+        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
+        "Opt-in retained C submits copy the field value at each eligible Enter. Language builders offer Change delivery. Their Submit API is pending."
       ]
     },
     {
@@ -711,7 +712,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
+        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
+        "Opt-in retained C submits copy the field value at each eligible Enter. Language builders offer Change delivery. Their Submit API is pending."
       ]
     },
     {

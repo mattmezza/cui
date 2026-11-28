@@ -405,11 +405,9 @@ static void time_field_ime(cui_sdl3 *s, bool ordered) {
     assert(cui_get_text_input_config(ui, &input) && input.owner == minute);
     assert(cui_sdl3_poll(s, ui));
 
-    SDL_Event update = {.type = SDL_EVENT_TEXT_EDITING};
-    SDL_Event clear = {.type = SDL_EVENT_TEXT_EDITING};
-    SDL_Event commit = {.type = SDL_EVENT_TEXT_INPUT};
-    clear.edit.text = "";
-    update.edit.text = commit.text.text = "٢١";
+    SDL_Event update = {.edit = {.type = SDL_EVENT_TEXT_EDITING, .text = "٢١"}};
+    SDL_Event clear = {.edit = {.type = SDL_EVENT_TEXT_EDITING, .text = ""}};
+    SDL_Event commit = {.text = {.type = SDL_EVENT_TEXT_INPUT, .text = "٢١"}};
     assert(SDL_PushEvent(&update) && cui_sdl3_poll(s, ui));
     time_field_frame(ui, &field, "٢١", 30, 0);
     assert(SDL_PushEvent(&clear) && cui_sdl3_poll(s, ui));
@@ -426,21 +424,28 @@ static void time_field_ime(cui_sdl3 *s, bool ordered) {
     update.edit.text = commit.text.text = "٥٥";
     assert(SDL_PushEvent(&update) && SDL_PushEvent(&clear) && cui_sdl3_poll(s, ui));
     time_field_frame(ui, &field, NULL, 42, 2);
-    SDL_Event lost = {.type = SDL_EVENT_WINDOW_FOCUS_LOST};
+    SDL_Event lost = {.window = {.type = SDL_EVENT_WINDOW_FOCUS_LOST}};
     assert(SDL_PushEvent(&lost) && SDL_PushEvent(&commit) && cui_sdl3_poll(s, ui));
     time_field_frame(ui, &field, NULL, 42, 2);
-    SDL_Event gained = {.type = SDL_EVENT_WINDOW_FOCUS_GAINED};
+    SDL_Event gained = {.window = {.type = SDL_EVENT_WINDOW_FOCUS_GAINED}};
     assert(SDL_PushEvent(&gained) && cui_sdl3_poll(s, ui));
     time_field_frame(ui, &field, NULL, 42, 2);
     if (ordered) {
         assert(SDL_PushEvent(&update) && SDL_PushEvent(&clear) && cui_sdl3_poll(s, ui));
         time_field_frame(ui, &field, NULL, 42, 2);
-        SDL_Event left = {.type = SDL_EVENT_KEY_DOWN};
-        left.key.key = SDLK_LEFT;
+        assert(cui_get_text_input_config(ui, &input) && input.owner == minute);
+        uint64_t minute_generation = input.generation;
+        /* Initialize the keyboard member so SDL receives a bare, nonrepeat key. */
+        SDL_Event left = {.key = {.type = SDL_EVENT_KEY_DOWN,
+                                  .scancode = SDL_SCANCODE_LEFT,
+                                  .key = SDLK_LEFT,
+                                  .down = true}};
         assert(SDL_PushEvent(&left) && SDL_PushEvent(&commit) && cui_sdl3_poll(s, ui));
         time_field_frame(ui, &field, NULL, 42, 2);
         assert(field.value.hour == 9 && cui_focused(ui) == 20 &&
-               cui_get_text_input_config(ui, &input) && input.owner != minute);
+               cui_get_text_input_config(ui, &input) &&
+               input.owner == cui_time_segment_id(20, CUI_TIME_FIELD_HOUR_V1) &&
+               input.generation != minute_generation);
     }
     cui_focus(ui, 0);
     time_field_frame(ui, &field, NULL, 42, 2);

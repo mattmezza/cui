@@ -6291,7 +6291,8 @@
             "tests/unit/test_sdl3.c",
             "tests/unit/test_time_field_v1.c",
             "docs/IME.md"
-          ]
+          ],
+          "scope": "After preedit clears, injected SDL3 Left and commit in the same poll retire the old segment. Portable C covers the same transitions in one frame and across frames, then checks that the new session commits and notifies once. Physical IME remains open."
         },
         {
           "name": "keyboard/semantic segments",

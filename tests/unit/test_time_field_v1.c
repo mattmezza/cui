@@ -1257,6 +1257,43 @@ static void ordered_composition(void) {
     cui_destroy(f.ui);
 }
 
+static void ordered_cleared_preedit_after_navigation(void) {
+    for (unsigned split = 0; split < 2; ++split) {
+        fixture f;
+        init(&f, true);
+        f.options.flags = CUI_TIME_FIELD_IME_V1;
+        f.state.segment = CUI_TIME_FIELD_MINUTE_V1;
+        ordered_observer observer = {f.ui, 20, &f.time, 0};
+        assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+        cui_focus(f.ui, 20);
+        assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+        cui_text_input_state minute, hour;
+        assert(cui_get_text_input_config(f.ui, &minute) &&
+               minute.owner == cui_time_segment_id(20, CUI_TIME_FIELD_MINUTE_V1));
+
+        assert(offer(&f, minute, CUI_EVENT_COMPOSITION_UPDATE, cui_string("55"), false));
+        assert(offer(&f, minute, CUI_EVENT_COMPOSITION_CANCEL, (cui_str){0}, true));
+        if (split)
+            assert(!ordered_ime_frame(&f, &observer, NULL).changed);
+        key(&f, CUI_KEY_LEFT, 0);
+        assert(offer(&f, minute, CUI_EVENT_COMPOSITION_COMMIT, cui_string("55"), false));
+        cui_time_field_result_v1 result = ordered_ime_frame(&f, &observer, NULL);
+        assert(!result.changed && !result.rejected_count && !observer.calls && f.time.hour == 9 &&
+               f.time.minute == 30);
+        assert(cui_focused(f.ui) == 20 && cui_get_text_input_config(f.ui, &hour) &&
+               hour.owner == cui_time_segment_id(20, CUI_TIME_FIELD_HOUR_V1) &&
+               hour.generation != minute.generation);
+        assert(!offer(&f, minute, CUI_EVENT_COMPOSITION_COMMIT, cui_string("55"), false));
+
+        assert(offer(&f, hour, CUI_EVENT_COMPOSITION_UPDATE, cui_string("08"), false));
+        assert(offer(&f, hour, CUI_EVENT_COMPOSITION_COMMIT, cui_string("08"), false));
+        result = ordered_ime_frame(&f, &observer, NULL);
+        assert(result.changed && result.change_count == 1 && !result.rejected_count &&
+               observer.calls == 1 && f.time.hour == 8 && f.time.minute == 30);
+        cui_destroy(f.ui);
+    }
+}
+
 static void ordered_budget(void) {
     fixture f;
     init(&f, true);
@@ -1458,6 +1495,7 @@ int main(void) {
     ordered_public();
     ordered_pointer_and_discard();
     ordered_composition();
+    ordered_cleared_preedit_after_navigation();
     ordered_accessibility_focus();
     ordered_budget();
     composition_edits(true, CUI_DESIGN_XL);

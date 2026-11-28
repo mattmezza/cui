@@ -175,8 +175,12 @@ Native headless Numeric/OTP tests cover filtering, trailing payload, callback
 counts, caller capacity, source replacement and stale-focus rejection. Injected
 SDL events check scalar-to-byte conversion with an emoji and an accented
 scalar. The ordinary and ordered SDL TimeField paths cover empty editing and
-committed text in one poll and across polls. Tests also cover window focus loss
-and a queued ordered commit after the selected segment changes. Headless
+committed text in one poll and across polls. Native event tests cover window
+focus loss and a Left key followed by a delayed commit in the same poll.
+Portable ordered tests run the clear, key and commit in one frame and with the
+clear in the preceding frame. They verify that the old commit leaves the value
+and change count unchanged and that the newly selected segment accepts a fresh
+composition. Headless
 Chromium exercises the per-segment and ordered TimeField paths, including
 preedit, commit, rejection, cancellation, and retired browser proxy events.
 Physical IME interaction and system candidate UI require platform qualification.

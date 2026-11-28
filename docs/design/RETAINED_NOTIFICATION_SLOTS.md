@@ -130,3 +130,35 @@ event queue, close and reopening, stale child handles and callback release
 after removal. The [Reports workspace](../../bindings/rust/examples/notification_composition.rs)
 runs with bundled and shared providers. An older shared provider verifies the
 single-Button fallback.
+
+## Inline Alerts, groups, disclosure and ratings
+
+The existing slot renderer clips child content to the card and uses the
+current retained reducers. The following additions use this same path.
+
+| Descendant | State and events | Fit inside a card |
+| --- | --- | --- |
+| Alert | Owns copied text and emits no interaction event. | Inline information banner with themed content. |
+| GroupBox | Owns the child subtree. Children keep their own state and events. | Labeled inline group with ordinary padding. |
+| Collapsible | Owns its open flag. A user toggle queues its ordinary Change after reduction. Programmatic opening is silent. | Details expand within the card. Closed descendants are omitted. |
+| Rating | Owns the applied scalar. The ordinary Change and typed scalar projection share the existing queue entry. | Inline hit targets. The existing size, total and clipping rules still apply. |
+
+No new controlled acceptance or synchronous callback route is needed. Adding
+a descendant leaves the card timer, body and Close behavior with the stack.
+Reject nested global surfaces at any level. Normal parent rules, capacities
+and the separate controlled Slider ancestry rules remain authoritative.
+
+Expose a context-free optional query for the provider's supported descendant
+kinds. Return zero for unsupported or unknown kinds. A positive result means
+the kind is eligible as a descendant, with its normal factory and parent
+rules. Bindings use the original allowlist when the new query is absent, and
+reject unsupported authored trees before creating native nodes where they
+support detached authoring. The query reuses the same check as node admission
+so the two stay synchronized. A new slot factory or an out-of-band event
+would duplicate the existing ownership and queue contracts.
+
+First verify the C path and public capability with the existing bridge fixture.
+Add headless coverage for geometry, typed Rating changes, Collapsible toggles,
+disabled and omitted descendants, subtree lifetime and unsupported portals.
+Then use the same query in the five language builders and verify both current
+and older providers.

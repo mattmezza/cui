@@ -204,11 +204,18 @@ API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_co
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.
 
-**State:** Caller owns application data and options. Button style callbacks/user are borrowed through submission; surface shadow arrays are copied by value, bounded to eight layers; no callback/list persists across frames.
+**State:** Caller owns immediate Button options. Style callbacks are borrowed through submission. Shadow lists contain up to eight copied layers. Retained C and all five language builders optionally copy per-phase paint until replacement, clear or removal.
 
 **Interaction:** Returns true on activation; invoke the application action in that branch.
 
-**Usage:** For Save, call save_document only when cui_button returns true. Choose keyboard focus paint with cui_button_focus_ex for a Button, cui_button_group_focus_ex for a joined group, or cui_bridge_set_button_focus_v1 for a retained Button. Use cui_button_styled_focus_ex or cui_button_surface_focus_ex to combine the mode with style callbacks. Retained C and all five language builders join action Buttons or own single or multiple selection. Add direct Button children before setting the mode and selection. The ButtonGroup guide names the construction and polling methods for each language. Each changed activation queues a child Click followed by a copied selection Change. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
+**Usage:** For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. [Retained groups](BUTTON_GROUP.md#retained-single-and-multiple-selection-in-c)
+
+Choose keyboard focus paint with `cui_button_focus_ex` for a Button,
+`cui_button_group_focus_ex` for a joined group, or
+`cui_bridge_set_button_focus_v1` for a retained Button. Use
+`cui_button_styled_focus_ex` or `cui_button_surface_focus_ex` to combine the mode
+with style callbacks. Add direct Button children before setting the retained
+group's mode and selection.
 
 The `content` callback composes the Button's children.
 
@@ -435,11 +442,11 @@ Additional event includes: `cui/cui_message_events.h`; [observer guide](MESSAGE_
 
 **Interaction:** cui_notification_callback handles click/close/action; cui_notification_send_fn delegates system delivery to host.
 
-**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Python, JavaScript and TypeScript use notification_slot, Go uses NotificationSlot, and Rust uses create_notification_slot. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently.
+**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Probe and call cui_bridge_notification_slot_supports_kind_v1 for eligible descendants such as Alert, GroupBox, Collapsible and Rating. Python, JavaScript and TypeScript use notification_slot, Go uses NotificationSlot, and Rust uses create_notification_slot for the original set of inline controls. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently.
 
 API: `cui_notification_init`, `cui_notification_push`, `cui_notifications`, `cui_notifications_responsive`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 
-Retained slot API: `cui_bridge_notification_slot_create_v1`. [Bridge header](../include/cui/cui_bridge.h). [Composition guide](NOTIFICATION_COMPOSITION.md).
+Retained slot APIs include `cui_bridge_notification_slot_create_v1` and `cui_bridge_notification_slot_supports_kind_v1`. [Bridge header](../include/cui/cui_bridge.h). [Composition guide](NOTIFICATION_COMPOSITION.md).
 
 ## Pagination
 

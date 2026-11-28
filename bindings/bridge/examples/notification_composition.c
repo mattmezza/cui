@@ -19,15 +19,19 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
     return node;
 }
 
-static void press(cui_bridge_app *app, cui_bridge_node button) {
-    cui_bridge_rect rect;
-    check(cui_bridge_node_bounds(app, button, &rect));
+static void press_rect(cui_bridge_app *app, cui_bridge_rect rect) {
     if (rect.width <= 0 || rect.height <= 0)
         exit(1);
     float x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
     check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
     check(cui_bridge_step(app, .016f));
+}
+
+static void press(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    check(cui_bridge_node_bounds(app, node, &rect));
+    press_rect(app, rect);
 }
 
 int main(void) {
@@ -93,6 +97,12 @@ int main(void) {
                                                  "report-actions", &actions));
     (void)child(app, body, CUI_BRIDGE_LABEL, "visibility", "Visibility: private");
     (void)child(app, body, CUI_BRIDGE_CHECKBOX, "pin", "Pin this draft");
+    cui_bridge_node details = child(app, body, CUI_BRIDGE_COLLAPSIBLE, "details", "Review details");
+    cui_bridge_node checks = child(app, details, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
+    cui_bridge_node summary = child(app, checks, CUI_BRIDGE_ALERT, "summary", "Checks passed");
+    check(cui_bridge_set_detail_text(app, summary, "Ready to publish."));
+    cui_bridge_node rating = child(app, checks, CUI_BRIDGE_RATING, "rating", "Rate this draft");
+    check(cui_bridge_set_total(app, rating, 3));
     check(cui_bridge_set_gap(app, actions, 6));
     cui_bridge_node review = child(app, actions, CUI_BRIDGE_BUTTON, "review", "Review");
     check(cui_bridge_set_button_variant(app, review, CUI_BRIDGE_BUTTON_PRIMARY));
@@ -118,6 +128,30 @@ int main(void) {
     check(cui_bridge_set_text(app, heading, "Reviewing the latest draft"));
     check(cui_bridge_step(app, .016f));
     puts("Reviewing the latest draft");
+
+    press(app, details);
+    cui_bridge_event_ex disclosure;
+    char text[1];
+    uint32_t required;
+    check(cui_bridge_poll_event_ex(app, &disclosure, text, sizeof text, &required));
+    if (disclosure.type != CUI_BRIDGE_EVENT_CHANGE || disclosure.node.slot != details.slot ||
+        disclosure.node.generation != details.generation)
+        exit(1);
+
+    /* Rating star part indices start at 10. */
+    cui_bridge_rect second_star;
+    check(cui_bridge_numeric_part_bounds(app, rating, 11, &second_star));
+    press_rect(app, second_star);
+    cui_bridge_notification_v1 change;
+    check(cui_bridge_poll_value_notification_v1(app, sizeof change, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                &change, text, sizeof text, &required));
+    check(cui_bridge_get_open(app, card, &open));
+    if (change.kind != CUI_BRIDGE_EVENT_CHANGE || change.node.slot != rating.slot ||
+        change.node.generation != rating.generation ||
+        change.payload_kind != CUI_BRIDGE_PAYLOAD_SCALAR || change.payload.scalar_value != 2 ||
+        !open)
+        exit(1);
+    puts("Draft rated 2 of 3");
     cui_bridge_destroy(app);
     return 0;
 }

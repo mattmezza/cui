@@ -7,9 +7,10 @@ omitted. The columns stack their children by default, so a narrow card can
 display several actions without crowding its separate Close target.
 
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
-shows a status label, a Pin checkbox, and separate Review and Archive Buttons.
-It renders headlessly, activates Review, and updates the workspace while the
-card stays open.
+shows a status label, a Pin checkbox and separate Review and Archive Buttons.
+A details panel contains an information alert and a three-star rating. The
+example runs headlessly, activates Review and rates the draft while the card
+stays open.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
@@ -34,11 +35,22 @@ that need to fit narrow cards.
 
 Supported descendants include Row, Column, Label, Badge (including configured
 Badge), Avatar, Kbd, Tag, Icon, Image, Button, ButtonGroup, Checkbox, Switch,
-Toggle, ordinary Slider, Progress, Input, Textarea,
-NumberInput, Spinner and Skeleton. The normal parent and capacity checks still
-apply. The controlled Slider model requires Row/Column ancestry. Independently
-managed surfaces such as other Notifications, Dialogs and popup controls
-require their own placement and focus contracts.
+Toggle, ordinary Slider, Progress, Input, Textarea, NumberInput, Spinner and
+Skeleton. Retained C also accepts Alert, GroupBox, Collapsible and Rating.
+Use `cui_bridge_notification_slot_supports_kind_v1(kind)` to check eligibility
+for either slot. When loading shared providers, resolve this optional symbol
+before using the additions. A provider with only the slot factory has the
+original supported set above. Normal parent, factory and capacity checks
+still apply. The controlled Slider model requires Row/Column ancestry.
+Independently managed surfaces such as other Notifications, Dialogs and
+popup controls require their own placement and focus contracts.
+
+Use GroupBox to label a group of related controls and Collapsible to
+show details on demand. Children of a closed Collapsible keep their state
+and reappear when it opens. Alert displays an informational message without
+a handler. Rating delivers the ordinary Change or its typed scalar projection
+on the existing queue. Keyboard and touch interactions within the slot
+leave the card open.
 
 Each accepted Button Click or control Change uses the ordinary event record
 with the child as its target. Read the existing queue after the step.

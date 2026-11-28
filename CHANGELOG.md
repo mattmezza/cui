@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Notification slots accept Alert, GroupBox, Collapsible and Rating.
+  `cui_bridge_notification_slot_supports_kind_v1` reports which kinds a shared
+  C bridge can mount in either slot.
+
 - Retained C Buttons accept copied per-phase paint via
   `cui_bridge_button_set_paint_v1`. This covers standalone Buttons, joined
   group members and named Dialog and Notification actions.

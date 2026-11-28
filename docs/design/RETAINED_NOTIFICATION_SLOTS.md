@@ -162,3 +162,10 @@ Add headless coverage for geometry, typed Rating changes, Collapsible toggles,
 disabled and omitted descendants, subtree lifetime and unsupported portals.
 Then use the same query in the five language builders and verify both current
 and older providers.
+
+### Implemented expanded C slice
+
+The slot-kind query shares the C admission check. The headless workspace
+opens an inline details panel and applies a rating with its typed event while
+the card stays open. The narrow-card test also covers disabled and omitted
+descendants and removing a group with a queued Rating Change.

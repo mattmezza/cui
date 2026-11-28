@@ -416,6 +416,105 @@ static void render_slots(void) {
     cui_bridge_destroy(app);
 }
 
+static void expanded_slot_content(void) {
+    const cui_bridge_kind eligible[] = {
+        CUI_BRIDGE_COLUMN,    CUI_BRIDGE_BUTTON,      CUI_BRIDGE_BADGE_CONFIGURED, CUI_BRIDGE_ALERT,
+        CUI_BRIDGE_GROUP_BOX, CUI_BRIDGE_COLLAPSIBLE, CUI_BRIDGE_RATING,
+    };
+    for (size_t i = 0; i < sizeof eligible / sizeof eligible[0]; ++i)
+        assert(cui_bridge_notification_slot_supports_kind_v1(eligible[i]) == 1);
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_DIALOG) == 0);
+    assert(cui_bridge_notification_slot_supports_kind_v1(CUI_BRIDGE_NOTIFICATION) == 0);
+    assert(cui_bridge_notification_slot_supports_kind_v1(UINT32_MAX) == 0);
+
+    cui_bridge_app *app = create(12);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "notice", "Build ready");
+    cui_bridge_node body = add_slot(app, note, CUI_BRIDGE_NOTIFICATION_BODY_V1, "body");
+    cui_bridge_node group = add(app, body, CUI_BRIDGE_GROUP_BOX, "checks", "Checks");
+    cui_bridge_node alert = add(app, group, CUI_BRIDGE_ALERT, "result", "Passed");
+    assert(cui_bridge_set_detail_text(app, alert, "All tests passed.") == CUI_BRIDGE_OK);
+    cui_bridge_node fold = add(app, group, CUI_BRIDGE_COLLAPSIBLE, "details", "Details");
+    cui_bridge_node rate = add(app, fold, CUI_BRIDGE_RATING, "rating", "Rate this build");
+    assert(cui_bridge_set_total(app, rate, 3) == CUI_BRIDGE_OK);
+
+    cui_bridge_node out = {99, 100};
+    assert(cui_bridge_node_create(app, fold, CUI_BRIDGE_DIALOG, "portal", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_NOTIFICATION, "another", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(out.slot == 99 && out.generation == 100);
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+
+    cui_rect close = cui_bounds(app->ui, part(app, note, CUI_NOTIFICATION_PART_CLOSE));
+    cui_rect banner = cui_bounds(app->ui, id(app, alert));
+    cui_rect box = cui_bounds(app->ui, id(app, group));
+    assert(banner.w > 0 && banner.x >= box.x && banner.x + banner.w <= box.x + box.w);
+    assert(box.w > 0 && close.w > 0 && box.x + box.w <= close.x);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    bool has_alert = false;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == id(app, alert) && semantics[i].role == CUI_ROLE_ALERT)
+            has_alert = true;
+    assert(has_alert && !open(app, fold) && cui_bounds(app->ui, id(app, rate)).w == 0);
+    expect_empty(app);
+
+    tap(app, id(app, fold), CUI_POINTER_TOUCH);
+    step(app);
+    expect_event(app, fold, CUI_BRIDGE_EVENT_CHANGE);
+    expect_empty(app);
+    assert(open(app, note) && open(app, fold));
+    cui_rect rating = cui_bounds(app->ui, id(app, rate));
+    assert(rating.w > 0 && rating.x + rating.w <= close.x);
+
+    cui_focus(app->ui, id(app, rate));
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_notification_v1 event;
+    char payload[1];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SCALAR_V1,
+                                                 &event, payload, sizeof payload,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_EVENT_CHANGE && event.node_kind == CUI_BRIDGE_RATING &&
+           event.node.slot == rate.slot && event.node.generation == rate.generation &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SCALAR && event.payload.scalar_value == 1);
+    expect_empty(app);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, body, 1) == CUI_BRIDGE_OK);
+    step(app);
+    double value;
+    assert(cui_bridge_get_value(app, rate, &value) == CUI_BRIDGE_OK && value == 1);
+    assert(open(app, note) && open(app, fold));
+    expect_empty(app);
+    assert(cui_bridge_set_disabled(app, body, 0) == CUI_BRIDGE_OK);
+    step(app);
+
+    assert(cui_bridge_set_open(app, fold, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bounds(app->ui, id(app, rate)).w == 0);
+    assert(cui_bridge_set_open(app, fold, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_get_value(app, rate, &value) == CUI_BRIDGE_OK && value == 1);
+    expect_empty(app);
+    cui_focus(app->ui, id(app, rate));
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_get_value(app, rate, &value) == CUI_BRIDGE_OK && value == 2);
+    assert(cui_bridge_node_remove(app, group) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, rate) == CUI_BRIDGE_STALE_HANDLE);
+    expect_empty(app);
+    assert(open(app, note));
+    cui_bridge_destroy(app);
+}
+
 static void check_shadow_target(cui_bridge_app *app, cui_bridge_node note) {
     cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_MAIN, 0};
     cui_bridge_shadow_target_info_v1 info;
@@ -1003,6 +1102,7 @@ int main(void) {
     render_and_dispatch(true);
     slot_ownership();
     render_slots();
+    expanded_slot_content();
     card_shadows(false);
     card_shadows(true);
     hidden_card_shadow();

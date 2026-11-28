@@ -669,7 +669,7 @@ static void bridge_radio_item_paint(cui_context *ui, void *user, cui_id id, bool
     scan->next_slot = node->next_sibling;
     bridge_radio_option_paint(ui, node, id, checked, disabled, paint);
 }
-static bool bridge_passive_content_kind(cui_bridge_kind kind) {
+static bool bridge_passive_content_kind(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_ROW:
     case CUI_BRIDGE_COLUMN:
@@ -686,7 +686,7 @@ static bool bridge_passive_content_kind(cui_bridge_kind kind) {
     }
 }
 
-static bool bridge_notification_content_kind(cui_bridge_kind kind) {
+uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
     case CUI_BRIDGE_BUTTON_GROUP:
@@ -700,7 +700,12 @@ static bool bridge_notification_content_kind(cui_bridge_kind kind) {
     case CUI_BRIDGE_NUMBER_INPUT:
     case CUI_BRIDGE_SPINNER:
     case CUI_BRIDGE_SKELETON:
-        return true;
+    case CUI_BRIDGE_BADGE_CONFIGURED:
+    case CUI_BRIDGE_ALERT:
+    case CUI_BRIDGE_GROUP_BOX:
+    case CUI_BRIDGE_COLLAPSIBLE:
+    case CUI_BRIDGE_RATING:
+        return 1;
     default:
         return bridge_passive_content_kind(kind);
     }
@@ -2089,7 +2094,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                 return CUI_BRIDGE_INVALID_STATE; /* Notifications use the app-wide stack. */
             notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         }
-        if (notification_descendant && !bridge_notification_content_kind(kind))
+        if (notification_descendant && !cui_bridge_notification_slot_supports_kind_v1(kind))
             return CUI_BRIDGE_INVALID_STATE;
     }
     size_t length = 0;

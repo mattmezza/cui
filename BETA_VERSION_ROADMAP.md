@@ -13,11 +13,11 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.17**, with native starter and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.17) |
+| Public release | **v0.1.0-alpha.18**, with native starter and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.18) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.17. The Pages deployment from `e528edce` served the release starter at publication. [Pages verification](https://github.com/mattmezza/cui/actions/runs/45999545730) |
-| Working integration | Alpha.17 ships box-scoped text defaults for Icon, Label and Spinner, host-resolved Kbd labels, and opt-in Button focus paint in immediate C, the gallery and retained builders. |
-| Packages | Alpha.17 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
+| Public website | Interactive WASM gallery and docs at alpha.18. The Pages deployment from `156b83ee` serves the release starter. [Pages verification](https://github.com/mattmezza/cui/actions/runs/46190910313) |
+| Working integration | Alpha.18 ships standard editing shortcuts and focus-aware caret behavior. Retained C adds grouped DataTable headings and custom row-heading, group-heading, loading and empty content. |
+| Packages | Alpha.18 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
 
 **Implemented ≠ tested ≠ merged ≠ released ≠ deployed.** A gallery entry or green
 feature test does not establish complete component parity.
@@ -30,6 +30,12 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.18 ships focused blinking carets, common edit shortcuts and WASM
+clipboard keyboard actions. Retained DataTable adds grouped headings and
+passive region content in C. The gallery and optional Linux AT-SPI adapter
+also expose targeted actions for DataTable, Tree and choice controls.
+[Release evidence](docs/validation/alpha18-release.json)
 
 Alpha.17 ships box-scoped text defaults in immediate and retained builders,
 host-resolved Kbd labels, and Button focus treatments for immediate C,
@@ -93,21 +99,18 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 
 ## Next milestones, in order
 
-1. **Qualify the accumulated work for the next alpha.** Run integrated
-   regressions, check generated files and verify the site and starter on the
-   release candidate.
-2. **Close C component API gaps.** Reconcile all 78 families with the frozen
+1. **Close C component API gaps.** Reconcile all 78 families with the frozen
    baseline and reported regressions. Document consistent component events,
    state and composition in runnable C examples.
-3. **Finish layout and typography.** Verify responsive reflow and text styling
+2. **Finish layout and typography.** Verify responsive reflow and text styling
    in composed C applications and the WASM gallery.
-4. **Verify accessibility and input.** Cover keyboard, IME, touch and assistive
+3. **Verify accessibility and input.** Cover keyboard, IME, touch and assistive
    technology on the supported Linux and browser paths.
-5. **Finish Linux native reliability.** Verify window lifecycle, live resize,
+4. **Finish Linux native reliability.** Verify window lifecycle, live resize,
    rendering and media on Linux.
-6. **Qualify and deliver the first beta.** Publish matching C library, native
+5. **Qualify and deliver the first beta.** Publish matching C library, native
    starter and gallery artifacts with human and agent references.
-7. **Expand bindings and platform support.** Complete the language bindings and
+6. **Expand bindings and platform support.** Complete the language bindings and
    registry delivery after the C API, accessibility and Linux work. Track full
    macOS and Windows acceptance separately and preserve existing coverage.
 
@@ -126,7 +129,7 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 | Native starter | Working source switches from a pinned Sidebar to a compact Sheet below MD. Private X11 checks verify intermediate rendering and focused page input across six widths. Headless checks cover navigation focus handoff, pinned account controls, clipped links, held mouse/touch and unsaved edits. Short Settings pages scroll by wheel, touch and form focus. Projects has a resizable list/detail pair and bounded tabs, verified with 48 private-X11 presentations across six widths and headless interaction tests. The extracted alpha.5 starter passes installed checks. Physical drag and other hosts remain open. See the [starter guide](docs/NATIVE_APP_STARTER.md) and [Linux evidence](docs/LINUX_LIVE_RESIZE.md). |
 | Typed Slider | C/Python/JS/TS/Go/Rust authoring is integrated with focused checks. Rust current/legacy, 43 old/provider, four compile-fail and matching default-static checks pass. Go and Rust examples can open SDL windows and have clean-install headless checks for accepted ranges, rejected vertical ranges and a single thumb. Minimum-compiler acceptance for these example modes remains open. Python/JS/TS/Go copied-wire evidence checks passed focused acceptance; the broader inactive-field matrix remains open. Alpha.4 contains the typed model and foreign bridge subsets. The subsequent opt-in Linux C adapter passes native AT-SPI Set Value and headless numeric mailbox checks. Foreign host opt-in, other OS adapters and physical screen-reader acceptance remain open. |
 | Backgrounds, shadows and text | Public C software V2 query/render is integrated with 20 focused headless/freshness checks; released in alpha.4. Shared CPU helpers passed focused acceptance (including a corrected include-order fixture); owned-frame extraction (integrated; 24 headless checks and actual WASM layout compilation pass), SDL integration is now covered by focused checks; the other three adapters and foreign authoring APIs remain open. V2 transforms/owned text support up to 64×; the existing scaled-font API retains its separate 16× limit. |
-| Validation | Alpha.17 passed the hosted matrix, native callbacks, all three browser shards, clean installed bindings and isolated native starter checks. [Release evidence](docs/validation/alpha17-release.json) |
+| Validation | Alpha.18 passed the hosted matrix, native callbacks, all three browser shards, clean installed packages and isolated native starter checks. GitHub, Pages and the Go proxy were checked after publication. [Release evidence](docs/validation/alpha18-release.json) |
 
 **Resource rule:** reuse existing build directories, serialize heavy builds, and keep automated windows off the desktop. Remove only confirmed disposable artifacts; preserve source and independently landed work.
 

@@ -1,0 +1,160 @@
+{
+  "release": {
+    "isDraft": false,
+    "isPrerelease": true,
+    "publishedAt": "2026-11-28T21:35:43Z",
+    "tagName": "v0.1.0-alpha.18",
+    "url": "https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.18"
+  },
+  "source_revision": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+  "hosted_gates": {
+    "native_callbacks": {
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/46190910242",
+      "attempt": 1,
+      "jobs_passed": 1
+    },
+    "ci": {
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/46190910296",
+      "attempt": 1,
+      "jobs_passed": 16
+    },
+    "pages": {
+      "conclusion": "success",
+      "headBranch": "main",
+      "headSha": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+      "status": "completed",
+      "url": "https://github.com/mattmezza/cui/actions/runs/46190910313",
+      "attempt": 1,
+      "jobs_passed": 5
+    }
+  },
+  "website": {
+    "validated_runtime_source_revision": "a0fd6f34e7c6adddab29e735c524e89fd8d73700",
+    "starter_sha256": "585dc8f3ea27dfcd4f9ef642e3958bec51219da64e296a4a33bc1c7f3e9c6e5b",
+    "validation_profile": "exact hosted optional and default WASM files tested headlessly with repaired probes",
+    "note": "Runtime inputs are identical across the roadmap and test-only repair commits. Published gallery qualification follows the exact release revision.",
+    "source_revision": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+    "url": "https://matteo.merola.co/cui/",
+    "version": "0.1.0-alpha.18",
+    "published_wasm_sha256": "4b6f966b5f0538dd75a8a17723b08ca4ca1377d69d606e7f460f3290f02c2342",
+    "verified_starter_url": "https://matteo.merola.co/cui/downloads/cui-native.tar.gz",
+    "published_build_profile": "web-default-icons-regex"
+  },
+  "local_validation": {
+    "isolated_linux_ctest": {
+      "passed": 787,
+      "failed": 0,
+      "skipped_optional_fixtures": 3
+    },
+    "native_checks": [
+      "bridge_command_notifications",
+      "bridge_tree_notifications",
+      "relocated static C and geometry renderer"
+    ],
+    "headless_browser": [
+      "optional and default regex and IME",
+      "80 gallery stories",
+      "112 displayed excerpts compile",
+      "touch",
+      "editing clipboard shortcuts"
+    ],
+    "agent_skill": "19 passed",
+    "go_rust_source_members_verified": [
+      807,
+      656
+    ],
+    "installed_consumers": [
+      "portable and native Go/Rust source package consumers",
+      "prebuilt Python, JavaScript and TypeScript from clean installs"
+    ],
+    "separate_fixture_passes": [
+      "text_density",
+      "typography_example_native"
+    ]
+  },
+  "draft_asset_verification": {
+    "tag": "v0.1.0-alpha.18",
+    "source_revision": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+    "assets": {
+      "ASSET_MANIFEST.json": {
+        "bytes": 5786,
+        "sha256": "014a695198ce20954af9a66b1c078849a7eedd5a90c94bb113a109d9f12c1e2a"
+      },
+      "RELEASE_NOTES.md": {
+        "bytes": 1537,
+        "sha256": "af5789942fbee2d9e057fee6afb304e3d539d6dd9ee272aa15e85ac19f973438"
+      },
+      "SHA256SUMS": {
+        "bytes": 1001,
+        "sha256": "677d0a74621dcea38f160cec532101e0989e2c9fc84cbf50585f655020d8e1e3"
+      },
+      "cui-0.1.0-alpha.18-go-source-proxy.tar.gz": {
+        "bytes": 2687023,
+        "sha256": "af091619c96fbbfaf9c7a92d671543a7fda29078abae2fd5eb5b3fa9dd15456d"
+      },
+      "cui-0.1.0-alpha.18-linux-x86_64-static.tar.gz": {
+        "bytes": 2237608,
+        "sha256": "5303fd565a3567a5ec85acc094f6cb29042e8eaa78b58e75b70df2cec1edbe2a"
+      },
+      "cui-0.1.0-alpha.18-native-starter.tar.gz": {
+        "bytes": 2233356,
+        "sha256": "585dc8f3ea27dfcd4f9ef642e3958bec51219da64e296a4a33bc1c7f3e9c6e5b"
+      },
+      "cui-0.1.0-alpha.18-source.tar.gz": {
+        "bytes": 32940935,
+        "sha256": "007de031146b12be602ab4038ac4256840b9d8f9f1d181fe9a2c32818c93b09f"
+      },
+      "cui-builders-0.1.0-alpha.18.crate": {
+        "bytes": 2356882,
+        "sha256": "6c5d44549aef840efcee65fd8de639d0fc5428167198437f4012d77b7aacc936"
+      },
+      "cui-native-0.1.0-alpha.18.tgz": {
+        "bytes": 14614649,
+        "sha256": "2c7d11091c39e88e660f2d19e0798f8dd5da9b48305e68f2ddb3c37d70349147"
+      },
+      "cui_bridge-0.1.0a18-py3-none-linux_x86_64.whl": {
+        "bytes": 17620511,
+        "sha256": "32149f57128c1773004d17cbba4cfdb245d41c6179014fdf545f396a824de62e"
+      },
+      "source-artifact-inspection.json": {
+        "bytes": 275,
+        "sha256": "f4b5735e0b6f4dd1a9f0ee75c1c13dd6961c036e139022e4f223001d0d30c274"
+      }
+    }
+  },
+  "public_go_module": {
+    "version": "v0.1.0-alpha.18",
+    "module": "github.com/mattmezza/cui/bindings/go",
+    "info": {
+      "Version": "v0.1.0-alpha.18",
+      "Time": "2026-11-28T21:12:34Z",
+      "Origin": {
+        "VCS": "git",
+        "URL": "https://github.com/mattmezza/cui",
+        "Subdir": "bindings/go",
+        "Hash": "156b83eeb1e2bc20e1bb5eb8d1eef0afe9210acf",
+        "Ref": "refs/tags/bindings/go/v0.1.0-alpha.18"
+      }
+    },
+    "members_verified": 807,
+    "zip_sha256": "e3be3df37b1c40a9fc12fa25bc1cfa8614f731817a0e5cab6c5828b3e2ce5c41"
+  },
+  "public_native_starter": {
+    "url": "https://github.com/mattmezza/cui/releases/download/v0.1.0-alpha.18/cui-0.1.0-alpha.18-native-starter.tar.gz",
+    "bytes": 2233356,
+    "sha256": "585dc8f3ea27dfcd4f9ef642e3958bec51219da64e296a4a33bc1c7f3e9c6e5b"
+  },
+  "scope": {
+    "native_release_assets": "Linux x86-64",
+    "physical_gpu_and_assistive_technology": "pending",
+    "registries_pypi_npm_crates_io": "pending"
+  }
+}

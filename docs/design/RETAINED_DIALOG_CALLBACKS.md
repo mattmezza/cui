@@ -30,7 +30,8 @@ the typed handler when registered, falling back to the existing legacy handler
 otherwise. A Button without a Footer action at activation still has its
 ordinary Click. Changing its role after the step does not alter queued evidence.
 Two Button activations and an owner close remain three distinct records in FIFO
-order. Dispatch still counts drained records, including those without handlers.
+order. Preserve each binding's return convention. Python `dispatch()` counts
+drained records. JavaScript `step()` counts invoked callbacks.
 
 Registration, replacement and removal are owner-thread operations between
 steps or in the binding's existing post-step callback phase. The handler is
@@ -66,6 +67,9 @@ selection reuses the existing typed decoding, queue and negotiation.
    mutation and shutdown, and coexistence with Input Submit and ButtonGroup.
    [Python callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
 2. Add JavaScript and TypeScript parity on the same provider capabilities.
+   The addon requests only the categories admitted by the builder dispatch.
+   Keep the existing Submit-only and manual poll operations, and preserve the
+   legacy Number frame field. Typed handlers receive the full BigInt frame.
 3. Add Go and Rust parity with shared and packaged-provider validation.
 
 Retained C and all five languages support manual typed polling. JavaScript,

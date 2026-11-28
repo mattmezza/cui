@@ -67,9 +67,84 @@ for (size_t i = 0; i < count; ++i) {
 ```
 
 Compound Input reducers also offer `delegate_up_down` and, at the base level,
-`delegate_home_end` for keys owned by an adjacent list. Retained language
-builders currently have no per-field shortcut setting. A custom retained host
-can filter matching key events before forwarding them to CUI.
+`delegate_home_end` for keys owned by an adjacent list.
+
+### Override a shortcut in retained C
+
+Call `cui_bridge_set_suppressed_edit_keys_v1` between steps with a field handle
+and up to 32 key and modifier pairs. It copies the list and replaces that
+field's previous list. Pass `NULL, 0` to restore its defaults. Each entry
+matches a key-down, including a repeat, with exactly those modifiers.
+For example, a Ctrl+A override still allows Cmd+A and Ctrl+Shift+A.
+
+Supported nodes are Input, Textarea, Editor, Input Group and NumberInput.
+Configure a Form's actual field control by its handle. The same API accepts
+arrows, Home/End, Page Up/Down, Backspace and Delete. A/Z/Y/C/X/V require Ctrl
+or Cmd. For NumberInput, overriding the Up/Down keys also disables stepping
+for those chords. Tab continues to follow the field's existing focus policy.
+Built-in Settings fields and the embedded editors in ComboBox, Command,
+TimeField and OtpInput have their own keyboard policies.
+
+The filter applies to the field that received the event after focus routing.
+It leaves text input, IME, key-up, pointer and accessibility input alone.
+It does not deliver an app shortcut event or intercept OS defaults. To attach
+your own shortcut action, handle the chord in the host that forwards keyboard
+input to CUI. Python, JavaScript, TypeScript, Go and Rust builders currently
+require host-side filtering for an override.
+
+This headless example suppresses Ctrl+A on one field and uses the ordinary
+key queue to show the effect. Compile it against the retained C bridge.
+In a native app, physical key events go through the same field filter.
+
+```c
+#include <cui/cui_bridge.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void check(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "CUI status %d\n", (int)status);
+        exit(EXIT_FAILURE);
+    }
+}
+
+int main(void) {
+    const cui_bridge_options options = {
+        .struct_size = sizeof options,
+        .abi_version = CUI_BRIDGE_ABI_VERSION,
+        .backend = CUI_BRIDGE_BACKEND_NONE,
+        .width = 480,
+        .height = 240
+    };
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    check(status);
+    cui_bridge_node root, title;
+    check(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root));
+    check(cui_bridge_node_create(app, root, CUI_BRIDGE_INPUT, "title", &title));
+    check(cui_bridge_set_text(app, title, "Release notes"));
+    const cui_bridge_key_chord_v1 suppressed_keys[] = {{CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL}};
+    check(cui_bridge_set_suppressed_edit_keys_v1(app, title, suppressed_keys, 1));
+    check(cui_bridge_step(app, 0));
+
+    cui_bridge_rect bounds;
+    check(cui_bridge_node_bounds(app, title, &bounds));
+    float x = bounds.x + 10, y = bounds.y + 10;
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0));
+    check(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0));
+    check(cui_bridge_queue_text(app, " updated"));
+    check(cui_bridge_step(app, 0));
+    char text[64];
+    uint32_t required;
+    check(cui_bridge_get_text(app, title, text, sizeof text, &required));
+    puts(text);
+    cui_bridge_destroy(app);
+    return strcmp(text, "Release notes updated") == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
 
 `tests/unit/test_input.c` checks UTF-8 clipboard round trips, copy failure, invalid paste, readonly and disabled behavior, semantic state, ordered undo/redo, variable-width pointer selection, captured dragging, all four themes, caret/selection draw geometry and horizontal scrolling. Its base-only target links core/base/editor without styled or theme objects. Existing editing property tests continue to exercise history and UTF-8 validity.
 

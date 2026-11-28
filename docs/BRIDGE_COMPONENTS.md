@@ -3,6 +3,10 @@
 The bridge ABI remains version 1. Existing numeric enum values, option layout,
 event layout, and functions are unchanged. New kinds are appended.
 
+Input, Textarea, Editor, Input Group and NumberInput can reserve individual
+editing key combinations per field in retained C.
+[Keyboard configuration](INPUT.md#override-a-shortcut-in-retained-c)
+
 | Kind | Native CUI renderer | State and events | Current limit |
 | --- | --- | --- | --- |
 | Row, Column | `cui_begin_box` | Gap and optional size and color defaults | One root, depth 128. [Text defaults](TYPOGRAPHY.md#share-defaults-in-a-retained-ui) |

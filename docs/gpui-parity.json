@@ -4871,7 +4871,8 @@
         "tests/unit/test_editor.c",
         "tests/unit/test_textarea.c",
         "tests/web/test_input_acceptance_gallery.py",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_edit_shortcuts.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4883,7 +4884,8 @@
         "Styled multiline caret/selection/scroll, gutter/wrap, host syntax colors, ASCII-insensitive retained search and atomic replacement, visible match highlights, caller-owned folding and completion have headless/browser tests.",
         "Unicode17 grapheme and word keyboard editing passes pinned conformance fixtures; explicit scalar APIs remain compatible.",
         "Measured multicursor interaction supports cursor creation, rectangular Alt-drag selection, grapheme navigation, wraps/folds, readonly behavior, atomic typing, multirange indentation, synchronous host clipboard distribution and full-selection Undo/Redo. Select All, Undo and Redo interleave with edits in frame order. Grouped typing/backspace/forward-delete undo, the 1,000-change boundary, caller-owned preferred columns and history eviction have headless coverage. Multicursor IME, parsers/LSP, diagnostics and bidi remain incomplete. Folds require host refresh after edits; browser clipboard does not yet expose the synchronous native seam.",
-        "200,000-line document correctness is tested; performance targets and viewport-only incremental layout are not yet validated in this release."
+        "200,000-line document correctness is tested; performance targets and viewport-only incremental layout are not yet validated in this release.",
+        "Retained C can suppress exact editing keys through cui_bridge_set_suppressed_edit_keys_v1. The five language builders still require host-side filtering to suppress field-specific editing shortcuts."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5107,7 +5109,8 @@
         "tests/packaging/test_regex_package.py",
         "tests/integration/test_regex_wasi.py",
         "tests/web/test_input_regex.py",
-        "tests/web/test_input_regex_gallery.py"
+        "tests/web/test_input_regex_gallery.py",
+        "tests/unit/test_bridge_edit_shortcuts.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5118,7 +5121,8 @@
         "Single-line caret/selection paint, pointer positioning, horizontal scrolling, disabled/readonly semantics, synchronous host clipboard and bounded history have tests. Injected SDL3 focus events verify that an inactive window hides the caret and preserves the focused field and selection. Single-selection IME preedit/commit/cancel and one-step Undo pass headless, injected SDL and native Chromium composition tests. Physical OS candidate windows, mobile keyboards, bidi caret geometry and asynchronous browser clipboard remain unverified.",
         "Design sizes, centered field text, unwrapped single-line placeholders in fixed/grow inputs and fixed-width viewport bounds are tested. Populated grow-width values now retain constrained viewport bounds on first layout and resize, including InputGroup prefix/suffix composition. Current-frame caret, selection, placeholder and IME projection are tested, including pointer hits after resize. Textarea rewrap, native animated width overrides, complete cluster hit testing and native menu behavior are separate outstanding cases. See docs/INPUT.md and docs/IME.md.",
         "Composed history, grapheme navigation, focus/rebind grouping and vertical-key delegation are tested. Bounded single-line whole-value acceptance and opt-in CR/LF normalization are tested, including IME endpoint mapping and rejected host commit cancellation. Bounded single-line pattern and grouped-number formatting are tested; multiline, token and multiple-selection masks, enabled NUL separators and full content-type/lifecycle behavior remain incomplete; the optional pinned whole-value Unicode regex provider is a separately tested subset; see docs/INPUT_ACCEPTANCE.md, docs/INPUT_NORMALIZATION.md and docs/INPUT_REFERENCE_CONTRACTS.md.",
-        "Opt-in hidden/revealed password and new-password purposes, scalar-bullet presentation, guarded clipboard, finalized focus generations, native SDL input hints and transient secure browser proxy pass headless/native/browser tests. Actual window-blur handler clears preedit DOM data. Physical OS autofill/privacy, all content purposes and complete accessibility remain unverified; see docs/PASSWORD_INPUT_STAGE2.md."
+        "Opt-in hidden/revealed password and new-password purposes, scalar-bullet presentation, guarded clipboard, finalized focus generations, native SDL input hints and transient secure browser proxy pass headless/native/browser tests. Actual window-blur handler clears preedit DOM data. Physical OS autofill/privacy, all content purposes and complete accessibility remain unverified; see docs/PASSWORD_INPUT_STAGE2.md.",
+        "Retained C can suppress exact editing keys through cui_bridge_set_suppressed_edit_keys_v1. The five language builders still require host-side filtering to suppress field-specific editing shortcuts."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5346,13 +5350,15 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_form.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_edit_shortcuts.c"
       ],
       "status": "tested",
       "platforms": {},
       "limitations": [
         "Reference audit remains in progress; actual gallery composition and state tests exist.",
-        "Uses retained single-line Input; multiline, IME, grapheme and native accessibility limitations remain."
+        "Uses retained single-line Input; multiline, IME, grapheme and native accessibility limitations remain.",
+        "Retained C can suppress exact editing keys through cui_bridge_set_suppressed_edit_keys_v1. The five language builders still require host-side filtering to suppress field-specific editing shortcuts."
       ],
       "owner": "forms",
       "last_verified_commit": null,
@@ -5399,7 +5405,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_numeric.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_edit_shortcuts.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5408,7 +5415,8 @@
       },
       "limitations": [
         "Independent headless and styled finite numeric editing, draft validation, CJK normalization, locale-aware ASCII parsing/formatting, bounds, steps, readonly/disabled and semantics tested. The editable field reuses Input for selection and focused caret paint, and the shared editor for word movement and deletion. Thousands separators, full custom pattern/appearance, precise pointer positioning and IME remain partial.",
-        "Source XS/S/M/L/custom size metrics and centered field text are tested; native shaping/IME/menu and remaining detailed editing behavior are still partial. See docs/INPUT.md and docs/NUMERIC.md."
+        "Source XS/S/M/L/custom size metrics and centered field text are tested; native shaping/IME/menu and remaining detailed editing behavior are still partial. See docs/INPUT.md and docs/NUMERIC.md.",
+        "Retained C can suppress exact editing keys through cui_bridge_set_suppressed_edit_keys_v1. The five language builders still require host-side filtering to suppress field-specific editing shortcuts."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5989,7 +5997,8 @@
         "bindings/typescript/components.typecheck.ts",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_textarea.c",
-        "tests/web/test_input_acceptance_gallery.py"
+        "tests/web/test_input_acceptance_gallery.py",
+        "tests/unit/test_bridge_edit_shortcuts.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5997,7 +6006,8 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a fixed or resolvable percentage width rewrap in the same frame. When width depends on layout allocation, visual rows use the previous completed width and a geometry change requests another frame. Bidi caret/selection geometry, automatic wrapping context and complete first-frame growth acceptance remain unfinished. See docs/TEXTAREA.md and docs/IME.md."
+        "Measured wrap, selection, clipboard, history, design sizes, auto-grow and atomic indentation have headless tests. Single-selection composition and precise touch panning have headless/browser regressions. Default composition snapshots grow with the actual document. The resizable viewport fits the parent. The default width and a growing field in an unclipped column with a fixed or resolvable percentage width rewrap in the same frame. When width depends on layout allocation, visual rows use the previous completed width and a geometry change requests another frame. Bidi caret/selection geometry, automatic wrapping context and complete first-frame growth acceptance remain unfinished. See docs/TEXTAREA.md and docs/IME.md.",
+        "Retained C can suppress exact editing keys through cui_bridge_set_suppressed_edit_keys_v1. The five language builders still require host-side filtering to suppress field-specific editing shortcuts."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

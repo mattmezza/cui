@@ -905,7 +905,19 @@ typedef enum {
     CUI_BRIDGE_KEY_LEFT,
     CUI_BRIDGE_KEY_RIGHT,
     CUI_BRIDGE_KEY_UP_ARROW,
-    CUI_BRIDGE_KEY_DOWN_ARROW
+    CUI_BRIDGE_KEY_DOWN_ARROW,
+    CUI_BRIDGE_KEY_HOME,
+    CUI_BRIDGE_KEY_END,
+    CUI_BRIDGE_KEY_BACKSPACE,
+    CUI_BRIDGE_KEY_DELETE,
+    CUI_BRIDGE_KEY_A,
+    CUI_BRIDGE_KEY_Z,
+    CUI_BRIDGE_KEY_Y,
+    CUI_BRIDGE_KEY_C,
+    CUI_BRIDGE_KEY_X,
+    CUI_BRIDGE_KEY_V,
+    CUI_BRIDGE_KEY_PAGE_UP,
+    CUI_BRIDGE_KEY_PAGE_DOWN
 } cui_bridge_key;
 enum {
     CUI_BRIDGE_MOD_SHIFT = 1u,
@@ -913,6 +925,21 @@ enum {
     CUI_BRIDGE_MOD_ALT = 4u,
     CUI_BRIDGE_MOD_META = 8u
 };
+typedef struct {
+    uint32_t key, modifiers; /* CUI_BRIDGE_KEY_* and a combination of CUI_BRIDGE_MOD_*. */
+} cui_bridge_key_chord_v1;
+#define CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1 32u
+/* Replace this field's copied list of suppressed editing shortcuts between
+ * steps. Input, Textarea, Editor, Input Group, and NumberInput are supported,
+ * including independent Form controls. Settings-owned fields are excluded.
+ * Zero count restores defaults. Nonzero count requires a list. Arrows, Home,
+ * End, Page Up/Down, Backspace and Delete accept any modifier combination.
+ * A/Z/Y/C/X/V require CTRL or META. Matching is exact, including on repeats.
+ * Only routed key-downs outside IME/preferred character input are consumed.
+ * The setter leaves the text, selection, focus and notifications alone. It
+ * does not intercept native default behavior or deliver a shortcut callback. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_suppressed_edit_keys_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_key_chord_v1 *, uint32_t count);
 typedef enum {
     CUI_BRIDGE_EVENT_CLICK = 1,
     CUI_BRIDGE_EVENT_CHANGE = 2,

@@ -130,8 +130,6 @@ static void capacity_and_interleave(void) {
     focus(app, input);
     assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0) ==
            CUI_BRIDGE_OK);
-    /* Public bridge keys have no Backspace/Delete/Ctrl+A. Do not invent an
-     * empty CHANGE from a setter just to claim deletion-input coverage. */
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     empty(app);
     type(app, "b", CUI_BRIDGE_OK);

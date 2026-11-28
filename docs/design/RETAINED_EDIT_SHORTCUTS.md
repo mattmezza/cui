@@ -3,6 +3,7 @@
 Reviewed against `48c93e5c`. The [Input guide](../INPUT.md) records the
 default editing commands and the immediate C override. This checkpoint
 proposes a retained field setter using the existing frame event target.
+The retained C slice is implemented. Language builder slices remain open.
 
 ## Existing behavior
 
@@ -66,8 +67,8 @@ event-based override.
 ## Reviewable slices
 
 1. Add the retained C setter, additive key identifiers and paired source
-   distribution. Verify exact matching, independent fields, folded compound
-   targets, ordering, key repeats, reset, stale handles, rejected replacements,
+   distribution. Verify exact matching, independent fields, the nested Input
+   Group target, ordering, key repeats, reset, stale handles, rejected replacements,
    marked composition and input consumption with headless tests. Verify that
    legacy default and notification behavior still apply.
 2. Add optional builder APIs, provider probes and runnable examples for

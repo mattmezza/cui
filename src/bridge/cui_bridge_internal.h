@@ -56,6 +56,9 @@ typedef struct {
     cui_bridge_input_layout_v1 layout;
     char *placeholder;
 } bridge_input_presentation;
+typedef struct {
+    uint16_t modifier_masks[CUI_BRIDGE_KEY_PAGE_DOWN + 1];
+} bridge_edit_shortcuts;
 
 typedef struct {
     uint32_t generation;
@@ -100,6 +103,7 @@ typedef struct {
     char *edit_buffer;
     cui_input_state input_state;
     bridge_input_presentation *input_presentation;
+    bridge_edit_shortcuts *suppressed_edit_keys;
     cui_textarea_state textarea_state;
     cui_textarea_line *textarea_lines;
     cui_bridge_textarea_layout_v1 *textarea_layout;

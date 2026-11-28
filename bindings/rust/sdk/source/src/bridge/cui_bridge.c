@@ -1307,6 +1307,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
         free(node->input_presentation->placeholder);
         free(node->input_presentation);
     }
+    free(node->suppressed_edit_keys);
     free(node->textarea_lines);
     free(node->textarea_layout);
     free(node->image_pixels);
@@ -1361,6 +1362,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->edit = NULL;
     node->edit_buffer = NULL;
     node->input_presentation = NULL;
+    node->suppressed_edit_keys = NULL;
     node->textarea_lines = NULL;
     node->textarea_layout = NULL;
     node->image_pixels = NULL;
@@ -3385,6 +3387,57 @@ static cui_bridge_status bridge_input_node(cui_bridge_app *app, cui_bridge_node 
     return CUI_BRIDGE_OK;
 }
 
+_Static_assert(sizeof(cui_bridge_key_chord_v1) == 8 &&
+                   offsetof(cui_bridge_key_chord_v1, modifiers) == 4,
+               "Editing key chord V1 ABI");
+
+static bool bridge_edit_shortcut_valid(cui_bridge_key_chord_v1 chord) {
+    const uint32_t modifiers = CUI_BRIDGE_MOD_SHIFT | CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_ALT |
+                               CUI_BRIDGE_MOD_META;
+    if ((chord.modifiers & ~modifiers) || chord.key < CUI_BRIDGE_KEY_LEFT ||
+        chord.key > CUI_BRIDGE_KEY_PAGE_DOWN)
+        return false;
+    return chord.key < CUI_BRIDGE_KEY_A || chord.key > CUI_BRIDGE_KEY_V ||
+           (chord.modifiers & (CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_META));
+}
+
+cui_bridge_status cui_bridge_set_suppressed_edit_keys_v1(
+    cui_bridge_app *app, cui_bridge_node handle, const cui_bridge_key_chord_v1 *keys, uint32_t count) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_TEXTAREA &&
+        node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_INPUT_GROUP &&
+        node->kind != CUI_BRIDGE_NUMBER_INPUT)
+        return CUI_BRIDGE_INVALID_STATE;
+    for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
+        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
+            return CUI_BRIDGE_INVALID_STATE;
+    if (count > CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1 || (count && !keys))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    if (!count) {
+        free(node->suppressed_edit_keys);
+        node->suppressed_edit_keys = NULL;
+        return CUI_BRIDGE_OK;
+    }
+    bridge_edit_shortcuts next = {0};
+    for (uint32_t i = 0; i < count; ++i) {
+        cui_bridge_key_chord_v1 chord = keys[i];
+        if (!bridge_edit_shortcut_valid(chord))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        next.modifier_masks[chord.key] |= (uint16_t)(1u << chord.modifiers);
+    }
+    if (!node->suppressed_edit_keys) {
+        node->suppressed_edit_keys = malloc(sizeof *node->suppressed_edit_keys);
+        if (!node->suppressed_edit_keys)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->suppressed_edit_keys = next;
+    return CUI_BRIDGE_OK;
+}
+
 static bool bridge_input_layout_valid(const cui_bridge_input_layout_v1 *layout) {
     return layout->struct_size == sizeof *layout &&
            layout->schema_version == CUI_BRIDGE_INPUT_LAYOUT_V1 && !layout->reserved &&
@@ -5103,13 +5156,31 @@ cui_bridge_status cui_bridge_queue_pointer(cui_bridge_app *app, cui_bridge_point
                                            float x, float y) {
     return cui_bridge_queue_pointer_button_v1(app, phase, CUI_BRIDGE_POINTER_PRIMARY, x, y);
 }
+_Static_assert((int)CUI_BRIDGE_KEY_LEFT == (int)CUI_KEY_LEFT &&
+                   (int)CUI_BRIDGE_KEY_RIGHT == (int)CUI_KEY_RIGHT &&
+                   (int)CUI_BRIDGE_KEY_UP_ARROW == (int)CUI_KEY_UP &&
+                   (int)CUI_BRIDGE_KEY_DOWN_ARROW == (int)CUI_KEY_DOWN &&
+                   (int)CUI_BRIDGE_KEY_HOME == (int)CUI_KEY_HOME &&
+                   (int)CUI_BRIDGE_KEY_END == (int)CUI_KEY_END &&
+                   (int)CUI_BRIDGE_KEY_BACKSPACE == (int)CUI_KEY_BACKSPACE &&
+                   (int)CUI_BRIDGE_KEY_DELETE == (int)CUI_KEY_DELETE &&
+                   (int)CUI_BRIDGE_KEY_A == (int)CUI_KEY_A &&
+                   (int)CUI_BRIDGE_KEY_Z == (int)CUI_KEY_Z &&
+                   (int)CUI_BRIDGE_KEY_Y == (int)CUI_KEY_Y &&
+                   (int)CUI_BRIDGE_KEY_C == (int)CUI_KEY_C &&
+                   (int)CUI_BRIDGE_KEY_X == (int)CUI_KEY_X &&
+                   (int)CUI_BRIDGE_KEY_V == (int)CUI_KEY_V &&
+                   (int)CUI_BRIDGE_KEY_PAGE_UP == (int)CUI_KEY_PAGEUP &&
+                   (int)CUI_BRIDGE_KEY_PAGE_DOWN == (int)CUI_KEY_PAGEDOWN,
+               "Bridge editing key values");
+
 cui_bridge_status cui_bridge_queue_key(cui_bridge_app *app, cui_bridge_key_phase phase,
                                        cui_bridge_key key, uint32_t modifiers, uint32_t repeat) {
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
     if (phase < CUI_BRIDGE_KEY_DOWN || phase > CUI_BRIDGE_KEY_UP || key < CUI_BRIDGE_KEY_TAB ||
-        key > CUI_BRIDGE_KEY_DOWN_ARROW || (modifiers & ~15u) || repeat > 1)
+        key > CUI_BRIDGE_KEY_PAGE_DOWN || (modifiers & ~15u) || repeat > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_event e = {.type = phase == CUI_BRIDGE_KEY_DOWN ? CUI_EVENT_KEY_DOWN : CUI_EVENT_KEY_UP,
                    .key = (cui_key)key,
@@ -5680,6 +5751,10 @@ static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     free(scratch);
 }
+static cui_id bridge_input_group_field_id(cui_id id) {
+    return id | (UINT64_C(1) << 61);
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     cui_input_group_addon addons[64];
@@ -5701,8 +5776,8 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                        .placeholder = cui_string(node->detail),
                                        .input = {.disabled = node->disabled}};
     cui_input_group_result result =
-        cui_input_group(app->ui, node->id, node->id | (UINT64_C(1) << 61), &app->theme, node->edit,
-                        &node->input_group_state, addons, count, options);
+        cui_input_group(app->ui, node->id, bridge_input_group_field_id(node->id), &app->theme,
+                        node->edit, &node->input_group_state, addons, count, options);
     if (result.error != CUI_FORM_OK || result.input.error != CUI_EDIT_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     if (result.input.changed)
@@ -8269,10 +8344,30 @@ static void bridge_schedule_presentation(cui_bridge_app *app, double wake_second
         app->presentation_wake_seconds = wake_seconds;
 }
 
+static void bridge_suppress_edit_keys(cui_context *ui, const cui_bridge_node_record *node) {
+    const bridge_edit_shortcuts *shortcuts = node->suppressed_edit_keys;
+    if (!shortcuts || node->disabled)
+        return;
+    cui_id target =
+        node->kind == CUI_BRIDGE_INPUT_GROUP ? bridge_input_group_field_id(node->id) : node->id;
+    size_t count;
+    const cui_event *events = cui_frame_events(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_event *event = &events[i];
+        uint32_t key = (uint32_t)event->key;
+        if (event->type == CUI_EVENT_KEY_DOWN && !event->ime_composing &&
+            !event->prefer_character_input && key <= CUI_BRIDGE_KEY_PAGE_DOWN &&
+            event->modifiers <= 15 && (shortcuts->modifier_masks[key] & (1u << event->modifiers)) &&
+            cui_event_target(ui, i) == target && !cui_event_consumed(ui, i))
+            (void)cui_consume_event(ui, i);
+    }
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
     node->disabled = node->disabled || app->render_disabled;
+    bridge_suppress_edit_keys(app->ui, node);
     if (node->kind == CUI_BRIDGE_ROOT_VIEW) {
         bridge_panel_binding binding = {app, slot};
         cui_root_style_override style = {.padding = true, .value = {.padding = (float)node->value}};

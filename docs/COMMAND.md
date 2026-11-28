@@ -59,11 +59,12 @@ changes. Turning off searchable hides the Input, retains all rows and suppresses
 query callbacks, including for a programmatically modified hidden editor.
 The built-in rows in the language bindings use the same matcher as their C
 provider. The Unicode behavior requires a provider built from the updated source.
-Python, JavaScript and TypeScript can register typed change and confirmation
-handlers on the palette and update other widgets after step. Go and Rust can
+Python, JavaScript, TypeScript, Go and Rust can register typed change and
+confirmation handlers on the palette. Retained C and all five bindings can
 read the same typed records with manual polling.
 [Python Reports palette](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python) ·
-[JavaScript and TypeScript Reports palettes](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-javascript-and-typescript)
+[JavaScript and TypeScript Reports palettes](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-javascript-and-typescript) ·
+[Go and Rust Reports palettes](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-go-and-rust)
 
 Original indices survive filtering: all ungrouped items use section zero in
 input order. Groups use their group ordinal, offset by one when any ungrouped

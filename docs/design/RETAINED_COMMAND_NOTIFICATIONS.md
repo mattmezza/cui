@@ -62,7 +62,7 @@ the query string would leave selection indistinguishable from an edit.
 3. Add the equivalent Go and Rust snapshots and verify bundled/shared providers.
 
 The language builders expose the copied snapshots through their shared typed
-poll. Python, JavaScript and TypeScript also offer
+poll. All five language builders also offer
 [opt-in typed callbacks](RETAINED_COMMAND_CALLBACKS.md).
 Existing Command setters, Change and Item Click continue through the legacy
 projection. Tree selection/checked mutations and Sidebar reselection have

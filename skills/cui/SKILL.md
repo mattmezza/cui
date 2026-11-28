@@ -535,12 +535,13 @@ and selection belong to the Command. Confirmation belongs to the Item.
 Use the source/index flags to interpret input evidence. Python and JS/TS
 expose `command` through the shared interaction poll. Go uses
 `InteractionCommandV1` and Rust uses
-`InteractionNotificationCategoryV1::Command`. Python and JS/TS can register
-`on_command_change` and `on_command_activate` on the Command after probing
-`supports_command_notifications`. A confirmation originates on its Item.
-Clear a handler with Python `None` or JS/TS `null` to restore ordinary
-Change or Item Click for the matching records. Go and Rust use manual typed
-polling. See
+`InteractionNotificationCategoryV1::Command`. On the palette register
+`on_command_change` and `on_command_activate` in Python, JS/TS and Rust or
+`OnCommandChange` and `OnCommandActivate` in Go. Probe
+`supports_command_notifications` or Go's `SupportsCommandNotifications`.
+A confirmation originates on its Item. Restore the corresponding legacy
+callback with Python `None`, JS/TS `null`, Go's handler setters with `nil`,
+or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.

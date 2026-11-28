@@ -197,6 +197,13 @@ Use `OnMenuCommand` on a Menu or DropdownButton and `SetMenuCommandHandler(nil)`
 to return to ordinary Change. The primary split-button action still uses
 `OnClick`. [Runnable Reports workspace and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-commands-in-go-or-rust)
 
+## Handle Command palette changes and confirmations from Go
+
+Use `OnCommandChange` for query and selection changes and
+`OnCommandActivate` for confirmed Items. For mounted nodes, replace or
+clear them with `SetCommandChangeHandler` and `SetCommandActivateHandler`.
+[Runnable Reports palette and queue contract](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-go-and-rust)
+
 ## Animate Radio selection from Go
 
 `Radio(key)` and `RadioGroup(key)` accept `AnimateSelection(enabled)` in a

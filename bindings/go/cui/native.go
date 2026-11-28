@@ -1387,6 +1387,8 @@ const (
 	textareaKind           = C.CUI_BRIDGE_TEXTAREA
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
+	commandKind            = C.CUI_BRIDGE_COMMAND
+	commandDispatchMask    = C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | C.CUI_BRIDGE_VALUE_COMMAND_V1
 )
 
 type App struct {
@@ -1406,6 +1408,7 @@ type App struct {
 	inputSubmitEvents bool
 	dialogCallbacks   dialogCallbackCategories
 	menuCommandEvents bool
+	commandEvents     bool
 }
 type Options struct {
 	InitiallyHidden          bool
@@ -1429,6 +1432,8 @@ type Node struct {
 	dialogActionHandler      func(DialogActionNotificationV1)
 	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
 	menuCommandHandler       func(MenuCommandNotificationV1)
+	commandChangeHandler     func(CommandNotificationV1)
+	commandActivateHandler   func(CommandNotificationV1)
 
 	notificationAction                   bool
 	notificationSlot                     NotificationSlotRole
@@ -2158,6 +2163,7 @@ func (a *App) Close() error {
 		n.timeChange, n.onSubmit = nil, nil
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		n.menuCommandHandler = nil
+		n.commandChangeHandler, n.commandActivateHandler = nil, nil
 		if n.buttonGroup != nil {
 			n.buttonGroup.change, n.change = nil, nil
 		}
@@ -2766,6 +2772,7 @@ func (a *App) Mount(root *Node) error {
 	usesButtonGroupSelection := false
 	usesInputSubmit := false
 	usesMenuCommands := false
+	usesCommands := false
 	var dialogCallbacks dialogCallbackCategories
 	var visit func(*Node, *Node, int, bool, bool, bool, bool) error
 	visit = func(n, parent *Node, d int, content, attachmentContent, notificationContent, settingsContent bool) error {
@@ -2839,6 +2846,12 @@ func (a *App) Mount(root *Node) error {
 				return err
 			}
 			usesMenuCommands = true
+		}
+		if (n.commandChangeHandler != nil || n.commandActivateHandler != nil) && !usesCommands {
+			if err := a.requireCommandCallbacks(); err != nil {
+				return err
+			}
+			usesCommands = true
 		}
 		if err := a.validateAttachmentSlots(n, parent); err != nil {
 			return err
@@ -3692,6 +3705,7 @@ func (a *App) Mount(root *Node) error {
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	a.dialogCallbacks |= dialogCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
+	a.commandEvents = a.commandEvents || usesCommands
 	return nil
 }
 func (a *App) Step(dt float32) error {
@@ -4053,6 +4067,14 @@ func (a *App) SupportsMenuCommandNotifications() (bool, error) {
 	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1) != 0, nil
 }
 
+// SupportsCommandNotifications checks the optional Command category and exact V1 layout.
+func (a *App) SupportsCommandNotifications() (bool, error) {
+	if err := a.check(); err != nil {
+		return false, err
+	}
+	return C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_COMMAND_V1) != 0, nil
+}
+
 // PollMenuCommandNotificationV1 consumes one record after Step without dispatching
 // handlers. An unavailable category leaves the shared FIFO intact.
 func (a *App) PollMenuCommandNotificationV1() (MenuNotificationV1, bool, error) {
@@ -4228,7 +4250,7 @@ func (a *App) Dispatch() (int, error) {
 	if a != nil && (a.sliderDispatching || a.timeDispatching) {
 		return 0, errors.New("nested typed dispatch")
 	}
-	// Newly enabled Dialog and Menu categories participate in the next drain.
+	// Newly enabled Dialog, Menu and Command categories participate in the next drain.
 	var dispatchMask C.uint32_t
 	if a != nil {
 		if a.dialogCallbacks&dialogActionCallbacks != 0 {
@@ -4239,9 +4261,12 @@ func (a *App) Dispatch() (int, error) {
 		}
 		if a.menuCommandEvents {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1
-			if a.inputSubmitEvents {
-				dispatchMask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
-			}
+		}
+		if a.commandEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_COMMAND_V1
+		}
+		if dispatchMask&commandDispatchMask != 0 && a.inputSubmitEvents {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
 		}
 	}
 	count := 0
@@ -4266,8 +4291,10 @@ func (a *App) Dispatch() (int, error) {
 		}
 		count++
 		switch {
-		case delivery.command != nil:
-			delivery.command.Node.menuCommandHandler(*delivery.command)
+		case delivery.menuCommand != nil:
+			delivery.menuCommand.Node.menuCommandHandler(*delivery.menuCommand)
+		case delivery.palette != nil:
+			delivery.paletteHandler(*delivery.palette)
 		case delivery.action != nil:
 			delivery.action.Node.dialogActionHandler(*delivery.action)
 		case delivery.close != nil:
@@ -4365,6 +4392,7 @@ func (n *Node) Remove() error {
 		x.timeChange, x.onSubmit = nil, nil
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		x.menuCommandHandler = nil
+		x.commandChangeHandler, x.commandActivateHandler = nil, nil
 		if x.buttonGroup != nil {
 			x.buttonGroup.change, x.change = nil, nil
 		}
@@ -5711,7 +5739,7 @@ func DataTable(key string) *Node { return &Node{kind: 71, key: key} }
 type PlotPoint struct{ X, Y float64 }
 
 func Plot(key string) *Node        { return &Node{kind: 72, key: key} }
-func Command(key string) *Node     { return &Node{kind: 73, key: key} }
+func Command(key string) *Node     { return &Node{kind: commandKind, key: key} }
 func VirtualList(key string) *Node { return &Node{kind: 74, key: key} }
 func Sidebar(key string) *Node     { return &Node{kind: 75, key: key} }
 
@@ -8714,14 +8742,16 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
-	submit  *InputSubmitNotificationV1
-	action  *DialogActionNotificationV1
-	close   *DialogCompletedCloseNotificationV1
-	command *MenuCommandNotificationV1
+	submit         *InputSubmitNotificationV1
+	action         *DialogActionNotificationV1
+	close          *DialogCompletedCloseNotificationV1
+	menuCommand    *MenuCommandNotificationV1
+	palette        *CommandNotificationV1
+	paletteHandler func(CommandNotificationV1)
 }
 
 func (a *App) pollDispatchEvent(mask C.uint32_t) (retainedDispatchEvent, bool, error) {
-	if mask&C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 == 0 && a != nil && a.inputSubmitEvents {
+	if mask&commandDispatchMask == 0 && a != nil && a.inputSubmitEvents {
 		mask |= C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
 	}
 	if mask != 0 {
@@ -8764,7 +8794,11 @@ func (a *App) pollDispatchWithValues(mask C.uint32_t) (retainedDispatchEvent, bo
 	if a.usesTypedDispatch(raw, mask) {
 		return a.decodeDispatchValue(raw, text)
 	}
-	event, err := a.legacyEvent(raw.legacy, text)
+	return a.legacyDispatchValue(raw.legacy, text)
+}
+
+func (a *App) legacyDispatchValue(raw C.cui_bridge_event_ex, text string) (retainedDispatchEvent, bool, error) {
+	event, err := a.legacyEvent(raw, text)
 	return retainedDispatchEvent{ButtonGroupEvent: ButtonGroupEvent{Event: event}}, err == nil, err
 }
 
@@ -8775,6 +8809,8 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 != 0 && n != nil && n.menuCommandHandler != nil
+	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
+		return mask&C.CUI_BRIDGE_VALUE_COMMAND_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
 		n := a.nodes[keyID(raw.node)]
 		return mask&C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 != 0 && n != nil && n.dialogActionHandler != nil
@@ -8793,7 +8829,16 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 		return retainedDispatchEvent{submit: &submit}, err == nil, err
 	case C.CUI_BRIDGE_PAYLOAD_MENU_COMMAND:
 		command, err := a.decodeMenuCommandNotificationV1(raw, text)
-		return retainedDispatchEvent{command: &command}, err == nil, err
+		return retainedDispatchEvent{menuCommand: &command}, err == nil, err
+	case C.CUI_BRIDGE_PAYLOAD_COMMAND:
+		notice, err := a.decodeCommandNotificationV1(raw, text)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		if handler := notice.dispatchHandler(); handler != nil {
+			return retainedDispatchEvent{palette: &notice, paletteHandler: handler}, true, nil
+		}
+		return a.legacyDispatchValue(raw.legacy, text)
 	case C.CUI_BRIDGE_PAYLOAD_DIALOG_ACTION:
 		action, err := a.decodeDialogActionNotificationV1(raw)
 		return retainedDispatchEvent{action: &action}, err == nil, err

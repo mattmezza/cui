@@ -1,6 +1,6 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
-    check, cui_bridge_get_text, cui_bridge_node_create, dialog, input_submit,
+    check, command_notifications, cui_bridge_get_text, cui_bridge_node_create, dialog, input_submit,
     menu_command_notifications, read_notification_text_v1, string, App, Builder, ButtonFocusMode,
     Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1, RawNode, Result,
     SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
@@ -254,6 +254,7 @@ pub(super) enum DispatchEvent {
     DialogAction(RawNode, super::DialogActionNotificationV1),
     DialogClose(RawNode, super::DialogCompletedCloseNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
+    Command(RawNode, super::CommandNotificationV1),
 }
 
 /// A copied native record with storage bounded by the bridge's child limit.
@@ -593,11 +594,13 @@ impl App {
         &self,
         dialog_mask: u32,
         menu_poll: Option<ValueNotificationPollV1>,
+        command_poll: Option<ValueNotificationPollV1>,
     ) -> Result<Option<DispatchEvent>> {
         let submit_poll = self.input_submit.poll;
         let mask = dialog_mask
             | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1)
-            | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1);
+            | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1)
+            | command_poll.map_or(0, |_| command_notifications::CATEGORY_V1);
         let Some(group_poll) = self
             .button_groups
             .poll
@@ -606,6 +609,7 @@ impl App {
             if let Some(poll) = submit_poll
                 .or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
                 .or(menu_poll)
+                .or(command_poll)
             {
                 let Some((raw, text)) =
                     self.read_value_notification_with_mask_v1(poll, mask, submit_poll.is_some())?
@@ -643,6 +647,13 @@ impl App {
                 .map(|submit| Some(DispatchEvent::Submit(raw.node, submit)));
         }
         match raw.payload_kind {
+            command_notifications::PAYLOAD_V1 => {
+                let command = self.decode_command(raw, text)?;
+                Ok(Some(match self.command_callbacks.route(&command) {
+                    Some(owner) => DispatchEvent::Command(owner, command),
+                    None => DispatchEvent::Legacy(raw.legacy, command.metadata.legacy.text),
+                }))
+            }
             menu_command_notifications::PAYLOAD_V1
                 if self.menu_callbacks.callbacks.contains_key(&raw.node) =>
             {

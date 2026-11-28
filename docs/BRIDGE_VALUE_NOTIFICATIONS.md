@@ -650,7 +650,6 @@ node bindings/typescript/examples/command_callbacks.ts
 
 ### Read Command events from Go and Rust
 
-Go and Rust use manual typed polling or ordinary callbacks.
 In Go, check for `InteractionCommandV1` and read the `Command` field of
 `InteractionNotificationV1`. The record has a typed `Reason`, the
 `RelatedHandle` and optional `RelatedNode`, and an optional copied `Query`.
@@ -663,6 +662,68 @@ source and an optional frame-local input index.
 
 The [shared stream examples below](#read-one-typed-interaction-stream) use
 these records to filter a palette and invoke its Item.
+
+### Handle Command events in Go and Rust
+
+Probe `app.SupportsCommandNotifications()` (Go) or
+`app.supports_command_notifications()` (Rust) before opting in. Go's
+`OnCommandChange` and `OnCommandActivate` configure the Command before
+mounting. Use `SetCommandChangeHandler` and `SetCommandActivateHandler`
+to replace or clear either handler between steps. Rust offers
+`on_command_change` and `on_command_activate` on a live Command or its builder.
+
+```go
+export := cui.Item("export", "Export report")
+palette := cui.Command("actions").Children(export).
+    OnCommandChange(func(event cui.CommandNotificationV1) {
+        if event.Reason == cui.CommandQueryV1 {
+            fmt.Println("Search:", *event.Query)
+        }
+    }).
+    OnCommandActivate(func(event cui.CommandNotificationV1) {
+        if event.Node == export {
+            fmt.Println("Export selected")
+        }
+    })
+```
+
+```rust
+app.on_command_change(palette, |event| {
+    if event.reason == CommandReasonV1::Query {
+        println!("Search: {}", event.query().unwrap_or_default());
+    }
+})?;
+app.on_command_activate(palette, move |event| {
+    if event.metadata.node == Some(export) {
+        println!("Export selected");
+    }
+})?;
+```
+
+Change events originate on the Command. Confirmations originate on the Item,
+with the Command recorded as the related node. Go callbacks own their copied
+event data and can update the UI during `Dispatch`. Go counts dequeued records.
+Rust callbacks borrow an event for the call and can clone it. Rust counts
+invoked Command handlers. Apply Rust UI updates after `dispatch()` or through
+`run_with` in a native runner.
+
+Pass `nil` in Go or use Rust's `clear_command_change_handler` and
+`clear_command_activate_handler` to restore ordinary Command Change and Item
+Click independently. An older Go provider rejects an opted-in tree before
+mounting. Both bindings reject unsupported registration on an existing
+palette and leave ordinary delivery available. Manual polling consumes the
+same records without invoking handlers.
+
+The two Reports examples run headlessly. For an SDL-enabled shared build,
+pass `-font /path/to/font.ttf` in Go or `-- /path/to/font.ttf` in Rust.
+[Go example](../bindings/go/examples/command_callbacks/main.go) ·
+[Rust example](../bindings/rust/examples/command_callbacks.rs) ·
+[Go setup](GO_BUILDERS.md) · [Rust setup](RUST_BUILDERS.md)
+
+```sh
+(cd bindings/go && go run ./examples/command_callbacks)
+cargo run --manifest-path bindings/rust/Cargo.toml --example command_callbacks
+```
 
 ## Tree selection and expansion
 

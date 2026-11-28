@@ -8946,7 +8946,7 @@
           "scope": "Retained C and all five language builders distinguish Query, Selection and Item activation on the shared queue. Snapshots copy the query and include input source and index when available. Go and Rust exercise bundled, shared and older compatible bridges."
         },
         {
-          "name": "opt-in retained Command callbacks in Python, JavaScript and TypeScript",
+          "name": "opt-in retained Command callbacks in all five language builders",
           "status": "tested",
           "evidence": [
             "bindings/python/test_command_callbacks.py",
@@ -8955,9 +8955,13 @@
             "bindings/node/test/command-callbacks.types.ts",
             "bindings/node/examples/command-callbacks.cjs",
             "bindings/typescript/examples/command_callbacks.ts",
+            "bindings/go/cui/command_callbacks_test.go",
+            "bindings/go/examples/command_callbacks/main.go",
+            "bindings/rust/tests/command_callbacks.rs",
+            "bindings/rust/examples/command_callbacks.rs",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Python, JavaScript and TypeScript palettes can dispatch typed changes and Item confirmations after step. Headless checks cover ordering, independent legacy fallbacks, recorded input evidence, removal and a shared provider without the typed category. Go and Rust use manual typed polling."
+          "scope": "Python, JavaScript, TypeScript, Go and Rust palettes can dispatch typed changes and Item confirmations after step. Headless checks cover ordering, independent legacy fallbacks, recorded input evidence, removal and a shared provider without the typed category. Retained C uses manual polling."
         },
         {
           "name": "complete source layout and host Action lifecycle parity",

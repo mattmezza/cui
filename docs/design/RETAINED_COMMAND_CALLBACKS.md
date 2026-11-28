@@ -60,8 +60,11 @@ changes.
    Tests cover compatibility with an older provider, legacy fallbacks, mixed
    FIFO order, strict declarations and runnable headless examples.
    [JavaScript and TypeScript guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-javascript-and-typescript)
-3. Go and Rust, with existing dispatch counts and borrowed/owned snapshots
-   verified against shared and bundled providers.
+3. **Implemented.** Go and Rust preserve their existing dispatch counts
+   and copied or borrowed handler arguments. Tests exercise same-step
+   repeat confirmation, legacy fallback, manual polls, compatible providers,
+   removal and shutdown. The examples run against shared and bundled providers.
+   [Go and Rust guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-go-and-rust)
 
 The current Command typed poll works in C and all five language builders.
 Retained C continues to use the manual poll and native runner's after-frame

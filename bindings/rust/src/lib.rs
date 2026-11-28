@@ -1381,6 +1381,7 @@ pub struct App {
     input_submit: input_submit::Handlers,
     dialog_callbacks: dialog::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
+    command_callbacks: command_notifications::Handlers,
     data_table_capacities: HashMap<RawNode, u32>,
     // Older providers lack the setter's kind check. Match their live Radio handles locally.
     legacy_radio_nodes: HashMap<RawNode, radio_motion::LegacyRadioNode>,
@@ -1579,6 +1580,7 @@ impl App {
             input_submit: input_submit::Handlers::default(),
             dialog_callbacks: dialog::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
+            command_callbacks: command_notifications::Handlers::default(),
             data_table_capacities: HashMap::new(),
             legacy_radio_nodes: HashMap::new(),
             running: false,
@@ -1621,6 +1623,7 @@ impl App {
         self.track_legacy_radio_node(raw, p, kind);
         self.dialog_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
+        self.command_callbacks.created(raw, kind);
         Ok(Node {
             raw,
             app_id: self.id,
@@ -1644,6 +1647,7 @@ impl App {
         self.input_submit.callbacks.retain(|node, _| still_live(node));
         self.dialog_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
+        self.command_callbacks.removed(still_live);
         // Native removal also removes descendants. Check the generation of
         // every tracked table so a recycled slot cannot inherit a capacity.
         self.data_table_capacities
@@ -2853,9 +2857,10 @@ impl App {
         }
         let dialog_mask = self.dialog_callbacks.mask();
         let menu_poll = self.menu_callbacks.dispatch_poll();
+        let command_poll = self.command_callbacks.dispatch_poll();
         let mut count = 0;
         loop {
-            let (e, text) = match self.next_retained_event(dialog_mask, menu_poll)? {
+            let (e, text) = match self.next_retained_event(dialog_mask, menu_poll, command_poll)? {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
                 Some(button_group::DispatchEvent::Submit(node, submit)) => {
                     if let Some(handler) = self.input_submit.callbacks.get_mut(&node) {
@@ -2883,6 +2888,10 @@ impl App {
                         handler(&command);
                         count += 1;
                     }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::Command(owner, command)) => {
+                    count += usize::from(self.command_callbacks.dispatch(owner, &command));
                     continue;
                 }
                 Some(button_group::DispatchEvent::Group(node, change)) => {
@@ -3005,6 +3014,7 @@ impl App {
         self.dialog_callbacks.actions.clear();
         self.dialog_callbacks.closes.clear();
         self.menu_callbacks.callbacks.clear();
+        self.command_callbacks.clear();
         if let Some(state) = &mut self.time_localized {
             state.closing = true;
         }

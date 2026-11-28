@@ -147,9 +147,8 @@ Beta is ready only when all five outcomes below have evidence:
    changes for Calendar, DatePicker, default TimeField and ColorPicker.
    Retained C and all five language bindings distinguish Command query
    edits, selection and Item confirmation with available input evidence.
-   Python, JavaScript and TypeScript also dispatch typed changes and
-   confirmations through separate optional handlers. Go and Rust still use
-   manual typed polling for this family.
+   All five language builders also dispatch typed changes and confirmations
+   through separate optional handlers. Retained C uses manual polling.
    [Command callbacks](docs/design/RETAINED_COMMAND_CALLBACKS.md)
    Retained C and all five language bindings expose typed Tree selection
    and expansion and can opt into typed Tree row invocation. Existing Item

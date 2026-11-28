@@ -64,6 +64,8 @@ def source_files(root):
                  'bindings/node/button-groups.cjs',
                  'bindings/node/dialog-composition.cjs',
                  'bindings/go/cui/dialog.go', 'bindings/rust/src/dialog.rs',
+                 'bindings/go/cui/command_callbacks.go', 'bindings/go/cui/interaction_notifications.go',
+                 'bindings/rust/src/command_notifications.rs',
                  'bindings/node/attachment-options.cjs',
                  'bindings/go/cui/attachment.go', 'bindings/rust/src/attachment.rs',
                  'bindings/node/shadows.cjs', 'bindings/node/slider-model.cjs',

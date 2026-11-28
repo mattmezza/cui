@@ -257,6 +257,13 @@ if(CUI_GO_BUTTON_GROUP_TESTS)
    test -tags cui_dynamic ./cui -count=1 -run "^TestButtonGroupLegacyProvider$")
  endif()
 endif()
+set(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed Command notifications")
+if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
+ if(NOT EXISTS "${CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY}")
+  message(FATAL_ERROR "CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY must name an existing shared provider")
+ endif()
+endif()
+
 option(CUI_GO_DIALOG_ACTION_TESTS "Check typed retained Dialog notifications with Go on Linux" OFF)
 if(CUI_GO_DIALOG_ACTION_TESTS)
  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -271,10 +278,10 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
    WORKING_DIRECTORY "${CUI_BRIDGE_ROOT}/bindings/go" RUN_SERIAL TRUE TIMEOUT 600)
  endfunction()
  cui_go_dialog_action_test(dynamic $<TARGET_FILE:cui_bridge>
-  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|InputSubmit|ButtonGroup)")
+  test -tags cui_dynamic ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|InputSubmit|ButtonGroup)")
  set_tests_properties(bridge_go_dialog_action_dynamic PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(static ""
-  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|InputSubmit|ButtonGroup)")
+  test ./cui -count=1 -run "^Test(Dialog(ActionNotification|CloseNotification|Composition|Callbacks)|AttachmentActions|ValueNotificationV1|MenuCallbacks|MenuCommandNotificationV1|CommandCallbacks|InputSubmit|ButtonGroup)")
  set_tests_properties(bridge_go_dialog_action_static PROPERTIES ENVIRONMENT "CUI_VALUE_REAL=1")
  cui_go_dialog_action_test(example $<TARGET_FILE:cui_bridge>
   run -tags cui_dynamic ./examples/dialog_actions)
@@ -292,6 +299,15 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   run -tags cui_dynamic ./examples/menu_callbacks)
  cui_go_dialog_action_test(menu_callbacks_example_static ""
   run ./examples/menu_callbacks)
+ cui_go_dialog_action_test(command_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/command_callbacks)
+ cui_go_dialog_action_test(command_callbacks_example_static ""
+  run ./examples/command_callbacks)
+ if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
+  cui_go_dialog_action_test(command_callbacks_legacy "${CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY}"
+   test -tags cui_dynamic ./cui -count=1 -run "^TestCommandCallbacksLegacyProvider$")
+  set_tests_properties(bridge_go_dialog_action_command_callbacks_legacy PROPERTIES ENVIRONMENT "CUI_EXPECT_OLD_COMMAND_CALLBACKS=1")
+ endif()
  set(CUI_MENU_COMMAND_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed Menu commands")
  if(CUI_MENU_COMMAND_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_MENU_COMMAND_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_MENU_COMMAND_LEGACY_LIBRARY}")
@@ -939,10 +955,12 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:cui_bridge>")
  cui_rust_dialog_action_test(dynamic "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared};CUI_VALUE_REAL=1"
   test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
-  --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1 --test menu_callbacks -- --test-threads=1)
+  --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1
+  --test menu_callbacks --test command_callbacks -- --test-threads=1)
  cui_rust_dialog_action_test(static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" "CUI_VALUE_REAL=1"
   test --offline --locked -j1 --test dialog_actions --test dialog_close --test dialog_callbacks --test dialog_composition --test attachment
-  --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1 --test menu_callbacks -- --test-threads=1)
+  --test input_submit --test button_group --test notifications_v1 --test value_notifications_v1
+  --test menu_callbacks --test command_callbacks -- --test-threads=1)
  cui_rust_dialog_action_test(example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
   run --offline --locked -j1 --example dialog_actions)
  cui_rust_dialog_action_test(example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
@@ -959,6 +977,18 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   run --offline --locked -j1 --example menu_callbacks)
  cui_rust_dialog_action_test(menu_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example menu_callbacks)
+ cui_rust_dialog_action_test(command_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example command_callbacks)
+ cui_rust_dialog_action_test(command_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example command_callbacks)
+ if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
+  set(_command_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-command-callbacks-legacy")
+  file(MAKE_DIRECTORY "${_command_legacy}")
+  file(CREATE_LINK "${CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY}" "${_command_legacy}/libcui_bridge.so" SYMBOLIC)
+  set(_command_legacy_env "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_command_legacy};CUI_EXPECT_OLD_COMMAND_CALLBACKS=1")
+  cui_rust_dialog_action_test(command_callbacks_legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_command_legacy_env}"
+   test --offline --locked -j1 --test command_callbacks older_provider_preserves_change_and_click -- --exact)
+ endif()
  set(CUI_MENU_COMMAND_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed Menu commands")
  if(CUI_MENU_COMMAND_LEGACY_LIBRARY)
   if(NOT EXISTS "${CUI_MENU_COMMAND_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_MENU_COMMAND_LEGACY_LIBRARY}")

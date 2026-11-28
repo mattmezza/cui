@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Python, JavaScript and TypeScript Command palettes can opt into typed
-  query and selection changes and Item confirmations through the existing
-  post-step queue. Ordinary Change and Item Click remain available.
+- Python, JavaScript, TypeScript, Go and Rust Command palettes can opt into
+  typed query and selection changes and Item confirmations through the
+  existing post-step queue. Ordinary Change and Item Click remain available.
 
 - Python, JavaScript, TypeScript, Go and Rust Button, Dialog and AlertDialog
   can opt into typed Footer action and completed-close callbacks. They use the existing

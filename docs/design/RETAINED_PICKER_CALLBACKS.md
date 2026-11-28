@@ -70,7 +70,7 @@ during reduction. A second retained queue would change interleaving.
 | Python | Shared typed polling and ordinary dispatch | Implemented typed handlers and a runnable launch settings form. Checks cover current, older and selectively advertised capabilities. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-python) |
 | JavaScript and TypeScript | Shared typed polling and ordinary dispatch | Implemented typed handlers and launch settings forms. Checks cover capability negotiation, older providers, the exact dispatch mask and strict declarations. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-javascript-and-typescript) |
 | Go | Shared typed polling and ordinary dispatch | Implemented typed handlers and a launch settings form. Checks cover the shared, bundled and older providers. Clear a default time handler before applying a localized configuration. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-go) |
-| Rust | Shared typed polling and ordinary dispatch | Typed handlers, shared/bundled/older provider checks and a launch settings form. |
+| Rust | Shared typed polling and ordinary dispatch | Implemented typed handlers and a launch settings form. Checks cover the shared, bundled and older providers. Clear a default time handler before applying a localized configuration. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-rust) |
 
 Test real calendar date selection, DatePicker keyboard selection, multiple
 TimeField segment edits in one step, ColorPicker alpha changes, interleaving

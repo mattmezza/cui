@@ -8,9 +8,9 @@ use crate::{
     ValueNotificationV1, NOTIFICATION_PROTOCOL_ERROR,
 };
 
-const DATE_PAYLOAD: u32 = 13;
-const TIME_PAYLOAD: u32 = 14;
-const COLOR_PAYLOAD: u32 = 15;
+pub(super) const DATE_PAYLOAD: u32 = 13;
+pub(super) const TIME_PAYLOAD: u32 = 14;
+pub(super) const COLOR_PAYLOAD: u32 = 15;
 
 pub(super) fn is_picker_payload(tag: u32) -> bool {
     matches!(tag, DATE_PAYLOAD | TIME_PAYLOAD | COLOR_PAYLOAD)
@@ -152,7 +152,7 @@ impl App {
         }
     }
 
-    fn decode_picker(
+    pub(super) fn decode_picker(
         &self,
         raw: NotificationRawV1,
         text: String,

@@ -1,10 +1,10 @@
 //! Retained joined Buttons and owning selection snapshots.
 use super::{
     check, combobox_notifications, command_notifications, cui_bridge_get_text,
-    cui_bridge_node_create, dialog, input_submit, menu_command_notifications,
-    read_notification_text_v1, string, tree_notifications, App, Builder, ButtonFocusMode, Error,
-    EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1, RawNode, Result,
-    SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
+    cui_bridge_node_create, dialog, input_submit, interaction_notifications,
+    menu_command_notifications, read_notification_text_v1, string, tree_notifications, App,
+    Builder, ButtonFocusMode, Error, EventEx, MetadataV1, Node, NotificationRawV1, NotificationV1,
+    RawNode, Result, SelectionChangeV1, ValueNotificationPollV1, NOTIFICATION_PROTOCOL_ERROR,
 };
 use std::{
     collections::HashMap,
@@ -255,6 +255,7 @@ pub(super) enum DispatchEvent {
     DialogAction(RawNode, super::DialogActionNotificationV1),
     DialogClose(RawNode, super::DialogCompletedCloseNotificationV1),
     ComboBoxChange(RawNode, super::ComboBoxChangeNotificationV1),
+    PickerChange(RawNode, super::InteractionNotificationV1),
     MenuCommand(RawNode, super::MenuCommandNotificationV1),
     Command(RawNode, super::CommandNotificationV1),
     TreeChange(RawNode, super::TreeChangeNotificationV1),
@@ -598,6 +599,7 @@ impl App {
         &self,
         dialog_mask: u32,
         combobox_poll: Option<ValueNotificationPollV1>,
+        picker_poll: Option<(ValueNotificationPollV1, u32)>,
         menu_poll: Option<ValueNotificationPollV1>,
         command_poll: Option<ValueNotificationPollV1>,
         tree_poll: Option<(ValueNotificationPollV1, u32)>,
@@ -606,6 +608,7 @@ impl App {
         let mask = dialog_mask
             | submit_poll.map_or(0, |_| input_submit::CATEGORY_V1)
             | combobox_poll.map_or(0, |_| combobox_notifications::CATEGORY_V1)
+            | picker_poll.map_or(0, |(_, mask)| mask)
             | menu_poll.map_or(0, |_| menu_command_notifications::CATEGORY_V1)
             | command_poll.map_or(0, |_| command_notifications::CATEGORY_V1)
             | tree_poll.map_or(0, |(_, mask)| mask);
@@ -617,6 +620,7 @@ impl App {
             if let Some(poll) = submit_poll
                 .or(self.dialog_callbacks.poll.filter(|_| dialog_mask != 0))
                 .or(combobox_poll)
+                .or(picker_poll.map(|(poll, _)| poll))
                 .or(menu_poll)
                 .or(command_poll)
                 .or(tree_poll.map(|(poll, _)| poll))
@@ -679,6 +683,12 @@ impl App {
                         None => DispatchEvent::Legacy(raw.legacy, activation.metadata.legacy.text),
                     },
                 ))
+            }
+            tag if interaction_notifications::is_picker_payload(tag)
+                && self.picker_callbacks.handles(raw.node, 1 << tag) =>
+            {
+                self.decode_picker(raw, text)
+                    .map(|change| Some(DispatchEvent::PickerChange(raw.node, change)))
             }
             combobox_notifications::PAYLOAD_V1
                 if self.combobox_callbacks.callbacks.contains_key(&raw.node) =>

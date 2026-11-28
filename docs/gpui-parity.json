@@ -4408,9 +4408,11 @@
             "bindings/typescript/examples/picker_callbacks.ts",
             "bindings/go/cui/picker_callbacks_test.go",
             "bindings/go/examples/picker_callbacks/main.go",
+            "bindings/rust/tests/picker_callbacks.rs",
+            "bindings/rust/examples/picker_callbacks.rs",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python, JavaScript, TypeScript and Go dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "date/leap-year/month geometry",
@@ -4566,9 +4568,11 @@
             "bindings/typescript/examples/picker_callbacks.ts",
             "bindings/go/cui/picker_callbacks_test.go",
             "bindings/go/examples/picker_callbacks/main.go",
+            "bindings/rust/tests/picker_callbacks.rs",
+            "bindings/rust/examples/picker_callbacks.rs",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python, JavaScript, TypeScript and Go dispatch a copied packed RGBA through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied packed RGBA through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "color-space model and conversion",
@@ -4853,9 +4857,11 @@
             "bindings/typescript/examples/picker_callbacks.ts",
             "bindings/go/cui/picker_callbacks_test.go",
             "bindings/go/examples/picker_callbacks/main.go",
+            "bindings/rust/tests/picker_callbacks.rs",
+            "bindings/rust/examples/picker_callbacks.rs",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python, JavaScript, TypeScript and Go dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "calendar popup composition",
@@ -6312,9 +6318,11 @@
             "bindings/typescript/examples/picker_callbacks.ts",
             "bindings/go/cui/picker_callbacks_test.go",
             "bindings/go/examples/picker_callbacks/main.go",
+            "bindings/rust/tests/picker_callbacks.rs",
+            "bindings/rust/examples/picker_callbacks.rs",
             "docs/design/RETAINED_PICKER_CALLBACKS.md"
           ],
-          "scope": "Python, JavaScript, TypeScript and Go dispatch a copied default time through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
+          "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied default time through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
           "name": "segmented hour/minute/second model",

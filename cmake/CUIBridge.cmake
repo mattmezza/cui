@@ -1033,6 +1033,22 @@ if(CUI_RUST_DIALOG_ACTION_TESTS)
   run --offline --locked -j1 --example command_callbacks)
  cui_rust_dialog_action_test(command_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
   run --offline --locked -j1 --example command_callbacks)
+ cui_rust_dialog_action_test(picker_callbacks "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  test --offline --locked -j1 --test picker_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(picker_callbacks_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  test --offline --locked -j1 --test picker_callbacks -- --test-threads=1)
+ cui_rust_dialog_action_test(picker_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
+  run --offline --locked -j1 --example picker_callbacks)
+ cui_rust_dialog_action_test(picker_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""
+  run --offline --locked -j1 --example picker_callbacks)
+ if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
+  set(_picker_legacy "${CMAKE_CURRENT_BINARY_DIR}/rust-picker-callbacks-legacy")
+  file(MAKE_DIRECTORY "${_picker_legacy}")
+  file(CREATE_LINK "${CUI_PICKER_CALLBACKS_LEGACY_LIBRARY}" "${_picker_legacy}/libcui_bridge.so" SYMBOLIC)
+  set(_picker_legacy_env "CUI_BRIDGE_LIB_DIR=$<TARGET_FILE_DIR:cui_bridge>;LD_LIBRARY_PATH=${_picker_legacy};CUI_EXPECT_OLD_PICKER_CALLBACKS=1")
+  cui_rust_dialog_action_test(picker_callbacks_legacy "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_picker_legacy_env}"
+   test --offline --locked -j1 --test picker_callbacks older_provider_preserves_ordinary_picker_delivery -- --exact)
+ endif()
  cui_rust_dialog_action_test(combobox_callbacks_example "${CUI_RUST_DIALOG_ACTION_TARGET_DIR}" "${_dialog_action_shared}"
   run --offline --locked -j1 --example combobox_callbacks)
  cui_rust_dialog_action_test(combobox_callbacks_example_static "${CUI_RUST_DIALOG_ACTION_STATIC_TARGET_DIR}" ""

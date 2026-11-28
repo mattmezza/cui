@@ -495,12 +495,16 @@ impl App {
     }
     pub fn configure_localized_time(&mut self, n: Node, c: &TimeFieldConfig) -> Result<&mut Self> {
         let raw = self.valid(n)?;
+        if self.picker_callbacks.has_default_time_handler(raw) {
+            return Err(Error(8));
+        }
         let r = config_wire(c)?;
         if self.time_localized.is_none() {
             return Err(Error(8));
         }
         let a = api().ok_or(Error(9))?;
         check(unsafe { (a.configure)(self.raw, raw, &r) })?;
+        self.picker_callbacks.localized(raw);
         Ok(self)
     }
     pub fn localized_time_config(&self, n: Node) -> Result<TimeFieldConfig> {

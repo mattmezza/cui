@@ -279,6 +279,7 @@ class AgentSkillTests(unittest.TestCase):
                         'bindings/go/cui/notification_slots.go',
                         'bindings/rust/src/notification_slots.rs',
                         'bindings/rust/src/time_localized.rs',
+                        'bindings/go/cui/picker_callbacks.go', 'bindings/rust/src/picker_callbacks.rs',
                         'bindings/go/cui/part_shadows.go', 'bindings/go/cui/slider_model.go', 'bindings/rust/src/part_shadows.rs']
             for name in expected + ['bindings/python/private.py',
                                     'bindings/rust/target/shadows.rs',

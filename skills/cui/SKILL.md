@@ -598,8 +598,10 @@ ColorPicker RGBA with `on_color_change`. Probe Python's shared interaction
 categories or use `picker_callback_categories_v1` in JS/TS. Pass `None` or
 `null` respectively to restore ordinary Change. Configured localized TimeField
 uses `on_time_change` in Python and `on_localized_change` in JS/TS.
-Go uses `OnDateChange`, `OnTimeValueChange` and `OnColorChange`. Clear a
-default Go time handler before configuring its field for localized time.
+Go uses `OnDateChange`, `OnTimeValueChange` and `OnColorChange`. Rust uses
+the same snake-case names as Python and JS/TS with borrowed typed snapshots.
+Go and Rust can probe their shared interaction categories. Clear a default
+time handler before configuring its field for localized time in either binding.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the launch settings forms.
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,

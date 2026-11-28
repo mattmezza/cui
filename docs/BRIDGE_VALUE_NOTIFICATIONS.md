@@ -1491,6 +1491,38 @@ go run ./examples/picker_callbacks
 CUI_BRIDGE_LIBRARY="$PWD/../../build/libcui_bridge.so" go run -tags cui_dynamic ./examples/picker_callbacks
 ```
 
+### Handle picker changes in Rust
+
+Use `on_date_change` for Calendar or DatePicker, `on_time_value_change`
+for the default TimeField, and `on_color_change` for ColorPicker. These are
+available on `App` and the app-borrowed builder. Check the individual
+categories with `app.interaction_notification_categories_v1()`.
+
+```rust
+let chosen = std::rc::Rc::new(std::cell::Cell::new(None));
+let next = chosen.clone();
+app.on_date_change(calendar, move |event| next.set(Some(event.value)))?;
+```
+
+Each handler borrows its typed picker snapshot for the call during
+`dispatch()` or `run_with()`. Copy `event.value` or clone the full
+snapshot to keep the metadata. Apply UI mutations after `dispatch()` or in
+the `run_with()` after-frame closure. Use `clear_date_change_handler`,
+`clear_time_value_change_handler` or `clear_color_change_handler` to restore
+ordinary Change. Configured localized TimeField continues to use
+`on_time_field_change`. Clear the default time handler before applying a
+localized configuration to its owner.
+
+The form renders date, time and color in a summary. Run it headlessly or pass
+a font path to an SDL-enabled shared bridge for a native window.
+[Rust build guide](RUST_BUILDERS.md) ·
+[Launch settings form source](../bindings/rust/examples/picker_callbacks.rs)
+
+```sh
+cargo run --manifest-path bindings/rust/Cargo.toml --example picker_callbacks
+CUI_BRIDGE_LIB_DIR="$PWD/build" cargo run --manifest-path bindings/rust/Cargo.toml --example picker_callbacks
+```
+
 ### Read picker changes in the language builders
 
 The shared interaction poll can report `date-change` with `date` as

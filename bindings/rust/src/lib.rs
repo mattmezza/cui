@@ -10,6 +10,11 @@ mod combobox_notifications;
 pub use combobox_notifications::{
     ComboBoxChangeNotificationV1, ComboBoxChangeReason, ComboBoxNotificationV1,
 };
+mod picker_callbacks;
+pub use picker_callbacks::{
+    ColorChangeNotificationV1, DateChangeNotificationV1, PickerChangeNotificationV1,
+    TimeChangeNotificationV1,
+};
 mod menu_command_notifications;
 pub use menu_command_notifications::{MenuCommandNotificationV1, MenuNotificationV1};
 mod command_notifications;
@@ -1381,6 +1386,7 @@ pub struct App {
     input_submit: input_submit::Handlers,
     dialog_callbacks: dialog::Handlers,
     combobox_callbacks: combobox_notifications::Handlers,
+    picker_callbacks: picker_callbacks::Handlers,
     menu_callbacks: menu_command_notifications::Handlers,
     command_callbacks: command_notifications::Handlers,
     tree_callbacks: tree_notifications::Handlers,
@@ -1582,6 +1588,7 @@ impl App {
             input_submit: input_submit::Handlers::default(),
             dialog_callbacks: dialog::Handlers::default(),
             combobox_callbacks: combobox_notifications::Handlers::default(),
+            picker_callbacks: picker_callbacks::Handlers::default(),
             menu_callbacks: menu_command_notifications::Handlers::default(),
             command_callbacks: command_notifications::Handlers::default(),
             tree_callbacks: tree_notifications::Handlers::default(),
@@ -1627,6 +1634,7 @@ impl App {
         self.track_legacy_radio_node(raw, p, kind);
         self.dialog_callbacks.created(raw, kind);
         self.combobox_callbacks.created(raw, kind);
+        self.picker_callbacks.created(raw, kind);
         self.menu_callbacks.created(raw, kind);
         self.command_callbacks.created(raw, kind);
         self.tree_callbacks.created(raw, kind);
@@ -1653,6 +1661,7 @@ impl App {
         self.input_submit.callbacks.retain(|node, _| still_live(node));
         self.dialog_callbacks.removed(still_live);
         self.combobox_callbacks.removed(still_live);
+        self.picker_callbacks.removed(still_live);
         self.menu_callbacks.removed(still_live);
         self.command_callbacks.removed(still_live);
         self.tree_callbacks.removed(still_live);
@@ -2865,13 +2874,14 @@ impl App {
         }
         let dialog_mask = self.dialog_callbacks.mask();
         let combobox_poll = self.combobox_callbacks.dispatch_poll();
+        let picker_poll = self.picker_callbacks.dispatch_poll();
         let menu_poll = self.menu_callbacks.dispatch_poll();
         let command_poll = self.command_callbacks.dispatch_poll();
         let tree_poll = self.tree_callbacks.dispatch_poll();
         let mut count = 0;
         loop {
             let event = self.next_retained_event(
-                dialog_mask, combobox_poll, menu_poll, command_poll, tree_poll,
+                dialog_mask, combobox_poll, picker_poll, menu_poll, command_poll, tree_poll,
             )?;
             let (e, text) = match event {
                 Some(button_group::DispatchEvent::Legacy(event, text)) => (event, text),
@@ -2901,6 +2911,10 @@ impl App {
                         handler(&change);
                         count += 1;
                     }
+                    continue;
+                }
+                Some(button_group::DispatchEvent::PickerChange(node, change)) => {
+                    count += usize::from(self.picker_callbacks.dispatch(node, change));
                     continue;
                 }
                 Some(button_group::DispatchEvent::MenuCommand(node, command)) => {
@@ -3048,6 +3062,7 @@ impl App {
         self.dialog_callbacks.actions.clear();
         self.dialog_callbacks.closes.clear();
         self.combobox_callbacks.callbacks.clear();
+        self.picker_callbacks.clear();
         self.menu_callbacks.callbacks.clear();
         self.command_callbacks.clear();
         self.tree_callbacks.clear();

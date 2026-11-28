@@ -68,6 +68,7 @@ def source_files(root):
                  'bindings/rust/src/command_notifications.rs',
                  'bindings/go/cui/tree_callbacks.go', 'bindings/rust/src/tree_notifications.rs',
                  'bindings/go/cui/combobox_callbacks.go', 'bindings/rust/src/combobox_notifications.rs',
+                 'bindings/go/cui/picker_callbacks.go', 'bindings/rust/src/picker_callbacks.rs',
                  'bindings/node/attachment-options.cjs',
                  'bindings/go/cui/attachment.go', 'bindings/rust/src/attachment.rs',
                  'bindings/node/shadows.cjs', 'bindings/node/slider-model.cjs',

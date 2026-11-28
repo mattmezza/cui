@@ -7,6 +7,9 @@ checkout; registry publication and other platform packages remain pending.
 Use `on_combobox_change` to handle query edits and applied ComboBox selections.
 [Deployment region form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-combobox-changes-in-go-and-rust)
 
+Use `on_date_change`, `on_time_value_change` and `on_color_change` for
+applied picker values. [Launch settings form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-picker-changes-in-rust)
+
 The [Notes example](TEXTAREA.md#configure-a-retained-textarea-in-go-or-rust)
 uses a growing Textarea with a placeholder and a change callback.
 

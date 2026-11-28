@@ -8014,8 +8014,8 @@ typedef struct {
     uint32_t slot;
 } bridge_data_table_content;
 
-static void bridge_render_button(cui_bridge_app *, uint32_t, cui_bridge_node_record *, float, bool,
-                                 const cui_dialog_frame *);
+static void bridge_render_button(cui_bridge_app *, uint32_t, cui_bridge_node_record *, cui_size,
+                                 bool, const cui_dialog_frame *);
 
 typedef struct {
     cui_bridge_app *app;
@@ -8092,8 +8092,10 @@ static const cui_table_column *bridge_data_table_column(const bridge_data_table_
     return NULL;
 }
 
-static bool bridge_data_table_button_visible(const bridge_data_table_presentation *presentation,
-                                             const cui_bridge_node_record *button) {
+/* Use the rendered Button's own footprint. Cell padding can intersect the
+ * viewport while its action is still out of sight. */
+static cui_size bridge_data_table_button_size(const bridge_data_table_presentation *presentation,
+                                              const cui_bridge_node_record *button) {
     const bridge_data_table_owned *table = presentation->table;
     cui_table_options options = presentation->options;
     cui_scroll_geometry geometry = cui_table_scroll_layout(table->model, options);
@@ -8102,23 +8104,37 @@ static bool bridge_data_table_button_visible(const bridge_data_table_presentatio
     size_t row;
     if (!cui_table_row_index(table->model, button->data_table_row_key, &row) || row < rows.begin ||
         row >= rows.end)
-        return false;
+        return (cui_size){0};
+    const float padding = CUI_TABLE_BODY_CELL_PADDING;
+    float font_size = presentation->app->theme.font_size;
+    float density = isfinite(font_size) && font_size > 0 ? font_size / 16 : 1;
+    cui_design_metrics design;
+    float height = cui_design_measure((cui_design_size)button->size, density, &design)
+                       ? design.control_height
+                       : 32 * density;
+    height = fminf(height, options.row_height - 2 * padding);
+    float y = (float)row * options.row_height - rows.scroll + (options.row_height - height) * .5f;
+    if (height <= 0 || y >= geometry.viewport.height || y + height <= 0)
+        return (cui_size){0};
     size_t pinned = cui_table_fixed_columns(table->model);
     float heading = cui_table_row_header_width(options), x = heading;
     float scrolling_start = heading + cui_table_fixed_width(table->model);
     for (size_t column = 0; column < table->column_count; ++column) {
         cui_table_column current;
         if (!cui_table_get_column(table->model, column, &current))
-            return false;
+            break;
         if (column == pinned)
             x -= table->state.scroll_x;
         if (current.key == button->data_table_region) {
             float left = column < pinned ? heading : scrolling_start;
-            return x < geometry.viewport.width && x + current.width > left;
+            float width = current.width - 2 * padding;
+            if (fmaxf(left, x + padding) < fminf(geometry.viewport.width, x + padding + width))
+                return (cui_size){width, height};
+            break;
         }
         x += current.width;
     }
-    return false;
+    return (cui_size){0};
 }
 
 static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *theme,
@@ -8136,8 +8152,9 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
     cui_bridge_app *app = presentation->app;
     cui_bridge_node_record *slot = &app->nodes[custom->slot];
     if (slot->kind == CUI_BRIDGE_BUTTON) {
-        if (bridge_data_table_button_visible(presentation, slot)) {
-            bridge_render_button(app, custom->slot, slot, -1, disabled || slot->disabled, NULL);
+        cui_size size = bridge_data_table_button_size(presentation, slot);
+        if (size.width > 0) {
+            bridge_render_button(app, custom->slot, slot, size, disabled || slot->disabled, NULL);
             bridge_apply_shadows(app, slot);
         }
         return;
@@ -8428,6 +8445,7 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         return;
     }
     cui_table_options options = bridge_data_table_options(node);
+    options.scrollbar_style = &app->theme.scrollbar;
     uint64_t frame = table->load_more_enabled ? cui_frame_sequence(app->ui) : 0;
     if (options.disabled)
         bridge_data_table_clear_load_more(table);
@@ -9314,8 +9332,9 @@ static cui_button_surface_styles bridge_button_styles(bridge_button_paints *pain
         .user = paint};
 }
 static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
-                                 float width, bool disabled, const cui_dialog_frame *dialog) {
-    cui_button_options options = bridge_button_options(app, node, width, disabled);
+                                 cui_size size, bool disabled, const cui_dialog_frame *dialog) {
+    cui_button_options options = bridge_button_options(app, node, size.width, disabled);
+    options.height = size.height;
     bridge_click_binding binding = {.app = app, .slot = slot};
     if (dialog && node->dialog_action) {
         const cui_bridge_node_record *owner = &app->nodes[app->nodes[node->parent].parent];
@@ -9459,7 +9478,7 @@ static void bridge_render_notification_slot(cui_bridge_node_record *card, uint32
     for (uint32_t ancestor = card->own_slot; ancestor; ancestor = app->nodes[ancestor].parent)
         disabled = disabled || app->nodes[ancestor].disabled;
     if (!child->notification_slot_role) {
-        bridge_render_button(app, slot, child, width, disabled, NULL);
+        bridge_render_button(app, slot, child, (cui_size){.width = width}, disabled, NULL);
     } else {
         bool previous = app->render_disabled;
         app->render_disabled = previous || disabled;
@@ -9585,7 +9604,7 @@ static void bridge_render_dialog_slot(cui_context *ui, const cui_dialog_frame *f
             cui_bridge_node_record *button = &app->nodes[child];
             app->render_disabled = disabled || !owner->surface_state.overlay.open;
             if (button->dialog_action) {
-                bridge_render_button(app, child, button, 0,
+                bridge_render_button(app, child, button, (cui_size){0},
                                      app->render_disabled || button->disabled, frame);
                 bridge_apply_shadows(app, button);
             } else {
@@ -10333,7 +10352,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_BUTTON_GROUP) {
         bridge_render_button_group(app, node);
     } else {
-        bridge_render_button(app, slot, node, 0, node->disabled, NULL);
+        bridge_render_button(app, slot, node, (cui_size){0}, node->disabled, NULL);
     }
     if (cui_bridge_box_shadows_supported_v1(node->kind))
         bridge_apply_shadows(app, node);

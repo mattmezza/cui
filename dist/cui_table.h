@@ -272,6 +272,8 @@ void cui_table_end(cui_context *);
 #ifndef CUI_TABLE_INTERNAL_H
 #define CUI_TABLE_INTERNAL_H
 
+#define CUI_TABLE_BODY_CELL_PADDING 4
+
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
 
@@ -2057,6 +2059,18 @@ bool cui_table_span_width(const float *widths, size_t count, size_t start, size_
 
 /* src/components/cui_table.c */
 /* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TABLE_INTERNAL_H
+#define CUI_TABLE_INTERNAL_H
+
+#define CUI_TABLE_BODY_CELL_PADDING 4
+
+/* Bytes requested by cui_table_create, excluding allocator overhead. */
+size_t cui_table_model_allocation_size_internal(size_t capacity);
+
+/* Sort caller-owned scratch by row and source column key without allocating. */
+void cui_table_selection_sort_internal(cui_table_selection *items, size_t count);
+#endif
 
 
 
@@ -2334,7 +2348,7 @@ static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_
     cui_begin_box(ui, cid,
                   (cui_box){.width = col.width,
                             .height = row,
-                            .padding = 4,
+                            .padding = CUI_TABLE_BODY_CELL_PADDING,
                             .clip = true,
                             .align_x = align(col.align),
                             .align_y = CUI_ALIGN_CENTER,

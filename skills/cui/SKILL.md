@@ -1189,7 +1189,8 @@ Probe provider support before opting in. The slot is passive. See the inbox
 examples in `docs/BRIDGE_COMPONENTS.md`.
 For a cell action in retained C, create a keyed body Button with
 `cui_bridge_data_table_cell_button_create_v1`. It shares the passive slot
-limit and leaves selection alone. Poll
+limit and leaves selection alone. The Button fits the padded cell, and
+fully clipped Buttons leave focus and accessibility order. Poll
 `CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` for the copied address and input
 evidence, or use the existing Button Click drain. See
 `docs/BRIDGE_COMPONENTS.md#add-a-button-to-a-keyed-datatable-cell-in-c`.

@@ -727,9 +727,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_content_create_v1(
 /* Place a retained Button in an existing keyed body cell. The column index is
  * zero-based in source order. A Button and passive slot share the same address
  * and capacity limits. The returned handle uses ordinary Button setters and
- * starts at size XS. Pointer/key activation addresses the Button independently
- * of the Table. Loading and missing keyed addresses suspend it. The output is
- * unchanged on failure. Call on the owner thread between steps. */
+ * starts at size XS. Its height fits the padded cell. Pointer/key activation
+ * addresses the Button independently of the Table. Loading, missing addresses
+ * and fully clipped Button bounds suspend it. The output is unchanged on
+ * failure. Call on the owner thread between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_button_create_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_button);

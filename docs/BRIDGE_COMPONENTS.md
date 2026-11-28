@@ -1737,10 +1737,12 @@ if (status == CUI_BRIDGE_OK)
 ```
 
 Use the ordinary Button setters for size, disabled state and paint. The Button
-starts at XS and fills the clipped inner cell width. The address shares the
+starts at XS, fills the inner cell width and centers vertically. Larger
+sizes are capped at the height of the padded cell. The address shares the
 64-slot limit and is exclusive with passive content. Row and column reorder
-keep the address stable. Loading, a positional matrix and missing or fully clipped
-addresses suspend the Button. Removing the Button restores the matrix text.
+keep the address stable. Loading, a positional matrix, missing addresses and
+fully clipped Button bounds suspend the Button. Removing the Button restores
+the matrix text.
 
 Pointer taps, keyboard activation and targeted accessibility actions on the
 Button leave Table selection and sorting alone. Tab visits visible enabled

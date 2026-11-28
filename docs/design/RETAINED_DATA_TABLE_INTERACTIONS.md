@@ -209,7 +209,10 @@ the grid cursor, selected set and sort intact. Clicking the cell's available
 background keeps the existing Table semantics. Wheel and touch pan continue
 to address the Table viewport, including gestures that begin on a Button. Use
 ordinary Tab order for visible buttons and the existing grid keys for cells.
-Keep completely clipped overscan out of that order. Inactive cells and disabled
+Use the Button's padded and vertically centered bounds when checking the
+viewport and pinned-column edge. Keep fully clipped Buttons out of Tab order
+and accessibility activation, including when cell padding is still visible.
+Cap the Button height at the inner cell height. Inactive cells and disabled
 or hidden ancestors must suppress admission. Omission revokes focus and pending
 activation through the existing frame lifecycle.
 

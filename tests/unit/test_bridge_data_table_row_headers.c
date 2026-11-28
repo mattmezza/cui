@@ -627,6 +627,64 @@ static void cell_button_actions(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void cell_button_clipping(void) {
+    fixture f = create(8);
+    const cui_bridge_data_table_column_layout_v1 columns_layout[] = {
+        {100, 20, 0, 0},
+        {100, 20, 0, 0},
+        {100, 20, 0, 0},
+    };
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, columns_layout, 3,
+                                                      sizeof columns_layout[0]) == CUI_BRIDGE_OK);
+    cui_bridge_node button;
+    assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, keys[0], 0, "archive",
+                                                       &button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, button, "Archive") == CUI_BRIDGE_OK);
+    cui_id id = bridge_node(f.app, button)->id;
+    cui_id cell = cui_table_cell_id(f.id, keys[0], 1);
+    bridge_data_table_owned *table = bridge_node(f.app, f.table)->data_table;
+    step(f);
+    assert(semantic(f, id));
+    assert(cui_queue_accessibility_action(f.app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    table->state.scroll_y = 31;
+    step(f);
+    assert(semantic(f, cell) && !semantic(f, id));
+    assert(!cui_accessibility_action_supported(f.app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    empty(f);
+
+    table->state.scroll_y = 20;
+    step(f);
+    assert(semantic(f, id));
+    table->state.scroll_y = 0;
+    table->state.scroll_x = 99;
+    step(f);
+    assert(semantic(f, cell) && !semantic(f, id));
+    assert(!cui_accessibility_action_supported(f.app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+
+    table->state.scroll_x = 90;
+    step(f);
+    assert(semantic(f, id));
+
+    assert(cui_bridge_set_design_size(f.app, button, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node second;
+    assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, keys[0], 1, "review",
+                                                       &second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, second, "Review") == CUI_BRIDGE_OK);
+    cui_id second_id = bridge_node(f.app, second)->id;
+    table->state.scroll_x = 99;
+    step(f);
+    cui_bridge_rect rect;
+    assert(cui_bridge_node_bounds(f.app, button, &rect) == CUI_BRIDGE_OK);
+    assert(rect.width == 92 && rect.height == 24);
+    assert(semantic(f, id) && semantic(f, cui_table_cell_id(f.id, keys[0], 2)));
+    assert(!semantic(f, second_id));
+    table->state.scroll_x = 90;
+    step(f);
+    assert(semantic(f, id) && semantic(f, second_id));
+    cui_bridge_destroy(f.app);
+}
+
 static void sparse_content_limit(void) {
     fixture f = create(8);
     enum { row_count = 32, column_count = 3 };
@@ -833,6 +891,7 @@ int main(void) {
     loading_pauses_input_and_paging();
     stable_passive_content();
     cell_button_actions();
+    cell_button_clipping();
     sparse_content_limit();
     grouped_and_status_regions();
 }

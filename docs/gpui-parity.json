@@ -9735,7 +9735,7 @@
             "bindings/bridge/examples/data_table_interactions.c"
           ],
           "limitations": [
-            "Retained C supports one Button per keyed body cell with a separate activation and copied input evidence. Broader interactive cell content, language wrappers and physical accessibility checks remain open."
+            "Retained C supports one Button per keyed body cell with a separate activation and copied input evidence. Fully clipped Buttons are excluded from focus and accessibility activation. Broader interactive cell content, language wrappers and physical accessibility checks remain open."
           ]
         },
         {

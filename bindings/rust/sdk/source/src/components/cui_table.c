@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_table.h"
+#include "../base/cui_table_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_table_events.h"
 #include <limits.h>
@@ -276,7 +276,7 @@ static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_
     cui_begin_box(ui, cid,
                   (cui_box){.width = col.width,
                             .height = row,
-                            .padding = 4,
+                            .padding = CUI_TABLE_BODY_CELL_PADDING,
                             .clip = true,
                             .align_x = align(col.align),
                             .align_y = CUI_ALIGN_CENTER,

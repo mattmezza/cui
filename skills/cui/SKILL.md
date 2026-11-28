@@ -513,7 +513,9 @@ distinguish aggregate query edits and confirmed selections. Python uses
 `poll_combobox_notification_v1`, and Go uses `PollComboBoxNotificationV1`.
 Probe with `supports_combobox_notifications` or Go's
 `SupportsComboBoxNotifications`. Each typed poll copies the query and drains
-the same queue as legacy handlers. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md`.
+the same queue as legacy handlers. Python can use `on_combobox_change` for
+both reasons in its ordinary post-step dispatch. Use `None` to restore
+ordinary Change. See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the form.
 
 For retained C Menu and DropdownButton Item activations, request
 `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` after probing the capability. Python uses

@@ -143,7 +143,42 @@ origin, input index and per-edit history are unavailable at this seam.
 Request the bit only if your application implements the typed branch. Older
 polls and masks excluding ComboBox return the same two LEGACY views with all
 the previous text and selected fields. Existing callbacks still receive those
-snapshots.
+snapshots while the ComboBox uses ordinary Change dispatch.
+
+### Handle ComboBox changes in Python
+
+Register `on_combobox_change` on the ComboBox to receive the typed Query and
+Selection snapshots through `app.dispatch()` or `app.run()`. Probe
+`supports_combobox_notifications()` first. An unsupported provider raises
+before mounting an opted-in builder or replacing a mounted handler.
+Passing `None` restores ordinary `on_change`, including for later records
+in the same drain.
+
+```python
+def update_region(event: cui.ComboBoxChangeNotificationV1):
+    if event.reason == "query":
+        query_status.label(f"Filtering regions for {event.query}")
+    elif event.selected_node is americas:
+        selected_status.label("Deploying to Americas")
+
+region.on_combobox_change(update_region)
+```
+
+The handler runs after step. It can update mounted widgets on the app's owner
+thread. The snapshot includes the query and Item identity saved at enqueue.
+A live Item reference is optional. Consume each record through callbacks or
+manual polling. Polling the record first leaves nothing for dispatch.
+
+Run the full form headlessly from the repository root. It prints
+`Deploying to Americas`. To open the native form, pass a font path as the
+first argument and use an SDL-enabled provider.
+[Example source](../bindings/python/examples/combobox_callbacks.py) ·
+[Python setup](BINDING_BUILDERS.md#python-build-and-launch)
+
+```sh
+PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
+  python bindings/python/examples/combobox_callbacks.py
+```
 
 ### Read ComboBox changes from the language builders
 

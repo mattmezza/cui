@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Python ComboBox can handle copied aggregate query and selection changes
+  through post-step dispatch. Ordinary Change remains available.
+
 - Python, JavaScript, TypeScript, Go and Rust Trees can handle typed net
   selection, branch expansion and each opted-in Item invocation through the
   usual post-step dispatch. Ordinary Change and Item Click remain available.

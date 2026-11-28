@@ -264,6 +264,13 @@ if(CUI_COMMAND_CALLBACKS_LEGACY_LIBRARY)
  endif()
 endif()
 
+set(CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed ComboBox notifications")
+if(CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY)
+ if(NOT EXISTS "${CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY}")
+  message(FATAL_ERROR "CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY must name an existing shared provider")
+ endif()
+endif()
+
 set(CUI_TREE_CALLBACKS_LEGACY_LIBRARY "" CACHE FILEPATH "Optional shared provider without typed Tree notifications")
 if(CUI_TREE_CALLBACKS_LEGACY_LIBRARY)
  if(NOT EXISTS "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}" OR IS_DIRECTORY "${CUI_TREE_CALLBACKS_LEGACY_LIBRARY}")
@@ -1293,6 +1300,13 @@ add_test(NAME bridge_python_command_callbacks COMMAND ${CMAKE_COMMAND} -E env
 add_test(NAME bridge_python_command_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/command_callbacks.py)
+add_test(NAME bridge_python_combobox_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ CUI_COMBOBOX_OLD_LIBRARY=${CUI_COMBOBOX_CALLBACKS_LEGACY_LIBRARY}
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_combobox_callbacks.py)
+add_test(NAME bridge_python_combobox_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/combobox_callbacks.py)
 add_test(NAME bridge_python_tree_callbacks COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_tree_callbacks.py)

@@ -4665,6 +4665,16 @@
           "scope": "Retained C, Python, JavaScript, TypeScript, Go and Rust keep copied queries, historical selections and same-step ordering. Capability probes and manual polls preserve the legacy view and callback behavior."
         },
         {
+          "name": "retained Python ComboBox change handler",
+          "status": "tested",
+          "evidence": [
+            "bindings/python/test_combobox_callbacks.py",
+            "bindings/python/examples/combobox_callbacks.py",
+            "docs/design/RETAINED_COMBOBOX_CALLBACKS.md"
+          ],
+          "scope": "Python dispatches typed aggregate Query and Selection after step, with ordinary Change fallback and the same shared FIFO. Tests cover same-step ordering, copied values, manual polling, callback-driven mutation and shutdown, and a provider without the category."
+        },
+        {
           "name": "filter/single/multiple selection",
           "status": "tested",
           "evidence": [

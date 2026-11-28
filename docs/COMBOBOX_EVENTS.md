@@ -44,4 +44,4 @@ Handler/user/payload are borrowed through synchronous submission. Pointer-free p
 python scripts/test_local.py --build-dir build -- -R '^(combobox_events|select_events|choice)$'
 ```
 
-[Private plumbing checkpoint](design/COMBOBOX_EVENTS_SLICE.md) records the implementation boundary. Controlled selection rejection, immediate query observers, confirmation/lifecycle events, multi-selection and foreign request hooks remain deferred. Retained C and the language builders can opt into classifying their queued aggregate query and selection changes. [Retained ComboBox guide](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)
+[Private plumbing checkpoint](design/COMBOBOX_EVENTS_SLICE.md) records the implementation boundary. Controlled selection rejection, immediate query observers, confirmation/lifecycle events, multi-selection and foreign request hooks remain deferred. Retained C and the language builders can opt into classifying their queued aggregate query and selection changes. Python also offers post-step `on_combobox_change` with ordinary Change fallback. [Retained ComboBox guide](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons)

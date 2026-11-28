@@ -55,7 +55,7 @@ A second queue would duplicate records and alter cross-component ordering.
 | --- | --- | --- |
 | Immediate C | Synchronous selection observers and frame results | Retain timing, ownership and omission rules. |
 | Retained C | Manual shared queue with typed Query and Selection | Use manual polling. No C API change. |
-| Python | Typed manual polling and generic dispatch | Owner handler, runnable deployment-region form, provider and mixed-queue tests. |
+| Python | Typed manual polling and generic dispatch | Implemented and verified with a runnable deployment-region form, older provider, mutation and mixed-queue tests. [Guide](../BRIDGE_VALUE_NOTIFICATIONS.md#handle-combobox-changes-in-python) |
 | JavaScript and TypeScript | Typed manual polling and generic dispatch | Owner handler, type declarations, addon mask check and runnable forms. |
 | Go and Rust | Typed manual polling and generic dispatch | Native owner dispatch, live setters or borrowed builder, shared and bundled coverage and runnable forms. |
 

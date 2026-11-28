@@ -28,6 +28,10 @@ events from the existing queue in Python, JavaScript and TypeScript.
 [Python Reports palette](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-python) ·
 [JavaScript and TypeScript Reports palettes](BRIDGE_VALUE_NOTIFICATIONS.md#handle-command-events-in-javascript-and-typescript)
 
+Python ComboBox has an optional `on_combobox_change` handler for aggregate
+query edits and applied selections.
+[Deployment region form](BRIDGE_VALUE_NOTIFICATIONS.md#handle-combobox-changes-in-python)
+
 ## Dependencies and compiler
 
 Build from the repository root with CMake 3.20+, Ninja, a C11 compiler and

@@ -846,7 +846,8 @@ _DIALOG_ACTION_TAG = 9
 _DIALOG_CLOSE_TAG = 10
 _DIALOG_ACTION_CATEGORY = 1 << _DIALOG_ACTION_TAG
 _DIALOG_CLOSE_CATEGORY = 1 << _DIALOG_CLOSE_TAG
-_COMBOBOX_CATEGORY = 1 << 11
+_COMBOBOX_TAG = 11
+_COMBOBOX_CATEGORY = 1 << _COMBOBOX_TAG
 _MENU_COMMAND_TAG = 12
 _MENU_COMMAND_CATEGORY = 1 << _MENU_COMMAND_TAG
 _DATE_CATEGORY = 1 << 13
@@ -978,6 +979,7 @@ class Widget:
         self._dialog_action_callback: Callable[[DialogActionNotificationV1], object] | None = None
         self._close_notification_callback: Callable[
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
+        self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
         self._command_change_callback: Callable[[CommandNotificationV1], object] | None = None
         self._command_activate_callback: Callable[[CommandNotificationV1], object] | None = None
@@ -1454,6 +1456,23 @@ class Widget:
         if self.kind not in _CHANGE | {"scrollable", "toolbar"} or not callable(callback):
             raise ValueError("on_change requires an interactive component and callable")
         self._change_callback = callback
+        return self
+
+    def on_combobox_change(
+        self, callback: Callable[[ComboBoxChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe applied query and selection changes after step. None restores on_change."""
+        if self.kind != "combobox":
+            raise TypeError("on_combobox_change requires ComboBox")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App")
+        if callback is not None:
+            if not callable(callback):
+                raise TypeError("on_combobox_change requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_COMBOBOX_CATEGORY)
+                self._app._typed_dispatch_categories |= _COMBOBOX_CATEGORY
+        self._combobox_change_callback = callback
         return self
 
     def on_menu_command(self, callback: Callable[[MenuCommandNotificationV1], object] | None) -> "Widget":
@@ -2551,6 +2570,7 @@ class Widget:
         def retire(node):
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
+            node._combobox_change_callback = None
             node._menu_command_callback = None
             node._command_change_callback = node._command_activate_callback = None
             node._tree_change_callback = node._tree_activate_callback = None
@@ -3449,6 +3469,8 @@ class App:
                 typed_categories |= _DIALOG_ACTION_CATEGORY
             if node._close_notification_callback is not None:
                 typed_categories |= _DIALOG_CLOSE_CATEGORY
+            if node._combobox_change_callback is not None:
+                typed_categories |= _COMBOBOX_CATEGORY
             if node._menu_command_callback is not None:
                 typed_categories |= _MENU_COMMAND_CATEGORY
             if node._command_change_callback is not None or node._command_activate_callback is not None:
@@ -3847,8 +3869,8 @@ class App:
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories,
-                allow_large_text=bool(mask & ~(_MENU_COMMAND_CATEGORY | _COMMAND_CATEGORY |
-                                               _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY)))
+                allow_large_text=bool(mask & ~(_COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
+                                               _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY)))
             return
         buffer = C.create_string_buffer(4097)
         required = C.c_uint32()
@@ -3994,6 +4016,8 @@ class App:
             raise BridgeError(9, "Dialog action notifications unavailable")
         if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
             raise BridgeError(9, "Dialog close notifications unavailable")
+        if mask & _COMBOBOX_CATEGORY and not available & _COMBOBOX_CATEGORY:
+            raise BridgeError(9, "ComboBox notifications unavailable")
         if mask & _MENU_COMMAND_CATEGORY and not available & _MENU_COMMAND_CATEGORY:
             raise BridgeError(9, "Menu command notifications unavailable")
         if mask & _COMMAND_CATEGORY and not available & _COMMAND_CATEGORY:
@@ -4151,7 +4175,7 @@ class App:
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
             if (tag > _INPUT_SUBMIT_TAG or
                     (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, 11, 13, 14, 15, _TREE_TAG) and raw.kind != 2) or
+                    (tag in (1, 2, 3, 4, 5, _COMBOBOX_TAG, 13, 14, 15, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not mask & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
@@ -4180,6 +4204,8 @@ class App:
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
                 typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
+                    (tag == _COMBOBOX_TAG and typed_dispatch & _COMBOBOX_CATEGORY and
+                     node._combobox_change_callback is not None) or
                     (tag == _MENU_COMMAND_TAG and node._menu_command_callback is not None) or
                     command_callback is not None or
                     tree_callback is not None or
@@ -4246,7 +4272,7 @@ class App:
                     {2: "pointer", 3: "keyboard", 4: "accessibility"}.get(close.source),
                     close.event_index if close.flags & 2 else None,
                 )
-            elif tag == 11:
+            elif tag == _COMBOBOX_TAG:
                 change = raw.payload.combobox
                 if (raw.node_kind != _KIND["combobox"] or not all(handle) or
                         not raw.flags & 1 or raw.text_length > 4096 or raw.legacy.checked or
@@ -4425,7 +4451,9 @@ class App:
                   if self._typed_dispatch_categories else self.poll_events())
         for event in events:
             typed_notification = True
-            if isinstance(event, MenuCommandNotificationV1):
+            if isinstance(event, ComboBoxChangeNotificationV1):
+                callback = event.node._combobox_change_callback
+            elif isinstance(event, MenuCommandNotificationV1):
                 callback = event.node._menu_command_callback
             elif isinstance(event, CommandNotificationV1):
                 callback = (event.related_node._command_activate_callback if event.reason == "activate"
@@ -4751,6 +4779,7 @@ class App:
                 node._disposed = True
                 node._dialog_action_callback = None
                 node._close_notification_callback = None
+                node._combobox_change_callback = None
                 node._menu_command_callback = None
                 node._command_change_callback = node._command_activate_callback = None
                 node._tree_change_callback = node._tree_activate_callback = None

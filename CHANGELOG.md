@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Python Input, Textarea, Editor and InputGroup can handle copied plain-text
+  changes after step with `on_text_change`. Ordinary Change and opted-in
+  Enter Submit keep their existing behavior.
+
 - Slider, NumberInput, Rating and Pagination expose typed applied numeric
   changes after step in Python, JavaScript, TypeScript, Go and Rust. Ordinary
   Change remains available.

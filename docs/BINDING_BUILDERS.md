@@ -641,6 +641,10 @@ the typed applied value after step.
 [Go order preview](BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes) ·
 [Rust order preview](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-numeric-changes)
 
+For Input, Textarea, Editor and InputGroup in Python, use `on_text_change`
+to update a preview from the copied text after step. Input and InputGroup can
+also report per-Enter Submit. [Release draft](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes)
+
 ## Dialogs, trees, images and date entry
 
 Surface builders use `open()` and `on_close()`; popovers and hover surfaces

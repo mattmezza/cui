@@ -1427,6 +1427,13 @@ add_test(NAME bridge_python_scalar_callbacks_example COMMAND ${CMAKE_COMMAND} -E
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
  ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/scalar_callbacks.py)
 
+add_test(NAME bridge_python_text_callbacks COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/test_text_callbacks.py)
+add_test(NAME bridge_python_text_callbacks_example COMMAND ${CMAKE_COMMAND} -E env
+ PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>
+ ${Python3_EXECUTABLE} ${CUI_BRIDGE_ROOT}/bindings/python/examples/text_callbacks.py)
+
 set(CUI_PY_MENU_COMMAND_LEGACY_LIBRARY "" CACHE FILEPATH "Optional retained Menu bridge without typed command notices")
 add_test(NAME bridge_python_value_notifications COMMAND ${CMAKE_COMMAND} -E env
  PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python CUI_BRIDGE_LIBRARY=$<TARGET_FILE:cui_bridge>

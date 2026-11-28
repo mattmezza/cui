@@ -618,6 +618,14 @@ retain it and update the UI after dispatch. See the order previews in the
 `docs/BRIDGE_VALUE_NOTIFICATIONS_*.md` guides. SliderModel uses its request
 and receipt API.
 
+Python Input, Textarea, Editor and InputGroup can use `on_text_change`
+for frozen `TextChangeNotificationV1` snapshots after step. Probe
+`supports_text_change_callbacks()` and pass `None` to restore ordinary Change.
+Settings Input resets can report the same text with no frame. Retained C,
+JS/TS, Go and Rust support manual TEXT polling. Input and InputGroup also
+have an independent per-Enter Submit. See the release draft in
+`docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`.
+
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and
 ColorPicker RGBA with `on_color_change`. Probe Python's shared interaction

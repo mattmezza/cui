@@ -559,6 +559,7 @@ _BOOLEAN_CHANGE_CONTROLS = {"checkbox", "switch", "toggle"}
 _BOOLEAN = _BOOLEAN_CHANGE_CONTROLS | {"radio"}
 _SCALAR_CHANGE_CONTROLS = {"slider", "number_input", "pagination", "rating"}
 _NUMERIC = _SCALAR_CHANGE_CONTROLS | {"progress"}
+_TEXT_CHANGE_CONTROLS = {"input", "textarea", "editor", "input_group"}
 _KIND["slider_model"] = 81
 _KIND["configured_badge"] = 82
 _KIND["button_group"] = 83
@@ -874,7 +875,9 @@ _INPUT_SUBMIT_CATEGORY = 1 << _INPUT_SUBMIT_TAG
 _INPUT_SUBMIT_KINDS = {"input", "input_group"}
 _SCALAR_CHANGE_TAG = 2
 _SCALAR_CHANGE_CATEGORY = 1 << _SCALAR_CHANGE_TAG
-_VALUE_NOTIFICATION_CATEGORIES = _SCALAR_CHANGE_CATEGORY | (1 << 3) | (1 << 4)
+_TEXT_CHANGE_TAG = 3
+_TEXT_CHANGE_CATEGORY = 1 << _TEXT_CHANGE_TAG
+_VALUE_NOTIFICATION_CATEGORIES = _SCALAR_CHANGE_CATEGORY | _TEXT_CHANGE_CATEGORY | (1 << 4)
 InteractionNotificationCategoryV1 = Literal[
     "scalar", "text", "selection", "attachment-action", "dialog-action", "dialog-close",
     "combobox-change", "menu-command", "date-change", "time-change", "color-change",
@@ -882,7 +885,7 @@ InteractionNotificationCategoryV1 = Literal[
 ]
 _INTERACTION_VALUE_CATEGORIES_V1: dict[int, InteractionNotificationCategoryV1] = {
     _SCALAR_CHANGE_CATEGORY: "scalar",
-    1 << 3: "text",
+    _TEXT_CHANGE_CATEGORY: "text",
     1 << 4: "selection",
     _ATTACHMENT_ACTION_CATEGORY: "attachment-action",
     _DIALOG_ACTION_CATEGORY: "dialog-action",
@@ -993,6 +996,7 @@ class Widget:
             [DialogCloseNotificationV1 | SurfaceCloseNotificationV1], object] | None = None
         self._boolean_change_callback: Callable[[BooleanChangeNotificationV1], object] | None = None
         self._scalar_change_callback: Callable[[ScalarChangeNotificationV1], object] | None = None
+        self._text_change_callback: Callable[[TextChangeNotificationV1], object] | None = None
         self._picker_change_callback: Callable[..., object] | None = None
         self._combobox_change_callback: Callable[[ComboBoxChangeNotificationV1], object] | None = None
         self._menu_command_callback: Callable[[MenuCommandNotificationV1], object] | None = None
@@ -1513,6 +1517,30 @@ class Widget:
         self._scalar_change_callback = None
         if self._app is not None:
             self._app._scalar_change_owners.discard(id(self))
+
+    def on_text_change(
+        self, callback: Callable[[TextChangeNotificationV1], object] | None,
+    ) -> "Widget":
+        """Observe an applied text snapshot after step. None restores on_change."""
+        if self.kind not in _TEXT_CHANGE_CONTROLS:
+            raise TypeError("text change handler requires Input, Textarea, Editor or InputGroup")
+        if self._disposed:
+            raise RuntimeError("Widget belongs to a disposed App or was removed")
+        if callback is None:
+            self._clear_text_change_handler()
+        else:
+            if not callable(callback):
+                raise TypeError("text change handler requires a callable or None")
+            if self._app is not None:
+                self._app._require_typed_callbacks(_TEXT_CHANGE_CATEGORY)
+                self._app._text_change_owners.add(id(self))
+            self._text_change_callback = callback
+        return self
+
+    def _clear_text_change_handler(self) -> None:
+        self._text_change_callback = None
+        if self._app is not None:
+            self._app._text_change_owners.discard(id(self))
 
     def _set_picker_change_callback(
         self, callback: Callable[..., object] | None, category: int, control: str,
@@ -2662,6 +2690,7 @@ class Widget:
             app._by_handle.pop((node._handle.slot, node._handle.generation), None)
             node._disposed = True
             node._clear_scalar_change_handler()
+            node._clear_text_change_handler()
             node._boolean_change_callback = None
             node._picker_change_callback = None
             node._combobox_change_callback = None
@@ -3169,6 +3198,7 @@ class App:
         self._input_submit_events = False
         self._typed_dispatch_categories = 0
         self._scalar_change_owners: set[int] = set()
+        self._text_change_owners: set[int] = set()
         self._dispatch_boolean_changes = False
 
     def _ensure_open(self) -> None:
@@ -3578,7 +3608,12 @@ class App:
             if node._tree_activate_callback is not None:
                 typed_categories |= _TREE_ACTIVATION_CATEGORY
         scalar_owners = {id(node) for node, _, _ in order if node._scalar_change_callback is not None}
-        required_categories = typed_categories | (_SCALAR_CHANGE_CATEGORY if scalar_owners else 0)
+        text_owners = {id(node) for node, _, _ in order if node._text_change_callback is not None}
+        required_categories = typed_categories
+        if scalar_owners:
+            required_categories |= _SCALAR_CHANGE_CATEGORY
+        if text_owners:
+            required_categories |= _TEXT_CHANGE_CATEGORY
         if required_categories:
             self._require_typed_callbacks(required_categories)
         boolean_dispatch = any(node._boolean_change_callback is not None for node, _, _ in order)
@@ -3806,6 +3841,7 @@ class App:
         self._input_submit_events |= any(node._capture_submit for node, _, _ in order)
         self._typed_dispatch_categories |= typed_categories
         self._scalar_change_owners = scalar_owners
+        self._text_change_owners = text_owners
         self._dispatch_boolean_changes |= boolean_dispatch
         from .attachment_options import finish_mount as attachment_finish_mount
         for node, _, _ in order:
@@ -3974,7 +4010,7 @@ class App:
             yield from self._read_value_notifications_v1(
                 poll, mask, group_poll=group_poll, legacy_events=True,
                 typed_dispatch=typed_categories, boolean_dispatch=boolean_dispatch,
-                allow_large_text=bool(mask & ~(_SCALAR_CHANGE_CATEGORY |
+                allow_large_text=bool(mask & ~(_SCALAR_CHANGE_CATEGORY | _TEXT_CHANGE_CATEGORY |
                                                _COMBOBOX_CATEGORY | _MENU_COMMAND_CATEGORY |
                                                _COMMAND_CATEGORY | _TREE_CATEGORY | _TREE_ACTIVATION_CATEGORY |
                                                _PICKER_CATEGORIES)))
@@ -4143,11 +4179,21 @@ class App:
             return False
         return True
 
+    def supports_text_change_callbacks(self) -> bool:
+        """Check for the optional TEXT category and matching V1 ABI."""
+        try:
+            self._require_typed_callbacks(_TEXT_CHANGE_CATEGORY)
+        except BridgeError:
+            return False
+        return True
+
     def _require_typed_callbacks(self, mask: int, available: int | None = None) -> None:
         if available is None:
             _, available = self._value_notification_api_v1()
         if mask & _SCALAR_CHANGE_CATEGORY and not available & _SCALAR_CHANGE_CATEGORY:
             raise BridgeError(9, "Scalar change notifications unavailable")
+        if mask & _TEXT_CHANGE_CATEGORY and not available & _TEXT_CHANGE_CATEGORY:
+            raise BridgeError(9, "Text change notifications unavailable")
         if mask & _DIALOG_ACTION_CATEGORY and not available & _DIALOG_ACTION_CATEGORY:
             raise BridgeError(9, "Dialog action notifications unavailable")
         if mask & _DIALOG_CLOSE_CATEGORY and not available & _DIALOG_CLOSE_CATEGORY:
@@ -4320,7 +4366,8 @@ class App:
             common = (handle, node, raw.frame_sequence, bool(raw.flags & 1), raw.node_kind, legacy)
             if (tag > _INPUT_SUBMIT_TAG or
                     (tag in (0, 8, _DIALOG_ACTION_TAG, _MENU_COMMAND_TAG, _TREE_ACTIVATION_TAG) and raw.kind != 1) or
-                    (tag in (1, 2, 3, 4, 5, _COMBOBOX_TAG, _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
+                    (tag in (1, _SCALAR_CHANGE_TAG, _TEXT_CHANGE_TAG, 4, 5, _COMBOBOX_TAG,
+                             _DATE_TAG, _TIME_TAG, _COLOR_TAG, _TREE_TAG) and raw.kind != 2) or
                     (tag in (_SURFACE_CLOSE_TAG, _DIALOG_CLOSE_TAG) and raw.kind != 3) or
                     ((1 << tag) in _INTERACTION_VALUE_CATEGORIES_V1 and not (mask or 0) & (1 << tag))):
                 raise BridgeError(8, "invalid V1 value notification kind/tag")
@@ -4350,8 +4397,11 @@ class App:
                              node._boolean_change_callback is not None)
             typed_scalar = (tag == _SCALAR_CHANGE_TAG and typed_dispatch & _SCALAR_CHANGE_CATEGORY and
                             node is not None and node._scalar_change_callback is not None)
+            typed_text = (tag == _TEXT_CHANGE_TAG and typed_dispatch & _TEXT_CHANGE_CATEGORY and
+                          node is not None and node._text_change_callback is not None)
             if legacy_events and tag != _INPUT_SUBMIT_TAG and not (
-                typed_boolean or typed_scalar or (typed_dispatch and node is not None and (
+                typed_boolean or typed_scalar or typed_text or
+                (typed_dispatch and node is not None and (
                     (tag == _DIALOG_ACTION_TAG and node._dialog_action_callback is not None) or
                     (tag == _COMBOBOX_TAG and typed_dispatch & _COMBOBOX_CATEGORY and
                      node._combobox_change_callback is not None) or
@@ -4576,7 +4626,10 @@ class App:
                             raw.text_length or selected != (0, 0)))):
                     raise BridgeError(8, "invalid V1 scalar payload")
                 yield ScalarChangeNotificationV1(*common, value)
-            elif tag == 3:
+            elif tag == _TEXT_CHANGE_TAG:
+                if typed_text and (not all(handle) or raw.node_kind != _KIND[node.kind] or
+                                   selected != (0, 0) or raw.text_length > 4096):
+                    raise BridgeError(8, "invalid V1 text payload")
                 yield TextChangeNotificationV1(*common, text)
             elif tag == 4:
                 value = (raw.payload.selected.slot, raw.payload.selected.generation)
@@ -4607,6 +4660,8 @@ class App:
         mask = self._typed_dispatch_categories
         if self._scalar_change_owners:
             mask |= _SCALAR_CHANGE_CATEGORY
+        if self._text_change_owners:
+            mask |= _TEXT_CHANGE_CATEGORY
         events = (self._poll_events(mask, boolean_dispatch=self._dispatch_boolean_changes)
                   if mask or self._dispatch_boolean_changes else self.poll_events())
         for event in events:
@@ -4617,6 +4672,8 @@ class App:
                 callback = event.node._boolean_change_callback
             elif isinstance(event, ScalarChangeNotificationV1):
                 callback = event.node._scalar_change_callback
+            elif isinstance(event, TextChangeNotificationV1):
+                callback = event.node._text_change_callback
             elif isinstance(event, ComboBoxChangeNotificationV1):
                 callback = event.node._combobox_change_callback
             elif isinstance(event, MenuCommandNotificationV1):
@@ -4942,6 +4999,7 @@ class App:
             self._ptr = None
             for node in self._by_handle.values():
                 node._clear_scalar_change_handler()
+                node._clear_text_change_handler()
                 node._app = node._handle = None
                 node._disposed = True
                 node._dialog_action_callback = None

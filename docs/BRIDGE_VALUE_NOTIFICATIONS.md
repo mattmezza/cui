@@ -41,9 +41,23 @@ Initial CLICK/BOOLEAN/TABLE/SURFACE tags retain their original projection. Selec
 
 ## Complete plain-text producer allowlist
 
-Input, Textarea, Editor and InputGroup emit CHANGE / TEXT only when their existing aggregate changed result enqueues a record. Read the complete UTF-8 bytes from the separate caller buffer and `text_length`; there is no text pointer in the union. `legacy.text_length` describes the same owned queued copy. Existing input buffers hold4096 bytes plus NUL; lengths are UTF-8 bytes, not characters. Multiple edits in one frame remain a single final aggregate snapshot. No before/after selection, individual edit, submit, commit or reason is invented. InputGroup addon CLICK events retain their separate origin/order.
+Input, Textarea, Editor and InputGroup expose CHANGE / TEXT on their existing
+Change records. Regular field editing can aggregate multiple edits into one
+final text snapshot per submission. Read the complete UTF-8 bytes from the
+separate caller buffer using `text_length`. The legacy length describes the
+same copied bytes. Input buffers hold up to 4096 bytes plus NUL. Edit ranges,
+selection, commit and submission have separate contracts. InputGroup addon
+Click keeps its own origin and order.
 
 Text classification occurs only after the existing enqueue copy succeeds; allocation/queue failure behavior is unchanged. A later setter changes the model without rewriting queued bytes or producing an event of its own. Old V1 and unrequested TEXT masks still return the complete LEGACY text. Textarea/Editor do not gain secure masking. The bridge currently exposes no masked/password configuration and copies underlying plain model bytes; direct C Input facade redaction does not carry over. OTP, Speech and TextView remain LEGACY. Future secure support must address both typed and legacy queued copies before exposing a security option; this API makes no secure-text promise.
+
+Settings Input uses the same text projection for its existing field Change.
+A successful Settings reset can queue the restored text even when it already
+matches the stored value. A reset between frames has no frame flag.
+
+Python also supports optional post-step owner callbacks for the four text
+producers. Retained C, JavaScript, TypeScript, Go and Rust support manual
+TEXT polling. [Python release draft](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes)
 
 The portable key queue supports Backspace, Delete and Ctrl+A. An empty copied string requires one byte for NUL.
 

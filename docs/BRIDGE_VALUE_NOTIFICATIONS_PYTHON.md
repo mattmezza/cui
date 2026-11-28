@@ -32,7 +32,7 @@ The additive `ValueNotificationV1` type includes the existing notification class
 
 Selection handles retain full uint32 slot/generation identity, including a stale historical selection. `selected_node` is resolved only by that exact pair from the current Python registry; slot reuse cannot resolve to another generation. It is a live Widget reference, not independent node ownership, and can later become disposed. The handle, scalar, text and complete legacy snapshot remain usable after later frames and app destruction. Frozen records do not freeze referenced Widgets. Python currently has no public per-node remove API; the stale-generation test explicitly uses the C fixture boundary and updates the test registry.
 
-Existing activation, boolean, table, surface-close and Legacy classes are also returned by the new method. Combobox query/selection, Menu/Dropdown commands and unaudited families retain Legacy records. Typed values reflect existing aggregate enqueue behavior, not direct C's per-event facade semantics or new submit/commit events. The C allowlist and its secure-text limitations remain authoritative: the bridge exposes plain edit text and does not inherit direct C Input facade password redaction. The scalar callback described below observes the existing applied change.
+Existing activation, boolean, table, surface-close and Legacy classes are also returned by the new method. Combobox query/selection, Menu/Dropdown commands and unaudited families retain Legacy records. Typed values reflect existing aggregate enqueue behavior, not direct C's per-event facade semantics or new submit/commit events. The C allowlist and its secure-text limitations remain authoritative: the bridge exposes plain edit text and does not inherit direct C Input facade password redaction. The typed callbacks below observe existing applied changes.
 
 ## Negotiation, errors and lifetime
 
@@ -95,6 +95,56 @@ PYTHONPATH=bindings/python python bindings/python/examples/scalar_callbacks.py /
 
 [Python bridge setup](BINDING_BUILDERS.md#python-build-and-launch) ·
 [Order preview source](../bindings/python/examples/scalar_callbacks.py)
+
+## Handle applied text changes
+
+Use `on_text_change` on Input, Textarea, Editor or InputGroup to receive a
+frozen `TextChangeNotificationV1` during dispatch after step. Its `text`
+contains the final plain text for that submission. The same step can contain
+multiple edits. A Settings Input field also reports its existing reset record.
+A reset between frames has `has_frame=False`, and repeated resets can report
+the same text. Direct text setters are silent.
+
+```python
+from cui_bridge import App, column, input, label
+
+with App() as app:
+    summary = label("Untitled release")
+    title = input("title").placeholder("Release title")
+    if app.supports_text_change_callbacks():
+        title.on_text_change(lambda event: summary.label(event.text or "Untitled release"))
+    else:
+        title.on_change(lambda event: summary.label(event.text or "Untitled release"))
+    app.mount(column().children(title, summary))
+    app.step()
+    # In an app loop, dispatch after each subsequent step.
+    app.dispatch()
+```
+
+A typed handler takes the place of ordinary Change for its record. Pass
+`None` to restore ordinary Change on subsequent records. Dispatch captures the
+enabled categories at entry. Enabling a previously inactive category takes
+effect on the next dispatch. Manual polling consumes the same record without
+invoking any callback. Handle each side effect through one path.
+
+The text is an owned Python string of up to 4096 UTF-8 bytes, including multiline
+newlines where applicable. It remains available after removal or app shutdown.
+The referenced widget follows normal widget lifetime. The callback observes
+an applied value. Use [Submit](INPUT_SUBMIT.md) for each eligible Enter and
+its captured keyboard evidence, including when Enter and edits share a step.
+
+The release draft builds all four text controls and updates a summary from
+their callbacks. Run it from the repository root with a configured bridge.
+Pass a font to use the native SDL window, or run without one for the headless
+input and preview checks.
+
+```sh
+PYTHONPATH=bindings/python python bindings/python/examples/text_callbacks.py
+PYTHONPATH=bindings/python python bindings/python/examples/text_callbacks.py /path/to/font.ttf
+```
+
+[Python bridge setup](BINDING_BUILDERS.md#python-build-and-launch) ·
+[Release draft source](../bindings/python/examples/text_callbacks.py)
 
 ## Named Dialog action activations
 

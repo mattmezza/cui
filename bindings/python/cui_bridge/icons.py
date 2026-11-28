@@ -844,6 +844,7 @@ def _remove(widget):
         if current._app is app:
             del app._by_handle[_handle_key(current._handle)]
             current._clear_scalar_change_handler()
+            current._clear_text_change_handler()
             current._app = current._handle = None
             current._disposed = True
             if isinstance(current, (ConfiguredIcon, ConfiguredBadge)):

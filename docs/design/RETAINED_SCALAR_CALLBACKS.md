@@ -68,7 +68,8 @@ requests would change authority and native dispatch timing.
 | Immediate and retained C | Existing component contracts and opt-in retained scalar polling. | Preserve C ABI and reducers. |
 | Python | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change` and a [runnable order preview](../../bindings/python/examples/scalar_callbacks.py). |
 | JavaScript and TypeScript | Owning manual scalar poll and ordinary callbacks. | Implemented `on_scalar_change`, [Node tests](../../bindings/node/test/scalar-callbacks.test.cjs), [TypeScript shape checks](../../bindings/node/test/scalar-callbacks.types.ts) and [runnable order previews](../BRIDGE_VALUE_NOTIFICATIONS_JS.md#handle-applied-numeric-changes). |
-| Go and Rust | Owning manual scalar poll and ordinary callbacks. | Add typed owner handlers and check bundled plus shared providers. |
+| Go | Owning manual scalar poll and ordinary callbacks. | Implemented `OnScalarChange` and `SetScalarChangeHandler` with bundled and shared bridge checks. [Tests](../../bindings/go/cui/scalar_callbacks_test.go) · [Order preview](../BRIDGE_VALUE_NOTIFICATIONS_GO.md#handle-applied-numeric-changes) |
+| Rust | Owning manual scalar poll and ordinary callbacks. | Add typed owner handlers and check bundled plus shared providers. |
 
 Existing C tests cover all four producers, double precision, queue exhaustion,
 legacy interleaving, disabled and omitted owners, and manual retry. Existing

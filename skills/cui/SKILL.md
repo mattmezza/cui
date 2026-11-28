@@ -609,10 +609,12 @@ the workspace preferences examples.
 Slider, NumberInput, Rating and Pagination in Python and JS/TS use
 `on_scalar_change` for a frozen `ScalarChangeNotificationV1` after step.
 Use `supports_scalar_change_callbacks()` to probe the provider. Pass `None`
-in Python or `null` in JS/TS to resume ordinary Change. Go and Rust can poll
-the same snapshots. The order previews are in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`
-and `docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`. SliderModel uses its request and
-receipt API.
+in Python or `null` in JS/TS to resume ordinary Change. Go uses
+`SupportsScalarChangeCallbacks`, `OnScalarChange` and
+`SetScalarChangeHandler(nil)` to restore ordinary Change. Rust can poll the
+same snapshots. The order previews are in the Python, JS and Go
+`docs/BRIDGE_VALUE_NOTIFICATIONS_*.md` guides. SliderModel uses its request
+and receipt API.
 
 Python, JavaScript and TypeScript dispatch applied Calendar/DatePicker dates
 with `on_date_change`, default TimeField times with `on_time_value_change`, and

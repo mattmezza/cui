@@ -365,6 +365,20 @@ if(CUI_GO_DIALOG_ACTION_TESTS)
   test -tags cui_dynamic ./cui -count=1 -run "^TestBooleanCallbacksProvider$")
  set_tests_properties(bridge_go_dialog_action_boolean_callbacks_initial PROPERTIES
   ENVIRONMENT "CUI_VALUE_FIXTURE=base-only;CUI_BOOLEAN_PROVIDER=base-only")
+ cui_go_dialog_action_test(scalar_callbacks $<TARGET_FILE:cui_bridge>
+  test -tags cui_dynamic ./cui -count=1 -run "^TestScalarCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|SettingsResetAndClose)$")
+ cui_go_dialog_action_test(scalar_callbacks_static ""
+  test ./cui -count=1 -run "^TestScalarCallbacks(OrderedAppliedValues|FallbackManualPollAndRemove|SettingsResetAndClose)$")
+ cui_go_dialog_action_test(scalar_callbacks_example $<TARGET_FILE:cui_bridge>
+  run -tags cui_dynamic ./examples/scalar_callbacks)
+ cui_go_dialog_action_test(scalar_callbacks_example_static ""
+  run ./examples/scalar_callbacks)
+ foreach(mode base-only scalar-callback-capacity)
+  cui_go_dialog_action_test(scalar_callbacks_${mode} $<TARGET_FILE:cui_initial_notification_provider>
+   test -tags cui_dynamic ./cui -count=1 -run "^TestScalarCallbacksProvider$")
+  set_tests_properties(bridge_go_dialog_action_scalar_callbacks_${mode} PROPERTIES
+   ENVIRONMENT "CUI_VALUE_FIXTURE=${mode}")
+ endforeach()
  if(CUI_PICKER_CALLBACKS_LEGACY_LIBRARY)
   cui_go_dialog_action_test(picker_callbacks_legacy "${CUI_PICKER_CALLBACKS_LEGACY_LIBRARY}"
    test -tags cui_dynamic ./cui -count=1 -run "^TestPickerCallbacksLegacyProvider$")

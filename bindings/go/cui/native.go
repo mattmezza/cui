@@ -1392,6 +1392,10 @@ const (
 	buttonKind             = C.CUI_BRIDGE_BUTTON
 	inputKind              = C.CUI_BRIDGE_INPUT
 	textareaKind           = C.CUI_BRIDGE_TEXTAREA
+	sliderKind             = C.CUI_BRIDGE_SLIDER
+	numberInputKind        = C.CUI_BRIDGE_NUMBER_INPUT
+	paginationKind         = C.CUI_BRIDGE_PAGINATION
+	ratingKind             = C.CUI_BRIDGE_RATING
 	buttonGroupKind        = C.CUI_BRIDGE_BUTTON_GROUP
 	buttonGroupMaxChildren = C.CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN
 	comboboxKind           = C.CUI_BRIDGE_COMBOBOX
@@ -1404,7 +1408,8 @@ const (
 	pickerDateMask         = pickerCallbackMask(C.CUI_BRIDGE_VALUE_DATE_V1)
 	pickerTimeMask         = pickerCallbackMask(C.CUI_BRIDGE_VALUE_TIME_V1)
 	pickerColorMask        = pickerCallbackMask(C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1)
-	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_COMBOBOX_V1 | C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
+	ownerDispatchMask      = C.CUI_BRIDGE_VALUE_SCALAR_V1 | C.CUI_BRIDGE_VALUE_COMBOBOX_V1 |
+		C.CUI_BRIDGE_VALUE_MENU_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_COMMAND_V1 |
 		C.CUI_BRIDGE_VALUE_TREE_V1 | C.CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
 		C.CUI_BRIDGE_VALUE_DATE_V1 | C.CUI_BRIDGE_VALUE_TIME_V1 | C.CUI_BRIDGE_VALUE_COLOR_RGBA_V1
@@ -1427,6 +1432,7 @@ type App struct {
 	inputSubmitEvents    bool
 	dialogCallbacks      dialogCallbackCategories
 	booleanChangeEvents  bool
+	scalarChangeHandlers int
 	comboboxEvents       bool
 	pickerEvents         pickerCallbackMask
 	menuCommandEvents    bool
@@ -1457,6 +1463,7 @@ type Node struct {
 	closeNotificationHandler func(DialogCompletedCloseNotificationV1)
 	comboboxChangeHandler    func(ComboBoxChangeNotificationV1)
 	booleanChangeHandler     func(BooleanChangeNotificationV1)
+	scalarChangeHandler      func(ScalarChangeNotificationV1)
 	pickerCallbacks          pickerCallbacks
 	menuCommandHandler       func(MenuCommandNotificationV1)
 	commandChangeHandler     func(CommandNotificationV1)
@@ -2193,6 +2200,7 @@ func (a *App) Close() error {
 		n.dialogActionHandler, n.closeNotificationHandler = nil, nil
 		n.comboboxChangeHandler = nil
 		n.booleanChangeHandler = nil
+		n.setScalarChangeHandler(nil)
 		n.pickerCallbacks = pickerCallbacks{}
 		n.menuCommandHandler = nil
 		n.commandChangeHandler, n.commandActivateHandler = nil, nil
@@ -2805,6 +2813,7 @@ func (a *App) Mount(root *Node) error {
 	usesButtonGroupSelection := false
 	usesInputSubmit := false
 	usesBooleanCallbacks := false
+	scalarChangeHandlers := 0
 	usesComboBoxCallbacks := false
 	usesMenuCommands := false
 	usesCommands := false
@@ -2891,6 +2900,12 @@ func (a *App) Mount(root *Node) error {
 				return ErrBooleanChangeCallbacksUnavailable
 			}
 			usesBooleanCallbacks = true
+		}
+		if n.scalarChangeHandler != nil {
+			if scalarChangeHandlers == 0 && !a.SupportsScalarChangeCallbacks() {
+				return ErrScalarChangeCallbacksUnavailable
+			}
+			scalarChangeHandlers++
 		}
 		picker := n.pickerCallbacks.categories()
 		if err := a.requirePickerCallbacks(picker &^ pickerCategories); err != nil {
@@ -3767,6 +3782,7 @@ func (a *App) Mount(root *Node) error {
 	a.inputSubmitEvents = a.inputSubmitEvents || usesInputSubmit
 	a.dialogCallbacks |= dialogCallbacks
 	a.booleanChangeEvents = a.booleanChangeEvents || usesBooleanCallbacks
+	a.scalarChangeHandlers = scalarChangeHandlers
 	a.pickerEvents |= pickerCategories
 	a.comboboxEvents = a.comboboxEvents || usesComboBoxCallbacks
 	a.menuCommandEvents = a.menuCommandEvents || usesMenuCommands
@@ -4019,6 +4035,11 @@ func (a *App) PollNotificationV1() (NotificationV1, bool, error) {
 // SupportsBooleanChangeCallbacks checks the initial V1 symbols, version and layout.
 func (a *App) SupportsBooleanChangeCallbacks() bool {
 	return a.check() == nil && C.go_notification_v1_setup(nil) == C.CUI_BRIDGE_OK
+}
+
+// SupportsScalarChangeCallbacks checks the V1 layout and advertised scalar category.
+func (a *App) SupportsScalarChangeCallbacks() bool {
+	return a.check() == nil && C.go_value_notification_category_supported(C.CUI_BRIDGE_VALUE_SCALAR_V1) != 0
 }
 
 func (a *App) readInitialDispatchNotificationV1() (C.cui_bridge_notification_v1, string, bool, error) {
@@ -4298,9 +4319,9 @@ func (a *App) decodeValueNotificationV1(raw C.cui_bridge_notification_v1, text s
 		}
 		out.Kind, out.Boolean = ValueNotificationBooleanChangeV1, &BooleanChangeV1{Value: value != 0}
 	case C.CUI_BRIDGE_PAYLOAD_SCALAR:
-		value := float64(C.go_notification_scalar(&raw))
-		if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || math.IsNaN(value) || math.IsInf(value, 0) || value != float64(old.value) {
-			return ValueNotificationV1{}, false, errors.New("invalid scalar V1 payload")
+		value, err := scalarNotificationValueV1(&raw)
+		if err != nil {
+			return ValueNotificationV1{}, false, err
 		}
 		out.Kind, out.Scalar = ValueNotificationScalarChangeV1, &ScalarChangeV1{Value: value}
 	case C.CUI_BRIDGE_PAYLOAD_TEXT:
@@ -4334,6 +4355,15 @@ func (a *App) decodeValueNotificationV1(raw C.cui_bridge_notification_v1, text s
 	return out, true, nil
 }
 
+func scalarNotificationValueV1(raw *C.cui_bridge_notification_v1) (float64, error) {
+	value := float64(C.go_notification_scalar(raw))
+	if raw.kind != C.CUI_BRIDGE_NOTIFY_CHANGE || math.IsNaN(value) || math.IsInf(value, 0) ||
+		value != float64(raw.legacy.value) {
+		return 0, errors.New("invalid scalar V1 payload")
+	}
+	return value, nil
+}
+
 func (a *App) Dispatch() (int, error) {
 	if a != nil && (a.sliderDispatching || a.timeDispatching) {
 		return 0, errors.New("nested typed dispatch")
@@ -4342,6 +4372,9 @@ func (a *App) Dispatch() (int, error) {
 	booleanChanges := a != nil && a.booleanChangeEvents
 	var dispatchMask C.uint32_t
 	if a != nil {
+		if a.scalarChangeHandlers != 0 {
+			dispatchMask |= C.CUI_BRIDGE_VALUE_SCALAR_V1
+		}
 		dispatchMask |= C.uint32_t(a.pickerEvents)
 		if a.dialogCallbacks&dialogActionCallbacks != 0 {
 			dispatchMask |= C.CUI_BRIDGE_VALUE_DIALOG_ACTION_V1
@@ -4392,6 +4425,8 @@ func (a *App) Dispatch() (int, error) {
 		switch {
 		case delivery.booleanChange != nil:
 			delivery.booleanChange.Node.booleanChangeHandler(*delivery.booleanChange)
+		case delivery.scalarChange != nil:
+			delivery.scalarChange.Node.scalarChangeHandler(*delivery.scalarChange)
 		case delivery.date != nil:
 			delivery.date.Node.pickerCallbacks.date(*delivery.date)
 		case delivery.time != nil:
@@ -4506,6 +4541,7 @@ func (n *Node) Remove() error {
 		x.dialogActionHandler, x.closeNotificationHandler = nil, nil
 		x.comboboxChangeHandler = nil
 		x.booleanChangeHandler = nil
+		x.setScalarChangeHandler(nil)
 		x.pickerCallbacks = pickerCallbacks{}
 		x.menuCommandHandler = nil
 		x.commandChangeHandler, x.commandActivateHandler = nil, nil
@@ -4538,7 +4574,7 @@ func Checkbox(key string) *Node { return &Node{kind: checkboxKind, key: key} }
 func Radio(key string) *Node    { return &Node{kind: 6, key: key} }
 func Switch(key string) *Node   { return &Node{kind: switchKind, key: key} }
 func Toggle(key string) *Node   { return &Node{kind: toggleKind, key: key} }
-func Slider(key string) *Node   { return &Node{kind: 9, key: key, min: 0, max: 1, step: 0.01} }
+func Slider(key string) *Node   { return &Node{kind: sliderKind, key: key, min: 0, max: 1, step: 0.01} }
 func Progress(key string) *Node { return &Node{kind: 10, key: key} }
 func Badge(text string) *Node   { return &Node{kind: 11, text: text} }
 
@@ -4858,9 +4894,11 @@ func (a *App) Value(n *Node) (float64, error) {
 	}
 	return float64(v), nil
 }
-func Input(key string) *Node       { return &Node{kind: inputKind, key: key} }
-func Textarea(key string) *Node    { return &Node{kind: textareaKind, key: key} }
-func NumberInput(key string) *Node { return &Node{kind: 14, key: key, min: 0, max: 100, step: 1} }
+func Input(key string) *Node    { return &Node{kind: inputKind, key: key} }
+func Textarea(key string) *Node { return &Node{kind: textareaKind, key: key} }
+func NumberInput(key string) *Node {
+	return &Node{kind: numberInputKind, key: key, min: 0, max: 100, step: 1}
+}
 func (a *App) QueueText(v string) error {
 	if err := a.check(); err != nil {
 		return err
@@ -5140,8 +5178,8 @@ func (n *Node) VisualSize(width, height float32) *Node {
 }
 func List(key string) *Node       { return &Node{kind: 40, key: key} }
 func Menu(key string) *Node       { return &Node{kind: 41, key: key} }
-func Pagination(key string) *Node { return &Node{kind: 42, key: key} }
-func Rating(key string) *Node     { return &Node{kind: 43, key: key} }
+func Pagination(key string) *Node { return &Node{kind: paginationKind, key: key} }
+func Rating(key string) *Node     { return &Node{kind: ratingKind, key: key} }
 func Stepper(key string) *Node    { return &Node{kind: 44, key: key} }
 func (n *Node) Total(v uint32) *Node {
 	if n.err != nil {
@@ -8878,6 +8916,7 @@ func (a *App) PollButtonGroupEvent() (ButtonGroupEvent, bool, error) {
 type retainedDispatchEvent struct {
 	ButtonGroupEvent
 	booleanChange       *BooleanChangeNotificationV1
+	scalarChange        *ScalarChangeNotificationV1
 	submit              *InputSubmitNotificationV1
 	action              *DialogActionNotificationV1
 	close               *DialogCompletedCloseNotificationV1
@@ -8959,6 +8998,9 @@ func (a *App) usesTypedDispatch(raw C.cui_bridge_notification_v1, mask C.uint32_
 	case C.CUI_BRIDGE_PAYLOAD_BOOLEAN:
 		n := a.nodes[keyID(raw.node)]
 		return booleanChanges && n != nil && n.booleanChangeHandler != nil
+	case C.CUI_BRIDGE_PAYLOAD_SCALAR:
+		n := a.nodes[keyID(raw.node)]
+		return mask&C.CUI_BRIDGE_VALUE_SCALAR_V1 != 0 && n != nil && n.scalarChangeHandler != nil
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		return mask&C.CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 != 0
 	case C.CUI_BRIDGE_PAYLOAD_DATE:
@@ -9010,6 +9052,22 @@ func (a *App) decodeDispatchValue(raw C.cui_bridge_notification_v1, text string)
 			HasFrame: raw.flags&C.CUI_BRIDGE_NOTIFY_HAS_FRAME != 0, Legacy: legacy, Value: value == 1,
 		}
 		return retainedDispatchEvent{booleanChange: &change}, true, nil
+	case C.CUI_BRIDGE_PAYLOAD_SCALAR:
+		n := a.nodes[keyID(raw.node)]
+		if n == nil || int(raw.node_kind) != n.kind || raw.node.slot == 0 || raw.node.generation == 0 ||
+			raw.text_length != 0 || raw.legacy.selected != (C.cui_bridge_node{}) {
+			return retainedDispatchEvent{}, false, errors.New("invalid V1 scalar notification owner or metadata")
+		}
+		value, err := scalarNotificationValueV1(&raw)
+		if err != nil {
+			return retainedDispatchEvent{}, false, err
+		}
+		legacy := copyLegacySnapshotV1(raw.legacy, text)
+		change := ScalarChangeNotificationV1{
+			Handle: legacy.Handle, Node: n, NodeKind: uint32(raw.node_kind), Frame: legacy.Frame,
+			HasFrame: raw.flags&C.CUI_BRIDGE_NOTIFY_HAS_FRAME != 0, Legacy: legacy, Value: value,
+		}
+		return retainedDispatchEvent{scalarChange: &change}, true, nil
 	case C.CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT:
 		submit, err := a.decodeInputSubmit(raw, text)
 		return retainedDispatchEvent{submit: &submit}, err == nil, err

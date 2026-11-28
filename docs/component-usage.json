@@ -820,10 +820,11 @@
       "state_types": [],
       "state_ownership": "Caller retains size_t page.",
       "interaction": "Returns the page-change result and optionally notifies a synchronous aggregate observer.",
-      "usage": "Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. In Python, JavaScript and TypeScript, use on_scalar_change for the applied numeric value after step.",
+      "usage": "Use cui_pagination_ex with cui_pagination_options for named or custom control heights, responsive rows, a numbered window with optional jump menus, localized labels, hover hints for chevrons and themed button states. Use on_scalar_change in Python, JavaScript and TypeScript or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/NUMERIC.md",
         "docs/NUMERIC_SELECTION_EVENTS.md",
         "docs/BRIDGE_COMPONENTS.md",
@@ -933,10 +934,11 @@
       ],
       "state_ownership": "Caller retains float rating.",
       "interaction": "Returns true when the committed rating changes. Use the typed change callback or the bool result for side effects. Hover preview affects paint only.",
-      "usage": "Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1. In Python, JavaScript and TypeScript, use on_scalar_change for the applied numeric value after step.",
+      "usage": "Pass the application-owned rating by pointer. Use the styled presenter for shared sizes, custom SVG masks, tint and optional step-down behavior. Configure a retained C Rating node with cui_bridge_rating_configure_v1. Use on_scalar_change in Python, JavaScript and TypeScript or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/NUMERIC.md",
         "docs/NUMERIC_SELECTION_EVENTS.md",
         "docs/BRIDGE_COMPONENTS.md"
@@ -1579,10 +1581,11 @@
       ],
       "state_ownership": "Caller retains double value, cui_number_state and its borrowed cui_edit editor/buffer.",
       "interaction": "cui_number_result reports changed/submitted/invalid; cui_number_step_fn customizes stepping.",
-      "usage": "Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. In Python, JavaScript and TypeScript, use on_scalar_change for the applied numeric value after step.",
+      "usage": "Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Use on_scalar_change in Python, JavaScript and TypeScript or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/NUMERIC.md",
         "docs/NUMBER_EVENTS.md",
         "docs/INPUT.md"
@@ -1777,10 +1780,11 @@
       ],
       "state_ownership": "Caller retains float value and supplies min/max/step. Optional palette values own all colors and two gradient stops; no borrowed storage. Optional typed model values/domain/state own pointer-free doubles. Optional style plans own source metrics and background brush values; the pure resolver does not render or submit a Styled widget. The C-only Base route borrows callback/user/strings synchronously, keeps confirmed entry immutable and evolves requested intent; acceptance explicitly updates external owner storage. The C Styled facade owns separate ring motion and rejects visible V1 gradient thumbs before reduction. The opt-in Linux C adapter forwards AT-SPI Set Value to typed Slider thumbs. The C bridge kind81 owns reducer/presentation state and a copied request FIFO; explicit receipt acceptance updates a full double Single/Range pair after step without legacy CHANGE. The Python and Node/TypeScript controlled builders own frozen copied requests and receipt tokens; callbacks run after legacy dispatch, with explicit full-pair acceptance. Go controlled builders return owned value copies with private receipt authority; all controlled bridge callbacks require explicit full-pair acceptance. Rust controlled builders own copied typed requests and local receipt tokens; restricted HRTB callbacks receive a borrowed request context after legacy dispatch and accept full pairs explicitly. Rust App remains !Send/!Sync; close requests shutdown and Drop destroys.",
       "interaction": "Legacy scalar route returns true when the value changes; the C-only typed Base route emits ordered proposals and returns passive counts without accepting owner values. Python, Node/TypeScript, Go and Rust use independent after-step FIFOs and never autoaccept.",
-      "usage": "Pass a volume value by pointer; apply audio settings only in the change branch. The browser gallery uses the controlled Single/Range facade with explicit accept/reject, both axes, reverse/log and passive deadlines; its complete callback/init/compose copy code is in web/modules/slider_usage.js. For the opt-in Linux typed Slider host, see docs/NATIVE_ACCESSIBILITY.md. The browser gallery uses V1 painting. Python and Node/TypeScript controlled authoring and complete callback/compose examples are documented in docs/PYTHON_SLIDER_MODEL.md and docs/NODE_SLIDER_MODEL.md; Go owned-value authoring is documented in docs/GO_SLIDER_MODEL.md. Rust owned-value authoring and the restricted callback context are documented in docs/RUST_SLIDER_MODEL.md. In Python, JavaScript and TypeScript, use on_scalar_change for the applied numeric value after step.",
+      "usage": "Pass a volume value by pointer; apply audio settings only in the change branch. The browser gallery uses the controlled Single/Range facade with explicit accept/reject, both axes, reverse/log and passive deadlines; its complete callback/init/compose copy code is in web/modules/slider_usage.js. For the opt-in Linux typed Slider host, see docs/NATIVE_ACCESSIBILITY.md. The browser gallery uses V1 painting. Python and Node/TypeScript controlled authoring and complete callback/compose examples are documented in docs/PYTHON_SLIDER_MODEL.md and docs/NODE_SLIDER_MODEL.md; Go owned-value authoring is documented in docs/GO_SLIDER_MODEL.md. Rust owned-value authoring and the restricted callback context are documented in docs/RUST_SLIDER_MODEL.md. Use on_scalar_change in Python, JavaScript and TypeScript or OnScalarChange in Go for the applied numeric value after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
+        "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
         "docs/CONTROLS.md",
         "docs/STYLED_SLIDER_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",

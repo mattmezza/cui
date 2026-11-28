@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Slider, NumberInput, Rating and Pagination expose typed applied numeric
-  changes after step in Python, JavaScript and TypeScript. Ordinary Change
+  changes after step in Python, JavaScript, TypeScript and Go. Ordinary Change
   remains available.
 
 - Checkbox, Switch and Toggle offer typed applied boolean callbacks after

@@ -2,8 +2,8 @@
 
 `(*App).PollValueNotificationV1() (ValueNotificationV1, bool, error)` is an additive,
 manual owning view over the existing FIFO. `PollNotificationV1`, its struct and enum,
-legacy `PollEvent`, `Dispatch`, `Step` and `Run` keep their contracts. Nothing here
-registers callbacks, broadcasts events or makes foreign synchronous requests.
+legacy `PollEvent` and automatic dispatch use that same FIFO. A successful poll
+consumes one record.
 
 Use `PollInteractionNotificationV1` to receive the supported typed categories together,
 including ButtonGroup changes. [Shared stream and runnable example](BRIDGE_VALUE_NOTIFICATIONS.md#read-one-typed-interaction-stream)
@@ -70,6 +70,49 @@ consumes before decoding; malformed kind/tag/metadata/UTF-8/payload errors canno
 roll the record back. Decode checks include genuine frame presence, legacy identity
 consistency, finite scalar values, full selection identity and negotiated tags.
 No source/input-index/activation metadata is fabricated.
+
+## Handle applied numeric changes
+
+Call `app.SupportsScalarChangeCallbacks()` to check the bundled SDK or loaded
+bridge. Register `OnScalarChange(func(cui.ScalarChangeNotificationV1))` on a
+Slider, NumberInput, Rating or Pagination builder. For a live mounted control,
+use `SetScalarChangeHandler` to register or replace the handler and check the
+returned error. Passing `nil` restores ordinary Change. Older providers
+continue to support `OnChange`.
+
+```go
+quantity.OnScalarChange(func(event cui.ScalarChangeNotificationV1) {
+    if err := status.SetText(fmt.Sprintf("%g items", event.Value)); err != nil {
+        panic(err)
+    }
+})
+```
+
+The owning snapshot contains the applied `Value` and the live owner `Node`.
+`HasFrame` distinguishes a captured frame from a NumberInput Settings reset
+made between steps. The value and metadata stay available after removal or
+close. Handlers run on the app's owner thread during `Dispatch` after `Step`
+or through `Run`. They observe changes already applied by the component.
+
+A typed handler takes precedence over ordinary Change for that record.
+Manual polling consumes the same record. A callback that registers the
+first scalar handler enables its category on the next drain. Within an
+active drain, each record uses the handler then installed for its owner.
+Clearing or removing the last handler drops the category on the next drain.
+Scalar-only dispatch uses the 4097-byte buffer. An oversized record stays
+queued for a manual retry.
+
+Run the order preview from the repository root. It exercises all four
+controls and prints `Order preview updated` in the headless run. The optional
+native run uses SDL3, FreeType and HarfBuzz.
+[Example source](../bindings/go/examples/scalar_callbacks/main.go) ·
+[Go SDK setup](GO_BUILDERS.md#packaged-build-time-cui-bridge)
+
+```sh
+cd bindings/go
+go run ./examples/scalar_callbacks
+go run -tags cui_native ./examples/scalar_callbacks -font ../../third_party/inter/Inter-Regular.otf
+```
 
 ## Named Dialog action activations
 

@@ -4896,6 +4896,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Command-arrow navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_editor.c",
+            "tests/web/test_input_acceptance_gallery.py"
+          ],
+          "scope": "Command+Left/Right uses the current visual row for each measured cursor; Shift extends selection. Command+Up/Down uses document edges."
+        },
+        {
           "name": "UTF-8 grapheme editing and selection",
           "status": "tested",
           "evidence": [
@@ -5091,6 +5100,7 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
+        "tests/web/test_input_acceptance_gallery.py",
         "tests/unit/test_edit_caret.c",
         "tests/unit/test_bridge_input_layout.c",
         "tests/unit/test_components.c",
@@ -5143,6 +5153,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Command-arrow navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_input.c",
+            "tests/unit/test_bridge_edit_shortcuts.c",
+            "tests/web/test_input_acceptance_gallery.py"
+          ],
+          "scope": "Command+Arrow uses value edges with optional Shift. Retained routing can suppress an exact chord per field. The browser test injects Meta; physical macOS input remains unverified."
+        },
         {
           "name": "retained Input sizing, alignment, read-only and placeholder",
           "status": "tested",
@@ -5453,6 +5473,14 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Command horizontal navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_numeric.c"
+          ],
+          "scope": "Command+Left/Right uses editable draft boundaries with optional Shift. Up/Down keeps its stepping behavior."
+        },
         {
           "name": "numeric parsing and bounds",
           "status": "tested",
@@ -6049,6 +6077,15 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Command-arrow navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_textarea.c",
+            "tests/web/test_input_acceptance_gallery.py"
+          ],
+          "scope": "Command+Left/Right uses visual rows, including soft-wrap affinity, and Command+Up/Down uses document boundaries. Shift extends selection in editable and read-only fields."
+        },
         {
           "name": "UTF-8 scalar multiline editing and selection",
           "status": "tested",

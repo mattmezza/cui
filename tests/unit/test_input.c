@@ -59,6 +59,21 @@ static void override_keyboard_shortcut(void) {
     result = base_frame(ui, edit, &state, (cui_base_input_options){0});
     selection = cui_edit_get_state(edit);
     assert(!result.changed && selection.anchor == 7 && selection.cursor == 4);
+
+    key(ui, CUI_KEY_LEFT, CUI_MOD_META);
+    result = base_frame(ui, edit, &state, (cui_base_input_options){.readonly = true});
+    selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 0 && selection.cursor == 0);
+    key(ui, CUI_KEY_RIGHT, CUI_MOD_META | CUI_MOD_SHIFT);
+    result = base_frame(ui, edit, &state, (cui_base_input_options){.readonly = true});
+    selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 0 && selection.cursor == 7);
+    key(ui, CUI_KEY_UP, CUI_MOD_META);
+    base_frame(ui, edit, &state, (cui_base_input_options){0});
+    assert(cui_edit_get_state(edit).cursor == 0);
+    key(ui, CUI_KEY_DOWN, CUI_MOD_META);
+    base_frame(ui, edit, &state, (cui_base_input_options){0});
+    assert(cui_edit_get_state(edit).cursor == 7);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -107,11 +122,12 @@ static void single_event_reduction(void) {
     key(ui, CUI_KEY_DOWN, 0);
     key(ui, CUI_KEY_HOME, 0);
     key(ui, CUI_KEY_END, 0);
+    key(ui, CUI_KEY_UP, CUI_MOD_META);
     assert(cui_begin_frame(ui, 400, 200, .016f));
     cui_begin_box(ui, 1, (cui_box){.width = 200, .height = 40});
     cui_interact(ui, 1, CUI_ROLE_TEXTBOX, cui_string("Input"), false, false, 5);
     options.delegate_up_down = options.delegate_home_end = true;
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < 5; ++i) {
         event = cui_base_input_reduce_event(ui, 1, edit, &state, options, i);
         assert(!event.changed && !cui_event_consumed(ui, i) &&
                cui_edit_get_state(edit).cursor == before.cursor);

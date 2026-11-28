@@ -454,6 +454,20 @@ cui_edit_result cui_edit_apply_events(cui_edit *edit, cui_context *ui, cui_id id
 /* SPDX-License-Identifier: MIT */
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_EDIT_KEY_INTERNAL_H
+#define CUI_EDIT_KEY_INTERNAL_H
+
+static inline bool cui_edit_meta_only(unsigned modifiers) {
+    return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
+}
+
+static inline bool cui_edit_meta_line_edge(cui_event event) {
+    return event.type == CUI_EVENT_KEY_DOWN && cui_edit_meta_only(event.modifiers) &&
+           (event.key == CUI_KEY_LEFT || event.key == CUI_KEY_RIGHT);
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_UTF8_INTERNAL_H
 #define CUI_UTF8_INTERNAL_H
 #include <stdbool.h>
@@ -6304,19 +6318,18 @@ cui_edit_result cui_edit_apply_event(cui_edit *e, cui_event v) {
         bool shift = (v.modifiers & CUI_MOD_SHIFT) != 0;
         switch (v.key) {
         case CUI_KEY_LEFT:
-            r = cui_edit_move(e,
-                              (v.modifiers & (CUI_MOD_CTRL | CUI_MOD_ALT))
-                                  ? CUI_EDIT_UNICODE_WORD_PREVIOUS
-                                  : CUI_EDIT_GRAPHEME_PREVIOUS,
-                              shift);
+        case CUI_KEY_RIGHT: {
+            bool left = v.key == CUI_KEY_LEFT;
+            cui_edit_motion motion;
+            if (cui_edit_meta_only(v.modifiers))
+                motion = left ? CUI_EDIT_LINE_START : CUI_EDIT_LINE_END;
+            else if (v.modifiers & (CUI_MOD_CTRL | CUI_MOD_ALT))
+                motion = left ? CUI_EDIT_UNICODE_WORD_PREVIOUS : CUI_EDIT_UNICODE_WORD_NEXT;
+            else
+                motion = left ? CUI_EDIT_GRAPHEME_PREVIOUS : CUI_EDIT_GRAPHEME_NEXT;
+            r = cui_edit_move(e, motion, shift);
             break;
-        case CUI_KEY_RIGHT:
-            r = cui_edit_move(e,
-                              (v.modifiers & (CUI_MOD_CTRL | CUI_MOD_ALT))
-                                  ? CUI_EDIT_UNICODE_WORD_NEXT
-                                  : CUI_EDIT_GRAPHEME_NEXT,
-                              shift);
-            break;
+        }
         case CUI_KEY_UP:
             r = cui_edit_move(e,
                               (v.modifiers & (CUI_MOD_CTRL | CUI_MOD_META))

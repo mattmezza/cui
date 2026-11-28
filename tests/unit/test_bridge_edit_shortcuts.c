@@ -88,10 +88,19 @@ static void check_field(cui_bridge_kind kind, bool form) {
     selection(app, field, 0, 10); /* Existing default, including when focus changes in the frame. */
     empty(app);
 
+    key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_META, 0);
+    step(app);
+    selection(app, field, 0, 0);
+    key(app, CUI_BRIDGE_KEY_RIGHT, CUI_BRIDGE_MOD_META | CUI_BRIDGE_MOD_SHIFT, 0);
+    step(app);
+    selection(app, field, 0, 10);
+    empty(app);
+
     cui_bridge_key_chord_v1 keys[] = {{CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL},
                                       {CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_CTRL},
+                                      {CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_META},
                                       {CUI_BRIDGE_KEY_HOME, 0}};
-    assert(cui_bridge_set_suppressed_edit_keys_v1(app, field, keys, 3) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_suppressed_edit_keys_v1(app, field, keys, 4) == CUI_BRIDGE_OK);
     selection(app, field, 0, 10);
     keys[0] = (cui_bridge_key_chord_v1){CUI_BRIDGE_KEY_END, 0};
     keys[1] = (cui_bridge_key_chord_v1){CUI_BRIDGE_KEY_TAB, 0};
@@ -102,12 +111,17 @@ static void check_field(cui_bridge_kind kind, bool form) {
     key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_CTRL, 1);
     key(app, CUI_BRIDGE_KEY_HOME, 0, 0);
     key(app, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0);
+    key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_META, 0);
     step(app);
     selection(app, field, 10, 10);
     assert(cui_event_consumed(app->ui, 1) && cui_event_consumed(app->ui, 2) &&
-           cui_event_consumed(app->ui, 3));
+           cui_event_consumed(app->ui, 3) && cui_event_consumed(app->ui, 4));
     empty(app);
 
+    key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_META | CUI_BRIDGE_MOD_SHIFT, 0);
+    step(app);
+    selection(app, field, 10, 0);
+    key(app, CUI_BRIDGE_KEY_END, 0, 0);
     key(app, CUI_BRIDGE_KEY_LEFT, CUI_BRIDGE_MOD_CTRL | CUI_BRIDGE_MOD_SHIFT, 0);
     step(app);
     selection(app, field, 10, 6);

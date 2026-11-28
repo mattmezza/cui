@@ -101,6 +101,20 @@ static void test_metrics_and_layout(void) {
     key(ui, CUI_KEY_RIGHT, CUI_MOD_ALT | CUI_MOD_SHIFT);
     frame(ui, edit, &state, (cui_textarea_options){.width = 47.2f, .rows = 2});
     assert(cui_edit_get_state(edit).cursor == 6 && cui_edit_get_state(edit).anchor == 3);
+
+    cui_edit_select(edit, 1, 1);
+    cui_textarea_options readonly = {.width = 47.2f, .rows = 2, .readonly = true};
+    frame(ui, edit, &state, readonly);
+    key(ui, CUI_KEY_RIGHT, CUI_MOD_META | CUI_MOD_SHIFT);
+    cui_textarea_result result = frame(ui, edit, &state, readonly);
+    assert(!result.changed && result.selection_changed && state.upstream_affinity &&
+           state.caret_line == 0 && state.cursor == 3 && state.anchor == 1);
+    key(ui, CUI_KEY_LEFT, CUI_MOD_META);
+    frame(ui, edit, &state, readonly);
+    assert(state.cursor == 0 && state.anchor == 0 && state.caret_line == 0);
+    key(ui, CUI_KEY_DOWN, CUI_MOD_META | CUI_MOD_SHIFT);
+    frame(ui, edit, &state, readonly);
+    assert(state.cursor == 6 && state.anchor == 0 && state.caret_line == 1);
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

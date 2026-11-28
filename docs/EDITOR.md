@@ -431,10 +431,11 @@ measurement provider to invalidate anchors and measured rows. Preferred columns
 are view metadata and do not round-trip through Undo.
 
 Typing and Enter repeat text at every range in one document/history transaction.
-Backspace/Delete use extended grapheme boundaries; Ctrl/Meta/Alt deletion and
-horizontal movement use Unicode word targets. Arrow, visual Home/End, Page, and
-Shift selection motion apply to each cursor and merge overlapping/adjacent ranges
-while preserving the active ID/orientation. Document Home/End and Ctrl Up/Down
+Backspace/Delete use extended grapheme boundaries. Ctrl/Meta/Alt deletion and
+Ctrl/Alt+Left/Right use Unicode word targets. Arrow, visual Home/End,
+Command+Left/Right, Page and Shift selection motion apply to each cursor and
+merge overlapping or adjacent ranges while preserving the active ID and
+orientation. Document Home/End, Ctrl+Up/Down and Command+Up/Down
 retain the source behavior of collapsing extra cursors. Readonly permits cursor
 selection and navigation while blocking edits. Ctrl/Command+A selects the full
 document as one range. Select All, Undo and Redo run in the same event order as

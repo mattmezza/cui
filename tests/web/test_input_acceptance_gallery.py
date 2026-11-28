@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Gallery name acceptance, IME and insertion caret behavior in Chromium."""
+"""Gallery text input acceptance, IME, caret and keyboard behavior in Chromium."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -100,6 +100,38 @@ def check_numeric_keys(audit):
     page.keyboard.press('ArrowUp')
     page.wait_for_function(controlled, arg='8.00')
 
+def check_multiline_keys(audit, label, stat, cursor, anchor, length):
+    page = audit.page
+    field = audit.target(label, 6)
+    point = audit.point(field, .25, .1)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('document.activeElement.id === "cui-ime-input"')
+    selection = f'''([anchor, cursor])=>{{
+        const read = cuiGallery.exports.{stat};
+        return read({anchor})===anchor && read({cursor})===cursor;
+    }}'''
+    size = page.evaluate(f'cuiGallery.exports.{stat}({length})')
+    page.keyboard.press('Meta+a')
+    page.wait_for_function(selection, arg=[0, size])
+    audit.session.send('Input.insertText', {'text': 'alpha beta'})
+    page.wait_for_function(selection, arg=[10, 10])
+    page.keyboard.press('Enter')
+    page.wait_for_function(selection, arg=[11, 11])
+    audit.session.send('Input.insertText', {'text': 'one two'})
+    page.wait_for_function(selection, arg=[18, 18])
+    page.keyboard.press('Meta+ArrowUp')
+    page.wait_for_function(selection, arg=[0, 0])
+    page.keyboard.press('ArrowRight')
+    page.wait_for_function(selection, arg=[1, 1])
+    page.keyboard.press('Meta+Shift+ArrowRight')
+    page.wait_for_function(selection, arg=[1, 10])
+    page.keyboard.press('Meta+ArrowLeft')
+    page.wait_for_function(selection, arg=[0, 0])
+    page.keyboard.press('Meta+Shift+ArrowDown')
+    page.wait_for_function(selection, arg=[0, 18])
+    page.locator('#density').focus()
+    page.wait_for_function('i=>cuiGallery.exports.gallery_semantic(i,7)===0', arg=field['i'])
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -152,6 +184,11 @@ def main():
             audit.session.send('Input.insertText',{'text':'7'})
             audit.page.wait_for_function('cuiGallery.exports.gallery_input_selection(2)===7')
             assert 'AdaéX7' in audit.texts()
+            audit.page.keyboard.press('Meta+ArrowLeft')
+            audit.page.wait_for_function('cuiGallery.exports.gallery_input_selection(1)===0')
+            audit.page.keyboard.press('Meta+Shift+ArrowRight')
+            audit.page.wait_for_function('''()=>{const e=cuiGallery.exports;
+                return e.gallery_input_selection(0)===0 && e.gallery_input_selection(1)===7;}''')
             before_mobile = audit.page.evaluate('cuiGallery.frame')
             audit.page.set_viewport_size({'width':390,'height':900})
             audit.page.wait_for_function('(frame)=>cuiGallery.frame>frame',arg=before_mobile)
@@ -177,8 +214,10 @@ def main():
             check_caret(audit, 'Display name', readonly=('input-mode', 1))
             audit.page.set_viewport_size({'width':1280,'height':900})
             audit.route('Textarea')
+            check_multiline_keys(audit, 'Project notes', 'gallery_textarea_stats', 2, 3, 0)
             check_caret(audit, 'Project notes', readonly=('textarea-readonly', True))
             audit.route('Editor')
+            check_multiline_keys(audit, 'C code editor', 'gallery_editor_stat', 0, 1, 2)
             check_caret(audit, 'C code editor')
             check_numeric_keys(audit)
             check_otp_caret(audit)
@@ -187,7 +226,7 @@ def main():
             browser.close()
     finally:
         server.shutdown()
-    print('Gallery input acceptance, IME, caret and numeric keyboard checks PASS')
+    print('Gallery input acceptance, IME, caret and text keyboard checks PASS')
 
 if __name__ == '__main__':
     main()

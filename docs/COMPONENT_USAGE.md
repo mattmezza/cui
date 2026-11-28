@@ -653,7 +653,7 @@ Optional civil date/time: [DateTime picker guide](DATE_TIME_PICKER.md); `cui/cui
 
 **State:** Application retains the multiline edit, visual-row workspace, editor/search state, matcher ranges, query/replacement edit models and optional replacement scratch. Multicursor editing also borrows live selections, history snapshots and cursor anchors; adapters borrow this storage.
 
-**Interaction:** cui_editor returns edit, selection and scroll results; retained search supports ASCII-insensitive navigation and atomic replacement. Optional multicursor interaction supports adding cursors, measured navigation, selection painting, atomic typing and undo/redo; cui_editor_highlight_fn supplies syntax colors.
+**Interaction:** cui_editor returns edit, selection and scroll results; retained search supports ASCII-insensitive navigation and atomic replacement. Optional multicursor interaction supports adding cursors, measured navigation, selection painting, atomic typing and undo/redo. Command+Left/Right reaches each cursor's visual row edge. cui_editor_highlight_fn supplies syntax colors.
 
 **Usage:** Initialize editor and optional search resources once, call cui_editor_find_bar every frame, and pass the same matcher in cui_editor_options.search for visible match highlights. Attach selection storage with cui_edit_attach_selections and initialize borrowed anchors with cui_editor_multicursor_init to enable multicursor interaction. Keep replacement scratch disjoint from model storage. Every insertion caret uses the same focused and editable rule as Input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust.
 
@@ -681,7 +681,7 @@ API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
 **Interaction:** cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.
 
-**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right, Home/End and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter.
+**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
 
@@ -709,7 +709,7 @@ Additional event includes: `cui/cui_form_events.h`.
 
 **Interaction:** cui_number_result reports changed/submitted/invalid; cui_number_step_fn customizes stepping.
 
-**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust.
+**Usage:** Retain the editor draft across frames. Editable drafts support Ctrl/Command+A, Home/End and Command+Left/Right for value edges, Shift selection, and Ctrl/Alt word movement and deletion. Up/Down step the value. Consume submitted/changed separately from invalid input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust.
 
 API: `cui_number_input`. [Public header](../include/cui/cui_numeric.h); [guide](NUMERIC.md).
 
@@ -820,7 +820,7 @@ API: `cui_speech_init`, `cui_speech_pump`, `cui_speech_button`, `cui_speech_disp
 
 **State:** Caller retains cui_edit, buffer, cui_textarea_state and line workspace.
 
-**Interaction:** cui_textarea_result reports edit events and layout errors. Ctrl+Left/Right and Alt+Left/Right move by word across wrapped rows. Shift extends the selection.
+**Interaction:** cui_textarea_result reports edit events and layout errors. Ctrl/Alt+Left/Right moves by word across wrapped rows. Command+Left/Right moves to a visual row edge; Command+Up/Down moves to a document edge. Shift extends the selection.
 
 **Usage:** Initialize line storage once and submit the multiline editor each frame. Pass the current width or use width = -1 in an unclipped column with a fixed or resolvable percentage width for same-frame rewrap. When width depends on layout allocation, the viewport fits immediately and visual rows use the completed width on the next redraw. Pointer selection uses the displayed rows during a width-only resize. The insertion caret uses the same focused and editable rule as Input. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust.
 

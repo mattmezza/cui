@@ -240,6 +240,14 @@ static void number_events(void) {
     result = number_scene(ui, &theme, &state, &value, options);
     cui_edit_state selection = cui_edit_get_state(edit);
     assert(!result.changed && selection.anchor == 0 && selection.cursor == 4);
+    assert(cui_edit_select(edit, 2, 2) == CUI_EDIT_OK);
+    key(ui, CUI_KEY_RIGHT, CUI_MOD_META | CUI_MOD_SHIFT);
+    result = number_scene(ui, &theme, &state, &value, options);
+    selection = cui_edit_get_state(edit);
+    assert(!result.changed && selection.anchor == 2 && selection.cursor == 4);
+    key(ui, CUI_KEY_LEFT, CUI_MOD_META);
+    result = number_scene(ui, &theme, &state, &value, options);
+    assert(!result.changed && cui_edit_get_state(edit).cursor == 0);
     key(ui, CUI_KEY_HOME, 0);
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
                                            .key = CUI_KEY_DELETE,

@@ -346,6 +346,18 @@ static void test_word_and_vertical_navigation(void) {
                                                   .key = CUI_KEY_UP,
                                                   .modifiers = CUI_MOD_CTRL}) == CUI_EDIT_OK);
     assert(cui_edit_get_state(edit).cursor == 0);
+
+    assert(cui_edit_select(edit, 10, 10) == CUI_EDIT_OK);
+    assert(cui_edit_apply_event(edit, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                                  .key = CUI_KEY_LEFT,
+                                                  .modifiers = CUI_MOD_META}) == CUI_EDIT_OK);
+    assert(cui_edit_get_state(edit).cursor == 8 && cui_edit_get_state(edit).anchor == 8);
+    assert(cui_edit_apply_event(edit, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                                  .key = CUI_KEY_RIGHT,
+                                                  .modifiers = CUI_MOD_META | CUI_MOD_SHIFT}) ==
+           CUI_EDIT_OK);
+    assert(cui_edit_get_state(edit).cursor == strlen(buffer) &&
+           cui_edit_get_state(edit).anchor == 8);
     cui_edit_destroy(edit);
 
     strcpy(buffer, "é好z\nq\nÉ好Z");

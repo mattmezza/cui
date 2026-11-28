@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_editor.h"
 #include "cui/cui_editor_events.h"
+#include "cui_edit_key_internal.h"
 #include "cui_textarea_geometry.h"
 #include <math.h>
 #include <string.h>
@@ -489,6 +490,7 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
         bool shift = (event.modifiers & CUI_MOD_SHIFT) != 0,
              alt = (event.modifiers & CUI_MOD_ALT) != 0;
         bool command = (event.modifiers & (CUI_MOD_CTRL | CUI_MOD_META)) != 0;
+        bool meta_line_edge = cui_edit_meta_line_edge(event);
         bool vertical = event.type == CUI_EVENT_KEY_DOWN &&
                         (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN ||
                          event.key == CUI_KEY_PAGEUP || event.key == CUI_KEY_PAGEDOWN);
@@ -765,25 +767,25 @@ static cui_textarea_result cui_editor_multi_events(cui_context *ui, cui_id id,
             }
             error = cui_edit_select_many(editor->edit, moved, count);
             preserve = error == CUI_EDIT_OK;
-        } else if (event.key == CUI_KEY_HOME || event.key == CUI_KEY_END) {
-            if (command)
-                error = cui_edit_move_selections(
-                    editor->edit, event.key == CUI_KEY_HOME ? CUI_EDIT_START : CUI_EDIT_END, shift);
+        } else if (meta_line_edge || event.key == CUI_KEY_HOME || event.key == CUI_KEY_END) {
+            bool end = event.key == CUI_KEY_END || event.key == CUI_KEY_RIGHT;
+            if (command && !meta_line_edge)
+                error = cui_edit_move_selections(editor->edit, end ? CUI_EDIT_END : CUI_EDIT_START,
+                                                 shift);
             else {
                 cui_edit_selection moved[CUI_EDIT_MAX_SELECTIONS];
                 for (size_t i = 0; i < count; ++i) {
                     moved[i] = live[i];
                     size_t row = cui_textarea_row_for_offset(&editor->view, live[i].cursor,
                                                              anchors[i].upstream);
-                    moved[i].cursor = event.key == CUI_KEY_HOME ? editor->view.lines[row].start
-                                                                : editor->view.lines[row].end;
+                    moved[i].cursor =
+                        end ? editor->view.lines[row].end : editor->view.lines[row].start;
                     if (!shift)
                         moved[i].anchor = moved[i].cursor;
                     anchors[i].anchor = moved[i].anchor;
                     anchors[i].cursor = moved[i].cursor;
                     anchors[i].valid = false;
-                    anchors[i].upstream =
-                        event.key == CUI_KEY_END && !editor->view.lines[row].hard_break;
+                    anchors[i].upstream = end && !editor->view.lines[row].hard_break;
                 }
                 error = cui_edit_select_many(editor->edit, moved, count);
                 preserve = error == CUI_EDIT_OK;

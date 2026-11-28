@@ -32,8 +32,15 @@ the caret is animating.
 | Ctrl+Left/Right or Alt+Left/Right (Option on Mac) | Move by Unicode word segment | Move by Unicode word segment |
 | Home/End | Move to the value edges | Move to the visual row edges |
 | Ctrl+Home/End | Move to the value edges | Move to the document edges |
+| Command+Left/Right | Move to the value edges | Move to the visual row edges |
+| Command+Up/Down | Move to the value edges | Move to the document edges |
 | Shift with a movement key | Extend selection | Extend selection |
 | Up/Down | Keep the caret in place | Move between visual rows |
+
+Command refers to the host's Meta modifier. Command-arrow navigation accepts
+Shift for selection. Ctrl and Alt retain their word movement on Left/Right.
+The drawing-free edit engine uses logical lines, while styled multiline fields
+use measured rows for Command+Left/Right.
 
 The text fields in Input Group, Form and Settings use the Input defaults.
 Command and ComboBox use Up/Down to navigate their result lists. An open ComboBox

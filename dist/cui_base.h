@@ -238,6 +238,20 @@ cui_date cui_date_add_days(cui_date, int days);     /* years limited to 1..9999 
 
 
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_EDIT_KEY_INTERNAL_H
+#define CUI_EDIT_KEY_INTERNAL_H
+
+static inline bool cui_edit_meta_only(unsigned modifiers) {
+    return modifiers == CUI_MOD_META || modifiers == (CUI_MOD_META | CUI_MOD_SHIFT);
+}
+
+static inline bool cui_edit_meta_line_edge(cui_event event) {
+    return event.type == CUI_EVENT_KEY_DOWN && cui_edit_meta_only(event.modifiers) &&
+           (event.key == CUI_KEY_LEFT || event.key == CUI_KEY_RIGHT);
+}
+#endif
+
 #include <math.h>
 static float cui_progress_fraction(float value) {
     return isfinite(value) ? fmaxf(0, fminf(1, value)) : 0;
@@ -903,10 +917,11 @@ cui_input_result cui_base_input_reduce_event(cui_context *ui, cui_id id, cui_edi
     if (options.delegate_up_down && event.type == CUI_EVENT_KEY_DOWN &&
         (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN))
         return result;
-    /* The pinned single-line Input has no vertical text rows. Composite
-     * delegation above keeps Up/Down available to popup/list owners. */
+    /* Single-line Input has no vertical rows. Command+Up/Down still reaches
+     * the value edges. Composite delegation above takes precedence. */
     if (!before.multiline && event.type == CUI_EVENT_KEY_DOWN &&
-        (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN)) {
+        (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN) &&
+        !cui_edit_meta_only(event.modifiers)) {
         cui_consume_event(ui, i);
         return result;
     }

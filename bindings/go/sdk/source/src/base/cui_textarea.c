@@ -2,6 +2,7 @@
 #include "cui/cui_textarea.h"
 #include "cui/cui_base.h"
 #include "cui/cui_multiline_events.h"
+#include "cui_edit_key_internal.h"
 #include "cui_textarea_geometry.h"
 #include <math.h>
 #include <stdlib.h>
@@ -1010,12 +1011,14 @@ cui_base_textarea_in_viewport(cui_context *ui, cui_id id, cui_str name, cui_edit
             state->upstream_affinity = event.key == CUI_KEY_LEFT;
             state->preferred_valid = false;
             move = handled = true;
-        } else if (event.type == CUI_EVENT_KEY_DOWN && !command &&
-                   (event.key == CUI_KEY_HOME || event.key == CUI_KEY_END)) {
+        } else if (cui_edit_meta_line_edge(event) ||
+                   (event.type == CUI_EVENT_KEY_DOWN && !command &&
+                    (event.key == CUI_KEY_HOME || event.key == CUI_KEY_END))) {
             cui_edit_state selection = cui_edit_get_state(edit);
             cui_textarea_line line = state->lines[state->caret_line];
-            size_t cursor = event.key == CUI_KEY_HOME ? line.start : line.end;
-            state->upstream_affinity = event.key == CUI_KEY_END && !line.hard_break;
+            bool end = event.key == CUI_KEY_END || event.key == CUI_KEY_RIGHT;
+            size_t cursor = end ? line.end : line.start;
+            state->upstream_affinity = end && !line.hard_break;
             error = cui_edit_select_atomic(edit, shift ? selection.anchor : cursor, cursor);
             move = handled = true;
             state->preferred_valid = false;

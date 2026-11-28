@@ -1133,6 +1133,42 @@ static cui_textarea_result multi_key(cui_context *ui, cui_editor_state *editor,
     cui_draw_list commands;
     return draw(ui, editor, o, &commands);
 }
+static void multicursor_command_row_edges(void) {
+    char buffer[64] = "alpha beta\none two";
+    cui_edit *edit = cui_edit_create(
+        (cui_edit_config){.buffer = buffer, .capacity = sizeof buffer, .multiline = true});
+    cui_edit_selection live[3];
+    cui_edit_selection_snapshot history[1];
+    cui_textarea_line lines[8];
+    cui_editor_cursor_anchor anchors[3];
+    cui_editor_state editor;
+    assert(edit && cui_edit_attach_selections(edit, live, 3, history, 1) == CUI_EDIT_OK);
+    assert(cui_editor_state_init(&editor, edit, lines, 8) &&
+           cui_editor_multicursor_init(&editor, anchors, 3));
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 300});
+    assert(ui);
+    cui_editor_options options = cui_editor_default();
+    options.textarea.readonly = true;
+    options.textarea.width = 240;
+    cui_draw_list commands;
+    draw(ui, &editor, options, &commands);
+    cui_focus(ui, 10);
+    cui_edit_selection start[] = {{0, 3, 3}, {8, 16, 16}};
+    assert(cui_edit_select_many(edit, start, 2) == CUI_EDIT_OK);
+    cui_textarea_result r =
+        multi_key(ui, &editor, options, CUI_KEY_RIGHT, CUI_MOD_META | CUI_MOD_SHIFT);
+    assert(r.selection_changed && !r.changed && r.edit_error == CUI_EDIT_OK);
+    assert(live[0].id == 0 && live[0].anchor == 3 && live[0].cursor == 10);
+    assert(live[1].id == 8 && live[1].anchor == 16 && live[1].cursor == 18);
+    r = multi_key(ui, &editor, options, CUI_KEY_LEFT, CUI_MOD_META);
+    assert(r.selection_changed && !r.changed && r.edit_error == CUI_EDIT_OK);
+    assert(live[0].anchor == 0 && live[0].cursor == 0);
+    assert(live[1].anchor == 11 && live[1].cursor == 11);
+    multi_key(ui, &editor, options, CUI_KEY_RIGHT, CUI_MOD_META | CUI_MOD_ALT);
+    assert(live[0].cursor == 5 && live[1].cursor == 14);
+    cui_destroy(ui);
+    cui_edit_destroy(edit);
+}
 static void multicursor_column_history(void) {
     char buffer[128] = "abcd\nx\nabcdef";
     cui_edit *edit = cui_edit_create((cui_edit_config){.buffer = buffer,
@@ -1668,6 +1704,7 @@ int main(void) {
     rectangle_selection();
     multicursor_clipboard_and_indent();
     multicursor_visual_rows();
+    multicursor_command_row_edges();
     multicursor_column_history();
     multicursor_delete_history();
     multiple_cursor_adapter();

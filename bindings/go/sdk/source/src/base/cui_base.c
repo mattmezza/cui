@@ -2,6 +2,7 @@
 #include "cui/cui_base.h"
 #include "cui/cui_slider_events.h"
 #include "cui/cui_text_input_events.h"
+#include "cui_edit_key_internal.h"
 #include <math.h>
 static float cui_progress_fraction(float value) {
     return isfinite(value) ? fmaxf(0, fminf(1, value)) : 0;
@@ -667,10 +668,11 @@ cui_input_result cui_base_input_reduce_event(cui_context *ui, cui_id id, cui_edi
     if (options.delegate_up_down && event.type == CUI_EVENT_KEY_DOWN &&
         (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN))
         return result;
-    /* The pinned single-line Input has no vertical text rows. Composite
-     * delegation above keeps Up/Down available to popup/list owners. */
+    /* Single-line Input has no vertical rows. Command+Up/Down still reaches
+     * the value edges. Composite delegation above takes precedence. */
     if (!before.multiline && event.type == CUI_EVENT_KEY_DOWN &&
-        (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN)) {
+        (event.key == CUI_KEY_UP || event.key == CUI_KEY_DOWN) &&
+        !cui_edit_meta_only(event.modifiers)) {
         cui_consume_event(ui, i);
         return result;
     }

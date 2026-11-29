@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_picker.h"
+#include "../base/cui_picker_composition_internal.h"
 #include "cui/cui_calendar_behavior.h"
 #include "cui/cui_calendar_presentation.h"
 #include "cui/cui_components.h"
@@ -325,18 +326,20 @@ void cui_picker_actions_paint(cui_context *ui, cui_id id, const cui_theme *t, cu
                               cui_calendar_presentation_options presentation) {
     cui_picker_paint_calendar(ui, id, t, s, value, o, presentation);
 }
-static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t,
-                                          cui_str name, cui_date_picker_state *s,
-                                          cui_date_selection *selection, cui_date_picker_options o,
-                                          cui_date_picker_calendar_options extension) {
+bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
+                                   cui_date_picker_state *s, cui_date_selection *selection,
+                                   cui_date_picker_options o,
+                                   cui_date_picker_calendar_options extension,
+                                   cui_picker_trigger_format *format) {
     if (!ui || !t || !s || !selection)
         return false;
     bool was_open = s->overlay.open;
-    cui_calendar_result result = cui_base_date_picker_ex(ui, id, cui_picker_style_id(id, 900), name,
-                                                         s, selection, o, extension);
+    cui_calendar_result result = cui_picker_date_reduce_present(
+        ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format);
     char value[200], end_value[96];
-    cui_str label;
-    if (cui_date_valid(selection->start)) {
+    cui_str description = cui_picker_trigger_text(format);
+    cui_str label = description;
+    if (!label.length && cui_date_valid(selection->start)) {
         cui_date_format_locale(selection->start, o.calendar.locale, value, sizeof value);
         if (o.calendar.range && cui_date_valid(selection->end)) {
             cui_date_format_locale(selection->end, o.calendar.locale, end_value, sizeof end_value);
@@ -344,7 +347,7 @@ static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_
             snprintf(value + used, sizeof value - used, " / %s", end_value);
         }
         label = cui_string(value);
-    } else
+    } else if (!label.length)
         label = o.placeholder.length ? o.placeholder : cui_string("Select date");
     cui_button_paint(ui, id, t, label,
                      (cui_button_options){.variant = CUI_BUTTON_OUTLINE,
@@ -395,20 +398,22 @@ static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_
     }
     cui_end_box(ui);
     cui_overlay_end(ui);
-    cui_set_semantic_details(
-        ui, id, (cui_semantic_details){.expanded = s->overlay.open, .controls = s->overlay.id});
+    cui_set_semantic_details(ui, id,
+                             (cui_semantic_details){.description = description,
+                                                    .expanded = s->overlay.open,
+                                                    .controls = s->overlay.id});
     return result.changed;
 }
 bool cui_date_picker_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                         cui_date_picker_state *s, cui_date_selection *selection,
                         cui_date_picker_options o, cui_date_picker_calendar_options extension) {
-    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension);
+    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension, NULL);
 }
 bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                      cui_date_picker_state *s, cui_date_selection *selection,
                      cui_date_picker_options o) {
-    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o,
-                                         (cui_date_picker_calendar_options){0});
+    return cui_date_picker_ex(ui, id, t, name, s, selection, o,
+                              (cui_date_picker_calendar_options){0});
 }
 void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
                            cui_time_options options) {

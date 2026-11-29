@@ -40,6 +40,18 @@ typedef enum {
 } cui_date_locale_kind;
 const cui_date_locale *cui_date_locale_builtin(cui_date_locale_kind);
 size_t cui_date_format_locale(cui_date, const cui_date_locale *, char *, size_t capacity);
+/* Single-line UTF-8 patterns. Date tokens: %Y %y %m %d %e %b %B %F %%.
+ * DateTime also accepts %H %I %M %S %p %R %T. A NULL locale uses English
+ * month names. See docs/DATE_LOCALE_YEAR.md for the exact tokens.
+ * Return complete bytes excluding NUL, or 0 for invalid input. NULL/0 queries
+ * size. When output capacity is insufficient, return required bytes and write
+ * an empty string if possible. No partial output or retained storage. */
+#define CUI_DATE_PATTERN_LIMIT 96u
+#define CUI_DATE_PATTERN_OUTPUT_LIMIT 191u
+size_t cui_date_format_pattern(cui_date, const cui_date_locale *, cui_str pattern, char *output,
+                               size_t capacity);
+size_t cui_date_time_format_pattern(cui_date, cui_time, const cui_date_locale *, cui_str pattern,
+                                    char *output, size_t capacity);
 typedef enum { CUI_CALENDAR_DAYS, CUI_CALENDAR_YEARS, CUI_CALENDAR_MONTHS } cui_calendar_view;
 typedef struct {
     bool range, disabled;

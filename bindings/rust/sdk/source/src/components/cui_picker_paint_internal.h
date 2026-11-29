@@ -2,6 +2,10 @@
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
 #define CUI_PICKER_PAINT_INTERNAL_H
 #include "cui/cui_picker.h"
+bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
+                                   cui_date_picker_state *, cui_date_selection *,
+                                   cui_date_picker_options, cui_date_picker_calendar_options,
+                                   cui_picker_trigger_format *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,

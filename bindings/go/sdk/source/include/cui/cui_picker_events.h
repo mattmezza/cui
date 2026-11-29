@@ -66,6 +66,15 @@ cui_picker_event_result cui_date_picker_ex_events(cui_context *, cui_id trigger,
                                                   cui_date_selection *, cui_date_picker_options,
                                                   cui_date_picker_calendar_options,
                                                   cui_date_selection_handler);
+/* Custom trigger display for each date endpoint. A usable borrowed pattern
+ * preserves name and publishes the displayed selection as its description.
+ * An empty or invalid pattern uses normal presentation. The optional handler
+ * observes applied dates with the same contract as _ex_events. */
+cui_picker_event_result cui_date_picker_present(cui_context *, cui_id trigger, const cui_theme *,
+                                                cui_str name, cui_date_picker_state *,
+                                                cui_date_selection *, cui_date_picker_options,
+                                                cui_date_picker_calendar_options, cui_str pattern,
+                                                cui_date_selection_handler);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;

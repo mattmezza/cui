@@ -56,14 +56,7 @@ def main():
                 def changes(count):
                     assert f'Date and time changes: {count}' in a.texts(), a.texts()
 
-                def snippet(seconds, twelve, clear, locale='EN_US'):
-                    code = a.page.locator('#snippet').inner_text()
-                    assert '#include "cui/cui_date_time_picker.h"' in code
-                    assert 'cui_date_time_picker_events(' in code
-                    assert ('CUI_DATE_TIME_SECOND' if seconds else 'CUI_DATE_TIME_MINUTE') in code
-                    assert f'.twelve_hour = {str(twelve).lower()}' in code
-                    assert f'.cleanable = {str(clear).lower()}' in code
-                    assert f'CUI_DATE_LOCALE_{locale}' in code
+                def copy_snippet(code):
                     a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
                     a.page.locator('#copy-snippet').click()
                     a.page.wait_for_timeout(80)
@@ -72,7 +65,29 @@ def main():
                                     '-I', str(root / 'include'), '-x', 'c', '-fsyntax-only', '-'],
                                    input=code, text=True, check=True, capture_output=True)
 
+                def pattern_display(name, text, function, pattern):
+                    assert text in a.texts(), a.texts()
+                    node = a.page.locator('#accessible').get_by_role('button', name=name, exact=True)
+                    assert node.get_attribute('aria-description') == text
+                    code = a.page.locator('#snippet').inner_text()
+                    assert function + '(' in code and f'cui_string("{pattern}")' in code
+                    copy_snippet(code)
+
+                def snippet(seconds, twelve, clear, locale='EN_US'):
+                    code = a.page.locator('#snippet').inner_text()
+                    assert '#include "cui/cui_date_time_picker.h"' in code
+                    assert 'cui_date_time_picker_events(' in code
+                    assert ('CUI_DATE_TIME_SECOND' if seconds else 'CUI_DATE_TIME_MINUTE') in code
+                    assert f'.twelve_hour = {str(twelve).lower()}' in code
+                    assert f'.cleanable = {str(clear).lower()}' in code
+                    assert f'CUI_DATE_LOCALE_{locale}' in code
+                    copy_snippet(code)
+
                 assert 'cui_date_picker_ex(' in a.page.locator('#snippet').inner_text()
+                a.configure('date-display-pattern', 1)
+                pattern_display('Date', '12 Oct 2026', 'cui_date_picker_present', '%d %b %Y')
+                assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
+                a.configure('date-display-pattern', 0)
                 absent('Include seconds'); absent('12-hour clock')
                 click('Date + time', 2)
                 value(20261012, 93000)
@@ -104,6 +119,13 @@ def main():
                 a.page.keyboard.type('p')
                 value(20261012, 214559)
                 changes(5)
+                a.page.keyboard.press('Escape')
+                a.configure('date-display-pattern', 2)
+                pattern_display('Date and time', 'October 12, 2026 · 09:45:59 PM',
+                                'cui_date_time_picker_present', '%B %d, %Y · %I:%M:%S %p')
+                changes(5)
+                a.configure('date-display-pattern', 0)
+                click('Date and time')
                 click('10/13/2026')
                 value(20261013, 214559); modal(1)
                 changes(6)
@@ -159,8 +181,12 @@ def main():
                 # Date-only actions retain their opt-in selection when returning from time mode.
                 click('Date + time', 2)
                 click('Date-only actions', 2)
+                a.configure('date-display-pattern', 1)
                 click('Date'); click('Review day')
                 value(20261218, 93000)
+                pattern_display('Date', '18 déc. 2026', 'cui_date_picker_actions_present', '%d %b %Y')
+                assert 'Date changes: 1' in a.texts()
+                a.configure('date-display-pattern', 0)
                 click('Date + time', 2)
                 value(20261218, 93000)
                 click('Date and time'); click('Launch day')
@@ -175,7 +201,7 @@ def main():
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DateTime real segments/drafts/day confirmation/presets/clear/locale/disabled/state transfer/copied C11 snippet; touch={touch}', flush=True)
+                print(f'PASS: DateTime segments, confirmation, presets, localized patterns, semantic descriptions and copied C11 usage; touch={touch}', flush=True)
             browser.close()
     finally:
         server.shutdown()

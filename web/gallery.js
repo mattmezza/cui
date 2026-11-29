@@ -545,9 +545,32 @@ function paintBitmap(i,x,y,w,h,radii){
 }
 const stories = {Button:0,Checkbox:1,Switch:2,Toggle:3,Radio:4,Slider:5,Input:6,Label:7,Badge:8,Progress:9,Theme:11,Alert:12,Avatar:13,Bubble:14,Empty:15,GroupBox:16,Kbd:17,Skeleton:18,Spinner:19,Accordion:20,Collapsible:21,Tabs:22,Tooltip:23,HoverCard:24,Editor:25,VirtualList:26,Dock:27,Plot:28,Calendar:29,List:30,Select:31,Menu:32,NumberInput:33,Pagination:34,Rating:35,Stepper:36,Combobox:37,'Focus Trap':38,Clipboard:39,DatePicker:40,TimeField:41,ColorPicker:42,Tree:43,Scrollable:44,DataTable:45,Table:46,Dialog:48,AlertDialog:49,Sheet:50,Popover:51,DropdownButton:52,Form:53,'Input Group':54,OtpInput:55,Tag:56,Marker:57,Notification:58,Shimmer:59,Message:60,MessageScroller:61,Image:62,Attachment:63,DescriptionList:64,StatusBar:65,Resizable:66,Icon:67,Toolbar:68,TitleBar:69,Sidebar:70,Textarea:71,Settings:72,Carousel:73,Command:74,'Root View':75,TextView:76,Chart:77,Speech:78,Questionnaire:79,Video:81,VideoPlayer:82};
 const modelStories = new Set(['Focus Trap']);
-function dateTimeSnippet(seconds,twelve,clear){
+function datePickerLocale(){
  const names=['EN_US','EN_GB','IT','FR','DE','ES','JA'],locale=Number($('date-locale').value);
- const localeExpression=locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
+ return locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
+}
+function datePickerPattern(){return ['', '%d %b %Y', '%B %d, %Y'][Number($('date-display-pattern').value)];}
+function datePickerSnippet(){
+ const pattern=datePickerPattern();
+ if(!pattern)return snippets.DatePicker;
+ return `#include "cui/cui_picker_events.h"
+
+/* Initialize state with cui_date_picker_init and retain it across frames. */
+void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
+                 cui_date_selection *selection, cui_rect viewport, bool disabled) {
+    cui_date_picker_present(ui, cui_id_from(ui, "date"), theme, cui_string("Date"),
+        state, selection, (cui_date_picker_options){
+            .calendar = {.locale = ${datePickerLocale()}},
+            .viewport = viewport, .disabled = disabled},
+        (cui_date_picker_calendar_options){.presentation = {
+            .month_toggle = true, .neighboring_days = true}},
+        cui_string("${pattern}"), (cui_date_selection_handler){0});
+}`;
+}
+function dateTimeSnippet(seconds,twelve,clear){
+ const date=datePickerPattern();
+ const clock=twelve?(seconds?'%I:%M:%S %p':'%I:%M %p'):(seconds?'%T':'%R');
+ const pattern=date?`\n        cui_string("${date} · ${clock}"),`:'';
  return `#include "cui/cui_date_time_picker.h"
 
 static void copy_appointment(void *user, const cui_date_time_picker_change *change) {
@@ -571,11 +594,11 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Timed review"),
          .date = {2026, 12, 18}, .has_time = true, .time = {23, 15, 30}},
     };
-    cui_date_time_picker_events(ui, cui_id_from(ui, "date-picker"), theme,
+    ${date?'cui_date_time_picker_present':'cui_date_time_picker_events'}(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date and time"), &state, &value,
         (cui_date_time_picker_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
-                .locale = ${localeExpression}},
+                .locale = ${datePickerLocale()}},
                 .viewport = {0, 0, width, height}, .disabled = disabled,
                 .width = width > 360 ? 280 : width - 48},
             .calendar = {.presentation = {.month_toggle = true, .neighboring_days = true}},
@@ -584,13 +607,15 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
             .presets = presets, .preset_count = 2,
             .clear_id = cui_id_from(ui, "clear-date"), .clear_label = cui_string("Clear date"),
             .cleanable = ${clear},
-            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
+            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},${pattern}
         (cui_date_time_picker_handler){appointment ? copy_appointment : NULL, appointment});
     /* Single civil date/time: no timezone/range. Empty date has year == 0.
        Same-day selection confirms; changed day stays open for time editing.
        Popup requires enough viewport space. Bindings and full source events differ. */
 }`;}
-function dateActionsSnippet(clear){return `#include "cui/cui_date_picker_actions.h"
+function dateActionsSnippet(clear){
+ const date=datePickerPattern(),pattern=date?`\n        cui_string("${date}"),`:'';
+ return `#include "cui/cui_date_picker_actions.h"
 
 static void count_date_changes(void *user,
                                const cui_date_picker_actions_change *change) {
@@ -616,11 +641,11 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Review day"),
          .value = {.dates = {.start = {2026, 12, 18}}}},
     };
-    cui_date_picker_actions_events(ui, cui_id_from(ui, "date-picker"), theme,
+    ${date?'cui_date_picker_actions_present':'cui_date_picker_actions_events'}(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date"), &state, &value,
         (cui_date_picker_actions_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
-                .locale = cui_date_locale_builtin(CUI_DATE_LOCALE_EN_US)},
+                .locale = ${datePickerLocale()}},
                 .viewport = {0, 0, width, height}, .disabled = disabled,
                 .width = width > 360 ? 280 : width - 48},
             .calendar = {.presentation = {.month_toggle = true,
@@ -628,7 +653,7 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
             .presets = presets, .preset_count = 2,
             .clear_id = cui_id_from(ui, "clear-date"),
             .clear_label = cui_string("Clear date"), .cleanable = ${clear},
-            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
+            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},${pattern}
         (cui_date_picker_actions_handler){
             change_count ? count_date_changes : NULL, change_count});
     /* Consume value.dates in application code. Empty dates have year == 0.
@@ -1370,6 +1395,7 @@ function render(){
  wasm.gallery_group_mode(Number($('group-mode').value));
  wasm.gallery_form_mode(Number($('form-mode').value));
  wasm.gallery_date_locale(Number($('date-locale').value));
+ wasm.gallery_date_display_pattern(Number($('date-display-pattern').value));
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
  wasm.gallery_density(density);
  wasm.gallery_selection_mode(Number($('selection-mode').value));
@@ -1486,7 +1512,7 @@ function render(){
   $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
  }
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
- if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):snippets.DatePicker;
+ if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet();
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;
@@ -1880,6 +1906,7 @@ function selectComponent(){
  $('status-right').checked=true;$('status-custom').checked=false;
  for(const id of ['resizable-nested-control','resizable-vertical-control','resizable-disabled-control'])$(id).hidden=selected.name!=='Resizable';
  $('date-locale').hidden=!['Calendar','DatePicker'].includes(selected.name);$('date-locale').value='-1';
+ $('date-display-pattern').hidden=selected.name!=='DatePicker';$('date-display-pattern').value='0';
  $('resizable-nested').checked=false;$('resizable-vertical').checked=false;$('resizable-disabled').checked=false;
  for(const id of ['icon-choice','icon-size','icon-rotate-control','icon-color-control','icon-layout'])$(id).hidden=selected.name!=='Icon';
  $('icon-choice').value='0';$('icon-size').value='3';$('icon-rotate').checked=false;$('icon-color').checked=false;
@@ -2252,6 +2279,7 @@ $('table-pin').addEventListener('change',requestFrame);
  $('table-striped').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);
+$('date-display-pattern').addEventListener('change',requestFrame);
 $('disabled').addEventListener('change',()=>{cancelScreenColor();requestFrame();});$('menu').onclick=()=>document.body.classList.toggle('menu-open');new ResizeObserver(requestFrame).observe(canvas);
 try{
  const [response,data,docs,presets]=await Promise.all([fetch('./gallery.wasm?v=__CUI_WASM_VERSION__'),fetch('./catalog.json',{cache:'no-cache'}).then(r=>r.json()),fetch('./docs.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch documentation');return r.json();}),fetch('./themes.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Cannot fetch themes');return r.json();})]);if(!response.ok)throw Error('Cannot fetch WebAssembly module');catalog=data;documents=docs;themes=presets;

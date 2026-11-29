@@ -632,6 +632,76 @@ static void colors(bool base) {
     finish(&b.f);
     assert(saved.previous.r == 255 && saved.value.r == 254 && saved.value.a == 73);
 }
+static bool text_is(cui_str text, const char *expected) {
+    size_t length = strlen(expected);
+    return text.length == length && (!length || !memcmp(text.data, expected, length));
+}
+static void check_picker_trigger(cui_context *ui, cui_draw_list draw, const char *name,
+                                 const char *description, const char *label, bool open) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    const cui_semantic *trigger = NULL;
+    for (size_t i = 0; i < count; i++)
+        if (nodes[i].id == 10)
+            trigger = &nodes[i];
+    assert(trigger && trigger->role == CUI_ROLE_BUTTON);
+    assert(text_is(trigger->name, name) && text_is(trigger->details.description, description));
+    assert(trigger->details.controls == 11 && trigger->details.expanded == open);
+    for (size_t i = 0; i < draw.count; i++)
+        if (draw.commands[i].type == CUI_DRAW_TEXT && text_is(draw.commands[i].text, label))
+            return;
+    assert(false);
+}
+static void date_pattern_presentation(void) {
+    fixture f = {0};
+    f.ui = cui_create((cui_config){0});
+    assert(f.ui);
+    cui_date initial = {2024, 2, 15};
+    f.selection = (cui_date_selection){initial, {2024, 2, 20}};
+    cui_date_picker_state picker;
+    cui_date_picker_init(&picker, 11, initial);
+    cui_theme theme = cui_theme_light();
+    cui_date_picker_options options = {
+        .calendar = {.range = true, .locale = cui_date_locale_builtin(CUI_DATE_LOCALE_FR)},
+        .viewport = {0, 0, 800, 600},
+        .placeholder = {"Choose dates", 12},
+        .width = 360};
+    const char *const labels[] = {"15 févr. / 20 févr.",
+                                  "15 février / 20 février",
+                                  "15 février / 20 février",
+                                  "16 février",
+                                  "16/02/2024",
+                                  "Choose dates"};
+    const char *const patterns[] = {"%d %b", "%d %B", "%d %B", "%d %B", "%q", "%d %B"};
+    for (size_t i = 0; i < sizeof labels / sizeof labels[0]; i++) {
+        if (i == 2)
+            click(&f, 10);
+        if (i == 3) {
+            assert(cui_queue_accessibility_action(
+                f.ui, cui_calendar_day_id(cui_date_picker_calendar_id(10), (cui_date){2024, 2, 16}),
+                CUI_ACCESSIBILITY_ACTIVATE));
+        }
+        if (i == 4)
+            key(&f, CUI_KEY_ESCAPE);
+        if (i == 5)
+            f.selection = (cui_date_selection){0};
+        assert(cui_begin_frame(f.ui, 800, 600, .016f));
+        char pattern[16];
+        strcpy(pattern, patterns[i]);
+        cui_picker_event_result result =
+            cui_date_picker_present(f.ui, 10, &theme, cui_string("Dates"), &picker, &f.selection,
+                                    options, (cui_date_picker_calendar_options){0},
+                                    cui_string(pattern), (cui_date_selection_handler){observe, &f});
+        memset(pattern, 'x', sizeof pattern);
+        cui_draw_list draw = cui_end_frame(f.ui);
+        assert(cui_last_error(f.ui) == CUI_OK);
+        assert(result.change_count == (i == 3) && f.calls == (i >= 3));
+        check_picker_trigger(f.ui, draw, i == 4 ? labels[i] : "Dates", i < 4 ? labels[i] : "",
+                             labels[i], i == 2 || i == 3);
+    }
+    assert(f.copies[0].previous.start.day == 15 && f.copies[0].value.start.day == 16);
+    cui_destroy(f.ui);
+}
 int main(void) {
     for (unsigned mode = 0; mode < 3; ++mode)
         keyboard(mode);
@@ -640,6 +710,7 @@ int main(void) {
     dates();
     date_extensions(false);
     date_extensions(true);
+    date_pattern_presentation();
     colors(false);
     colors(true);
     puts("PASS Calendar selection observers, legacy equivalence and navigation silence");

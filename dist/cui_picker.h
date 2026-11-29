@@ -41,6 +41,18 @@ typedef enum {
 } cui_date_locale_kind;
 const cui_date_locale *cui_date_locale_builtin(cui_date_locale_kind);
 size_t cui_date_format_locale(cui_date, const cui_date_locale *, char *, size_t capacity);
+/* Single-line UTF-8 patterns. Date tokens: %Y %y %m %d %e %b %B %F %%.
+ * DateTime also accepts %H %I %M %S %p %R %T. A NULL locale uses English
+ * month names. See docs/DATE_LOCALE_YEAR.md for the exact tokens.
+ * Return complete bytes excluding NUL, or 0 for invalid input. NULL/0 queries
+ * size. When output capacity is insufficient, return required bytes and write
+ * an empty string if possible. No partial output or retained storage. */
+#define CUI_DATE_PATTERN_LIMIT 96u
+#define CUI_DATE_PATTERN_OUTPUT_LIMIT 191u
+size_t cui_date_format_pattern(cui_date, const cui_date_locale *, cui_str pattern, char *output,
+                               size_t capacity);
+size_t cui_date_time_format_pattern(cui_date, cui_time, const cui_date_locale *, cui_str pattern,
+                                    char *output, size_t capacity);
 typedef enum { CUI_CALENDAR_DAYS, CUI_CALENDAR_YEARS, CUI_CALENDAR_MONTHS } cui_calendar_view;
 typedef struct {
     bool range, disabled;
@@ -169,6 +181,21 @@ bool cui_color_picker(cui_context *, cui_id, const cui_theme *, cui_color_state 
 
 typedef enum { CUI_PICKER_ACCEPT_CONTINUE, CUI_PICKER_ACCEPT_STOP } cui_picker_accept_flow;
 typedef cui_picker_accept_flow (*cui_picker_accept_visitor)(void *, size_t, cui_date_selection);
+typedef struct {
+    cui_str pattern;
+    char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
+    size_t length;
+} cui_picker_trigger_format;
+void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,
+                             const cui_date_locale *);
+static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *format) {
+    return format && format->length ? (cui_str){format->text, format->length} : (cui_str){0};
+}
+cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
+                                                   cui_date_picker_state *, cui_date_selection *,
+                                                   cui_date_picker_options,
+                                                   cui_date_picker_calendar_options,
+                                                   cui_picker_trigger_format *);
 /* Private value composition; legacy public factories still reduce+submit/close. */
 cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_state *, cui_date_selection *,
@@ -180,6 +207,51 @@ bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cu
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_UTF8_INTERNAL_H
+#define CUI_UTF8_INTERNAL_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+static inline bool cui_utf8_decode(const unsigned char *s, size_t n, size_t *width,
+                                   uint32_t *scalar) {
+    if (!n)
+        return false;
+    unsigned char first = s[0];
+    size_t count;
+    uint32_t cp;
+    if (first < 0x80) {
+        count = 1;
+        cp = first;
+    } else if (first >= 0xc2 && first <= 0xdf) {
+        count = 2;
+        cp = first & 31u;
+    } else if (first >= 0xe0 && first <= 0xef) {
+        count = 3;
+        cp = first & 15u;
+    } else if (first >= 0xf0 && first <= 0xf4) {
+        count = 4;
+        cp = first & 7u;
+    } else
+        return false;
+    if (n < count)
+        return false;
+    for (size_t i = 1; i < count; ++i) {
+        if ((s[i] & 0xc0u) != 0x80u)
+            return false;
+        cp = (cp << 6) | (s[i] & 63u);
+    }
+    if ((count == 3 && cp < 0x800) || (count == 4 && cp < 0x10000) || cp > 0x10ffff ||
+        (cp >= 0xd800 && cp <= 0xdfff))
+        return false;
+    *width = count;
+    if (scalar)
+        *scalar = cp;
+    return true;
+}
 #endif
 
 #include <math.h>
@@ -288,6 +360,173 @@ size_t cui_date_format_locale(cui_date date, const cui_date_locale *locale, char
     int n = snprintf(out, cap, year_first ? "%04d%s%02d%s%02d" : "%02d%s%02d%s%04d", a, separator,
                      b, separator, c);
     return n < 0 ? 0 : (size_t)n;
+}
+static const char *const cui_picker_short_months[][12] = {
+    {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
+    {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"},
+    {"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"},
+    {"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
+     "déc."},
+    {"Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.",
+     "Dez."},
+    {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"},
+    {"1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"},
+};
+static bool cui_picker_pattern_scalar(const char *bytes, size_t size, size_t *width) {
+    uint32_t scalar;
+    return cui_utf8_decode((const unsigned char *)bytes, size, width, &scalar) && scalar >= 0x20 &&
+           (scalar < 0x7f || scalar > 0x9f) && scalar != 0x2028 && scalar != 0x2029;
+}
+static cui_str cui_picker_pattern_month(const cui_date_locale *locale, int month,
+                                        bool abbreviated) {
+    size_t index = (size_t)(month - 1);
+    if (!locale || !locale->months[index])
+        locale = &cui_picker_locales[0];
+    if (abbreviated) {
+        for (size_t i = 0; i < sizeof cui_picker_locales / sizeof cui_picker_locales[0]; i++)
+            if (locale == &cui_picker_locales[i])
+                return cui_string(cui_picker_short_months[i][index]);
+    }
+    const char *word = locale->months[index];
+    size_t size = 0, used = 0, scalars = 0;
+    while (size <= CUI_DATE_PATTERN_OUTPUT_LIMIT && word[size])
+        size++;
+    if (size > CUI_DATE_PATTERN_OUTPUT_LIMIT)
+        return (cui_str){0};
+    while (used < size) {
+        size_t width;
+        if (!cui_picker_pattern_scalar(word + used, size - used, &width))
+            return (cui_str){0};
+        used += width;
+        if (abbreviated && ++scalars == 3)
+            break;
+    }
+    return (cui_str){word, used};
+}
+static void cui_picker_pattern_digits(char *out, unsigned value, size_t count) {
+    while (count) {
+        out[--count] = (char)('0' + value % 10);
+        value /= 10;
+    }
+}
+static cui_str cui_picker_pattern_token(char token, cui_date date, const cui_time *time,
+                                        const cui_date_locale *locale, char number[11]) {
+    if (token == 'B' || token == 'b')
+        return cui_picker_pattern_month(locale, date.month, token == 'b');
+    if (token == '%')
+        return (cui_str){"%", 1};
+    if (token == 'F') {
+        cui_picker_pattern_digits(number, (unsigned)date.year, 4);
+        number[4] = number[7] = '-';
+        cui_picker_pattern_digits(number + 5, (unsigned)date.month, 2);
+        cui_picker_pattern_digits(number + 8, (unsigned)date.day, 2);
+        return (cui_str){number, 10};
+    }
+    unsigned value;
+    switch (token) {
+    case 'Y':
+        cui_picker_pattern_digits(number, (unsigned)date.year, 4);
+        return (cui_str){number, 4};
+    case 'y':
+        value = (unsigned)date.year % 100;
+        break;
+    case 'm':
+        value = (unsigned)date.month;
+        break;
+    case 'd':
+    case 'e':
+        value = (unsigned)date.day;
+        break;
+    default:
+        if (!time)
+            return (cui_str){0};
+        switch (token) {
+        case 'H':
+            value = time->hour;
+            break;
+        case 'I':
+            value = time->hour % 12 ? time->hour % 12 : 12;
+            break;
+        case 'M':
+            value = time->minute;
+            break;
+        case 'S':
+            value = time->second;
+            break;
+        case 'p':
+            return (cui_str){time->hour < 12 ? "AM" : "PM", 2};
+        case 'R':
+        case 'T':
+            return (cui_str){number, cui_time_format(*time, token == 'T', number, 11)};
+        default:
+            return (cui_str){0};
+        }
+    }
+    cui_picker_pattern_digits(number, value, 2);
+    if (token == 'e' && value < 10)
+        number[0] = ' ';
+    return (cui_str){number, 2};
+}
+static size_t cui_picker_date_pattern(cui_date date, const cui_time *time,
+                                      const cui_date_locale *locale, cui_str pattern, char *out,
+                                      size_t cap) {
+    char text[CUI_DATE_PATTERN_OUTPUT_LIMIT + 1];
+    size_t used = 0;
+    if (!cui_date_valid(date) || (time && !cui_time_valid(*time)) || (!out && cap) ||
+        !pattern.data || !pattern.length || pattern.length > CUI_DATE_PATTERN_LIMIT)
+        goto invalid;
+    for (size_t at = 0; at < pattern.length;) {
+        char number[11];
+        cui_str part = {.data = pattern.data + at};
+        if (pattern.data[at] == '%') {
+            if (++at == pattern.length)
+                goto invalid;
+            part = cui_picker_pattern_token(pattern.data[at++], date, time, locale, number);
+        } else {
+            if (!cui_picker_pattern_scalar(part.data, pattern.length - at, &part.length))
+                goto invalid;
+            at += part.length;
+        }
+        if (!part.length || part.length > CUI_DATE_PATTERN_OUTPUT_LIMIT - used)
+            goto invalid;
+        memcpy(text + used, part.data, part.length);
+        used += part.length;
+    }
+    if (out && cap) {
+        if (used < cap) {
+            memcpy(out, text, used);
+            out[used] = 0;
+        } else
+            out[0] = 0;
+    }
+    return used;
+invalid:
+    if (out && cap)
+        out[0] = 0;
+    return 0;
+}
+size_t cui_date_format_pattern(cui_date date, const cui_date_locale *locale, cui_str pattern,
+                               char *out, size_t cap) {
+    return cui_picker_date_pattern(date, NULL, locale, pattern, out, cap);
+}
+size_t cui_date_time_format_pattern(cui_date date, cui_time time, const cui_date_locale *locale,
+                                    cui_str pattern, char *out, size_t cap) {
+    return cui_picker_date_pattern(date, &time, locale, pattern, out, cap);
+}
+void cui_picker_format_dates(cui_picker_trigger_format *format, cui_date first, cui_date last,
+                             const cui_date_locale *locale) {
+    if (!format)
+        return;
+    format->length =
+        cui_date_format_pattern(first, locale, format->pattern, format->text, sizeof format->text);
+    if (format->length && cui_date_valid(last)) {
+        size_t at = format->length;
+        memcpy(format->text + at, " / ", 3);
+        at += 3;
+        size_t end = cui_date_format_pattern(last, locale, format->pattern, format->text + at,
+                                             sizeof format->text - at);
+        format->length = end ? at + end : 0;
+    }
 }
 unsigned cui_calendar_first_weekday(cui_calendar_options o) {
     return (o.locale && !o.first_weekday_override ? o.locale->first_weekday : o.first_weekday) % 7;
@@ -1122,7 +1361,8 @@ cui_picker_date_picker(cui_context *ui, cui_id trigger, cui_id calendar, cui_str
                        cui_date_picker_state *s, cui_date_selection *selection,
                        cui_date_picker_options o, cui_date_picker_calendar_options extension,
                        bool submit, bool close_selection, bool *open_after_trigger,
-                       cui_picker_accept_visitor visitor, void *visitor_context) {
+                       cui_picker_accept_visitor visitor, void *visitor_context,
+                       cui_picker_trigger_format *format) {
     cui_calendar_result result = {0};
     if (!ui || !s || !selection)
         return result;
@@ -1153,8 +1393,11 @@ cui_picker_date_picker(cui_context *ui, cui_id trigger, cui_id calendar, cui_str
     }
     if (!submit)
         return result;
+    cui_picker_format_dates(format, selection->start,
+                            o.calendar.range ? selection->end : (cui_date){0}, o.calendar.locale);
+    cui_str description = cui_picker_trigger_text(format);
     char formatted[200], end_value[96];
-    if (o.calendar.locale && cui_date_valid(selection->start)) {
+    if (!description.length && o.calendar.locale && cui_date_valid(selection->start)) {
         cui_date_format_locale(selection->start, o.calendar.locale, formatted, sizeof formatted);
         if (o.calendar.range && cui_date_valid(selection->end)) {
             cui_date_format_locale(selection->end, o.calendar.locale, end_value, sizeof end_value);
@@ -1164,9 +1407,10 @@ cui_picker_date_picker(cui_context *ui, cui_id trigger, cui_id calendar, cui_str
         name = cui_string(formatted);
     }
     cui_interact(ui, trigger, CUI_ROLE_BUTTON, name, o.disabled, false, 0);
-    cui_set_semantic_details(
-        ui, trigger,
-        (cui_semantic_details){.expanded = s->overlay.open, .controls = s->overlay.id});
+    cui_set_semantic_details(ui, trigger,
+                             (cui_semantic_details){.description = description,
+                                                    .expanded = s->overlay.open,
+                                                    .controls = s->overlay.id});
     return result;
 }
 /* Private date-only action seam: one legacy Calendar/overlay reduction,
@@ -1178,7 +1422,7 @@ cui_calendar_result cui_picker_actions_reduce(cui_context *ui, cui_id trigger, c
                                               cui_date_picker_calendar_options extension,
                                               bool *open_after_trigger) {
     return cui_picker_date_picker(ui, trigger, calendar, (cui_str){0}, s, selection, o, extension,
-                                  false, true, open_after_trigger, NULL, NULL);
+                                  false, true, open_after_trigger, NULL, NULL, NULL);
 }
 /* Datetime selects its close policy after comparing child with outer date. */
 cui_calendar_result cui_picker_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar,
@@ -1189,27 +1433,35 @@ cui_calendar_result cui_picker_datetime_reduce(cui_context *ui, cui_id trigger, 
                                                bool *open_after_trigger,
                                                cui_picker_accept_visitor visitor, void *context) {
     return cui_picker_date_picker(ui, trigger, calendar, (cui_str){0}, s, selection, o, extension,
-                                  false, false, open_after_trigger, visitor, context);
+                                  false, false, open_after_trigger, visitor, context, NULL);
 }
 cui_id cui_date_picker_calendar_id(cui_id trigger) {
     if (!trigger)
         return 0;
     return trigger ^ (UINT64_C(0x713d9902fd4b5a97) + UINT64_C(0x9e3779b97f4a7c15) * 900);
 }
+cui_calendar_result cui_picker_date_reduce_present(cui_context *ui, cui_id trigger, cui_id calendar,
+                                                   cui_str name, cui_date_picker_state *s,
+                                                   cui_date_selection *selection,
+                                                   cui_date_picker_options o,
+                                                   cui_date_picker_calendar_options extension,
+                                                   cui_picker_trigger_format *format) {
+    return cui_picker_date_picker(ui, trigger, calendar, name, s, selection, o, extension, true,
+                                  true, NULL, NULL, NULL, format);
+}
 cui_calendar_result cui_base_date_picker_ex(cui_context *ui, cui_id trigger, cui_id calendar,
                                             cui_str name, cui_date_picker_state *s,
                                             cui_date_selection *selection,
                                             cui_date_picker_options o,
                                             cui_date_picker_calendar_options extension) {
-    return cui_picker_date_picker(ui, trigger, calendar, name, s, selection, o, extension, true,
-                                  true, NULL, NULL, NULL);
+    return cui_picker_date_reduce_present(ui, trigger, calendar, name, s, selection, o, extension,
+                                          NULL);
 }
 cui_calendar_result cui_base_date_picker(cui_context *ui, cui_id trigger, cui_id calendar,
                                          cui_str name, cui_date_picker_state *s,
                                          cui_date_selection *selection, cui_date_picker_options o) {
-    return cui_picker_date_picker(ui, trigger, calendar, name, s, selection, o,
-                                  (cui_date_picker_calendar_options){0}, true, true, NULL, NULL,
-                                  NULL);
+    return cui_base_date_picker_ex(ui, trigger, calendar, name, s, selection, o,
+                                   (cui_date_picker_calendar_options){0});
 }
 bool cui_time_valid(cui_time time) {
     return time.hour < 24 && time.minute < 60 && time.second < 60;
@@ -1654,6 +1906,40 @@ bool cui_base_color_picker(cui_context *ui, cui_id id, cui_color_state *s, cui_c
 /* src/components/cui_picker.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_PICKER_COMPOSITION_INTERNAL_H
+#define CUI_PICKER_COMPOSITION_INTERNAL_H
+
+typedef enum { CUI_PICKER_ACCEPT_CONTINUE, CUI_PICKER_ACCEPT_STOP } cui_picker_accept_flow;
+typedef cui_picker_accept_flow (*cui_picker_accept_visitor)(void *, size_t, cui_date_selection);
+typedef struct {
+    cui_str pattern;
+    char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
+    size_t length;
+} cui_picker_trigger_format;
+void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,
+                             const cui_date_locale *);
+static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *format) {
+    return format && format->length ? (cui_str){format->text, format->length} : (cui_str){0};
+}
+cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
+                                                   cui_date_picker_state *, cui_date_selection *,
+                                                   cui_date_picker_options,
+                                                   cui_date_picker_calendar_options,
+                                                   cui_picker_trigger_format *);
+/* Private value composition; legacy public factories still reduce+submit/close. */
+cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
+                                               cui_date_picker_state *, cui_date_selection *,
+                                               cui_date_picker_options,
+                                               cui_date_picker_calendar_options,
+                                               bool *open_after_trigger, cui_picker_accept_visitor,
+                                               void *);
+bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
+                            cui_time_options);
+void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
+                            cui_time_options);
+#endif
+
 
 
 
@@ -1663,6 +1949,10 @@ bool cui_base_color_picker(cui_context *ui, cui_id id, cui_color_state *s, cui_c
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
 #define CUI_PICKER_PAINT_INTERNAL_H
 
+bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
+                                   cui_date_picker_state *, cui_date_selection *,
+                                   cui_date_picker_options, cui_date_picker_calendar_options,
+                                   cui_picker_trigger_format *);
 void cui_picker_time_paint(cui_context *, cui_id, const cui_theme *, const cui_time *,
                            cui_time_options);
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
@@ -1989,18 +2279,20 @@ void cui_picker_actions_paint(cui_context *ui, cui_id id, const cui_theme *t, cu
                               cui_calendar_presentation_options presentation) {
     cui_picker_paint_calendar(ui, id, t, s, value, o, presentation);
 }
-static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t,
-                                          cui_str name, cui_date_picker_state *s,
-                                          cui_date_selection *selection, cui_date_picker_options o,
-                                          cui_date_picker_calendar_options extension) {
+bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
+                                   cui_date_picker_state *s, cui_date_selection *selection,
+                                   cui_date_picker_options o,
+                                   cui_date_picker_calendar_options extension,
+                                   cui_picker_trigger_format *format) {
     if (!ui || !t || !s || !selection)
         return false;
     bool was_open = s->overlay.open;
-    cui_calendar_result result = cui_base_date_picker_ex(ui, id, cui_picker_style_id(id, 900), name,
-                                                         s, selection, o, extension);
+    cui_calendar_result result = cui_picker_date_reduce_present(
+        ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format);
     char value[200], end_value[96];
-    cui_str label;
-    if (cui_date_valid(selection->start)) {
+    cui_str description = cui_picker_trigger_text(format);
+    cui_str label = description;
+    if (!label.length && cui_date_valid(selection->start)) {
         cui_date_format_locale(selection->start, o.calendar.locale, value, sizeof value);
         if (o.calendar.range && cui_date_valid(selection->end)) {
             cui_date_format_locale(selection->end, o.calendar.locale, end_value, sizeof end_value);
@@ -2008,7 +2300,7 @@ static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_
             snprintf(value + used, sizeof value - used, " / %s", end_value);
         }
         label = cui_string(value);
-    } else
+    } else if (!label.length)
         label = o.placeholder.length ? o.placeholder : cui_string("Select date");
     cui_button_paint(ui, id, t, label,
                      (cui_button_options){.variant = CUI_BUTTON_OUTLINE,
@@ -2059,20 +2351,22 @@ static bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_
     }
     cui_end_box(ui);
     cui_overlay_end(ui);
-    cui_set_semantic_details(
-        ui, id, (cui_semantic_details){.expanded = s->overlay.open, .controls = s->overlay.id});
+    cui_set_semantic_details(ui, id,
+                             (cui_semantic_details){.description = description,
+                                                    .expanded = s->overlay.open,
+                                                    .controls = s->overlay.id});
     return result.changed;
 }
 bool cui_date_picker_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                         cui_date_picker_state *s, cui_date_selection *selection,
                         cui_date_picker_options o, cui_date_picker_calendar_options extension) {
-    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension);
+    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension, NULL);
 }
 bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                      cui_date_picker_state *s, cui_date_selection *selection,
                      cui_date_picker_options o) {
-    return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o,
-                                         (cui_date_picker_calendar_options){0});
+    return cui_date_picker_ex(ui, id, t, name, s, selection, o,
+                              (cui_date_picker_calendar_options){0});
 }
 void cui_picker_time_paint(cui_context *ui, cui_id id, const cui_theme *t, const cui_time *time,
                            cui_time_options options) {

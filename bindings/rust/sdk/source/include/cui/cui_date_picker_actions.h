@@ -123,6 +123,14 @@ cui_date_picker_actions_event_result
 cui_date_picker_actions_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
                                cui_date_picker_actions_state *, cui_date_picker_value *,
                                cui_date_picker_actions_options, cui_date_picker_actions_handler);
+/* Format the outer selection with a borrowed date pattern. A usable pattern
+ * preserves name and describes the displayed value. Empty or invalid patterns
+ * use default presentation. The optional handler has the _events contract. */
+cui_date_picker_actions_event_result
+cui_date_picker_actions_present(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                                cui_date_picker_actions_state *, cui_date_picker_value *,
+                                cui_date_picker_actions_options, cui_str pattern,
+                                cui_date_picker_actions_handler);
 
 #ifdef __cplusplus
 }

@@ -60,6 +60,66 @@ is literal text, not a strftime/ICU pattern. This API does not parse localized
 input, discover OS locales, handle alternative calendar systems or guarantee
 fonts covering every label. Supply suitable fonts for Japanese/custom scripts.
 
+## Choose a display pattern for one picker
+
+Use `cui_date_picker_present` to set the trigger's date pattern independently
+from the Calendar locale. For example, with the French locale, February 29
+appears as `29 févr. 2024` on the trigger and the day retains its normal
+Calendar label. The final argument is an optional typed change handler.
+
+```c
+#include "cui/cui_picker_events.h"
+
+/* Initialize picker once with cui_date_picker_init and keep it between frames. */
+void render_travel_date(cui_context *ui, const cui_theme *theme, cui_id id,
+                        cui_date_picker_state *picker, cui_date_selection *dates,
+                        cui_rect viewport) {
+    cui_date_picker_present(ui, id, theme, cui_string("Departure"), picker, dates,
+        (cui_date_picker_options){
+            .calendar = {.locale = cui_date_locale_builtin(CUI_DATE_LOCALE_FR)},
+            .viewport = viewport},
+        (cui_date_picker_calendar_options){0}, cui_string("%d %b %Y"),
+        (cui_date_selection_handler){0});
+}
+```
+
+`cui_date_picker_actions_present` takes the same pattern after its options
+and formats the final outer selection, including presets. Date-only ranges
+format each present endpoint with the same pattern and join them with ` / `.
+`cui_date_time_picker_present` uses a single pattern for both fields, for
+example `%d %b %Y · %R` or `%B %d, %Y · %I:%M %p`. The editing precision
+and 12-hour setting are independent of display. A stored second of zero
+appears as `00` when a pattern asks for seconds.
+
+| Token | Output |
+| --- | --- |
+| `%Y`, `%y` | Four-digit year or its last two digits |
+| `%m`, `%d`, `%e` | Two-digit month, two-digit day, or space-padded day |
+| `%b`, `%B` | Abbreviated or full month name |
+| `%F`, `%%` | ISO date or a literal percent |
+| `%H`, `%I`, `%M`, `%S`, `%p` | 24-hour, 12-hour, minute, second, and AM/PM for DateTime |
+| `%R`, `%T` | 24-hour time to minutes or seconds for DateTime |
+
+Built-in locales provide explicit full and short month names. A custom
+month uses its first three Unicode scalars for `%b`. Missing month labels
+use English. AM and PM are English tokens. All other pattern text is
+literal single-line UTF-8. For custom Base composition and labels,
+`cui_date_format_pattern` and `cui_date_time_format_pattern` also work
+outside a frame. Pass `NULL, 0` to learn the required bytes, excluding
+NUL. Invalid input returns zero. A short buffer receives an empty string
+and the required size, so a partial UTF-8 label never escapes. The limits
+are 96 pattern bytes and 191 output bytes per value.
+
+The picker borrows the pattern through the call and copies its display
+text into the frame. With a usable pattern and selection, the trigger
+keeps the caller's accessible name and exposes its displayed value as a
+description. An empty or unusable pattern restores the default
+presentation. An empty selection uses the placeholder. Patterns affect
+display only. Selection events, Calendar labels, and popup focus use
+the existing contracts. Retained C and language builders have no pattern
+setter. The gallery's **Date display format** control generates C code
+for the active date-only or DateTime mode.
+
 ## Interaction, constraints and focus
 
 Year and month cells use stable `cui_calendar_year_id()` and

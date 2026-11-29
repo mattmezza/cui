@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_date_picker_actions.h"
+#include "cui_picker_composition_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -216,9 +217,14 @@ static void cui_date_actions_synchronize(cui_date_picker_actions_state *s, cui_d
 static void cui_date_actions_submit_trigger(cui_context *ui, cui_id trigger, cui_str name,
                                             cui_date_picker_actions_state *s,
                                             cui_date_picker_value v,
-                                            cui_date_picker_actions_options o) {
+                                            cui_date_picker_actions_options o,
+                                            cui_picker_trigger_format *format) {
+    cui_picker_format_dates(format, v.dates.start,
+                            v.shape == CUI_DATE_PICKER_RANGE ? v.dates.end : (cui_date){0},
+                            o.picker.calendar.locale);
+    cui_str description = cui_picker_trigger_text(format);
     char text[200], end[96];
-    if (o.picker.calendar.locale && cui_date_valid(v.dates.start)) {
+    if (!description.length && o.picker.calendar.locale && cui_date_valid(v.dates.start)) {
         cui_date_format_locale(v.dates.start, o.picker.calendar.locale, text, sizeof text);
         if (v.shape == CUI_DATE_PICKER_RANGE && cui_date_valid(v.dates.end)) {
             cui_date_format_locale(v.dates.end, o.picker.calendar.locale, end, sizeof end);
@@ -229,7 +235,8 @@ static void cui_date_actions_submit_trigger(cui_context *ui, cui_id trigger, cui
     }
     cui_interact(ui, trigger, CUI_ROLE_BUTTON, name, o.picker.disabled, false, 0);
     cui_set_semantic_details(ui, trigger,
-                             (cui_semantic_details){.expanded = s->picker.overlay.open,
+                             (cui_semantic_details){.description = description,
+                                                    .expanded = s->picker.overlay.open,
                                                     .controls = s->picker.overlay.id});
     if (o.cleanable && cui_date_valid(v.dates.start))
         cui_interact(ui, o.clear_id, CUI_ROLE_BUTTON, o.clear_label, o.picker.disabled, false, 0);
@@ -280,11 +287,10 @@ void cui_date_picker_actions_submit_presets(cui_context *ui, cui_date_picker_act
     s->submitted_first_weekday = cui_calendar_first_weekday(o.picker.calendar);
     s->submitted_frame = frame;
 }
-cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui_id trigger,
-                                                            cui_id root, cui_str name,
-                                                            cui_date_picker_actions_state *s,
-                                                            cui_date_picker_value *v,
-                                                            cui_date_picker_actions_options o) {
+cui_date_picker_actions_result
+cui_date_actions_reduce(cui_context *ui, cui_id trigger, cui_id root, cui_str name,
+                        cui_date_picker_actions_state *s, cui_date_picker_value *v,
+                        cui_date_picker_actions_options o, cui_picker_trigger_format *format) {
     cui_date_picker_actions_result result = {0};
     if (!ui || !cui_frame_sequence(ui) || cui_last_error(ui) != CUI_OK || !v ||
         !cui_date_actions_preflight(trigger, root, s, *v, o) ||
@@ -383,7 +389,7 @@ cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui
         }
     s->observed_value = *v;
     result.changed = !cui_date_actions_same(before, *v);
-    cui_date_actions_submit_trigger(ui, trigger, name, s, *v, o);
+    cui_date_actions_submit_trigger(ui, trigger, name, s, *v, o, format);
     if (cui_last_error(ui) == CUI_OK && o.cleanable && cui_date_valid(v->dates.start)) {
         s->submitted_clear = true;
         s->submitted_clear_id = o.clear_id;
@@ -391,6 +397,13 @@ cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui
     } else
         s->submitted_clear = false;
     return result;
+}
+cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui_id trigger,
+                                                            cui_id root, cui_str name,
+                                                            cui_date_picker_actions_state *s,
+                                                            cui_date_picker_value *v,
+                                                            cui_date_picker_actions_options o) {
+    return cui_date_actions_reduce(ui, trigger, root, name, s, v, o, NULL);
 }
 
 /* Shared observer seam; the existing Base and Styled reducers stay unchanged. */

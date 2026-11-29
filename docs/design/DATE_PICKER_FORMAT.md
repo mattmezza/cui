@@ -40,3 +40,15 @@ to presentation while an observer is attached. Keep installed C header, native
 distribution and WASM preview/copy references current. Retained C and foreign
 builders have no pattern setter in this slice. Typed entry and calendar systems
 remain separate work.
+
+## Verification
+
+- Thirteen focused Linux checks passed in the isolated display wrapper,
+  including the legacy pickers, both DateTime distributions and freshness.
+- WASI passed the Base-only picker, picker events and Styled DateTime suites.
+- Headless Chromium checked both date stories with mouse and touch emulation.
+  The visible text and semantic description agreed, the change count stayed
+  steady on a format switch, and copied C11 for all three modes compiled.
+- The C guide example compiled with warnings treated as errors. The generated
+  headers, SDK source trees and agent skill passed their freshness checks.
+  All 20 agent skill tests passed.

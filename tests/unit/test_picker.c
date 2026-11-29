@@ -33,6 +33,70 @@ static bool weekends(void *user, cui_date date) {
     int day = cui_date_weekday(date);
     return day == 0 || day == 6;
 }
+static void date_patterns(void) {
+    cui_date leap = {2024, 2, 29};
+    char text[CUI_DATE_PATTERN_OUTPUT_LIMIT + 1];
+    cui_str numeric = cui_string("%F · %m/%d/%y %%");
+    assert(cui_date_format_pattern(leap, NULL, numeric, NULL, 0) ==
+           sizeof("2024-02-29 · 02/29/24 %") - 1);
+    assert(cui_date_format_pattern(leap, NULL, numeric, text, sizeof text) ==
+           sizeof("2024-02-29 · 02/29/24 %") - 1);
+    assert(!strcmp(text, "2024-02-29 · 02/29/24 %"));
+    assert(cui_date_format_pattern(leap, NULL, numeric, text, 2) > 2 && !text[0]);
+    assert(cui_date_format_pattern(leap, NULL, numeric, NULL, 3) == 0);
+    cui_str named_month = cui_string("%d %b %Y / %B");
+    const cui_date_locale *french = cui_date_locale_builtin(CUI_DATE_LOCALE_FR);
+    assert(cui_date_format_pattern(leap, french, named_month, text, sizeof text));
+    assert(!strcmp(text, "29 févr. 2024 / février"));
+    cui_date_locale custom = {.months = {[1] = "🌿ébf"}};
+    assert(cui_date_format_pattern(leap, &custom, named_month, text, sizeof text));
+    assert(!strcmp(text, "29 🌿éb 2024 / 🌿ébf"));
+    assert(cui_date_format_pattern((cui_date){1, 1, 2}, &custom, cui_string("%b %e %Y"), text,
+                                   sizeof text));
+    assert(!strcmp(text, "Jan  2 0001"));
+    cui_str clock = cui_string("%F %H %I:%M:%S %p / %R / %T");
+    const unsigned hours[] = {0, 12, 23};
+    const char *const expected[] = {"2024-02-29 00 12:07:09 AM / 00:07 / 00:07:09",
+                                    "2024-02-29 12 12:07:09 PM / 12:07 / 12:07:09",
+                                    "2024-02-29 23 11:07:09 PM / 23:07 / 23:07:09"};
+    for (size_t i = 0; i < sizeof hours / sizeof hours[0]; i++) {
+        assert(cui_date_time_format_pattern(leap, (cui_time){hours[i], 7, 9}, NULL, clock, text,
+                                            sizeof text));
+        assert(!strcmp(text, expected[i]));
+    }
+    assert(
+        !cui_date_time_format_pattern(leap, (cui_time){24, 0, 0}, NULL, clock, text, sizeof text) &&
+        !text[0]);
+    const cui_str invalid[] = {{"%q", 2},   {"%Y%", 3}, {"%R", 2}, {"%Y\0X", 4},
+                               {"\xc3", 1}, {"\n", 1},  {NULL, 2}, {0}};
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        text[0] = 'x';
+        assert(!cui_date_format_pattern(leap, NULL, invalid[i], text, sizeof text) && !text[0]);
+        assert(!cui_date_format_pattern(leap, NULL, invalid[i], NULL, 0));
+    }
+    assert(!cui_date_format_pattern((cui_date){2023, 2, 29}, NULL, numeric, text, sizeof text));
+    char long_pattern[CUI_DATE_PATTERN_LIMIT + 1];
+    memset(long_pattern, 'a', sizeof long_pattern);
+    assert(cui_date_format_pattern(leap, NULL, (cui_str){long_pattern, sizeof long_pattern - 1},
+                                   text, sizeof text) == CUI_DATE_PATTERN_LIMIT);
+    assert(!cui_date_format_pattern(leap, NULL, (cui_str){long_pattern, sizeof long_pattern}, text,
+                                    sizeof text) &&
+           !text[0]);
+    for (size_t i = 0; i + 1 < sizeof long_pattern; i += 2)
+        memcpy(long_pattern + i, "%F", 2);
+    assert(!cui_date_format_pattern(leap, NULL, (cui_str){long_pattern, sizeof long_pattern - 1},
+                                    text, sizeof text) &&
+           !text[0]);
+    char full_month[CUI_DATE_PATTERN_OUTPUT_LIMIT + 1];
+    memset(full_month, 'm', sizeof full_month - 1);
+    full_month[sizeof full_month - 1] = 0;
+    custom.months[1] = full_month;
+    assert(cui_date_format_pattern(leap, &custom, cui_string("%B"), text, sizeof text) ==
+           CUI_DATE_PATTERN_OUTPUT_LIMIT);
+    assert(!strcmp(text, full_month));
+    assert(cui_date_format_pattern(leap, &custom, cui_string("%B!"), text, sizeof text) == 0 &&
+           !text[0]);
+}
 static void models(void) {
     cui_date grid[42];
     cui_calendar_grid((cui_date){2024, 2, 1}, 1, grid);
@@ -737,6 +801,7 @@ static void color_events(void) {
 }
 
 int main(void) {
+    date_patterns();
     color_models();
     color_events();
     models();

@@ -8,6 +8,9 @@
 - Immediate C DateTime can report the final applied civil date and time after
   processing edits, presets and clear. The WASM preview demonstrates the
   callback and separates genuine selection changes from same-day confirmation.
+- C DatePicker, date-only actions and DateTime can display bounded localized
+  patterns. The WASM gallery previews short and full month formats and copies
+  the matching C example.
 
 ## 0.1.0-alpha.19
 

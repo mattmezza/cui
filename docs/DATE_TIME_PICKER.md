@@ -2,9 +2,9 @@
 
 This opt-in portable C11 API composes one civil date and time. It implements the
 Base/value/synchronization and Styled slices of `design/DATE_PICKER_DATETIME.md`.
-No timezone/range editor, arbitrary date parser/formatter, typed event
-wrapper or binding builder is included. Existing
-DatePicker/actions and TimeField calls keep their behavior.
+It also supports typed applied-change observers and
+[custom display patterns](DATE_LOCALE_YEAR.md#choose-a-display-pattern-for-one-picker).
+Timezone and range editing, date parsing and binding builders remain open.
 
 Include `cui/cui_date_time_picker.h`; link `src/base/cui_date_time_picker.c` along
 with the normal picker/actions/Calendar sources. Canonical builds register the Base and Styled sources, standalone optional
@@ -219,8 +219,9 @@ clip away time/actions or add scrolling. Supply enough room, fewer months/preset
 or smaller Calendar cells. DatePicker has no `design_size` field: actual supported
 metrics are Calendar cell_size (20–128, default32), 1–3 months, and finite theme
 font/padding/gap/radius; XS–9XL enums from other components are not accepted here.
-A bounded formatter can truncate very long localized date labels; custom source
-format patterns remain unsupported. Native/browser text shaping follows the
+Default formatting can truncate very long localized date labels. The opt-in
+pattern API falls back to default presentation when it cannot format the
+complete value. Native/browser text shaping follows the
 existing host; software geometry tests omit glyph rasterization without a font.
 
 The following complete C11/C++11-compatible example is compiled by the standalone

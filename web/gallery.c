@@ -39,6 +39,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_numeric.h"
 #include "cui/cui_otp.h"
 #include "cui/cui_picker.h"
+#include "cui/cui_picker_events.h"
 #include "cui/cui_plot.h"
 #include "cui/cui_questionnaire_keyboard.h"
 #include "cui/cui_questionnaire_presentation.h"
@@ -2160,6 +2161,12 @@ static cui_calendar_state calendar;
 static cui_date calendar_today;
 static bool calendar_month_menu, calendar_neighbors, calendar_mark_today;
 static int date_locale = -1;
+static int date_display_pattern;
+static cui_str gallery_date_pattern(void) {
+    return date_display_pattern == 1   ? cui_string("%d %b %Y")
+           : date_display_pattern == 2 ? cui_string("%B %d, %Y")
+                                       : (cui_str){0};
+}
 static cui_date_selection date_selection = {{2026, 10, 12}, {0}};
 static cui_date_picker_state date_picker;
 static bool date_actions_enabled, date_actions_clear;
@@ -7757,7 +7764,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .has_time = true,
                  .time = {23, 15, 30}},
             };
-            cui_date_time_picker_events(
+            cui_str pattern = gallery_date_pattern();
+            char display[48];
+            if (pattern.length) {
+                const char *clock = date_time_twelve
+                                        ? (date_time_seconds ? "%I:%M:%S %p" : "%I:%M %p")
+                                        : (date_time_seconds ? "%T" : "%R");
+                snprintf(display, sizeof display, "%s · %s", pattern.data, clock);
+                pattern = cui_string(display);
+            }
+            cui_date_time_picker_present(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date and time"),
                 &date_time_picker, &date_time_value,
                 (cui_date_time_picker_options){
@@ -7781,6 +7797,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .cleanable = date_time_clear,
                     .delete_policy = date_time_clear ? CUI_DATE_PICKER_DELETE_SCOPE
                                                      : CUI_DATE_PICKER_DELETE_OFF},
+                pattern,
                 (cui_date_time_picker_handler){gallery_date_time_changed, &date_time_change_count});
             char changes[48];
             snprintf(changes, sizeof changes, "Date and time changes: %u", date_time_change_count);
@@ -7810,7 +7827,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .label = cui_string("Review day"),
                  .value = {.dates = {.start = {2026, 12, 18}}}},
             };
-            cui_date_picker_actions_events(
+            cui_date_picker_actions_present(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_actions,
                 &date_actions_value,
                 (cui_date_picker_actions_options){
@@ -7831,6 +7848,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .cleanable = date_actions_clear,
                     .delete_policy = date_actions_clear ? CUI_DATE_PICKER_DELETE_SCOPE
                                                         : CUI_DATE_PICKER_DELETE_OFF},
+                gallery_date_pattern(),
                 (cui_date_picker_actions_handler){gallery_date_actions_changed,
                                                   &date_actions_change_count});
             char changes[48];
@@ -7839,7 +7857,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             date_selection = date_actions_value.dates;
             break;
         }
-        cui_date_picker_ex(
+        cui_date_picker_present(
             ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_picker,
             &date_selection,
             (cui_date_picker_options){
@@ -7851,7 +7869,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .width = width > 360 ? 280 : width - 48},
             (cui_date_picker_calendar_options){.presentation = {.month_toggle = true,
                                                                 .neighboring_days = true,
-                                                                .today = calendar_today}});
+                                                                .today = calendar_today}},
+            gallery_date_pattern(), (cui_date_selection_handler){0});
         break;
     }
     case GALLERY_ORDERED_TIME:
@@ -8112,6 +8131,9 @@ void gallery_status_options(int right, int custom) {
 }
 void gallery_date_locale(int locale) {
     date_locale = locale >= -1 && locale <= CUI_DATE_LOCALE_JA ? locale : -1;
+}
+void gallery_date_display_pattern(int pattern) {
+    date_display_pattern = pattern == 1 || pattern == 2 ? pattern : 0;
 }
 void gallery_calendar_today(int year, unsigned month, unsigned day) {
     cui_date supplied = {year, month, day};

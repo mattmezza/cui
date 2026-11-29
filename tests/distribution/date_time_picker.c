@@ -17,6 +17,7 @@
 #include "cui_date_time_picker.h"
 #endif
 #include <assert.h>
+#include <string.h>
 static void changed(void *user, const cui_date_time_picker_change *event) {
     assert(event->event.kind == CUI_COMPONENT_EVENT_CHANGE && event->event.target == 31);
     assert(event->previous.time.minute == 30 && event->value.time.minute == 31);
@@ -27,14 +28,20 @@ static cui_date_time_picker_result frame(cui_context *ui, const cui_theme *theme
                                          cui_date_time_value *value, unsigned *changes) {
     assert(cui_begin_frame(ui, 1000, 800, .016f));
     unsigned before = *changes;
-    cui_date_time_picker_event_result result = cui_date_time_picker_events(
+    cui_date_time_picker_event_result result = cui_date_time_picker_present(
         ui, 31, theme, cui_string("Appointment"), state, value,
         (cui_date_time_picker_options){.picker = {.viewport = {0, 0, 1000, 800}},
                                        .precision = CUI_DATE_TIME_SECOND},
-        (cui_date_time_picker_handler){changed, changes});
+        cui_string("%d %b %Y · %T"), (cui_date_time_picker_handler){changed, changes});
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK && result.control.valid);
     assert(result.change_count == (size_t)(*changes - before));
+    size_t count;
+    const cui_semantic *semantic = cui_semantics(ui, &count);
+    assert(count && semantic[0].id == 31);
+    const char *label = *changes ? "15 Feb 2024 · 09:31:45" : "15 Feb 2024 · 09:30:45";
+    assert(semantic[0].details.description.length == strlen(label) &&
+           !memcmp(semantic[0].details.description.data, label, strlen(label)));
     return result.control;
 }
 int main(void) {

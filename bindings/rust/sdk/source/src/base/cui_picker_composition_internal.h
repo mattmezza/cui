@@ -4,6 +4,21 @@
 #include "cui/cui_date_picker_calendar.h"
 typedef enum { CUI_PICKER_ACCEPT_CONTINUE, CUI_PICKER_ACCEPT_STOP } cui_picker_accept_flow;
 typedef cui_picker_accept_flow (*cui_picker_accept_visitor)(void *, size_t, cui_date_selection);
+typedef struct {
+    cui_str pattern;
+    char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
+    size_t length;
+} cui_picker_trigger_format;
+void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,
+                             const cui_date_locale *);
+static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *format) {
+    return format && format->length ? (cui_str){format->text, format->length} : (cui_str){0};
+}
+cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
+                                                   cui_date_picker_state *, cui_date_selection *,
+                                                   cui_date_picker_options,
+                                                   cui_date_picker_calendar_options,
+                                                   cui_picker_trigger_format *);
 /* Private value composition; legacy public factories still reduce+submit/close. */
 cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_state *, cui_date_selection *,

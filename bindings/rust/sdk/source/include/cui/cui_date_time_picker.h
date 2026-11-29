@@ -93,6 +93,14 @@ cui_date_time_picker_event_result
 cui_date_time_picker_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
                             cui_date_time_picker_state *, cui_date_time_value *,
                             cui_date_time_picker_options, cui_date_time_picker_handler);
+/* Borrow a civil date/time pattern for the trigger. A usable pattern describes
+ * the displayed value. Empty or invalid patterns use default presentation.
+ * The optional handler has the _events contract. */
+cui_date_time_picker_event_result
+cui_date_time_picker_present(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                             cui_date_time_picker_state *, cui_date_time_value *,
+                             cui_date_time_picker_options, cui_str pattern,
+                             cui_date_time_picker_handler);
 /* Inside caller's one open popup scope AFTER Base reduction: semantics only.
  * Submit Calendar separately. Neither helper reduces input or begins a scope. */
 void cui_date_time_picker_submit_time(cui_context *, cui_id time, cui_date_time_picker_state *,

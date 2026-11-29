@@ -1474,6 +1474,48 @@ The localized, explicitly configured TimeField reports changes with
 `cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The TIME
 category applies to default TimeField instances. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
 
+### Observe a retained DatePicker popup in C
+
+Enable capture on a mounted DatePicker between steps with
+`cui_bridge_date_picker_set_popup_events_v1(app, picker, 1)`. Verify that
+`cui_bridge_notification_value_payloads_v1()` advertises
+`CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1`. If your host loads providers
+dynamically, resolve the setter as well. Add the bit to the mask used by your
+shared event drain. Inspect `payload.date_picker_popup` on
+`CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP` with kind `CUI_BRIDGE_NOTIFY_LIFECYCLE`.
+
+The fixed-size record copies the final open bit and reason, with the originating
+node and frame in the notification envelope. The reasons are trigger, Escape,
+outside press, Calendar selection, disabled and invalid viewport. Check
+`CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
+`CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` before reading their fields. An input
+index belongs to the record's frame. Disabling or closing because of invalid
+geometry carries frame evidence alone.
+
+When a step changes the date and closes the popup, the DATE change precedes
+the popup record in the same FIFO. Confirming the selected date still reports
+the close. Calendar navigation and application setters are silent. Capture
+defaults to off. Disabling capture keeps pending records, and removing a node
+invalidates its queued events. Legacy views and masks that omit the popup bit
+skip these records. A full queue retains its existing prefix and the applied
+date and popup state. Step reports CAPACITY. Drain the prefix using the same
+poller. An edge omitted because the queue was full is dropped.
+
+The appointment example updates separate labels for the selected date and
+the popup reason. Run it headlessly or pass a TTF path to launch it with an
+SDL-enabled bridge. [C example](../bindings/bridge/examples/date_picker_popup.c)
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example
+# Launch the native window with an SDL-enabled bridge.
+./build/bridge_date_picker_popup_example /path/to/font.ttf
+```
+
+The retained popup API covers C single-date pickers. DateTime, presets and
+ranges use the [immediate C picker APIs](PICKER_EVENTS.md#datepicker-popup-events).
+The Python, JS/TS, Go and Rust builders still expose typed date changes.
+
 ### Handle picker changes in Python
 
 Calendar and DatePicker use `on_date_change`. For the default TimeField,

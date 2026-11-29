@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_kbd_internal.h"
+#include "../base/cui_picker_composition_internal.h"
+#include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
+#include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
@@ -6165,6 +6168,20 @@ cui_bridge_status cui_bridge_get_color_rgba(cui_bridge_app *app, cui_bridge_node
     *out_rgba = bridge_pack_color(node->color);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_date_picker_set_popup_events_v1(cui_bridge_app *app,
+                                                             cui_bridge_node picker,
+                                                             uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, picker, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_DATE_PICKER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->date_picker_popup_events = enabled != 0;
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_set_date(cui_bridge_app *app, cui_bridge_node handle,
                                       cui_bridge_date value) {
     cui_bridge_node_record *node;
@@ -7371,6 +7388,52 @@ static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface
                                            .node = {slot, app->nodes[slot].generation},
                                            .frame_sequence = cui_frame_sequence(app->ui)};
     app->event_count++;
+}
+static void bridge_date_picker_popup(cui_bridge_app *app, uint32_t slot,
+                                     const cui_date_picker_popup_event *event) {
+    uint32_t reason;
+    switch (event->reason) {
+    case CUI_DATE_PICKER_POPUP_TRIGGER:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_ESCAPE:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_OUTSIDE_PRESS:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_SELECTION:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_DISABLED:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT:
+        reason = CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1;
+        break;
+    case CUI_DATE_PICKER_POPUP_PRESET:
+    case CUI_DATE_PICKER_POPUP_CLEAR:
+    default:
+        return;
+    }
+    cui_bridge_date_picker_popup_notice_v1 notice = {.open = event->open, .reason = reason};
+    const cui_component_event_metadata *evidence = &event->event;
+    if ((evidence->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) &&
+        (evidence->source == CUI_COMPONENT_EVENT_SOURCE_POINTER ||
+         evidence->source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD ||
+         evidence->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY)) {
+        notice.source = (uint32_t)evidence->source;
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    }
+    if ((evidence->flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
+        evidence->event_index <= UINT32_MAX) {
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        notice.event_index = (uint32_t)evidence->event_index;
+    }
+    bridge_enqueue_event(
+        app, slot, evidence->frame_sequence, CUI_BRIDGE_EVENT_LIFECYCLE,
+        (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP,
+                                   .notification.date_picker_popup = notice});
 }
 static void bridge_notification_click(void *user, cui_notification_id id) {
     cui_bridge_node_record *node = user;
@@ -11753,11 +11816,22 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                            .disabled = node->disabled,
                                            .width =
                                                node->visual_width > 0 ? node->visual_width : 240};
-        if (cui_date_picker(app->ui, node->id, &app->theme, cui_string(node->text),
-                            &node->date_picker_state, &node->date_selection, options)) {
+        cui_picker_popup_trace trace = {0};
+        bool capture = node->date_picker_popup_events && cui_frame_sequence(app->ui);
+        if (cui_picker_date_picker_styled(
+                app->ui, node->id, &app->theme, cui_string(node->text), &node->date_picker_state,
+                &node->date_selection, options, (cui_date_picker_calendar_options){0}, NULL,
+                (cui_date_picker_presentation_v1){0}, false, capture ? &trace : NULL)) {
             cui_date date = node->date_selection.start;
             node->value = (double)date.year * 10000 + date.month * 100 + date.day;
             bridge_change(app, slot);
+        }
+        if (trace.reason) {
+            cui_date_picker_popup_event event;
+            if (cui_picker_popup_finish(app->ui, node->id, node->date_picker_state.overlay.open,
+                                        &trace, &event)
+                    .changed)
+                bridge_date_picker_popup(app, slot, &event);
         }
     } else if (node->kind == CUI_BRIDGE_OTP_INPUT) {
         cui_otp_options options = cui_otp_options_default();
@@ -12253,11 +12327,12 @@ done:
         app->closed = true;
     return status;
 }
-static bool bridge_exact_data_table_payload(uint32_t payload_kind) {
+static bool bridge_typed_only_payload(uint32_t payload_kind) {
     return payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_INTERACTION ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER;
+           payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -12269,9 +12344,9 @@ cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *o
     while (app->event_count) {
         uint32_t index = app->event_head;
         cui_bridge_event event = app->events[index];
-        bool typed_table = bridge_exact_data_table_payload(app->event_payloads[index].payload_kind);
+        bool typed_only = bridge_typed_only_payload(app->event_payloads[index].payload_kind);
         bridge_consume_event(app);
-        if (typed_table || !bridge_node(app, event.node) || event.type != CUI_BRIDGE_EVENT_CLICK)
+        if (typed_only || !bridge_node(app, event.node) || event.type != CUI_BRIDGE_EVENT_CLICK)
             continue;
         *out_event = event;
         return CUI_BRIDGE_OK;
@@ -12290,8 +12365,7 @@ cui_bridge_status cui_bridge_poll_event_ex(cui_bridge_app *app, cui_bridge_event
         uint32_t index = app->event_head;
         cui_bridge_event event = app->events[index];
         cui_bridge_event_payload payload = app->event_payloads[index];
-        if (!bridge_node(app, event.node) ||
-            bridge_exact_data_table_payload(payload.payload_kind)) {
+        if (!bridge_node(app, event.node) || bridge_typed_only_payload(payload.payload_kind)) {
             bridge_consume_event(app);
             continue;
         }
@@ -12477,7 +12551,8 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1 | CUI_BRIDGE_VALUE_COMMAND_V1 |
     CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
-    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1;
+    CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 |
+    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -12506,7 +12581,7 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         if (!bridge_node(app, event.node) ||
             (event.type == CUI_BRIDGE_EVENT_SUBMIT &&
              !(enabled_payloads & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)) ||
-            (bridge_exact_data_table_payload(payload.payload_kind) &&
+            (bridge_typed_only_payload(payload.payload_kind) &&
              !(enabled_payloads & (1u << payload.payload_kind)))) {
             bridge_consume_event(app);
             continue;
@@ -12536,8 +12611,10 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         memset(&value, 0, sizeof(value));
         value.struct_size = (uint32_t)sizeof(value);
         value.schema_version = CUI_BRIDGE_NOTIFICATION_V1;
+        bool lifecycle = event.type == CUI_BRIDGE_EVENT_CLOSE ||
+                         event.type == CUI_BRIDGE_EVENT_LIFECYCLE;
         value.kind = event.type == CUI_BRIDGE_EVENT_CLICK    ? CUI_BRIDGE_NOTIFY_ACTIVATE
-                     : event.type == CUI_BRIDGE_EVENT_CLOSE  ? CUI_BRIDGE_NOTIFY_LIFECYCLE
+                     : lifecycle                           ? CUI_BRIDGE_NOTIFY_LIFECYCLE
                      : event.type == CUI_BRIDGE_EVENT_SUBMIT ? CUI_BRIDGE_NOTIFY_SUBMIT
                                                              : CUI_BRIDGE_NOTIFY_CHANGE;
         uint32_t payload_bit = 1u << payload.payload_kind;

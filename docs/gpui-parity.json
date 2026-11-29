@@ -5315,13 +5315,23 @@
       },
       "limitations": [
         "Bounded Gregorian popup, locale/custom-label formatting, live bounds/disabled policy, keyboard/AT semantics and legacy close/focus are tested. Additive Calendar presentation/behavior forwarding is native/WASI-tested; zero extension preserves legacy defaults, pass ordering and late-error bool. Actual desktop/touch browser checks cover the month menu, neighboring-date selection, Escape and disabled trigger. Other behavior policies lack comprehensive browser coverage; language builders omit the extensions.",
-        "Immediate C and the gallery pair single-date and date-range pickers with localized numeric entry and typed net changes. Enter commits both range endpoints together. Embedded popup editing, masks, DateTime range editing, responsive scrolling and arbitrary styling remain pending. Immediate C supports a shared design size, minimal paint and a focus-ring override for the trigger and clear button. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Base and Styled standard DatePicker report one net popup edge with a reason and routed source/index where available. Preset/clear and DateTime use the same popup evidence through their typed C facades. Retained popup observations remain pending.",
+        "Immediate C and the gallery pair single-date and date-range pickers with localized numeric entry and typed net changes. Enter commits both range endpoints together. Embedded popup editing, masks, DateTime range editing, responsive scrolling and arbitrary styling remain pending. Immediate C supports a shared design size, minimal paint and a focus-ring override for the trigger and clear button. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Base and Styled standard DatePicker report one net popup edge with a reason and routed source/index where available. Preset/clear and DateTime use the same popup evidence through their typed C facades. Retained C reports opt-in single-date popup edges through its bounded notification queue. Foreign builders keep typed dates.",
         "Opt-in date-only presets and clear/Delete actions have native and WASI coverage with separate retained Calendar selection, bounded identities and stale-target protection. Existing partial-range behavior and modal outside-clear restrictions are documented. A typed C observer copies outer dates and shape once per changed submission. Actual desktop and touch browser checks cover preset and clear notifications, same-value silence, disabled popup and copyable C usage. Language builders omit these extensions. See docs/DATE_PICKER_ACTIONS.md.",
         "Optional separate single-date time model and Base/Styled facade have native/WASI coverage for sync/drafts/defaults, ordered changed-day versus same-day confirmation, retained-child divergence, presets/clear, disabled routing and software popup geometry. Source changes are coalesced, TimeField uses net phase change, and Calendar/time/actions do not globally interleave. Headless Chromium desktop/CDP touch checks cover the opt-in WASM DateTime story, actual segment drafts, precision/period controls, date confirmation, clear/Delete, presets, locale, disabled and mode transfer with compiled copied snippets. No date-time range/timezone/arbitrary format parser, bindings, broad browser matrix, live-AT or GPU proof; see docs/DATE_TIME_PICKER.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C DatePicker popup notifications",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_value_notifications.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Opt-in retained single-date popup events use the existing queue and preserve DATE ordering and older projections. Headless tests cover pointer and keyboard evidence, capacity, removal and copied snapshots. Foreign decoding and composed retained picker modes remain open."
+        },
         {
           "name": "typed DatePicker, preset/clear and DateTime popup observations",
           "status": "tested",

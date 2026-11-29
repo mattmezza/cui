@@ -224,8 +224,9 @@ The composed Styled pickers can reject a viewport during preflight and leave
 the prior model state intact.
 
 The gallery uses these handlers in all four DatePicker modes. Retained C
-and foreign builders still expose the existing single-date value subset.
-The standalone trigger remains a caller-managed composition helper.
+single-date pickers expose [queued popup events](BRIDGE_VALUE_NOTIFICATIONS.md#observe-a-retained-datepicker-popup-in-c).
+Foreign builders expose the existing single-date value subset. The
+standalone trigger remains a caller-managed composition helper.
 
 
 ## ColorPicker applied RGBA

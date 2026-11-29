@@ -1306,7 +1306,8 @@ typedef enum {
     CUI_BRIDGE_EVENT_CLICK = 1,
     CUI_BRIDGE_EVENT_CHANGE = 2,
     CUI_BRIDGE_EVENT_CLOSE = 3,
-    CUI_BRIDGE_EVENT_SUBMIT = 4 /* Only when capture is enabled for a field. */
+    CUI_BRIDGE_EVENT_SUBMIT = 4,   /* Only when capture is enabled for a field. */
+    CUI_BRIDGE_EVENT_LIFECYCLE = 5 /* Typed-only event; legacy pollers skip it. */
 } cui_bridge_event_type;
 typedef enum {
     CUI_BRIDGE_SURFACE_ACCEPTED = 1,
@@ -1363,6 +1364,7 @@ typedef struct {
 #define CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET)
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER 24u
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON 25u
+#define CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP 26u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1579,6 +1581,19 @@ typedef struct {
     uint32_t event_index, previous_row, row;
     uint8_t previous_column, column, mode, source, flags, reserved[3];
 } cui_bridge_data_table_set_notice_v1;
+enum {
+    CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1 = 1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1
+};
+/* A net edge of the retained single-date popup. open is 0 or 1. Source and
+ * frame-local index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. */
+typedef struct {
+    uint32_t open, reason, source, flags, event_index;
+} cui_bridge_date_picker_popup_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1603,6 +1618,7 @@ typedef union {
     cui_bridge_data_table_set_notice_v1 data_table_set;
     cui_bridge_data_table_row_header_notice_v1 data_table_row_header;
     cui_bridge_data_table_cell_button_notice_v1 data_table_cell_button;
+    cui_bridge_date_picker_popup_notice_v1 date_picker_popup;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1653,6 +1669,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY)
 #define CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
 #define CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON)
+#define CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1738,6 +1755,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_column_events_v1(cui_
  * these exact records. Disabling capture leaves pending records readable. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_row_header_events_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t enabled);
+
+/* Enable DATE_PICKER_POPUP LIFECYCLE notifications for a retained DatePicker.
+ * Accepts 0 or 1 between steps on the owner thread. Default is off.
+ * Queue at most one net edge per step, after the existing DATE change.
+ * Disabling leaves queued records intact. Legacy views and masks without
+ * DATE_PICKER_POPUP consume and skip these records. The shared queue retains
+ * its prefix on overflow and step reports CAPACITY. Applied state survives. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_popup_events_v1(cui_bridge_app *,
+                                                                            cui_bridge_node picker,
+                                                                            uint32_t enabled);
 
 /* Enable SUBMIT notifications for an Input or InputGroup between steps.
  * Accepts 0 or 1. Default is off. Settings-owned fields are excluded.

@@ -689,6 +689,9 @@ Applied changes: `cui/cui_picker_events.h` and [observer guide](PICKER_EVENTS.md
 Calendar forwarding: `cui/cui_date_picker_calendar.h`; [presentation and behavior guide](DATE_PICKER_CALENDAR.md).
 
 Optional civil date/time and its typed observer use `cui/cui_date_time_picker.h`. [DateTime guide](DATE_TIME_PICKER.md#observe-applied-date-and-time-changes).
+Use `cui_date_time_picker_present_scrollable_v1` to keep the calendar, time
+segments and presets reachable in short windows. Retained C uses this route
+by default and shares the per-node scrollbar setter. [Short windows](DATE_TIME_PICKER.md#keep-date-and-time-accessible-in-a-short-window)
 
 [Typed date entry](DATE_LOCALE_YEAR.md#let-users-type-a-date) · [Typed range entry](DATE_LOCALE_YEAR.md#let-users-type-a-date-range) · [Display patterns and examples](DATE_LOCALE_YEAR.md#choose-a-display-pattern-for-one-picker) · [Trigger size and appearance](DATE_LOCALE_YEAR.md#set-the-trigger-size-and-appearance).
 

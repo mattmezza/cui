@@ -44,6 +44,9 @@
 - Retained C can mount a DateTime picker with minute or second precision,
   presets, Clear and localized trigger formatting. The appointment example
   consumes civil date/time changes and popup lifecycle from the same queue.
+- Responsive Styled and retained C DateTime keep the calendar, time segments
+  and presets reachable in short windows, with shared scrollbar styling and
+  focus reveal. The WASM gallery uses the responsive route.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

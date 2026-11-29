@@ -6,7 +6,6 @@
 #include "../base/cui_table_internal.h"
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
-#include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
@@ -15,6 +14,7 @@
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
 #include "cui/cui_command_events.h"
+#include "cui/cui_date_time_picker.h"
 #include "cui/cui_dialog_composition_styled.h"
 #include "cui/cui_form_events.h"
 #include "cui/cui_kbd.h"
@@ -4882,6 +4882,7 @@ uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind) {
     case CUI_BRIDGE_ALERT_DIALOG:
     case CUI_BRIDGE_SHEET:
     case CUI_BRIDGE_POPOVER:
+    case CUI_BRIDGE_DATE_TIME_PICKER:
         return 1;
     default:
         return 0;
@@ -12389,9 +12390,9 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
         .cleanable = (config->flags & CUI_BRIDGE_DATE_TIME_CLEANABLE_V1) != 0,
         .delete_policy = (cui_date_picker_delete_policy)config->delete_policy,
         .preset_policy = CUI_DATE_PICKER_PRESET_MATCH_SHAPE};
-    cui_date_time_picker_present_result result = cui_picker_date_time_retained(
+    cui_date_time_picker_present_result result = cui_date_time_picker_present_scrollable_v1(
         app->ui, node->id, &app->theme, cui_string(node->text), &owned->state, &owned->value,
-        options, presentation,
+        options, presentation, node->scrollbar_style,
         (cui_date_time_picker_handlers){.selection = {bridge_date_time_change, node},
                                         .popup = {bridge_date_time_popup, node}});
     if (!result.selection.control.valid && app->frame_error == CUI_BRIDGE_OK)

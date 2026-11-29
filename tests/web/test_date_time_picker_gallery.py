@@ -76,7 +76,7 @@ def main():
                 def snippet(seconds, twelve, clear, locale='EN_US'):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_time_picker.h"' in code
-                    assert 'cui_date_time_picker_present_events(' in code
+                    assert 'cui_date_time_picker_present_scrollable_v1(' in code
                     assert ('CUI_DATE_TIME_SECOND' if seconds else 'CUI_DATE_TIME_MINUTE') in code
                     assert f'.twelve_hour = {str(twelve).lower()}' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
@@ -122,7 +122,7 @@ def main():
                 a.page.keyboard.press('Escape')
                 a.configure('date-display-pattern', 2)
                 pattern_display('Date and time', 'October 12, 2026 · 09:45:59 PM',
-                                'cui_date_time_picker_present_events', '%B %d, %Y · %I:%M:%S %p')
+                                'cui_date_time_picker_present_scrollable_v1', '%B %d, %Y · %I:%M:%S %p')
                 changes(5)
                 a.configure('date-display-pattern', 0)
                 click('Date and time')
@@ -200,10 +200,38 @@ def main():
                 a.route('Button'); modal(0)
                 a.route('DatePicker'); modal(0)
                 value(20261105, 93000)
+
+                a.page.set_viewport_size({'width': a.page.viewport_size['width'], 'height': 490})
+                a.page.wait_for_function('document.querySelector("canvas").clientHeight < 360')
+                click('Date and time')
+                modal(1)
+                owner = a.target('Scrollable content', predicate=lambda s: s['f'][21] > 40)
+                before = owner['f'][19]
+                if touch:
+                    a.scroll('DatePicker')
+                    assert a.value(owner, 19) > before
+                    for _ in range(5):
+                        current = a.target('Scrollable content')
+                        if current['f'][19] >= current['f'][21] - .1:
+                            break
+                        a.drag(current, 0, -56, .5, .7)
+                else:
+                    point = a.point(owner)
+                    a.page.mouse.move(point['x'], point['y'])
+                    a.page.mouse.wheel(0, 500)
+                    a.page.wait_for_timeout(100)
+                    assert a.value(owner, 19) > before
+                body = a.target('Scrollable content')['f']
+                review = a.target('Timed review', 1)['f']
+                assert body[2] <= review[2] and review[2] + review[4] <= body[2] + body[4] + 1
+                value(20261105, 93000)
+                click('Timed review')
+                value(20261218, 231500)
+                modal(0)
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DateTime segments, confirmation, presets, localized patterns, semantic descriptions and copied C11 usage; touch={touch}', flush=True)
+                print(f'PASS: DateTime segments, confirmation, presets, short popup scrolling, localized patterns and copied C11 usage; touch={touch}', flush=True)
             browser.close()
     finally:
         server.shutdown()

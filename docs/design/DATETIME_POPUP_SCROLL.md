@@ -19,6 +19,7 @@ The existing scroll owner reduces wheel, touch, and scrollbar input. Use the
 last completed content layout to refine the scroll range after the first open
 frame. Reveal newly focused popup controls and recheck focus when the available
 height changes. Ordinary scrolling can move the active control out of view.
+The new presentation includes presets in its Tab sequence at any height.
 Reopen at the top before revealing the initial Calendar focus. Keep private
 scroll state in a bounded context sidecar for the open, overflowing popup.
 Scrolling changes geometry without producing civil value or lifecycle events.

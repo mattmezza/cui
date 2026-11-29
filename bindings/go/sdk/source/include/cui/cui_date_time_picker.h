@@ -132,6 +132,15 @@ cui_date_time_picker_present_events(cui_context *, cui_id trigger, const cui_the
                                     cui_date_time_picker_state *, cui_date_time_value *,
                                     cui_date_time_picker_options, cui_date_picker_presentation_v1,
                                     cui_date_time_picker_handlers);
+/* Styled viewport that scrolls vertically when needed. Width can reduce
+ * Calendar cells to 20 logical pixels. Scrollbar style is borrowed for this
+ * call, or inherits the theme when NULL. Every preset stays available.
+ * An unusably small viewport disables the trigger and closes an open popup
+ * with INVALID_VIEWPORT. Value and popup handlers keep their existing order. */
+cui_date_time_picker_present_result cui_date_time_picker_present_scrollable_v1(
+    cui_context *, cui_id trigger, const cui_theme *, cui_str name, cui_date_time_picker_state *,
+    cui_date_time_value *, cui_date_time_picker_options, cui_date_picker_presentation_v1,
+    const cui_scrollbar_style *, cui_date_time_picker_handlers);
 
 #ifdef __cplusplus
 }

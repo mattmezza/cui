@@ -61,10 +61,10 @@ time is still available. The legacy queue view provides ISO text and a
 popup edge in the same queue. Confirming an unchanged value emits only the
 optional close edge.
 
-In a reduced viewport the popup can shrink Calendar cells and omit preset
-rows. When the basic popup cannot fit, the trigger stays visible but
-temporarily disabled. An open popup closes with INVALID_VIEWPORT.
-Scrollable popup content and foreign DateTime builders remain open.
+In a short viewport the popup scrolls vertically, with its calendar, time
+segments and all presets intact. Use `cui_bridge_set_scrollbar_style_v1` to
+override the theme per picker. See [scrollbar appearance](SCROLLBAR_APPEARANCE.md).
+Foreign DateTime builders remain open.
 
 ```sh
 cmake --build build --target bridge_date_time_appointment_example
@@ -74,6 +74,26 @@ cmake --build build --target bridge_date_time_appointment_example
 ```
 
 [Runnable C source](../bindings/bridge/examples/date_time_appointment.c)
+
+## Keep date and time accessible in a short window
+
+For immediate Styled C, call `cui_date_time_picker_present_scrollable_v1` with
+the same state, value, options, presentation and handlers as
+`cui_date_time_picker_present_events`. Pass the scrollbar style before the
+handlers. Pass `NULL` to inherit the theme. The style is borrowed for the call.
+
+Use wheel, touch pan, or the scrollbar inside the popup. Tab reaches presets
+and reveals newly focused controls as needed. Closing and reopening resets
+the scroll position before the initial calendar focus is revealed. Scroll
+movement leaves the civil value and popup edge unchanged, so it emits neither
+of those callbacks. The range follows the completed content layout. A follow-up
+frame refines the initial estimate and changes to content geometry.
+
+Calendar cells can shrink to 20 logical pixels to fit the available width.
+The responsive popup needs at least 48 logical pixels of viewport height
+or two font sizes, whichever is larger. An insufficient viewport leaves a
+disabled trigger and closes an open popup with `INVALID_VIEWPORT`. The
+original immediate entry points keep their existing full-popup preflight.
 
 ## Ownership and frame order
 

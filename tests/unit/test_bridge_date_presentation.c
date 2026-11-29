@@ -73,6 +73,15 @@ static void no_event(cui_bridge_app *app) {
                &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
 }
 
+static cui_id date_time_scroll_body(cui_bridge_app *app) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].details.scrollable && nodes[i].details.scroll_max_y > 0)
+            return nodes[i].id;
+    return 0;
+}
+
 static void presentation(cui_bridge_app *app, cui_bridge_node picker, cui_bridge_node calendar) {
     const cui_id trigger = app->nodes[picker.slot].id;
     const cui_id calendar_id = app->nodes[calendar.slot].id;
@@ -613,11 +622,75 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
 
     click(app, trigger);
     popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
-    app->height = 350;
+    app->height = 180;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    assert(cui_bounds(app->ui, owned->presets[0].id).w == 0);
-    assert(cui_bridge_date_time_picker_time_bounds_v1(app, picker, 0, &bounds) == CUI_BRIDGE_OK);
-    app->height = 160;
+    cui_id body = date_time_scroll_body(app);
+    assert(body && !semantic(app, trigger)->disabled);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, cui_scrollbar_id(body, true))->role == CUI_ROLE_SCROLLBAR);
+    no_event(app);
+    cui_rect pane = cui_bounds(app->ui, body);
+    assert(pane.y >= 0 && pane.y + pane.h <= app->height);
+    float x = pane.x + 20, y = pane.y + pane.h - 20;
+    float before = semantic(app, body)->details.scroll_y;
+    assert(cui_bridge_queue_scroll(app, x, y, 0, -1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, body)->details.scroll_y > before);
+    no_event(app);
+
+    const cui_bridge_scrollbar_style_v1 hidden = {.struct_size = sizeof hidden,
+                                                  .schema_version = 1,
+                                                  .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, picker, &hidden) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_bounds(app->ui, cui_scrollbar_id(body, true)).w);
+    before = semantic(app, body)->details.scroll_y;
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 7,
+                       .x = x,
+                       .y = y};
+    assert(cui_queue_event(app->ui, touch));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    touch.type = CUI_EVENT_POINTER_MOVE;
+    touch.y -= 32;
+    assert(cui_queue_event(app->ui, touch));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, body)->details.scroll_y > before);
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, touch));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    no_event(app);
+
+    assert(cui_bridge_queue_scroll(app, x, y, 0, 50) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, body)->details.scroll_y == 0);
+    cui_id hour = cui_time_segment_id(time, 0);
+    assert(cui_bounds(app->ui, hour).y >= pane.y + pane.h);
+    assert(cui_queue_accessibility_action(app->ui, hour, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == hour && semantic(app, body)->details.scroll_y > 0);
+    cui_rect hour_bounds = cui_bounds(app->ui, hour);
+    assert(hour_bounds.y >= pane.y && hour_bounds.y + hour_bounds.h <= pane.y + pane.h);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == owned->presets[0].id);
+    cui_rect preset_bounds = cui_bounds(app->ui, owned->presets[0].id);
+    assert(preset_bounds.y >= pane.y && preset_bounds.y + preset_bounds.h <= pane.y + pane.h);
+    no_event(app);
+    click(app, owned->presets[0].id);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_TIME, "1980-03-03T14:25:30");
+    assert(change.frame_sequence ==
+           popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1, pointer));
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(semantic(app, body)->details.scroll_y == 0);
+    app->height = 720;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!date_time_scroll_body(app));
+    no_event(app);
+    app->height = 40;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(semantic(app, trigger)->disabled && cui_bounds(app->ui, trigger).w > 0);
     popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1, 0);

@@ -54,6 +54,7 @@ content translates.
 | MenuTree, nested Menu, ContextMenu, split/dropdown and overflow menus | Vertical per overflowing popup level | No bars | Menu options, theme |
 | Dialog, AlertDialog, Sheet, Popover body | Vertical | No bars | Surface options, theme |
 | Command palette | Vertical | Existing Scrollable bar | Theme through common Scrollable |
+| DateTime popup | Vertical when the responsive popup overflows | Existing Scrollable bar | Styled scrollable entry point, retained C per-node style, theme |
 | Settings body | Vertical | Existing Scrollable bar | Theme through common Scrollable |
 | TextView body | Vertical when explicitly scrollable | Existing Scrollable bar | TextView options, theme |
 | TextView wide table | Horizontal | No bars | TextView options, theme |

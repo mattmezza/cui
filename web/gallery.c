@@ -8054,7 +8054,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 snprintf(display, sizeof display, "%s · %s", presentation.pattern.data, clock);
                 presentation.pattern = cui_string(display);
             }
-            cui_date_time_picker_present_events(
+            cui_date_time_picker_present_scrollable_v1(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date and time"),
                 &date_time_picker, &date_time_value,
                 (cui_date_time_picker_options){
@@ -8078,7 +8078,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .cleanable = date_time_clear,
                     .delete_policy = date_time_clear ? CUI_DATE_PICKER_DELETE_SCOPE
                                                      : CUI_DATE_PICKER_DELETE_OFF},
-                presentation,
+                presentation, NULL,
                 (cui_date_time_picker_handlers){
                     .selection = {gallery_date_time_changed, &date_time_change_count},
                     .popup = {gallery_date_popup, &date_time_popup}});

@@ -42,3 +42,32 @@ focused headless C tests, a reproducible example, generated distributions and
 consumer guidance. A subsequent slice can expose the override in retained C and
 adapt its interactive cell clipping to the same applied insets. Foreign binding
 helpers follow the C and Linux milestones.
+
+## Retained C follow-up
+
+Immediate C and the Composed gallery landed in `eef45404`. The retained C
+follow-up adds `cui_bridge_data_table_set_column_padding_v1` and
+`cui_bridge_data_table_get_column_padding_v1`. They accept a zero-based
+source column and an exactly sized, four-float V1 record. NULL clears the
+override. The getter returns EMPTY with its output untouched for inherited
+padding. Validation, capacity and allocation errors leave the previous visual
+state intact. Updates are quiet and request a redraw. Existing structs and
+event queues keep their layouts and contracts.
+
+Use the immediate model's keyed padding storage and the same applied insets
+for Styled layout and retained Button visibility. Layout reset can restore
+source order without changing padding. Same-count keyed matrix replacement
+transfers the allocation after the new model validates. Positional replacement
+or a different column count releases it, following the existing column layout
+contract. Include the optional allocation in the bridge's table budget and
+release the charge when the last override is cleared or the table is removed.
+Body bounds, hit boxes and the resize/reorder event sequence stay as documented.
+Cell Button placement is verified within the padded rectangle and at both
+scroll boundaries, including pinned neighbors.
+
+Extending the old column layout descriptor would change its ABI and combine
+padding with unrelated reset semantics. Duplicating padding in retained slots
+would leave default text out and require independent clipping rules. The
+updated model provides one override for every leaf heading and data cell in
+that source column. Static Table, foreign helpers and platform acceptance
+remain separate.

@@ -56,6 +56,29 @@ and selection follows the row key when the caller rebinds sorted records.
 Try **Custom header** and **Alternating rows** in the Table gallery, or
 **Alternating rows** in DataTable.
 
+## Span adjacent columns
+
+To span existing columns in an immediate Table, sum their resolved widths
+with `cui_table_span_width` and pass the result and the one-based first column
+index to `cui_table_begin_cell_spanning_v1`. Advance the next cell's index by
+the span. This example draws a header across the first two columns.
+
+```c
+float wide;
+if (cui_table_span_width(widths, column_count, 0, 2, &wide) &&
+    cui_table_begin_cell_spanning_v1(ui, heading_id, theme,
+        (cui_table_cell_options){.width = wide, .height = 32, .header = true,
+            .name = cui_string("File details"), .parent = row_id,
+            .row_index = 1, .column_index = 1}, 2)) {
+    cui_label(ui, theme, cui_string("File details"));
+    cui_table_end(ui);
+}
+```
+
+Use the total logical column count on the Table even when a row has fewer
+cells. The browser gallery's **Merged cells** option shows spans in a header
+and a body row. The canvas accessibility mirror exposes each span as one cell.
+
 ## Style a retained Table in C
 
 Create a `CUI_BRIDGE_TABLE` with an Item for each row and Item children for
@@ -121,6 +144,14 @@ restore equal widths. These APIs are synchronous on the owner thread between
 steps and emit no events. The dedicated column and palette helpers are
 available in C.
 
+For retained C, pass the cell Item to
+`cui_bridge_table_set_cell_span_v1(app, cell, 2)`. Its width and first column
+follow the row automatically. Alignment comes from the first covered column.
+The widest row determines the logical grid, which holds up to 64 columns.
+Set the span back to one before adding a cell that would exceed the limit.
+`cui_bridge_table_get_cell_span_v1` reads the authored value or one for an
+ordinary cell. The setter applies to headings and body cells and emits no events.
+
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_table_summary_example
@@ -129,8 +160,8 @@ cmake --build build --target bridge_table_summary_example
 ```
 
 The first run checks geometry headlessly. The native command opens a review
-queue with mixed column widths, a custom header and alternating rows. See the source and the
-optional SDL build requirements.
+queue with mixed column widths, a custom header, alternating rows and a
+summary cell spanning the full width.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
 ## Virtual DataTable

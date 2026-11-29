@@ -260,6 +260,12 @@ typedef struct {
  * typography stays host-owned (use cui_design_measure for font/line height). */
 bool cui_table_begin_ex(cui_context *, cui_id, const cui_theme *, cui_table_basic_options);
 bool cui_table_begin_cell_ex(cui_context *, cui_id, const cui_theme *, cui_table_cell_options);
+/* Begin a named cell covering adjacent columns within one row. Pass the
+ * combined width and the one-based first column index for spans above one.
+ * One behaves as begin_cell_ex. Invalid input creates no box; a resource
+ * capacity error invalidates the frame and still requires a matching end. */
+bool cui_table_begin_cell_spanning_v1(cui_context *, cui_id, const cui_theme *,
+                                      cui_table_cell_options, unsigned column_span);
 /* Checked row submission; legacy void row_ex retains its normalization contract. */
 bool cui_table_begin_row_checked(cui_context *, cui_id, const cui_theme *, cui_table_row_options);
 void cui_table_end(cui_context *);

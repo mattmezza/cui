@@ -239,6 +239,13 @@ Primary provenance: [accesskit-c pin](https://github.com/AccessKit/accesskit-c/t
 [AT-SPI relationship mapping](https://docs.rs/accesskit_atspi_common/0.20.0/src/accesskit_atspi_common/node.rs.html),
 [SDL window bounds](https://wiki.libsdl.org/SDL3/SDL_GetWindowBordersSize).
 
+### Table column spans
+
+The Linux AccessKit adapter copies Core's static Table column spans when it
+publishes a snapshot. The cell keeps its stable identity, first column index
+and span. A span change alone updates the snapshot. The adapter contract is
+covered headlessly. Assistive-technology announcements remain to be verified.
+
 ### DataTable sort announcements
 
 The Linux AccessKit adapter maps the active column's direction to its sort

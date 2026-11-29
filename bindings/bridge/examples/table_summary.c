@@ -84,14 +84,20 @@ int main(int argc, char **argv) {
     (void)row(app, table, "outline", "Outline", "Approved", "Today");
     cui_bridge_node draft = row(app, table, "draft", "Draft", "In review", "Yesterday");
     (void)row(app, table, "appendix", "Appendix", "Queued", "Monday");
+    cui_bridge_node summary = child(app, table, CUI_BRIDGE_ITEM, "summary-row", NULL);
+    cui_bridge_node message =
+        child(app, summary, CUI_BRIDGE_ITEM, "summary-cell", "1 of 3 files approved");
+    require(cui_bridge_table_set_cell_span_v1(app, message, 3));
 
     if (font)
         status = cui_bridge_run(app, NULL, NULL);
     else {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect bounds;
+        cui_bridge_rect merged;
         require(cui_bridge_node_bounds(app, draft, &bounds));
-        if (bounds.height != 40)
+        require(cui_bridge_node_bounds(app, message, &merged));
+        if (bounds.height != 40 || merged.width != 480)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

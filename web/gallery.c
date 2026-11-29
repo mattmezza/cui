@@ -2814,7 +2814,7 @@ static cui_table_state table_state;
 static cui_table_selection table_selection[64];
 static bool table_pinned, table_actions, table_selection_locked, table_source_sort = true;
 static bool table_story_disabled;
-static bool table_custom_header = true, table_striped = true;
+static bool table_custom_header = true, table_striped = true, table_merged_cells;
 typedef enum {
     TABLE_BASIC,
     TABLE_COMPOSED,
@@ -6938,12 +6938,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .custom_background = custom_background,
                                             .background = header ? t.accent : t.muted_background}))
                 continue;
-            for (size_t c = 0; c < 3; c++) {
+            for (size_t c = 0; c < 3;) {
                 cui_id cell_id = table_id + 100 + r * 3 + c;
                 cui_str label = header ? cui_string(headers[c]) : table_label(NULL, r - 1, 101 + c);
-                if (cui_table_begin_cell_ex(
+                unsigned span = 1;
+                if (table_merged_cells && header && c == 0) {
+                    label = cui_string("File details");
+                    span = 2;
+                } else if (table_merged_cells && r == 2 && c == 1) {
+                    label = cui_string("In review");
+                    span = 2;
+                }
+                float cell_width;
+                if (!cui_table_span_width(cell_widths, 3, c, span, &cell_width))
+                    break;
+                if (cui_table_begin_cell_spanning_v1(
                         ui, cell_id, &t,
-                        (cui_table_cell_options){.width = cell_widths[c],
+                        (cui_table_cell_options){.width = cell_width,
                                                  .height = cell_height,
                                                  .align = alignments[c],
                                                  .name = label,
@@ -6951,7 +6962,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .row_index = (unsigned)r + 1,
                                                  .column_index = (unsigned)c + 1,
                                                  .header = header,
-                                                 .design_size = design_size})) {
+                                                 .design_size = design_size},
+                        span)) {
                     if (scaled)
                         cui_text_with_line_height(ui, label, metrics.font_size, foreground,
                                                   metrics.line_height);
@@ -6959,6 +6971,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                         cui_text(ui, label, t.font_size, foreground);
                     cui_table_end(ui);
                 }
+                c += span;
             }
             cui_table_end(ui);
         }
@@ -8248,6 +8261,8 @@ float gallery_semantic(unsigned i, unsigned field) {
         return s->tab_stop_disabled;
     case 38:
         return cui_accessibility_action_supported(ui, s->id, CUI_ACCESSIBILITY_FOCUS);
+    case 39:
+        return (float)cui_semantic_column_span_v1(ui, i);
     default:
         return 0;
     }
@@ -8316,9 +8331,10 @@ int gallery_table_selection_mode(int mode) {
         table_selection_mode = (cui_table_selection_mode)mode;
     return table_selection_mode;
 }
-void gallery_table_appearance(int custom_header, int striped) {
+void gallery_table_appearance(int custom_header, int striped, int merged_cells) {
     table_custom_header = custom_header != 0;
     table_striped = striped != 0;
+    table_merged_cells = merged_cells != 0;
 }
 void gallery_disclosure_options(int mode, int multiple) {
     if (mode >= 0 && mode <= 6 && mode != disclosure_mode) {

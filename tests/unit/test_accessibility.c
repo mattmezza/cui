@@ -189,8 +189,35 @@ static void test_text_snapshot(void) {
     cui_destroy(ui);
 }
 
+static void test_column_span_snapshot(void) {
+    cui_context *ui = make();
+    cui_accessibility *a =
+        cui_accessibility_create((cui_accessibility_config){.max_nodes = 2, .string_bytes = 64});
+    assert(a);
+    const unsigned spans[] = {2, 3, 3, 1};
+    const unsigned published[] = {1, 2, 2, 3};
+    uint64_t token = 0;
+    for (size_t i = 0; i < sizeof spans / sizeof spans[0]; ++i) {
+        assert(cui_begin_frame(ui, 300, 200, 0));
+        cui_begin_box(ui, 42, (cui_box){.width = 100, .height = 30});
+        cui_interact(ui, 42, CUI_ROLE_COLUMNHEADER, cui_string("Details"), false, false, 0);
+        cui_set_semantic_details(ui, 42, (cui_semantic_details){.column_index = 1});
+        assert(cui_set_semantic_column_span_v1(ui, 42, spans[i]));
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_accessibility_update(a, ui, window()));
+        if (i == 0)
+            token = cui_accessibility_token(a, 42);
+        assert(token && cui_accessibility_token(a, 42) == token);
+        assert(cui_accessibility_get_stats(a).snapshots == published[i]);
+    }
+    cui_accessibility_destroy(a);
+    cui_destroy(ui);
+}
+
 int main(void) {
     test_text_snapshot();
+    test_column_span_snapshot();
     assert(!cui_accessibility_create((cui_accessibility_config){.max_nodes = SIZE_MAX}));
     cui_context *ui = make();
     cui_accessibility *a = cui_accessibility_create(
@@ -341,7 +368,7 @@ int main(void) {
         struct timespec t = {0, 5000000};
         thrd_sleep(&t, NULL);
     }
-    assert(cui_accessibility_test_live() == 0 && cui_accessibility_test_released() == 105);
+    assert(cui_accessibility_test_live() == 0 && cui_accessibility_test_released() == 106);
     puts("accessibility snapshot/generation/mailbox tests passed");
     return 0;
 }

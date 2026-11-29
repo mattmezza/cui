@@ -2036,6 +2036,24 @@ enum {
     BRIDGE_DATA_TABLE_CONTENT = 32,
     BRIDGE_SIDEBAR_SLOT_BASE = 33
 };
+static bool bridge_static_table_row(const cui_bridge_app *app, const cui_bridge_node_record *row) {
+    return row->kind == CUI_BRIDGE_ITEM && row->parent &&
+           app->nodes[row->parent].kind == CUI_BRIDGE_TABLE;
+}
+
+static unsigned bridge_table_cell_span(const cui_bridge_node_record *cell) {
+    return cell->table_cell_span ? cell->table_cell_span : 1;
+}
+
+static unsigned bridge_table_row_columns(const cui_bridge_app *app,
+                                         const cui_bridge_node_record *row, uint32_t skip) {
+    unsigned columns = 0;
+    for (uint32_t cell = row->first_child; cell; cell = app->nodes[cell].next_sibling)
+        if (cell != skip)
+            columns += bridge_table_cell_span(&app->nodes[cell]);
+    return columns;
+}
+
 static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node parent,
                                             cui_bridge_kind kind, const char *key_utf8,
                                             uint32_t slot_tag, cui_bridge_node *out_node) {
@@ -2192,6 +2210,9 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                 if (app->nodes[ancestor].kind == CUI_BRIDGE_CAROUSEL)
                     return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ITEM) {
+            if (bridge_static_table_row(app, p) &&
+                bridge_table_row_columns(app, p, 0) >= CUI_BRIDGE_TABLE_MAX_COLUMNS_V1)
+                return CUI_BRIDGE_CAPACITY;
             uint32_t count = 0;
             for (uint32_t sibling = p->first_child; sibling;
                  sibling = app->nodes[sibling].next_sibling)
@@ -8528,6 +8549,47 @@ cui_bridge_status cui_bridge_table_get_column_style_v1(cui_bridge_app *app, cui_
     return CUI_BRIDGE_OK;
 }
 
+static cui_bridge_status bridge_static_table_cell(cui_bridge_app *app, cui_bridge_node handle,
+                                                  cui_bridge_node_record **out) {
+    cui_bridge_status status = bridge_valid_node(app, handle, out);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const cui_bridge_node_record *cell = *out;
+    return cell->kind == CUI_BRIDGE_ITEM && cell->parent &&
+                   bridge_static_table_row(app, &app->nodes[cell->parent])
+               ? CUI_BRIDGE_OK
+               : CUI_BRIDGE_INVALID_STATE;
+}
+
+cui_bridge_status cui_bridge_table_set_cell_span_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t span) {
+    cui_bridge_node_record *cell;
+    cui_bridge_status status = bridge_static_table_cell(app, handle, &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!span)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const cui_bridge_node_record *row = &app->nodes[cell->parent];
+    unsigned others = bridge_table_row_columns(app, row, handle.slot);
+    if (span > CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 - others)
+        return CUI_BRIDGE_CAPACITY;
+    cell->table_cell_span = span > 1 ? (uint8_t)span : 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_table_get_cell_span_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t *out) {
+    cui_bridge_node_record *cell;
+    cui_bridge_status status = bridge_static_table_cell(app, handle, &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out = bridge_table_cell_span(cell);
+    return CUI_BRIDGE_OK;
+}
+
 static void bridge_table_column_widths(const bridge_table_columns *config, float width,
                                        unsigned columns, float *widths) {
     cui_responsive_column specs[CUI_BRIDGE_TABLE_MAX_COLUMNS_V1];
@@ -8565,10 +8627,7 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
     unsigned rows = 0, columns = 0;
     for (uint32_t row = node->first_child; row; row = app->nodes[row].next_sibling) {
         rows++;
-        unsigned cells = 0;
-        for (uint32_t cell = app->nodes[row].first_child; cell;
-             cell = app->nodes[cell].next_sibling)
-            cells++;
+        unsigned cells = bridge_table_row_columns(app, &app->nodes[row], 0);
         if (cells > columns)
             columns = cells;
     }
@@ -8616,7 +8675,13 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
         float used_width = 0;
         for (uint32_t cell = row_node->first_child; cell; cell = app->nodes[cell].next_sibling) {
             cui_bridge_node_record *cell_node = &app->nodes[cell];
-            float current_width = column_style ? widths[column_index] : cell_width;
+            unsigned span = bridge_table_cell_span(cell_node);
+            float current_width = cell_width * span;
+            if (column_style) {
+                current_width = 0;
+                for (unsigned i = 0; i < span; ++i)
+                    current_width += widths[column_index + i];
+            }
             float padding =
                 column_style ? fminf(metrics.padding_y, current_width * .5f) : metrics.padding_y;
             cui_table_align align = CUI_TABLE_ALIGN_LEFT;
@@ -8624,7 +8689,7 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                 const cui_bridge_table_column_style_v1 *style = &column_style->styles[column_index];
                 align = (cui_table_align)(header ? style->header_align : style->cell_align);
             }
-            if (!cui_table_begin_cell_ex(
+            if (!cui_table_begin_cell_spanning_v1(
                     app->ui, cell_node->id, &app->theme,
                     (cui_table_cell_options){.width = current_width,
                                              .height = metrics.control_height,
@@ -8635,7 +8700,8 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                                              .name = cui_string(cell_node->text),
                                              .parent = row_node->id,
                                              .row_index = row_index + 1,
-                                             .column_index = column_index + 1})) {
+                                             .column_index = column_index + 1},
+                    span)) {
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
                 break;
             }
@@ -8646,7 +8712,7 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                 cui_text(app->ui, cui_string(cell_node->text), metrics.font_size, app->theme.text);
             cui_table_end(app->ui);
             used_width += current_width;
-            column_index++;
+            column_index += span;
         }
         float remaining = column_style ? width - used_width
                           : columns    ? (columns - column_index) * cell_width

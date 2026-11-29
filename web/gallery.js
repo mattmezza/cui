@@ -617,18 +617,24 @@ float cell_widths[2];
 if (!cui_responsive_columns(cui_responsive_query(width, NULL), columns, 2, 0, cell_widths))
     return;
 
-cui_table_begin(ui, id, &theme, width);
-cui_table_begin_row_ex(ui, cui_id_from(ui, "files-header"), &theme,
+if (!cui_table_begin_ex(ui, id, &theme, (cui_table_basic_options){
+        .width = width, .accessible_name = cui_string("Recent files"),
+        .row_count = 3, .column_count = 2}))
+    return;
+cui_id header_id = cui_id_from(ui, "files-header");
+cui_table_begin_row_ex(ui, header_id, &theme,
     (cui_table_row_options){.height = 32, .header = true,
+        .parent = id, .row_index = 1,
         .custom_background = true, .background = theme.accent});
-cui_table_begin_head_cell(ui, cui_id_from(ui, "files-name"), cell_widths[0], 32,
-    CUI_TABLE_ALIGN_LEFT, cui_string("Name"));
-cui_text(ui, cui_string("Name"), theme.font_size, theme.accent_foreground);
-cui_table_end(ui); /* Header cell */
-cui_table_begin_head_cell(ui, cui_id_from(ui, "files-size"), cell_widths[1], 32,
-    CUI_TABLE_ALIGN_RIGHT, cui_string("Size"));
-cui_text(ui, cui_string("Size"), theme.font_size, theme.accent_foreground);
-cui_table_end(ui); /* Header cell */
+float span_width;
+if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
+    cui_table_begin_cell_spanning_v1(ui, cui_id_from(ui, "files-heading"), &theme,
+        (cui_table_cell_options){.width = span_width, .height = 32, .header = true,
+            .name = cui_string("File details"), .parent = header_id, .row_index = 1,
+            .column_index = 1}, 2)) {
+    cui_text(ui, cui_string("File details"), theme.font_size, theme.accent_foreground);
+    cui_table_end(ui); /* Merged header */
+}
 cui_table_end(ui); /* Header row */
 
 const char *files[] = {"Notes", "Roadmap"};
@@ -636,15 +642,23 @@ const char *sizes[] = {"12 KB", "24 KB"};
 for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
     if (!cui_push_id(ui, files[row]))
         continue;
-    cui_table_begin_row_ex(ui, cui_id_from(ui, "row"), &theme,
-        (cui_table_row_options){.height = 32,
+    cui_id row_id = cui_id_from(ui, "row");
+    const unsigned row_index = (unsigned)row + 2;
+    cui_table_begin_row_ex(ui, row_id, &theme,
+        (cui_table_row_options){.height = 32, .parent = id, .row_index = row_index,
             .custom_background = row % 2 != 0, .background = theme.muted_background});
-    cui_table_begin_cell(ui, cui_id_from(ui, "name"), cell_widths[0], 32, CUI_TABLE_ALIGN_LEFT);
-    cui_label(ui, &theme, cui_string(files[row]));
-    cui_table_end(ui); /* Body cell */
-    cui_table_begin_cell(ui, cui_id_from(ui, "size"), cell_widths[1], 32, CUI_TABLE_ALIGN_RIGHT);
-    cui_label(ui, &theme, cui_string(sizes[row]));
-    cui_table_end(ui); /* Body cell */
+    const cui_str labels[] = {cui_string(files[row]), cui_string(sizes[row])};
+    const char *keys[] = {"name", "size"};
+    for (unsigned col = 0; col < 2; ++col) {
+        if (cui_table_begin_cell_ex(ui, cui_id_from(ui, keys[col]), &theme,
+                (cui_table_cell_options){.width = cell_widths[col], .height = 32,
+                    .align = col ? CUI_TABLE_ALIGN_RIGHT : CUI_TABLE_ALIGN_LEFT,
+                    .name = labels[col], .parent = row_id, .row_index = row_index,
+                    .column_index = col + 1})) {
+            cui_label(ui, &theme, labels[col]);
+            cui_table_end(ui);
+        }
+    }
     cui_table_end(ui); /* Body row */
     cui_pop_id(ui);
 }
@@ -1185,7 +1199,7 @@ function render(){
  wasm.gallery_table_pin(Number($('table-pin').value));
  wasm.gallery_table_mode(Number($('table-mode').value));
  wasm.gallery_table_selection_mode(Number($('table-selection').value));
- wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked);
+ wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked);
  wasm.gallery_surface_variant(Number($('surface-variant').value));
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
@@ -1484,6 +1498,8 @@ function syncSemantics(){
   if(f(16))el.setAttribute('aria-orientation',f(16)===2?'vertical':'horizontal');else el.removeAttribute('aria-orientation');
   if(role==='separator'&&f(13)>f(12)){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
   for(const [field,attribute] of [[22,'aria-rowindex'],[23,'aria-colindex'],[24,'aria-rowcount'],[25,'aria-colcount']]){if(f(field)||(field>=24&&['grid','table'].includes(role)))el.setAttribute(attribute,String(f(field)));else el.removeAttribute(attribute);}
+  const columnSpan=['cell','gridcell','columnheader','rowheader'].includes(role)?f(39):0;
+  if(columnSpan>1)el.setAttribute('aria-colspan',String(columnSpan));else el.removeAttribute('aria-colspan');
   if(role==='gridcell'||role==='columnheader'||role==='row'||role==='rowheader')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(role==='columnheader')el.setAttribute('aria-sort',f(8)===1?'ascending':f(8)===2?'descending':'none');
   if(role==='dialog'||role==='alertdialog')el.setAttribute('aria-modal',String(selected.name!=='Popover'));else el.removeAttribute('aria-modal');
@@ -1679,6 +1695,7 @@ function selectComponent(){
  $('table-mode').hidden=selected.name!=='DataTable';$('table-mode').value='0';
  $('table-selection').hidden=selected.name!=='DataTable';$('table-selection').value='2';
  $('table-custom-header-control').hidden=selected.name!=='Table';$('table-custom-header').checked=true;
+ $('table-merged-cells-control').hidden=selected.name!=='Table';$('table-merged-cells').checked=false;
  $('table-striped-control').hidden=!['Table','DataTable'].includes(selected.name);$('table-striped').checked=true;
  $('surface-variant').hidden=selected.name!=='Sheet';$('surface-variant').value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
@@ -2109,6 +2126,7 @@ $('table-pin').addEventListener('change',requestFrame);
  $('table-mode').addEventListener('change',requestFrame);
  $('table-selection').addEventListener('change',requestFrame);
  $('table-custom-header').addEventListener('change',requestFrame);
+ $('table-merged-cells').addEventListener('change',requestFrame);
  $('table-striped').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);

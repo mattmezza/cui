@@ -1078,6 +1078,9 @@ For retained Table, use the same size setter and
 backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or
 growing column widths and independent heading and body alignment. See
 `docs/TABLE.md#style-a-retained-table-in-c` for the C review queue.
+Use `cui_table_begin_cell_spanning_v1` with a resolved width and one-based start
+column, or `cui_bridge_table_set_cell_span_v1` on a retained cell Item.
+See `docs/TABLE.md#span-adjacent-columns` for the immediate example.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

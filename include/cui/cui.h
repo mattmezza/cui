@@ -907,6 +907,13 @@ bool cui_set_semantic_text_value_v1(cui_context *, cui_id, cui_str);
  * is borrowed through the next successful frame begin or context teardown.
  * Missing, secret/password, in-progress and failed snapshots return empty. */
 cui_str cui_semantic_text_value_v1(const cui_context *, size_t semantic_index);
+/* Set a submitted table cell or header's span. One clears the span. Multi-column
+ * cells require a one-based column_index and an end index within INT_MAX.
+ * Lazy storage is charged to resource_bytes. Capacity failure fails the frame. */
+bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
+/* Read a multi-column span by finalized semantic index. Zero means no
+ * multi-column span, or the snapshot is unavailable. */
+unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled);
 /* Signed source ordering, independent of Tab eligibility. Last setter wins. */
 void cui_set_tab_index(cui_context *ui, cui_id id, int index);

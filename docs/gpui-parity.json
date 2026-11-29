@@ -10678,7 +10678,8 @@
         "tests/web/test_browser.py",
         "tests/unit/test_table_selection_contracts.c",
         "tests/web/test_table_selection_contracts.py",
-        "tests/unit/test_bridge_table_row_style.c"
+        "tests/unit/test_bridge_table_row_style.c",
+        "tests/unit/test_accessibility.c"
       ],
       "status": "tested",
       "platforms": {
@@ -10686,9 +10687,9 @@
       },
       "limitations": [
         "Real themed rows/cells, static header/body/footer sections, captions and validated spans plus associated data-table behavior tested. Exhaustive alignment/sizing/style composition and complete upstream scope remain pending.",
-        "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Exact edge padding, span metadata, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md.",
+        "Named and indexed checked Table parts, semantic column spans and all14 design row/cell sizes are tested. Child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved. Selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Exact edge padding, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md.",
         "Static Table is passive in the frozen scope. Interactive selection, sorting, column management and intrinsic keyboard navigation belong to DataTable.",
-        "Retained C supports fixed widths and weighted growth with proportional shrinking below the sum of the minima. Exact reference flex and overflow, arbitrary retained cell spans and independent cell edge styles remain open."
+        "Retained C supports fixed widths, weighted growth and bounded column spans. Exact reference flex and overflow, independent cell edge styles and assistive-technology acceptance remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10700,7 +10701,7 @@
             "tests/unit/test_table.c"
           ],
           "limitations": [
-            "Actual static Table composition asserts table, rowgroup, row, columnheader, cell and caption roles, footer name and layout across four themes. Complete parent/index/span metadata and native accessibility delivery are not established."
+            "Static Table tests exercise table, rowgroup, row, columnheader, cell and caption roles, footer name and layout across four themes. Headless adapter and browser projection evidence is scoped to the features checked."
           ]
         },
         {
@@ -10715,9 +10716,21 @@
           ]
         },
         {
-          "name": "independent cell edge styles and retained spans",
+          "name": "independent cell edge styles",
           "status": "not_started",
           "evidence": []
+        },
+        {
+          "name": "column spans in immediate and retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table_selection_contracts.c",
+            "tests/unit/test_bridge_table_row_style.c",
+            "tests/unit/test_accessibility.c",
+            "tests/web/test_table_selection_contracts.py",
+            "bindings/bridge/examples/table_summary.c"
+          ],
+          "scope": "Header and body cells cover adjacent columns, keep one identity and report a one-based first column. C tests cover mixed widths, capacity, removal, reset and snapshot lifetime. Chromium verifies geometry and aria-colspan. Linux AccessKit snapshot tests cover updates without token churn, with real screen reader verification pending."
         },
         {
           "name": "custom header and alternate row fills",

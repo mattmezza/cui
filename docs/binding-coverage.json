@@ -1185,7 +1185,7 @@
       },
       "omissions": [
         "Retained C sets copied header, body and alternate backgrounds and uses the shared size setter. The Rust generic size setter delegates to C. The language builders omit the new palette helpers, and Python, JS/TS and Go omit the added Table sizing.",
-        "Copied fixed and flexible column widths and independent heading and body alignment are available via the retained C API. Dedicated language helpers remain open."
+        "Copied fixed and flexible column widths, independent heading and body alignment, and cell column spans are available via the retained C API. Dedicated language helpers remain open."
       ]
     },
     {

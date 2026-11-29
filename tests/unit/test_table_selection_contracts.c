@@ -212,6 +212,78 @@ static void selection_mode_policies(void) {
     cui_table_destroy(model);
     cui_destroy(ui);
 }
+static void span_semantic(cui_context *ui, cui_id id, unsigned span, bool omitted) {
+    cui_interact(ui, id, CUI_ROLE_CELL, cui_string("Cell"), false, false, 0);
+    cui_set_semantic_details(ui, id, (cui_semantic_details){.column_index = 1});
+    assert(cui_set_semantic_column_span_v1(ui, id, span));
+    cui_begin_box(ui, id, (cui_box){.width = 90, .height = 24, .layout_only = omitted});
+    cui_end_box(ui);
+}
+
+static void static_column_spans(void) {
+    const cui_theme theme = cui_theme_light();
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    assert(cui_begin_frame(ui, 320, 240, 0));
+    assert(cui_begin_focus_scope(ui, 50, false));
+    span_semantic(ui, 20, 2, false);
+    cui_end_focus_scope(ui);
+    span_semantic(ui, 21, 5, true);
+    cui_table_cell_options cell = {.width = 140,
+                                   .height = 24,
+                                   .header = true,
+                                   .name = cui_string("Merged"),
+                                   .column_index = 2};
+    assert(!cui_table_begin_cell_spanning_v1(ui, 22, &theme, cell, 0));
+    cell.column_index = INT_MAX;
+    assert(!cui_table_begin_cell_spanning_v1(ui, 22, &theme, cell, 2));
+    cell.column_index = 0;
+    assert(!cui_table_begin_cell_spanning_v1(ui, 22, &theme, cell, 2));
+    cell.column_index = 2;
+    assert(cui_table_begin_cell_spanning_v1(ui, 22, &theme, cell, 3));
+    cui_table_end(ui);
+    assert(cui_semantic_column_span_v1(ui, 0) == 0);
+    assert(cui_dismiss_focus_scope(ui, 50, 0));
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    assert(count == 1 && semantics[0].id == 22 && semantics[0].bounds.w == 140);
+    assert(semantics[0].role == CUI_ROLE_COLUMNHEADER && semantics[0].details.column_index == 2);
+    assert(cui_semantic_column_span_v1(ui, 0) == 3 && cui_semantic_column_span_v1(ui, 1) == 0);
+
+    assert(cui_begin_frame(ui, 320, 240, 0));
+    assert(cui_table_begin_cell_ex(ui, 22, &theme, cell));
+    assert(cui_set_semantic_column_span_v1(ui, 22, 2));
+    assert(cui_set_semantic_column_span_v1(ui, 22, 1));
+    assert(!cui_set_semantic_column_span_v1(ui, 99, 2));
+    cui_table_end(ui);
+    span_semantic(ui, 23, 2, false);
+    assert(cui_set_semantic_role(ui, 23, CUI_ROLE_LABEL));
+    assert(!cui_set_semantic_column_span_v1(ui, 23, 2));
+    cui_end_frame(ui);
+    assert(cui_semantic_column_span_v1(ui, 0) == 0 && cui_semantic_column_span_v1(ui, 1) == 0);
+    assert(cui_begin_frame(ui, 320, 240, 0));
+    assert(cui_table_begin_cell_ex(ui, 22, &theme, cell));
+    cui_table_end(ui);
+    cui_end_frame(ui);
+    assert(cui_semantic_column_span_v1(ui, 0) == 0);
+    cui_destroy(ui);
+
+    ui = cui_create((cui_config){.max_elements = 32, .resource_bytes = 1});
+    assert(ui && cui_begin_frame(ui, 320, 240, 0));
+    assert(cui_table_begin_cell_ex(ui, 22, &theme, cell)); /* Legacy path needs no span storage. */
+    cui_table_end(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    assert(cui_begin_frame(ui, 320, 240, 0));
+    assert(cui_table_begin_cell_spanning_v1(ui, 22, &theme, cell, 2));
+    cui_table_end(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_ERROR_CAPACITY && cui_semantic_column_span_v1(ui, 0) == 0);
+    cui_destroy(ui);
+}
+
 static void metadata_and_design(void) {
     cui_context *ui = cui_create((cui_config){0});
     assert(ui);
@@ -361,6 +433,7 @@ static void striped_cell_fill(void) {
 int main(void) {
     selection_and_sort();
     metadata_and_design();
+    static_column_spans();
     selection_mode_policies();
     striped_cell_fill();
     return 0;

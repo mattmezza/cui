@@ -51,7 +51,9 @@ if (cui_table_begin_cell_ex(ui, cell_id, theme,
 }
 ```
 
-Column spans continue to use `cui_table_span_width()` and the existing span begin helper. Span announcements require additional semantic fields. Retained C Table supports [fixed and flexible columns and heading and cell alignment](TABLE.md#set-column-widths-and-alignment). The immediate WASM example uses the same responsive width solver and scrolls horizontally when its content minima exceed the viewport. Independent edge padding, retained span authoring, exact reference flex behavior and dedicated Table palette tokens remain open. Immediate and retained C DataTable support [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells.
+Use `cui_table_span_width()` with `cui_table_begin_cell_spanning_v1()` to submit named column spans. The existing begin helper keeps its legacy semantics. Retained C Table supports [fixed and flexible columns and heading and cell alignment](TABLE.md#set-column-widths-and-alignment) and computes spans using the same live grid. The immediate WASM example uses the same responsive width solver and scrolls horizontally when its content minima exceed the viewport. Independent edge padding, exact reference flex behavior and dedicated Table palette tokens remain open. Immediate and retained C DataTable support [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells.
+
+Spans occupy one row. Core stores spans greater than one in a lazy index charged to `resource_bytes` for the life of the context. Allocation failure follows the frame capacity contract. Consumers read `cui_semantic_column_span_v1()` by finalized semantic index. A missing, ordinary or unpublished cell returns zero. Spans do not change behavior or focus.
 
 ## Evidence
 

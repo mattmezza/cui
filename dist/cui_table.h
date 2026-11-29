@@ -261,6 +261,12 @@ typedef struct {
  * typography stays host-owned (use cui_design_measure for font/line height). */
 bool cui_table_begin_ex(cui_context *, cui_id, const cui_theme *, cui_table_basic_options);
 bool cui_table_begin_cell_ex(cui_context *, cui_id, const cui_theme *, cui_table_cell_options);
+/* Begin a named cell covering adjacent columns within one row. Pass the
+ * combined width and the one-based first column index for spans above one.
+ * One behaves as begin_cell_ex. Invalid input creates no box; a resource
+ * capacity error invalidates the frame and still requires a matching end. */
+bool cui_table_begin_cell_spanning_v1(cui_context *, cui_id, const cui_theme *,
+                                      cui_table_cell_options, unsigned column_span);
 /* Checked row submission; legacy void row_ex retains its normalization contract. */
 bool cui_table_begin_row_checked(cui_context *, cui_id, const cui_theme *, cui_table_row_options);
 void cui_table_end(cui_context *);
@@ -2255,11 +2261,16 @@ bool cui_table_begin_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
 }
 bool cui_table_begin_cell_ex(cui_context *ui, cui_id id, const cui_theme *t,
                              cui_table_cell_options o) {
+    return cui_table_begin_cell_spanning_v1(ui, id, t, o, 1);
+}
+bool cui_table_begin_cell_spanning_v1(cui_context *ui, cui_id id, const cui_theme *t,
+                                      cui_table_cell_options o, unsigned column_span) {
     if (!ui || !t || !id || !table_dimension_valid(o.width) || !table_dimension_valid(o.height) ||
         !isfinite(o.padding) || o.padding < 0 || o.padding > 4096 || !table_name_valid(o.name) ||
         o.align < CUI_TABLE_ALIGN_LEFT || o.align > CUI_TABLE_ALIGN_RIGHT ||
         o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL ||
-        o.row_index > INT_MAX || o.column_index > INT_MAX || o.parent == id)
+        o.row_index > INT_MAX || o.column_index > INT_MAX || o.parent == id || !column_span ||
+        (column_span > 1 && (!o.column_index || column_span - 1 > INT_MAX - o.column_index)))
         return false;
     float padding = o.custom_padding ? o.padding : 4;
     if (o.design_size != CUI_DESIGN_INHERIT) {
@@ -2280,6 +2291,8 @@ bool cui_table_begin_cell_ex(cui_context *ui, cui_id id, const cui_theme *t,
                                                     .row_index = o.row_index,
                                                     .column_index = o.column_index,
                                                     .readonly = o.header});
+    if (column_span > 1)
+        (void)cui_set_semantic_column_span_v1(ui, id, column_span);
     cui_begin_box(ui, id,
                   (cui_box){.width = o.width,
                             .height = o.height,

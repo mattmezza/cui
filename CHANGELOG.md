@@ -12,6 +12,8 @@
   alternate backgrounds. The review queue example demonstrates both.
 - Retained C Table supports fixed and flexible column widths and independent
   heading and cell alignment. The gallery shows how the columns resize.
+- Immediate and retained C Table support merged header and body cells.
+  The WASM gallery exposes column spans to its accessibility mirror.
 - Sidebar rows accept targeted accessibility activation in immediate C,
   retained C, and the browser gallery. Row selection, keyboard focus, and
   caret expansion remain independent.

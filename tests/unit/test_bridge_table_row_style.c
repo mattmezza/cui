@@ -97,6 +97,61 @@ static void step(cui_bridge_app *app) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 }
 
+static unsigned semantic_span(cui_bridge_app *app, cui_bridge_node node) {
+    const cui_semantic *entry = semantic(app, node);
+    assert(entry);
+    return cui_semantic_column_span_v1(app->ui, (size_t)(entry - cui_semantics(app->ui, NULL)));
+}
+
+static void check_cell_spans(cui_bridge_app *app, cui_bridge_node table, cui_bridge_node header,
+                             cui_bridge_node name, cui_bridge_node type, cui_bridge_node docs) {
+    uint32_t span = 0;
+    assert(cui_bridge_table_get_cell_span_v1(app, name, &span) == CUI_BRIDGE_OK && span == 1);
+    assert(cui_bridge_table_set_cell_span_v1(app, table, 2) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_table_set_cell_span_v1(app, name, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_bridge_table_column_style_v1 columns[] = {
+        {.minimum = 80}, {.minimum = 120}, {.minimum = 64, .grow = 1}};
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, name, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 3) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 200 && bounds(app, type).width == 200);
+    assert(bounds(app, docs).width == 400);
+    assert(semantic_span(app, name) == 2 && semantic_span(app, docs) == 3);
+    assert(semantic_span(app, type) == 0 && semantic(app, type)->details.column_index == 3);
+    assert(semantic(app, table)->details.column_count == 3);
+    assert(cui_bridge_set_visual_size(app, table, 320, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 200 && bounds(app, type).width == 120);
+    assert(bounds(app, docs).width == 320);
+    assert(cui_bridge_table_set_cell_span_v1(app, name, CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 - 1) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node extra = {0};
+    assert(cui_bridge_node_create(app, header, CUI_BRIDGE_ITEM, "over-limit", &extra) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_table_set_cell_span_v1(app, type, 2) == CUI_BRIDGE_CAPACITY);
+    step(app);
+    assert(semantic(app, table)->details.column_count == CUI_BRIDGE_TABLE_MAX_COLUMNS_V1);
+    assert(semantic(app, type)->details.column_index == CUI_BRIDGE_TABLE_MAX_COLUMNS_V1);
+    assert(cui_bridge_table_get_cell_span_v1(app, type, &span) == CUI_BRIDGE_OK && span == 1);
+    assert(cui_bridge_table_set_cell_span_v1(app, name, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_configure_columns_v1(app, table, NULL, 0, sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 200 && semantic_span(app, name) == 0);
+    assert(semantic(app, type)->details.column_index == 2);
+    assert(semantic(app, table)->details.column_count == 2);
+    assert(cui_bridge_node_create(app, header, CUI_BRIDGE_ITEM, "over-limit", &extra) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, extra, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, extra) == CUI_BRIDGE_OK);
+    step(app);
+    assert(semantic(app, table)->details.column_count == 2);
+}
+
 static void check_columns(cui_bridge_app *app, cui_bridge_node table, cui_bridge_node header,
                           cui_bridge_node name, cui_bridge_node type, cui_bridge_node ragged,
                           cui_bridge_node docs, cui_color stripe) {
@@ -262,6 +317,7 @@ int main(void) {
 
     check_columns(app, table, heading, name, type, ragged, entry,
                   bridge_rgba_color(style.alternate_rgba));
+    check_cell_spans(app, table, heading, name, type, entry);
 
     for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
         cui_design_metrics metrics;

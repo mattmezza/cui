@@ -751,6 +751,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_configure_columns_v1(
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_table_get_column_style_v1(cui_bridge_app *, cui_bridge_node, uint32_t column,
                                      cui_bridge_table_column_style_v1 *out, uint32_t out_size);
+/* Set the number of adjacent columns occupied by a retained Table cell Item.
+ * One restores a normal cell. A row can occupy at most 64 logical columns.
+ * The cell inherits alignment from its first column. Owner thread, between
+ * steps. Errors preserve the existing span. Changes emit no event. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_cell_span_v1(cui_bridge_app *,
+                                                                   cui_bridge_node cell,
+                                                                   uint32_t span);
+/* Read the authored span. Unconfigured cells return one. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_cell_span_v1(cui_bridge_app *,
+                                                                   cui_bridge_node cell,
+                                                                   uint32_t *out);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,

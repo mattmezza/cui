@@ -83,6 +83,28 @@ def check_table_columns(audit):
     audit.page.set_viewport_size({'width': 1280, 'height': 900})
 
 
+def check_table_spans(audit):
+    audit.route('Table')
+    original = [audit.target(name, 29) for name in ('Name', 'Status', 'Size')]
+    audit.configure('table-merged-cells', True)
+    merged = audit.target('File details', 29)
+    size = audit.target('Size', 29)
+    assert merged['id'] == original[0]['id']
+    assert merged['f'][3] == original[0]['f'][3] + original[1]['f'][3]
+    assert size['f'][1] == merged['f'][1] + merged['f'][3]
+    table = audit.page.locator('#accessible [role="table"]')
+    assert table.get_attribute('aria-colcount') == '3'
+    heading = table.get_by_role('columnheader', name='File details', exact=True)
+    cell = table.get_by_role('cell', name='In review', exact=True)
+    assert heading.get_attribute('aria-colspan') == cell.get_attribute('aria-colspan') == '2'
+    assert heading.get_attribute('aria-colindex') == '1'
+    assert cell.get_attribute('aria-colindex') == '2'
+    assert 'cui_table_begin_cell_spanning_v1' in audit.page.locator('#snippet').text_content()
+    audit.configure('table-merged-cells', False)
+    assert table.get_by_role('columnheader', name='Name', exact=True).get_attribute('aria-colspan') is None
+    assert table.get_by_role('columnheader', name='Status', exact=True).get_attribute('aria-colindex') == '2'
+
+
 def check_data_table_appearance(audit):
     audit.route('DataTable')
     assert not audit.page.locator('#table-custom-header').is_visible()
@@ -416,6 +438,7 @@ def main():
    appearance = Audit(browser,f'http://127.0.0.1:{server.server_port}')
    check_table_appearance(appearance)
    check_table_columns(appearance)
+   check_table_spans(appearance)
    check_data_table_appearance(appearance)
    check_data_table_padding(appearance)
    check_pinned_data_table(appearance)

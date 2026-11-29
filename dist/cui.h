@@ -908,6 +908,13 @@ bool cui_set_semantic_text_value_v1(cui_context *, cui_id, cui_str);
  * is borrowed through the next successful frame begin or context teardown.
  * Missing, secret/password, in-progress and failed snapshots return empty. */
 cui_str cui_semantic_text_value_v1(const cui_context *, size_t semantic_index);
+/* Set a submitted table cell or header's span. One clears the span. Multi-column
+ * cells require a one-based column_index and an end index within INT_MAX.
+ * Lazy storage is charged to resource_bytes. Capacity failure fails the frame. */
+bool cui_set_semantic_column_span_v1(cui_context *, cui_id, unsigned span);
+/* Read a multi-column span by finalized semantic index. Zero means no
+ * multi-column span, or the snapshot is unavailable. */
+unsigned cui_semantic_column_span_v1(const cui_context *, size_t semantic_index);
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled);
 /* Signed source ordering, independent of Tab eligibility. Last setter wins. */
 void cui_set_tab_index(cui_context *ui, cui_id id, int index);
@@ -8786,7 +8793,8 @@ struct cui_context {
     uint32_t paint_root_count;
     cui_semantic *semantics, *previous;
     cui_str *semantic_text_values;
-    bool semantic_text_ready;
+    unsigned *semantic_column_spans;
+    bool semantic_snapshot_ready;
     size_t semantic_count, previous_count;
     cui_core_hover_cache hover;
     uint32_t *box_ids;
@@ -9420,6 +9428,7 @@ void cui_destroy(cui_context *ui) {
     free(ui->commands);
     free(ui->semantics);
     free(ui->semantic_text_values);
+    free(ui->semantic_column_spans);
     free(ui->previous);
     free(ui->box_ids);
     free(ui->activations);
@@ -11105,7 +11114,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     if (ui->element_count)
         memset(ui->box_ids, 0, 2 * ui->config.max_elements * sizeof(*ui->box_ids));
     ui->semantic_count = ui->element_count = ui->scope_count = ui->depth = ui->string_used = 0;
-    ui->semantic_text_ready = false;
+    ui->semantic_snapshot_ready = false;
     ui->count = 0;
     cui_core_select_context(ui);
     Clay_SetLayoutDimensions((Clay_Dimensions){w, h});
@@ -12820,6 +12829,8 @@ cui_interaction cui_interact(cui_context *ui, cui_id id, cui_role role, cui_str 
         ui->numeric->masks[ui->semantic_count] = 0;
     if (ui->semantic_text_values)
         ui->semantic_text_values[ui->semantic_count] = (cui_str){0};
+    if (ui->semantic_column_spans)
+        ui->semantic_column_spans[ui->semantic_count] = 0;
     ui->semantics[ui->semantic_count++] = (cui_semantic){.id = id,
                                                          .role = role,
                                                          .bounds = bounds,
@@ -15018,6 +15029,8 @@ cui_core_commands_done:
             ui->numeric->masks[visible] = ui->numeric->masks[i];
         if (ui->semantic_text_values)
             ui->semantic_text_values[visible] = ui->semantic_text_values[i];
+        if (ui->semantic_column_spans)
+            ui->semantic_column_spans[visible] = ui->semantic_column_spans[i];
         ui->semantics[visible] = ui->semantics[i];
         ui->semantic_scopes[visible] = ui->semantic_scopes[i];
         /* Distinct semantic IDs can resolve to this same painted node.
@@ -15190,7 +15203,7 @@ cui_core_commands_done:
     if (ui->ordered_frame && ui->ordered_data)
         memset(ui->ordered_data, 0, ui->ordered_bytes);
     ui->ordered_frame = false;
-    ui->semantic_text_ready = ui->error == CUI_OK;
+    ui->semantic_snapshot_ready = ui->error == CUI_OK;
     ui->scroll_x_ready_frame =
         ui->scroll_x && ui->error == CUI_OK && !ui->v2_failed ? ui->frame_sequence : 0;
     ui->in_frame = false;
@@ -15246,11 +15259,24 @@ const cui_semantic *cui_semantics(cui_context *ui, size_t *count) {
     return ui ? ui->semantics : NULL;
 }
 cui_str cui_semantic_text_value_v1(const cui_context *ui, size_t i) {
-    if (!ui || !ui->semantic_text_ready || ui->in_frame || ui->error != CUI_OK ||
+    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
         i >= ui->semantic_count || !ui->semantic_text_values || ui->semantics[i].details.secret ||
         ui->semantics[i].details.password)
         return (cui_str){0};
     return ui->semantic_text_values[i];
+}
+static bool cui_core_valid_column_span(const cui_semantic *cell, unsigned span) {
+    unsigned start = cell->details.column_index;
+    return (cell->role == CUI_ROLE_CELL || cell->role == CUI_ROLE_GRIDCELL ||
+            cell->role == CUI_ROLE_COLUMNHEADER || cell->role == CUI_ROLE_ROWHEADER) &&
+           (span == 1 || (span > 1 && start && start <= INT_MAX && span - 1 <= INT_MAX - start));
+}
+unsigned cui_semantic_column_span_v1(const cui_context *ui, size_t i) {
+    if (!ui || !ui->semantic_snapshot_ready || ui->in_frame || ui->error != CUI_OK ||
+        i >= ui->semantic_count || !ui->semantic_column_spans)
+        return 0;
+    unsigned span = ui->semantic_column_spans[i];
+    return cui_core_valid_column_span(&ui->semantics[i], span) ? span : 0;
 }
 cui_id cui_semantic_parent(cui_context *ui, cui_id id) {
     if (!ui || !id || ui->in_frame)
@@ -16051,6 +16077,34 @@ bool cui_set_semantic_text_value_v1(cui_context *ui, cui_id id, cui_str value) {
     }
     return false;
 }
+bool cui_set_semantic_column_span_v1(cui_context *ui, cui_id id, unsigned span) {
+    if (!id || !span || !cui_core_active(ui) || cui_core_inert(ui))
+        return false;
+    for (size_t i = 0; i < ui->semantic_count; i++) {
+        if (ui->semantics[i].id != id)
+            continue;
+        if (!cui_core_valid_column_span(&ui->semantics[i], span))
+            return false;
+        if (span == 1) {
+            if (ui->semantic_column_spans)
+                ui->semantic_column_spans[i] = 0;
+            return true;
+        }
+        if (!ui->semantic_column_spans) {
+            size_t bytes = ui->config.max_elements * sizeof(*ui->semantic_column_spans);
+            if (bytes > ui->config.resource_bytes - ui->resource_bytes ||
+                !(ui->semantic_column_spans = calloc(1, bytes))) {
+                cui_core_capacity(ui, "semantic column spans", id, ui->resource_bytes, bytes,
+                                  ui->config.resource_bytes);
+                return false;
+            }
+            ui->resource_bytes += bytes;
+        }
+        ui->semantic_column_spans[i] = span;
+        return true;
+    }
+    return false;
+}
 void cui_set_tab_stop(cui_context *ui, cui_id id, bool enabled) {
     if (ui && !id) {
         cui_core_detail(ui, CUI_ERROR_INVALID_ACTION, CUI_DIAGNOSTIC_ZERO_ID, __func__, id, 0, 0,
@@ -16251,6 +16305,8 @@ bool cui_dismiss_focus_scope(cui_context *ui, cui_id scope, cui_id trigger) {
             continue;
         if (ui->numeric)
             ui->numeric->masks[retained] = ui->numeric->masks[i];
+        if (ui->semantic_column_spans)
+            ui->semantic_column_spans[retained] = ui->semantic_column_spans[i];
         ui->semantics[retained] = ui->semantics[i];
         ui->semantic_scopes[retained] = ui->semantic_scopes[i];
         ui->semantic_nodes[retained] = ui->semantic_nodes[i];

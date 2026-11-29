@@ -142,6 +142,56 @@ hands, crosshair for zoom, and default for help. Its cursor cache is bounded
 by the built-in enum count and is destroyed with the adapter. Caller-owned
 custom RGBA cursor images/hotspots are not implemented by this API.
 
+## Customize a control cursor in C
+
+In immediate C, call `cui_set_cursor` after submitting the control, using
+that control's semantic ID. For a RadioGroup, pass an individual item's ID.
+
+```c
+bool draw_pin(cui_context *ui, cui_id id, const cui_theme *theme, bool *pinned) {
+    bool changed = cui_toggle(ui, id, theme, cui_string("Pin item"), pinned, false);
+    (void)cui_set_cursor(ui, id, CUI_CURSOR_POINTER);
+    return changed;
+}
+```
+
+Button options can also specify `.custom_cursor = true` and `.cursor`.
+After the frame ends, a custom host reads `cui_pointer_cursor`. The SDL
+bridge and the WASM gallery already apply that result. The Button, Checkbox,
+Switch, Toggle and Radio previews have a **Pointer cursor** control.
+
+In retained C, call `cui_bridge_set_control_cursor_v1` between steps.
+It applies to Button, Checkbox, Switch, Toggle, standalone Radio and Items
+owned by a RadioGroup. Set it on a grouped Button or on the Button itself in a
+Dialog, Notification or keyed DataTable cell.
+
+```c
+cui_bridge_status set_watch_cursor(cui_bridge_app *app, cui_bridge_node watch) {
+    return cui_bridge_set_control_cursor_v1(app, watch, CUI_BRIDGE_CURSOR_POINTER_V1);
+}
+```
+
+Use `CUI_BRIDGE_CURSOR_DEFAULT_V1` for an explicit arrow, or
+`CUI_BRIDGE_CURSOR_INHERIT_V1` to resume the component's built-in cursor.
+A setting survives temporary omission and follows the existing clipped
+hit regions and modal scopes. Disabled and inert controls do not publish an
+active override. The setter leaves focus, clicks and change notifications
+under the existing control contract. Python, JavaScript, TypeScript, Go and
+Rust builders omit this retained setter. Compound parts use their existing
+cursor policies.
+
+The [C inbox](#example-with-retained-controls) gives its **Review draft**
+button and **Watch changes** switch pointer cursors.
+
+### Example with retained controls
+
+Configure with `-DCUI_BUILD_BRIDGE=ON`, build
+`bridge_data_table_interactions_example` and run
+`./build/bridge_data_table_interactions_example --content`. Add
+`--native /path/to/font.ttf` with an SDL-enabled build to show the window.
+[Inbox source](../bindings/bridge/examples/data_table_interactions.c) ·
+[Retained DataTable guide](BRIDGE_COMPONENTS.md#put-a-boolean-control-in-a-keyed-datatable-cell)
+
 ## Coverage inventory
 
 | Path | Shared behavior and evidence | Remaining coverage limits |

@@ -5185,6 +5185,31 @@ _Static_assert((int)CUI_BRIDGE_CURSOR_HELP_V1 == (int)CUI_CURSOR_HELP &&
                    (int)CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1 == (int)CUI_BUTTON_FOCUS_OUTER_RING,
                "Notification Close enum mapping");
 
+cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                   uint32_t cursor) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_RADIO &&
+        !bridge_binary_control_kind(node->kind) &&
+        !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
+          app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (cursor != CUI_BRIDGE_CURSOR_INHERIT_V1 && cursor > CUI_BRIDGE_CURSOR_HELP_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    uint8_t next = cursor == CUI_BRIDGE_CURSOR_INHERIT_V1 ? 0 : (uint8_t)(cursor + 1);
+    if (node->control_cursor != next) {
+        node->control_cursor = next;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+static void bridge_apply_control_cursor(cui_context *ui, const cui_bridge_node_record *node) {
+    if (node->control_cursor)
+        (void)cui_set_cursor(ui, node->id, (cui_cursor)(node->control_cursor - 1));
+}
+
 uint32_t cui_bridge_notification_close_style_v1_size(void) {
     return sizeof(cui_bridge_notification_close_style_v1);
 }
@@ -8348,8 +8373,11 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         if (result.valid) {
             bridge_apply_parts(app, node);
-            for (size_t i = 0; i < count; ++i)
-                bridge_apply_parts(app, &app->nodes[scratch->binding.slots[i]]);
+            for (size_t i = 0; i < count; ++i) {
+                cui_bridge_node_record *item = &app->nodes[scratch->binding.slots[i]];
+                bridge_apply_control_cursor(app->ui, item);
+                bridge_apply_parts(app, item);
+            }
         }
         if (result.changed) {
             for (size_t i = 0; i < count; i++)
@@ -10189,6 +10217,7 @@ static void bridge_render_boolean(cui_bridge_app *app, cui_bridge_node_record *n
                                             .focus_ring = cell_width > 0};
         changed = cui_toggle_ex(app->ui, node->id, theme, label, &value, NULL, options);
     }
+    bridge_apply_control_cursor(app->ui, node);
     if (changed) {
         node->checked = value;
         bridge_change(app, node->own_slot);
@@ -11652,6 +11681,10 @@ static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_
                                   .width = width,
                                   .disabled = disabled,
                                   .state = &node->button_state};
+    if (node->control_cursor) {
+        options.custom_cursor = true;
+        options.cursor = (cui_cursor)(node->control_cursor - 1);
+    }
     if (node->custom_hover) {
         cui_theme_button_kind kind =
             node->variant == CUI_BRIDGE_BUTTON_SECONDARY ? CUI_THEME_BUTTON_SECONDARY
@@ -12922,6 +12955,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             (cui_radio_options){.disabled = node->disabled,
                                 .design_size = (cui_design_size)node->size},
             presentation, styles);
+        bridge_apply_control_cursor(app->ui, node);
         if (changed) {
             node->checked = value == 1;
             bridge_change(app, slot);

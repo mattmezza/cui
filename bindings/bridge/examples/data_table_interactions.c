@@ -223,11 +223,16 @@ static cui_bridge_status build_content(inbox *view) {
         (status = cui_bridge_data_table_cell_button_create_v1(
              app, view->table, keys[0], 1, "review", &view->review)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, view->review, "Review draft")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_control_cursor_v1(
+             app, view->review, CUI_BRIDGE_CURSOR_POINTER_V1)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_cell_boolean_create_v1(app, view->table, keys[1], 1,
                                                                CUI_BRIDGE_SWITCH, "watch",
                                                                &view->watch)) != CUI_BRIDGE_OK)
         return status;
-    return cui_bridge_set_text(app, view->watch, "Watch changes");
+    status = cui_bridge_set_text(app, view->watch, "Watch changes");
+    return status == CUI_BRIDGE_OK
+               ? cui_bridge_set_control_cursor_v1(app, view->watch, CUI_BRIDGE_CURSOR_POINTER_V1)
+               : status;
 }
 
 static cui_bridge_status build_inbox(inbox *view) {

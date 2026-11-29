@@ -26,6 +26,19 @@ controlShadowInput.id='control-shadows';controlShadowInput.type='checkbox';
 controlShadowInput.addEventListener('change',requestFrame);
 controlShadowLabel.append(controlShadowInput,' Surface shadows');
 $('control-size').after(controlShadowLabel);
+const controlCursorStories=new Set(['Button','Checkbox','Switch','Toggle','Radio']);
+const controlCursorChoices=[
+ [-1,'Component cursor',''],[0,'Arrow cursor','DEFAULT'],[1,'Pointer cursor','POINTER'],
+ [7,'Crosshair cursor','CROSSHAIR'],[8,'Grab cursor','GRAB'],[12,'Wait cursor','WAIT'],
+ [13,'Help cursor','HELP']
+];
+const controlCursor=document.createElement('select');
+controlCursor.id='control-cursor';
+controlCursor.setAttribute('aria-label','Pointer cursor');
+for(const [value,label] of controlCursorChoices)controlCursor.add(new Option(label,value));
+controlCursor.hidden=true;
+controlCursor.addEventListener('change',requestFrame);
+$('control-size').after(controlCursor);
 function controlShadowsEnabled(){return controlShadowInput.checked;}
 const buttonFocusControl=document.createElement('select');
 buttonFocusControl.id='button-focus';
@@ -1513,6 +1526,7 @@ function render(){
  if(selected.name==='Icon')$('design-size').hidden=iconLayoutControl.value==='4';
  wasm.gallery_design_options(($('design-size').hidden?0:Number($('design-size').value)),Number($('design-radius').value),Number($('design-spacing').value));
  wasm.gallery_slider_options(...sliderValues());
+ wasm.gallery_control_cursor(Number(controlCursor.value));
  wasm.gallery_control_options(Number($('control-size').value),Number($('choice-required').checked),Number($('choice-invalid').checked),Number($('choice-skip-tab').checked),Number($('switch-side').checked),Number($('switch-color').checked),Number($('toggle-variant').value),Number($('toggle-segmented').checked),Number($('toggle-selection').value),Number(controlShadowsEnabled()),Number($('radio-tab-order').checked),Number($('radio-styled-cards').checked),Number($('radio-mode').value),Number($('radio-accept').checked));
  wasm.gallery_avatar_options(Number($('avatar-source').value),Number($('avatar-palette').checked),Number($('avatar-hue').value),Number($('avatar-placeholder').value),Number($('avatar-rem').value));
  if(selected.name==='Badge')wasm.gallery_badge_options(Number(badgeLayout.value));
@@ -1627,6 +1641,7 @@ function render(){
      $('rating-shape').value==='1',$('rating-half').checked,$('rating-preview').checked);
  if(disclosure)$('snippet').textContent=styledDisclosureHeadings?disclosureHeadingUsage(accordion,disclosureMode===6):snippets[selected.name];
  if(pagination)$('snippet').textContent=paginationUsage(designScale,$('disabled').checked,paginationMode,paginationPages,paginationFrench,paginationCustom);
+ if(['Checkbox','Switch','Toggle'].includes(selected.name))$('snippet').textContent=snippets[selected.name];
  if(controlShadowsEnabled()&&(['Checkbox','Switch','Slider'].includes(selected.name)||
     selected.name==='Button'&&$('button-collection').value==='0'))
   $('snippet').textContent=controlShadowUsage(selected.name,Number($('control-size').value),Number($('design-size').value),buttonFocusModes[Number(buttonFocusControl.value)]);
@@ -1671,6 +1686,13 @@ function render(){
  if(selected.name==='Attachment'){
   $('attachment-status').value=String(wasm.gallery_attachment_stats(9));
   $('snippet').textContent=attachmentComposed?attachmentSlotsUsage:snippets.Attachment;
+ }
+ if(!controlCursor.hidden){
+  const cursor=controlCursorChoices.find(([value])=>value===Number(controlCursor.value))[2];
+  if(cursor)$('snippet').textContent+=`
+/* After submitting the control, using its semantic ID:
+ * cui_set_cursor(ui, control_id, CUI_CURSOR_${cursor});
+ */`;
  }
  $('table-selection').value=String(wasm.gallery_table_selection_mode(-1));
  window.cuiGallery.renderedReducedMotion=frameReducedMotion;
@@ -1969,6 +1991,8 @@ function selectComponent(){
  skeletonAppearance.value='0';skeletonAppearance.hidden=false;
  $('skeleton-source').hidden=selected.name!=='Skeleton';
  $('density').hidden=selected.name==='Skeleton';
+ controlCursor.hidden=!controlCursorStories.has(selected.name);
+ controlCursor.value='-1';
  $('disabled').parentElement.hidden=selected.name==='Skeleton';
  stepperControls.hidden=selected.name!=='Stepper';resetStepperControls();
  $('tooltip-preview').hidden=selected.name!=='Tooltip';

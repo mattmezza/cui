@@ -222,6 +222,7 @@ typedef struct {
     bool button_group_vertical;
     uint8_t table_content;
     uint16_t data_table_region;
+    uint8_t control_cursor; /* Zero inherits; other values encode cursor + 1. */
     uint32_t data_table_row_key;
     cui_scrollbar_style *scrollbar_style;
     bridge_tabs_owned *tabs;

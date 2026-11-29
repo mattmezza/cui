@@ -120,7 +120,8 @@
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "symbols": ["cui_button_group_focus_ex"],
           "note": "Synchronous controlled ButtonGroup requests use immediate C. Retained C and all five language builders offer joined action, single selection and multiple selection groups with committed changes. All five builders support focus on standalone Buttons. All five language builders can dispatch a typed named Footer activation."
-        }
+        },
+        "The portable retained control cursor override is available in C. The language builders omit the setter."
       ]
     },
     {
@@ -134,7 +135,8 @@
       },
       "omissions": [
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "The portable retained control cursor override is available in C. The language builders omit the setter."
       ]
     },
     {
@@ -415,7 +417,8 @@
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step. This selection projection covers RadioGroup.",
         "Standalone Radio and RadioGroup animation is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. All shared-provider bindings probe for the optional motion symbol. RadioGroup Item detail text appears as an accessible description. Immediate C supports decorative callbacks. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose an optional passive child subtree. Radio and RadioGroup option tooltips are available in immediate C, the C bridge, Python, JavaScript, TypeScript, Go and Rust. The bindings discover the optional tooltip setter with shared providers. Signed Radio and RadioGroup tab ordering is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. Rust configures the index after creating its builder node, so probe the provider before creation for an optional index. Native system reduced-motion observation depends on the host. Radio and RadioGroup custom paint callbacks are available in immediate C. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose copied paint layers and probe for the optional setter with shared providers. Custom synchronous paint callbacks remain immediate C only. Standalone typed select-only boolean requests are immediate C only. Retained adapters preserve their existing queued notifications.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "The portable retained control cursor override is available in C. The language builders omit the setter."
       ]
     },
     {
@@ -574,7 +577,8 @@
       },
       "omissions": [
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "The portable retained control cursor override is available in C. The language builders omit the setter."
       ]
     },
     {
@@ -601,7 +605,8 @@
       },
       "omissions": [
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "The portable retained control cursor override is available in C. The language builders omit the setter."
       ]
     },
     {

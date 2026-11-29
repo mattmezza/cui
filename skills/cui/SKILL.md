@@ -436,6 +436,12 @@ Dialog/Notification actions. Check `supports_button_paint()` or Go
 `SupportsButtonPaint()` before using paint with an older provider.
 See the runnable builder examples in `docs/BUTTON_STYLES.md`.
 
+For cursors, immediate C uses `cui_set_cursor` after submitting the control.
+Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,
+Switch, Toggle, Radio and RadioGroup items. DEFAULT chooses an arrow.
+INHERIT restores the component policy. The foreign builders omit the
+setter. See `docs/INTERACTION.md#customize-a-control-cursor-in-c`.
+
 Typed builder root shadows cover only Row, Column, Label, Button, Badge and
 Input. Read `docs/BRIDGE_SHADOWS.md` and the owning `include/cui/cui_bridge.h`
 record contract. The exact SDK revision must also provide the typed modules

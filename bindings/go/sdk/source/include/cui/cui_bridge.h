@@ -1925,6 +1925,17 @@ typedef enum {
     CUI_BRIDGE_CURSOR_WAIT_V1,
     CUI_BRIDGE_CURSOR_HELP_V1
 } cui_bridge_cursor_v1;
+#define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
+/* Set a cursor override for Button, Checkbox, Switch, Toggle,
+ * standalone Radio or Item owned by a RadioGroup. Cursor values use
+ * cui_bridge_cursor_v1. DEFAULT explicitly requests the arrow; INHERIT restores
+ * the component's ordinary cursor. The setting survives omission and applies
+ * when an enabled control's semantic is hit or captured. Focus, activation,
+ * capture and event delivery follow the existing control contract. Call
+ * between steps on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *,
+                                                                  cui_bridge_node control,
+                                                                  uint32_t cursor);
 enum {
     CUI_BRIDGE_NOTIFICATION_CLOSE_FILL_V1 = 1u << 0,
     CUI_BRIDGE_NOTIFICATION_CLOSE_HOVER_V1 = 1u << 1,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C can set a cursor on Buttons, Checkbox, Switch, Toggle and Radio
+  controls, including RadioGroup items and Buttons inside compound views.
+  The matching WASM previews demonstrate cursor overrides.
+
 - Retained C DataTable can mount a Checkbox, Switch or Toggle at a keyed
   body cell. Each control has its own focus, checked value and Boolean
   notification. The C inbox demonstrates a watch switch and an address

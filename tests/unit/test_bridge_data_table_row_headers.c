@@ -532,6 +532,8 @@ static void cell_button_actions(void) {
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_text(f.app, button, "Archive report") == CUI_BRIDGE_OK);
     check_control_address(f, button, keys[0], 0);
+    assert(cui_bridge_set_control_cursor_v1(f.app, button, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
     cui_id id = bridge_node(f.app, button)->id, cell = cui_table_cell_id(f.id, keys[0], 1);
     step(f);
@@ -541,12 +543,15 @@ static void cell_button_actions(void) {
     cui_bridge_rect rect;
     assert(cui_bridge_node_bounds(f.app, button, &rect) == CUI_BRIDGE_OK);
     assert(rect.width > 0 && rect.height > 0 && rect.height <= 24);
+    float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, x, y) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_pointer_cursor(f.app->ui) == CUI_CURSOR_CROSSHAIR);
     click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
     step(f);
     cell_button_notice(f, button, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
                        CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
 
-    float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
     cell_button_touch(f, CUI_EVENT_POINTER_DOWN, x, y);
     cell_button_touch(f, CUI_EVENT_POINTER_UP, x, y);
     step(f);
@@ -602,9 +607,12 @@ static void cell_button_actions(void) {
     step(f);
     assert(!semantic(f, id) &&
            !cui_accessibility_action_supported(f.app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_queue_pointer(f.app, CUI_BRIDGE_POINTER_MOVE, x, y) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_pointer_cursor(f.app->ui) != CUI_CURSOR_CROSSHAIR);
     assert(cui_bridge_queue_scroll(f.app, x, y, 0, 30) == CUI_BRIDGE_OK);
     step(f);
-    assert(semantic(f, id));
+    assert(semantic(f, id) && cui_pointer_cursor(f.app->ui) == CUI_CURSOR_CROSSHAIR);
 
     assert(cui_queue_accessibility_action(f.app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);

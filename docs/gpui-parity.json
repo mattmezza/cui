@@ -1247,6 +1247,18 @@
             "docs/BUTTON_STYLES.md"
           ],
           "scope": "Additive C active/passive facade with owned eight mixed DROP/INSET layers, existing Component instance replay, explicit list clear/replacement, bounded transactional patch rejection/status, resolved corner shape and unchanged legacy routes. Focused Linux portable software/regression checks and generated standalone/umbrella implementation consumers pass; the surface guide example compiles. Browser/hardware new-facade coverage and source background/focus/text/border/default-shadow policies, event/group overloads and foreign phase authoring remain pending."
+        },
+        {
+          "name": "per-control pointer cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/INTERACTION.md"
+          ],
+          "limitations": [
+            "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
+          ]
         }
       ],
       "upstream_doc": {
@@ -1369,6 +1381,18 @@
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
+          ]
+        },
+        {
+          "name": "per-control pointer cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/INTERACTION.md"
+          ],
+          "limitations": [
+            "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
           ]
         }
       ],
@@ -3725,6 +3749,18 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "per-control pointer cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/INTERACTION.md"
+          ],
+          "limitations": [
+            "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
+          ]
         }
       ],
       "upstream_doc": {
@@ -4457,6 +4493,18 @@
             "docs/DESIGN_SIZES.md",
             "bindings/bridge/examples/form_sizes.c"
           ]
+        },
+        {
+          "name": "per-control pointer cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/INTERACTION.md"
+          ],
+          "limitations": [
+            "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
+          ]
         }
       ],
       "upstream_doc": {
@@ -4663,6 +4711,18 @@
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
+          ]
+        },
+        {
+          "name": "per-control pointer cursor override",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_control_cursor.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/INTERACTION.md"
+          ],
+          "limitations": [
+            "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
           ]
         }
       ],

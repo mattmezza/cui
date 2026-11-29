@@ -35,6 +35,70 @@ PIXEL_DIFF = '''shadows=>{const c=document.querySelector('canvas'),ctx=c.getCont
 }'''
 
 
+def check_control_cursors(a):
+    page = a.page
+    selector = page.get_by_role('combobox', name='Pointer cursor')
+    canvas = page.locator('canvas')
+
+    def cursor(value):
+        page.wait_for_function('value => getComputedStyle(document.querySelector("canvas")).cursor === value',
+                               arg=value)
+
+    def hover(label):
+        point = a.point(a.target(label))
+        page.mouse.move(point['x'], point['y'])
+        return point
+
+    for story, label, inherited in (
+        ('Button', 'Run action', 'pointer'), ('Checkbox', 'Receive updates', 'default'),
+        ('Switch', 'Notifications', 'default'), ('Toggle', 'Pin this item', 'default'),
+        ('Radio', 'Standard', 'default'),
+    ):
+        a.route(story)
+        a.configure('disabled', False)
+        point = hover(label)
+        cursor(inherited)
+        selector.select_option('7')
+        cursor('crosshair')
+        assert page.locator('#snippet').inner_text().count('CUI_CURSOR_CROSSHAIR') == 1
+        selector.select_option('0')
+        cursor('default')
+        selector.select_option('7')
+        cursor('crosshair')
+        if story == 'Checkbox':
+            before = a.target(label)['f'][6]
+            page.mouse.click(point['x'], point['y'])
+            page.wait_for_function('(previous) => cuiGallery.exports.gallery_checkbox_state(-1) !== previous',
+                                   arg=int(before))
+            assert a.target(label)['f'][6] != before
+        a.configure('disabled', True)
+        cursor('default')
+        a.configure('disabled', False)
+        cursor('crosshair')
+        selector.select_option('-1')
+        cursor(inherited)
+        assert 'CUI_CURSOR_CROSSHAIR' not in page.locator('#snippet').inner_text()
+
+    a.route('Button')
+    a.configure('button-collection', 1)
+    selector.select_option('8')
+    hover('Day')
+    cursor('grab')
+    a.route('Toggle')
+    selector.select_option('13')
+    hover('Bold')
+    cursor('help')
+    a.route('Radio')
+    a.configure('radio-mode', 1)
+    selector.select_option('7')
+    hover('Standalone choice')
+    cursor('crosshair')
+    page.mouse.move(1, 1)
+    a.route('Slider')
+    assert not selector.is_visible() and canvas.evaluate('el => el.style.cursor') == 'default'
+    assert not a.errors, a.errors
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--directory', type=Path, required=True)
@@ -173,13 +237,15 @@ def main():
                     a.configure('control-shadows', False)
                     assert shadows() == []
                     clean()
+                if width == 1280:
+                    check_control_cursors(a)
                 page.close()
             browser.close()
     finally:
         server.shutdown()
     if args.report:
         args.report.write_text(json.dumps({'status': 'passed', 'cases': results}, indent=2) + '\n')
-    print('PASS actual gallery control shadow paint, states, geometry, values and legacy-off routes')
+    print('PASS actual gallery control shadows, states, cursors, geometry and values')
 
 
 if __name__ == '__main__': main()

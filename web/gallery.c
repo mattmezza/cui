@@ -212,6 +212,16 @@ static cui_context *ui;
 static cui_theme current_theme;
 static int scrollbar_policy, scrollbar_width = 10, scrollbar_radius;
 static bool scrollbar_track = true;
+static int control_cursor = -1;
+
+void gallery_control_cursor(int cursor) {
+    control_cursor = cursor >= CUI_CURSOR_DEFAULT && cursor <= CUI_CURSOR_HELP ? cursor : -1;
+}
+static void gallery_apply_control_cursor(cui_id id) {
+    if (control_cursor >= 0)
+        (void)cui_set_cursor(ui, id, (cui_cursor)control_cursor);
+}
+
 void gallery_scrollbar_options(int policy, int width, int radius, int track) {
     scrollbar_policy = policy >= 0 && policy <= 3 ? policy : 0;
     scrollbar_width = width >= 4 && width <= 24 ? width : 10;
@@ -5276,9 +5286,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .override_variant = true,
                     .variant = CUI_BUTTON_OUTLINE},
                 button_focus_mode, NULL);
-            for (size_t i = 0; i < 3; ++i)
+            for (size_t i = 0; i < 3; ++i) {
+                gallery_apply_control_cursor(items[i].id);
                 control_shadow_rejections +=
                     button_collection_workspace.status[i].rejected_phases != 0;
+            }
             snprintf(label, sizeof label, "Selection callbacks: %u", button_collection_requests);
             cui_label(ui, &t, cui_string(label));
             break;
@@ -5300,6 +5312,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         } else
             cui_button_focus_ex(ui, cui_id_from(ui, "button"), &t, cui_string("Run action"),
                                 action_options, button_focus_mode);
+        gallery_apply_control_cursor(cui_id_from(ui, "button"));
         snprintf(label, sizeof(label), "Clicked %d times", clicks);
         cui_label(ui, &t, cui_string(label));
         int columns = design_size == CUI_DESIGN_INHERIT ? 3 : width < 600 ? 1 : 2;
@@ -5326,6 +5339,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                          .custom_colors = v == 11,
                                          .colors = t.buttons[CUI_THEME_BUTTON_INFO]},
                     button_focus_mode);
+                gallery_apply_control_cursor(cui_id_from(ui, names[v]));
             }
             cui_end_box(ui);
         }
@@ -5336,6 +5350,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         extra.trailing_icon = cui_string("arrow-right");
         extra.dropdown_caret = true;
         cui_button_ex(ui, cui_id_from(ui, "button-icons"), &t, cui_string("With icon"), extra);
+        gallery_apply_control_cursor(cui_id_from(ui, "button-icons"));
         extra.icon = (cui_str){0};
         extra.trailing_icon = (cui_str){0};
         extra.dropdown_caret = false;
@@ -5343,12 +5358,14 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         extra.children_user = &t;
         cui_button_ex(ui, cui_id_from(ui, "button-children"), &t, cui_string("Custom content"),
                       extra);
+        gallery_apply_control_cursor(cui_id_from(ui, "button-children"));
         extra.children = NULL;
         extra.width = fminf(width - 48, 340);
         extra.label_width = fmaxf(1, extra.width - 48);
         extra.state = &gallery_button_label;
         cui_button_ex(ui, cui_id_from(ui, "button-truncated"), &t,
                       cui_string("A long accessible action label with bounded ellipsis"), extra);
+        gallery_apply_control_cursor(cui_id_from(ui, "button-truncated"));
         break;
     }
     case 1: {
@@ -5394,6 +5411,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         } else
             cui_checkbox_ex(ui, cui_id_from(ui, "check"), &t, cui_string("Receive updates"),
                             &check_state, check_options);
+        gallery_apply_control_cursor(cui_id_from(ui, "check"));
         if (began)
             cui_scrollable_end_ex(ui, owner, &t, &checkbox_scroll, scroll);
         next_wake =
@@ -5414,6 +5432,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.reduced_motion = reduced_motion;
         cui_switch_ex(ui, cui_id_from(ui, "switch"), &t, cui_string("Notifications"), &enabled,
                       &gallery_switch_state, options);
+        gallery_apply_control_cursor(cui_id_from(ui, "switch"));
         if (control_surface_shadows) {
             cui_id id = cui_id_from(ui, "switch");
             float track_height =
@@ -5453,6 +5472,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                 .requested_capacity = 3};
         cui_toggle_group_ex(ui, cui_id_from(ui, "toggle-group"), &t, items, toggle_group_values, 3,
                             group);
+        gallery_apply_control_cursor(cui_id_from(ui, "toggle"));
+        for (size_t i = 0; i < 3; ++i)
+            gallery_apply_control_cursor(items[i].id);
         break;
     }
     case 4: {
@@ -5471,6 +5493,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .skip_tab = choice_skip_tab != 0},
                              (cui_radio_presentation){0}, (cui_radio_styles){0},
                              (cui_component_boolean_handler){.callback = gallery_radio_request});
+            gallery_apply_control_cursor(cui_id_from(ui, "radio-controlled"));
             if (before != radio_checked)
                 cui_invalidate(ui);
             break;
@@ -5526,6 +5549,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_radio_group_present_styled(
             ui, cui_id_from(ui, "radio-group"), &t, items, 3, &radio_selected, &radio_group_state,
             radio_options, presentation, content, 3, styles, (cui_selection_handler){0});
+        for (size_t i = 0; i < 3; ++i)
+            gallery_apply_control_cursor(items[i].id);
         if (control_surface_shadows)
             for (size_t i = 0; i < 3; i++)
                 gallery_control_shadow(ui, parts[i].indicator,

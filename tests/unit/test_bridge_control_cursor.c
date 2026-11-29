@@ -1,0 +1,144 @@
+/* SPDX-License-Identifier: MIT */
+#define CUI_BRIDGE_BUILD 1
+#include "../../src/bridge/cui_bridge.c"
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+
+static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                              const char *name) {
+    cui_bridge_node node;
+    assert(cui_bridge_node_create(app, parent, kind, name, &node) == CUI_BRIDGE_OK);
+    if (kind != CUI_BRIDGE_COLUMN)
+        assert(cui_bridge_set_text(app, node, name) == CUI_BRIDGE_OK);
+    return node;
+}
+
+static void step(cui_bridge_app *app) {
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+}
+
+static void pointer(cui_bridge_app *app, cui_bridge_pointer_phase phase, float x, float y) {
+    assert(cui_bridge_queue_pointer(app, phase, x, y) == CUI_BRIDGE_OK);
+    step(app);
+}
+
+static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    assert(cui_bridge_node_bounds(app, node, &rect) == CUI_BRIDGE_OK);
+    assert(rect.width > 0 && rect.height > 0);
+    return rect;
+}
+
+static void mouse(cui_bridge_app *app, cui_bridge_pointer_phase phase, cui_bridge_rect rect) {
+    pointer(app, phase, rect.x + rect.width / 2, rect.y + rect.height / 2);
+}
+
+static void expect_hover(cui_bridge_app *app, cui_bridge_node node, cui_cursor cursor) {
+    mouse(app, CUI_BRIDGE_POINTER_MOVE, bounds(app, node));
+    assert(cui_pointer_cursor(app->ui) == cursor);
+}
+
+int main(void) {
+    cui_bridge_status status;
+    cui_bridge_app *app =
+        cui_bridge_create(&(cui_bridge_options){.struct_size = sizeof(cui_bridge_options),
+                                                .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                                .backend = CUI_BRIDGE_BACKEND_NONE,
+                                                .width = 480,
+                                                .height = 540},
+                          &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node button = create(app, root, CUI_BRIDGE_BUTTON, "Save");
+    cui_bridge_node check = create(app, root, CUI_BRIDGE_CHECKBOX, "Notifications");
+    cui_bridge_node sw = create(app, root, CUI_BRIDGE_SWITCH, "Monitor");
+    cui_bridge_node toggle = create(app, root, CUI_BRIDGE_TOGGLE, "Pin");
+    cui_bridge_node radio = create(app, root, CUI_BRIDGE_RADIO, "Standard");
+    cui_bridge_node buttons = create(app, root, CUI_BRIDGE_BUTTON_GROUP, "Actions");
+    cui_bridge_node action = create(app, buttons, CUI_BRIDGE_BUTTON, "Review");
+    cui_bridge_node radios = create(app, root, CUI_BRIDGE_RADIO_GROUP, "Modes");
+    cui_bridge_node option = create(app, radios, CUI_BRIDGE_ITEM, "Automatic");
+    cui_bridge_node dialog = create(app, root, CUI_BRIDGE_DIALOG, "Modal");
+    create(app, dialog, CUI_BRIDGE_LABEL, "Content");
+
+    const cui_bridge_node nodes[] = {button, check, sw, toggle, radio, action, option};
+    const cui_bridge_cursor_v1 cursor[] = {
+        CUI_BRIDGE_CURSOR_CROSSHAIR_V1, CUI_BRIDGE_CURSOR_POINTER_V1, CUI_BRIDGE_CURSOR_HELP_V1,
+        CUI_BRIDGE_CURSOR_GRAB_V1,      CUI_BRIDGE_CURSOR_WAIT_V1,    CUI_BRIDGE_CURSOR_MOVE_V1,
+        CUI_BRIDGE_CURSOR_ZOOM_IN_V1};
+    const cui_cursor expected[] = {CUI_CURSOR_CROSSHAIR, CUI_CURSOR_POINTER, CUI_CURSOR_HELP,
+                                   CUI_CURSOR_GRAB,      CUI_CURSOR_WAIT,    CUI_CURSOR_MOVE,
+                                   CUI_CURSOR_ZOOM_IN};
+    step(app);
+    for (size_t i = 0; i < sizeof nodes / sizeof nodes[0]; ++i) {
+        expect_hover(app, nodes[i], CUI_CURSOR_DEFAULT);
+        assert(cui_bridge_set_control_cursor_v1(app, nodes[i], cursor[i]) == CUI_BRIDGE_OK);
+        step(app);
+        assert(cui_pointer_cursor(app->ui) == expected[i]);
+    }
+    assert(cui_bridge_set_control_cursor_v1(app, buttons, CUI_BRIDGE_CURSOR_POINTER_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_control_cursor_v1(app, radios, CUI_BRIDGE_CURSOR_POINTER_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_control_cursor_v1(app, button, CUI_BRIDGE_CURSOR_HELP_V1 + 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    expect_hover(app, button, CUI_CURSOR_CROSSHAIR);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, bounds(app, button));
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    pointer(app, CUI_BRIDGE_POINTER_MOVE, 4, 4);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    pointer(app, CUI_BRIDGE_POINTER_UP, 4, 4);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+
+    expect_hover(app, action, CUI_CURSOR_MOVE);
+    assert(cui_bridge_set_disabled(app, buttons, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_disabled(app, buttons, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_MOVE);
+
+    expect_hover(app, button, CUI_CURSOR_CROSSHAIR);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_open(app, dialog, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    cui_bridge_event_ex delivered;
+    uint32_t required;
+    char text[8];
+    assert(cui_bridge_poll_event_ex(app, &delivered, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(delivered.type == CUI_BRIDGE_EVENT_CLOSE && delivered.node.slot == dialog.slot);
+    assert(cui_bridge_set_control_cursor_v1(app, button, CUI_BRIDGE_CURSOR_DEFAULT_V1) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_DEFAULT);
+    assert(cui_bridge_set_control_cursor_v1(app, button, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    assert(bridge_node(app, button)->control_cursor == 0);
+
+    cui_bridge_rect rect = bounds(app, check);
+    mouse(app, CUI_BRIDGE_POINTER_DOWN, rect);
+    mouse(app, CUI_BRIDGE_POINTER_UP, rect);
+    assert(cui_bridge_poll_event_ex(app, &delivered, text, sizeof text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(delivered.type == CUI_BRIDGE_EVENT_CHANGE && delivered.node.slot == check.slot &&
+           delivered.checked == 1);
+    assert(cui_bridge_poll_event_ex(app, &delivered, text, sizeof text, &required) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(app, check) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, check, CUI_BRIDGE_CURSOR_POINTER_V1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_node replacement = create(app, root, CUI_BRIDGE_CHECKBOX, "Replacement");
+    assert(replacement.slot == check.slot && replacement.generation != check.generation);
+    step(app);
+    expect_hover(app, replacement, CUI_CURSOR_DEFAULT);
+    cui_bridge_destroy(app);
+}

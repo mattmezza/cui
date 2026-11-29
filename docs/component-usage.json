@@ -306,7 +306,8 @@
         "cui_bridge_button_group_set_selection_v1",
         "cui_bridge_button_group_get_selection_v1",
         "cui_bridge_poll_button_group_notification_v1",
-        "cui_set_outline_offset"
+        "cui_set_outline_offset",
+        "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
         "cui_button_options",
@@ -319,7 +320,7 @@
       ],
       "state_ownership": "Caller owns immediate Button options. Style callbacks are borrowed through submission. Shadow lists contain up to eight copied layers. Retained C and all five language builders optionally copy per-phase paint until replacement, clear or removal.",
       "interaction": "Returns true on activation; invoke the application action in that branch.",
-      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change.",
+      "usage": "For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can override the pointer cursor between frames.",
       "docs": [
         "docs/BUTTON.md",
         "docs/BUTTON_GROUP.md",
@@ -327,7 +328,8 @@
         "docs/ELEMENT_SHADOWS.md",
         "docs/BUTTON_STYLES.md",
         "docs/BINDING_BUILDERS.md",
-        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md"
+        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
+        "docs/INTERACTION.md"
       ],
       "callback_symbols": [
         "cui_button_content_fn",
@@ -353,21 +355,23 @@
         "cui_checkbox_source_with_parts",
         "cui_checkbox_with_parts",
         "cui_checkbox_events_with_parts",
-        "cui_bridge_set_design_size"
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
         "cui_selection_indicator_parts"
       ],
       "state_ownership": "Caller retains bool or cui_check_state value; context owns focus.",
       "interaction": "Returns true when the caller-owned value changes.",
-      "usage": "Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame.",
+      "usage": "Pass the current value by pointer and persist preferences in the change branch. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/CONTROL_EVENTS.md",
         "docs/NAMED_SELECTION_INDICATORS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
-        "docs/DESIGN_SIZES.md"
+        "docs/DESIGN_SIZES.md",
+        "docs/INTERACTION.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
@@ -922,9 +926,13 @@
         "cui_bridge_radio_set_tooltip_v1",
         "cui_bridge_radio_set_tab_index_v1",
         "cui_bridge_radio_set_paint_v1",
-        "cui_bridge_set_design_size"
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_control_cursor_v1"
       ],
-      "additional_public_headers": ["include/cui/cui_boolean_events.h", "include/cui/cui_bridge.h"],
+      "additional_public_headers": [
+        "include/cui/cui_boolean_events.h",
+        "include/cui/cui_bridge.h"
+      ],
       "state_types": [
         "cui_radio_group_state",
         "cui_selection_indicator_parts",
@@ -936,7 +944,7 @@
       ],
       "state_ownership": "Keep one selected ID and cui_radio_group_state per group. A controlled standalone radio takes an owner-held bool. The legacy standalone API uses a shared integer. For animated marks, keep zero-initialized cui_radio_group_motion per group or cui_radio_motion per standalone option. For a tooltip, keep one zero-initialized cui_radio_tooltip_state per option in immediate C. The retained C bridge owns its option tooltip state and copies the hint.",
       "interaction": "cui_radio_group resolves controlled callback requests before painting and provides arrow/Home/End navigation with one Tab stop. cui_radio_events sends select-only boolean requests for unchecked options. Legacy standalone functions return true when selection changes. Optional signed tab ordering in immediate C and the retained C bridge keeps the group as one stop.",
-      "usage": "Submit stable unique item IDs. With cui_radio_events, update the bool in the handler and request a frame to show the change. Use cui_radio_group_present or cui_radio_present with motion storage, and schedule its next frame on the host clock. Use cui_radio_group_present_with_content to add descriptions and decorative label content to grouped options. Attach optional tooltips to the standalone presentation or the group item content descriptor. In retained C, use cui_bridge_radio_set_tooltip_v1 with a Radio or direct RadioGroup Item. Use cui_bridge_radio_set_tab_index_v1 on a retained Radio or RadioGroup. Use cui_bridge_radio_set_paint_v1 to set copied layers on a retained Radio, RadioGroup or direct Item. Observe the retained RadioGroup’s selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.",
+      "usage": "Submit stable unique item IDs. With cui_radio_events, update the bool in the handler and request a frame to show the change. Use cui_radio_group_present or cui_radio_present with motion storage, and schedule its next frame on the host clock. Use cui_radio_group_present_with_content to add descriptions and decorative label content to grouped options. Attach optional tooltips to the standalone presentation or the group item content descriptor. In retained C, use cui_bridge_radio_set_tooltip_v1 with a Radio or direct RadioGroup Item. Use cui_bridge_radio_set_tab_index_v1 on a retained Radio or RadioGroup. Use cui_bridge_radio_set_paint_v1 to set copied layers on a retained Radio, RadioGroup or direct Item. Observe the retained RadioGroup’s selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. Retained C can override the pointer cursor between frames. Set the cursor on the standalone control or an individual RadioGroup Item.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
@@ -949,9 +957,13 @@
         "docs/NAMED_SELECTION_INDICATORS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
         "docs/BRIDGE_COMPONENTS.md",
-        "docs/DESIGN_SIZES.md"
+        "docs/DESIGN_SIZES.md",
+        "docs/INTERACTION.md"
       ],
-      "callback_symbols": ["cui_component_boolean_request_fn", "cui_radio_style_fn"],
+      "callback_symbols": [
+        "cui_component_boolean_request_fn",
+        "cui_radio_style_fn"
+      ],
       "scope": "styled frame component",
       "name": "Radio",
       "public_header": "include/cui/cui_components.h",
@@ -1184,21 +1196,23 @@
         "cui_switch",
         "cui_switch_ex",
         "cui_switch_events",
-        "cui_bridge_set_design_size"
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
         "cui_switch_state"
       ],
       "state_ownership": "Caller retains bool value and optional cui_switch_state motion.",
       "interaction": "Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.",
-      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame.",
+      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
-        "docs/DESIGN_SIZES.md"
+        "docs/DESIGN_SIZES.md",
+        "docs/INTERACTION.md"
       ],
       "callback_symbols": [
         "cui_boolean_change_fn"
@@ -1243,19 +1257,21 @@
         "cui_toggle_ex",
         "cui_toggle_events",
         "cui_toggle_group_events",
-        "cui_bridge_set_design_size"
+        "cui_bridge_set_design_size",
+        "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
         "cui_toggle_options"
       ],
       "state_ownership": "Caller retains bool pressed value.",
       "interaction": "Returns activation/change; optional cui_boolean_change_fn receives the requested value.",
-      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame.",
+      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md",
-        "docs/DESIGN_SIZES.md"
+        "docs/DESIGN_SIZES.md",
+        "docs/INTERACTION.md"
       ],
       "callback_symbols": [
         "cui_boolean_change_fn"

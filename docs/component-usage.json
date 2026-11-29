@@ -876,7 +876,7 @@
       ],
       "state_ownership": "Caller owns the target fraction, host clock and optional zero-initialized cui_progress_motion.",
       "interaction": "Presentation only; the extended return reports whether another animation frame is needed.",
-      "usage": "Submit the controlled fraction each frame; use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering. Use cui_bridge_set_design_size for a named size on a retained C node.",
+      "usage": "Submit the controlled fraction each frame. Use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering. Use cui_bridge_set_design_size to size a retained linear Progress node.",
       "docs": [
         "docs/PROGRESS.md",
         "docs/DESIGN_SIZES.md"
@@ -2963,7 +2963,7 @@
       "scope": "styled frame component",
       "name": "Table",
       "public_header": "include/cui/cui_table.h",
-      "composition": "immediate frame submission and retained C Table node",
+      "composition": "immediate frame submission",
       "additional_public_headers": [
         "include/cui/cui_bridge.h"
       ]

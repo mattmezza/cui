@@ -476,7 +476,7 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Presentation only; the extended return reports whether another animation frame is needed.
 
-**Usage:** Submit the controlled fraction each frame; use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering.
+**Usage:** Submit the controlled fraction each frame. Use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering. Use cui_bridge_set_design_size to size a retained linear Progress node.
 
 API: `cui_progress_defaults`, `cui_progress`, `cui_progress_ex`, `cui_progress_circle_defaults`, `cui_progress_circle`. [Public header](../include/cui/cui_components.h); [guide](PROGRESS.md).
 
@@ -584,7 +584,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** Presentation only; child controls provide actions.
 
-**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children.
+**Usage:** Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node.
 
 API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 
@@ -924,7 +924,7 @@ Retained API `cui_bridge_carousel_adjacent_v1`, `cui_bridge_carousel_step_v1`, `
 
 **Interaction:** cui_description_render_fn composes custom values; child controls provide actions.
 
-**Usage:** Submit label/value descriptors each frame; respect the resolved layout width in custom content.
+**Usage:** Submit label/value descriptors each frame; respect the resolved layout width in custom content. Use cui_bridge_set_design_size for a named size on a retained C node.
 
 API: `cui_description_list`. [Public header](../include/cui/cui_description.h); [guide](DESCRIPTION_LIST.md).
 
@@ -1148,7 +1148,7 @@ API: `cui_title_bar`. [Public header](../include/cui/cui_chrome.h); [guide](CHRO
 
 **Interaction:** cui_toolbar_render_fn composes items; cui_toolbar_command.on_activate handles command activation.
 
-**Usage:** Submit command descriptors each frame and perform application actions in on_activate.
+**Usage:** Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node.
 
 API: `cui_toolbar`, `cui_toolbar_command_render`. [Public header](../include/cui/cui_toolbar.h); [guide](TOOLBAR.md).
 
@@ -1214,7 +1214,7 @@ Event API includes: `cui/cui_command_events.h`.
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
 
-**State:** Caller retains allocated model/state, data rows/columns and any borrowed label storage.
+**State:** Caller retains allocated model/state, data rows/columns and any borrowed label storage. The immediate model copies padding overrides by key. Retained C copies them by source index and keeps them on same-count keyed replacement.
 
 **Interaction:** cui_table_result reports interaction; cui_table_label_fn provides accessibility text and cui_table_cell_fn composes visible cells. On Linux, the AccessKit adapter exposes the sort direction and announces published sort changes to AT-SPI. Retained C can configure column resizing and reordering and opt into copied width and order changes in the shared queue. Retained C and all five language bindings can pin a leading prefix in display order. It also supports configurable multi-selection, copied set replacement and exact before/after sets through the collection poll. Python, JavaScript, TypeScript, Go and Rust expose the same set management and optional after-step handling. Retained C, Python, JavaScript, TypeScript, Go and Rust can add sticky numbered row headers and capture activation and context by stable row key. Row mode enables header selection.
 
@@ -1247,7 +1247,7 @@ API: `cui_plot_view`, `cui_plot_axis`, `cui_plot_raster`, `cui_plot_path`, `cui_
 
 **Interaction:** Composition only; child controls handle actions.
 
-**Usage:** Submit sections, rows and cells using balanced begin/end nesting each frame. Set custom_background and background on a row for custom header fills or alternate body rows.
+**Usage:** Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items.
 
 API: `cui_table_begin`, `cui_table_begin_row_ex`, `cui_table_begin_row_checked`, `cui_table_begin_cell`, `cui_table_end`. [Public header](../include/cui/cui_table.h); [guide](TABLE.md).
 

@@ -130,6 +130,27 @@ def check_table_sections(audit):
     assert 'cui_table_caption' in audit.page.locator('#snippet').text_content()
 
 
+def check_table_live_cell(audit):
+    audit.route('Table')
+    cell = audit.page.locator('#accessible').get_by_role('cell', name='3 files in this view')
+    button = cell.get_by_role('button', name='Review files')
+    button.dispatch_event('click')
+    audit.page.wait_for_function('''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        return Array.from({length: e.gallery_count()}, (_, i) => decoder.decode(
+            new Uint8Array(e.memory.buffer, e.gallery_command_text(i),
+                           e.gallery_command_length(i)))).includes('Review requests: 1');
+    }''')
+    action = audit.target('Review files', 1)
+    audit.tap(action)
+    assert any('Review requests: 2' == line for line in audit.texts())
+    audit.configure('disabled', True)
+    assert button.is_disabled()
+    audit.tap(action)
+    assert any('Review requests: 2' == line for line in audit.texts())
+    audit.configure('disabled', False)
+
+
 def check_table_cell_style(audit):
     audit.route('Table')
     ready = audit.target('Ready', 28, lambda target: target['f'][22:24] == [2, 2])
@@ -490,6 +511,7 @@ def main():
    check_table_spans(appearance)
    check_table_cell_style(appearance)
    check_table_sections(appearance)
+   check_table_live_cell(appearance)
    check_data_table_appearance(appearance)
    check_data_table_padding(appearance)
    check_pinned_data_table(appearance)

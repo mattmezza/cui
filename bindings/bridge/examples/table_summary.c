@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,28 @@ static cui_bridge_node row(cui_bridge_app *app, cui_bridge_node table, const cha
         (void)child(app, item, CUI_BRIDGE_ITEM, cell_key, values[i]);
     }
     return item;
+}
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node review, caption;
+    bool reviewed;
+} review_actions;
+
+static cui_bridge_status handle_actions(void *user) {
+    review_actions *actions = user;
+    cui_bridge_event event;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_event(actions->app, &event)) == CUI_BRIDGE_OK) {
+        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == actions->review.slot &&
+            event.node.generation == actions->review.generation) {
+            status = cui_bridge_set_text(actions->app, actions->caption, "Review queued");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            actions->reviewed = true;
+        }
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
 
 int main(int argc, char **argv) {
@@ -118,26 +141,41 @@ int main(int argc, char **argv) {
     };
     require(cui_bridge_table_set_cell_style_v1(app, message, &summary_style));
     cui_bridge_node summary_content;
-    require(
-        cui_bridge_table_cell_content_create_v1(app, message, "summary-content", &summary_content));
+    require(cui_bridge_table_cell_live_content_create_v1(app, message, "summary-content",
+                                                         &summary_content));
     require(cui_bridge_set_gap(app, summary_content, 8));
     (void)child(app, summary_content, CUI_BRIDGE_BADGE, "summary-badge", "Review");
     (void)child(app, summary_content, CUI_BRIDGE_LABEL, "summary-label", "1 of 3 files approved");
 
+    cui_bridge_node review =
+        child(app, summary_content, CUI_BRIDGE_BUTTON, "review", "Review files");
+    require(cui_bridge_set_design_size(app, review, CUI_BRIDGE_SIZE_XS));
+    review_actions actions = {.app = app, .review = review, .caption = caption};
     if (font)
-        status = cui_bridge_run(app, NULL, NULL);
+        status = cui_bridge_run(app, handle_actions, &actions);
     else {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect bounds;
         cui_bridge_rect merged;
-        cui_bridge_rect content, footnote;
+        cui_bridge_rect content, footnote, button;
         require(cui_bridge_node_bounds(app, draft, &bounds));
         require(cui_bridge_node_bounds(app, message, &merged));
         require(cui_bridge_node_bounds(app, summary_content, &content));
         require(cui_bridge_node_bounds(app, caption, &footnote));
+        require(cui_bridge_node_bounds(app, review, &button));
         if (bounds.height != 40 || merged.width != 480 || content.width != 460 ||
-            footnote.y < merged.y + merged.height)
+            footnote.y < merged.y + merged.height || button.width <= 0 ||
+            button.x + button.width > content.x + content.width)
             status = CUI_BRIDGE_INVALID_STATE;
+        if (status == CUI_BRIDGE_OK) {
+            float x = button.x + button.width / 2, y = button.y + button.height / 2;
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
+            require(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+            require(cui_bridge_step(app, .016f));
+            status = handle_actions(&actions);
+            if (status == CUI_BRIDGE_OK && !actions.reviewed)
+                status = CUI_BRIDGE_INVALID_STATE;
+        }
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

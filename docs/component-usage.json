@@ -2958,6 +2958,7 @@
         "cui_bridge_table_set_part_style_v1",
         "cui_bridge_table_get_part_style_v1",
         "cui_bridge_table_cell_content_create_v1",
+        "cui_bridge_table_cell_live_content_create_v1",
         "cui_bridge_table_section_create_v1",
         "cui_bridge_table_caption_create_v1",
         "cui_bridge_set_design_size"
@@ -2965,7 +2966,7 @@
       "state_types": [],
       "state_ownership": "Caller owns row/cell hierarchy and data; no retained table model is required.",
       "interaction": "Composition only; child controls handle actions.",
-      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name. Use cui_bridge_table_section_create_v1 for explicit Header, Body and Footer groups and cui_bridge_table_caption_create_v1 for a caption below the grid. Use the checked immediate styled APIs or cui_bridge_table_set_part_style_v1 for paint on each table part.",
+      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name. Use cui_bridge_table_section_create_v1 for explicit Header, Body and Footer groups and cui_bridge_table_caption_create_v1 for a caption below the grid. Use the checked immediate styled APIs or cui_bridge_table_set_part_style_v1 for paint on each table part. Use cui_bridge_table_cell_live_content_create_v1 for in-flow controls that keep their own events and focus.",
       "docs": [
         "docs/TABLE.md"
       ],

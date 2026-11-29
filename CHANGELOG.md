@@ -14,6 +14,9 @@
   caption. Retained text colors inherit within the table. The C review queue
   and gallery show section paint and per-cell styling in the same grid.
 
+- Retained C Table cells can mount live in-flow controls with standard events.
+  The review queue and gallery show a Button inside a merged Footer cell.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

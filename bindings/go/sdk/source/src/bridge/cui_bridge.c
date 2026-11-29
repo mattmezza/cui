@@ -762,6 +762,22 @@ static bool bridge_passive_content_kind(uint32_t kind) {
     }
 }
 
+static bool bridge_live_table_content_kind(uint32_t kind) {
+    switch (kind) {
+    case CUI_BRIDGE_BUTTON:
+    case CUI_BRIDGE_CHECKBOX:
+    case CUI_BRIDGE_SWITCH:
+    case CUI_BRIDGE_TOGGLE:
+    case CUI_BRIDGE_SLIDER:
+    case CUI_BRIDGE_INPUT:
+    case CUI_BRIDGE_NUMBER_INPUT:
+    case CUI_BRIDGE_RATING:
+        return true;
+    default:
+        return bridge_passive_content_kind(kind);
+    }
+}
+
 uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t kind) {
     switch (kind) {
     case CUI_BRIDGE_BUTTON:
@@ -2040,7 +2056,11 @@ enum {
     BRIDGE_SIDEBAR_SLOT_BASE = 34,
     BRIDGE_TABLE_PART_BASE = BRIDGE_SIDEBAR_SLOT_BASE + CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1
 };
-enum { BRIDGE_TABLE_CAPTION = CUI_BRIDGE_TABLE_SECTION_FOOTER_V1 + 1 };
+enum {
+    BRIDGE_TABLE_CAPTION = CUI_BRIDGE_TABLE_SECTION_FOOTER_V1 + 1,
+    BRIDGE_TABLE_LIVE_CELL_CONTENT = BRIDGE_TABLE_PART_BASE + BRIDGE_TABLE_CAPTION + 1
+};
+enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
 
 static bool bridge_table_section(const cui_bridge_node_record *part) {
     return part->table_part && part->table_part < BRIDGE_TABLE_CAPTION;
@@ -2093,12 +2113,18 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bool root = parent.slot == 0 && parent.generation == 0;
     bool data_table_content = slot_tag == BRIDGE_DATA_TABLE_CONTENT;
-    bool table_content = data_table_content || slot_tag == BRIDGE_TABLE_CELL_CONTENT;
+    uint8_t table_content = slot_tag == BRIDGE_TABLE_LIVE_CELL_CONTENT ? BRIDGE_TABLE_CONTENT_LIVE
+                            : data_table_content || slot_tag == BRIDGE_TABLE_CELL_CONTENT
+                                ? BRIDGE_TABLE_CONTENT_PASSIVE
+                                : 0;
     uint32_t sidebar_role =
         slot_tag > BRIDGE_SIDEBAR_SLOT_BASE && slot_tag <= BRIDGE_TABLE_PART_BASE
             ? slot_tag - BRIDGE_SIDEBAR_SLOT_BASE
             : 0;
-    uint32_t table_part = slot_tag > BRIDGE_TABLE_PART_BASE ? slot_tag - BRIDGE_TABLE_PART_BASE : 0;
+    uint32_t table_part =
+        slot_tag > BRIDGE_TABLE_PART_BASE && slot_tag < BRIDGE_TABLE_LIVE_CELL_CONTENT
+            ? slot_tag - BRIDGE_TABLE_PART_BASE
+            : 0;
     uint32_t dialog_role =
         slot_tag > BRIDGE_DIALOG_SLOT_BASE && slot_tag < BRIDGE_DATA_TABLE_CONTENT
             ? slot_tag - BRIDGE_DIALOG_SLOT_BASE
@@ -2124,7 +2150,10 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         if (p->table_part == BRIDGE_TABLE_CAPTION ||
             (p->kind == CUI_BRIDGE_TABLE && !table_part && bridge_table_has_sections(app, p)))
             return CUI_BRIDGE_INVALID_STATE;
-        if (p->table_content && !bridge_passive_content_kind(kind))
+        if ((p->table_content == BRIDGE_TABLE_CONTENT_PASSIVE &&
+             !bridge_passive_content_kind(kind)) ||
+            (p->table_content == BRIDGE_TABLE_CONTENT_LIVE &&
+             !bridge_live_table_content_kind(kind)))
             return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ROOT_VIEW)
             return CUI_BRIDGE_INVALID_STATE;
@@ -2367,7 +2396,9 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .notification_slot_role = (uint8_t)notification_role,
         .sidebar_slot_role = (uint8_t)sidebar_role,
         .table_part = (uint8_t)table_part,
-        .table_content = table_content || (p && p->table_content),
+        .table_content = table_content ? table_content
+                         : p           ? p->table_content
+                                       : 0,
         .gap = dialog_role == CUI_BRIDGE_DIALOG_FOOTER_V1 ? 8 : 0,
         .owner = app,
         .own_slot = slot,
@@ -5476,7 +5507,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     node->disabled = disabled != 0;
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
         node->notification_slot_role || node->sidebar_slot_role ||
-        node->kind == CUI_BRIDGE_SIDEBAR || node->dialog)
+        node->kind == CUI_BRIDGE_SIDEBAR || node->dialog ||
+        node->table_content == BRIDGE_TABLE_CONTENT_LIVE)
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table)
         bridge_data_table_clear_load_more(node->data_table);
@@ -8644,9 +8676,9 @@ static const cui_bridge_node_record *bridge_table_cell_content(const cui_bridge_
     return NULL;
 }
 
-cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bridge_app *app,
+static cui_bridge_status bridge_table_cell_content_create(cui_bridge_app *app,
                                                           cui_bridge_node handle,
-                                                          const char *key_utf8,
+                                                          const char *key_utf8, uint32_t slot_tag,
                                                           cui_bridge_node *out_slot) {
     cui_bridge_node_record *cell;
     cui_bridge_status status = bridge_static_table_cell(app, handle, &cell);
@@ -8656,8 +8688,23 @@ cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bridge_app *app,
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (bridge_table_cell_content(app, cell))
         return CUI_BRIDGE_INVALID_STATE;
-    return bridge_node_create(app, handle, CUI_BRIDGE_ROW, key_utf8, BRIDGE_TABLE_CELL_CONTENT,
-                              out_slot);
+    return bridge_node_create(app, handle, CUI_BRIDGE_ROW, key_utf8, slot_tag, out_slot);
+}
+
+cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle,
+                                                          const char *key_utf8,
+                                                          cui_bridge_node *out_slot) {
+    return bridge_table_cell_content_create(app, handle, key_utf8, BRIDGE_TABLE_CELL_CONTENT,
+                                            out_slot);
+}
+
+cui_bridge_status cui_bridge_table_cell_live_content_create_v1(cui_bridge_app *app,
+                                                               cui_bridge_node handle,
+                                                               const char *key_utf8,
+                                                               cui_bridge_node *out_slot) {
+    return bridge_table_cell_content_create(app, handle, key_utf8, BRIDGE_TABLE_LIVE_CELL_CONTENT,
+                                            out_slot);
 }
 
 cui_bridge_status cui_bridge_table_set_cell_span_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -8834,17 +8881,19 @@ static void bridge_table_row_paint(const cui_bridge_table_row_style_v1 *style, u
     }
 }
 
-static void bridge_render_passive_table_content(cui_bridge_app *app,
-                                                const cui_bridge_node_record *slot,
-                                                cui_align alignment, cui_color tint) {
+static void bridge_render_table_content(cui_bridge_app *app, const cui_bridge_node_record *slot,
+                                        cui_align alignment, cui_color tint) {
+    const bool live = slot->table_content == BRIDGE_TABLE_CONTENT_LIVE;
     cui_color previous = app->theme.text;
     app->theme.text = tint;
     cui_begin_box(app->ui, slot->id,
                   (cui_box){.row = true,
-                            .inert = true,
+                            .inert = !live,
                             .clip = true,
-                            .width = -1,
-                            .height = -1,
+                            .width = live ? 1 : -1,
+                            .height = live ? 1 : -1,
+                            .width_percent = live,
+                            .height_percent = live,
                             .align_x = alignment,
                             .align_y = CUI_ALIGN_CENTER,
                             .gap = slot->gap});
@@ -8941,13 +8990,14 @@ static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_
                 break;
             }
             const cui_bridge_node_record *content = bridge_table_cell_content(app, cell_node);
+            if (content && content->table_content == BRIDGE_TABLE_CONTENT_LIVE)
+                cui_core_clip_semantic_descendants(app->ui, cell_node->id);
             if (content && content->first_child)
-                bridge_render_passive_table_content(app, content,
-                                                    align == CUI_TABLE_ALIGN_RIGHT ? CUI_ALIGN_END
-                                                    : align == CUI_TABLE_ALIGN_CENTER
-                                                        ? CUI_ALIGN_CENTER
-                                                        : CUI_ALIGN_START,
-                                                    row_text);
+                bridge_render_table_content(app, content,
+                                            align == CUI_TABLE_ALIGN_RIGHT    ? CUI_ALIGN_END
+                                            : align == CUI_TABLE_ALIGN_CENTER ? CUI_ALIGN_CENTER
+                                                                              : CUI_ALIGN_START,
+                                            row_text);
             else if (node->size)
                 cui_text_with_line_height(app->ui, cui_string(cell_node->text),
                                           layout->metrics.font_size, foreground,
@@ -9218,11 +9268,11 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
         }
         return;
     }
-    bridge_render_passive_table_content(app, slot,
-                                        slot->data_table_region > BRIDGE_DATA_TABLE_MAX_COLUMNS
-                                            ? CUI_ALIGN_CENTER
-                                            : CUI_ALIGN_START,
-                                        tint);
+    bridge_render_table_content(app, slot,
+                                slot->data_table_region > BRIDGE_DATA_TABLE_MAX_COLUMNS
+                                    ? CUI_ALIGN_CENTER
+                                    : CUI_ALIGN_START,
+                                tint);
 }
 
 static void bridge_data_table_paint_header(cui_context *ui, const cui_theme *theme, void *user,

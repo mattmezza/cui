@@ -700,7 +700,13 @@ if (cui_table_begin_section_styled_v1(ui, footer, &theme, CUI_TABLE_SECTION_FOOT
         cui_table_begin_cell_spanning_v1(ui, cui_id_from(ui, "files-summary"), &theme,
             (cui_table_cell_options){.width = span_width, .height = 32,
                 .name = summary, .parent = total, .row_index = 4, .column_index = 1}, 2)) {
+        cui_begin_box(ui, 0, (cui_box){.row = true, .gap = 10, .align_y = CUI_ALIGN_CENTER});
         cui_text(ui, summary, theme.font_size, theme.accent_foreground);
+        if (cui_button_ex(ui, cui_id_from(ui, "review-files"), &theme, cui_string("Review files"),
+                (cui_button_options){.size = CUI_CONTROL_XSMALL})) {
+            /* Handle review using the Button's ordinary activation. */
+        }
+        cui_end_box(ui);
         cui_table_end(ui); /* Summary cell */
     }
     cui_table_end(ui); /* Footer row */
@@ -1503,7 +1509,8 @@ function syncSemantics(){
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
   const dropdownLink=selected.name==='DropdownButton'&&role==='link';
   const treeControl=['Tree','Sidebar'].includes(selected.name)&&(role==='treeitem'||role==='button');
-  const tableControl=selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role);
+  const tableControl=(selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role))||
+   (selected.name==='Table'&&role==='button');
   if((orderedFocus&&!activeMirror||choiceRow||dropdownLink||treeControl||tableControl)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{

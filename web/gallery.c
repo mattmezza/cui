@@ -2815,6 +2815,7 @@ static cui_table_selection table_selection[64];
 static bool table_pinned, table_actions, table_selection_locked, table_source_sort = true;
 static bool table_story_disabled;
 static bool table_custom_header = true, table_striped = true, table_merged_cells, table_part_styles;
+static unsigned table_review_requests;
 typedef enum {
     TABLE_BASIC,
     TABLE_COMPOSED,
@@ -6996,6 +6997,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .design_size = design_size},
                         span, styled ? &cell_style : NULL)) {
                     bool review = table_merged_cells && r == 2 && c == 1;
+                    if (footer)
+                        cui_begin_box(
+                            ui, 0, (cui_box){.row = true, .gap = 10, .align_y = CUI_ALIGN_CENTER});
                     if (review) {
                         cui_begin_box(
                             ui, 0,
@@ -7011,6 +7015,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                         cui_text(ui, label, t.font_size, cell_foreground);
                     if (review)
                         cui_end_box(ui);
+                    if (footer) {
+                        if (cui_button_ex(
+                                ui, cui_id_from(ui, "table-review-files"), &t,
+                                cui_string("Review files"),
+                                (cui_button_options){
+                                    .size = CUI_CONTROL_XSMALL,
+                                    .height = fmaxf(1, fminf(22, cell_height - 2 * padding)),
+                                    .disabled = disabled != 0}))
+                            ++table_review_requests;
+                        cui_end_box(ui);
+                    }
                     cui_table_end(ui);
                 }
                 c += span;
@@ -7025,6 +7040,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         cui_table_end(ui);
         cui_scrollable_end(ui, scroll_id, &t, &table_composition_scroll, table_scroll);
+        if (table_review_requests) {
+            char status[48];
+            snprintf(status, sizeof status, "Review requests: %u", table_review_requests);
+            cui_label(ui, &t, cui_string(status));
+        }
         break;
     }
     case 48: {

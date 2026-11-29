@@ -265,7 +265,7 @@ cmake --build build --target bridge_table_summary_example
 The first run checks geometry headlessly. The native command opens a review
 queue with mixed column widths, a custom header, alternating rows and a
 caption. Its Footer has a styled summary cell that spans the full width
-and contains a Badge and a Label.
+and contains a Badge, a Label and a live Review files Button.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
 ### Compose a heading or body cell
@@ -297,6 +297,37 @@ Deleting the cell also deletes that subtree. Content is passive and the
 cell supplies its accessible name. Use the owner thread between steps.
 The complete [review queue](../bindings/bridge/examples/table_summary.c)
 includes a `require` helper that checks each bridge status.
+
+### Put live controls in a cell
+
+Use `cui_bridge_table_cell_live_content_create_v1` on a heading or body
+cell Item. Add an ordinary control to the returned Row and use that
+control's standard event and value APIs.
+
+```c
+cui_bridge_node content, review;
+require(cui_bridge_set_text(app, cell, "1 of 3 files approved"));
+require(cui_bridge_table_cell_live_content_create_v1(app, cell, "review-content", &content));
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_BUTTON, "review", &review));
+require(cui_bridge_set_text(app, review, "Review files"));
+require(cui_bridge_set_design_size(app, review, CUI_BRIDGE_SIZE_XS));
+```
+
+After each step, poll the Button's activation by its own handle. The
+[review queue](../bindings/bridge/examples/table_summary.c) updates the
+caption after the Button receives a click. It also runs without a display
+and exercises the same action. The WASM Table preview shows the equivalent
+immediate C composition.
+
+The live slot accepts the display kinds listed above plus Button, Checkbox,
+Switch, Toggle, Slider, Input, NumberInput and Rating. The slot or its nested
+Rows and Columns lay out controls within the cell's padding and alignment.
+An Item supplies the cell name and any visible controls have their own
+names and focus stops. A control fully clipped by the cell leaves the
+completed focus and accessibility snapshot. Queued input uses the previous
+painted geometry, following the normal frame contract. Each cell accepts
+one live or passive slot. These helpers are available in C. Popups and
+nested viewports remain outside the retained cell contract.
 
 ## Virtual DataTable
 

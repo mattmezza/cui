@@ -27,9 +27,9 @@ is unused.
 Implicit rendering of legacy children would change existing applications.
 DataTable's keyed address would duplicate the Table Item handle and impose a
 separate lookup. A callback would reintroduce borrowed frame lifetimes into
-the retained tree. Interactive retained control insertion and explicit
-retained section/footer structure require their own layout and semantics
-contracts. Language facades are follow-up.
+the retained tree. See the later [live cell content](RETAINED_TABLE_LIVE_CONTENT.md) and
+[section and footer](RETAINED_TABLE_SECTIONS.md) contracts. Language facades
+are follow-up.
 
 Verify compound heading and body paint, style insets, resize and span geometry,
 one cell name with no extra focus target, and restoration when content leaves.

@@ -1535,6 +1535,9 @@ bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
 /* Final named box from the latest successful layout only. The box need not
  * have semantics. Missing, inert and layout-only boxes produce no bounds. */
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* Opt the current clipped box's descendants into geometry-based omission.
+ * Stops at this box's clip so ancestor scroll reveal keeps its normal policy. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -8631,6 +8634,7 @@ typedef struct {
     bool hover_hitbox;
     size_t prepaint;
     bool clip, layout_only, inert, scrollbar_hidden;
+    bool semantic_clip_root, within_semantic_clip;
     int16_t layer;
     float opacity;
     uint32_t paint_root;
@@ -11299,6 +11303,8 @@ static void cui_core_begin_box(cui_context *ui, cui_id id, cui_box b, const cui_
         .focus_scope = ui->focus_depth ? ui->focus_stack[ui->focus_depth - 1] : SIZE_MAX,
         .prepaint = SIZE_MAX,
         .clip = b.clip,
+        .within_semantic_clip = parent != SIZE_MAX && (ui->nodes[parent].semantic_clip_root ||
+                                                       ui->nodes[parent].within_semantic_clip),
         .layout_only = layout_only,
         .inert = inert,
         .layer = layer,
@@ -11411,6 +11417,15 @@ float cui_core_prior_scroll_x(const cui_context *ui, cui_id id, float fallback) 
     const cui_core_scroll_x *scroll = cui_core_scroll_x_find(ui, id);
     return scroll && scroll->plan.submitted == fallback ? scroll->applied : fallback;
 }
+void cui_core_clip_semantic_descendants(cui_context *ui, cui_id id) {
+    if (!cui_core_mutation(ui) || !cui_frame_is_submitting(ui) || !ui->depth ||
+        ui->overflow_depth || !ui->opened[ui->depth - 1] || !id)
+        return;
+    cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
+    if (node->id == id && node->clip)
+        node->semantic_clip_root = true;
+}
+
 void cui_core_project_scroll_x(cui_context *ui, cui_id id, cui_scroll_x_projection plan) {
     if (!cui_core_mutation(ui) || !ui || !ui->in_frame || !ui->depth || ui->overflow_depth ||
         !ui->opened[ui->depth - 1] || !id || !isfinite(plan.seed) || !isfinite(plan.text_width) ||
@@ -13165,7 +13180,7 @@ void cui_prepaint_request_frame(cui_prepaint_writer *writer) {
     if (cui_core_writer(writer))
         writer->ui->dirty = true;
 }
-static cui_rect cui_core_prepaint_intersection(cui_rect a, cui_rect b) {
+static cui_rect cui_core_rect_intersection(cui_rect a, cui_rect b) {
     float x = fmaxf(a.x, b.x), y = fmaxf(a.y, b.y);
     return (cui_rect){x, y, fmaxf(0, fminf(a.x + a.w, b.x + b.w) - x),
                       fmaxf(0, fminf(a.y + a.h, b.y + b.h) - y)};
@@ -13211,8 +13226,8 @@ static void cui_core_prepaint_prepare(cui_context *ui, Clay_RenderCommandArray c
         if (parent != SIZE_MAX)
             g->clip = ui->geometry[parent].clip;
         if (ui->nodes[i].clip)
-            g->clip = cui_core_prepaint_intersection(g->clip, g->bounds);
-        g->visible = cui_core_prepaint_intersection(g->bounds, g->clip);
+            g->clip = cui_core_rect_intersection(g->clip, g->bounds);
+        g->visible = cui_core_rect_intersection(g->bounds, g->clip);
         if (g->found && g->modal_allowed && !ui->nodes[i].layout_only &&
             ui->nodes[i].hover_hitbox && cui_core_pointer_available(ui) &&
             cui_core_inside(g->visible, ui->pointer_x, ui->pointer_y) &&
@@ -15025,6 +15040,23 @@ cui_core_commands_done:
         if (node != SIZE_MAX && (ui->nodes[node].inert || ui->nodes[node].layout_only ||
                                  ui->nodes[node].scrollbar_hidden))
             continue;
+        if (node != SIZE_MAX && ui->nodes[node].within_semantic_clip) {
+            Clay_BoundingBox box = Clay_GetElementData((Clay_ElementId){.id = folded}).boundingBox;
+            cui_rect area = {box.x, box.y, box.width, box.height};
+            for (size_t n = node; n != SIZE_MAX; n = ui->nodes[n].parent) {
+                const cui_core_box_node *current = &ui->nodes[n];
+                if (current->clip) {
+                    Clay_BoundingBox clip =
+                        Clay_GetElementData((Clay_ElementId){.id = current->clay_id}).boundingBox;
+                    area = cui_core_rect_intersection(
+                        area, (cui_rect){clip.x, clip.y, clip.width, clip.height});
+                }
+                if (current->semantic_clip_root && !current->within_semantic_clip)
+                    break;
+            }
+            if (!(area.w > 0 && area.h > 0))
+                continue;
+        }
         if (ui->numeric)
             ui->numeric->masks[visible] = ui->numeric->masks[i];
         if (ui->semantic_text_values)

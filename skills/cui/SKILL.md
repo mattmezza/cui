@@ -1086,6 +1086,10 @@ for per-cell paint and physical insets. The span and column layout stay intact.
 Use `cui_bridge_table_cell_content_create_v1` for a passive Row inside a retained
 heading or body cell. The Item text supplies its accessible name and default
 label. See `docs/TABLE.md#compose-a-heading-or-body-cell`.
+For interactive children use `cui_bridge_table_cell_live_content_create_v1`.
+Create supported in-flow controls in the Row and poll each child's normal
+events. A cell accepts one slot. See `docs/TABLE.md#put-live-controls-in-a-cell`.
+
 Use `cui_bridge_table_section_create_v1` and
 `cui_bridge_table_caption_create_v1` to make a grouped retained Table with a
 text caption. Choose flat rows or explicit sections. See

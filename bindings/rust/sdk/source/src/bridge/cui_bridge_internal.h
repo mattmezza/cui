@@ -205,7 +205,8 @@ typedef struct {
     int radio_tab_index;
     cui_text_defaults text_defaults;
     uint8_t button_focus_mode, button_group_mode;
-    bool button_group_vertical, table_content;
+    bool button_group_vertical;
+    uint8_t table_content;
     uint16_t data_table_region;
     uint32_t data_table_row_key;
     cui_scrollbar_style *scrollbar_style;

@@ -6,4 +6,7 @@
 /* Final named box from the latest successful layout only. The box need not
  * have semantics. Missing, inert and layout-only boxes produce no bounds. */
 bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* Opt the current clipped box's descendants into geometry-based omission.
+ * Stops at this box's clip so ancestor scroll reveal keeps its normal policy. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id);
 #endif

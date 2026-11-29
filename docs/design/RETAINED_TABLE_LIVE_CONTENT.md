@@ -22,8 +22,9 @@ Dedicated binding helpers are follow-up.
 
 Render the live Row in the same aligned, padded and clipped cell area. Core's
 existing semantic ancestry makes visible controls descendants of their cell.
-Opt this Row into suppressing fully clipped semantic descendants in the
-completed geometry snapshot. A partly visible control keeps its intersected
+Opt the cell's clip into suppressing fully clipped semantic descendants in
+the completed geometry snapshot. The live Row also clips within the padded
+content box. A partly visible control keeps its intersected
 pointer target. A fully clipped descendant is omitted, clears focus under
 the existing omission rule and cannot receive a new action through the
 published snapshot. This uses the existing frame timing. Input already

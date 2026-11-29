@@ -203,6 +203,9 @@ subsets keep their compatibility checks and documented limitations.
    Enter validation and copied change evidence. The gallery shows the same
    composition and its C usage. Typed ranges and binding wrappers remain open.
    [Typed date entry](docs/DATE_LOCALE_YEAR.md#let-users-type-a-date)
+   ColorPicker has an HSLA entry model. The palette and hex popup is at the
+   design checkpoint, with implementation and WASM validation still open.
+   [ColorPicker popup design](docs/design/COLOR_PICKER_POPUP_DESIGN.md)
    Retained C and all five bindings can poll for Menu and DropdownButton Item
    activations on the existing queue. All five builders also offer typed
    callbacks with legacy Change fallback.

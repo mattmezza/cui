@@ -331,7 +331,9 @@ bool cui_notification_stack_geometry(const float *heights, size_t count, size_t 
         bottom ? expanded - newer - 14 * rank - heights[index] : newer + 14 * rank, rank};
     return true;
 }
-bool cui_notification_system_click(cui_notification_state *s, cui_notification_id id, double now) {
+bool cui_notification_system_click_observe(cui_notification_state *s, cui_id owner,
+                                           cui_notification_id id, double now,
+                                           cui_notification_activation_handler handler) {
     if (!s || !cui_status_notification_time(now) || !cui_notification_settings_valid(s->settings))
         return false;
     for (size_t i = 0; i < s->system_count; i++)
@@ -342,9 +344,21 @@ bool cui_notification_system_click(cui_notification_state *s, cui_notification_i
             cui_notification_dismiss(s, id, now);
             if (n.on_click)
                 n.on_click(n.user, id);
+            if (owner && handler.fn) {
+                cui_notification_activation_event event = {
+                    .id = id, .kind = CUI_NOTIFICATION_ACTIVATION_SYSTEM, .activation_count = 1};
+                cui_component_event_init(&event.metadata, CUI_COMPONENT_EVENT_ACTIVATE, owner,
+                                         CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+                handler.fn(handler.user, &event);
+            }
             return true;
         }
     return false;
+}
+
+bool cui_notification_system_click(cui_notification_state *s, cui_notification_id id, double now) {
+    return cui_notification_system_click_observe(s, 0, id, now,
+                                                 (cui_notification_activation_handler){0});
 }
 
 /* Loading primitives deliberately expose scheduling instead of a perpetual

@@ -3116,6 +3116,17 @@
             "docs/STATUS_COMPONENTS.md"
           ],
           "scope": "C reports pointer-free completed close with the exact logical ID, explicit or timeout cause and completion frame where available. Tests cover ordered batches, callback-driven Base replacement, paused clocks, system-only exclusion, inert submission and keyboard dismissal through the gallery. Retained builders keep the existing queued Close."
+        },
+        {
+          "name": "copied C events for built-in Notification activation and recognized system responses",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_status.c",
+            "tests/unit/test_root.c",
+            "tests/web/test_browser.py",
+            "docs/STATUS_COMPONENTS.md"
+          ],
+          "scope": "Observers report admitted card, action and Close with pointer, key and accessibility evidence for exact input and a count for batched input. Headless tests exercise existing legacy coalescing, action-driven dismissal, inert and omitted input, and later completed close. Base reports recognized system responses with no source claim. Root forwards exact control events. Chromium exercises action and dismissal through the WASM preview."
         }
       ],
       "upstream_doc": {

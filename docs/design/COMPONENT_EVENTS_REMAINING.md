@@ -57,7 +57,7 @@ full-family verification. Each family links its authoritative public header.
 | [Marker](../../include/cui/cui_status.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [Message](../../include/cui/cui_message.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [MessageScroller](../../include/cui/cui_message.h) | A | [MESSAGE_EVENTS](../MESSAGE_EVENTS.md): Base/Styled exact double-offset and following-tail observers after legacy composition; explicit mutators and deferred bounds remain outside call-local notification. |
-| [Notification](../../include/cui/cui_status.h) | T | Retained descriptor click/action/close callbacks with typed ID and host send/retract operations. Descriptor strings/users survive use. Named slots in retained C and all five language bindings keep ordinary child events and owner Close. The same paths support card shadows. [Base, Styled and Root](../STATUS_COMPONENTS.md#observe-completed-closes-in-c) deliver copied completed in-app close events with exact IDs and explicit or timeout cause. The current typed observer covers completion. Standard activation and system intake retain their legacy hooks. [Composition guide](../NOTIFICATION_COMPOSITION.md) |
+| [Notification](../../include/cui/cui_status.h) | A | [Base, Styled and Root](../STATUS_COMPONENTS.md#observe-activations-in-c) observe built-in card, action, and Close activation, recognized system responses and completed in-app removals. Custom children own their events. The geometry-based middle shortcut shares completed close. Retained C and language builders keep their existing queues. |
 | [Pagination](../../include/cui/cui_numeric.h) | A | [NUMERIC_SELECTION_EVENTS](../NUMERIC_SELECTION_EVENTS.md): Aggregate applied page. Styled ellipsis jumps use the Menu activation index in the existing ordered reducer. Opening and dismissal leave the page unchanged. |
 | [Progress](../../include/cui/cui_components.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [Radio](../../include/cui/cui_components.h) | A | [SELECTION_EVENTS](../SELECTION_EVENTS.md): RadioGroup Base/Styled transitions. [BOOLEAN_EVENTS](../BOOLEAN_EVENTS.md#standalone-radio) covers Base/Styled standalone typed requests. |
@@ -124,7 +124,7 @@ HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
 HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar, Focus Trap and
 TextView retain the documented typed/host/composition exceptions. Current
-classification is A47, N18, H8, T5, G0 across exactly 78 families. This is a
+classification is A48, N18, H8, T4, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

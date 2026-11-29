@@ -778,6 +778,71 @@ static void notification_close_observation(void) {
     assert(log.count == 2 && result.removed == 2 && log.events[0].id.key == 1);
 }
 
+typedef struct {
+    cui_notification_state *state;
+    cui_notification_activation_event events[8];
+    char trace[24];
+    size_t count, length, closes;
+    double dismiss_at;
+} notification_activation_log;
+static void trace_notification(notification_activation_log *log, char stage) {
+    assert(log->length < sizeof log->trace);
+    log->trace[log->length++] = stage;
+}
+static void record_activation(void *user, const cui_notification_activation_event *event) {
+    notification_activation_log *log = user;
+    assert(log->count < sizeof log->events / sizeof *log->events);
+    trace_notification(log, 'E');
+    log->events[log->count++] = *event;
+}
+static bool send_system_notice(void *user, const cui_notification *notice) {
+    assert(notice->id.key == 600);
+    trace_notification(user, 'S');
+    return true;
+}
+static void activate_system_notice(void *user, cui_notification_id id) {
+    notification_activation_log *log = user;
+    assert(id.key == 600 && log->state->system_count == 1);
+    trace_notification(log, 'H');
+}
+static void retract_system_notice(void *user, cui_notification_id id) {
+    notification_activation_log *log = user;
+    assert(id.key == 600 && log->state->system_count == 0);
+    trace_notification(log, 'R');
+}
+static void click_system_notice(void *user, cui_notification_id id) {
+    notification_activation_log *log = user;
+    assert(id.key == 600 && log->state->entries[0].phase == CUI_NOTIFICATION_ENDING);
+    trace_notification(log, 'C');
+}
+static void notification_system_observation(void) {
+    cui_notification_entry entry;
+    cui_notification_state state;
+    notification_activation_log log = {.state = &state};
+    cui_notification_host host = {send_system_notice, retract_system_notice, activate_system_notice,
+                                  &log};
+    assert(cui_notification_init(&state, &entry, 1, cui_notification_settings_default(), host));
+    cui_notification notice = cui_notification_default();
+    notice.id = (cui_notification_id){UINT64_MAX, 600};
+    notice.custom_delivery = true;
+    notice.delivery = CUI_NOTIFICATION_BOTH;
+    notice.on_click = click_system_notice;
+    notice.user = &log;
+    assert(cui_notification_push(&state, notice, 0));
+    cui_notification_activation_handler handler = {record_activation, &log};
+    assert(!cui_notification_system_click_observe(&state, 900, (cui_notification_id){0, 600}, .5,
+                                                  handler));
+    assert(log.count == 0 && log.length == 1 && state.system_count == 1);
+    assert(cui_notification_system_click_observe(&state, 900, notice.id, .5, handler));
+    assert(!cui_notification_system_click_observe(&state, 900, notice.id, .5, handler));
+    assert(log.count == 1 && log.length == 5 && !memcmp(log.trace, "SHRCE", 5));
+    assert(state.count == 1 && entry.phase == CUI_NOTIFICATION_ENDING && !state.system_count);
+    assert(log.events[0].kind == CUI_NOTIFICATION_ACTIVATION_SYSTEM);
+    assert(log.events[0].id.type == UINT64_MAX && log.events[0].id.key == 600);
+    assert(log.events[0].activation_count == 1 && !log.events[0].trigger);
+    assert(log.events[0].metadata.target == 900 && !log.events[0].metadata.flags);
+    assert(log.events[0].metadata.kind == CUI_COMPONENT_EVENT_ACTIVATE);
+}
 #ifndef CUI_STATUS_BASE_ONLY
 static void notification_close_frame_observation(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
@@ -872,6 +937,147 @@ static const cui_semantic *notification_semantic(cui_context *ui, cui_id id) {
         if (items[i].id == id)
             return &items[i];
     return NULL;
+}
+static void notice_action_hook(void *user, cui_notification_id id) {
+    notification_activation_log *log = user;
+    assert(id.key == 333);
+    trace_notification(log, 'A');
+    if (log->dismiss_at)
+        assert(cui_notification_dismiss(log->state, id, log->dismiss_at));
+}
+static void notice_card_hook(void *user, cui_notification_id id) {
+    notification_activation_log *log = user;
+    assert(id.key == 333 && log->state->entries[0].phase == CUI_NOTIFICATION_ENDING);
+    trace_notification(log, 'B');
+}
+static void notice_finished(void *user, const cui_notification_close_event *event) {
+    notification_activation_log *log = user;
+    assert(event->id.key == 333 && event->cause == CUI_NOTIFICATION_CLOSE_EXPLICIT);
+    assert(log->state->count == 0);
+    trace_notification(log, 'F');
+    log->closes++;
+}
+static void invoke_notice(cui_context *ui, cui_id target) {
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                           .accessibility_target = target,
+                                           .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+}
+static cui_notification_advance notification_events_frame(cui_context *ui,
+                                                          notification_activation_log *log,
+                                                          double now, bool responsive, bool inert) {
+    cui_theme theme = cui_theme_light();
+    cui_notification_advance result;
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_begin_box(ui, 93, (cui_box){.width = 600, .height = 400, .inert = inert});
+    assert(cui_notifications_with_events(
+        ui, 900, &theme, log->state, (cui_rect){0, 0, 600, 400}, now, responsive,
+        (cui_notification_handlers){.activation = {record_activation, log},
+                                    .close = {notice_finished, log}},
+        &result));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return result;
+}
+static void notification_activation_observation(bool responsive) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_notification_entry entry;
+    cui_notification_state state;
+    cui_notification_settings settings = cui_notification_settings_default();
+    settings.reduced_motion = true;
+    notification_activation_log log = {.state = &state};
+    cui_notification n = cui_notification_default();
+    n.id = (cui_notification_id){UINT64_MAX, 333};
+    n.message = cui_string("Open report");
+    n.action_label = cui_string("Review");
+    n.height = 96;
+    n.autohide = false;
+    n.on_click = notice_card_hook;
+    n.on_action = notice_action_hook;
+    n.user = &log;
+    assert(ui && cui_notification_init(&state, &entry, 1, settings, (cui_notification_host){0}));
+    assert(cui_notification_push(&state, n, 0));
+    notification_events_frame(ui, &log, .4, responsive, false);
+    cui_id action = cui_notification_part_id(900, n.id, CUI_NOTIFICATION_PART_ACTION);
+    cui_id card = cui_notification_part_id(900, n.id, CUI_NOTIFICATION_PART_CARD);
+    cui_id close = cui_notification_part_id(900, n.id, CUI_NOTIFICATION_PART_CLOSE);
+    assert(notification_semantic(ui, action) && notification_semantic(ui, card));
+    cui_focus(ui, action);
+    notification_events_frame(ui, &log, .41, responsive, false);
+    assert(cui_focused(ui) == action);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER}));
+    notification_events_frame(ui, &log, .45, responsive, false);
+    assert(log.count == 1 && log.length == 2 && !memcmp(log.trace, "AE", 2));
+    assert(entry.phase == CUI_NOTIFICATION_PRESENT);
+    const cui_notification_activation_event *event = &log.events[0];
+    assert(event->kind == CUI_NOTIFICATION_ACTIVATION_ACTION && event->trigger == action);
+    assert(event->id.type == UINT64_MAX && event->id.key == 333);
+    assert(event->metadata.target == 900 && event->metadata.kind == CUI_COMPONENT_EVENT_ACTIVATE);
+    assert(event->activation_count == 1 && event->metadata.activation.target == action);
+    assert(event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(event->metadata.activation.key == CUI_KEY_ENTER);
+    assert(!cui_event_consumed(ui, 0));
+    invoke_notice(ui, action);
+    invoke_notice(ui, action);
+    notification_events_frame(ui, &log, .5, responsive, false);
+    assert(log.count == 2 && log.length == 4 && !memcmp(log.trace, "AEAE", 4));
+    assert(log.events[1].activation_count == 2 && log.events[1].trigger == action);
+    assert(log.events[1].metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+
+    cui_rect bounds = cui_bounds(ui, action);
+    pointer_notification(ui, bounds, CUI_POINTER_PRIMARY);
+    notification_events_frame(ui, &log, .55, responsive, false);
+    assert(log.count == 3 && log.events[2].metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(log.events[2].metadata.activation.has_press &&
+           log.events[2].metadata.activation.has_release);
+    assert(log.events[2].metadata.activation.release.button == CUI_POINTER_PRIMARY);
+    cui_event pointer = {.type = CUI_EVENT_POINTER_DOWN,
+                         .x = bounds.x + bounds.w / 2,
+                         .y = bounds.y + bounds.h / 2,
+                         .pointer_button = CUI_POINTER_PRIMARY};
+    assert(cui_queue_event(ui, pointer));
+    notification_events_frame(ui, &log, .6, responsive, false);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_CANCEL}));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, pointer));
+    notification_events_frame(ui, &log, .65, responsive, false);
+    assert(log.count == 3 && log.length == 6);
+    invoke_notice(ui, action);
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_end_frame(ui);
+    assert(log.count == 3 && log.length == 6);
+    notification_events_frame(ui, &log, .7, responsive, false);
+    invoke_notice(ui, action);
+    notification_events_frame(ui, &log, .75, responsive, true);
+    assert(log.count == 3 && log.length == 6);
+    notification_events_frame(ui, &log, .8, responsive, false);
+    cui_focus(ui, card);
+    notification_events_frame(ui, &log, .85, responsive, false);
+    assert(notification_semantic(ui, close));
+    /* Delivery follows the existing operation order even with reversed indices. */
+    invoke_notice(ui, close);
+    invoke_notice(ui, action);
+    invoke_notice(ui, card);
+    log.dismiss_at = .9;
+    cui_notification_advance result = notification_events_frame(ui, &log, .9, responsive, false);
+    assert(log.count == 6 && log.length == 11 && !memcmp(log.trace + 6, "AEBEE", 5));
+    assert(log.events[3].kind == CUI_NOTIFICATION_ACTIVATION_ACTION);
+    assert(log.events[4].kind == CUI_NOTIFICATION_ACTIVATION_CARD);
+    assert(log.events[5].kind == CUI_NOTIFICATION_ACTIVATION_CLOSE);
+    size_t indices[] = {1, 2, 0};
+    for (size_t i = 0; i < 3; ++i) {
+        const cui_component_event_metadata *metadata = &log.events[3 + i].metadata;
+        assert(metadata->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+        assert(metadata->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+        assert(metadata->event_index == indices[i]);
+    }
+    assert(result.changed && !result.removed && log.closes == 0);
+    notification_events_frame(ui, &log, 1.0, responsive, false);
+    assert(!notification_semantic(ui, action));
+    result = notification_events_frame(ui, &log, 1.1, responsive, false);
+    assert(log.count == 6 && log.closes == 1 && result.removed == 1 && log.trace[11] == 'F');
+    cui_destroy(ui);
+    assert(log.events[5].trigger == close);
 }
 static cui_draw_list notification_presentation_frame(cui_context *ui, cui_notification_state *state,
                                                      double now, bool responsive) {
@@ -1031,12 +1237,15 @@ int main(void) {
     shimmer_models();
     notification_models();
     notification_close_observation();
+    notification_system_observation();
 #ifndef CUI_STATUS_BASE_ONLY
     marker_render();
     shimmer_render();
     marker_highlight_colors();
     notification_render();
     notification_close_frame_observation();
+    notification_activation_observation(false);
+    notification_activation_observation(true);
     notification_interactions();
     notification_autoheight();
     notification_theme_tokens();

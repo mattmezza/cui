@@ -301,6 +301,30 @@ typedef struct {
     cui_notification_close_fn fn;
     void *user;
 } cui_notification_close_handler;
+typedef enum {
+    CUI_NOTIFICATION_ACTIVATION_CARD,
+    CUI_NOTIFICATION_ACTIVATION_ACTION,
+    CUI_NOTIFICATION_ACTIVATION_CLOSE,
+    CUI_NOTIFICATION_ACTIVATION_SYSTEM
+} cui_notification_activation_kind;
+/* target is the stack. The actual control ID is trigger, or zero for SYSTEM.
+ * A coalesced batch reports its count and frame without one source or index. */
+typedef struct {
+    cui_component_event_metadata metadata;
+    cui_notification_id id;
+    cui_notification_activation_kind kind;
+    cui_id trigger;
+    size_t activation_count;
+} cui_notification_activation_event;
+typedef void (*cui_notification_activation_fn)(void *, const cui_notification_activation_event *);
+typedef struct {
+    cui_notification_activation_fn fn;
+    void *user;
+} cui_notification_activation_handler;
+typedef struct {
+    cui_notification_activation_handler activation;
+    cui_notification_close_handler close;
+} cui_notification_handlers;
 /* Report completed in-app removals after each legacy close hook. Owner is the
  * stack ID. Zero owner or empty handler preserves ordinary clock processing.
  * Handler/userdata and the pointer-free record are borrowed for dispatch. */
@@ -312,6 +336,11 @@ bool cui_notification_stack_geometry(const float *heights, size_t count, size_t 
                                      cui_notification_geometry *);
 bool cui_notification_system_click(cui_notification_state *, cui_notification_id,
                                    double now_seconds);
+/* Observe a recognized system response after existing host and owner hooks.
+ * Owner is the logical stack ID. Zero owner leaves the legacy operation intact. */
+bool cui_notification_system_click_observe(cui_notification_state *, cui_id owner,
+                                           cui_notification_id, double now_seconds,
+                                           cui_notification_activation_handler);
 /* Render at viewport coordinates. Host owns scheduling returned deadlines.
  * Call once per frame after application content, with a stable overlay ID. */
 cui_notification_advance cui_notifications(cui_context *, cui_id, const cui_theme *,
@@ -336,6 +365,14 @@ bool cui_notifications_responsive(cui_context *, cui_id, const cui_theme *,
 bool cui_notifications_observe(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
                                cui_rect viewport, double now_seconds, bool responsive,
                                cui_notification_close_handler, cui_notification_advance *out);
+
+/* Borrow both handlers for the submission. Activations observe accepted
+ * built-in controls. Completion reports removal after exit. The routines
+ * do not accept/veto input. Each pointer-free record can be copied. */
+bool cui_notifications_with_events(cui_context *, cui_id, const cui_theme *,
+                                   cui_notification_state *, cui_rect viewport, double now_seconds,
+                                   bool responsive, cui_notification_handlers,
+                                   cui_notification_advance *out);
 
 #ifdef __cplusplus
 }

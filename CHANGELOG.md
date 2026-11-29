@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Base, Styled and Root C can observe completed in-app Notification closes.
-  The copied record distinguishes explicit dismissal and timeout.
+- C Notification reports built-in card, action and Close activations with
+  available input evidence. Base can report recognized system responses.
+  Base, Styled and Root distinguish explicit dismissal and timeout on
+  completed close.
 
 - Immediate C Carousel can observe applied selection transitions with copied
   IDs and available input evidence. The gallery shows the input source.

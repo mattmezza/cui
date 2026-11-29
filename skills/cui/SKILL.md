@@ -1026,12 +1026,13 @@ borrowed snapshots and `clear_dialog_action_handler` or
 mutations after dispatch or in the `run_with` after-frame hook. See
 `docs/DIALOG_COMPOSITION.md` for runnable callback examples.
 
-For completed in-app Notification closes in C, use `cui_notifications_observe`
-or `cui_root_render_observe_notifications`. A drawing-free manager can call
-`cui_notification_update_observe`. Copy the event by assignment. Its exact
-logical ID and timeout or explicit close cause describe removal after exit.
-The existing retained Close queue omits the new cause. See
-`docs/STATUS_COMPONENTS.md#observe-completed-closes-in-c`.
+For Notification events in C, pass borrowed handlers to
+`cui_notifications_with_events` or `cui_root_render_with_notification_events`.
+Copy records by assignment. Built-in activation can carry a Core snapshot.
+Completed close reports removal after exit with a timeout or explicit cause.
+A drawing-free manager uses `cui_notification_update_observe`. The retained
+queue keeps its existing Close and child Click events. See
+`docs/STATUS_COMPONENTS.md#observe-activations-in-c`.
 
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body

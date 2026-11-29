@@ -127,6 +127,15 @@ bool cui_root_render_observe_notifications(cui_context *, cui_id, cui_root *, co
                                            cui_root_content_fn content, void *content_user,
                                            double now_seconds, cui_root_render_options,
                                            cui_notification_close_handler);
+/* Observe admitted Notification activations and completed closes through
+ * the existing Root facility. The target is the derived stack ID. */
+bool cui_root_render_with_notification_events(cui_context *, cui_id, cui_root *, const cui_theme *,
+                                              cui_rect viewport,
+                                              const cui_root_style_override *instance_override,
+                                              cui_root_content_fn content, void *content_user,
+                                              double now_seconds, cui_root_render_options,
+                                              cui_notification_handlers);
+
 #ifdef __cplusplus
 }
 #endif

@@ -170,10 +170,10 @@ subsets keep their compatibility checks and documented limitations.
    Immediate C Carousel observes each applied selection, including navigation
    from its built-in accessibility controls. The gallery reports the source.
    [Carousel events](docs/CAROUSEL.md#observe-selection-changes-in-c)
-   Base, Styled and Root observe completed in-app Notification closes with
-   the exact ID and explicit or timeout cause. Built-in activation evidence
-   and system delivery remain separate API work.
-   [Notification events](docs/STATUS_COMPONENTS.md#observe-completed-closes-in-c)
+   C Notification reports admitted card, action and Close activations through
+   Styled and Root, plus exact completed-close IDs and causes. Base reports
+   recognized system responses. OS delivery remains host-owned.
+   [Notification events](docs/STATUS_COMPONENTS.md#observe-activations-in-c)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for

@@ -81,7 +81,9 @@ For per-toast completed-close records, call
 `cui_root_render_observe_notifications` with the same options and a borrowed
 `cui_notification_close_handler`. It uses the notification stack's ID as the
 event target. `notification_advance` still reports the wake deadline.
-[Completed-close example](STATUS_COMPONENTS.md#observe-completed-closes-in-c)
+Use `cui_root_render_with_notification_events` to add the typed activation
+observer alongside completed close.
+[Notification event examples](STATUS_COMPONENTS.md#observe-activations-in-c)
 
 ## Base-only composition
 

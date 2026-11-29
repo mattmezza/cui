@@ -687,10 +687,12 @@ const snippets = {
 typedef struct {
     cui_notification_state stack;
     cui_notification_entry entries[8];
+    cui_notification_activation_event last_activation;
     cui_notification_close_event last_close;
 } workspace_notices;
 
 bool workspace_notices_init(workspace_notices *notices) {
+    notices->last_activation = (cui_notification_activation_event){0};
     notices->last_close = (cui_notification_close_event){0};
     return cui_notification_init(&notices->stack, notices->entries, 8,
         cui_notification_settings_default(), (cui_notification_host){0});
@@ -705,7 +707,13 @@ bool workspace_saved(workspace_notices *notices, uint64_t save_id, double now) {
     note.title = cui_string("Changes saved");
     note.message = cui_string("Your workspace is up to date.");
     note.kind = CUI_NOTIFICATION_SUCCESS;
+    note.action_label = cui_string("Review");
     return cui_notification_push(&notices->stack, note, now);
+}
+
+static void record_activation(void *user, const cui_notification_activation_event *event) {
+    workspace_notices *notices = user;
+    notices->last_activation = *event;
 }
 
 static void record_close(void *user, const cui_notification_close_event *event) {
@@ -716,9 +724,10 @@ static void record_close(void *user, const cui_notification_close_event *event) 
 /* Submit after app content. Schedule next->next_wake_seconds on success. */
 bool workspace_draw_notices(cui_context *ui, const cui_theme *theme,
     workspace_notices *notices, cui_rect viewport, double now, cui_notification_advance *next) {
-    return cui_notifications_observe(ui, cui_id_from(ui, "workspace-notices"), theme,
+    return cui_notifications_with_events(ui, cui_id_from(ui, "workspace-notices"), theme,
         &notices->stack, viewport, now, true,
-        (cui_notification_close_handler){record_close, notices}, next);
+        (cui_notification_handlers){.activation = {record_activation, notices},
+                                    .close = {record_close, notices}}, next);
 }`,
  Marker:'cui_marker(ui, id, &theme, &state, children, count, options);\n/* Schedule the deadline from cui_base_marker. */',
  OtpInput:'cui_otp_result result = cui_otp(ui, id, &theme, &state, options);\n/* Schedule a host frame at result.next_wake_seconds. */',

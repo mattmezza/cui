@@ -305,15 +305,28 @@ static void render_with_notices(cui_context *ui, cui_root *root, const cui_theme
 static void copy_notice_close(void *user, const cui_notification_close_event *event) {
     *(cui_notification_close_event *)user = *event;
 }
+static void copy_notice_activation(void *user, const cui_notification_activation_event *event) {
+    *(cui_notification_activation_event *)user = *event;
+}
 static void observe_notices(cui_context *ui, cui_root *root, const cui_theme *theme, double now,
-                            cui_notification_advance *advance, cui_notification_close_event *out) {
+                            cui_notification_advance *advance, cui_notification_close_event *out,
+                            cui_notification_activation_event *activation) {
     assert(cui_begin_frame(ui, 400, 300, .016f));
     uint64_t frame = cui_frame_sequence(ui);
-    assert(cui_root_render_observe_notifications(
-        ui, 500, root, theme, (cui_rect){0, 0, 400, 300}, NULL, plain_content, NULL, now,
-        (cui_root_render_options){.responsive_notifications = true,
-                                  .notification_advance = advance},
-        (cui_notification_close_handler){copy_notice_close, out}));
+    cui_rect viewport = {0, 0, 400, 300};
+    cui_root_render_options options = {.responsive_notifications = true,
+                                       .notification_advance = advance};
+    cui_notification_close_handler close_handler = {copy_notice_close, out};
+    if (activation) {
+        assert(cui_root_render_with_notification_events(
+            ui, 500, root, theme, viewport, NULL, plain_content, NULL, now, options,
+            (cui_notification_handlers){.activation = {copy_notice_activation, activation},
+                                        .close = close_handler}));
+        assert(activation->metadata.frame_sequence == frame);
+    } else
+        assert(cui_root_render_observe_notifications(ui, 500, root, theme, viewport, NULL,
+                                                     plain_content, NULL, now, options,
+                                                     close_handler));
     if (out->metadata.target)
         assert(out->metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME &&
                out->metadata.frame_sequence == frame);
@@ -391,11 +404,16 @@ static void test_root_responsive_notifications(void) {
                                            .accessibility_target = close_id,
                                            .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
     cui_notification_close_event observed = {0};
-    observe_notices(ui, &root, &theme, .9, &advance, &observed);
+    cui_notification_activation_event activation = {0};
+    observe_notices(ui, &root, &theme, .9, &advance, &observed, &activation);
     assert(!observed.metadata.target);
+    assert(activation.kind == CUI_NOTIFICATION_ACTIVATION_CLOSE && activation.trigger == close_id);
+    assert(activation.metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(activation.metadata.activation.target == close_id && activation.activation_count == 1);
     assert(notes.count == 1 && entry.phase == CUI_NOTIFICATION_ENDING && !closed);
     assert(advance.next_wake_seconds > .9);
-    observe_notices(ui, &root, &theme, 1.2, &advance, &observed);
+    observe_notices(ui, &root, &theme, 1.2, &advance, &observed, NULL);
+    assert(activation.metadata.target == observed.metadata.target);
     assert(observed.id.type == 42 && observed.id.key == 2);
     assert(observed.metadata.kind == CUI_COMPONENT_EVENT_LIFECYCLE);
     assert(cui_notification_part_id(observed.metadata.target, observed.id,

@@ -2778,9 +2778,28 @@ static bool notification_pins[8], notification_autohide = true;
 static int notification_kind = CUI_NOTIFICATION_INFO, notification_pushes;
 static bool notification_clear, notification_plain;
 static unsigned notification_serial, notification_clicks, notification_actions, notification_closes;
-static cui_notification_close_event notification_last_close;
+static cui_str notification_feedback;
+static void notification_activation_observed(void *user,
+                                             const cui_notification_activation_event *event) {
+    cui_str *feedback = user;
+    switch (event->kind) {
+    case CUI_NOTIFICATION_ACTIVATION_CARD:
+        *feedback = cui_string("Notification opened");
+        break;
+    case CUI_NOTIFICATION_ACTIVATION_ACTION:
+        *feedback = cui_string("Notification action activated");
+        break;
+    case CUI_NOTIFICATION_ACTIVATION_CLOSE:
+        *feedback = cui_string("Notification is closing");
+        break;
+    case CUI_NOTIFICATION_ACTIVATION_SYSTEM:
+        break;
+    }
+}
 static void notification_close_observed(void *user, const cui_notification_close_event *event) {
-    *(cui_notification_close_event *)user = *event;
+    *(cui_str *)user =
+        cui_string(event->cause == CUI_NOTIFICATION_CLOSE_TIMEOUT ? "Last notification expired"
+                                                                  : "Last notification dismissed");
 }
 static void notification_clicked(void *user, cui_notification_id id) {
     (void)user;
@@ -5706,21 +5725,19 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         }
         notification_state.settings.reduced_motion = reduced_motion;
         cui_notification_advance result;
-        if (cui_notifications_observe(ui, cui_id_from(ui, "notifications"), &t, &notification_state,
-                                      (cui_rect){0, 0, width, height}, host_seconds, true,
-                                      (cui_notification_close_handler){notification_close_observed,
-                                                                       &notification_last_close},
-                                      &result))
+        if (cui_notifications_with_events(
+                ui, cui_id_from(ui, "notifications"), &t, &notification_state,
+                (cui_rect){0, 0, width, height}, host_seconds, true,
+                (cui_notification_handlers){
+                    .activation = {notification_activation_observed, &notification_feedback},
+                    .close = {notification_close_observed, &notification_feedback}},
+                &result))
             next_wake = result.next_wake_seconds;
-        if (notification_last_close.metadata.target) {
-            cui_str status =
-                cui_string(notification_last_close.cause == CUI_NOTIFICATION_CLOSE_TIMEOUT
-                               ? "Last notification expired"
-                               : "Last notification dismissed");
+        if (notification_feedback.length) {
             cui_id status_id = cui_id_from(ui, "notification-close-status");
             cui_begin_box(ui, status_id, (cui_box){.width = -1});
-            cui_interact(ui, status_id, CUI_ROLE_STATUS, status, false, false, 0);
-            cui_label(ui, &t, status);
+            cui_interact(ui, status_id, CUI_ROLE_STATUS, notification_feedback, false, false, 0);
+            cui_label(ui, &t, notification_feedback);
             cui_end_box(ui);
         }
         break;

@@ -153,6 +153,53 @@ Use the optional auto-hide setting before an opening to opt into the same
 five-second timer and receive the queued Close event after exit.
 [Root example](ROOT.md#responsive-notifications) · [Retained Notification guide](BINDING_BUILDERS.md#notification-cards)
 
+### Observe activations in C
+
+Use `cui_notifications_with_events` to observe a card, its built-in action,
+or its Close button. Each control record reports the exact notification ID
+and built-in control ID. The event's metadata target is the stack. The
+observer alone does not make a passive card interactive. The descriptor's
+`on_click` still controls whether the card acts as a Button.
+
+```c
+#include <cui/cui_status.h>
+
+static void remember_activation(void *user, const cui_notification_activation_event *event) {
+    *(cui_notification_activation_event *)user = *event;
+}
+
+bool draw_observed_notices(cui_context *ui, const cui_theme *theme,
+                           cui_notification_state *notices, cui_rect viewport, double now,
+                           cui_notification_activation_event *last_activation,
+                           cui_notification_close_handler on_close, cui_notification_advance *next) {
+    return cui_notifications_with_events(
+        ui, cui_id_from(ui, "workspace-notices"), theme, notices, viewport, now, true,
+        (cui_notification_handlers){.activation = {remember_activation, last_activation},
+                                    .close = on_close}, next);
+}
+```
+
+Each active control emits at most one record per submission. With one input,
+check `metadata.flags` for the copied pointer, keyboard or accessibility
+activation. Several inputs on one control share one record with their count
+and frame. The batch has no single input source, event index or snapshot.
+Records are borrowed during dispatch and can be copied by assignment.
+
+The action observer runs after the action callback. The action still
+allows application code to dismiss the toast through `cui_notification_dismiss`.
+Card activation follows the existing dismiss-and-click sequence. Close
+activation runs at the same dismissal point, after the card observer when
+both accept input. The completed close arrives independently after exit.
+Perform a side effect via one chosen callback path. Custom child buttons
+and other controls keep their own event APIs. The geometry-based middle
+button shortcut produces the same eventual completed close.
+
+Use `cui_root_render_with_notification_events` with a stack bound to Root.
+If the platform host reports a system response, use
+`cui_notification_system_click_observe` to receive `SYSTEM` after host and
+legacy callbacks. An unknown system ID emits no event. This host boundary
+supplies the logical ID but has no originating Core control or input frame.
+
 ### Observe completed closes in C
 
 Use `cui_notifications_observe` once per frame to receive each in-app toast

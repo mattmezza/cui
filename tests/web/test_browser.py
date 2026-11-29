@@ -437,7 +437,7 @@ def verify_notification_close(browser, url):
         notification_url = page.url
         completion = page.locator('#accessible [role="status"][aria-label="Last notification dismissed"]')
         assert completion.count() == 0
-        assert 'cui_notifications_observe' in page.locator('#snippet').inner_text()
+        assert 'cui_notifications_with_events' in page.locator('#snippet').inner_text()
         canvas = page.locator('canvas')
         canvas.scroll_into_view_if_needed()
         metric = """name => {
@@ -513,10 +513,13 @@ def verify_notification_close(browser, url):
         assert 0 < cx < cx + cw < canvas.evaluate('(c) => c.clientWidth')
         tap('Review')
         page.wait_for_function('cuiGallery.exports.gallery_notification_stats(2)===1')
+        page.locator('#accessible [role="status"][aria-label="Notification action activated"]').wait_for(
+            state='attached')
         assert page.evaluate('cuiGallery.exports.gallery_notification_stats(0)') == 1
         assert page.evaluate('cuiGallery.exports.gallery_notification_stats(3)') == 1
         tap('Close')
         page.wait_for_function('cuiGallery.exports.gallery_notification_stats(0)===0 && cuiGallery.exports.gallery_notification_stats(3)===2')
+        completion.wait_for(state='attached')
         assert page.evaluate('cuiGallery.exports.gallery_notification_stats(2)') == 1
         assert page.evaluate('cuiGallery.exports.gallery_notification_stats(1)') == 0
         assert not errors, errors

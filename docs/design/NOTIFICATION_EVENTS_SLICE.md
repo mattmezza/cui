@@ -83,7 +83,7 @@ legacy/custom callbacks can mutate focus or cancel input. The record does not
 alter event consumption, default prevention or the choice to dismiss.
 
 With one admitted activation, copy its Core snapshot. For a batch report the
-count and completion frame. A batch has no single event index, input source
+count and submission frame. A batch has no single event index, input source
 or snapshot. Do not invent an index or infer chronology across controls.
 Run the action observer after its legacy callback. Run the card observer
 after the existing dismiss-and-click sequence, then the Close observer when

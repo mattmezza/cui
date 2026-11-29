@@ -6290,6 +6290,16 @@
             "docs/DESIGN_SIZES.md",
             "bindings/bridge/examples/form_sizes.c"
           ]
+        },
+        {
+          "name": "retained C password Change and Submit redaction",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_submit.c",
+            "docs/INPUT.md",
+            "bindings/bridge/examples/password_input.c"
+          ],
+          "scope": "Retained C opts into masking and redacted Change and Submit. Settings-owned fields and foreign-language builders remain plain."
         }
       ],
       "upstream_doc": {
@@ -6414,6 +6424,16 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "retained C password Change and Submit redaction",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_submit.c",
+            "docs/INPUT.md",
+            "bindings/bridge/examples/password_input.c"
+          ],
+          "scope": "Retained C opts into masking and redacted Change and Submit. Settings-owned fields and foreign-language builders remain plain."
         }
       ],
       "upstream_doc": {

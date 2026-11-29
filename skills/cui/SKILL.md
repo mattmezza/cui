@@ -707,6 +707,13 @@ release drafts in `docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md`,
 `docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md`, `docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md`
 and `docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md`.
 
+Retained C password Input and InputGroup opt in with
+`cui_bridge_input_enable_password_v1` before the first value write or
+submission. Poll redacted Change with `CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2`.
+Submit omits text. Use `cui_bridge_input_copy_password_v1` for deliberate
+owner reads. Foreign language builders and Settings fields remain plain.
+See `docs/INPUT.md#mask-a-retained-c-password-field`.
+
 For retained RadioGroup, Tabs, Select, List and Stepper, Python, JavaScript,
 TypeScript and Rust use `on_selection_change` for applied Item snapshots after step.
 Probe `supports_selection_change_callbacks()`. In Go, use `OnSelectionChange`

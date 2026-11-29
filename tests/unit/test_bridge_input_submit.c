@@ -1,7 +1,17 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
 #include <assert.h>
+
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 static cui_bridge_app *start(uint32_t max_events) {
     cui_bridge_options options = {.struct_size = sizeof(options),
@@ -294,6 +304,208 @@ static void check_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_password_presentation(cui_bridge_app *app, cui_id id,
+                                        cui_text_input_purpose purpose, size_t scalars) {
+    cui_text_input_state state;
+    assert(cui_get_text_input_config(app->ui, &state));
+    assert(state.owner == id && state.explicit_config && !state.multiline &&
+           state.config.type == CUI_TEXT_INPUT_PASSWORD_HIDDEN && state.config.purpose == purpose);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    bool field_found = false;
+    for (size_t i = 0; i < count; i++) {
+        if (nodes[i].id != id)
+            continue;
+        assert(nodes[i].details.password && nodes[i].details.secret && !nodes[i].value);
+        assert(nodes[i].role == CUI_ROLE_TEXTBOX &&
+               nodes[i].name.length == sizeof "Access key" - 1 &&
+               !memcmp(nodes[i].name.data, "Access key", nodes[i].name.length));
+        field_found = true;
+    }
+    assert(field_found);
+    const char bullet[] = "•";
+    bool mask_found = false;
+    for (size_t i = 0; i < submitted.count; i++) {
+        if (submitted.commands[i].type != CUI_DRAW_TEXT)
+            continue;
+        cui_str value = submitted.commands[i].text;
+        for (size_t j = 0; j + 3 <= value.length; j++)
+            assert(memcmp(value.data + j, "pri", 3) && memcmp(value.data + j, "ime", 3));
+        if (value.length == scalars * (sizeof bullet - 1) && value.data[0] == bullet[0]) {
+            for (size_t j = 0; j < value.length; j += sizeof bullet - 1)
+                assert(!memcmp(value.data + j, bullet, sizeof bullet - 1));
+            mask_found = true;
+        }
+    }
+    assert(mask_found);
+}
+
+static cui_bridge_notification_v1 next_password(cui_bridge_app *app, cui_bridge_node field,
+                                                cui_bridge_kind kind, uint32_t expected) {
+    char text[2] = {'?', '!'};
+    uint32_t required, selected;
+    cui_bridge_collection_notification_v1 record;
+    assert(app->event_count && !app->event_payloads[app->event_head].text);
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof record, mask | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2, &record, text,
+               sizeof text, &required, NULL, 0, &selected, NULL) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 n = record.notification;
+    assert(required == 1 && selected == 0 && !text[0] && text[1] == '!');
+    assert(same_node(n.node, field) && same_node(n.legacy.node, field) && n.node_kind == kind);
+    assert(n.frame_sequence == n.legacy.frame_sequence && n.frame_sequence > 0 &&
+           n.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME);
+    assert(n.payload_kind == expected && !n.text_length && !n.legacy.text_length);
+    return n;
+}
+
+static void check_password(cui_bridge_kind kind) {
+    bool group = kind == CUI_BRIDGE_INPUT_GROUP;
+    uint32_t purpose =
+        group ? CUI_BRIDGE_INPUT_NEW_PASSWORD_V1 : CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1;
+    cui_text_input_purpose native_purpose =
+        group ? CUI_TEXT_INPUT_PURPOSE_NEW_PASSWORD : CUI_TEXT_INPUT_PURPOSE_PASSWORD;
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2);
+    cui_bridge_app *app = start(3);
+    cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node field = child(app, root, kind, "Access key");
+    assert(cui_bridge_input_enable_password_v1(app, field, 0) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_input_enable_password_v1(app, field, purpose) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, field, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, field, "prié") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_enable_password_v1(app, field, purpose) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_enable_password_v1(app, field,
+                                               group ? CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1
+                                                     : CUI_BRIDGE_INPUT_NEW_PASSWORD_V1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    focus(app, field, group);
+    key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0);
+    step(app);
+    cui_id id = bridge_node(app, field)->id;
+    if (group)
+        id = bridge_input_group_field_id(id);
+    check_password_presentation(app, id, native_purpose, 4);
+
+    assert(cui_queue_event(
+        app->ui, (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = id}));
+    step(app);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_COMPOSITION_UPDATE,
+                                                .composition_target = id,
+                                                .text_data = "ime",
+                                                .text_length = 3,
+                                                .composition_cursor = 3}));
+    step(app);
+    check_password_presentation(app, id, native_purpose, 7);
+    assert(cui_queue_event(
+        app->ui, (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL, .composition_target = id}));
+    step(app);
+    empty(app);
+
+    enter(app, CUI_BRIDGE_MOD_SHIFT);
+    assert(cui_bridge_queue_text(app, "x") == CUI_BRIDGE_OK);
+    enter(app, 0);
+    step(app);
+    uint64_t frame = 0;
+    for (unsigned i = 0; i < 2; i++) {
+        cui_bridge_notification_v1 n =
+            next_password(app, field, kind, CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT);
+        assert(n.kind == CUI_BRIDGE_NOTIFY_SUBMIT && n.legacy.type == CUI_BRIDGE_EVENT_SUBMIT);
+        cui_bridge_input_submit_notice_v1 s = n.payload.input_submit;
+        assert(s.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+        assert(s.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 && s.event_index == 2 * i &&
+               s.modifiers == (i == 0 ? CUI_BRIDGE_MOD_SHIFT : 0));
+        assert(!frame || n.frame_sequence == frame);
+        frame = n.frame_sequence;
+    }
+    cui_bridge_notification_v1 n =
+        next_password(app, field, kind, CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE);
+    assert(n.kind == CUI_BRIDGE_NOTIFY_CHANGE && n.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           n.frame_sequence == frame);
+    empty(app);
+
+    char secret[12] = {'#'};
+    uint32_t needed = 42;
+    assert(cui_bridge_get_text(app, field, secret, sizeof secret, &needed) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(needed == 42 && secret[0] == '#');
+    assert(cui_bridge_input_copy_password_v1(app, field, NULL, 0, &needed) == CUI_BRIDGE_CAPACITY);
+    assert(needed == sizeof "priéx");
+    assert(cui_bridge_input_copy_password_v1(app, field, secret, needed - 1, &needed) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(needed == sizeof "priéx" && secret[0] == '#');
+
+    key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL, 0);
+    key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_C, CUI_BRIDGE_MOD_CTRL, 0);
+    key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_X, CUI_BRIDGE_MOD_CTRL, 0);
+    key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_Z, CUI_BRIDGE_MOD_CTRL, 0);
+    step(app);
+    empty(app);
+    assert(cui_bridge_input_copy_password_v1(app, field, secret, sizeof secret, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == sizeof "priéx" && !strcmp(secret, "priéx"));
+
+    /* The unnegotiated V1 typed view and legacy extended view remain redacted. */
+    assert(cui_bridge_queue_text(app, "pri") == CUI_BRIDGE_OK);
+    step(app);
+    n = next(app, field, "");
+    assert(n.kind == CUI_BRIDGE_NOTIFY_CHANGE && n.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY);
+    enter(app, 0);
+    step(app);
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, secret, sizeof secret, &needed) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_SUBMIT && same_node(legacy.node, field) && needed == 1 &&
+           !secret[0] && !legacy.text_length);
+    assert(cui_bridge_set_text(app, field, "") == CUI_BRIDGE_OK);
+    step(app);
+    empty(app);
+    assert(cui_bridge_input_copy_password_v1(app, field, secret, sizeof secret, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(needed == 1 && !secret[0]);
+
+    /* A full queue retains its live redacted prefix and the applied edit. */
+    assert(cui_bridge_queue_text(app, "pristine") == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 3; i++)
+        enter(app, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    for (unsigned i = 0; i < 3; i++)
+        next_password(app, field, kind, CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT);
+    empty(app);
+    assert(cui_bridge_input_copy_password_v1(app, field, secret, sizeof secret, &needed) ==
+           CUI_BRIDGE_OK);
+    assert(!strcmp(secret, "pristine"));
+    assert(cui_bridge_node_remove(app, field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_copy_password_v1(app, field, secret, sizeof secret, &needed) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static void check_password_eligibility(void) {
+    cui_bridge_app *app = start(8);
+    cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node written = child(app, root, CUI_BRIDGE_INPUT, "written");
+    cui_bridge_node mounted = child(app, root, CUI_BRIDGE_INPUT_GROUP, "mounted");
+    cui_bridge_node settings = child(app, root, CUI_BRIDGE_SETTINGS, "settings");
+    cui_bridge_node page = child(app, settings, CUI_BRIDGE_ITEM, "page");
+    cui_bridge_node group = child(app, page, CUI_BRIDGE_ITEM, "group");
+    cui_bridge_node field = child(app, group, CUI_BRIDGE_INPUT, "setting");
+    uint32_t purpose = CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1;
+    assert(cui_bridge_input_enable_password_v1(app, root, purpose) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_input_enable_password_v1(app, field, purpose) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_text(app, written, "plain") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_enable_password_v1(app, written, purpose) == CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    assert(cui_bridge_input_enable_password_v1(app, mounted, purpose) == CUI_BRIDGE_INVALID_STATE);
+    char text[8];
+    uint32_t needed;
+    assert(cui_bridge_input_copy_password_v1(app, written, text, sizeof text, &needed) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_get_text(app, written, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(!strcmp(text, "plain"));
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     check_field(CUI_BRIDGE_INPUT, false);
     check_field(CUI_BRIDGE_INPUT_GROUP, false);
@@ -301,4 +513,7 @@ int main(void) {
     check_projection_and_eligibility();
     check_omitted_and_inert();
     check_capacity();
+    check_password(CUI_BRIDGE_INPUT);
+    check_password(CUI_BRIDGE_INPUT_GROUP);
+    check_password_eligibility();
 }

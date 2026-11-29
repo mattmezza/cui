@@ -116,7 +116,8 @@ typedef struct {
     cui_input_state input_state;
     bridge_input_presentation *input_presentation;
     bridge_edit_shortcuts *suppressed_edit_keys;
-    bool input_submit_notifications;
+    cui_text_input_purpose input_password_purpose;
+    bool input_submit_notifications, input_used;
     cui_textarea_state textarea_state;
     cui_textarea_line *textarea_lines;
     cui_bridge_textarea_layout_v1 *textarea_layout;

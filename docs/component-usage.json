@@ -1705,6 +1705,8 @@
         "cui_input_scroll_x",
         "cui_bridge_set_suppressed_edit_keys_v1",
         "cui_bridge_input_set_submit_notifications_v1",
+        "cui_bridge_input_enable_password_v1",
+        "cui_bridge_input_copy_password_v1",
         "cui_bridge_set_design_size"
       ],
       "state_types": [
@@ -1712,7 +1714,7 @@
       ],
       "state_ownership": "Caller retains cui_edit and its backing buffer; cui_input_ex additionally uses caller-owned cui_input_state.",
       "interaction": "cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.",
-      "usage": "Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step.",
+      "usage": "Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
@@ -1747,6 +1749,8 @@
         "cui_input_group_events",
         "cui_bridge_set_suppressed_edit_keys_v1",
         "cui_bridge_input_set_submit_notifications_v1",
+        "cui_bridge_input_enable_password_v1",
+        "cui_bridge_input_copy_password_v1",
         "cui_bridge_set_design_size"
       ],
       "state_types": [
@@ -1754,7 +1758,7 @@
       ],
       "state_ownership": "Caller retains cui_edit, cui_input_group_state, and addon descriptors.",
       "interaction": "cui_input_group_result reports edit behavior; cui_input_group_content_fn composes addons. Opt-in observers report accepted addon activations and per-event nested text changes/submissions; results never replay callbacks.",
-      "usage": "Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step.",
+      "usage": "Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",

@@ -270,8 +270,10 @@ subsets keep their compatibility checks and documented limitations.
    and expansion and can opt into typed Tree row invocation. Existing Item
    Click delivery uses the same queue.
    Retained C and all five language bindings can opt into per-Enter Submit
-   for Input and InputGroup with text at submission.
-   [Input submits](docs/INPUT_SUBMIT.md)
+   for Input and InputGroup. Retained C also offers password Input and
+   InputGroup with redacted Change and Submit. Wrappers and Settings password
+   defaults remain open.
+   [Input submits](docs/INPUT_SUBMIT.md) · [Password fields](docs/INPUT.md#mask-a-retained-c-password-field)
    All five language builders support typed plain-text Change for Input,
    Textarea, Editor and InputGroup. Retained C uses manual TEXT polling.
    [Python release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-text-changes) ·

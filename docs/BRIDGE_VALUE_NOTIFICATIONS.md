@@ -96,7 +96,10 @@ same copied bytes. Input buffers hold up to 4096 bytes plus NUL. Edit ranges,
 selection, commit and submission have separate contracts. InputGroup addon
 Click keeps its own origin and order.
 
-Text classification occurs only after the existing enqueue copy succeeds; allocation/queue failure behavior is unchanged. A later setter changes the model without rewriting queued bytes or producing an event of its own. Old V1 and unrequested TEXT masks still return the complete LEGACY text. Textarea/Editor do not gain secure masking. The bridge currently exposes no masked/password configuration and copies underlying plain model bytes; direct C Input facade redaction does not carry over. OTP, Speech and TextView remain LEGACY. Future secure support must address both typed and legacy queued copies before exposing a security option; this API makes no secure-text promise.
+For plain fields, text classification occurs only after the enqueue copy
+succeeds. A later setter changes the model without rewriting queued bytes or
+producing an event of its own. Old V1 and unrequested TEXT masks return the
+complete plain text as LEGACY. OTP, Speech and TextView remain LEGACY.
 
 Settings Input uses the same text projection for its existing field Change.
 A successful Settings reset can queue the restored text even when it already
@@ -114,11 +117,28 @@ The portable key queue supports Backspace, Delete and Ctrl+A. An empty copied st
 ## Input and InputGroup submission
 
 Retained C and all five language bindings can enable a separate record for
-each eligible Enter with the text at submission. The existing aggregate Change
-still carries the final text. Request INPUT_SUBMIT in the C value poll or read
+each eligible Enter. For plain fields, it carries the text at submission
+and aggregate Change carries the final text. Request INPUT_SUBMIT in the C value poll or read
 the Submit variant in the builder's typed interaction stream. Capture is off
 by default.
 [Enable Submit and run an example](INPUT_SUBMIT.md)
+
+## Redacted password changes
+
+Retained C password Input and InputGroup queue aggregate CHANGE /
+`CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE`. The owner, kind and frame identify
+the applied change. The payload union and both text lengths are zero.
+Request the `CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2` bit on the wide
+collection poll. Older polls and wide polls without that bit retain the
+ordinary Change and report empty text. For opted-in Submit, the existing
+INPUT_SUBMIT tag retains its keyboard evidence and clears the text-presence
+flag. Copy-out for each redacted record needs one byte for NUL.
+
+Both events share the same queue and capacity rules as plain fields. The
+field never puts password bytes in the event queue. Use the explicit owner
+copy only when you need the latest password. Settings fields and the foreign
+language builders continue to use the plain-text contract.
+[Configure and run a password field](INPUT.md#mask-a-retained-c-password-field)
 
 ## Accordion and Collapsible expansion
 
@@ -1876,5 +1896,7 @@ Use one poll to receive proposals alongside the ordinary queue records.
 For retained Notification, the `NOTIFICATION_ACTIVATION` and
 `NOTIFICATION_CLOSE` bits project copied built-in activation and completed
 exit causes. The Close-control activation also requires a producer opt-in.
+The `CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2` bit enables the redacted
+password Change tag.
 [Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) ·
 [Retained Notification events](NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c)

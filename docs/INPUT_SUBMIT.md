@@ -19,16 +19,20 @@ For the typed view, include `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` in the mask
 passed to `cui_bridge_poll_value_notification_v1`. Check the advertised bit
 and resolve the setter when loading a provider dynamically. One Submit is
 queued per eligible non-repeated Enter, after any edits already applied at
-that input position. The value is an owned copy in the queue and is copied
-again into your buffer on successful poll. The input index and modifier
+that input position. For plain fields the queue owns the snapshot, which
+is copied again into your buffer on successful poll. The input index and modifier
 bits belong to the same frame as the notification. The flags qualify the
 source, index and availability of text. An available empty string is a valid
 submission. Composition, focus, disabled and inert behavior follow the
 ordinary Input reducer.
 
 A field queues its Submit records in input order, then its existing
-aggregate Change with the final text, then any existing InputGroup addon
-Click. Queue exhaustion reports `CUI_BRIDGE_CAPACITY` from the step and
+aggregate Change with the final text for a plain field, then any existing
+InputGroup addon Click. Password fields omit text in both Submit and Change,
+and clear the Submit text-presence flag. An owner can explicitly read the
+live password after step. [Password field setup](INPUT.md#mask-a-retained-c-password-field)
+
+Queue exhaustion reports `CUI_BRIDGE_CAPACITY` from the step and
 keeps the enqueued prefix. Applied edits survive that error. Removing a field
 drops its pending records under the normal stale-origin rule.
 

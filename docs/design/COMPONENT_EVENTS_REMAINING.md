@@ -212,11 +212,12 @@ and all five language bindings. The builders support post-step callbacks
 and manual typed polling over the same queue. Existing aggregate Change
 delivery continues.
 Sidebar, Dock, Settings and other unaudited values retain their existing tags.
-[Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes) Plain bridge text has
-no secure/masked model configuration: direct C secure redaction is not a promise
-about legacy bridge bytes. Future secure support must cover both typed and legacy
-copies before exposure. Bridge Item slot/generation handles are not Core uint64
-IDs. C selection intermediate transitions and query/submit reasons cannot be
+[Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes)
+Retained C Input and InputGroup can opt into masking with typed and legacy
+queue redaction. Settings and the foreign language builders use the plain
+contract. [Password field checkpoint](RETAINED_PASSWORD_INPUT.md)
+Bridge Item slot/generation handles have their own representation, separate
+from Core IDs. C selection intermediate transitions and query/submit reasons cannot be
 recovered by parsing the existing final JSON payload.
 
 The next binding slices should audit actual enqueue producers individually,

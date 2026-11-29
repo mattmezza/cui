@@ -762,7 +762,8 @@
         "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
-        "Retained C accepts the shared setter and the V1 layout size for one field. Configure and read the same size through the existing Input layout APIs. Settings-owned fields use the Settings owner size."
+        "Retained C accepts the shared setter and the V1 layout size for one field. Configure and read the same size through the existing Input layout APIs. Settings-owned fields use the Settings owner size.",
+        "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract."
       ]
     },
     {
@@ -780,7 +781,8 @@
       "omissions": [
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
         "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
-        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
+        "Retained C Input and InputGroup support opt-in masking with redacted Change and Submit. Settings fields and Python, JavaScript, TypeScript, Go and Rust builders use the plain-text contract."
       ]
     },
     {

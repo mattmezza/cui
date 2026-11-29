@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Input and InputGroup can opt into password masking. Change
+  and Submit omit the value, and apps can deliberately copy the live value.
+  The C password entry example shows setup and clearing after submission.
+
 - Retained C Notification can report built-in Card and Close-control
   activation and distinguish explicit dismissal from auto-hide after exit.
   The Reports example reads the typed records from the existing queue.

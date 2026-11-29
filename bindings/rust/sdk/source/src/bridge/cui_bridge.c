@@ -117,7 +117,7 @@ struct bridge_popover_owned {
     uint64_t secondary_frame;
     bool secondary_pressed;
 };
-enum { BRIDGE_GROUP_MAX_ITEMS = 64 };
+enum { BRIDGE_GROUP_MAX_ITEMS = 64, BRIDGE_EDIT_TEXT_CAPACITY = 4097 };
 struct bridge_tabs_owned {
     cui_bridge_tabs_layout_v1 layout;
     cui_tab_scroll_state scroll;
@@ -2465,7 +2465,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     if (kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR ||
         kind == CUI_BRIDGE_COMMAND || kind == CUI_BRIDGE_COMBOBOX ||
         kind == CUI_BRIDGE_INPUT_GROUP || kind == CUI_BRIDGE_NUMBER_INPUT) {
-        size_t capacity = kind == CUI_BRIDGE_NUMBER_INPUT ? 128 : 4097;
+        size_t capacity = kind == CUI_BRIDGE_NUMBER_INPUT ? 128 : BRIDGE_EDIT_TEXT_CAPACITY;
         edit_buffer = calloc(capacity, 1);
         if (kind == CUI_BRIDGE_TEXTAREA || kind == CUI_BRIDGE_EDITOR)
             lines = calloc(512, sizeof(*lines));
@@ -3072,10 +3072,14 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         if (!bridge_utf8(text_utf8, &length))
             return CUI_BRIDGE_INVALID_UTF8;
         cui_str old = cui_edit_get_text(node->edit);
-        return cui_edit_replace_range(node->edit, 0, old.length, (cui_str){text_utf8, length}) ==
-                       CUI_EDIT_OK
-                   ? CUI_BRIDGE_OK
-                   : CUI_BRIDGE_CAPACITY;
+        if (cui_edit_replace_range(node->edit, 0, old.length, (cui_str){text_utf8, length}) !=
+            CUI_EDIT_OK)
+            return CUI_BRIDGE_CAPACITY;
+        if (node->kind == CUI_BRIDGE_INPUT || node->kind == CUI_BRIDGE_INPUT_GROUP)
+            node->input_used = true;
+        if (node->input_password_purpose)
+            cui_invalidate(app->ui);
+        return CUI_BRIDGE_OK;
     }
     char *copy = NULL;
     status = bridge_copy(text_utf8, &copy);
@@ -4612,6 +4616,35 @@ cui_bridge_status cui_bridge_input_set_submit_notifications_v1(cui_bridge_app *a
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_input_enable_password_v1(cui_bridge_app *app, cui_bridge_node field,
+                                                      uint32_t purpose) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, field, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_INPUT_GROUP) ||
+        bridge_inside_settings(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (purpose != CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1 &&
+        purpose != CUI_BRIDGE_INPUT_NEW_PASSWORD_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_text_input_purpose content = purpose == CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1
+                                         ? CUI_TEXT_INPUT_PURPOSE_PASSWORD
+                                         : CUI_TEXT_INPUT_PURPOSE_NEW_PASSWORD;
+    if (node->input_password_purpose == content)
+        return CUI_BRIDGE_OK;
+    if (node->input_password_purpose || node->input_used)
+        return CUI_BRIDGE_INVALID_STATE;
+    cui_edit *edit = cui_edit_create(
+        (cui_edit_config){.buffer = node->edit_buffer, .capacity = BRIDGE_EDIT_TEXT_CAPACITY});
+    if (!edit)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    cui_edit_destroy(node->edit);
+    node->edit = edit;
+    node->input_password_purpose = content;
+    return CUI_BRIDGE_OK;
+}
+
 static bool bridge_input_layout_valid(const cui_bridge_input_layout_v1 *layout) {
     return layout->struct_size == sizeof *layout &&
            layout->schema_version == CUI_BRIDGE_INPUT_LAYOUT_V1 && !layout->reserved &&
@@ -4710,7 +4743,9 @@ cui_bridge_status cui_bridge_input_set_placeholder_v1(cui_bridge_app *app, cui_b
 
 static cui_input_options bridge_input_options(const cui_bridge_node_record *node) {
     cui_input_options options = {.disabled = node->disabled,
-                                 .design_size = (cui_design_size)node->size};
+                                 .design_size = (cui_design_size)node->size,
+                                 .masked = node->input_password_purpose != 0,
+                                 .content_type = node->input_password_purpose};
     const bridge_input_presentation *presentation = node->input_presentation;
     if (presentation) {
         const cui_bridge_input_layout_v1 *layout = &presentation->layout;
@@ -7278,21 +7313,8 @@ cui_bridge_status cui_bridge_get_value(cui_bridge_app *app, cui_bridge_node hand
     *out_value = node->value;
     return CUI_BRIDGE_OK;
 }
-cui_bridge_status cui_bridge_get_text(cui_bridge_app *app, cui_bridge_node handle,
-                                      char *destination, uint32_t capacity,
-                                      uint32_t *required_capacity) {
-    cui_bridge_node_record *node;
-    cui_bridge_status status = bridge_valid_node(app, handle, &node);
-    if (status != CUI_BRIDGE_OK)
-        return status;
-    if (!required_capacity)
-        return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (node->kind < CUI_BRIDGE_LABEL)
-        return CUI_BRIDGE_INVALID_STATE;
-    cui_str value = node->kind == CUI_BRIDGE_OTP_INPUT ? cui_otp_value(&node->otp_state)
-                    : node->edit && node->kind != CUI_BRIDGE_NUMBER_INPUT
-                        ? cui_edit_get_text(node->edit)
-                        : cui_string(node->text);
+static cui_bridge_status bridge_copy_text_out(cui_str value, char *destination, uint32_t capacity,
+                                              uint32_t *required_capacity) {
     uint32_t required = (uint32_t)value.length + 1;
     if (capacity < required || !destination) {
         *required_capacity = required;
@@ -7302,6 +7324,38 @@ cui_bridge_status cui_bridge_get_text(cui_bridge_app *app, cui_bridge_node handl
     destination[value.length] = 0;
     *required_capacity = required;
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_get_text(cui_bridge_app *app, cui_bridge_node handle,
+                                      char *destination, uint32_t capacity,
+                                      uint32_t *required_capacity) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!required_capacity)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->kind < CUI_BRIDGE_LABEL || node->input_password_purpose)
+        return CUI_BRIDGE_INVALID_STATE;
+    cui_str value = node->kind == CUI_BRIDGE_OTP_INPUT ? cui_otp_value(&node->otp_state)
+                    : node->edit && node->kind != CUI_BRIDGE_NUMBER_INPUT
+                        ? cui_edit_get_text(node->edit)
+                        : cui_string(node->text);
+    return bridge_copy_text_out(value, destination, capacity, required_capacity);
+}
+cui_bridge_status cui_bridge_input_copy_password_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    char *destination, uint32_t capacity,
+                                                    uint32_t *required_capacity) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!required_capacity)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->input_password_purpose)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_copy_text_out(cui_edit_get_text(node->edit), destination, capacity,
+                                required_capacity);
 }
 cui_bridge_status cui_bridge_text_view_copy_selection(cui_bridge_app *app, cui_bridge_node handle,
                                                       char *destination, uint32_t capacity,
@@ -8071,9 +8125,11 @@ static cui_bridge_event_payload *bridge_change_at(cui_bridge_app *app, uint32_t 
         payload.payload_kind = CUI_BRIDGE_PAYLOAD_MENU_COMMAND;
         payload.notification.menu_command = bridge_menu_notice(command, payload.selected, frame);
     }
-    if ((node->edit && node->kind != CUI_BRIDGE_NUMBER_INPUT) ||
-        node->kind == CUI_BRIDGE_OTP_INPUT || node->kind == CUI_BRIDGE_TEXT_VIEW ||
-        node->kind == CUI_BRIDGE_SPEECH) {
+    if (node->input_password_purpose) {
+        payload.payload_kind = CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE;
+    } else if ((node->edit && node->kind != CUI_BRIDGE_NUMBER_INPUT) ||
+               node->kind == CUI_BRIDGE_OTP_INPUT || node->kind == CUI_BRIDGE_TEXT_VIEW ||
+               node->kind == CUI_BRIDGE_SPEECH) {
         cui_str value = node->kind == CUI_BRIDGE_OTP_INPUT ? cui_otp_value(&node->otp_state)
                         : node->kind == CUI_BRIDGE_TEXT_VIEW
                             ? cui_text_view_selected_text(&node->text_view->state)
@@ -8709,9 +8765,9 @@ static void bridge_input_submit(void *user, const cui_component_text_event *even
     }
 
     cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT};
-    if (event->has_text) {
+    if (!node->input_password_purpose && event->has_text) {
         size_t length = event->text.length;
-        if (length > 4096) {
+        if (length >= BRIDGE_EDIT_TEXT_CAPACITY) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
             return;
         }
@@ -8737,6 +8793,7 @@ static void bridge_suppress_edit_keys(cui_context *ui, const cui_bridge_node_rec
 
 static void bridge_render_input(cui_bridge_app *app, cui_bridge_node_record *node,
                                 const cui_theme *theme, cui_str name, cui_input_options options) {
+    node->input_used = true;
     if (!options.disabled)
         bridge_suppress_edit_keys(app->ui, node);
     cui_input_result result =
@@ -8770,8 +8827,11 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
     cui_input_group_options options = {.width = node->visual_width > 0 ? node->visual_width : 280,
                                        .name = cui_string(node->key),
                                        .placeholder = cui_string(node->detail),
-                                       .input = {.disabled = node->disabled},
+                                       .input = {.disabled = node->disabled,
+                                                 .masked = node->input_password_purpose != 0,
+                                                 .content_type = node->input_password_purpose},
                                        .design_size = (cui_design_size)node->size};
+    node->input_used = true;
     cui_id field = bridge_input_group_field_id(node->id);
     cui_input_group_result result =
         node->input_submit_notifications
@@ -13696,8 +13756,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                    (cui_design_size)node->size))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_INPUT) {
-        bridge_render_input(app, node, &app->theme, cui_string(node->text),
-                            bridge_input_options(node));
+        const char *name = node->input_password_purpose ? node->key : node->text;
+        bridge_render_input(app, node, &app->theme, cui_string(name), bridge_input_options(node));
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_result result =
             cui_textarea(app->ui, node->id, &app->theme, cui_string(node->text), node->edit,
@@ -14184,7 +14244,7 @@ static const uint32_t bridge_supported_value_payloads =
 
 static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2;
+    CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -14251,10 +14311,11 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
                      : event.type == CUI_BRIDGE_EVENT_REQUEST ? CUI_BRIDGE_NOTIFY_REQUEST
                                                               : CUI_BRIDGE_NOTIFY_CHANGE;
         uint64_t payload_bit = UINT64_C(1) << payload.payload_kind;
-        value.payload_kind =
-            (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)
-                ? CUI_BRIDGE_PAYLOAD_LEGACY
-                : payload.payload_kind;
+        const uint64_t legacy_projection =
+            BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2;
+        value.payload_kind = (legacy_projection & payload_bit) && !(enabled_payloads & payload_bit)
+                                 ? CUI_BRIDGE_PAYLOAD_LEGACY
+                                 : payload.payload_kind;
         if (value.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND &&
             !(enabled_payloads & CUI_BRIDGE_VALUE_COMMAND_V1))
             value.payload_kind = event.type == CUI_BRIDGE_EVENT_CLICK ? CUI_BRIDGE_PAYLOAD_NONE

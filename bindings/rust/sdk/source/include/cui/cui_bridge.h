@@ -1410,6 +1410,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS 32u
 #define CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION 33u
 #define CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE 34u
+#define CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE 35u /* redacted Input or InputGroup change */
+#define CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE)
 #define CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2                                           \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2                                                \
@@ -1900,14 +1902,31 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_popup_events_v1(cui_
 
 /* Enable SUBMIT notifications for an Input or InputGroup between steps.
  * Accepts 0 or 1. Default is off. Settings-owned fields are excluded.
- * Each eligible non-repeated Enter copies the text at submission into the
- * existing queue. Those records precede the field's final aggregate CHANGE.
+ * Each eligible non-repeated Enter enqueues a record. Plain fields copy the
+ * text at submission. Password fields omit the text and its presence flag.
+ * Those records precede the field's final aggregate CHANGE.
  * Disabling capture leaves pending records intact. poll_event_ex returns
  * SUBMIT for opted-in fields. Use the value poll and INPUT_SUBMIT mask
  * for input evidence. No setter, poll or observer changes input acceptance. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_input_set_submit_notifications_v1(cui_bridge_app *,
                                                                               cui_bridge_node field,
                                                                               uint32_t enabled);
+
+enum { CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1 = 1u, CUI_BRIDGE_INPUT_NEW_PASSWORD_V1 = 2u };
+/* Permanently mask an Input or InputGroup outside Settings. Opt in before the
+ * first successful text write or field submission. Repeating the same purpose
+ * succeeds. Changes carry no text or byte length. Undo history is disabled. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_enable_password_v1(cui_bridge_app *,
+                                                                     cui_bridge_node field,
+                                                                     uint32_t purpose);
+/* Copy the enabled field's live password to caller-owned storage. CAPACITY
+ * reports the required bytes including NUL and leaves destination untouched.
+ * Keep the returned bytes private. This API does not guarantee memory erasure. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_input_copy_password_v1(cui_bridge_app *,
+                                                                   cui_bridge_node field,
+                                                                   char *destination,
+                                                                   uint32_t capacity,
+                                                                   uint32_t *required_capacity);
 
 typedef struct {
     uint32_t struct_size; /* Must equal cui_bridge_options_size(). */
@@ -2175,6 +2194,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * The capability query includes DATA_TABLE_SET, which requires table_sets when
  * enabled. DIALOG_DISMISS yields REQUEST. NOTIFICATION_ACTIVATION and
  * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
+ * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
+ * polls return those changes with empty text and no typed password tag.
  * Older polls skip dismissal proposals and opt-in Close-control activations.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
@@ -2532,7 +2553,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_checked(cui_bridge_app *, cui_br
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_value(cui_bridge_app *, cui_bridge_node,
                                                       double *out_value);
 /* Copies editable value and NUL. On CAPACITY, required_capacity receives bytes
- * including NUL; destination and length are unchanged. */
+ * including NUL and destination is unchanged. Password fields return INVALID_STATE. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_text(cui_bridge_app *, cui_bridge_node,
                                                      char *destination, uint32_t capacity,
                                                      uint32_t *required_capacity);

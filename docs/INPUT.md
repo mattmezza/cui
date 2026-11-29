@@ -469,6 +469,56 @@ The built-in Settings renderer owns its text fields and uses detail text as
 the field title. Its fields return `CUI_BRIDGE_INVALID_STATE` from these
 functions.
 
+## Mask a retained C password field
+
+Call `cui_bridge_input_enable_password_v1` immediately after creating an
+Input or InputGroup, before the first successful value write or the first
+step that submits the field. Pass `CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1`
+when asking for an existing password or `CUI_BRIDGE_INPUT_NEW_PASSWORD_V1`
+when asking the user to create one. The choice is fixed for that node.
+
+```c
+cui_bridge_status status = cui_bridge_input_enable_password_v1(
+    app, field, CUI_BRIDGE_INPUT_CURRENT_PASSWORD_V1);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_input_set_submit_notifications_v1(app, field, 1);
+```
+
+The field masks typed and composing text, reports its password purpose to
+the host, and disables Copy, Cut and undo history. Use a descriptive node
+key for its accessibility name. The accessibility node omits the value. Continue to use `cui_bridge_set_text` for silent owner
+writes or to clear the field. Read the live value with
+`cui_bridge_input_copy_password_v1` only when your app needs it. If the
+buffer is too small, retry with the reported capacity including NUL.
+The maximum is 4097 bytes including NUL. Keep this buffer out of logs and
+release it promptly after use. The app and host still handle input in
+ordinary process memory.
+
+Change and Submit carry no password string or byte count. The older queue
+views represent the redacted text as an empty string. A wide collection poll
+can distinguish password Change from a plain empty value. Submit keeps its
+available input evidence and clears `CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1`.
+When handling submissions after step, the password copy returns the current
+live value. If two submissions arrive in one step, each has its own input
+evidence and neither carries a historical password snapshot.
+
+Settings-owned editors continue using plain Input. The Python, JavaScript,
+TypeScript, Go and Rust builders currently expose plain text fields.
+
+Run the [C password example](../bindings/bridge/examples/password_input.c)
+in the existing CMake build. It demonstrates submitting and clearing a masked
+field without printing the value.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_password_input_example
+./build/bridge_password_input_example
+```
+
+With an SDL-enabled provider, pass a font path to the executable to run the
+native window. [Compiler and native dependencies](BINDING_BUILDERS.md#dependencies-and-compiler) ·
+[Change and Submit wire contract](BRIDGE_VALUE_NOTIFICATIONS.md#redacted-password-changes)
+
 ## Configure an Input in Python, JavaScript or TypeScript
 
 `input_layout` copies replacement options. In Python call it with keyword

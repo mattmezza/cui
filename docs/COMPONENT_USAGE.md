@@ -734,11 +734,11 @@ In retained C, use `cui_bridge_set_design_size` for Form labels and spacing or f
 
 **Interaction:** cui_input_result reports changed, submitted, rejected and errors. Optional whole-value validate callback decides whether a proposed edit is accepted. Checked pattern and number formatting use caller-owned workspace and commit as one Undo step.
 
-**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step.
+**Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
 
-In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size) · [Password guide](INPUT.md#mask-a-retained-c-password-field)
 
 ## Input Group
 
@@ -748,7 +748,7 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** cui_input_group_result reports edit behavior; cui_input_group_content_fn composes addons.
 
-**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step.
+**Usage:** Keep the editor and state across frames and compose prefix/suffix addon controls. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step. Enable password masking in retained C before the first write or submission. Change and Submit omit password bytes, and explicit owner copy reads the live value.
 
 API: `cui_input_group`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
@@ -756,7 +756,7 @@ cui_input_group_result reports edit behavior; cui_input_group_content_fn compose
 
 Additional event includes: `cui/cui_form_events.h`.
 
-In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size) · [Password guide](INPUT.md#mask-a-retained-c-password-field)
 
 ## NumberInput
 

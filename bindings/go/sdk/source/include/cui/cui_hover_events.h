@@ -51,6 +51,22 @@ cui_hover_event_result cui_tooltip_events(cui_context *, cui_id, const cui_theme
 cui_hover_event_result cui_begin_hover_card_events(cui_context *, cui_id, const cui_theme *,
                                                    cui_hover_state *, cui_str name,
                                                    cui_hover_options, cui_hover_handler);
+typedef struct {
+    cui_str text, shortcut, description;
+    cui_content_slot_fn content;
+    void *user;
+} cui_tooltip_presentation_v1;
+/* Submit after the trigger. Use nonempty text, or a passive content callback
+ * with an explicit nonempty description. Description defaults to text for
+ * literal content. Shortcut is a literal visual hint. Custom children paint
+ * but have no input or semantics. Keep controls in a HoverCard or Popover.
+ * The width defaults to a measured literal size or 256 for custom content.
+ * Nonpositive height fits within the viewport and optional positive max_height.
+ * Submit content only during its borrowed callback. No begin/end to balance.
+ * Observer sees the final model after content; same lifecycle contract above. */
+cui_hover_event_result cui_tooltip_present_v1(cui_context *, cui_id, const cui_theme *,
+                                             cui_hover_state *, cui_hover_options,
+                                             cui_tooltip_presentation_v1, cui_hover_handler);
 #ifdef __cplusplus
 }
 #endif

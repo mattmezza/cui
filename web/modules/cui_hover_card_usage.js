@@ -55,3 +55,33 @@ ${begin}
 }
 `;
 }
+
+export function tooltipUsage(mode) {
+ return `#include "cui/cui_components.h"
+#include "cui/cui_hover_events.h"
+${mode===2 ? `
+static void draw_help(cui_context *ui, const cui_theme *theme, cui_color foreground,
+                      void *user) {
+    (void)foreground;
+    (void)user;
+    cui_label(ui, theme, cui_string("Keyboard help"));
+    cui_label(ui, theme, cui_string("Find the shortcuts for this workspace."));
+}
+` : ''}
+/* Retain a zero-initialized hover state per trigger. */
+void show_help(cui_context *ui, const cui_theme *theme, cui_hover_state *hover,
+               cui_rect viewport, float dt, bool disabled) {
+    cui_id trigger = cui_id_from(ui, "help-trigger");
+    cui_button(ui, trigger, theme, cui_string("Hover or focus here"), disabled);
+    cui_tooltip_presentation_v1 content = {${mode===2 ?
+        '.content = draw_help,\n        .description = cui_string("Keyboard help for this workspace")' :
+        '.text = cui_string("A real CUI floating tooltip")'}${mode ?
+        ',\n        .shortcut = cui_string("Ctrl+K")' : ''}};
+    (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "help-tooltip"), theme, hover,
+        (cui_hover_options){.trigger = trigger, .viewport = viewport, .side = CUI_POPUP_BELOW,
+                            .gap = 8, .dt = dt, .open_delay = .25f, .close_delay = .1f,
+                            .disabled = disabled},
+        content, (cui_hover_handler){0});
+}
+`;
+}

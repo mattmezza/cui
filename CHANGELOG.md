@@ -35,6 +35,9 @@
   It also supports eight panel anchors with viewport clamping and follow-up
   redraw when the trigger moves.
 
+- Immediate C Tooltip supports fit-aware text, a visual shortcut or passive
+  custom content. The gallery shows each option with copyable C.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

@@ -316,7 +316,7 @@ typedef struct {
     cui_popup_side side;
     float width, height, gap, dt, open_delay, close_delay;
     bool disabled;
-    /* HoverCard only: height<=0 fits children; positive max_height bounds the
+    /* HoverCard and cui_tooltip_present_v1: height<=0 fits children; positive max_height bounds the
      * intrinsic panel. Changing content_revision explicitly requests a placement
      * redraw. Ordinary child height changes are measured automatically. */
     float max_height;

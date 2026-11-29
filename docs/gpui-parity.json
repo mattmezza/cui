@@ -4669,7 +4669,9 @@
       "public_header": "include/cui/cui_content.h",
       "sample": "web/gallery.c",
       "tests": [
-        "tests/unit/test_content.c"
+        "tests/unit/test_content.c",
+        "tests/unit/test_hover_styled_events.c",
+        "tests/web/test_hover_card_release.py"
       ],
       "status": "tested",
       "platforms": {
@@ -4677,7 +4679,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Delayed pointer/focus opening, collision placement, viewport portals, Escape suppression, disabled omission and trigger description tested. configurable layer policy and native accessibility bridge pending."
+        "Delayed pointer/focus opening, collision placement, viewport portals, Escape suppression, disabled omission and trigger description tested. Immediate C supports fit-aware literal and passive custom content with optional shortcuts. Managed tooltip switching, motion, configurable layer policy and physical native accessibility remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -4702,6 +4704,16 @@
           "evidence": [
             "tests/unit/test_content.c"
           ]
+        },
+        {
+          "name": "fit-aware passive content and shortcut presentation",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_hover_events.h",
+            "tests/unit/test_hover_styled_events.c",
+            "tests/web/test_hover_card_release.py"
+          ],
+          "scope": "Themed immediate C Tooltip with literal/custom body, centered shortcut row or narrow stack, preserved trigger description and borrowed lifecycle observers. Desktop headless WASM exercises all three gallery modes and compiles their copied examples. Other hosts and language builders retain existing coverage."
         }
       ],
       "upstream_doc": {

@@ -121,6 +121,12 @@ callback. Do not call the new Base observer internally/on the same state first;
 that would advance delay twice. Original content, placement, measurement redraw,
 trigger description, child semantics and end balancing remain unchanged.
 
+The opt-in `cui_tooltip_present_v1` follows the same observer contract and
+delivers the observation after its passive content callback. A bad
+presentation descriptor yields `valid=false` before advancing hover state.
+A geometry rejection after valid input can close the model. See
+[Tooltip composition](CONTENT.md#compose-a-tooltip-in-c).
+
 Styled metadata has only HAS_FRAME with the genuine nonzero local frame sequence;
 UNKNOWN source, no source-presence/index/activation/reason. Delays, focus, geometry
 fallback and several inputs may contribute. Frame-zero inert/layout-only/protected

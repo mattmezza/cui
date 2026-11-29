@@ -289,9 +289,158 @@ static void test_protected_measure(void) {
         cui_destroy(p.ui);
     }
 }
+typedef struct {
+    cui_context *ui;
+    cui_theme theme;
+    cui_hover_state state;
+    cui_hover_lifecycle_event last;
+    cui_tooltip_presentation_v1 presentation;
+    cui_hover_options options;
+    size_t calls, children, frame_children;
+} tooltip_fixture;
+
+static void tooltip_content(cui_context *ui, const cui_theme *theme, cui_color color, void *user) {
+    tooltip_fixture *f = user;
+    assert(ui == f->ui && theme == &f->theme);
+    assert(memcmp(&color, &theme->popover_foreground, sizeof(color)) == 0);
+    f->frame_children++;
+    f->children++;
+    cui_text_defaults defaults = cui_get_text_defaults(ui);
+    assert(defaults.custom_color && defaults.font_size == theme->font_size * .875f);
+    cui_text(ui, cui_string("Custom help"), defaults.font_size, color);
+    cui_begin_box(ui, 43, (cui_box){.width = 25, .height = 10, .background = color});
+    assert(!cui_interact(ui, 43, CUI_ROLE_BUTTON, cui_string("Decorative"), false, false, 0).activated);
+    cui_end_box(ui);
+}
+
+static void tooltip_observer(void *user, const cui_hover_lifecycle_event *event) {
+    tooltip_fixture *f = user;
+    assert(event->open == f->state.open && event->previous_open != event->open);
+    assert(event->event.target == 42 && event->event.frame_sequence == cui_frame_sequence(f->ui));
+    assert(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE &&
+           event->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME &&
+           event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+    assert(f->frame_children == (size_t)(event->open && f->presentation.content != NULL));
+    f->last = *event;
+    f->calls++;
+}
+
+static output tooltip_frame(tooltip_fixture *f) {
+    assert(cui_begin_frame(f->ui, 300, 180, .016f));
+    cui_begin_box(f->ui, 1, (cui_box){.width = 300, .height = 180});
+    cui_begin_box(f->ui, 41, (cui_box){.width = 90, .height = 30});
+    cui_interact(f->ui, 41, CUI_ROLE_BUTTON, cui_string("Details"), f->options.disabled, false, 0);
+    cui_set_semantic_details(
+        f->ui, 41, (cui_semantic_details){.required = true, .description = cui_string("Default")});
+    cui_end_box(f->ui);
+    f->frame_children = 0;
+    cui_hover_event_result result = cui_tooltip_present_v1(
+        f->ui, 42, &f->theme, &f->state, f->options, f->presentation,
+        (cui_hover_handler){tooltip_observer, f});
+    cui_end_box(f->ui);
+    cui_draw_list draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    return (output){result, draw};
+}
+
+static cui_rect tooltip_text_bounds(cui_draw_list draw, const char *text, cui_color color) {
+    cui_str wanted = cui_string(text);
+    for (size_t i = 0; i < draw.count; i++) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length == wanted.length &&
+            !memcmp(cmd->text.data, wanted.data, wanted.length)) {
+            assert(!memcmp(&cmd->color, &color, sizeof(color)));
+            return cmd->bounds;
+        }
+    }
+    assert(false);
+    return (cui_rect){0};
+}
+
+static void test_tooltip_composition(void) {
+    tooltip_fixture f = {.ui = cui_create((cui_config){.max_elements = 128}),
+                         .theme = cui_theme_light(),
+                         .options = {.trigger = 41, .viewport = {0, 0, 300, 180}, .gap = 6},
+                         .presentation = {.text = cui_string("Open help"),
+                                          .shortcut = cui_string("Ctrl+H")}};
+    assert(f.ui && !tooltip_frame(&f).result.control_result);
+    cui_focus(f.ui, 41);
+    assert(tooltip_frame(&f).result.change_count == 1 && f.calls == 1 && f.last.open);
+    output out = tooltip_frame(&f);
+    assert(out.result.control_result && !out.result.changed && !cui_needs_redraw(f.ui));
+    cui_rect panel = cui_bounds(f.ui, 42);
+    cui_rect label = tooltip_text_bounds(out.draw, "Open help", f.theme.popover_foreground);
+    cui_rect shortcut = tooltip_text_bounds(out.draw, "Ctrl+H", f.theme.muted);
+    assert(panel.w < 180 && panel.h >= label.h && panel.h < 40);
+    assert(shortcut.x >= label.x + label.w && shortcut.x + shortcut.w <= panel.x + panel.w);
+    assert(fabsf((shortcut.y + shortcut.h * .5f) - (label.y + label.h * .5f)) < 1);
+    size_t semantics_count;
+    const cui_semantic *semantics = cui_semantics(f.ui, &semantics_count);
+    assert(semantics_count == 2 && semantics[0].id == 41 && semantics[1].id == 42);
+    assert(semantics[0].details.required && semantics[0].details.description.length == 9);
+    assert(!memcmp(semantics[0].details.description.data, "Open help", 9));
+    assert(semantics[1].role == CUI_ROLE_LABEL && semantics[1].details.parent == 41);
+    bool fill = false;
+    for (size_t i = 0; i < out.draw.count; i++) {
+        const cui_draw_command *cmd = &out.draw.commands[i];
+        fill |= cmd->type == CUI_DRAW_RECT && !memcmp(&cmd->bounds, &panel, sizeof(panel)) &&
+                !memcmp(&cmd->color, &f.theme.popover, sizeof(cmd->color));
+    }
+    assert(fill);
+
+    f.options.width = 93;
+    f.presentation.text = cui_string("Support");
+    assert(tooltip_frame(&f).result.control_result);
+    out = tooltip_frame(&f);
+    label = tooltip_text_bounds(out.draw, "Support", f.theme.popover_foreground);
+    shortcut = tooltip_text_bounds(out.draw, "Ctrl+H", f.theme.muted);
+    assert(shortcut.y >= label.y + label.h && cui_bounds(f.ui, 42).h > panel.h);
+    assert(f.calls == 1 && !cui_needs_redraw(f.ui));
+
+    f.presentation.content = tooltip_content;
+    f.presentation.user = &f;
+    f.presentation.description = cui_string("Help panel");
+    f.presentation.shortcut = (cui_str){0};
+    f.options.width = 198;
+    assert(tooltip_frame(&f).result.control_result && f.children == 1);
+    out = tooltip_frame(&f);
+    label = tooltip_text_bounds(out.draw, "Custom help", f.theme.popover_foreground);
+    assert(label.w > 0 && f.children == 2 && f.calls == 1 && !cui_needs_redraw(f.ui));
+    assert(cui_focused(f.ui) == 41);
+    semantics = cui_semantics(f.ui, &semantics_count);
+    assert(semantics_count == 2 && semantics[1].id == 42);
+    assert(semantics[0].details.description.length == 10);
+    assert(!memcmp(semantics[0].details.description.data, "Help panel", 10));
+    assert(!cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                            .accessibility_target = 43,
+                                            .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+    assert(cui_last_error(f.ui) == CUI_ERROR_INVALID_ACTION);
+    cui_clear_error(f.ui);
+
+    const cui_hover_state prior = f.state;
+    f.presentation.description = (cui_str){0};
+    assert(!tooltip_frame(&f).result.valid && f.children == 2 && f.calls == 1);
+    assert(!memcmp(&prior, &f.state, sizeof(prior)));
+    f.presentation.description = cui_string("Help panel");
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE}));
+    out = tooltip_frame(&f);
+    assert(!out.result.control_result && out.result.change_count == 1 && !f.last.open);
+    out = tooltip_frame(&f);
+    assert(!out.result.control_result && f.calls == 2 && f.children == 2);
+
+    /* Re-enable via a fresh trigger focus and verify callback ordering. */
+    f.state = (cui_hover_state){0};
+    assert(tooltip_frame(&f).result.change_count == 1 && f.last.open && f.children == 3);
+    f.options.disabled = true;
+    assert(tooltip_frame(&f).result.change_count == 1 && !f.last.open);
+    assert(f.calls == 4 && f.children == 3);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
     test_equivalence();
     test_fallback_and_passive();
     test_protected_measure();
+    test_tooltip_composition();
     return 0;
 }

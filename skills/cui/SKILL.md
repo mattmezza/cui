@@ -159,6 +159,10 @@ For retained Radio selection animation, read the Radio section of
 `docs/BRIDGE_COMPONENTS.md`. Python, JS/TS and Rust use
 `app.supports_radio_motion()`. Go uses `app.SupportsRadioMotion()`.
 
+For Tooltip with a shortcut or passive custom content, use
+`cui_tooltip_present_v1` after the trigger and supply a description for custom
+content. See `docs/CONTENT.md#compose-a-tooltip-in-c`.
+
 For HoverCard, read the fit section of `docs/CONTENT.md`. Zero height fits
 children and may request one follow-up for edge placement. A child height
 change remeasures automatically. Tap dismissal and its host limits are in

@@ -1930,6 +1930,17 @@ static void conversation_row(cui_context *context, cui_id id, size_t index, void
     cui_message(context, id, &current_theme, options);
 }
 static cui_hover_state tooltip_state, card_state;
+static int tooltip_preview;
+void gallery_tooltip_preview(int preview) {
+    tooltip_preview = preview >= 0 && preview <= 2 ? preview : 0;
+}
+static void gallery_tooltip_content(cui_context *ui, const cui_theme *theme, cui_color foreground,
+                                    void *user) {
+    (void)foreground;
+    (void)user;
+    cui_label(ui, theme, cui_string("Keyboard help"));
+    cui_label(ui, theme, cui_string("Find the shortcuts for this workspace."));
+}
 static cui_hover_card_contact card_contact;
 static int card_policy, card_appearance, card_anchor;
 typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE } gallery_card_view;
@@ -4034,6 +4045,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     if (design_spacing >= 0)
         t.gap = cui_space(design_spacing);
     if (previous_story != story) {
+        if (previous_story == 23)
+            tooltip_state = (cui_hover_state){0};
         if (previous_story == 24)
             gallery_card_reset();
         if (previous_story == 78)
@@ -6371,16 +6384,24 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .viewport = {0, 0, width, height},
                                      .side = CUI_POPUP_BELOW,
                                      .width = width > 360 ? 280 : width - 48,
-                                     .height = story == 23 ? 100 : 0,
                                      .gap = 8,
                                      .dt = host_dt,
                                      .open_delay = .25f,
                                      .close_delay = .1f,
                                      .disabled = disabled};
-        if (story == 23)
-            cui_tooltip(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
-                        cui_string("A real CUI floating tooltip"), options);
-        else {
+        if (story == 23) {
+            options.width = 0;
+            cui_tooltip_presentation_v1 presentation = {
+                .text = cui_string("A real CUI floating tooltip")};
+            if (tooltip_preview)
+                presentation.shortcut = cui_string("Ctrl+K");
+            if (tooltip_preview == 2) {
+                presentation.content = gallery_tooltip_content;
+                presentation.description = cui_string("Keyboard help for this workspace");
+            }
+            (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
+                                         options, presentation, (cui_hover_handler){0});
+        } else {
             bool admitted;
             if (!card_policy && !card_appearance && !card_anchor)
                 admitted = cui_begin_hover_card(ui, cui_id_from(ui, "hover-card"), &t, &card_state,

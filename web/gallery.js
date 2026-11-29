@@ -10,7 +10,7 @@ import {spinnerUsage} from "./modules/cui_spinner_usage.js";
 import {dropdownUsage} from "./modules/cui_dropdown_usage.js";
 import {controlShadowUsage} from "./modules/cui_control_shadow_usage.js";
 import {sliderUsage} from "./modules/slider_usage.js";
-import {hoverCardAnchors,hoverCardUsage} from "./modules/cui_hover_card_usage.js";
+import {hoverCardAnchors,hoverCardUsage,tooltipUsage} from "./modules/cui_hover_card_usage.js";
 let shadowRenderer;
 const meshRenderer=createCuiMeshRenderer();
 let iconCatalog=null,apiIndex=null;
@@ -445,6 +445,7 @@ for(const [value,label] of [['0','Default icon box'],['1','Padding 4px'],['2','P
 $('icon-size').after(iconLayoutControl);iconLayoutControl.addEventListener('change',requestFrame);
 
 for(const [id,label,choices] of [
+ ['tooltip-preview','Tooltip content',[['0','Text'],['1','Text and shortcut'],['2','Custom content']]],
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
  ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge']]],
  ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],
@@ -1342,6 +1343,7 @@ function render(){
                                 Number(skeletonLayout.value),Number(skeletonRem.value));
  }
  wasm.gallery_spinner_contract_options(Number($('spinner-sizing').value),Number($('spinner-rem').value));
+ wasm.gallery_tooltip_preview(Number($('tooltip-preview').value));
  wasm.gallery_hover_policy(Number($('hover-policy').value));
  wasm.gallery_hover_preview(Number($('hover-preview').value),Number($('hover-appearance').value),Number($('hover-anchor').value));
  wasm.gallery_spinner_options(Number($('spinner-size').value),Number($('spinner-icon').value),Number($('spinner-color').value),Number($('spinner-easing').value));
@@ -1453,6 +1455,7 @@ function render(){
  if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
+ if(selected.name==='Tooltip')$('snippet').textContent=tooltipUsage(Number($('tooltip-preview').value));
  if(selected.name==='HoverCard')$('snippet').textContent=hoverCardUsage(Number($('hover-policy').value),Number($('hover-preview').value),Number($('hover-appearance').value),Number($('hover-anchor').value));
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
@@ -1757,6 +1760,7 @@ function selectComponent(){
  $('density').hidden=selected.name==='Skeleton';
  $('disabled').parentElement.hidden=selected.name==='Skeleton';
  stepperControls.hidden=selected.name!=='Stepper';resetStepperControls();
+ $('tooltip-preview').hidden=selected.name!=='Tooltip';
  $('hover-policy').hidden=selected.name!=='HoverCard';
  $('hover-preview').hidden=$('hover-policy').hidden;
  $('hover-appearance').hidden=$('hover-policy').hidden;

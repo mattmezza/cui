@@ -21,7 +21,7 @@ const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composed
        radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
        iconTextDefaultsUsage} =
     await load('cui_usage.js');
-const {hoverCardUsage} = await load('cui_hover_card_usage.js');
+const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
@@ -39,6 +39,7 @@ const standalone = {
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],
+    Tooltip: [0, 1, 2].map(tooltipUsage),
     HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2].map(preview => hoverCardUsage(mode, preview))),
     Icon: [iconTextDefaultsUsage('bell', false, false), iconTextDefaultsUsage('check', true, true)],
     Rating: [snippets.Rating, ratingUsage(14, false, true, true, false)],

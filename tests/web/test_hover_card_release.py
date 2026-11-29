@@ -247,14 +247,51 @@ def main():
             anchored(2)
             wrapped_content_fits()
             compile_usage(page.locator('#snippet').inner_text())
-            for story in ['Tooltip', 'HoverCard']:
-                page.evaluate('(story)=>location.hash=story', story)
-                page.wait_for_function('(story)=>cuiGallery.renderedComponent===story', arg=story)
+            page.set_viewport_size({'width': 1280, 'height': 1000})
+            page.evaluate('location.hash="Tooltip"')
+            page.wait_for_function('cuiGallery.renderedComponent==="Tooltip"')
+            canvas = page.locator('canvas')
+            canvas.scroll_into_view_if_needed()
+            page.mouse.move(**point('Hover or focus here'))
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("A real CUI floating tooltip")?.[3]>15''')
+            plain = bounds('A real CUI floating tooltip')
+            assert plain[3] < 50
+            compile_usage(page.locator('#snippet').inner_text())
+            page.locator('#tooltip-preview').select_option('1')
+            page.wait_for_function(f'''w=>({SEMANTIC_BOUNDS})("A real CUI floating tooltip")?.[2]>w''',
+                                   arg=plain[2])
+            page.wait_for_function('''()=>{
+                const e=cuiGallery.exports, d=new TextDecoder(), text={};
+                for(let i=0;i<e.gallery_count();i++){
+                    if(e.gallery_command(i,0)!==2)continue;
+                    const s=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                                   e.gallery_command_length(i)));
+                    text[s]=[1,2,3,4].map(k=>e.gallery_command(i,k));
+                }
+                const body=text["A real CUI floating tooltip"], hint=text["Ctrl+K"];
+                return body&&hint&&hint[0]>=body[0]+body[2]&&
+                    Math.abs(body[1]+body[3]/2-hint[1]-hint[3]/2)<1;
+            }''')
+            compile_usage(page.locator('#snippet').inner_text())
+            page.locator('#tooltip-preview').select_option('2')
+            page.wait_for_function(f'''h=>({SEMANTIC_BOUNDS})("Keyboard help for this workspace")?.[3]>h''',
+                                   arg=plain[3])
+            target = page.get_by_role('button', name='Hover or focus here')
+            assert target.get_attribute('aria-description') == 'Keyboard help for this workspace'
+            assert page.locator('#accessible [aria-label="Keyboard help"]').count() == 0
+            compile_usage(page.locator('#snippet').inner_text())
+            canvas.focus()
+            page.keyboard.press('Escape')
+            page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Keyboard help for this workspace")''')
+            assert target.get_attribute('aria-description') is None
+
+            page.evaluate('location.hash="HoverCard"')
+            page.wait_for_function('cuiGallery.renderedComponent==="HoverCard"')
             wait_open(False)
             assert bounds('Profile details') is None
             assert not errors, errors
             browser.close()
-            print('PASS: actual WASM HoverCard policies, live content fit, eight anchors, edge clamping and route cleanup')
+            print('PASS: actual WASM HoverCard policies, live content fit, eight anchors, edge clamping, composable Tooltip and route cleanup')
     finally:
         server.shutdown()
         server.server_close()

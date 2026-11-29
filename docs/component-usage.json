@@ -1263,16 +1263,18 @@
       "api_symbols": [
         "cui_tooltip",
         "cui_hover_update_events",
-        "cui_tooltip_events"
+        "cui_tooltip_events",
+        "cui_tooltip_present_v1"
       ],
       "state_types": [
         "cui_hover_state",
         "cui_hover_event_result",
-        "cui_hover_lifecycle_event"
+        "cui_hover_lifecycle_event",
+        "cui_tooltip_presentation_v1"
       ],
       "state_ownership": "Caller retains cui_hover_state for delay/open lifecycle.",
-      "interaction": "Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions, independently of composition admission or actual visibility.",
-      "usage": "Submit the trigger first. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission.",
+      "interaction": "Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions after composition.",
+      "usage": "Submit the trigger first. Use cui_tooltip_present_v1 for fit-aware text, a visual shortcut or passive custom content with an explicit accessible description. Inspect changed for transitions and control_result for panel admission. Callback and userdata are borrowed for submission.",
       "docs": [
         "docs/CONTENT.md",
         "docs/HOVER_EVENTS.md",

@@ -30,7 +30,7 @@ width. Clamp width to the viewport. A nonpositive height fits content and
 observes the existing positive `max_height` cap. An explicit height opts into
 the existing viewport-clipped fixed sizing. Build a centered row when the
 shortcut and body can share the width. Stack when less than 64 pixels would
-remain for the body. Wrap within the available width. The application owns
+remain for the body, or less than the full width of a shorter literal body. Wrap within the available width. The application owns
 styles and wrapping for its own children.
 
 Paint with popover theme colors, a bounded border and inset, and scoped text

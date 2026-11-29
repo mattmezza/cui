@@ -614,9 +614,9 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Interaction:** Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions, independently of composition admission or actual visibility.
 
-**Usage:** Submit the trigger first. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission.
+**Usage:** Submit the trigger first. Use cui_tooltip_present_v1 for fit-aware text, a visual shortcut or passive custom content with an explicit accessible description. Inspect changed for transitions and control_result for panel admission.
 
-API: `cui_tooltip`. [Public header](../include/cui/cui_content.h); [guide](CONTENT.md); [event header](../include/cui/cui_hover_events.h); [event guide](HOVER_EVENTS.md).
+API: `cui_tooltip`, `cui_tooltip_present_v1`. [Public header](../include/cui/cui_content.h) · [Composition guide](CONTENT.md#compose-a-tooltip-in-c) · [Event header](../include/cui/cui_hover_events.h) · [Event guide](HOVER_EVENTS.md).
 
 Event API: `cui_hover_update_events`, `cui_tooltip_events`.
 

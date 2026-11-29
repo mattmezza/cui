@@ -47,6 +47,51 @@ retain the theme primary/on-primary defaults; explicit colors apply only when th
 image is missing or invalid, including transparent colors. Photo ring colors
 continue to use `custom_ring`/`ring`.
 
+## Compose a Tooltip in C
+
+Use `cui_tooltip_present_v1` from `cui/cui_hover_events.h` after submitting the
+trigger. The panel fits its text and uses the theme's popover colors. A
+shortcut appears beside the body when it fits and below it at narrow
+widths. The panel clamps to the viewport. Supply a positive width or height
+to set that dimension explicitly, or cap intrinsic height with `max_height`.
+When content height changes, CUI may request a follow-up frame for placement.
+
+```c
+#include <cui/cui_components.h>
+#include <cui/cui_hover_events.h>
+
+/* Keep hover zero-initialized with the caller's state between frames. */
+void draw_help(cui_context *ui, const cui_theme *theme, cui_hover_state *hover,
+               cui_rect viewport, float dt) {
+    cui_id trigger = cui_id_from(ui, "help-trigger");
+    cui_button(ui, trigger, theme, cui_string("Help"), false);
+    (void)cui_tooltip_present_v1(
+        ui, cui_id_from(ui, "help-tooltip"), theme, hover,
+        (cui_hover_options){.trigger = trigger, .viewport = viewport,
+                            .gap = 6, .dt = dt, .open_delay = .25f},
+        (cui_tooltip_presentation_v1){.text = cui_string("Find keyboard shortcuts"),
+                                      .shortcut = cui_string("Ctrl+K")},
+        (cui_hover_handler){0});
+}
+```
+
+For a custom panel body, set `content` to a `cui_content_slot_fn` and provide
+a nonempty `description` for the trigger. The callback runs while the panel
+is being composed and can submit decorative labels, icons or layout. Its
+children paint in an inert subtree, and the trigger keeps the description
+without gaining extra focus stops. Put interactive children in a HoverCard
+or Popover. The shortcut is a literal visual hint. To announce it, include it
+in `description`. Format it from the active application command with the
+[Kbd API](KBD.md).
+
+The optional observer runs after composition. `control_result` reports
+admission and `changed` reports the final open-state transition. Tooltips
+manage their own box balancing. Content and handler userdata are borrowed
+during submission. Existing plain-text calls retain their sizing and
+presentation. The gallery offers text, shortcut and custom body variants
+with copyable C. Managed tooltip switching, motion and broader native
+accessibility acceptance remain open. [Hover event contract](HOVER_EVENTS.md)
+
 ## Explicit HoverCard tap mode and relationships
 
 [Style the HoverCard panel in C](HOVER_CARD_EXTENDED.md#style-the-panel-in-c)

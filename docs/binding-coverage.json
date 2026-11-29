@@ -611,7 +611,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The fit-aware Tooltip presentation, literal shortcuts, passive custom content and synchronous lifecycle observer are exposed in immediate C."
+      ]
     },
     {
       "name": "Calendar",

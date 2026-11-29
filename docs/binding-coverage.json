@@ -982,7 +982,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. The language builders also omit the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
+        "Python, JavaScript, TypeScript, Go and Rust builders expose retained placement, arrow, dismissal and focus options plus an opt-in secondary-click toggle with a matching provider. Model-owned open state with typed synchronous dismissal is immediate C only. Retained C also supports queued dismissal requests with a separate owner close. The language builders omit that flag and payload, the retained C panel paint and POPUP shadow setters, immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
       ]
     },
     {

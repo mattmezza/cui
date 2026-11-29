@@ -8432,7 +8432,17 @@
             "tests/web/test_popover_anchor_gallery.py",
             "docs/POPOVER_ANCHORS.md"
           ],
-          "scope": "Immediate C tests verify silent state synchronization, one accepted dismissal, ordered vetoes, result and focus commit and copied input evidence. The browser exercises real pointer and touch dismissal with owner approval and veto. Controlled requests are immediate C; retained and language builders expose their existing API."
+          "scope": "Immediate C tests verify silent state synchronization, one accepted dismissal, ordered vetoes, result and focus commit and copied input evidence. The browser exercises real pointer and touch dismissal with owner approval and veto. The immediate handler retains synchronous timing. The separate retained C event is queued and opt-in."
+        },
+        {
+          "name": "retained C guarded dismissal with copied input evidence",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_popover.c",
+            "bindings/bridge/examples/popover_panel.c",
+            "docs/POPOVER_ANCHORS.md"
+          ],
+          "scope": "Headless tests cover ordered Escape requests, ordinary outside action, exact accessibility activation, secondary trigger coalescing, owner close, capacity, omission, disabled routes and legacy polling. Foreign builders and native assistive-technology acceptance are outside this slice."
         },
         {
           "name": "focus and accessible relationship",

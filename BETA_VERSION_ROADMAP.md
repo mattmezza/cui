@@ -188,6 +188,10 @@ subsets keep their compatibility checks and documented limitations.
    Styled C Root mounts a composed Sheet and reserves notification space
    around its visible bounds during window resize and motion.
    [Root Sheet](docs/ROOT.md#mount-a-composed-sheet)
+   Retained C Popover can queue optional dismissal requests and leave the panel
+   open while an owner decides. An explicit close still reports completion
+   through the existing lifecycle. The runnable account panel guards a draft.
+   [Popover dismissal](docs/POPOVER_ANCHORS.md#guard-dismissal-in-retained-c)
    Immediate C Resizable reports copied per-input movement and commits in Base
    and Styled. The nested WASM preview shows independent divider feedback.
    [Resizable events](docs/RESIZABLE.md#observe-divider-changes-and-commits)

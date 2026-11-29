@@ -402,6 +402,205 @@ static void test_secondary_trigger(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status poll_dismissal(cui_bridge_app *app, uint32_t mask,
+                                        cui_bridge_notification_v1 *notice) {
+    uint32_t required = 0;
+    char text[1];
+    return cui_bridge_poll_value_notification_v1(app, sizeof *notice, mask, notice, text,
+                                                 sizeof text, &required);
+}
+
+static cui_bridge_notification_v1 expect_dismissal(cui_bridge_app *app, cui_bridge_node popup,
+                                                   unsigned cause, unsigned source,
+                                                   cui_bridge_surface_result result) {
+    cui_bridge_notification_v1 event;
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_OK);
+    assert(event.node.slot == popup.slot && event.node.generation == popup.generation);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_REQUEST && event.node_kind == CUI_BRIDGE_POPOVER);
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS && event.text_length == 0);
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence);
+    const cui_bridge_popover_dismiss_notice_v1 *notice = &event.payload.popover_dismiss;
+    assert(notice->cause == cause && notice->source == source && notice->result == result);
+    assert(notice->flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    return event;
+}
+
+static void test_dismissal_requests(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 640,
+                                        .height = 480,
+                                        .max_events = 2};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node popup = make_node(app, root, CUI_BRIDGE_POPOVER, "Workspace settings");
+    cui_bridge_node save = make_node(app, popup, CUI_BRIDGE_BUTTON, "Save changes");
+    cui_bridge_node outside = make_node(app, root, CUI_BRIDGE_BUTTON, "Outside");
+    cui_bridge_node collapse = make_node(app, root, CUI_BRIDGE_COLLAPSIBLE, "Workspace");
+    cui_bridge_node trigger = make_node(app, collapse, CUI_BRIDGE_BUTTON, "Settings");
+    cui_bridge_node modal = make_node(app, root, CUI_BRIDGE_DIALOG, "Confirm workspace");
+    cui_bridge_popover_config_v1 config = {
+        .anchor = CUI_BRIDGE_POPOVER_LEFT_CENTER_V1,
+        .flags = CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 | CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1 |
+                 CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1,
+        .width = 180,
+        .height = 135,
+    };
+    assert(cui_bridge_set_anchor(app, popup, trigger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, popup, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, collapse, 1) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect trigger_rect = bounds(app, trigger);
+    queue_button_at(app, trigger_rect, CUI_BRIDGE_POINTER_SECONDARY);
+    step(app);
+    assert(is_open(app, popup));
+    step(app);
+    const cui_id panel_id = app->nodes[popup.slot].surface_state.overlay.id;
+    const cui_id close_id = cui_surface_part_id(panel_id, 1);
+    assert(cui_focused(app->ui) == app->nodes[save.slot].id);
+    expect_link(app, trigger, panel_id);
+
+    /* Input order and multiplicity are preserved within the panel submission.
+     * Queue overflow does not change logical state or replay dropped requests. */
+    cui_event escape = {
+        .type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .modifiers = CUI_MOD_SHIFT};
+    for (unsigned i = 0; i < 3; ++i)
+        assert(cui_queue_event(app->ui, escape));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(is_open(app, popup) && cui_focused(app->ui) == app->nodes[save.slot].id);
+    for (uint32_t i = 0; i < 2; ++i) {
+        cui_bridge_notification_v1 event = expect_dismissal(
+            app, popup, CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1,
+            CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, CUI_BRIDGE_SURFACE_CANCELLED);
+        assert(event.frame_sequence == app->last_core_frame);
+        assert(event.payload.popover_dismiss.event_index == i);
+        assert(event.payload.popover_dismiss.modifiers == CUI_BRIDGE_MOD_SHIFT);
+        assert(event.payload.popover_dismiss.x == 0 && event.payload.popover_dismiss.y == 0);
+        assert(!cui_event_consumed(app->ui, i));
+    }
+    step(app);
+    cui_bridge_notification_v1 event;
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    expect_link(app, trigger, panel_id);
+
+    /* A vetoed outside request leaves the ordinary outside Click intact. */
+    cui_bridge_rect other = bounds(app, outside);
+    queue_button_at(app, other, CUI_BRIDGE_POINTER_PRIMARY);
+    step(app);
+    event = expect_dismissal(app, popup, CUI_BRIDGE_POPOVER_DISMISS_OUTSIDE_PRESS_V1,
+                             CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(event.payload.popover_dismiss.x == other.x + other.width / 2);
+    assert(event.payload.popover_dismiss.y == other.y + other.height / 2);
+    assert(event.payload.popover_dismiss.event_index == 0);
+    assert(!cui_event_consumed(app->ui, 0));
+    assert(take_event(app, outside, CUI_BRIDGE_EVENT_CLICK, 0));
+    assert(is_open(app, popup) && cui_focused(app->ui) == app->nodes[outside.slot].id);
+
+    /* Accessibility activation uses its exact close control and carries no
+     * pointer position. Owner acceptance queues one ordinary completed Close. */
+    const cui_event activation = {.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                  .accessibility_target = close_id,
+                                  .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE};
+    assert(cui_queue_event(app->ui, activation));
+    step(app);
+    const cui_bridge_notification_v1 copy =
+        expect_dismissal(app, popup, CUI_BRIDGE_POPOVER_DISMISS_CLOSE_BUTTON_V1,
+                         CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, CUI_BRIDGE_SURFACE_CLOSED);
+    assert(copy.payload.popover_dismiss.event_index == 0);
+    assert(copy.payload.popover_dismiss.x == 0 && copy.payload.popover_dismiss.y == 0);
+    assert(is_open(app, popup));
+    assert(cui_bridge_set_open(app, popup, 0) == CUI_BRIDGE_OK);
+    assert(is_open(app, popup));
+    step(app);
+    assert(!is_open(app, popup));
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE);
+    assert(event.payload.surface_result == CUI_BRIDGE_SURFACE_CLOSED &&
+           event.frame_sequence > copy.frame_sequence);
+    assert(cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    expect_link(app, trigger, 0);
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_open(app, popup, 1) == CUI_BRIDGE_OK);
+    step(app);
+    queue_button_at(app, trigger_rect, CUI_BRIDGE_POINTER_SECONDARY);
+    queue_button_at(app, trigger_rect, CUI_BRIDGE_POINTER_SECONDARY);
+    step(app);
+    event = expect_dismissal(app, popup, CUI_BRIDGE_POPOVER_DISMISS_SECONDARY_TRIGGER_V1,
+                             CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, CUI_BRIDGE_SURFACE_CLOSED);
+    assert(event.payload.popover_dismiss.event_index == 0 && cui_event_consumed(app->ui, 0));
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    step(app);
+    assert(is_open(app, popup));
+
+    /* Disabled routes, omitted panels and a blocking modal suppress requests. */
+    cui_bridge_popover_config_v1 disabled = config;
+    disabled.flags |= CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1 | CUI_BRIDGE_POPOVER_NO_ESCAPE_DISMISS_V1 |
+                      CUI_BRIDGE_POPOVER_NO_OUTSIDE_DISMISS_V1;
+    assert(cui_bridge_popover_configure_v1(app, popup, sizeof disabled, &disabled) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, trigger, 1) == CUI_BRIDGE_OK);
+    assert(cui_queue_event(app->ui, activation) && cui_queue_event(app->ui, escape));
+    queue_button_at(app, trigger_rect, CUI_BRIDGE_POINTER_SECONDARY);
+    step(app);
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_popover_configure_v1(app, popup, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, trigger, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, collapse, 0) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, close_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_event(app->ui, escape));
+    step(app);
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_open(app, collapse, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(cui_bridge_set_open(app, modal, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!cui_accessibility_action_supported(app->ui, close_id, CUI_ACCESSIBILITY_ACTIVATE));
+    queue_button_at(app, trigger_rect, CUI_BRIDGE_POINTER_SECONDARY);
+    step(app);
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    assert(is_open(app, popup));
+    assert(cui_bridge_set_open(app, modal, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(take_event(app, modal, CUI_BRIDGE_EVENT_CLOSE, CUI_SURFACE_CLOSED));
+    step(app);
+
+    /* Legacy and unnegotiated poll views skip the request. */
+    queue_button_at(app, other, CUI_BRIDGE_POINTER_PRIMARY);
+    step(app);
+    assert(take_event(app, outside, CUI_BRIDGE_EVENT_CLICK, 0));
+    queue_button_at(app, other, CUI_BRIDGE_POINTER_PRIMARY);
+    step(app);
+    assert(poll_dismissal(app, 0, &event) == CUI_BRIDGE_OK);
+    assert(event.node.slot == outside.slot && event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE);
+    assert(poll_dismissal(app, 0, &event) == CUI_BRIDGE_EMPTY);
+    assert(is_open(app, popup));
+
+    assert(cui_bridge_node_remove(app, trigger) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!is_open(app, popup));
+    assert(take_event(app, popup, CUI_BRIDGE_EVENT_CLOSE, CUI_BRIDGE_SURFACE_CLOSED));
+    assert(cui_bridge_set_anchor(app, popup, outside) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, popup, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    queue_button_at(app, other, CUI_BRIDGE_POINTER_SECONDARY);
+    step(app);
+    assert(app->event_count == 1);
+    assert(cui_bridge_node_remove(app, popup) == CUI_BRIDGE_OK);
+    assert(poll_dismissal(app, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+    assert(copy.payload.popover_dismiss.cause == CUI_BRIDGE_POPOVER_DISMISS_CLOSE_BUTTON_V1);
+}
+
 static bool same_panel(cui_rect command, cui_bridge_rect panel) {
     return command.x == panel.x && command.y == panel.y && command.w == panel.width &&
            command.h == panel.height;
@@ -592,6 +791,7 @@ int main(void) {
     test_options();
     test_panel_style();
     test_secondary_trigger();
+    test_dismissal_requests();
     test_hidden_anchor();
     test_remove_open_popover();
     return 0;

@@ -237,9 +237,9 @@ until they return. The existing completion handler retains its usual lifetime.
 `valid` reports preflight and `open` snapshots the actual state after begin.
 Balance composition only when `submitted` is true. A valid open panel can
 still fail resource or overlay admission. The owner can close it without
-allocating panel resources. Use the existing begin functions
-for the legacy state and decision contract. The retained bridge and foreign
-builders continue to use their existing open/close API.
+allocating panel resources. The existing begin functions keep the legacy
+state and decision contract. The C bridge offers a separate
+[queued dismissal request](#guard-dismissal-in-retained-c).
 
 ## Browser gallery
 
@@ -339,6 +339,49 @@ moving an anchor can require a follow-up frame. A hidden anchor can temporarily
 leave the panel logically open with no rendered bounds. The application can
 still close it explicitly. Transitions remain open.
 
+### Guard dismissal in retained C
+
+Add `CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1` to the copied placement flags.
+An enabled Close, Escape, outside primary press or secondary trigger on an
+open panel then queues `CUI_BRIDGE_NOTIFY_REQUEST` with
+`CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS`. The panel remains open. If the owner
+accepts after `cui_bridge_step`, write `cui_bridge_set_open(app, panel, 0)`.
+The next step applies the ordinary explicit close, restores trigger focus
+and queues a separate completed `CLOSE` with `CUI_BRIDGE_SURFACE_CLOSED`.
+Ignore the request to leave the panel open.
+
+Check `cui_bridge_notification_value_payloads_v1()` for
+`CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1` before enabling the flag with an older
+provider. Pass the bit to `cui_bridge_poll_value_notification_v1`. Legacy
+polls and typed polls without the bit discard these requests. Read the
+records in one application dispatch path. A pointer outside can still
+activate its own control in the same step. A secondary trigger retains its
+existing consumption and opens a closed panel normally.
+
+The copied notice contains the proposed result, cause and available input
+source and frame-local index. Pointer records also carry logical coordinates.
+Pointer and keyboard records carry modifiers. Check the evidence flags before
+reading the index or source. No request contains a retained callback, pointer
+lifetime or allocation. Multiple admitted built-in requests can arrive in one
+step. Secondary presses coalesce to the first admitted press. Queue exhaustion
+returns `CUI_BRIDGE_CAPACITY` and leaves the panel open. Omitted panels and
+blocked input produce no request. An owner close or anchor removal still
+uses the ordinary lifecycle. Removing the panel invalidates its queued records.
+
+[Run the C account panel](../bindings/bridge/examples/popover_panel.c). Its
+first Escape is refused while the draft is pending. **Save changes** leaves
+the panel open and allows the next dismissal. Build and run the deterministic
+headless path from the repository root.
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build --target bridge_popover_panel_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_popover_panel_example$'
+```
+
+The language builders expose the original open/close API and omit this C
+request payload and flag. Their existing dismissal policies remain available.
+
 ### Style the retained panel in C
 
 Apply panel paint independently of [placement](#retained-account-menu).
@@ -393,8 +436,9 @@ The bridge checks the complete tree, so the anchor can appear before or after
 the Popover. An accepted press schedules a redraw. On opening, the logical
 open flag becomes true at the end of that step and the next step paints the
 panel. A closing press requests the usual deferred close; the next step
-queues one `CLOSE` with the closed result and restores trigger focus. A close
-already being processed takes precedence. The automatic trigger does not
+queues one `CLOSE` with the closed result and restores trigger focus. With
+[guarded dismissal](#guard-dismissal-in-retained-c), the secondary press instead
+queues a request while open. A close already being processed takes precedence. The automatic trigger does not
 queue a Button click. Keep the normal trigger callback for primary input,
 keyboard, accessibility activation and tap. Host context-menu policy is separate.
 Touch long press is outside this API.

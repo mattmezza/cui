@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Popover can queue typed dismissal requests with input evidence.
+  An owner can keep a draft open or apply the ordinary explicit Close after
+  polling. The account panel demonstrates both outcomes.
 - Retained C ColorPicker can open a palette, hex editor and optional live
   HSLA controls. Swatch and hex confirmation preserve exact RGBA bytes and
   can emit typed popup lifecycle and commit notifications.

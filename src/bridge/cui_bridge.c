@@ -5912,7 +5912,8 @@ cui_bridge_status cui_bridge_popover_configure_v1(cui_bridge_app *app, cui_bridg
         CUI_BRIDGE_POPOVER_ARROW_V1 | CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1 |
         CUI_BRIDGE_POPOVER_KEEP_POINTER_FOCUS_V1 | CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 |
         CUI_BRIDGE_POPOVER_NO_ESCAPE_DISMISS_V1 | CUI_BRIDGE_POPOVER_NO_OUTSIDE_DISMISS_V1 |
-        CUI_BRIDGE_POPOVER_CUSTOM_OFFSET_V1 | CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1;
+        CUI_BRIDGE_POPOVER_CUSTOM_OFFSET_V1 | CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1 |
+        CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1;
     if (!config || size != sizeof(*config) || config->reserved || (config->flags & ~flags) ||
         config->anchor > CUI_BRIDGE_POPOVER_RIGHT_CENTER_V1 ||
         !(config->width >= 0 && config->width <= 4096) ||
@@ -12526,6 +12527,65 @@ static void bridge_render_sheet_header(cui_context *ui, const cui_theme *theme, 
     const bridge_panel_binding *binding = user;
     bridge_render_node(binding->app, binding->slot);
 }
+_Static_assert(sizeof(cui_bridge_popover_dismiss_notice_v1) ==
+                       sizeof(cui_bridge_table_notification_v1) &&
+                   _Alignof(cui_bridge_popover_dismiss_notice_v1) <=
+                       _Alignof(cui_bridge_table_notification_v1),
+               "Popover dismissal must preserve the V1 payload union");
+
+static bool bridge_popover_requests_dismissal(const bridge_popover_owned *popover) {
+    return popover && (popover->config.flags & CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1);
+}
+
+static void bridge_popover_dismiss_request(cui_bridge_node_record *node, uint64_t frame,
+                                           size_t index,
+                                           cui_bridge_popover_dismiss_notice_v1 notice) {
+    if (notice.source)
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+    if (index != SIZE_MAX && (uint32_t)index == index) {
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        notice.event_index = (uint32_t)index;
+    }
+    bridge_enqueue_event(
+        node->owner, node->own_slot, frame, CUI_BRIDGE_EVENT_REQUEST,
+        (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS,
+                                   .notification.popover_dismiss = notice});
+}
+
+static bool bridge_popover_decide(void *user, const cui_popover_dismiss_request_v1 *request) {
+    cui_bridge_node_record *node = user;
+    if (request->cause == CUI_POPOVER_DISMISS_REQUEST_V1)
+        return true; /* An explicit owner close keeps the existing lifecycle. */
+    if (node->disabled)
+        return false;
+
+    cui_bridge_popover_dismiss_notice_v1 notice = {.result = (uint8_t)request->close_result,
+                                                   .modifiers = request->modifiers};
+    switch (request->cause) {
+    case CUI_POPOVER_DISMISS_CLOSE_BUTTON_V1:
+        notice.cause = CUI_BRIDGE_POPOVER_DISMISS_CLOSE_BUTTON_V1;
+        break;
+    case CUI_POPOVER_DISMISS_ESCAPE_V1:
+        notice.cause = CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1;
+        break;
+    case CUI_POPOVER_DISMISS_OUTSIDE_PRESS_V1:
+        notice.cause = CUI_BRIDGE_POPOVER_DISMISS_OUTSIDE_PRESS_V1;
+        break;
+    default:
+        return false;
+    }
+    if (request->event.flags & CUI_COMPONENT_EVENT_HAS_SOURCE)
+        notice.source = (uint8_t)request->event.source;
+    if (notice.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1) {
+        notice.x = request->pointer.x;
+        notice.y = request->pointer.y;
+    }
+    size_t index = request->event.flags & CUI_COMPONENT_EVENT_HAS_INDEX ? request->event.event_index
+                                                                        : SIZE_MAX;
+    bridge_popover_dismiss_request(node, cui_frame_sequence(node->owner->ui), index, notice);
+    return false;
+}
+
 static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
     cui_context *ui = app->ui;
@@ -12570,6 +12630,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     bool can_toggle = config && (config->flags & CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1) &&
                       anchor && !node->disabled && state->pending_close == CUI_SURFACE_NONE &&
                       cui_pointer_scope_allowed(ui, 0);
+    bool request_dismissal = bridge_popover_requests_dismissal(node->popover);
     bool admitted = false;
     cui_dialog_close_evidence evidence = {0};
     if (node->dialog) {
@@ -12588,7 +12649,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
         options.no_escape_dismiss = (config->flags & CUI_BRIDGE_POPOVER_NO_ESCAPE_DISMISS_V1) != 0;
         options.no_outside_dismiss =
             (config->flags & CUI_BRIDGE_POPOVER_NO_OUTSIDE_DISMISS_V1) != 0;
-        if (state->overlay.open && options.anchor.w > 0 && options.anchor.h > 0) {
+        if (anchor && state->overlay.open && options.anchor.w > 0 && options.anchor.h > 0) {
             cui_popover_position position = {
                 .mode = CUI_POPOVER_POSITION_ANCHOR,
                 .anchor = (cui_popover_anchor)config->anchor,
@@ -12600,8 +12661,18 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                 config->flags & CUI_BRIDGE_POPOVER_KEEP_POINTER_FOCUS_V1
                     ? CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER
                     : CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER;
-            admitted = cui_popover_begin_with_outside_focus(ui, &app->theme, state, title, detail,
-                                                            options, position, focus);
+            if (request_dismissal) {
+                cui_popover_control_v1 policy = {.trigger = anchor->id,
+                                                 .open = true,
+                                                 .on_dismiss = bridge_popover_decide,
+                                                 .user = node};
+                admitted = cui_popover_begin_controlled_v1(ui, &app->theme, state, title, detail,
+                                                           options, position, focus, policy)
+                               .submitted;
+            } else {
+                admitted = cui_popover_begin_with_outside_focus(ui, &app->theme, state, title,
+                                                                detail, options, position, focus);
+            }
         } else if (state->pending_close != CUI_SURFACE_NONE) {
             (void)cui_base_surface_update(ui, state, options);
         }
@@ -12686,8 +12757,22 @@ static bool bridge_collect_popover_secondary_presses(cui_bridge_app *app) {
                 if (semantics[j].id == target && !semantics[j].disabled &&
                     !semantics[j].details.blocks_pointer_activation &&
                     cui_event_hovered(ui, i, target) && cui_consume_event(ui, i)) {
+                    if (node->surface_state.overlay.open &&
+                        bridge_popover_requests_dismissal(node->popover)) {
+                        if (!node->popover->secondary_pressed)
+                            bridge_popover_dismiss_request(
+                                node, app->last_core_frame, i,
+                                (cui_bridge_popover_dismiss_notice_v1){
+                                    .cause = CUI_BRIDGE_POPOVER_DISMISS_SECONDARY_TRIGGER_V1,
+                                    .result = CUI_BRIDGE_SURFACE_CLOSED,
+                                    .source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                                    .modifiers = events[i].modifiers,
+                                    .x = events[i].x,
+                                    .y = events[i].y});
+                    } else {
+                        pressed = true;
+                    }
                     node->popover->secondary_pressed = true;
-                    pressed = true;
                     break;
                 }
             break;
@@ -12703,6 +12788,8 @@ static void bridge_apply_popover_secondary_presses(cui_bridge_app *app) {
             !node->popover->secondary_pressed)
             continue;
         if (node->surface_state.overlay.open) {
+            if (bridge_popover_requests_dismissal(node->popover))
+                continue;
             node->popover_focus_pending = false;
             cui_surface_request_close(app->ui, &node->surface_state, CUI_SURFACE_CLOSED);
         } else {
@@ -13634,7 +13721,8 @@ static bool bridge_typed_only_payload(uint32_t payload_kind) {
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER;
+           payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -13856,7 +13944,7 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 |
     CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 |
-    CUI_BRIDGE_VALUE_TABS_REORDER_V1;
+    CUI_BRIDGE_VALUE_TABS_REORDER_V1 | CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

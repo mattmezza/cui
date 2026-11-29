@@ -1396,6 +1396,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATE_TIME 28u
 #define CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP 29u
 #define CUI_BRIDGE_PAYLOAD_TABS_REORDER 30u
+#define CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS 31u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1649,6 +1650,22 @@ typedef struct {
     uint16_t event_index;
     uint8_t source, flags;
 } cui_bridge_tabs_reorder_notice_v1;
+enum {
+    CUI_BRIDGE_POPOVER_DISMISS_CLOSE_BUTTON_V1 = 1,
+    CUI_BRIDGE_POPOVER_DISMISS_ESCAPE_V1,
+    CUI_BRIDGE_POPOVER_DISMISS_OUTSIDE_PRESS_V1,
+    CUI_BRIDGE_POPOVER_DISMISS_SECONDARY_TRIGGER_V1
+};
+/* REQUEST from an open Popover. result is the proposed cui_bridge_surface_result.
+ * The owner may keep the Popover open or use set_open(0) for an ordinary CLOSE.
+ * HAS_SOURCE and HAS_INDEX qualify source and the frame-local event_index.
+ * x, y are logical coordinates for pointer source. modifiers uses CUI_BRIDGE_MOD_*
+ * for pointer or keyboard. Fields for other sources are zero. */
+typedef struct {
+    uint32_t event_index, modifiers;
+    float x, y;
+    uint8_t cause, result, source, flags;
+} cui_bridge_popover_dismiss_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -1686,6 +1703,7 @@ typedef union {
     cui_bridge_date_time_v1 date_time;
     cui_bridge_color_picker_popup_notice_v1 color_picker_popup;
     cui_bridge_tabs_reorder_notice_v1 tabs_reorder;
+    cui_bridge_popover_dismiss_notice_v1 popover_dismiss;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1741,6 +1759,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_TIME)
 #define CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP)
 #define CUI_BRIDGE_VALUE_TABS_REORDER_V1 (1u << CUI_BRIDGE_PAYLOAD_TABS_REORDER)
+#define CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1 (UINT32_C(1) << CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1748,6 +1767,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * last eligible drop per submission follows any Tabs selection event. The
  * request does not reorder Items or alter selection. Legacy polling and
  * typed polls without this bit skip the record.
+ * POPOVER_DISMISS: opt-in typed REQUEST with a copied cause and input evidence.
+ * Requests leave the panel open and are skipped by legacy or unnegotiated polls.
+ * An explicit owner close uses the existing SURFACE payload and lifecycle.
  * ATTACHMENT_ACTION: opt-in Attachment ACTIVATE. The LEGACY view is a CLICK
  * with the same retained handle, frame and action code in legacy.value.
  * DIALOG_ACTION: named composed Footer Button ACTIVATE. Unrequested events
@@ -2646,7 +2668,8 @@ enum {
     CUI_BRIDGE_POPOVER_NO_ESCAPE_DISMISS_V1 = 1u << 4,
     CUI_BRIDGE_POPOVER_NO_OUTSIDE_DISMISS_V1 = 1u << 5,
     CUI_BRIDGE_POPOVER_CUSTOM_OFFSET_V1 = 1u << 6,
-    CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1 = 1u << 7
+    CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1 = 1u << 7,
+    CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1 = 1u << 8
 };
 typedef struct {
     uint32_t anchor, flags;
@@ -2674,7 +2697,12 @@ typedef struct {
  * the open panel or queues the usual CLOSE (closed) result. Primary, touch,
  * keyboard and accessibility activation are still handled by the application.
  * The option is available with cui_bridge_queue_pointer_button_v1.
- * The bounds query returns its painted panel and fails while it is omitted. */
+ * DISMISS_REQUESTS queues proposals for enabled Close, Escape, outside press
+ * and the optional secondary trigger while open. It leaves the panel open.
+ * The owner can accept after step with set_open(0), which applies the usual
+ * explicit close and focus policy. Removing the anchor still closes. The
+ * secondary trigger still opens a closed panel. Negotiate POPOVER_DISMISS
+ * when polling. The bounds query fails while the panel is omitted. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_configure_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t config_size, const cui_bridge_popover_config_v1 *);
 enum {

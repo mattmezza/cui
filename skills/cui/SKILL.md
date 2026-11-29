@@ -186,6 +186,10 @@ For right-click, call `cui_popover_take_secondary_press` after submitting the tr
 For immediate C model-owned open state, use `cui_popover_begin_controlled_v1`.
 Persist accepted dismissal in the model and balance `cui_surface_end` only
 when `submitted` is true. See `docs/POPOVER_ANCHORS.md#control-open-state-in-c`.
+For retained C, set `CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1` and poll
+`CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1`. Keep the panel open by ignoring the request
+or call `cui_bridge_set_open(app, panel, 0)` after the step. See
+`docs/POPOVER_ANCHORS.md#guard-dismissal-in-retained-c`. Foreign builders omit it.
 Retained builders offer placement and focus via `popover_options`
 (`PopoverOptions` in Go) and optional `secondary_trigger` (`SecondaryTrigger` in Go).
 Probe provider support. Wire ordinary activation to your trigger's callback.

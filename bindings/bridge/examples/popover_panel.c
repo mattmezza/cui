@@ -23,21 +23,40 @@ static cui_bridge_node node(cui_bridge_app *app, cui_bridge_node parent, cui_bri
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node account, panel, done;
-    bool opened, finished;
+    cui_bridge_node account, panel, save, message;
+    bool saved, refused, closed;
 } controls;
 
-static cui_bridge_status activate(void *user) {
+static cui_bridge_status handle_events(void *user) {
     controls *c = user;
-    cui_bridge_event event;
+    cui_bridge_notification_v1 event;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event(c->app, &event)) == CUI_BRIDGE_OK) {
-        if (event.node.slot == c->account.slot) {
-            c->opened = true;
-            require(cui_bridge_set_open(c->app, c->panel, 1));
-        } else if (event.node.slot == c->done.slot) {
-            c->finished = true;
-            require(cui_bridge_set_open(c->app, c->panel, 0));
+    uint32_t required;
+    char text[1];
+    while ((status = cui_bridge_poll_value_notification_v1(
+                c->app, sizeof event, CUI_BRIDGE_VALUE_POPOVER_DISMISS_V1, &event, text,
+                sizeof text, &required)) == CUI_BRIDGE_OK) {
+        if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && event.node.slot == c->panel.slot &&
+            event.payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS) {
+            if (c->saved)
+                require(cui_bridge_set_open(c->app, c->panel, 0));
+            else {
+                c->refused = true;
+                require(cui_bridge_set_text(c->app, c->message, "Save your draft before closing."));
+            }
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event.node.slot == c->account.slot) {
+            uint32_t open;
+            require(cui_bridge_get_open(c->app, c->panel, &open));
+            if (!open) {
+                c->saved = false;
+                require(cui_bridge_set_text(c->app, c->message, "A draft is ready to save."));
+                require(cui_bridge_set_open(c->app, c->panel, 1));
+            }
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event.node.slot == c->save.slot) {
+            c->saved = true;
+            require(cui_bridge_set_text(c->app, c->message, "Saved. You can close this panel."));
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && event.node.slot == c->panel.slot) {
+            c->closed = true;
         }
     }
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
@@ -50,7 +69,7 @@ static void click(controls *c, cui_bridge_node target) {
     require(cui_bridge_queue_pointer(c->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(c->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(c->app, .016f));
-    require(activate(c));
+    require(handle_events(c));
 }
 
 int main(int argc, char **argv) {
@@ -76,11 +95,13 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_root_padding(app, root, 24));
     cui_bridge_node account = node(app, root, CUI_BRIDGE_BUTTON, "account", "Account");
     cui_bridge_node panel = node(app, root, CUI_BRIDGE_POPOVER, "panel", "Workspace account");
-    cui_bridge_node done = node(app, panel, CUI_BRIDGE_BUTTON, "done", "Done");
+    cui_bridge_node message =
+        node(app, panel, CUI_BRIDGE_LABEL, "message", "A draft is ready to save.");
+    cui_bridge_node save = node(app, panel, CUI_BRIDGE_BUTTON, "save", "Save changes");
     const cui_bridge_popover_config_v1 placement = {.anchor = CUI_BRIDGE_POPOVER_TOP_LEFT_V1,
                                                     .flags = CUI_BRIDGE_POPOVER_ARROW_V1 |
                                                              CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 |
-                                                             CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1,
+                                                             CUI_BRIDGE_POPOVER_DISMISS_REQUESTS_V1,
                                                     .width = 280,
                                                     .height = 132,
                                                     .margin = 12};
@@ -112,19 +133,28 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_target_box_shadows_v1(app, panel, sizeof target, &target, sizeof shadow,
                                                  &shadow));
 
-    controls c = {.app = app, .account = account, .panel = panel, .done = done};
+    controls c = {.app = app, .account = account, .panel = panel, .save = save, .message = message};
     if (font)
-        status = cui_bridge_run(app, activate, &c);
+        status = cui_bridge_run(app, handle_events, &c);
     else {
         require(cui_bridge_step(app, .016f));
         click(&c, account);
         require(cui_bridge_step(app, .016f));
         require(cui_bridge_step(app, .016f));
-        click(&c, done);
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
         require(cui_bridge_step(app, .016f));
+        require(handle_events(&c));
+        click(&c, save);
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+        require(cui_bridge_step(app, .016f));
+        require(handle_events(&c));
+        require(cui_bridge_step(app, .016f));
+        require(handle_events(&c));
         uint32_t open;
         require(cui_bridge_get_open(app, panel, &open));
-        status = c.opened && c.finished && !open ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+        status =
+            c.refused && c.saved && c.closed && !open ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

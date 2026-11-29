@@ -56,7 +56,7 @@ def main():
                 def copy_compile(clear):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_picker_actions.h"' in code
-                    assert 'cui_date_picker_actions_present_v1(' in code
+                    assert 'cui_date_picker_actions_present_events(' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
                     assert ('CUI_DATE_PICKER_DELETE_SCOPE' if clear else 'CUI_DATE_PICKER_DELETE_OFF') in code
                     a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
@@ -88,6 +88,7 @@ def main():
                 value(20261105)
                 changes(1)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                assert 'Calendar closed after applying a preset' in a.texts()
                 a.page.keyboard.press('Delete')
                 value(20261105)  # Delete policy remains OFF until explicitly enabled.
                 changes(1)
@@ -122,6 +123,7 @@ def main():
                 a.page.keyboard.press('Delete')
                 value(0)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                assert 'Calendar closed after clearing the date' in a.texts()
                 click('Date')
                 click('Launch day')
                 value(20261105)

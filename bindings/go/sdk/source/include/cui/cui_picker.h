@@ -129,7 +129,9 @@ typedef enum {
     CUI_DATE_PICKER_POPUP_OUTSIDE_PRESS,
     CUI_DATE_PICKER_POPUP_SELECTION,
     CUI_DATE_PICKER_POPUP_DISABLED,
-    CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT
+    CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT,
+    CUI_DATE_PICKER_POPUP_PRESET,
+    CUI_DATE_PICKER_POPUP_CLEAR
 } cui_date_picker_popup_reason;
 void cui_date_picker_init(cui_date_picker_state *, cui_id popup, cui_date initial);
 /* Base submits trigger semantics and updates dismissal/toggle; layout is caller-owned. */

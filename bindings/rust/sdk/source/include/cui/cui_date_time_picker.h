@@ -112,6 +112,27 @@ void cui_date_time_picker_submit_time(cui_context *, cui_id time, cui_date_time_
                                       const cui_date_time_value *, cui_date_time_picker_options);
 void cui_date_time_picker_submit_presets(cui_context *, cui_date_time_picker_state *,
                                          cui_date_time_picker_options);
+typedef struct {
+    cui_date_time_picker_handler selection;
+    cui_date_picker_popup_handler popup;
+} cui_date_time_picker_handlers;
+typedef struct {
+    cui_date_time_picker_event_result selection;
+    cui_date_picker_popup_result popup;
+} cui_date_time_picker_present_result;
+/* Same synchronous order, borrowing and net popup rules as DatePicker.
+ * Popup observation starts after silent owner synchronization. */
+cui_date_time_picker_present_result
+cui_base_date_time_picker_present_events(cui_context *, cui_id trigger, cui_id calendar,
+                                         cui_id time, cui_str name, cui_date_time_picker_state *,
+                                         cui_date_time_value *, cui_date_time_picker_options,
+                                         cui_date_time_picker_handlers);
+cui_date_time_picker_present_result
+cui_date_time_picker_present_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                                    cui_date_time_picker_state *, cui_date_time_value *,
+                                    cui_date_time_picker_options, cui_date_picker_presentation_v1,
+                                    cui_date_time_picker_handlers);
+
 #ifdef __cplusplus
 }
 #endif

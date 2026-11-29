@@ -30,6 +30,10 @@ typedef struct {
     cui_id immediate_focus;
     unsigned predicate_calls;
     int blocked;
+    cui_date_picker_popup_result popup;
+    cui_date_picker_popup_event last_popup;
+    size_t popups, selection_calls_at_popup;
+    bool popup_events;
 } fixture;
 static bool disabled(void *u, cui_date d) {
     fixture *f = u;
@@ -86,6 +90,20 @@ static void observe(void *user, const cui_date_picker_actions_change *change) {
     f->last_change = *change;
     f->calls++;
 }
+static void observe_popup(void *user, const cui_date_picker_popup_event *event) {
+    fixture *f = user;
+    CHECK(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE && event->event.target == 31);
+    CHECK(event->event.frame_sequence == cui_frame_sequence(f->ui));
+    CHECK(event->open == f->state.picker.overlay.open);
+    CHECK(event->event.flags ==
+          (event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN
+               ? CUI_COMPONENT_EVENT_HAS_FRAME
+               : CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                     CUI_COMPONENT_EVENT_HAS_SOURCE));
+    f->last_popup = *event;
+    f->popups++;
+    f->selection_calls_at_popup = f->calls;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
     bool passive = f->inert || f->layout_only;
@@ -94,6 +112,21 @@ static void frame(fixture *f) {
     if (f->omit) {
         f->result = (cui_date_picker_actions_result){0};
         f->change_count = 0;
+    } else if (f->popup_events) {
+        cui_date_picker_actions_handlers handlers = {
+            .selection = {f->without_handler ? NULL : observe, f},
+            .popup = {f->without_handler ? NULL : observe_popup, f}};
+        cui_date_picker_actions_present_result result =
+            f->styled
+                ? cui_date_picker_actions_present_events(
+                      f->ui, 31, &f->theme, cui_string("Date"), &f->state, &f->value, f->options,
+                      (cui_date_picker_presentation_v1){0}, handlers)
+                : cui_base_date_picker_actions_present_events(f->ui, 31, 10, cui_string("Date"),
+                                                              &f->state, &f->value, f->options,
+                                                              handlers);
+        f->result = result.selection.control;
+        f->change_count = result.selection.change_count;
+        f->popup = result.popup;
     } else if (f->events) {
         cui_date_picker_actions_handler handler = {f->without_handler ? NULL : observe, f};
         cui_date_picker_actions_event_result event =
@@ -748,6 +781,57 @@ static void guide_example(void) {
     CHECK(value.dates.start.month == 3 && !state.picker.overlay.open);
     cui_destroy(ui);
 }
+static void popup_observer(bool styled) {
+    fixture f;
+    create(&f, styled);
+    f.popup_events = true;
+    f.options.cleanable = true;
+    f.options.delete_policy = CUI_DATE_PICKER_DELETE_SCOPE;
+    open_picker(&f);
+    CHECK(f.popup.open && f.popup.changed && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_TRIGGER);
+    activate(&f, 34, 0);
+    frame(&f);
+    CHECK(!f.popup.open && f.popup.changed && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_PRESET &&
+          f.last_popup.event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    CHECK(f.change_count == 1 && f.selection_calls_at_popup == 1);
+    const cui_date_picker_popup_event preset = f.last_popup;
+    open_picker(&f);
+    activate(&f, 34, 2);
+    frame(&f);
+    CHECK(!f.change_count && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_PRESET &&
+          f.last_popup.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER &&
+          f.last_popup.event.event_index == 1);
+    open_picker(&f);
+    activate(&f, 34, 0);
+    activate(&f, cui_calendar_day_id(root(&f), (cui_date){2025, 3, 21}), 0);
+    frame(&f);
+    CHECK(!f.change_count && f.result.action_activated && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_SELECTION &&
+          f.last_popup.event.event_index == 1);
+    open_picker(&f);
+    cui_focus(f.ui, cui_calendar_day_id(root(&f), f.value.dates.start));
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DELETE}));
+    frame(&f);
+    CHECK(!f.popup.open && f.popup.event_count == 1 && f.change_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_CLEAR &&
+          f.last_popup.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+          f.selection_calls_at_popup == 2);
+    cui_focus(f.ui, 31);
+    CHECK(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_DELETE}));
+    frame(&f);
+    CHECK(f.result.action_activated && !f.popup.changed && !f.change_count);
+    open_picker(&f);
+    f.without_handler = true;
+    f.options.picker.disabled = true;
+    frame(&f);
+    CHECK(f.popup.changed && !f.popup.open && !f.popup.event_count && !f.change_count);
+    cui_destroy(f.ui);
+    CHECK(preset.event.event_index == 0 && !preset.open);
+}
+
 int main(void) {
     cui_date_picker_actions_init(NULL, 0, (cui_date){0});
     CHECK(!cui_base_date_picker_actions(NULL, 0, 0, (cui_str){0}, NULL, NULL,
@@ -762,6 +846,7 @@ int main(void) {
         endpoint_and_capacity(styled);
         scope_targets(styled);
         passive_observer(styled);
+        popup_observer(styled);
         off_view_targets(styled);
         policies(styled);
         invalid(styled);

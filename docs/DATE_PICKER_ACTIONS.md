@@ -216,6 +216,10 @@ a Scope Delete target.
 
 ## Observe preset and clear changes
 
+Use `cui_date_picker_actions_present_events` to observe
+popup open/close alongside the applied value. Base has the equivalent facade
+for caller-owned composition. See [popup event reasons and usage](PICKER_EVENTS.md#datepicker-popup-events).
+
 `cui_date_picker_actions_events` and `cui_base_date_picker_actions_events`
 accept a borrowed `cui_date_picker_actions_handler` as the final argument.
 Each returns the original operation result in `control` and the callback

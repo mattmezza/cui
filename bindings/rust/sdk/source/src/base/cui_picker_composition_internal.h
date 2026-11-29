@@ -25,7 +25,15 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    bool entry_open;
 } cui_picker_popup_trace;
+static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
+                                          cui_date_picker_popup_reason reason, size_t index) {
+    if (trace) {
+        trace->reason = reason;
+        trace->index = index;
+    }
+}
 cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
                                                    cui_date_picker_state *, cui_date_selection *,
                                                    cui_date_picker_options,
@@ -38,7 +46,7 @@ cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_options,
                                                cui_date_picker_calendar_options,
                                                bool *open_after_trigger, cui_picker_accept_visitor,
-                                               void *);
+                                               void *, cui_picker_popup_trace *);
 bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,

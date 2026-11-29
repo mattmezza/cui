@@ -394,8 +394,7 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
     if (!isfinite(o.viewport.x) || !isfinite(o.viewport.y) || !isfinite(o.viewport.w) ||
         !isfinite(o.viewport.h) || o.viewport.w <= 0 || o.viewport.h <= 0) {
         cui_overlay_close(ui, &s->overlay);
-        if (popup)
-            *popup = (cui_picker_popup_trace){CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT, SIZE_MAX};
+        cui_picker_trace_popup(popup, CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT, SIZE_MAX);
         return false;
     }
     float cell = cui_picker_cell(o.calendar),

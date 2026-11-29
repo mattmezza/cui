@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_DATE_PICKER_ACTIONS_H
 #define CUI_DATE_PICKER_ACTIONS_H
-#include "cui_component_events.h"
-#include "cui_date_picker_calendar.h"
+#include "cui_picker_events.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -136,6 +135,24 @@ cui_date_picker_actions_present_v1(cui_context *, cui_id trigger, const cui_them
                                    cui_date_picker_actions_state *, cui_date_picker_value *,
                                    cui_date_picker_actions_options, cui_date_picker_presentation_v1,
                                    cui_date_picker_actions_handler);
+
+typedef struct {
+    cui_date_picker_actions_handler selection;
+    cui_date_picker_popup_handler popup;
+} cui_date_picker_actions_handlers;
+typedef struct {
+    cui_date_picker_actions_event_result selection;
+    cui_date_picker_popup_result popup;
+} cui_date_picker_actions_present_result;
+/* Same synchronous order, borrowing and net popup rules as DatePicker.
+ * PRESET and CLEAR apply only when the admitted action closes an open popup. */
+cui_date_picker_actions_present_result cui_base_date_picker_actions_present_events(
+    cui_context *, cui_id trigger, cui_id calendar, cui_str name, cui_date_picker_actions_state *,
+    cui_date_picker_value *, cui_date_picker_actions_options, cui_date_picker_actions_handlers);
+cui_date_picker_actions_present_result cui_date_picker_actions_present_events(
+    cui_context *, cui_id trigger, const cui_theme *, cui_str name, cui_date_picker_actions_state *,
+    cui_date_picker_value *, cui_date_picker_actions_options, cui_date_picker_presentation_v1,
+    cui_date_picker_actions_handlers);
 
 #ifdef __cplusplus
 }

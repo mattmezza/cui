@@ -31,6 +31,10 @@ typedef struct {
     size_t calls, change_count;
     bool events;
     cui_draw_list draw;
+    cui_date_picker_popup_result popup;
+    cui_date_picker_popup_event last_popup;
+    size_t popups, selection_calls_at_popup;
+    bool popup_events;
 } fixture;
 static void create(fixture *f) {
     *f = (fixture){.v = {{2024, 2, 15}, {9, 30, 45}},
@@ -59,9 +63,32 @@ static void observe(void *user, const cui_date_time_picker_change *event) {
     f->last = *event;
     f->calls++;
 }
+static void observe_popup(void *user, const cui_date_picker_popup_event *event) {
+    fixture *f = user;
+    CHECK(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE && event->event.target == 31);
+    CHECK(event->event.frame_sequence == cui_frame_sequence(f->ui));
+    CHECK(event->open == f->s.actions.picker.overlay.open);
+    CHECK(event->event.flags ==
+          (event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN
+               ? CUI_COMPONENT_EVENT_HAS_FRAME
+               : CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                     CUI_COMPONENT_EVENT_HAS_SOURCE));
+    f->last_popup = *event;
+    f->popups++;
+    f->selection_calls_at_popup = f->calls;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
-    if (f->events) {
+    if (f->popup_events) {
+        cui_date_time_picker_handlers handlers = {.selection = {observe, f},
+                                                  .popup = {observe_popup, f}};
+        cui_date_time_picker_present_result result = cui_date_time_picker_present_events(
+            f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v, f->o,
+            (cui_date_picker_presentation_v1){0}, handlers);
+        f->r = result.selection.control;
+        f->change_count = result.selection.change_count;
+        f->popup = result.popup;
+    } else if (f->events) {
         cui_date_time_picker_event_result event =
             cui_date_time_picker_events(f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v,
                                         f->o, (cui_date_time_picker_handler){observe, f});
@@ -432,6 +459,32 @@ static void guide_example(void) {
     cui_destroy(f.ui);
 }
 #endif
+static void popup_observer(void) {
+    fixture f;
+    create(&f);
+    f.popup_events = true;
+    frame(&f);
+    click(&f, 31);
+    CHECK(f.popup.open && f.popup.changed && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_TRIGGER);
+    const cui_id day =
+        cui_calendar_day_id(cui_date_picker_calendar_id(31), (cui_date){2024, 2, 16});
+    click(&f, day);
+    CHECK(f.popup.open && !f.popup.changed && f.change_count == 1);
+    click(&f, day);
+    CHECK(!f.popup.open && f.popup.event_count == 1 && !f.change_count &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_SELECTION);
+    click(&f, 31);
+    activate(&f, 34);
+    CHECK(!f.popup.open && f.popup.event_count == 1 && !f.change_count &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_PRESET);
+    click(&f, 31);
+    f.o.picker.viewport = (cui_rect){0};
+    frame(&f);
+    CHECK(f.popup.open && !f.popup.changed && !f.r.valid);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
 #ifdef CUI_DATETIME_GUIDE_AVAILABLE
     guide_example();
@@ -440,6 +493,7 @@ int main(void) {
     supported_metrics();
     interactions();
     styled_observer();
+    popup_observer();
     styled_trigger_presentation();
     legacy_time_equivalence();
     printf("PASS: %u Styled DateTime assertions\n", checks);

@@ -186,9 +186,46 @@ submission and layout-only submission produce no popup callbacks. Opening or
 closing the overlay directly before submission establishes the starting state.
 A failed popup scope submission can leave the model open.
 
-The standard single-date and range gallery previews use this C API. DateTime,
-preset/clear pickers, the standalone trigger, retained C and foreign builders keep
-their existing contracts.
+Use the same popup handler with `cui_date_picker_actions_present_events`
+for presets and clear or `cui_date_time_picker_present_events` for a civil
+date and time. The Base counterparts use the same ownership and timing.
+Pass the variant's typed value handler as `.selection` and the shared
+lifecycle handler as `.popup`.
+
+```c
+#include "cui/cui_date_time_picker.h"
+
+static void save_schedule_popup(void *user, const cui_date_picker_popup_event *event) {
+    *(cui_date_picker_popup_event *)user = *event;
+}
+
+cui_date_time_picker_present_result render_schedule(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_date_time_picker_state *state,
+    cui_date_time_value *value, cui_date_time_picker_options options,
+    cui_date_picker_popup_event *last_popup) {
+    return cui_date_time_picker_present_events(
+        ui, id, theme, cui_string("Appointment"), state, value, options,
+        (cui_date_picker_presentation_v1){0},
+        (cui_date_time_picker_handlers){.popup = {save_schedule_popup, last_popup}});
+}
+```
+
+PRESET and CLEAR identify the respective action when it closes an open
+popup. CLEAR covers the clear control and scoped Delete. If Calendar
+already closed the popup during the same call, a later preset or clear can
+change the value and the popup reason stays SELECTION. A preset can close
+the popup even when it reapplies the current value.
+
+In DateTime, changing the day or time leaves the popup open. Confirming
+the current day closes it and reports the confirming input. Replacing the
+value from the application can silently withdraw the popup during owner
+synchronization. DateTime observes from the state after this synchronization.
+The composed Styled pickers can reject a viewport during preflight and leave
+the prior model state intact.
+
+The gallery uses these handlers in all four DatePicker modes. Retained C
+and foreign builders still expose the existing single-date value subset.
+The standalone trigger remains a caller-managed composition helper.
 
 
 ## ColorPicker applied RGBA

@@ -54,15 +54,13 @@ static cui_calendar_event_result cui_base_date_picker_event_common(
     uint64_t frame = !options.disabled && !options.calendar.disabled && cui_frame_paint_enabled(ui)
                          ? cui_frame_sequence(ui)
                          : 0;
-    bool before_open = state->overlay.open;
     cui_picker_popup_trace trace = {0};
     cui_date_picker_popup_event popup = {0};
     result.control = cui_picker_date_reduce_present(
         ui, trigger, calendar, name, state, selection, options, extension, NULL,
         popup_result && cui_frame_sequence(ui) ? &trace : NULL);
     if (popup_result)
-        *popup_result =
-            cui_picker_popup_finish(ui, trigger, before_open, state->overlay.open, &trace, &popup);
+        *popup_result = cui_picker_popup_finish(ui, trigger, state->overlay.open, &trace, &popup);
     cui_date_selection_handler handler = handlers.selection;
     if (frame && handler.on_change &&
         (cui_date_compare(before.start, selection->start) ||

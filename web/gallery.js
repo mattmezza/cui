@@ -589,6 +589,9 @@ function datePickerWidth(width){
  const available=`(${width} - (${width} < 400 ? 24 : 48))`;
  return `${available} > ${preferred} ? ${preferred} : ${available}`;
 }
+const datePopupCopy = `static void copy_popup(void *user, const cui_date_picker_popup_event *event) {
+    *(cui_date_picker_popup_event *)user = *event;
+}`;
 function datePickerSnippet(entry,range){
  const calendar=`{.first_weekday = 1, .cell_size = 28${range?", .range = true":""}, .locale = ${datePickerLocale()}}`;
  const dateEntry=entry?`
@@ -604,9 +607,7 @@ function datePickerSnippet(entry,range){
 `:'';
  return `#include "cui/cui_picker_events.h"
 
-static void copy_popup(void *user, const cui_date_picker_popup_event *event) {
-    *(cui_date_picker_popup_event *)user = *event;
-}
+${datePopupCopy}
 
 /* Initialize state with cui_date_picker_init and retain it across frames. */
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
@@ -633,10 +634,13 @@ static void copy_appointment(void *user, const cui_date_time_picker_change *chan
     *(cui_date_time_value *)user = change->value;
 }
 
+${datePopupCopy}
+
 /* One owner UI context; retain state/value, and submit once per frame. */
 void render_date_time(cui_context *ui, const cui_theme *theme,
                       float width, float height, bool disabled,
-                      cui_date_time_value *appointment) {
+                      cui_date_time_value *appointment,
+                      cui_date_picker_popup_event *last_popup) {
     static cui_date_time_picker_state state;
     static cui_date_time_value value = {{2026, 10, 12}, {9, 30, 0}};
     static bool initialized;
@@ -650,7 +654,7 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Timed review"),
          .date = {2026, 12, 18}, .has_time = true, .time = {23, 15, 30}},
     };
-    cui_date_time_picker_present_v1(ui, cui_id_from(ui, "date-picker"), theme,
+    cui_date_time_picker_present_events(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date and time"), &state, &value,
         (cui_date_time_picker_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
@@ -665,7 +669,9 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
             .cleanable = ${clear},
             .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
         ${style},
-        (cui_date_time_picker_handler){appointment ? copy_appointment : NULL, appointment});
+        (cui_date_time_picker_handlers){
+            .selection = {appointment ? copy_appointment : NULL, appointment},
+            .popup = {last_popup ? copy_popup : NULL, last_popup}});
     /* Single civil date/time: no timezone/range. Empty date has year == 0.
        Same-day selection confirms; changed day stays open for time editing.
        Popup requires enough viewport space. Bindings and full source events differ. */
@@ -680,10 +686,12 @@ static void count_date_changes(void *user,
     ++*(unsigned *)user;
 }
 
+${datePopupCopy}
+
 /* Retain state/value across frames; call once per frame on the owner thread. */
 void render_date_actions(cui_context *ui, const cui_theme *theme,
                          float width, float height, bool disabled,
-                         unsigned *change_count) {
+                         unsigned *change_count, cui_date_picker_popup_event *last_popup) {
     static cui_date_picker_actions_state state;
     static cui_date_picker_value value = {.dates = {.start = {2026, 10, 12}}};
     static bool initialized;
@@ -698,7 +706,7 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Review day"),
          .value = {.dates = {.start = {2026, 12, 18}}}},
     };
-    cui_date_picker_actions_present_v1(ui, cui_id_from(ui, "date-picker"), theme,
+    cui_date_picker_actions_present_events(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date"), &state, &value,
         (cui_date_picker_actions_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
@@ -712,8 +720,9 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
             .clear_label = cui_string("Clear date"), .cleanable = ${clear},
             .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
         ${style},
-        (cui_date_picker_actions_handler){
-            change_count ? count_date_changes : NULL, change_count});
+        (cui_date_picker_actions_handlers){
+            .selection = {change_count ? count_date_changes : NULL, change_count},
+            .popup = {last_popup ? copy_popup : NULL, last_popup}});
     /* Consume value.dates in application code. Empty dates have year == 0.
        Date-only sample: no time editor. Popup needs enough viewport space.
        For an open modal popup, dismiss before clicking its outside clear button. */

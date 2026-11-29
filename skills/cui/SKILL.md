@@ -715,9 +715,10 @@ See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the launch settings forms.
 
 For immediate C DatePicker popup open/close reasons and callback order, use
 `cui_date_picker_present_events` or `cui_base_date_picker_present_events` with
-`docs/PICKER_EVENTS.md#datepicker-popup-events`. These APIs cover the standard
-single-date and range picker. Retained C and language builders still report
-single-date value changes.
+`docs/PICKER_EVENTS.md#datepicker-popup-events`. Use the corresponding
+`_present_events` facade for presets, clear and civil date/time. The shared
+popup handler delivers after the typed value handler. Retained C and language
+builders still report single-date value changes.
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,
 negotiate `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_TIME_V1` and

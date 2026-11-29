@@ -160,6 +160,10 @@ ordered callback stream or per-intermediate-time-edit notification claim.
 
 ## Observe applied date and time changes
 
+Use `cui_date_time_picker_present_events` to observe
+popup open/close alongside the applied value. Base has the equivalent facade
+for caller-owned composition. See [popup event reasons and usage](PICKER_EVENTS.md#datepicker-popup-events).
+
 Pass a `cui_date_time_picker_handler` to `cui_date_time_picker_events` for Styled
 composition, or `cui_base_date_time_picker_events` for custom popup layout. The
 result's `control` contains the original DateTime result. `change_count` counts

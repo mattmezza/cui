@@ -251,7 +251,15 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    bool entry_open;
 } cui_picker_popup_trace;
+static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
+                                          cui_date_picker_popup_reason reason, size_t index) {
+    if (trace) {
+        trace->reason = reason;
+        trace->index = index;
+    }
+}
 cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
                                                    cui_date_picker_state *, cui_date_selection *,
                                                    cui_date_picker_options,
@@ -264,7 +272,7 @@ cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_options,
                                                cui_date_picker_calendar_options,
                                                bool *open_after_trigger, cui_picker_accept_visitor,
-                                               void *);
+                                               void *, cui_picker_popup_trace *);
 bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
@@ -307,9 +315,9 @@ static inline cui_component_event_metadata cui_picker_popup_metadata(cui_context
     return event;
 }
 static inline cui_date_picker_popup_result
-cui_picker_popup_finish(cui_context *ui, cui_id id, bool before, bool open,
-                        const cui_picker_popup_trace *trace, cui_date_picker_popup_event *event) {
-    bool changed = trace->reason && before != open;
+cui_picker_popup_finish(cui_context *ui, cui_id id, bool open, const cui_picker_popup_trace *trace,
+                        cui_date_picker_popup_event *event) {
+    bool changed = trace->reason && trace->entry_open != open;
     if (changed)
         *event =
             (cui_date_picker_popup_event){.event = cui_picker_popup_metadata(ui, id, trace->index),
@@ -380,15 +388,13 @@ static cui_calendar_event_result cui_base_date_picker_event_common(
     uint64_t frame = !options.disabled && !options.calendar.disabled && cui_frame_paint_enabled(ui)
                          ? cui_frame_sequence(ui)
                          : 0;
-    bool before_open = state->overlay.open;
     cui_picker_popup_trace trace = {0};
     cui_date_picker_popup_event popup = {0};
     result.control = cui_picker_date_reduce_present(
         ui, trigger, calendar, name, state, selection, options, extension, NULL,
         popup_result && cui_frame_sequence(ui) ? &trace : NULL);
     if (popup_result)
-        *popup_result =
-            cui_picker_popup_finish(ui, trigger, before_open, state->overlay.open, &trace, &popup);
+        *popup_result = cui_picker_popup_finish(ui, trigger, state->overlay.open, &trace, &popup);
     cui_date_selection_handler handler = handlers.selection;
     if (frame && handler.on_change &&
         (cui_date_compare(before.start, selection->start) ||
@@ -520,7 +526,15 @@ static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *f
 typedef struct {
     cui_date_picker_popup_reason reason;
     size_t index;
+    bool entry_open;
 } cui_picker_popup_trace;
+static inline void cui_picker_trace_popup(cui_picker_popup_trace *trace,
+                                          cui_date_picker_popup_reason reason, size_t index) {
+    if (trace) {
+        trace->reason = reason;
+        trace->index = index;
+    }
+}
 cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
                                                    cui_date_picker_state *, cui_date_selection *,
                                                    cui_date_picker_options,
@@ -533,7 +547,7 @@ cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_options,
                                                cui_date_picker_calendar_options,
                                                bool *open_after_trigger, cui_picker_accept_visitor,
-                                               void *);
+                                               void *, cui_picker_popup_trace *);
 bool cui_picker_time_reduce(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
                             cui_time_options);
 void cui_picker_time_submit(cui_context *, cui_id, cui_str, cui_time_state *, cui_time *,
@@ -576,9 +590,9 @@ static inline cui_component_event_metadata cui_picker_popup_metadata(cui_context
     return event;
 }
 static inline cui_date_picker_popup_result
-cui_picker_popup_finish(cui_context *ui, cui_id id, bool before, bool open,
-                        const cui_picker_popup_trace *trace, cui_date_picker_popup_event *event) {
-    bool changed = trace->reason && before != open;
+cui_picker_popup_finish(cui_context *ui, cui_id id, bool open, const cui_picker_popup_trace *trace,
+                        cui_date_picker_popup_event *event) {
+    bool changed = trace->reason && trace->entry_open != open;
     if (changed)
         *event =
             (cui_date_picker_popup_event){.event = cui_picker_popup_metadata(ui, id, trace->index),
@@ -898,7 +912,6 @@ static cui_picker_event_result cui_date_picker_present_common(
                          ? cui_frame_sequence(ui)
                          : 0;
     cui_picker_trigger_format format = {.pattern = presentation.pattern};
-    bool before_open = state->overlay.open;
     cui_picker_popup_trace trace = {0};
     cui_date_picker_popup_event popup = {0};
     result.changed = cui_picker_date_picker_styled(
@@ -906,8 +919,7 @@ static cui_picker_event_result cui_date_picker_present_common(
         format.pattern.length ? &format : NULL, presentation, track_anchor,
         popup_result && cui_frame_sequence(ui) ? &trace : NULL);
     if (popup_result)
-        *popup_result =
-            cui_picker_popup_finish(ui, trigger, before_open, state->overlay.open, &trace, &popup);
+        *popup_result = cui_picker_popup_finish(ui, trigger, state->overlay.open, &trace, &popup);
     cui_date_selection_handler handler = handlers.selection;
     if (frame && handler.on_change &&
         (cui_date_compare(before.start, selection->start) ||

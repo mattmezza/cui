@@ -26,6 +26,10 @@ typedef struct {
     bool omit_time, omit_presets, fail_time, legacy, events, missing_handler;
     unsigned predicate_calls;
     int blocked;
+    cui_date_picker_popup_result popup;
+    cui_date_picker_popup_event last_popup;
+    size_t popups, selection_calls_at_popup;
+    bool popup_events;
 } fixture;
 static bool blocked(void *user, cui_date d) {
     fixture *f = user;
@@ -73,12 +77,35 @@ static void observe(void *user, const cui_date_time_picker_change *event) {
     f->change = *event;
     f->callbacks++;
 }
+static void observe_popup(void *user, const cui_date_picker_popup_event *event) {
+    fixture *f = user;
+    CHECK(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE && event->event.target == 31);
+    CHECK(event->event.frame_sequence == cui_frame_sequence(f->ui));
+    CHECK(event->open == f->s.actions.picker.overlay.open);
+    CHECK(event->event.flags ==
+          (event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN
+               ? CUI_COMPONENT_EVENT_HAS_FRAME
+               : CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                     CUI_COMPONENT_EVENT_HAS_SOURCE));
+    f->last_popup = *event;
+    f->popups++;
+    f->selection_calls_at_popup = f->callbacks;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
     size_t event_count;
     (void)cui_frame_events(f->ui, &event_count);
     f->resolved_target = event_count ? cui_event_target(f->ui, event_count - 1) : 0;
-    if (f->events) {
+    if (f->popup_events) {
+        cui_date_time_picker_handlers handlers = {
+            .selection = {f->missing_handler ? NULL : observe, f},
+            .popup = {f->missing_handler ? NULL : observe_popup, f}};
+        cui_date_time_picker_present_result result = cui_base_date_time_picker_present_events(
+            f->ui, 31, 10, 51, cui_string("Date/time"), &f->s, &f->v, f->o, handlers);
+        f->r = result.selection.control;
+        f->change_count = result.selection.change_count;
+        f->popup = result.popup;
+    } else if (f->events) {
         cui_date_time_picker_event_result event = cui_base_date_time_picker_events(
             f->ui, 31, 10, 51, cui_string("Date/time"), &f->s, &f->v, f->o,
             (cui_date_time_picker_handler){f->missing_handler ? NULL : observe, f});
@@ -595,6 +622,44 @@ static void stale_and_disabled(void) {
     (void)cui_end_frame(f.ui);
     cui_destroy(f.ui);
 }
+static void popup_observer(void) {
+    fixture f;
+    create(&f);
+    f.popup_events = true;
+    f.o.delete_policy = CUI_DATE_PICKER_DELETE_SCOPE;
+    open_picker(&f);
+    CHECK(f.popup.open && !f.popup.changed && f.popups == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_TRIGGER);
+    key(&f, cui_time_segment_id(51, 1), CUI_KEY_UP);
+    CHECK(f.r.time_edited && f.change_count == 1 && f.popup.open && !f.popup.changed);
+    queue_day(&f, 16);
+    queue_day(&f, 16);
+    queue_day(&f, 17);
+    frame(&f);
+    CHECK(f.r.confirmed && f.change_count == 1 && f.selection_calls_at_popup == 2 &&
+          f.v.date.day == 16 && !f.popup.open && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_SELECTION &&
+          f.last_popup.event.event_index == 1);
+    open_picker(&f);
+    const size_t before = f.popups;
+    CHECK(cui_date_time_picker_assign(&f.s, &f.v, (cui_date_time_value){{2024, 2, 17}, {9, 0, 0}}));
+    frame(&f);
+    CHECK(!f.popup.open && !f.popup.changed && f.popups == before && !f.change_count);
+    open_picker(&f);
+    f.o.picker.disabled = true;
+    frame(&f);
+    CHECK(!f.popup.open && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_DISABLED &&
+          f.last_popup.event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+    f.o.picker.disabled = false;
+    open_picker(&f);
+    key(&f, cui_time_segment_id(51, 1), CUI_KEY_DELETE);
+    CHECK(!f.popup.open && f.popup.event_count == 1 &&
+          f.last_popup.reason == CUI_DATE_PICKER_POPUP_CLEAR &&
+          f.last_popup.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
     days_and_time();
     ordered_days();
@@ -602,6 +667,7 @@ int main(void) {
     presets_clear();
     repeated_and_phase_order();
     applied_observer();
+    popup_observer();
     configuration_and_input_observer();
     failed_time_binding();
     divergence();

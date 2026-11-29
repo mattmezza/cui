@@ -34,9 +34,9 @@ static inline cui_component_event_metadata cui_picker_popup_metadata(cui_context
     return event;
 }
 static inline cui_date_picker_popup_result
-cui_picker_popup_finish(cui_context *ui, cui_id id, bool before, bool open,
-                        const cui_picker_popup_trace *trace, cui_date_picker_popup_event *event) {
-    bool changed = trace->reason && before != open;
+cui_picker_popup_finish(cui_context *ui, cui_id id, bool open, const cui_picker_popup_trace *trace,
+                        cui_date_picker_popup_event *event) {
+    bool changed = trace->reason && trace->entry_open != open;
     if (changed)
         *event =
             (cui_date_picker_popup_event){.event = cui_picker_popup_metadata(ui, id, trace->index),

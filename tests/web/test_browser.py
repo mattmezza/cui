@@ -874,6 +874,26 @@ def verify_sheet_appearance(browser, url):
         assert inset_panel == [flush_panel[0] - 12, 48, flush_panel[2], flush_panel[3] - 48]
         assert 'cui_sheet_present_v1' in page.locator('#snippet').inner_text()
         assert '.top = 48' in page.locator('#snippet').inner_text()
+        page.get_by_role('combobox', name='Sheet header').select_option('1')
+        dialog = page.locator('#accessible').get_by_role('dialog', name=panel_name)
+        reset = dialog.get_by_role('button', name='Reset', exact=True)
+        updates = dialog.get_by_role('checkbox', name='Automatic updates')
+        reset.wait_for(state='attached')
+        assert dialog.get_attribute('aria-labelledby') is None
+        assert 'cui_sheet_begin_composed_v1' in page.locator('#snippet').inner_text()
+        assert updates.get_attribute('aria-checked') == 'true'
+        updates.evaluate('element=>element.click()')
+        page.wait_for_function(
+            'document.querySelector(\'#accessible [aria-label="Automatic updates"]\')'
+            '?.getAttribute("aria-checked")==="false"')
+        reset.evaluate('element=>element.click()')
+        page.wait_for_function(
+            'document.querySelector(\'#accessible [aria-label="Automatic updates"]\')'
+            '?.getAttribute("aria-checked")==="true"')
+        assert page.evaluate('cuiGallery.exports.gallery_surface_open(2)') == 1
+        reset_before = page.evaluate(semantic_bounds, 'Reset')
+        assert reset_before
+
         setting_name = 'Confirm before archiving'
         action_name = 'Apply changes'
         setting_before = page.evaluate(semantic_bounds, setting_name)
@@ -887,6 +907,7 @@ def verify_sheet_appearance(browser, url):
             f'([name,y])=>({semantic_bounds})(name)?.[1]<y',
             arg=[setting_name, setting_before[1]])
         assert page.evaluate(semantic_bounds, action_name) == action_before
+        assert page.evaluate(semantic_bounds, 'Reset') == reset_before
         page.mouse.click(box['x'] + action_before[0] + action_before[2] / 2,
                          box['y'] + action_before[1] + action_before[3] / 2)
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
@@ -897,6 +918,7 @@ def verify_sheet_appearance(browser, url):
         page.mouse.click(box['x'] + inset_panel[0] + inset_panel[2] / 2, box['y'] + 20)
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
 
+        page.get_by_role('combobox', name='Sheet header').select_option('0')
         mode = page.get_by_role('combobox', name='Sheet input mode')
         mode.select_option('1')
         appearance.select_option('1')
@@ -967,7 +989,7 @@ def main():
             browser = p.chromium.launch(**options)
             if args.sheet_only:
                 verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
-                print('Sheet appearance, backdrop pixels and modal dismissal passed.')
+                print('Sheet appearance, fixed header and footer, and modal input policies passed.')
                 browser.close()
                 return
             if args.disclosure_only:

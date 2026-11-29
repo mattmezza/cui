@@ -242,6 +242,20 @@ bool cui_sheet_present_v1(cui_context *, const cui_theme *, cui_surface_state *,
 bool cui_sheet_present_nonmodal_v1(cui_context *, const cui_theme *, cui_surface_state *,
                                    cui_str title, cui_str description, cui_surface_options,
                                    cui_sheet_presentation_v1);
+typedef void (*cui_sheet_header_fn)(cui_context *, const cui_theme *, void *user);
+typedef struct {
+    cui_sheet_presentation_v1 presentation;
+    cui_sheet_header_fn header;
+    void *header_user;
+    bool nonmodal;
+} cui_sheet_composition_v1;
+/* A supplied header replaces the visible title and runs once during successful
+ * submission, before the scrolling body. The callback and userdata are borrowed
+ * for this call. Title still names the panel (empty uses "Sheet"). Close and
+ * description stay in their usual positions. Balance true with surface_end. */
+bool cui_sheet_begin_composed_v1(cui_context *, const cui_theme *, cui_surface_state *,
+                                 cui_str title, cui_str description, cui_surface_options,
+                                 cui_sheet_composition_v1);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.

@@ -2078,7 +2078,8 @@ enum {
 enum {
     BRIDGE_TABLE_CAPTION = CUI_BRIDGE_TABLE_SECTION_FOOTER_V1 + 1,
     BRIDGE_TABLE_LIVE_CELL_CONTENT = BRIDGE_TABLE_PART_BASE + BRIDGE_TABLE_CAPTION + 1,
-    BRIDGE_SHEET_FOOTER
+    BRIDGE_SHEET_FOOTER,
+    BRIDGE_SHEET_HEADER
 };
 enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
 
@@ -2157,8 +2158,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         slot_tag >= BRIDGE_NOTIFICATION_ACTION && slot_tag <= BRIDGE_NOTIFICATION_ACTIONS;
     uint32_t notification_role = notification_child ? slot_tag - BRIDGE_NOTIFICATION_ACTION : 0;
     uint32_t attachment_role = slot_tag < BRIDGE_NOTIFICATION_ACTION ? slot_tag : 0;
-    bool notification_descendant = false, sidebar_descendant = false,
-         sheet_footer_descendant = false;
+    bool notification_descendant = false, sidebar_descendant = false, sheet_slot_descendant = false;
     cui_bridge_node_record *p = NULL;
     if (root) {
         if (app->root ||
@@ -2320,7 +2320,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                 return CUI_BRIDGE_INVALID_STATE; /* Notifications use the app-wide stack. */
             notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
             sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
-            sheet_footer_descendant |= app->nodes[ancestor].sheet_footer;
+            sheet_slot_descendant |= app->nodes[ancestor].sheet_slot != 0;
         }
         if (sidebar_descendant && kind != CUI_BRIDGE_ROW && kind != CUI_BRIDGE_COLUMN &&
             kind != CUI_BRIDGE_LABEL && kind != CUI_BRIDGE_ICON && kind != CUI_BRIDGE_AVATAR &&
@@ -2415,7 +2415,9 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .attachment_state = attachment_state,
         .carousel_slot_role = carousel_role,
         .dialog_slot_role = (uint8_t)dialog_role,
-        .sheet_footer = slot_tag == BRIDGE_SHEET_FOOTER,
+        .sheet_slot = slot_tag == BRIDGE_SHEET_FOOTER || slot_tag == BRIDGE_SHEET_HEADER
+                          ? (uint8_t)slot_tag
+                          : 0,
         .notification_slot_role = (uint8_t)notification_role,
         .sidebar_slot_role = (uint8_t)sidebar_role,
         .table_part = (uint8_t)table_part,
@@ -2568,7 +2570,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     if (p)
         p->last_child = slot;
     if (notification_descendant || node->table_content || sidebar_role || sidebar_descendant ||
-        table_part || node->sheet_footer || sheet_footer_descendant ||
+        table_part || node->sheet_slot || sheet_slot_descendant ||
         bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node))
         cui_invalidate(app->ui);
     *out_node = (cui_bridge_node){slot, generation};
@@ -2659,7 +2661,7 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
-    if (node->sheet_footer)
+    if (node->sheet_slot)
         cui_invalidate(app->ui);
     if (node->popover || node->dialog ||
         (node->kind == CUI_BRIDGE_SHEET &&
@@ -2709,8 +2711,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_DOCK &&
         app->nodes[node->parent].dock && app->nodes[node->parent].dock->initialized)
         return CUI_BRIDGE_INVALID_STATE;
-    bool notification_descendant = false, sidebar_descendant = false,
-         sheet_footer_descendant = false;
+    bool notification_descendant = false, sidebar_descendant = false, sheet_slot_descendant = false;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent) {
         if ((app->nodes[ancestor].kind == CUI_BRIDGE_QUESTIONNAIRE &&
              app->nodes[ancestor].questionnaire &&
@@ -2720,7 +2721,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
             return CUI_BRIDGE_INVALID_STATE;
         notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
-        sheet_footer_descendant |= app->nodes[ancestor].sheet_footer;
+        sheet_slot_descendant |= app->nodes[ancestor].sheet_slot != 0;
     }
     cui_bridge_node_record *sidebar = bridge_sidebar_item_owner(app, node);
     if (sidebar) {
@@ -2760,7 +2761,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         app->root = 0;
     if (node->attachment_role || node->carousel_slot_role || notification_descendant ||
         node->table_content || node->sidebar_slot_role || sidebar_descendant || node->table_part ||
-        sheet_footer_descendant || bridge_static_table_row(app, node) ||
+        sheet_slot_descendant || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node))
         cui_invalidate(app->ui);
     bridge_remove_subtree(app, handle.slot);
@@ -5595,8 +5596,9 @@ cui_bridge_status cui_bridge_sheet_set_insets_v1(cui_bridge_app *app, cui_bridge
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                                    const char *key, cui_bridge_node *out) {
+static cui_bridge_status bridge_sheet_slot_create(cui_bridge_app *app, cui_bridge_node handle,
+                                                  const char *key, unsigned tag,
+                                                  cui_bridge_node *out) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
@@ -5606,9 +5608,17 @@ cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *app, cui_bri
     if (!out)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
-        if (app->nodes[child].sheet_footer)
+        if (app->nodes[child].sheet_slot == tag)
             return CUI_BRIDGE_INVALID_STATE;
-    return bridge_node_create(app, handle, CUI_BRIDGE_ROW, key, BRIDGE_SHEET_FOOTER, out);
+    return bridge_node_create(app, handle, CUI_BRIDGE_ROW, key, tag, out);
+}
+cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const char *key, cui_bridge_node *out) {
+    return bridge_sheet_slot_create(app, handle, key, BRIDGE_SHEET_FOOTER, out);
+}
+cui_bridge_status cui_bridge_sheet_header_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const char *key, cui_bridge_node *out) {
+    return bridge_sheet_slot_create(app, handle, key, BRIDGE_SHEET_HEADER, out);
 }
 
 _Static_assert(sizeof(cui_bridge_popover_config_v1) == 32 &&
@@ -6388,7 +6398,7 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         gap < 0 || gap > 4096)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->gap = gap;
-    if (node->table_content || node->sheet_footer)
+    if (node->table_content || node->sheet_slot)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -11363,6 +11373,12 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
         bridge_apply_target(app, node->surface_state.overlay.id,
                             bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
 }
+static void bridge_render_sheet_header(cui_context *ui, const cui_theme *theme, void *user) {
+    (void)ui;
+    (void)theme;
+    const bridge_panel_binding *binding = user;
+    bridge_render_node(binding->app, binding->slot);
+}
 static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {
     cui_context *ui = app->ui;
@@ -11370,6 +11386,18 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
                                    .scrollbar_style = node->scrollbar_style};
     bool nonmodal_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_NONMODAL_V1);
+    bridge_panel_binding header = {app, 0};
+    uint32_t footer = 0;
+    if (node->kind == CUI_BRIDGE_SHEET)
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
+            const cui_bridge_node_record *part = &app->nodes[child];
+            if (!part->first_child)
+                continue;
+            if (part->sheet_slot == BRIDGE_SHEET_HEADER)
+                header.slot = child;
+            if (part->sheet_slot == BRIDGE_SHEET_FOOTER)
+                footer = child;
+        }
     if (node->sheet) {
         const cui_bridge_sheet_config_v1 *sheet = node->sheet;
         options.edge = (cui_sheet_edge)sheet->edge;
@@ -11433,16 +11461,18 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
-    } else if (nonmodal_sheet || node->sheet_insets || node->sheet_style) {
-        cui_sheet_presentation_v1 presentation = {0};
+    } else if (header.slot || nonmodal_sheet || node->sheet_insets || node->sheet_style) {
+        cui_sheet_composition_v1 composition = {
+            .nonmodal = nonmodal_sheet,
+            .header = header.slot ? bridge_render_sheet_header : NULL,
+            .header_user = &header,
+        };
         if (node->sheet_insets)
-            presentation.insets = *node->sheet_insets;
+            composition.presentation.insets = *node->sheet_insets;
         if (node->sheet_style)
-            presentation.style = *node->sheet_style;
-        admitted = nonmodal_sheet ? cui_sheet_present_nonmodal_v1(ui, &app->theme, state, title,
-                                                                  detail, options, presentation)
-                                  : cui_sheet_present_v1(ui, &app->theme, state, title, detail,
-                                                         options, presentation);
+            composition.presentation.style = *node->sheet_style;
+        admitted = cui_sheet_begin_composed_v1(ui, &app->theme, state, title, detail, options,
+                                               composition);
     } else {
         if (anchor)
             options.anchor = cui_bounds(ui, anchor->id);
@@ -11456,14 +11486,10 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
         size_t first_body_semantic = 0;
         if (node->popover_focus_pending)
             (void)cui_semantics(ui, &first_body_semantic);
-        uint32_t footer = 0;
-        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
-            if (app->nodes[child].sheet_footer)
-                footer = child;
-            else
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+            if (!app->nodes[child].sheet_slot)
                 bridge_render_node(app, child);
-        }
-        if (footer && app->nodes[footer].first_child) {
+        if (footer) {
             cui_surface_footer_begin(ui, &app->theme);
             bridge_render_node(app, footer);
         }

@@ -7,7 +7,7 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node trigger, sheet, setting, apply, feedback;
+    cui_bridge_node trigger, sheet, setting, reset, apply, feedback;
     uint32_t compact;
     bool saved;
 } workspace;
@@ -40,6 +40,8 @@ static cui_bridge_status after_step(void *user) {
             w->saved = false;
             require(cui_bridge_set_checked(w->app, w->setting, w->compact));
             require(cui_bridge_set_open(w->app, w->sheet, 1));
+        } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->reset.slot) {
+            require(cui_bridge_set_checked(w->app, w->setting, w->compact));
         } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->apply.slot) {
             require(cui_bridge_get_checked(w->app, w->setting, &w->compact));
             w->saved = true;
@@ -119,7 +121,10 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_target_box_shadows_v1(app, w.sheet, sizeof panel, &panel, sizeof shadow,
                                                  &shadow));
     w.setting = add(app, w.sheet, CUI_BRIDGE_CHECKBOX, "compact", "Use compact view");
-    cui_bridge_node footer;
+    cui_bridge_node header, footer;
+    require(cui_bridge_sheet_header_create_v1(app, w.sheet, "heading", &header));
+    add(app, header, CUI_BRIDGE_LABEL, "section", "Appearance");
+    w.reset = add(app, header, CUI_BRIDGE_BUTTON, "reset", "Reset");
     require(cui_bridge_sheet_footer_create_v1(app, w.sheet, "actions", &footer));
     w.apply = add(app, footer, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
 
@@ -129,6 +134,14 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         click(&w, w.trigger);
         require(cui_bridge_step(app, .25f));
+        click(&w, w.setting);
+        click(&w, w.reset);
+        uint32_t draft;
+        require(cui_bridge_get_checked(app, w.setting, &draft));
+        if (draft != w.compact) {
+            cui_bridge_destroy(app);
+            return EXIT_FAILURE;
+        }
         click(&w, w.setting);
         click(&w, w.apply);
         require(cui_bridge_step(app, .016f));

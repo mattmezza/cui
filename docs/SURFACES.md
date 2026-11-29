@@ -134,6 +134,50 @@ cui_bridge_status status =
     cui_bridge_sheet_configure_v1(app, sheet, sizeof inspector, &inspector);
 ```
 
+### Compose a fixed Sheet header
+
+Use `cui_sheet_begin_composed_v1` to supply a renderer for the visible
+title lane. The callback runs once within a successful begin, before the
+scrolling body. The callback and userdata are borrowed through that call.
+Submit ordinary layout and controls in it. The title argument names the
+dialog for assistive technology and defaults to `"Sheet"` when empty.
+The built-in Close and optional description stay in their usual positions.
+Pair a successful begin with `cui_surface_end`.
+
+```c
+typedef struct {
+    bool saved, draft;
+} workspace_preferences;
+
+static void settings_header(cui_context *ui, const cui_theme *theme, void *user) {
+    workspace_preferences *preferences = user;
+    cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = 8});
+    cui_label(ui, theme, cui_string("Preferences"));
+    if (cui_button(ui, cui_id_from(ui, "reset"), theme, cui_string("Reset"), false))
+        preferences->draft = preferences->saved;
+    cui_end_box(ui);
+}
+
+void draw_sheet(cui_context *ui, const cui_theme *theme, cui_surface_state *sheet,
+                cui_surface_options options, workspace_preferences *preferences) {
+    cui_sheet_composition_v1 composition = {
+        .header = settings_header,
+        .header_user = preferences,
+    };
+    if (cui_sheet_begin_composed_v1(ui, theme, sheet, cui_string("Workspace settings"),
+                                    (cui_str){0}, options, composition)) {
+        cui_checkbox(ui, cui_id_from(ui, "updates"), theme, cui_string("Automatic updates"),
+                     &preferences->draft, false);
+        cui_surface_end(ui);
+    }
+}
+```
+
+Set `composition.presentation` for panel style and viewport insets and
+`composition.nonmodal` for a persistent inspector. Keep the modality
+consistent through an open lifetime. Leave the renderer empty to draw the
+ordinary title.
+
 ### Configure a retained Sheet in C
 
 Create a `CUI_BRIDGE_SHEET` with normal child controls. Configure it while
@@ -172,6 +216,25 @@ queued result has the usual `CUI_BRIDGE_SURFACE_*` value. The extended options
 are available in retained C. The five language builders support their
 existing default Sheet and queued Close result.
 
+#### Add a title and controls to the fixed header
+
+Create one optional Header Row with `cui_bridge_sheet_header_create_v1`.
+Its children replace the visual title and appear before the built-in Close
+and the scrolling body. Set the Sheet text independently for the dialog's
+accessible name. An empty Header Row falls back to the text title. Header
+Buttons queue their own Click. Removing the Row removes its children with
+ordinary handle invalidation.
+
+```c
+cui_bridge_node header, label;
+cui_bridge_status status =
+    cui_bridge_sheet_header_create_v1(app, sheet, "heading", &header);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, header, CUI_BRIDGE_LABEL, "title", &label);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, label, "Appearance");
+```
+
 #### Keep Sheet actions visible while the body scrolls
 
 Create one optional Footer Row and parent the action controls to it. Keep
@@ -198,8 +261,8 @@ In immediate C, call `cui_surface_footer_begin` once after submitting the body,
 then submit actions and end the Surface.
 
 The [workspace drawer](../bindings/bridge/examples/sheet_drawer.c) opens from
-a Button, leaves room for window chrome, and saves a checkbox preference
-through a fixed Apply action. Build and run its headless interaction check
+a Button, leaves room for window chrome, and places Reset and Apply in
+fixed rows around a checkbox preference. Build and run its headless interaction check
 from the repository root.
 
 ```sh

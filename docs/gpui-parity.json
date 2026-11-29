@@ -8760,11 +8760,24 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Dedicated retained header composition, combined pointer pass-through with trapped keyboard focus, Root integration details, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Combined pointer pass-through with trapped keyboard focus, Root integration details, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "custom fixed C header",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "tests/web/test_browser.py"
+          ],
+          "limitations": [
+            "The fixed lane uses a borrowed styled C callback or a retained Header Row. The panel keeps its own accessible name and uses ordinary child events. Dedicated language builders and physical assistive technology qualification remain open."
+          ]
+        },
         {
           "name": "persistent nonmodal C inspector",
           "status": "tested",

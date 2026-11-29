@@ -130,8 +130,9 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                        cui_popover_outside_focus outside_focus,
                                        cui_dialog_close_evidence *out,
                                        cui_popover_control_submission *control,
-                                       cui_sheet_style_v1 sheet, const cui_rect *backdrop_viewport,
-                                       bool nonmodal_sheet) {
+                                       cui_sheet_composition_v1 composition,
+                                       const cui_rect *backdrop_viewport) {
+    cui_sheet_style_v1 sheet = composition.presentation.style;
     cui_rect bounds = positioned ? *positioned
                       : s        ? cui_surface_geometry(s->kind, o)
                                  : (cui_rect){0};
@@ -178,7 +179,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
         !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, out, control,
-                                       nonmodal_sheet))
+                                       composition.nonmodal, composition.header != NULL))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -243,8 +244,12 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
     if (centered)
         cui_surface_body_begin(ui, s, true, body_width, gap);
     cui_begin_box(ui, 0, (cui_box){.width = -1, .row = true, .gap = gap});
-    cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 4), (cui_box){.width = -1});
-    cui_text(ui, title, t->font_size * 1.1f, style.foreground);
+    cui_begin_box(ui, composition.header ? 0 : cui_surface_part_id(s->overlay.id, 4),
+                  (cui_box){.width = -1});
+    if (composition.header)
+        composition.header(ui, t, composition.header_user);
+    else
+        cui_text(ui, title, t->font_size * 1.1f, style.foreground);
     cui_end_box(ui);
     if (!o.hide_close && (s->kind != CUI_SURFACE_ALERT || o.show_alert_close))
         cui_button_ex(ui, cui_surface_part_id(s->overlay.id, 1), t, cui_string("Close"),
@@ -269,36 +274,43 @@ bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface
                                 cui_dialog_close_evidence *out) {
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
                                       CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out, NULL,
-                                      (cui_sheet_style_v1){0}, NULL, false);
+                                      (cui_sheet_composition_v1){0}, NULL);
 }
 bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                         cui_str description, cui_surface_options o, cui_sheet_style_v1 style) {
     if (!s || s->kind != CUI_SURFACE_SHEET || !cui_sheet_style_valid_v1(style))
         return false;
-    return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL, style,
-                                      NULL, false);
+    return cui_surface_begin_internal(
+        ui, t, s, title, description, o, NULL, NULL, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
+        NULL, NULL, (cui_sheet_composition_v1){.presentation.style = style}, NULL);
 }
-static bool cui_sheet_present(cui_context *ui, const cui_theme *t, cui_surface_state *s,
-                              cui_str title, cui_str description, cui_surface_options o,
-                              cui_sheet_presentation_v1 presentation, bool nonmodal) {
+bool cui_sheet_begin_composed_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                 cui_str title, cui_str description, cui_surface_options o,
+                                 cui_sheet_composition_v1 composition) {
     cui_rect viewport = o.viewport;
-    if (!s || s->kind != CUI_SURFACE_SHEET || !cui_sheet_style_valid_v1(presentation.style) ||
-        !cui_sheet_inset_viewport_v1(viewport, presentation.insets, &o.viewport))
+    if (!s || s->kind != CUI_SURFACE_SHEET ||
+        !cui_sheet_style_valid_v1(composition.presentation.style) ||
+        !cui_sheet_inset_viewport_v1(viewport, composition.presentation.insets, &o.viewport) ||
+        (composition.header && title.length && !title.data))
         return false;
+    if (composition.header && !title.length)
+        title = cui_string("Sheet");
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
                                       CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
-                                      presentation.style, &viewport, nonmodal);
+                                      composition, &viewport);
 }
 bool cui_sheet_present_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                           cui_str description, cui_surface_options o,
                           cui_sheet_presentation_v1 presentation) {
-    return cui_sheet_present(ui, t, s, title, description, o, presentation, false);
+    return cui_sheet_begin_composed_v1(ui, t, s, title, description, o,
+                                       (cui_sheet_composition_v1){.presentation = presentation});
 }
 bool cui_sheet_present_nonmodal_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                    cui_str title, cui_str description, cui_surface_options o,
                                    cui_sheet_presentation_v1 presentation) {
-    return cui_sheet_present(ui, t, s, title, description, o, presentation, true);
+    return cui_sheet_begin_composed_v1(
+        ui, t, s, title, description, o,
+        (cui_sheet_composition_v1){.presentation = presentation, .nonmodal = true});
 }
 bool cui_popover_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o, cui_popover_position p) {
@@ -314,8 +326,8 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
         return false;
     if (p.mode == CUI_POPOVER_POSITION_LEGACY)
         return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                          outside_focus, NULL, control, (cui_sheet_style_v1){0},
-                                          NULL, false);
+                                          outside_focus, NULL, control,
+                                          (cui_sheet_composition_v1){0}, NULL);
     cui_rect bounds;
     cui_popover_style style;
     if (!t || !cui_popover_surface_geometry(o, p, &bounds) ||
@@ -326,7 +338,7 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, &bounds,
                                       p.arrow ? &paint : NULL, outside_focus, NULL, control,
-                                      (cui_sheet_style_v1){0}, NULL, false);
+                                      (cui_sheet_composition_v1){0}, NULL);
 }
 bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                           cui_str title, cui_str description, cui_surface_options o,

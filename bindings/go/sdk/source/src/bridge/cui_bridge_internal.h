@@ -124,7 +124,7 @@ typedef struct {
     cui_bridge_sheet_config_v1 *sheet;
     cui_sheet_style_v1 *sheet_style;
     cui_sheet_insets_v1 *sheet_insets;
-    bool sheet_footer;
+    uint8_t sheet_slot;
     uint8_t dialog_slot_role, dialog_action;
     cui_bridge_node anchor;
     bridge_popover_owned *popover;

@@ -2977,7 +2977,7 @@ static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, po
     nested_surface;
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
 static int surface_variant, sheet_appearance, alert_attempts;
-static bool sheet_inset;
+static bool sheet_inset, sheet_custom_header;
 static bool sheet_nonmodal_option, sheet_nonmodal, sheet_project_ids;
 static bool dialog_updates = true, popover_updates;
 static const char *const sheet_preferences[] = {
@@ -2990,6 +2990,17 @@ static const char *const sheet_preferences[] = {
 };
 enum { SHEET_PREFERENCE_COUNT = sizeof sheet_preferences / sizeof sheet_preferences[0] };
 static bool sheet_saved[SHEET_PREFERENCE_COUNT] = {true}, sheet_draft[SHEET_PREFERENCE_COUNT];
+static void gallery_sheet_header(cui_context *ui, const cui_theme *theme, void *user) {
+    bool disabled = *(const bool *)user;
+    cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = 8});
+    cui_label(ui, theme, cui_string("Preferences"));
+    if (cui_button_ex(ui, cui_id_from(ui, "sheet-reset"), theme, cui_string("Reset"),
+                      (cui_button_options){.size = CUI_CONTROL_SMALL,
+                                           .variant = CUI_BUTTON_GHOST,
+                                           .disabled = disabled}))
+        memcpy(sheet_draft, sheet_saved, sizeof sheet_draft);
+    cui_end_box(ui);
+}
 static bool popover_previews;
 static bool dialog_long_body;
 static cui_popover_position gallery_popover_position;
@@ -7421,15 +7432,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         } else if (sheet_appearance == 2) {
             style.fields = CUI_SHEET_STYLE_BACKDROP_V1;
         }
-        cui_sheet_presentation_v1 presentation = {.style = style};
+        bool header_disabled = disabled != 0;
+        cui_sheet_composition_v1 composition = {
+            .presentation.style = style,
+            .header = sheet_custom_header ? gallery_sheet_header : NULL,
+            .header_user = &header_disabled,
+            .nonmodal = nonmodal,
+        };
         if (sheet_inset)
-            presentation.insets = (cui_sheet_insets_v1){.top = 48, .right = 12, .left = 12};
-        cui_str title = cui_string("Workspace settings");
-        bool shown = nonmodal ? cui_sheet_present_nonmodal_v1(ui, &t, &sheet_surface, title,
-                                                              (cui_str){0}, options, presentation)
-                              : cui_sheet_present_v1(ui, &t, &sheet_surface, title, (cui_str){0},
-                                                     options, presentation);
-        if (shown) {
+            composition.presentation.insets =
+                (cui_sheet_insets_v1){.top = 48, .right = 12, .left = 12};
+        if (cui_sheet_begin_composed_v1(ui, &t, &sheet_surface, cui_string("Workspace settings"),
+                                        (cui_str){0}, options, composition)) {
             if (sheet_appearance == 1)
                 (void)cui_element_set_shadow_preset(ui, sheet_surface.overlay.id, CUI_SHADOW_XL,
                                                     (cui_corner_radii){18, 18, 18, 18});
@@ -8983,13 +8997,14 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
 void gallery_dialog_options(int long_body) {
     dialog_long_body = long_body != 0;
 }
-void gallery_surface_variant(int variant, int appearance, int inset, int nonmodal) {
+void gallery_surface_variant(int variant, int appearance, int inset, int nonmodal, int header) {
     if (surface_variant != variant)
         sheet_surface.sheet_size = 0;
     surface_variant = variant;
     sheet_appearance = appearance;
     sheet_inset = inset != 0;
     sheet_nonmodal_option = nonmodal != 0;
+    sheet_custom_header = header != 0;
 }
 int gallery_surface_open(int surface) {
     const cui_surface_state *states[] = {&dialog_surface, &alert_dialog_surface, &sheet_surface,

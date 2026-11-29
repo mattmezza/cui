@@ -14,6 +14,9 @@
   limits use the inset panel area, and the modal backdrop covers the viewport.
 - Immediate and retained C Sheets can act as nonmodal inspectors. The
   workspace stays interactive while the panel is open and throughout exit.
+- Immediate and retained C Sheets can replace the visual title with a fixed
+  header that supports controls. The gallery and workspace drawer demonstrate
+  Reset while preserving the accessible name and built-in Close.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

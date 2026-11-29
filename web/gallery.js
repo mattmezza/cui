@@ -194,6 +194,12 @@ sheetInput.setAttribute('aria-label','Sheet input mode');
 sheetInput.append(new Option('Modal drawer','0'),new Option('Nonmodal inspector','1'));
 sheetInput.addEventListener('change',requestFrame);
 sheetPlacement.after(sheetInput);
+const sheetHeader=document.createElement('select');
+sheetHeader.id='sheet-header';sheetHeader.hidden=true;
+sheetHeader.setAttribute('aria-label','Sheet header');
+sheetHeader.append(new Option('Text title','0'),new Option('Title and Reset','1'));
+sheetHeader.addEventListener('change',requestFrame);
+sheetInput.after(sheetHeader);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
@@ -1442,9 +1448,9 @@ function render(){
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
  const sheetInset=sheetPlacement.value==='1';
- const nonmodalSheet=sheetInput.value==='1';
- wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),Number(nonmodalSheet));
- if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,nonmodalSheet);
+ const nonmodalSheet=sheetInput.value==='1',customSheetHeader=sheetHeader.value==='1';
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),Number(nonmodalSheet),Number(customSheetHeader));
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,nonmodalSheet,customSheetHeader);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
@@ -1977,6 +1983,7 @@ function selectComponent(){
  sheetAppearance.hidden=selected.name!=='Sheet';sheetAppearance.value='0';
  sheetPlacement.hidden=selected.name!=='Sheet';sheetPlacement.value='0';
  sheetInput.hidden=selected.name!=='Sheet';sheetInput.value='0';
+ sheetHeader.hidden=selected.name!=='Sheet';sheetHeader.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;

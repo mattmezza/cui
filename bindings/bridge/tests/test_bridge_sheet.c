@@ -51,11 +51,11 @@ static void click_rect(cui_bridge_app *app, cui_bridge_rect rect) {
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
 }
 
-static void fixed_footer(const cui_bridge_options *options) {
+static void fixed_slots(const cui_bridge_options *options) {
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(options, &status);
     assert(app && status == CUI_BRIDGE_OK);
-    cui_bridge_node root, sheet, footer, apply, first = {0};
+    cui_bridge_node root, sheet, header, reset, footer, apply, first = {0};
     assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SHEET, "settings", &sheet) ==
@@ -82,6 +82,15 @@ static void fixed_footer(const cui_bridge_options *options) {
         if (i == 0)
             first = item;
     }
+    assert(cui_bridge_sheet_header_create_v1(app, root, "header", &header) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_sheet_header_create_v1(app, sheet, "header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_header_create_v1(app, sheet, "other-header", &unchanged) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(unchanged.slot == root.slot && unchanged.generation == root.generation);
+    assert(cui_bridge_node_create(app, header, CUI_BRIDGE_BUTTON, "reset", &reset) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, reset, "Reset") == CUI_BRIDGE_OK);
     const cui_bridge_sheet_config_v1 config = {
         .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 250, .animation_seconds = .25f};
     assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
@@ -89,6 +98,8 @@ static void fixed_footer(const cui_bridge_options *options) {
     assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     cui_bridge_rect body_before = bounds(app, first), action_before = bounds(app, apply);
+    cui_bridge_rect reset_before = bounds(app, reset);
+    assert(reset_before.y + reset_before.height <= body_before.y);
     assert(action_before.y > body_before.y + body_before.height);
     assert(action_before.y + action_before.height <= options->height);
     assert(cui_bridge_queue_scroll(app, body_before.x + 10, body_before.y + 10, 0, -2) ==
@@ -99,6 +110,14 @@ static void fixed_footer(const cui_bridge_options *options) {
     assert(action_after.x == action_before.x && action_after.y == action_before.y);
     cui_bridge_event event;
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_rect reset_after = bounds(app, reset);
+    assert(reset_after.x == reset_before.x && reset_after.y == reset_before.y);
+    click_rect(app, reset_after);
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == reset.slot &&
+           event.node.generation == reset.generation);
+    expect_no_event(app);
+    expect_open(app, sheet, 1);
     click_rect(app, action_after);
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
            event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == apply.slot &&
@@ -108,6 +127,8 @@ static void fixed_footer(const cui_bridge_options *options) {
     open_sheet(app, sheet, 0);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     expect_open(app, sheet, 1);
+    click_rect(app, bounds(app, reset));
+    expect_no_event(app);
     click_rect(app, bounds(app, apply));
     status = cui_bridge_poll_event(app, &event);
     if (status == CUI_BRIDGE_OK)
@@ -127,6 +148,10 @@ static void fixed_footer(const cui_bridge_options *options) {
 
     open_sheet(app, sheet, 1);
     assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, reset, "Removed action") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_sheet_header_create_v1(app, sheet, "replacement-header", &header) ==
+           CUI_BRIDGE_OK);
     assert(cui_bridge_node_remove(app, footer) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_text(app, apply, "Removed action") == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_sheet_footer_create_v1(app, sheet, "replacement", &footer) == CUI_BRIDGE_OK);
@@ -409,6 +434,6 @@ int main(void) {
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
            event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == background.slot);
     cui_bridge_destroy(app);
-    fixed_footer(&options);
+    fixed_slots(&options);
     nonmodal_sheet(&options);
 }

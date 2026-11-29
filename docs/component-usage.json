@@ -2530,6 +2530,7 @@
         "cui_sheet_style_valid_v1",
         "cui_sheet_present_v1",
         "cui_sheet_present_nonmodal_v1",
+        "cui_sheet_begin_composed_v1",
         "cui_base_sheet_begin_nonmodal_v1",
         "cui_sheet_insets_valid_v1",
         "cui_sheet_inset_viewport_v1",
@@ -2537,14 +2538,15 @@
         "cui_bridge_sheet_set_style_v1",
         "cui_bridge_sheet_set_insets_v1",
         "cui_surface_footer_begin",
-        "cui_bridge_sheet_footer_create_v1"
+        "cui_bridge_sheet_footer_create_v1",
+        "cui_bridge_sheet_header_create_v1"
       ],
       "state_types": [
         "cui_surface_state"
       ],
       "state_ownership": "Caller retains cui_surface_state and child form/application data.",
       "interaction": "cui_surface_decision_fn may veto close; cui_surface_closed_fn and retained C's queued Close observe completion, including exit motion. take_result consumes the immediate result.",
-      "usage": "Initialize the Sheet state, open from an action, and pair end only when begin succeeds. Use cui_sheet_present_v1 for styling and viewport insets or cui_sheet_present_nonmodal_v1 for a persistent inspector, and use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and optional nonmodal input with cui_bridge_sheet_configure_v1 while closed. Update styling and insets between steps. Put fixed actions under a Row created with cui_bridge_sheet_footer_create_v1. Handle child activations separately from the completed Close in the existing extended event queue.",
+      "usage": "Initialize the Sheet state, open from an action and pair end with a successful begin. Use cui_sheet_begin_composed_v1 for an optional fixed header, panel styling, viewport insets and persistent nonmodal input. Use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and input while closed. Use cui_bridge_sheet_header_create_v1 or cui_bridge_sheet_footer_create_v1 for fixed rows. Handle child activations separately from the completed Close in the existing extended event queue.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",
@@ -2553,7 +2555,8 @@
       ],
       "callback_symbols": [
         "cui_surface_decision_fn",
-        "cui_surface_closed_fn"
+        "cui_surface_closed_fn",
+        "cui_sheet_header_fn"
       ],
       "scope": "styled frame component",
       "name": "Sheet",

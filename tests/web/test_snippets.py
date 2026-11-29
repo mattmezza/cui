@@ -34,6 +34,7 @@ const inline = {
     Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, true)],
 };
 const standalone = {
+    Sheet: [sheetUsage(1, 1, true, false, true)],
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],
     ColorPicker: [snippets.ColorPicker, colorPickerPopupUsage('CUI_DESIGN_2XL')],

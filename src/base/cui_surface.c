@@ -633,14 +633,14 @@ bool cui_base_surface_begin_with_outside_focus(cui_context *ui, cui_surface_stat
                                                cui_str description, cui_surface_options o,
                                                cui_popover_outside_focus outside_focus) {
     return cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, NULL, NULL,
-                                         false);
+                                         false, false);
 }
 bool cui_base_sheet_begin_nonmodal_v1(cui_context *ui, cui_surface_state *s, cui_str title,
                                       cui_str description, cui_surface_options o) {
     return s && s->kind == CUI_SURFACE_SHEET &&
            cui_base_surface_begin_routed(ui, s, title, description, o,
                                          CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
-                                         true);
+                                         true, false);
 }
 void cui_base_popover_sync_open(cui_context *ui, cui_surface_state *s,
                                 cui_popover_control_v1 control) {
@@ -660,7 +660,8 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
                                    cui_str description, cui_surface_options o,
                                    cui_popover_outside_focus outside_focus,
                                    cui_dialog_close_evidence *out,
-                                   cui_popover_control_submission *control, bool nonmodal_sheet) {
+                                   cui_popover_control_submission *control, bool nonmodal_sheet,
+                                   bool custom_header) {
     if (!ui || !s || !cui_surface_popover_valid(s, o) ||
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
@@ -676,9 +677,12 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
     cui_set_semantic_details(
         ui, s->overlay.id,
         (cui_semantic_details){.description = description,
-                               .labelled_by = cui_surface_part_id(s->overlay.id, 4),
+                               .labelled_by =
+                                   custom_header ? 0 : cui_surface_part_id(s->overlay.id, 4),
                                .blocks_pointer_activation = nonmodal_sheet});
-    cui_interact(ui, cui_surface_part_id(s->overlay.id, 4), CUI_ROLE_LABEL, title, false, false, 0);
+    if (!custom_header)
+        cui_interact(ui, cui_surface_part_id(s->overlay.id, 4), CUI_ROLE_LABEL, title, false, false,
+                     0);
     return true;
 }
 void cui_base_surface_end(cui_context *ui) {

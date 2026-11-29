@@ -2506,6 +2506,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_ap
                                                                    cui_bridge_node sheet,
                                                                    const char *key_utf8,
                                                                    cui_bridge_node *out_footer);
+/* Create the Sheet's one fixed-header Row. Its children replace the visible
+ * title, before the built-in Close and the scrolling body. The Sheet's text
+ * remains its accessible name. An empty Row falls back to the text title. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_header_create_v1(cui_bridge_app *,
+                                                                   cui_bridge_node sheet,
+                                                                   const char *key_utf8,
+                                                                   cui_bridge_node *out_header);
 /* Positions name the Popover's own anchor. Top opens below its trigger,
  * Bottom above, LeftCenter to the right, and RightCenter to the left. */
 typedef enum {

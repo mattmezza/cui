@@ -6,7 +6,7 @@ const sizes = ['CUI_DESIGN_INHERIT', 'CUI_DESIGN_XS', 'CUI_DESIGN_SM',
  'CUI_DESIGN_2XL', 'CUI_DESIGN_3XL', 'CUI_DESIGN_4XL', 'CUI_DESIGN_5XL',
  'CUI_DESIGN_6XL', 'CUI_DESIGN_7XL', 'CUI_DESIGN_8XL', 'CUI_DESIGN_9XL'];
 
-export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false){
+export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false,header=false){
  const edges=['CUI_SHEET_LEFT','CUI_SHEET_RIGHT','CUI_SHEET_TOP','CUI_SHEET_BOTTOM'];
  const style=appearance===1?`{
     .fields = CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
@@ -17,21 +17,34 @@ export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false){
     .border = theme.primary, .backdrop = {16, 27, 46, 120},
     .border_width = 2, .radius = 18, .padding = 24, .gap = 14,
 }`:appearance===2?'{.fields = CUI_SHEET_STYLE_BACKDROP_V1}':'{0}';
- const shadow=appearance===1?`    (void)cui_element_set_shadow_preset(ui, sheet.overlay.id, CUI_SHADOW_XL,
+ const sheetArg=header?'sheet':'&sheet';
+ const overlay=header?'sheet->overlay':'sheet.overlay';
+ const shadow=appearance===1?`    (void)cui_element_set_shadow_preset(ui, ${overlay}.id, CUI_SHADOW_XL,
                                         (cui_corner_radii){18, 18, 18, 18});
 `:'';
  const insets=inset?'    .insets = {.top = 48, .right = 12, .left = 12},\n':'';
- const begin=nonmodal?'cui_sheet_present_nonmodal_v1':'cui_sheet_present_v1';
+ const begin=header?'cui_sheet_begin_composed_v1'
+                  :nonmodal?'cui_sheet_present_nonmodal_v1':'cui_sheet_present_v1';
+ const composition=header?`cui_sheet_composition_v1 composition = {
+    .presentation = presentation, .header = settings_header, .header_user = preferences,
+    .nonmodal = ${nonmodal},
+};
+`:'';
+ const draft=header?'&preferences->draft':'&updates';
+ const save=header?'        preferences->saved = preferences->draft;\n':'';
  const background=nonmodal?`static bool show_project_ids;
 cui_checkbox(ui, cui_id_from(ui, "show-project-ids"), &theme,
              cui_string("Show project IDs"), &show_project_ids, false);
 cui_label(ui, &theme, cui_string(show_project_ids ? "PRJ-104 · Northstar" : "Northstar"));
 `:'';
- return `/* Retain and initialize sheet (CUI_SURFACE_SHEET) before the first frame. */
+ const open=header?`    preferences->draft = preferences->saved;
+`:'';
+ const example=`/* Retain and initialize the Sheet (CUI_SURFACE_SHEET) before the first frame. */
 cui_id trigger = cui_id_from(ui, "open-settings");
 if (cui_button(ui, trigger, &theme, cui_string("Open settings sheet"), false) &&
-    !sheet.overlay.open)
-    cui_surface_open(ui, &sheet, trigger);
+    !${overlay}.open) {
+${open}    cui_surface_open(ui, ${sheetArg}, trigger);
+}
 ${background}cui_surface_options options = {
     .viewport = {0, 0, width, height}, .edge = ${edges[edge] || edges[0]},
     .width = 320, .height = 260, .sheet_animation_seconds = .22f,
@@ -41,15 +54,38 @@ cui_sheet_style_v1 style = ${style};
 cui_sheet_presentation_v1 presentation = {
     .style = style,
 ${insets}};
-if (${begin}(ui, &theme, &sheet, cui_string("Workspace settings"),
-              cui_string("Review view preferences."), options, presentation)) {
+${composition}if (${begin}(ui, &theme, ${sheetArg}, cui_string("Workspace settings"),
+              cui_string("Review view preferences."), options, ${header?'composition':'presentation'})) {
 ${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
-                 cui_string("Automatic updates"), &updates, false);
+                 cui_string("Automatic updates"), ${draft}, false);
     cui_surface_footer_begin(ui, &theme);
     if (cui_button(ui, cui_id_from(ui, "apply"), &theme,
-                   cui_string("Apply changes"), false))
-        cui_surface_close(ui, &sheet, CUI_SURFACE_ACCEPTED);
+                   cui_string("Apply changes"), false)) {
+${save}        cui_surface_close(ui, ${sheetArg}, CUI_SURFACE_ACCEPTED);
+    }
     cui_surface_end(ui);
+}`;
+ if(!header)return example;
+ return `#include "cui/cui_components.h"
+
+typedef struct {
+    bool saved, draft;
+} settings_preferences;
+
+static void settings_header(cui_context *ui, const cui_theme *theme, void *user) {
+    settings_preferences *preferences = user;
+    cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = 8});
+    cui_label(ui, theme, cui_string("Preferences"));
+    if (cui_button_ex(ui, cui_id_from(ui, "reset"), theme, cui_string("Reset"),
+                      (cui_button_options){.size = CUI_CONTROL_SMALL, .variant = CUI_BUTTON_GHOST}))
+        preferences->draft = preferences->saved;
+    cui_end_box(ui);
+}
+
+void draw_settings(cui_context *ui, cui_theme theme, cui_surface_state *sheet,
+                   settings_preferences *preferences, float width, float height,
+                   bool reduced_motion) {
+${example.split('\n').map(line=>line?'    '+line:line).join('\n')}
 }`;
 }
 

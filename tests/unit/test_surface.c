@@ -1615,6 +1615,83 @@ static void alert_wrapped_confirmation(void) {
 }
 #endif
 #ifndef CUI_SURFACE_BASE_ONLY
+typedef struct {
+    unsigned calls, activations;
+} sheet_heading;
+
+static void submit_sheet_header(cui_context *ui, const cui_theme *theme, void *user) {
+    sheet_heading *heading = user;
+    heading->calls++;
+    heading->activations += cui_button(ui, 10, theme, cui_string("Reset"), false);
+}
+
+static bool sheet_header_frame(cui_context *ui, cui_surface_state *state, cui_str title,
+                               sheet_heading *heading) {
+    const cui_theme theme = cui_theme_light();
+    const cui_surface_options options = {
+        .viewport = {0, 0, 600, 400}, .edge = CUI_SHEET_RIGHT, .width = 280};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    bool show = cui_sheet_begin_composed_v1(
+        ui, &theme, state, title, cui_string("Details"), options,
+        (cui_sheet_composition_v1){.header = heading ? submit_sheet_header : NULL,
+                                   .header_user = heading});
+    if (show) {
+        cui_button(ui, 20, &theme, cui_string("Body action"), false);
+        cui_surface_end(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return show;
+}
+
+static void compose_sheet_header(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_surface_state state;
+    cui_surface_init(&state, 100, CUI_SURFACE_SHEET);
+    sheet_heading heading = {0};
+    cui_str title = cui_string("Workspace settings");
+    cui_id close = cui_surface_part_id(state.overlay.id, 1);
+    cui_id title_part = cui_surface_part_id(state.overlay.id, 4);
+    assert(!sheet_header_frame(ui, &state, title, &heading) && heading.calls == 0);
+    cui_surface_open(ui, &state, 0);
+    assert(sheet_header_frame(ui, &state, title, &heading) && heading.calls == 1);
+    const cui_semantic *panel = find_semantic(ui, state.overlay.id);
+    assert(panel && panel->role == CUI_ROLE_DIALOG && panel->name.length == title.length &&
+           !memcmp(panel->name.data, title.data, title.length) && !panel->details.labelled_by &&
+           panel->details.description.length == 7);
+    assert(!find_semantic(ui, title_part));
+    assert(find_semantic(ui, 10)->role == CUI_ROLE_BUTTON &&
+           cui_semantic_parent(ui, 10) == state.overlay.id);
+    assert(cui_bounds(ui, 10).y < cui_bounds(ui, 20).y);
+    assert(cui_bounds(ui, 10).x + cui_bounds(ui, 10).w <= cui_bounds(ui, close).x);
+    pointer_on(ui, 10);
+    assert(sheet_header_frame(ui, &state, title, &heading) && heading.calls == 2 &&
+           heading.activations == 1 && cui_focused(ui) == 10);
+    key(ui, CUI_KEY_ENTER);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_ENTER}));
+    assert(sheet_header_frame(ui, &state, title, &heading) && heading.calls == 3 &&
+           heading.activations == 2 && cui_focused(ui) == 10);
+    key(ui, CUI_KEY_TAB);
+    assert(sheet_header_frame(ui, &state, title, &heading) && cui_focused(ui) == close);
+    key(ui, CUI_KEY_TAB);
+    assert(sheet_header_frame(ui, &state, title, &heading) && cui_focused(ui) == 20);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_NONE);
+    pointer_on(ui, close);
+    assert(!sheet_header_frame(ui, &state, title, &heading) && heading.calls == 5 &&
+           cui_surface_take_result(&state) == CUI_SURFACE_CLOSED);
+    cui_surface_open(ui, &state, 0);
+    assert(!sheet_header_frame(ui, &state, (cui_str){.length = 1}, &heading) &&
+           heading.calls == 5 && state.overlay.open);
+    assert(sheet_header_frame(ui, &state, (cui_str){0}, &heading));
+    panel = find_semantic(ui, state.overlay.id);
+    assert(panel && panel->name.length == 5 && !memcmp(panel->name.data, "Sheet", 5));
+    assert(sheet_header_frame(ui, &state, title, NULL));
+    assert(find_semantic(ui, title_part)->role == CUI_ROLE_LABEL &&
+           find_semantic(ui, state.overlay.id)->details.labelled_by == title_part &&
+           !find_semantic(ui, 10));
+    cui_destroy(ui);
+}
+
 static bool same_color(cui_color a, cui_color b) {
     return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 }
@@ -1737,6 +1814,7 @@ static void alert_fits_measured_content(void) {
 int main(void) {
 #ifndef CUI_SURFACE_BASE_ONLY
     style_sheet();
+    compose_sheet_header();
     alert_fits_measured_content();
 #endif
 #ifndef CUI_SURFACE_BASE_ONLY

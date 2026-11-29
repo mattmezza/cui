@@ -159,7 +159,7 @@ def main():
         'Stepper': 'cui_step steps[3] = {0}; size_t current_step = 0;',
         'List': 'cui_choice_item items[3] = {0}; cui_id selection = 0; cui_list_state state = {0}; cui_list_options options = {0};',
         'Select': 'cui_str label = {0}, placeholder = {0}; cui_choice_item items[3] = {0}; cui_id selection = 0; cui_choice_popup popup = {0}; cui_choice_popup_options options = {0};',
-        'Menu': 'cui_str label = {0}; cui_menu_entry entries[1] = {0}; size_t count = 1; cui_id action = 0; cui_menu_tree_state state = {0}; cui_menu_tree_options options = {0};',
+        'Menu': 'cui_str label = {0}; cui_menu_entry entries[1] = {0}; size_t count = 1; cui_id action = 0; cui_menu_tree_state state = {0}; cui_rect viewport = {0, 0, 800, 480};',
         'DropdownButton': 'cui_id container = 0, action_id = 0, menu_id = 0, menu_action = 0; cui_str label = {0}, menu_name = {0}; cui_menu_entry entries[1] = {0}; size_t count = 1; cui_menu_tree_state menu_state = {0}; cui_dropdown_button_options options = {0};',
         'ContextMenu': 'cui_id target = 0, action = 0; cui_str label = {0}; cui_menu_entry entries[1] = {0}; size_t count = 1; cui_menu_tree_state state = {0}; cui_menu_tree_options options = {0};',
         'Accordion': 'cui_disclosure_item items[3] = {0}; bool expanded[3] = {0}; cui_accordion_options options = {0}; cui_disclosure_panel_fn draw_panel = 0;',

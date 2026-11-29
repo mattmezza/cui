@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_hover_card_extended.h"
+#include "cui_hover_card_internal.h"
 #include <math.h>
 #include <string.h>
-#include "cui_hover_card_internal.h"
 static bool cui_hover_card_ext_rect_valid(cui_rect r) {
     return isfinite(r.x) && isfinite(r.y) && isfinite(r.w) && isfinite(r.h) && r.w > 0 && r.h > 0;
 }
@@ -86,13 +86,11 @@ static bool cui_hover_card_ext_relationship(cui_context *ui, cui_id trigger, cui
     }
     return false;
 }
-static cui_hover_card_extended_result
-cui_hover_card_ext_begin(cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state,
-                         cui_str name, cui_hover_options options,
-                         const cui_hover_card_policy *policy, cui_hover_card_contact *contact,
-                         cui_hover_card_release_policy release, cui_hover_handler handler,
-                         const cui_popover_style *panel, bool text_override,
-                         const cui_hover_card_placement *placement) {
+static cui_hover_card_extended_result cui_hover_card_ext_begin(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state, cui_str name,
+    cui_hover_options options, const cui_hover_card_policy *policy, cui_hover_card_contact *contact,
+    cui_hover_card_release_policy release, cui_hover_handler handler,
+    const cui_popover_style *panel, bool text_override, const cui_hover_card_placement *placement) {
     cui_hover_card_extended_result result;
     memset(&result, 0, sizeof(result));
     cui_hover_card_policy p = {0};
@@ -215,12 +213,11 @@ cui_begin_hover_card_present_v1(cui_context *ui, cui_id id, const cui_theme *the
     cui_hover_card_placement placement;
     const cui_hover_card_placement *placement_override = NULL;
     if (presentation && presentation->anchored) {
-        placement = (cui_hover_card_placement){
-            .position = {.mode = CUI_POPOVER_POSITION_ANCHOR,
-                         .anchor = presentation->anchor,
-                         .custom_offset = true,
-                         .offset = options.gap},
-            .resolve = cui_popover_position_resolve};
+        placement = (cui_hover_card_placement){.position = {.mode = CUI_POPOVER_POSITION_ANCHOR,
+                                                            .anchor = presentation->anchor,
+                                                            .custom_offset = true,
+                                                            .offset = options.gap},
+                                               .resolve = cui_popover_position_resolve};
         cui_rect checked;
         if (!options.trigger ||
             !placement.resolve((cui_rect){0}, (cui_size){1, 1}, options.viewport, 0,

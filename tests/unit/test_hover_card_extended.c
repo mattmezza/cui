@@ -688,13 +688,14 @@ static cui_hover_card_extended_result anchor_frame(anchor_fixture *f) {
         cui_interact(f->ui, 41, CUI_ROLE_BUTTON, cui_string("Profile"), false, false, 0);
         cui_end_box(f->ui);
     }
-    cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
-        f->ui, 42, &t, &f->state, cui_string("Details"), f->options,
-        &f->presentation, NULL, (cui_hover_handler){0});
+    cui_hover_card_extended_result result =
+        cui_begin_hover_card_present_v1(f->ui, 42, &t, &f->state, cui_string("Details"), f->options,
+                                        &f->presentation, NULL, (cui_hover_handler){0});
     if (result.lifecycle.control_result) {
-        cui_label(f->ui, &t, cui_string(f->wrapped
-            ? "This card uses its wrapped height to position the panel without moving the trigger."
-            : "Profile"));
+        cui_label(f->ui, &t,
+                  cui_string(f->wrapped ? "This card uses its wrapped height to position the panel "
+                                          "without moving the trigger."
+                                        : "Profile"));
         cui_end_hover_card(f->ui);
     }
     cui_end_box(f->ui);
@@ -706,8 +707,12 @@ static cui_hover_card_extended_result anchor_frame(anchor_fixture *f) {
 static void anchored_panel(void) {
     anchor_fixture f = {
         .ui = cui_create((cui_config){.width = 320, .height = 240}),
-        .options = {.trigger = 41, .viewport = {0, 0, 320, 240}, .width = 90, .height = 50,
-                    .gap = 4, .side = CUI_POPUP_BELOW},
+        .options = {.trigger = 41,
+                    .viewport = {0, 0, 320, 240},
+                    .width = 90,
+                    .height = 50,
+                    .gap = 4,
+                    .side = CUI_POPUP_BELOW},
         .presentation = {.input = {.mode = CUI_HOVER_CARD_TAP_TOGGLE}, .anchored = true},
         .trigger = {110, 100, 64, 26}};
     assert(f.ui && !anchor_frame(&f).lifecycle.control_result);

@@ -619,12 +619,15 @@ if (!cui_responsive_columns(cui_responsive_query(width, NULL), columns, 2, 0, ce
 
 if (!cui_table_begin_ex(ui, id, &theme, (cui_table_basic_options){
         .width = width, .accessible_name = cui_string("Recent files"),
-        .row_count = 3, .column_count = 2}))
+        .row_count = 4, .column_count = 2}))
     return;
+cui_id header = cui_id_from(ui, "files-header-section");
+cui_table_begin_section(ui, header, &theme, CUI_TABLE_SECTION_HEADER);
+cui_set_semantic_details(ui, header, (cui_semantic_details){.parent = id});
 cui_id header_id = cui_id_from(ui, "files-header");
 cui_table_begin_row_ex(ui, header_id, &theme,
     (cui_table_row_options){.height = 32, .header = true,
-        .parent = id, .row_index = 1,
+        .parent = header, .row_index = 1,
         .custom_background = true, .background = theme.accent});
 float span_width;
 if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
@@ -641,7 +644,11 @@ if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
     cui_table_end(ui); /* Merged header */
 }
 cui_table_end(ui); /* Header row */
+cui_table_end(ui); /* Header section */
 
+cui_id body = cui_id_from(ui, "files-body");
+cui_table_begin_section(ui, body, &theme, CUI_TABLE_SECTION_BODY);
+cui_set_semantic_details(ui, body, (cui_semantic_details){.parent = id});
 const char *files[] = {"Notes", "Roadmap"};
 const char *sizes[] = {"12 KB", "24 KB"};
 for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
@@ -650,7 +657,7 @@ for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
     cui_id row_id = cui_id_from(ui, "row");
     const unsigned row_index = (unsigned)row + 2;
     cui_table_begin_row_ex(ui, row_id, &theme,
-        (cui_table_row_options){.height = 32, .parent = id, .row_index = row_index,
+        (cui_table_row_options){.height = 32, .parent = body, .row_index = row_index,
             .custom_background = row % 2 != 0, .background = theme.muted_background});
     const cui_str labels[] = {cui_string(files[row]), cui_string(sizes[row])};
     const char *keys[] = {"name", "size"};
@@ -674,6 +681,28 @@ for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
     cui_table_end(ui); /* Body row */
     cui_pop_id(ui);
 }
+cui_table_end(ui); /* Body section */
+
+cui_id footer = cui_id_from(ui, "files-footer");
+cui_table_begin_section(ui, footer, &theme, CUI_TABLE_SECTION_FOOTER);
+cui_set_semantic_details(ui, footer, (cui_semantic_details){.parent = id});
+cui_id total = cui_id_from(ui, "files-total-row");
+cui_table_begin_row_ex(ui, total, &theme,
+    (cui_table_row_options){.height = 32, .parent = footer, .row_index = 4});
+cui_str summary = cui_string("2 files in this view");
+if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
+    cui_table_begin_cell_spanning_v1(ui, cui_id_from(ui, "files-summary"), &theme,
+        (cui_table_cell_options){.width = span_width, .height = 32,
+            .name = summary, .parent = total, .row_index = 4, .column_index = 1}, 2)) {
+    cui_text(ui, summary, theme.font_size, theme.text);
+    cui_table_end(ui); /* Summary cell */
+}
+cui_table_end(ui); /* Footer row */
+cui_table_end(ui); /* Footer section */
+
+cui_id caption = cui_id_from(ui, "files-caption");
+cui_table_caption(ui, caption, &theme, cui_string("Workspace file review queue"));
+cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = id});
 cui_table_end(ui); /* Table */`,
  Dialog:'if (cui_surface_begin(ui, &theme, &dialog, title,\n    description, options)) {\n    /* Compose arbitrary children. */\n    cui_surface_end(ui);\n}',
  AlertDialog:'cui_alert_dialog(ui, &theme, &alert, title,\n    description, confirm, cancel, options);',
@@ -1168,7 +1197,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?680:520):selected.name==='ColorPicker'?820:selected.name==='DataTable'?420:selected.name==='Table'?Math.max(260,designScale>0?4*designHeights[designScale]*($('density').value==='1'?.875:1)+72:260):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?680:520):selected.name==='ColorPicker'?820:selected.name==='DataTable'?420:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='Badge'&&badgeLayout.value==='0')
   height=width-48<220?430:340;

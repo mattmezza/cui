@@ -410,6 +410,141 @@ static void check_composed_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static void check_sections(cui_bridge_app *app, cui_bridge_node root) {
+    cui_bridge_node table = create(app, root, CUI_BRIDGE_TABLE, "Accounts", NULL);
+    assert(cui_bridge_set_visual_size(app, table, 240, 0) == CUI_BRIDGE_OK);
+    const cui_bridge_node unchanged = {UINT32_MAX, 7};
+    cui_bridge_node bad = unchanged;
+    assert(cui_bridge_table_section_create_v1(app, table, 0, "wrong-role", &bad) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_caption_create_v1(app, root, "wrong-owner", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    fail_allocation = true;
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_FOOTER_V1,
+                                              "total", &bad) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    cui_bridge_node footer, body, page, header, caption;
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_FOOTER_V1,
+                                              "total", &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_BODY_V1,
+                                              "accounts-body", &body) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_caption_create_v1(app, table, "accounts-caption", &caption) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_BODY_V1,
+                                              "accounts-page", &page) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_HEADER_V1,
+                                              "accounts-header", &header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_HEADER_V1,
+                                              "duplicate", &bad) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_table_caption_create_v1(app, table, "duplicate-caption", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, table, CUI_BRIDGE_ITEM, "mixed-row", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, caption, CUI_BRIDGE_ITEM, "caption-child", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, header, CUI_BRIDGE_LABEL, "bad-row", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(bad.slot == unchanged.slot && bad.generation == unchanged.generation);
+    assert(cui_bridge_set_text(app, caption, "Two accounts in all groups") == CUI_BRIDGE_OK);
+
+    cui_bridge_node total = create(app, footer, CUI_BRIDGE_ITEM, "total-row", NULL);
+    cui_bridge_node summary = create(app, total, CUI_BRIDGE_ITEM, "total-cell", "Total");
+    assert(cui_bridge_table_set_cell_span_v1(app, summary, 2) == CUI_BRIDGE_OK);
+    cui_bridge_node titles = create(app, header, CUI_BRIDGE_ITEM, "titles-row", NULL);
+    cui_bridge_node first_title = create(app, titles, CUI_BRIDGE_ITEM, "first-title", "Name");
+    (void)create(app, titles, CUI_BRIDGE_ITEM, "second-title", "Credit");
+    cui_bridge_node first = create(app, body, CUI_BRIDGE_ITEM, "account-a", NULL);
+    cui_bridge_node first_cell = create(app, first, CUI_BRIDGE_ITEM, "first-cell", "North");
+    cui_bridge_node second = create(app, page, CUI_BRIDGE_ITEM, "account-b", NULL);
+    cui_bridge_node second_cell = create(app, second, CUI_BRIDGE_ITEM, "second-cell", "South");
+    cui_bridge_node content;
+    assert(cui_bridge_table_cell_content_create_v1(app, second_cell, "second-content", &content) ==
+           CUI_BRIDGE_OK);
+    (void)create(app, content, CUI_BRIDGE_LABEL, "south-label", "South");
+
+    const cui_bridge_table_column_style_v1 fixed[] = {{.minimum = 64}, {.minimum = 80}};
+    assert(cui_bridge_table_configure_columns_v1(app, table, fixed, 2, sizeof fixed[0]) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_table_row_style_v1 colors = {
+        .struct_size = sizeof colors,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 | CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 |
+                  CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1,
+        .header_rgba = UINT32_C(0x22234aff),
+        .body_rgba = UINT32_C(0x63395fff),
+        .alternate_rgba = UINT32_C(0x407653ff)};
+    assert(cui_bridge_table_set_row_style_v1(app, table, &colors) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, header).y < bounds(app, body).y &&
+           bounds(app, body).y < bounds(app, page).y);
+    assert(bounds(app, page).y < bounds(app, footer).y &&
+           bounds(app, footer).y < bounds(app, caption).y);
+    assert(bounds(app, first).width == 240 && bounds(app, second).width == 240);
+    assert(bounds(app, footer).width == 240 && bounds(app, summary).width == 144);
+    check_background(app, table, first, bridge_rgba_color(colors.body_rgba));
+    check_background(app, table, second, bridge_rgba_color(colors.alternate_rgba));
+    check_background(app, table, total, app->theme.surface);
+    const cui_semantic *table_sem = semantic(app, table);
+    assert(table_sem->details.row_count == 4 && table_sem->details.column_count == 2);
+    assert(table_sem->name.length == 8 && !memcmp(table_sem->name.data, "Accounts", 8));
+    assert(semantic(app, header)->role == CUI_ROLE_ROWGROUP &&
+           semantic(app, header)->details.parent == table_sem->id);
+    assert(semantic(app, footer)->role == CUI_ROLE_ROWGROUP &&
+           semantic(app, footer)->details.parent == table_sem->id);
+    assert(semantic(app, first_title)->role == CUI_ROLE_COLUMNHEADER);
+    assert(semantic(app, first)->details.parent == semantic(app, body)->id &&
+           semantic(app, first_cell)->details.row_index == 2);
+    assert(semantic(app, second)->details.parent == semantic(app, page)->id &&
+           semantic(app, second_cell)->details.row_index == 3);
+    assert(semantic(app, summary)->role == CUI_ROLE_CELL &&
+           semantic(app, summary)->details.row_index == 4 && semantic_span(app, summary) == 2);
+    const cui_semantic *caption_sem = semantic(app, caption);
+    assert(caption_sem->role == CUI_ROLE_LABEL && caption_sem->details.parent == table_sem->id);
+    assert(caption_sem->name.length == 26 &&
+           !memcmp(caption_sem->name.data, "Two accounts in all groups", 26));
+    const cui_id stable_cell = semantic(app, first_cell)->id;
+    assert(cui_bridge_set_visual_size(app, table, 96, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(fabsf(bounds(app, first).width - 96) < .01f &&
+           fabsf(bounds(app, summary).width - 96) < .01f);
+    assert(semantic(app, table)->details.column_count == 2 && semantic_span(app, summary) == 2);
+
+    assert(cui_bridge_node_remove(app, header) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, page) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "One account") == CUI_BRIDGE_OK);
+    step(app);
+    assert(semantic(app, table)->details.row_count == 2);
+    assert(!semantic(app, header) && !semantic(app, page));
+    assert(semantic(app, first_cell)->id == stable_cell &&
+           semantic(app, first_cell)->role == CUI_ROLE_CELL &&
+           semantic(app, first_cell)->details.row_index == 1);
+    assert(semantic(app, summary)->details.row_index == 2 && semantic_span(app, summary) == 2);
+    assert(semantic(app, caption)->name.length == 11 &&
+           !memcmp(semantic(app, caption)->name.data, "One account", 11));
+    assert(cui_bridge_node_remove(app, content) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, caption) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_node_remove(app, summary) == CUI_BRIDGE_STALE_HANDLE);
+
+    cui_bridge_node flat = create(app, root, CUI_BRIDGE_TABLE, "Flat", NULL);
+    assert(cui_bridge_table_caption_create_v1(app, flat, "flat-caption", &caption) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, caption, "Flat caption") == CUI_BRIDGE_OK);
+    cui_bridge_node raw = create(app, flat, CUI_BRIDGE_ITEM, "raw-row", NULL);
+    cui_bridge_node raw_cell = create(app, raw, CUI_BRIDGE_ITEM, "raw-cell", "Original heading");
+    assert(cui_bridge_table_section_create_v1(app, flat, CUI_BRIDGE_TABLE_SECTION_BODY_V1,
+                                              "mixed-group", &bad) == CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    assert(semantic(app, flat)->details.row_count == 1 &&
+           semantic(app, flat)->details.column_count == 1);
+    assert(semantic(app, raw)->details.parent == semantic(app, flat)->id);
+    assert(semantic(app, raw_cell)->role == CUI_ROLE_COLUMNHEADER);
+    assert(bounds(app, caption).y > bounds(app, raw).y);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(app, flat) == CUI_BRIDGE_OK);
+}
+
 int main(void) {
     check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -543,5 +678,6 @@ int main(void) {
     assert(!semantic(app, table));
     assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_STALE_HANDLE);
+    check_sections(app, root);
     cui_bridge_destroy(app);
 }

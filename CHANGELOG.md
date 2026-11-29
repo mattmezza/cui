@@ -5,6 +5,10 @@
 - Retained C Table heading and body cells can hold passive content such as
   a Badge beside a Label. The original cell name stays available to assistive
   technology. The browser preview shows the corresponding immediate C layout.
+- Retained C Tables support Header, Body and Footer groups with a shared
+  column grid. An optional caption appears below the table without changing
+  its accessible name. The review queue and WASM gallery show a merged
+  summary row in the Footer.
 
 ## 0.1.0-alpha.19
 

@@ -80,11 +80,20 @@ int main(int argc, char **argv) {
     require(cui_bridge_table_configure_columns_v1(
         app, table, columns, sizeof columns / sizeof columns[0], sizeof columns[0]));
 
-    (void)row(app, table, "header", "File", "Review", "Changed");
-    (void)row(app, table, "outline", "Outline", "Approved", "Today");
-    cui_bridge_node draft = row(app, table, "draft", "Draft", "In review", "Yesterday");
-    (void)row(app, table, "appendix", "Appendix", "Queued", "Monday");
-    cui_bridge_node summary = child(app, table, CUI_BRIDGE_ITEM, "summary-row", NULL);
+    cui_bridge_node header, body, footer, caption;
+    require(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_HEADER_V1,
+                                               "table-header", &header));
+    require(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_BODY_V1,
+                                               "table-body", &body));
+    require(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_FOOTER_V1,
+                                               "table-footer", &footer));
+    require(cui_bridge_table_caption_create_v1(app, table, "table-caption", &caption));
+    require(cui_bridge_set_text(app, caption, "Workspace files ready for review"));
+    (void)row(app, header, "header", "File", "Review", "Changed");
+    (void)row(app, body, "outline", "Outline", "Approved", "Today");
+    cui_bridge_node draft = row(app, body, "draft", "Draft", "In review", "Yesterday");
+    (void)row(app, body, "appendix", "Appendix", "Queued", "Monday");
+    cui_bridge_node summary = child(app, footer, CUI_BRIDGE_ITEM, "summary-row", NULL);
     cui_bridge_node message =
         child(app, summary, CUI_BRIDGE_ITEM, "summary-cell", "1 of 3 files approved");
     require(cui_bridge_table_set_cell_span_v1(app, message, 3));
@@ -117,11 +126,13 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect bounds;
         cui_bridge_rect merged;
-        cui_bridge_rect content;
+        cui_bridge_rect content, footnote;
         require(cui_bridge_node_bounds(app, draft, &bounds));
         require(cui_bridge_node_bounds(app, message, &merged));
         require(cui_bridge_node_bounds(app, summary_content, &content));
-        if (bounds.height != 40 || merged.width != 480 || content.width != 460)
+        require(cui_bridge_node_bounds(app, caption, &footnote));
+        if (bounds.height != 40 || merged.width != 480 || content.width != 460 ||
+            footnote.y < merged.y + merged.height)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

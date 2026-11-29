@@ -112,6 +112,24 @@ def check_table_spans(audit):
     assert table.get_by_role('columnheader', name='Status', exact=True).get_attribute('aria-colindex') == '2'
 
 
+def check_table_sections(audit):
+    audit.route('Table')
+    table = audit.page.locator('#accessible [role="table"]')
+    assert table.get_attribute('aria-label') == 'Recent workspace files'
+    assert table.get_attribute('aria-rowcount') == '5'
+    groups = table.locator(':scope > [role="rowgroup"]')
+    assert groups.count() == 3
+    assert groups.nth(0).get_by_role('columnheader').count() == 3
+    assert groups.nth(1).get_by_role('row').count() == 3
+    footer = groups.nth(2).get_by_role('cell', name='3 files in this view')
+    assert footer.get_attribute('aria-colspan') == '3'
+    assert groups.nth(2).get_by_role('row').get_attribute('aria-rowindex') == '5'
+    caption = audit.target('Workspace file review queue')
+    footer_cell = audit.target('3 files in this view', 28)
+    assert caption['f'][2] >= footer_cell['f'][2] + footer_cell['f'][4]
+    assert 'cui_table_caption' in audit.page.locator('#snippet').text_content()
+
+
 def check_table_cell_style(audit):
     audit.route('Table')
     ready = audit.target('Ready', 28, lambda target: target['f'][22:24] == [2, 2])
@@ -425,10 +443,10 @@ def main():
     a.configure('density',density)
     for size in range(1,15):
      a.configure('design-size',size)
-     root=a.target('Recent workspace files',26);assert root['f'][24:26]==[4,3]
+     root=a.target('Recent workspace files',26);assert root['f'][24:26]==[5,3]
      header=a.target('Name',29);assert header['f'][22:24]==[1,1]and header['f'][26]
      assert abs(header['f'][4]-heights[size]*(.875 if density else 1))<1,(density,size,header)
-     cells=[s for s in a.snapshot()if s['f'][0]==28];assert len(cells)==9
+     cells=[s for s in a.snapshot()if s['f'][0]==28];assert len(cells)==10
      assert all(s['name']!='Cell'and s['f'][22]>1 and s['f'][23]>0 for s in cells)
      paints=a.page.evaluate(PAINT)
      text=next(c for c in paints if c['text']=='Name')
@@ -465,6 +483,7 @@ def main():
    check_table_columns(appearance)
    check_table_spans(appearance)
    check_table_cell_style(appearance)
+   check_table_sections(appearance)
    check_data_table_appearance(appearance)
    check_data_table_padding(appearance)
    check_pinned_data_table(appearance)

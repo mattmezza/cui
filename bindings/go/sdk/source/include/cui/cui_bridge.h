@@ -713,8 +713,9 @@ typedef struct {
     uint32_t struct_size, schema_version, fields;
     uint32_t header_rgba, body_rgba, alternate_rgba;
 } cui_bridge_table_row_style_v1;
-/* Copy styles for a passive Table (first Item is its header). The second,
- * fourth and subsequent even body rows use the alternate if supplied.
+/* Copy styles for a passive Table. The first direct row is the header.
+ * In a sectioned Table, the header fill applies to Header rows. The
+ * alternate fill applies to even Body rows across all Body groups.
  * Colors are 0xRRGGBBAA; set the corresponding field even for transparent.
  * Inactive color words must be zero. Exact size and schema 1. NULL or a
  * valid zero-field record clears the override. Owner thread, between steps.
@@ -797,6 +798,29 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bri
                                                                          cui_bridge_node cell,
                                                                          const char *key_utf8,
                                                                          cui_bridge_node *out_slot);
+enum {
+    CUI_BRIDGE_TABLE_SECTION_HEADER_V1 = 1,
+    CUI_BRIDGE_TABLE_SECTION_BODY_V1,
+    CUI_BRIDGE_TABLE_SECTION_FOOTER_V1
+};
+/* Create an Item section on a static Table. Add Item rows under it and Item
+ * cells under each row. At most one Header and one Footer. Body groups keep
+ * insertion order. The Table mounts Header, Body groups, Footer, Caption.
+ * Explicit sections cannot coexist with direct row Items. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_section_create_v1(cui_bridge_app *,
+                                                                    cui_bridge_node table,
+                                                                    uint32_t role,
+                                                                    const char *key_utf8,
+                                                                    cui_bridge_node *out_section);
+/* Create the optional text-only Item below the grid. Set its text with
+ * cui_bridge_set_text. The Table key stays the accessible table name.
+ * Available for both direct and sectioned rows. Both factories take owned
+ * copies of keys, use normal app node limits, leave outputs unchanged on
+ * error, and run on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_caption_create_v1(cui_bridge_app *,
+                                                                    cui_bridge_node table,
+                                                                    const char *key_utf8,
+                                                                    cui_bridge_node *out_caption);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,

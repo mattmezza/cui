@@ -6895,10 +6895,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (!cui_responsive_columns(cui_responsive_query(content_width, NULL), columns, 3, 0,
                                     cell_widths))
             break;
+        float table_height = 5 * cell_height + t.font_size + 12;
         cui_scroll_options table_scroll = {.width = viewport_width,
-                                           .height = 4 * cell_height + 12,
+                                           .height = table_height + 12,
                                            .content_width = content_width,
-                                           .content_height = 4 * cell_height,
+                                           .content_height = table_height,
                                            .horizontal = true,
                                            .disabled = disabled != 0};
         cui_id scroll_id = cui_id_from(ui, "table-composition-scroll");
@@ -6909,7 +6910,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 ui, table_id, &t,
                 (cui_table_basic_options){.width = content_width,
                                           .accessible_name = cui_string("Recent workspace files"),
-                                          .row_count = 4,
+                                          .row_count = 5,
                                           .column_count = 3})) {
             cui_scrollable_end(ui, scroll_id, &t, &table_composition_scroll, table_scroll);
             break;
@@ -6917,17 +6918,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_id section_id = table_id + 50;
         cui_table_begin_section(ui, section_id, &t, CUI_TABLE_SECTION_HEADER);
         cui_set_semantic_details(ui, section_id, (cui_semantic_details){.parent = table_id});
-        for (size_t r = 0; r < 4; r++) {
-            if (r == 1) {
+        for (size_t r = 0; r < 5; r++) {
+            const bool footer = r == 4;
+            if (r == 1 || footer) {
                 cui_table_end(ui);
                 section_id++;
-                cui_table_begin_section(ui, section_id, &t, CUI_TABLE_SECTION_BODY);
+                cui_table_begin_section(ui, section_id, &t,
+                                        footer ? CUI_TABLE_SECTION_FOOTER : CUI_TABLE_SECTION_BODY);
                 cui_set_semantic_details(ui, section_id,
                                          (cui_semantic_details){.parent = table_id});
             }
             cui_id row_id = table_id + r + 1;
             bool header = r == 0;
-            bool custom_background = header ? table_custom_header : table_striped && r % 2 == 0;
+            bool custom_background =
+                header ? table_custom_header : !footer && table_striped && r % 2 == 0;
             cui_color foreground = header && table_custom_header ? t.accent_foreground : t.text;
             if (!cui_table_begin_row_checked(
                     ui, row_id, &t,
@@ -6940,8 +6944,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 continue;
             for (size_t c = 0; c < 3;) {
                 cui_id cell_id = table_id + 100 + r * 3 + c;
-                cui_str label = header ? cui_string(headers[c]) : table_label(NULL, r - 1, 101 + c);
-                unsigned span = 1;
+                cui_str label = header   ? cui_string(headers[c])
+                                : footer ? cui_string("3 files in this view")
+                                         : table_label(NULL, r - 1, 101 + c);
+                unsigned span = footer ? 3 : 1;
                 if (table_merged_cells && header && c == 0) {
                     label = cui_string("File details");
                     span = 2;
@@ -6997,6 +7003,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_table_end(ui);
         }
         cui_table_end(ui);
+        cui_id caption = table_id + 60;
+        cui_table_caption(ui, caption, &t, cui_string("Workspace file review queue"));
+        cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = table_id});
         cui_table_end(ui);
         cui_scrollable_end(ui, scroll_id, &t, &table_composition_scroll, table_scroll);
         break;

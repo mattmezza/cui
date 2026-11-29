@@ -140,6 +140,32 @@ size. Set the table width separately with `cui_bridge_set_visual_size`.
 These settings leave the Table's passive semantics and event queue intact.
 Use the separate DataTable for virtual data and interactive sorting.
 
+### Group rows and add a caption
+
+Create section Items with `cui_bridge_table_section_create_v1`. Add ordinary
+row Items to a section and cell Items to each row. The Table displays Header
+first, then Body groups in insertion order, then Footer. You can omit the
+Header or Footer and create more than one Body group.
+
+```c
+cui_bridge_node header, body, footer, caption;
+require(cui_bridge_table_section_create_v1(
+    app, table, CUI_BRIDGE_TABLE_SECTION_HEADER_V1, "files-header", &header));
+require(cui_bridge_table_section_create_v1(
+    app, table, CUI_BRIDGE_TABLE_SECTION_BODY_V1, "files-body", &body));
+require(cui_bridge_table_section_create_v1(
+    app, table, CUI_BRIDGE_TABLE_SECTION_FOOTER_V1, "files-footer", &footer));
+require(cui_bridge_table_caption_create_v1(app, table, "files-caption", &caption));
+require(cui_bridge_set_text(app, caption, "Workspace files ready for review"));
+```
+
+All sections share the column grid. Header rows expose column headings.
+Body stripes continue across groups. Footer rows expose ordinary cells and
+count toward the table's row count. Use a full-width cell span to show a
+summary. A caption is a text-only Item below the grid and the Table key
+provides the accessible table name. Flat Tables can also have a caption.
+Choose direct rows or explicit sections when creating a Table.
+
 ### Set column widths and alignment
 
 Set fixed widths for short values and give growing columns a minimum and a
@@ -195,8 +221,8 @@ cmake --build build --target bridge_table_summary_example
 
 The first run checks geometry headlessly. The native command opens a review
 queue with mixed column widths, a custom header, alternating rows and a
-styled summary cell spanning the full width. The summary contains a Badge
-and a Label.
+caption. Its Footer has a styled summary cell that spans the full width
+and contains a Badge and a Label.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
 ### Compose a heading or body cell

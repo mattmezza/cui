@@ -1247,7 +1247,7 @@ API: `cui_plot_view`, `cui_plot_axis`, `cui_plot_raster`, `cui_plot_path`, `cui_
 
 **Interaction:** Composition only; child controls handle actions.
 
-**Usage:** Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name.
+**Usage:** Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name. Use cui_bridge_table_section_create_v1 for explicit Header, Body and Footer groups and cui_bridge_table_caption_create_v1 for a caption below the grid.
 
 API: `cui_table_begin`, `cui_table_begin_row_ex`, `cui_table_begin_row_checked`, `cui_table_begin_cell`, `cui_table_end`. [Public header](../include/cui/cui_table.h); [guide](TABLE.md).
 

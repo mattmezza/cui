@@ -104,8 +104,13 @@ int main(int argc, char **argv) {
     bool short_window = argc > font_arg && !strcmp(argv[font_arg], "--short");
     if (short_window)
         font_arg++;
+    bool availability = argc > font_arg && !strcmp(argv[font_arg], "--availability");
+    if (availability)
+        font_arg++;
     if (argc > font_arg + 1) {
-        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [--entry] [--short] [font.ttf]\n",
+        fprintf(stderr,
+                "Usage: %s [--range] [--de] [--actions] [--entry] [--short] [--availability] "
+                "[font.ttf]\n",
                 argv[0]);
         return EXIT_FAILURE;
     }
@@ -152,6 +157,18 @@ int main(int argc, char **argv) {
               CUI_BRIDGE_OK);
         CHECK(cui_bridge_set_text(view.app, view.date_label, "Selected date: 2026-11-27") ==
               CUI_BRIDGE_OK);
+    }
+    if (availability) {
+        const cui_bridge_date_availability_v1 policy = {.struct_size = sizeof policy,
+                                                        .schema_version =
+                                                            CUI_BRIDGE_DATE_AVAILABILITY_VERSION_V1,
+                                                        .blackout_count = 1,
+                                                        .minimum = {2026, 11, 27},
+                                                        .maximum = {2026, 12, 31}};
+        const cui_bridge_date_range_v1 office_closure = {.start = {2026, 11, 28},
+                                                         .end = {2026, 11, 29}};
+        CHECK(cui_bridge_set_date_availability_v1(view.app, view.picker, &policy,
+                                                  &office_closure) == CUI_BRIDGE_OK);
     }
     CHECK(cui_bridge_set_text(view.app, view.picker,
                               range ? "Appointment dates" : "Appointment date") == CUI_BRIDGE_OK);
@@ -215,9 +232,14 @@ int main(int argc, char **argv) {
             cui_bridge_date_range_v1 selected;
             CHECK(cui_bridge_date_picker_get_range_v1(view.app, view.picker, &selected) ==
                   CUI_BRIDGE_OK);
-            CHECK(selected.start.day == 27 && selected.end.day == 28);
+            CHECK(selected.start.day == 27 && selected.end.day == (availability ? 30 : 28));
             puts("Appointment date range changed and the popup reported confirmation.");
         } else {
+            if (availability) {
+                cui_bridge_date selected;
+                CHECK(cui_bridge_get_date(view.app, view.picker, &selected) == CUI_BRIDGE_OK &&
+                      selected.day == 30);
+            }
             puts("Appointment date changed and the popup reported confirmation.");
         }
         if (actions) {

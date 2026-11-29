@@ -3058,6 +3058,31 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_range_v1(
 /* Reads an owned snapshot. Requires range mode. Failure leaves output unchanged. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_get_range_v1(
     cui_bridge_app *, cui_bridge_node, cui_bridge_date_range_v1 *out_range);
+#define CUI_BRIDGE_DATE_AVAILABILITY_VERSION_V1 1u
+#define CUI_BRIDGE_DATE_BLACKOUT_LIMIT_V1 32u
+typedef struct {
+    uint32_t struct_size, schema_version, blackout_count;
+    cui_bridge_date minimum, maximum; /* Inclusive. All-zero date means unbounded. */
+} cui_bridge_date_availability_v1;
+/* Calendar, DatePicker and DateTime. Copy this policy and up to 32 inclusive
+ * blackout spans, supplied in any order. Each span requires two valid
+ * Gregorian endpoints. NULL/NULL restores unrestricted selection.
+ *
+ * The current nonempty date and range endpoints must remain eligible or the
+ * call returns INVALID_STATE without changes. Programmatic date assignments
+ * respect the installed policy. Range eligibility checks endpoints. Unavailable
+ * presets are hidden. A successful replacement preserves the value, closes
+ * the popup silently, and updates browsing. Call on the owner thread between
+ * steps. Errors preserve the current popup and selection. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_date_availability_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_availability_v1 *,
+    const cui_bridge_date_range_v1 *blackouts);
+/* Check the date against the node's copied policy, independent of focus,
+ * popup visibility and disabled state. Success writes exactly 0 or 1. A
+ * malformed Gregorian date returns INVALID_ARGUMENT and preserves output. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_is_available_v1(cui_bridge_app *, cui_bridge_node,
+                                                                 cui_bridge_date,
+                                                                 uint32_t *out_available);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_calendar_day_bounds(cui_bridge_app *,
                                                                 cui_bridge_node calendar,
                                                                 cui_bridge_date day,

@@ -354,6 +354,67 @@ configuration. The V1 presentation is available in immediate C. Base continues
 to accept caller-authored trigger paint. Retained C and language builders omit
 the presentation record.
 
+## Restrict dates in retained C
+
+Use `cui_bridge_set_date_availability_v1` between steps on the owning thread.
+The retained Calendar, DatePicker and DateTime nodes share this API. The node
+copies up to `CUI_BRIDGE_DATE_BLACKOUT_LIMIT_V1` (32) inclusive blackout
+spans. Use a zero date for an open bound. Dates follow the Gregorian calendar
+independent of locale.
+
+This example starts a mounted Calendar or DatePicker at November 27 and
+closes the weekend that follows it.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status set_booking_window(cui_bridge_app *app, cui_bridge_node picker) {
+    cui_bridge_status status = cui_bridge_set_date(app, picker,
+                                                   (cui_bridge_date){2026, 11, 27});
+    if (status != CUI_BRIDGE_OK)
+        return status;
+
+    const cui_bridge_date_availability_v1 booking = {
+        .struct_size = sizeof booking,
+        .schema_version = CUI_BRIDGE_DATE_AVAILABILITY_VERSION_V1,
+        .minimum = {2026, 11, 27},
+        .maximum = {2026, 12, 31},
+        .blackout_count = 1
+    };
+    const cui_bridge_date_range_v1 closure = {
+        .start = {2026, 11, 28},
+        .end = {2026, 11, 29}
+    };
+    return cui_bridge_set_date_availability_v1(app, picker, &booking, &closure);
+}
+```
+
+The rule applies to day cells, typed input and owner value setters. Presets
+only appear when their date or both range endpoints are eligible. An inclusive
+range may cross a blackout between its eligible endpoints. Clear remains
+available when configured. Use `cui_bridge_date_is_available_v1` to check a
+date before a programmatic write. The query also works while a node is disabled.
+
+The setter returns `CUI_BRIDGE_INVALID_STATE` if a new rule would invalidate
+the current selection. The prior rule, selection and open popup are preserved
+in that case. To replace both dates and rules, clear the rule with
+`NULL, NULL`, assign the new selection and install the new rule before the next
+step. Successful rule changes preserve the selection, silently close the popup
+and start browsing at the selection or an eligible anchor. User changes still
+use the same typed notifications. The availability setter and query are exposed
+in retained C.
+
+Run the appointment example to see the keyboard skip a closed weekend.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range --actions --entry --availability
+```
+
+Append a path to a TrueType font to launch a window with an SDL-enabled bridge.
+[Runnable example](../bindings/bridge/examples/date_picker_popup.c)
+
 ## Interaction, constraints and focus
 
 Year and month cells use stable `cui_calendar_year_id()` and

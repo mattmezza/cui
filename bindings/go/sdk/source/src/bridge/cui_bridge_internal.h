@@ -51,6 +51,7 @@ typedef struct bridge_dialog_owned bridge_dialog_owned;
 typedef struct bridge_date_actions bridge_date_actions;
 typedef struct bridge_date_entry bridge_date_entry;
 typedef struct bridge_date_time bridge_date_time;
+typedef struct bridge_date_availability bridge_date_availability;
 typedef struct bridge_color_popup bridge_color_popup;
 typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
@@ -171,6 +172,7 @@ typedef struct {
     bridge_date_actions *date_actions;
     bridge_date_entry *date_entry;
     bridge_date_time *date_time;
+    bridge_date_availability *date_availability;
     cui_date_selection date_selection;
     cui_calendar_state calendar_state;
     cui_date_picker_state date_picker_state;

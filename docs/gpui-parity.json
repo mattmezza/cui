@@ -4874,7 +4874,8 @@
         "tests/unit/test_calendar_presentation.c",
         "tests/unit/test_calendar_presentation_header.cpp",
         "tests/test_calendar_distribution.py",
-        "tests/unit/test_calendar_behavior.c"
+        "tests/unit/test_calendar_behavior.c",
+        "tests/unit/test_bridge_date_availability.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4985,6 +4986,16 @@
             "tests/unit/test_calendar_behavior.c",
             "docs/CALENDAR_BEHAVIOR.md"
           ]
+        },
+        {
+          "name": "retained C date bounds and copied blackout spans",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_availability.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "Retained C selects available dates with bounds and copied blackout spans, including keyboard traversal, blocked accessibility actions, typed range validation, programmatic setters and available presets. Range interiors may cross closed dates. Headless native evidence covers Calendar, DatePicker and civil DateTime. Wider language bindings omit the configuration and query."
         }
       ],
       "upstream_doc": {
@@ -5387,7 +5398,8 @@
         "tests/unit/test_date_time_picker.c",
         "tests/unit/test_date_time_picker_styled.c",
         "tests/distribution/date_time_picker.c",
-        "tests/web/test_date_time_picker_gallery.py"
+        "tests/web/test_date_time_picker_gallery.py",
+        "tests/unit/test_bridge_date_availability.c"
       ],
       "status": "tested",
       "platforms": {
@@ -5650,6 +5662,16 @@
             "docs/DATE_LOCALE_YEAR.md"
           ],
           "scope": "All three immediate Styled C pickers accept the same display pattern and design size, Outline or Ghost appearance, and focus-ring choice. Trigger and clear button share the treatment. Browser previews change sizes while preserving the popup and selection. Calendar, presets and segmented time use independent metrics. Retained styles and arbitrary trigger composition remain separate."
+        },
+        {
+          "name": "retained C date bounds and copied blackout spans",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_availability.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "Retained C selects available dates with bounds and copied blackout spans, including keyboard traversal, blocked accessibility actions, typed range validation, programmatic setters and available presets. Range interiors may cross closed dates. Headless native evidence covers Calendar, DatePicker and civil DateTime. Wider language bindings omit the configuration and query."
         }
       ],
       "upstream_doc": {

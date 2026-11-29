@@ -743,6 +743,12 @@ Use `cui_bridge_date_picker_set_entry_v1` for an optional localized single-date
 or complete range editor in retained C. Enter commits on the usual DATE or
 DATE_RANGE path. Guide and example in
 `docs/DATE_LOCALE_YEAR.md#pair-a-retained-datepicker-with-a-text-field`.
+Use `cui_bridge_set_date_availability_v1` on retained C Calendar, DatePicker
+and DateTime for copied inclusive bounds and blackout spans. It validates
+selected range endpoints, typed input, owner writes and presets. Query an
+eligible date with `cui_bridge_date_is_available_v1`. See
+`docs/DATE_LOCALE_YEAR.md#restrict-dates-in-retained-c` for the example and
+selection replacement rules. Language builders omit the setter and query.
 Use `CUI_BRIDGE_DATE_TIME_PICKER` for one retained civil date and time.
 Configure precision and presets with `cui_bridge_date_time_picker_configure_v1`.
 Poll for `CUI_BRIDGE_VALUE_DATE_TIME_V1`. See

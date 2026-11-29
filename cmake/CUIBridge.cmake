@@ -164,6 +164,7 @@ add_test(NAME bridge_date_picker_actions_example COMMAND bridge_date_picker_popu
 add_test(NAME bridge_date_picker_entry_example COMMAND bridge_date_picker_popup_example --entry)
 add_test(NAME bridge_date_picker_range_entry_example COMMAND bridge_date_picker_popup_example --range --de --actions --entry)
 add_test(NAME bridge_date_picker_short_example COMMAND bridge_date_picker_popup_example --range --actions --short)
+add_test(NAME bridge_date_picker_availability_example COMMAND bridge_date_picker_popup_example --range --actions --entry --availability)
 add_executable(bridge_date_time_appointment_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/date_time_appointment.c)
 target_link_libraries(bridge_date_time_appointment_example PRIVATE cui_bridge)
@@ -174,6 +175,11 @@ add_executable(test_bridge_date_presentation
 target_link_libraries(test_bridge_date_presentation PRIVATE cui)
 cui_warnings(test_bridge_date_presentation)
 add_test(NAME bridge_date_presentation COMMAND test_bridge_date_presentation)
+add_executable(test_bridge_date_availability
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_date_availability.c)
+target_link_libraries(test_bridge_date_availability PRIVATE cui)
+cui_warnings(test_bridge_date_availability)
+add_test(NAME bridge_date_availability COMMAND test_bridge_date_availability)
 add_executable(test_bridge_slider_model ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_slider_model.c)
 target_link_libraries(test_bridge_slider_model PRIVATE cui_bridge)
 cui_warnings(test_bridge_slider_model)

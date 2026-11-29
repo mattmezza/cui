@@ -145,3 +145,37 @@ event dispatcher, propagation or callback lifetime rules.
    changes, quiet setters, selection snapshots, input, clipping and omission.
 3. Add nesting to the existing workspace example and update the C guide,
    source metadata, binding limits and generated consumer skill.
+## Direct accessibility activation of Sidebar rows
+
+Sidebar rows are focusable TreeItems. The previous surface accepts pointer,
+touch and keyboard activation on the row and a targeted accessibility
+Activate on its separate submenu button. The row's legacy callback runs
+synchronously before its typed observer. Retained C turns a row activation
+into a Sidebar Change followed by an Item Click. The submenu button uses a
+separate expansion path.
+
+Opt individual enabled Sidebar rows into Core's existing activation
+capability, as Tree already does. Route each accepted accessibility event
+through the same row reducer. Its typed metadata uses the original action
+index and genuine accessibility snapshot. Focus stays independent of
+activation. Row expansion follows the caller's existing click-to-open or
+click-to-toggle setting. Retained C continues to separate caret expansion
+from row selection and to use the existing queue layout.
+
+Core validates the previous and current semantic targets. Disabled, inert,
+layout-only or omitted items cannot activate. Collapsed descendants are
+omitted. A mounted item can activate by identity while clipped by its scroll
+viewport. Use a separate focus action to reveal it.
+Browser semantic clicks forward this action and semantic focus uses the
+existing targeted focus path.
+
+Changing the global TreeItem allowlist would also make unrelated TreeItems
+actionable. Forwarding synthetic coordinates would lose the target identity
+and fail when the row is clipped or moved. The per-row capability uses
+existing public types, retained layouts and dependency direction.
+
+Verify immediate C legacy and typed callbacks, ordering, multiplicity,
+disabled and omitted items, retained selection and expansion separation, and
+the actual Chromium semantic mirror. Existing language builders can render
+their current flat Items through a matching provider. This slice adds no new
+foreign API, retained payload shape or platform adapter.

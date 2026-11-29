@@ -2,22 +2,17 @@
 
 ## Unreleased
 
-- All three immediate C DatePicker variants and the WASM preview support
-  named trigger sizes and a minimal appearance. C also supports custom focus
-  indicator ownership. Existing date formatting and typed observers compose
-  with the new presentation options.
-
-- Immediate C DatePicker delivers typed final changes with Calendar forwarding,
-  presets and clear. Date-only actions include the previous and final single or
-  range shape. The WASM gallery shows when the action callback runs.
-- Immediate C DateTime can report the final applied civil date and time after
-  processing edits, presets and clear. The WASM preview demonstrates the
-  callback and separates genuine selection changes from same-day confirmation.
-- C DatePicker, date-only actions and DateTime can display bounded localized
-  patterns. The WASM gallery previews short and full month formats and copies
-  the matching C example.
-
 ## 0.1.0-alpha.19
+
+- Immediate C DatePicker, date-only actions and DateTime support named trigger
+  sizes, a minimal appearance, custom focus indicators and bounded localized
+  date patterns. The WASM gallery demonstrates these options and provides
+  matching C examples.
+- Immediate C DatePicker reports typed applied changes from Calendar
+  selection, presets and clear. The date-only variant includes the previous
+  and final single or range shape. DateTime reports the final civil date and
+  time after edits, presets and clear. The gallery shows when the callbacks
+  run, including how DateTime handles same-day confirmation.
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and
   typed activation follow the cell through sorting, scrolling and virtualization.

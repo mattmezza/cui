@@ -255,7 +255,8 @@ static void bridge_data_table_free_groups(cui_bridge_app *app, bridge_data_table
 static void bridge_data_table_free(cui_bridge_app *app, bridge_data_table_owned *table) {
     if (!table)
         return;
-    app->data_table_capacity_bytes -= table->charged_bytes;
+    app->data_table_capacity_bytes -=
+        table->charged_bytes + cui_table_column_padding_bytes_internal(table->model);
     bridge_data_table_free_groups(app, table->groups);
     if (table->state.selection)
         app->data_table_selection_bytes -=
@@ -3107,6 +3108,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
     bridge_data_table_owned *old = node->data_table;
     const bool preserve_columns = preserve && old && old->column_count == column_count;
     const bool had_groups = old && old->groups;
+    const size_t old_padding = old ? cui_table_column_padding_bytes_internal(old->model) : 0;
     const size_t model_capacity = extended ? (rows ? rows : 1) : BRIDGE_DATA_TABLE_LEGACY_ROWS;
     size_t charge = 0;
     if (extended) {
@@ -3114,6 +3116,8 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         size_t other_tables = app->data_table_capacity_bytes - (old ? old->charged_bytes : 0);
         if (had_groups && !preserve_columns)
             other_tables -= old->groups->bytes;
+        if (!preserve_columns)
+            other_tables -= old_padding;
         charge = sizeof(bridge_data_table_owned);
         if (!model_bytes || !bridge_data_table_add_bytes(&charge, model_bytes) ||
             !bridge_data_table_add_bytes(&charge, rows * sizeof(cui_table_row)) ||
@@ -3180,6 +3184,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
         if (preserve_columns) {
             next->groups = old->groups;
             old->groups = NULL;
+            cui_table_move_column_padding_internal(next->model, old->model);
         }
     }
     bridge_data_table_free(app, old);
@@ -3188,7 +3193,7 @@ static cui_bridge_status bridge_data_table_set(cui_bridge_app *app, cui_bridge_n
     node->data_table = next;
     node->value = (double)next->state.row;
     node->checked = (uint32_t)next->state.column;
-    if (node->first_child || had_groups)
+    if (node->first_child || had_groups || old_padding)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 fail:
@@ -3742,7 +3747,7 @@ cui_bridge_data_table_configure_columns_v1(cui_bridge_app *app, cui_bridge_node 
         column.movable = (layout.flags & CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1) != 0;
         updated[i] = column;
     }
-    memcpy(table->columns, updated, table->column_count * sizeof *updated);
+    cui_table_update_columns_internal(table->model, updated);
     table->state.resizing = 0;
     table->state.dragging = 0;
     table->state.drag_active = false;
@@ -3773,6 +3778,62 @@ cui_bridge_status cui_bridge_data_table_get_column_layout_v1(
                      (column->movable ? CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1 : 0),
         };
         *display_index = i;
+        return CUI_BRIDGE_OK;
+    }
+    return CUI_BRIDGE_CORE_ERROR;
+}
+
+_Static_assert(sizeof(cui_bridge_data_table_column_padding_v1) == 16 &&
+                   offsetof(cui_bridge_data_table_column_padding_v1, bottom) == 12,
+               "DataTable column padding V1 ABI");
+cui_bridge_status cui_bridge_data_table_set_column_padding_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint32_t source_column,
+    const cui_bridge_data_table_column_padding_v1 *padding, uint32_t size) {
+    if (size != sizeof *padding)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (source_column >= table->column_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const size_t before = cui_table_column_padding_bytes_internal(table->model);
+    cui_border_edges edges;
+    if (padding) {
+        edges = (cui_border_edges){padding->left, padding->right, padding->top, padding->bottom};
+        if (!cui_table_column_padding_valid_internal(edges))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!before && cui_table_column_padding_allocation_size_internal() >
+                           bridge_data_table_budget - app->data_table_capacity_bytes)
+            return CUI_BRIDGE_CAPACITY;
+    }
+    if (!cui_table_set_column_padding(table->model, source_column + 1, padding ? &edges : NULL))
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    app->data_table_capacity_bytes -= before;
+    app->data_table_capacity_bytes += cui_table_column_padding_bytes_internal(table->model);
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_data_table_get_column_padding_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint32_t source_column,
+    cui_bridge_data_table_column_padding_v1 *out, uint32_t size) {
+    if (!out || size != sizeof *out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (source_column >= table->column_count)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    for (size_t i = 0; i < table->column_count; ++i) {
+        if (table->columns[i].key != source_column + 1)
+            continue;
+        cui_border_edges edges;
+        if (!cui_table_get_column_padding(table->model, i, &edges))
+            return CUI_BRIDGE_EMPTY;
+        *out = (cui_bridge_data_table_column_padding_v1){edges.left, edges.right, edges.top,
+                                                         edges.bottom};
         return CUI_BRIDGE_OK;
     }
     return CUI_BRIDGE_CORE_ERROR;
@@ -8489,17 +8550,12 @@ static cui_size bridge_data_table_button_size(const bridge_data_table_presentati
     if (!cui_table_row_index(table->model, button->data_table_row_key, &row) || row < rows.begin ||
         row >= rows.end)
         return (cui_size){0};
-    const float padding = CUI_TABLE_BODY_CELL_PADDING;
     float font_size = presentation->app->theme.font_size;
     float density = isfinite(font_size) && font_size > 0 ? font_size / 16 : 1;
     cui_design_metrics design;
     float height = cui_design_measure((cui_design_size)button->size, density, &design)
                        ? design.control_height
                        : 32 * density;
-    height = fminf(height, options.row_height - 2 * padding);
-    float y = (float)row * options.row_height - rows.scroll + (options.row_height - height) * .5f;
-    if (height <= 0 || y >= geometry.viewport.height || y + height <= 0)
-        return (cui_size){0};
     size_t pinned = cui_table_fixed_columns(table->model);
     float heading = cui_table_row_header_width(options), x = heading;
     float scrolling_start = heading + cui_table_fixed_width(table->model);
@@ -8511,8 +8567,17 @@ static cui_size bridge_data_table_button_size(const bridge_data_table_presentati
             x -= table->state.scroll_x;
         if (current.key == button->data_table_region) {
             float left = column < pinned ? heading : scrolling_start;
-            float width = current.width - 2 * padding;
-            if (fmaxf(left, x + padding) < fminf(geometry.viewport.width, x + padding + width))
+            cui_border_edges padding;
+            cui_table_body_padding_internal(table->model, column, current.width, options.row_height,
+                                            &padding);
+            float inner_height = options.row_height - padding.top - padding.bottom;
+            height = fminf(height, inner_height);
+            float y = (float)row * options.row_height - rows.scroll + padding.top +
+                      (inner_height - height) * .5f;
+            float width = current.width - padding.left - padding.right;
+            x += padding.left;
+            if (height > 0 && y < geometry.viewport.height && y + height > 0 &&
+                fmaxf(left, x) < fminf(geometry.viewport.width, x + width))
                 return (cui_size){width, height};
             break;
         }

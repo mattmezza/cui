@@ -9975,7 +9975,7 @@
       },
       "limitations": [
         "Actual keyed rows/columns, controlled sort, bounded multiple selection, pointer/keyboard resize/reorder, pinned left columns and row headers, virtual rows/columns, context requests, load-range signaling, multi-level group headers, whole-row/trailing callbacks and actual scrollbars tested. Complete reference-default, remote adapter and behavior audit remains in progress.",
-        "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Immediate C sets keyed physical column padding. Retained column padding, span metadata, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md."
+        "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Immediate and retained C set keyed physical column padding. Span metadata, dedicated source palette, axis-specific scrollbar projection and binding padding helpers remain incomplete. See TABLE_BEHAVIOR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9997,12 +9997,16 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_table.c",
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/tests/test_bridge_data_table_capacity.c",
+            "bindings/bridge/examples/data_table_interactions.c",
             "tests/web/test_table_selection_contracts.py",
             "web/gallery.c",
-            "docs/TABLE.md"
+            "docs/TABLE.md",
+            "docs/BRIDGE_COMPONENTS.md"
           ],
           "limitations": [
-            "Immediate C copies optional insets by key and preserves them across reordering and rebind. The Styled presenter fits them within the existing geometry. The Composed WASM story uses the same C API. Retained authoring, static Table edge insets and dedicated group, row heading and trailing insets are separate work."
+            "Immediate C copies insets by key. Retained C uses source indices and shares Styled geometry, including embedded Button bounds and clipping. Tests cover width and order changes, keyed replacement, budget and allocation failures, and inherited padding. The Composed WASM story uses the immediate C API. Language wrappers, static Table edge insets and dedicated group, row heading and trailing insets are separate work."
           ]
         },
         {

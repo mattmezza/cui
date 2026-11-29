@@ -319,6 +319,25 @@ static void test_allocation_failures(void) {
     capture = false;
     size_t initial = live;
     assert(initial && initial == app->data_table_capacity_bytes && initial < 4096);
+    const cui_bridge_data_table_column_padding_v1 padding = {.left = 12, .right = 8};
+    app->data_table_capacity_bytes = bridge_data_table_budget;
+    assert(cui_bridge_data_table_set_column_padding_v1(app, table, 0, &padding, sizeof padding) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(app->data_table_capacity_bytes == bridge_data_table_budget && live == initial);
+    app->data_table_capacity_bytes = initial;
+    capture = true;
+    fail_at = 1;
+    calls = 0;
+    assert(cui_bridge_data_table_set_column_padding_v1(app, table, 0, &padding, sizeof padding) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(calls == 1 && live == initial && app->data_table_capacity_bytes == initial);
+    fail_at = 0;
+    assert(cui_bridge_data_table_set_column_padding_v1(app, table, 0, &padding, sizeof padding) ==
+           CUI_BRIDGE_OK);
+    capture = false;
+    const size_t padding_bytes = cui_table_column_padding_allocation_size_internal();
+    assert(live == initial + padding_bytes && live == app->data_table_capacity_bytes);
+    initial = live;
     for (fail_at = 1;; fail_at++) {
         assert(fail_at < 20);
         assert(cui_bridge_data_table_configure_load_more_v1(app, table, 0, 0) == CUI_BRIDGE_OK);
@@ -339,6 +358,14 @@ static void test_allocation_failures(void) {
                !request.row_count);
     }
     assert(live > initial && live == app->data_table_capacity_bytes);
+    cui_bridge_data_table_column_padding_v1 retained_padding;
+    assert(cui_bridge_data_table_get_column_padding_v1(app, table, 0, &retained_padding,
+                                                       sizeof retained_padding) == CUI_BRIDGE_OK);
+    assert(retained_padding.left == 12 && retained_padding.right == 8);
+    const size_t before_reset = live;
+    assert(cui_bridge_data_table_set_column_padding_v1(app, table, 0, NULL, sizeof padding) ==
+           CUI_BRIDGE_OK);
+    assert(live == before_reset - padding_bytes && live == app->data_table_capacity_bytes);
     cui_bridge_destroy(app);
     assert(!live);
     free(data.keys);

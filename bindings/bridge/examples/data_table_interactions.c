@@ -182,7 +182,11 @@ static cui_bridge_status build_content(inbox *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node subject, badge, heading;
     cui_bridge_status status;
-    if ((status = cui_bridge_data_table_content_create_v1(
+    const cui_bridge_data_table_column_padding_v1 status_padding = {
+        .left = 12, .right = 8, .top = 2, .bottom = 2};
+    if ((status = cui_bridge_data_table_set_column_padding_v1(
+             app, view->table, 1, &status_padding, sizeof status_padding)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_content_create_v1(
              app, view->table, keys[2], 0, "design-subject", &subject)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_gap(app, subject, 6)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, subject, CUI_BRIDGE_BADGE, "new", &badge)) !=
@@ -299,8 +303,9 @@ static cui_bridge_status verify_content(inbox *view, uint32_t row) {
         (status = cui_bridge_node_bounds(app, view->subject_label, &subject)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_bounds(app, view->status_heading, &workflow)) != CUI_BRIDGE_OK)
         return status;
-    return placed_in(subject, cell) && placed_in(workflow, header) ? CUI_BRIDGE_OK
-                                                                   : CUI_BRIDGE_INVALID_STATE;
+    return placed_in(subject, cell) && placed_in(workflow, header) && workflow.x == header.x + 12
+               ? CUI_BRIDGE_OK
+               : CUI_BRIDGE_INVALID_STATE;
 }
 
 static cui_bridge_status headless(inbox *view) {

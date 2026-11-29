@@ -911,6 +911,24 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_configure_columns_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_column_layout_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t source_column, uint32_t out_size,
     cui_bridge_data_table_column_layout_v1 *out, uint32_t *display_index);
+typedef struct {
+    float left, right, top, bottom;
+} cui_bridge_data_table_column_padding_v1;
+/* Copy leaf-heading and body content insets for a bound, zero-based source
+ * column. Owner thread, between steps. Pass the exact V1 size, including
+ * when NULL restores inherited padding. Edges are finite in [0,4096].
+ * Insets follow the column through moves, layout reset and same-count
+ * keyed replacements. Other matrix replacements restore defaults.
+ * Storage is charged to the app's DataTable budget and freed on the last
+ * reset. Failure is atomic. Padding changes emit no interaction record. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_column_padding_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t source_column,
+    const cui_bridge_data_table_column_padding_v1 *padding, uint32_t size);
+/* Read an authored override before layout fitting. EMPTY means inherited
+ * padding. EMPTY and errors leave out unchanged. Pass the exact V1 size. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_get_column_padding_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t source_column,
+    cui_bridge_data_table_column_padding_v1 *out, uint32_t size);
 /* Pin the first count columns in display order on a bound table, between steps.
  * Zero unpins all columns. count may equal the number of columns. A changed
  * count resets horizontal scroll and cancels horizontal scrollbar dragging.

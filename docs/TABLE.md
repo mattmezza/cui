@@ -162,8 +162,8 @@ The presenter fits larger insets within the resolved cell or heading. It reserve
 space for the heading's sort indicator and resize grip where the column can fit
 them. Padding leaves the row height, column width, hit box and virtual scroll
 extent intact. Column groups, row headings and trailing cells have separate
-layout. The setting is available in immediate C and has no retained builder or
-foreign binding setter yet.
+layout. Retained C offers the same insets by source column. Language builder
+wrappers remain open. [Retained C padding](BRIDGE_COMPONENTS.md#set-padding-on-a-retained-datatable-column)
 
 ### Keep the visible row during a live update
 
@@ -257,6 +257,6 @@ secondary gestures, wheel/focus interaction, scrollbar keyboard/thumb behavior a
 behavior tests run with a base-only core link; sanitizer validation instruments
 both layout and reducer.
 
-Remaining DataTable features include composed menus, cell Tab traversal, double-click events, retained column padding, per-column default sort configuration, and variable row heights. Selection defaults to a single controlled keyed item in each dimension. An opt-in multiple-selection mode uses a caller-provided buffer of at most 4096 keyed items, with Ctrl/Meta toggles and Shift row/column/rectangular ranges. Disabled rows and columns are excluded from ranges. Capacity failures preserve the prior selection and keep the table rendered; callers may enlarge the buffer and retry. The anchor and buffer are controlled state, and callers must retain unique normalized keys in the buffer. Caller
+Remaining DataTable features include composed menus, cell Tab traversal, double-click events, language binding helpers for column padding, per-column default sort configuration, and variable row heights. Selection defaults to a single controlled keyed item in each dimension. An opt-in multiple-selection mode uses a caller-provided buffer of at most 4096 keyed items, with Ctrl/Meta toggles and Shift row/column/rectangular ranges. Disabled rows and columns are excluded from ranges. Capacity failures preserve the prior selection and keep the table rendered; callers may enlarge the buffer and retry. The anchor and buffer are controlled state, and callers must retain unique normalized keys in the buffer. Caller
 sorting/filtering is supported but this module does not provide a comparator or
 filter engine. Native accessibility adapters must map the portable grid roles.

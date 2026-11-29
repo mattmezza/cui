@@ -51,7 +51,7 @@ if (cui_table_begin_cell_ex(ui, cell_id, theme,
 }
 ```
 
-Column spans continue to use `cui_table_span_width()` and the existing span begin helper. Span announcements require additional semantic fields. Immediate DataTable supports [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells. Static Table edge padding, retained DataTable padding authoring, full Table flex/minimum-size behavior, dedicated Table palette tokens and independent scrollbar-axis visibility remain gaps.
+Column spans continue to use `cui_table_span_width()` and the existing span begin helper. Span announcements require additional semantic fields. Immediate and retained C DataTable support [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells. Static Table edge padding, full Table flex/minimum-size behavior, dedicated Table palette tokens and independent scrollbar-axis visibility remain gaps.
 
 ## Evidence
 

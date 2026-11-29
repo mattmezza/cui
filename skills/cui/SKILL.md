@@ -760,8 +760,11 @@ that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
 After binding an immediate C DataTable, copy physical column insets with
 `cui_table_set_column_padding`. A zero record is flush and NULL restores the
 default. Overrides follow keys through moves and rebinds. See
-`docs/TABLE.md#set-padding-on-one-datatable-column` for the example and the
-retained builder limitation.
+`docs/TABLE.md#set-padding-on-one-datatable-column`. Retained C copies the same
+insets by source index with `cui_bridge_data_table_set_column_padding_v1`.
+Same-count keyed refreshes preserve them. See the runnable inbox in
+`docs/BRIDGE_COMPONENTS.md#set-padding-on-a-retained-datatable-column`.
+Language wrappers remain open.
 DataTable accessibility Focus reveals a mounted cell or header. Activate the
 stable target ID for cell and row actions or eligible column sort and selection.
 The Linux AccessKit adapter exposes sorted heading descriptions and sends

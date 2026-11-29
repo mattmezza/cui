@@ -286,6 +286,18 @@ void cui_table_end(cui_context *);
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
 
+bool cui_table_column_padding_valid_internal(cui_border_edges);
+size_t cui_table_column_padding_allocation_size_internal(void);
+size_t cui_table_column_padding_bytes_internal(const cui_table_model *);
+/* The destination has no padding and the same bound column order. */
+void cui_table_move_column_padding_internal(cui_table_model *destination, cui_table_model *source);
+/* Replace the bound descriptors with a validated permutation of the same keys. */
+void cui_table_update_columns_internal(cui_table_model *, const cui_table_column *);
+cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, float height);
+/* Always writes the applied insets, returning true for an authored override. */
+bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
+                                     float height, cui_border_edges *out);
+
 /* Sort caller-owned scratch by row and source column key without allocating. */
 void cui_table_selection_sort_internal(cui_table_selection *items, size_t count);
 #endif
@@ -395,6 +407,43 @@ void cui_table_destroy(cui_table_model *m) {
         free(m);
     }
 }
+static void release_empty_padding(cui_table_model *m, size_t count) {
+    for (size_t c = 0; c < count; c++)
+        if (m->padding[c].key)
+            return;
+    free(m->padding);
+    m->padding = NULL;
+}
+static void remap_column_padding(cui_table_model *m, const cui_table_column *cols, size_t count) {
+    if (!m->padding)
+        return;
+    cui_table_padding_record rebound[CUI_TABLE_COLUMN_LIMIT] = {0};
+    for (size_t old = 0; old < m->columns; old++) {
+        if (!m->padding[old].key)
+            continue;
+        for (size_t c = 0; c < count; c++)
+            if (m->padding[old].key == cols[c].key) {
+                rebound[c] = m->padding[old];
+                break;
+            }
+    }
+    memcpy(m->padding, rebound, count * sizeof(rebound[0]));
+    release_empty_padding(m, count);
+}
+void cui_table_update_columns_internal(cui_table_model *m, const cui_table_column *cols) {
+    remap_column_padding(m, cols, m->columns);
+    memcpy(m->cols, cols, m->columns * sizeof *cols);
+}
+void cui_table_move_column_padding_internal(cui_table_model *destination, cui_table_model *source) {
+    destination->padding = source->padding;
+    source->padding = NULL;
+}
+size_t cui_table_column_padding_allocation_size_internal(void) {
+    return CUI_TABLE_COLUMN_LIMIT * sizeof(cui_table_padding_record);
+}
+size_t cui_table_column_padding_bytes_internal(const cui_table_model *m) {
+    return m && m->padding ? cui_table_column_padding_allocation_size_internal() : 0;
+}
 cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, size_t n,
                                cui_table_column *cols, size_t nc) {
     if (!m || (n && !rows) || !cols || !nc || nc > CUI_TABLE_COLUMN_LIMIT)
@@ -431,19 +480,7 @@ cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, si
         m->keys[b][slot] = rows[r].key;
         m->indices[b][slot] = r;
     }
-    if (m->padding) {
-        cui_table_padding_record rebound[CUI_TABLE_COLUMN_LIMIT] = {0};
-        for (size_t old = 0; old < m->columns; old++) {
-            if (!m->padding[old].key)
-                continue;
-            for (size_t c = 0; c < nc; c++)
-                if (m->padding[old].key == cols[c].key) {
-                    rebound[c] = m->padding[old];
-                    break;
-                }
-        }
-        memcpy(m->padding, rebound, nc * sizeof(rebound[0]));
-    }
+    remap_column_padding(m, cols, nc);
     m->active = b;
     m->rows = rows;
     m->count = n;
@@ -512,6 +549,10 @@ static size_t column(const cui_table_model *m, cui_id key) {
 static bool padding_edge_valid(float edge) {
     return edge >= 0 && edge <= 4096;
 }
+bool cui_table_column_padding_valid_internal(cui_border_edges edges) {
+    return padding_edge_valid(edges.left) && padding_edge_valid(edges.right) &&
+           padding_edge_valid(edges.top) && padding_edge_valid(edges.bottom);
+}
 bool cui_table_set_column_padding(cui_table_model *m, cui_id key, const cui_border_edges *edges) {
     if (!m)
         return false;
@@ -519,12 +560,13 @@ bool cui_table_set_column_padding(cui_table_model *m, cui_id key, const cui_bord
     if (c == SIZE_MAX)
         return false;
     if (!edges) {
-        if (m->padding)
+        if (m->padding && m->padding[c].key) {
             m->padding[c] = (cui_table_padding_record){0};
+            release_empty_padding(m, m->columns);
+        }
         return true;
     }
-    if (!padding_edge_valid(edges->left) || !padding_edge_valid(edges->right) ||
-        !padding_edge_valid(edges->top) || !padding_edge_valid(edges->bottom))
+    if (!cui_table_column_padding_valid_internal(*edges))
         return false;
     if (!m->padding) {
         m->padding = calloc(CUI_TABLE_COLUMN_LIMIT, sizeof(m->padding[0]));
@@ -532,6 +574,27 @@ bool cui_table_set_column_padding(cui_table_model *m, cui_id key, const cui_bord
             return false;
     }
     m->padding[c] = (cui_table_padding_record){key, *edges};
+    return true;
+}
+cui_border_edges cui_table_fit_padding_internal(cui_border_edges edges, float width, float height) {
+    float horizontal = edges.left + edges.right;
+    float vertical = edges.top + edges.bottom;
+    float x = horizontal > width ? width / horizontal : 1;
+    float y = vertical > height ? height / vertical : 1;
+    /* Match the integer units used by Core box padding. */
+    return (cui_border_edges){.left = floorf(edges.left * x),
+                              .right = floorf(edges.right * x),
+                              .top = floorf(edges.top * y),
+                              .bottom = floorf(edges.bottom * y)};
+}
+bool cui_table_body_padding_internal(const cui_table_model *m, size_t column, float width,
+                                     float height, cui_border_edges *out) {
+    const float fallback = CUI_TABLE_BODY_CELL_PADDING;
+    if (!cui_table_get_column_padding(m, column, out)) {
+        *out = (cui_border_edges){fallback, fallback, fallback, fallback};
+        return false;
+    }
+    *out = cui_table_fit_padding_internal(*out, fmaxf(0, width - 1), fmaxf(0, height - 1));
     return true;
 }
 bool cui_table_resize(cui_table_model *m, cui_id key, float width) {
@@ -2137,6 +2200,18 @@ bool cui_table_span_width(const float *widths, size_t count, size_t start, size_
 /* Bytes requested by cui_table_create, excluding allocator overhead. */
 size_t cui_table_model_allocation_size_internal(size_t capacity);
 
+bool cui_table_column_padding_valid_internal(cui_border_edges);
+size_t cui_table_column_padding_allocation_size_internal(void);
+size_t cui_table_column_padding_bytes_internal(const cui_table_model *);
+/* The destination has no padding and the same bound column order. */
+void cui_table_move_column_padding_internal(cui_table_model *destination, cui_table_model *source);
+/* Replace the bound descriptors with a validated permutation of the same keys. */
+void cui_table_update_columns_internal(cui_table_model *, const cui_table_column *);
+cui_border_edges cui_table_fit_padding_internal(cui_border_edges, float width, float height);
+/* Always writes the applied insets, returning true for an authored override. */
+bool cui_table_body_padding_internal(const cui_table_model *, size_t column, float width,
+                                     float height, cui_border_edges *out);
+
 /* Sort caller-owned scratch by row and source column key without allocating. */
 void cui_table_selection_sort_internal(cui_table_selection *items, size_t count);
 #endif
@@ -2329,17 +2404,6 @@ void cui_table_caption(cui_context *ui, cui_id id, const cui_theme *t, cui_str t
     cui_text(ui, text, t->font_size, t->muted);
     cui_end_box(ui);
 }
-static cui_border_edges fit_column_padding(cui_border_edges edges, float width, float height) {
-    float horizontal = edges.left + edges.right;
-    float vertical = edges.top + edges.bottom;
-    float x = horizontal > width ? width / horizontal : 1;
-    float y = vertical > height ? height / vertical : 1;
-    /* Match the integer units used by Core box padding. */
-    return (cui_border_edges){.left = floorf(edges.left * x),
-                              .right = floorf(edges.right * x),
-                              .top = floorf(edges.top * y),
-                              .bottom = floorf(edges.bottom * y)};
-}
 static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                         cui_table_state *s, cui_table_options o, size_t c, float header) {
     cui_table_column col;
@@ -2354,8 +2418,9 @@ static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
     if (custom) {
         float grip_lane = col.resizable ? grip + 2 : 0;
         float sort_lane = col.sortable ? sort_size + 4 : 0;
-        edges = fit_column_padding(edges, fmaxf(0, col.width - grip_lane - sort_lane - 1),
-                                   fmaxf(0, header - (col.sortable ? sort_size : 1)));
+        edges =
+            cui_table_fit_padding_internal(edges, fmaxf(0, col.width - grip_lane - sort_lane - 1),
+                                           fmaxf(0, header - (col.sortable ? sort_size : 1)));
         width = col.width - grip_lane - edges.left - edges.right;
         height = header - edges.top - edges.bottom;
     }
@@ -2439,10 +2504,8 @@ static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_
     cui_id cid = cui_table_cell_id(id, rr.key, col.key);
     bool selected = (o.selection_mode == CUI_TABLE_SELECT_ROW || !col.nonselectable) &&
                     cui_table_is_selected(s, o, rr.key, col.key);
-    cui_border_edges edges = {0};
-    bool custom = cui_table_get_column_padding(m, c, &edges);
-    if (custom)
-        edges = fit_column_padding(edges, fmaxf(0, col.width - 1), fmaxf(0, row - 1));
+    cui_border_edges edges;
+    bool custom = cui_table_body_padding_internal(m, c, col.width, row, &edges);
     cui_begin_box(ui, cid,
                   (cui_box){.width = col.width,
                             .height = row,

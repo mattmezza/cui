@@ -1363,6 +1363,49 @@ TypeScript, Go and Rust expose layouts and exact width and move records.
 [Go guide](BRIDGE_VALUE_NOTIFICATIONS_GO.md#resize-and-reorder-datatable-columns) ·
 [Rust guide](BRIDGE_VALUE_NOTIFICATIONS_RUST.md#resize-and-reorder-datatable-columns)
 
+### Set padding on a retained DataTable column
+
+After binding the matrix, pass the zero-based source column and physical
+padding. It applies to that column's leaf heading and body cells, including
+custom content and embedded Buttons.
+
+```c
+const cui_bridge_data_table_column_padding_v1 padding = {
+    .left = 12, .right = 8, .top = 2, .bottom = 2,
+};
+cui_bridge_status status = cui_bridge_data_table_set_column_padding_v1(
+    app, table, 1, &padding, sizeof padding);
+```
+
+Each edge accepts finite values in 0–4096 logical pixels. An all-zero record
+uses flush padding. Pass NULL with the same record size to restore the default
+four-pixel inset. The getter returns the authored values before fitting, or
+EMPTY when the column inherits its padding. Dynamic providers can probe both
+V1 symbols.
+
+Set padding on the owner thread between steps. The copy follows the source
+column through visual reordering, column layout reset and keyed replacement
+with the same column count. Positional updates and changed column counts clear
+it. First use allocates one bounded block from the table budget. Clearing the
+last override frees it. Budget, allocation and validation errors preserve the
+previous state.
+
+The column width, body row height and cell hit box stay intact. A cell Button
+fits within the padded space and leaves focus and accessibility order when
+its footprint is fully clipped. Setting padding emits no interaction event.
+Language wrappers remain open.
+
+Build and run the composed C inbox to see a padded Status heading and
+**Review draft** Button. Add `--native /absolute/path/to/font.ttf` with the SDL
+build to open a window.
+
+```sh
+cmake --build build --target bridge_data_table_interactions_example
+./build/bridge_data_table_interactions_example --content
+```
+
+[C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
 ### Pin retained DataTable columns in C
 
 After binding the matrix, call `cui_bridge_data_table_set_pinned_column_count_v1`

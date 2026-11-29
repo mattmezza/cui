@@ -682,6 +682,124 @@ static void cell_button_clipping(void) {
     table->state.scroll_x = 90;
     step(f);
     assert(semantic(f, id) && semantic(f, second_id));
+    const cui_bridge_data_table_column_padding_v1 padding = {.left = 12, .right = 16};
+    assert(cui_bridge_data_table_set_column_padding_v1(f.app, f.table, 1, &padding,
+                                                       sizeof padding) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, id) && !semantic(f, second_id));
+    table->state.scroll_x = 76;
+    step(f);
+    assert(semantic(f, id) && semantic(f, second_id));
+    cui_bridge_destroy(f.app);
+}
+
+static cui_bridge_rect padded_button_bounds(fixture f, cui_bridge_node button) {
+    cui_bridge_rect rect;
+    assert(cui_bridge_node_bounds(f.app, button, &rect) == CUI_BRIDGE_OK);
+    cui_rect cell = cui_bounds(f.app->ui, cui_table_cell_id(f.id, keys[0], 1));
+    assert(rect.x == cell.x + 12 && rect.y == cell.y + 9);
+    assert(rect.width == cell.w - 32 && rect.height == cell.h - 16);
+    return rect;
+}
+
+static void column_padding(void) {
+    fixture f = create(8);
+    const uint32_t options =
+        CUI_BRIDGE_DATA_TABLE_COLUMN_RESIZABLE_V1 | CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1;
+    const cui_bridge_data_table_column_layout_v1 layout[] = {
+        {100, 20, 0, options}, {100, 20, 0, options}, {100, 20, 0, options}};
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, layout, 3,
+                                                      sizeof layout[0]) == CUI_BRIDGE_OK);
+    cui_bridge_data_table_column_padding_v1 padding = {
+        .left = 12, .right = 20, .top = 9, .bottom = 7};
+    cui_bridge_data_table_column_padding_v1 got = {.left = 999};
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 0, &got, sizeof got) ==
+           CUI_BRIDGE_EMPTY);
+    assert(got.left == 999);
+    assert(cui_bridge_data_table_set_column_padding_v1(f.app, f.table, 0, &padding, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_column_padding_v1(
+               f.app, f.table, 3, &padding, sizeof padding) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_set_column_padding_v1(f.app, f.table, 0, &padding,
+                                                       sizeof padding) == CUI_BRIDGE_OK);
+    padding.right = NAN;
+    assert(cui_bridge_data_table_set_column_padding_v1(
+               f.app, f.table, 0, &padding, sizeof padding) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 0, &got, sizeof got) ==
+           CUI_BRIDGE_OK);
+    assert(got.left == 12 && got.right == 20 && got.top == 9 && got.bottom == 7);
+
+    cui_bridge_node button;
+    assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, keys[0], 0, "archive",
+                                                       &button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, button, "Archive") == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect rect = padded_button_bounds(f, button);
+    click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_button_notice(f, button, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                       CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+
+    bridge_data_table_owned *table = bridge_node(f.app, f.table)->data_table;
+    cui_focus(f.app->ui, cui_table_resize_id(f.id, 1));
+    key(f, CUI_BRIDGE_KEY_RIGHT);
+    step(f);
+    assert(padded_button_bounds(f, button).width == rect.width + 8);
+    assert(cui_table_move_column(table->model, 1, 1));
+    step(f);
+    assert(padded_button_bounds(f, button).x == rect.x + 100);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, NULL, 0, sizeof layout[0]) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(padded_button_bounds(f, button).x == rect.x);
+    empty(f);
+
+    /* The cell is still visible where the padded Button has gone out of view. */
+    const cui_id cell = cui_table_cell_id(f.id, keys[0], 1);
+    const cui_id button_id = bridge_node(f.app, button)->id;
+    assert(cui_queue_accessibility_action(f.app->ui, button_id, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == button_id);
+    assert(cui_queue_accessibility_action(f.app->ui, button_id, CUI_ACCESSIBILITY_ACTIVATE));
+    table->state.scroll_y = 27;
+    step(f);
+    assert(semantic(f, cell) && !semantic(f, button_id));
+    assert(cui_focused(f.app->ui) != button_id);
+    empty(f);
+    table->state.scroll_y = 0;
+    table->state.scroll_x = 85;
+    step(f);
+    assert(semantic(f, cell) && !semantic(f, button_id));
+    table->state.scroll_x = 76;
+    step(f);
+    assert(cui_accessibility_action_supported(f.app->ui, button_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.app->ui, button_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cell_button_notice(f, button, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                       CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1);
+
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys, 3) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 0, &got, sizeof got) ==
+               CUI_BRIDGE_OK &&
+           got.right == 20);
+    assert(cui_bridge_data_table_set_column_padding_v1(
+               f.app, f.table, 0, &(cui_bridge_data_table_column_padding_v1){0}, sizeof padding) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 0, &got, sizeof got) ==
+               CUI_BRIDGE_OK &&
+           got.left == 0 && got.right == 0);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 2, cells, keys, 2) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 0, &got, sizeof got) ==
+           CUI_BRIDGE_EMPTY);
+    assert(f.app->data_table_capacity_bytes == 0);
+    assert(cui_bridge_data_table_set_column_padding_v1(f.app, f.table, 1, &got, sizeof got) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set(f.app, f.table, columns, 2, cells, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_get_column_padding_v1(f.app, f.table, 1, &got, sizeof got) ==
+           CUI_BRIDGE_EMPTY);
+    assert(f.app->data_table_capacity_bytes == 0);
     cui_bridge_destroy(f.app);
 }
 
@@ -892,6 +1010,7 @@ int main(void) {
     stable_passive_content();
     cell_button_actions();
     cell_button_clipping();
+    column_padding();
     sparse_content_limit();
     grouped_and_status_regions();
 }

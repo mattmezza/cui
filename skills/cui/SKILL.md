@@ -870,6 +870,9 @@ through frame completion and ensure the container fits the panels' combined
 min/max range. A pane at its constraint cannot move farther in that direction.
 Group padding reduces the available extent; reserve each pane's inner room in
 its minimum size when supplying panel padding. The divider stays on the seam.
+Use `cui_resizable_observe` in immediate C for copied divider changes and commits.
+The handler is borrowed for submission. Save pane sizes on commit with
+`cui_resizable_save`. Retained and foreign builders omit this observer.
 Repeated drag and keyboard resizing have focused WASM and private X11 SDL
 software coverage, including a padded workspace with focused editing across
 host resize. Physical devices and hardware rendering remain open.

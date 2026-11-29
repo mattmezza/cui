@@ -983,7 +983,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C and Python, JavaScript, TypeScript, Go and Rust builders do not expose the immediate C divider change and commit observer. Existing retained construction remains available in the supported subset."
+      ]
     },
     {
       "name": "Root View",

@@ -93,7 +93,7 @@ full-family verification. Each family links its authoritative public header.
 | [List](../../include/cui/cui_choice.h) | A | [LIST_EVENTS](../LIST_EVENTS.md): Ordered ID transitions and confirmation; ToggleGroup per-item changes separate. |
 | [Menu](../../include/cui/cui_choice.h) | A | [MENU_EVENTS](../MENU_EVENTS.md): MenuTree, SimpleMenu and ContextMenu forwarding implemented; opening is not command activation. |
 | [Popover](../../include/cui/cui_surface.h) | A | [Controlled open](../POPOVER_ANCHORS.md#control-open-state-in-c): Immediate C has typed synchronous dismissal requests, silent owner synchronization and completed-close results. The legacy policy stays separate. Retained queues report completed closes. |
-| [Resizable](../../include/cui/cui_resizable.h) | T | Retained on_resize receives borrowed live state; typed changed/completed/phase results. Immutable snapshot facade would need independent lifetime review. |
+| [Resizable](../../include/cui/cui_resizable.h) | A | [Base and Styled C](../RESIZABLE.md#observe-divider-changes-and-commits) deliver copied per-input movement and commit notifications. The legacy retained completion keeps its borrowed live state and timing. Explicit model writes and foreign builders omit the new observer. |
 | [Root View](../../include/cui/cui_root.h) | H | Retained plugin build/render/destroy/copy services; explicit dispose ordering, not value notifications. |
 | [Scrollable](../../include/cui/cui_scroll.h) | A | [SCROLL_EVENTS](../SCROLL_EVENTS.md): Paired Base/Styled final-offset observer after children/finish; aggregate normalization included, no fabricated per-input transitions. Overlay, virtual and message paths remain separate. |
 | [Settings](../../include/cui/cui_settings.h) | A | [SETTINGS_EVENTS](../SETTINGS_EVENTS.md): Applied navigation/built-in values/text/reset; custom controls and custom reset hooks separate. |
@@ -124,7 +124,7 @@ HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
 HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar, Focus Trap and
 TextView retain the documented typed/host/composition exceptions. Current
-classification is A45, N18, H8, T7, G0 across exactly 78 families. This is a
+classification is A46, N18, H8, T6, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

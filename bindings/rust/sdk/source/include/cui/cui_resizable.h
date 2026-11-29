@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_RESIZABLE_H
 #define CUI_RESIZABLE_H
-#include "cui.h"
+#include "cui_component_events.h"
 #include "cui_theme.h"
 #ifdef __cplusplus
 extern "C" {
@@ -84,6 +84,30 @@ typedef struct {
  * handle semantics. Consumers supply its hit-band box at the returned ID. */
 cui_resize_result cui_base_resize_handle(cui_context *, cui_id, cui_resizable_state *,
                                          size_t preceding_index, bool disabled, float key_step);
+/* Applied divider offsets in logical pixels from the first visible pane.
+ * CHANGE includes a previous position. COMMIT contains only the final position.
+ * Pointer samples and key/modifiers come from the delivered input event. */
+typedef struct {
+    cui_component_event_metadata metadata;
+    cui_id leading_panel, trailing_panel;
+    cui_resizable_axis axis;
+    double position, previous_position;
+    bool has_previous_position, has_pointer, key_repeat;
+    cui_pointer_activation_sample pointer;
+    cui_key key;
+    unsigned modifiers;
+} cui_resize_event;
+typedef void (*cui_resize_event_fn)(void *, const cui_resize_event *);
+typedef struct {
+    cui_resize_event_fn fn;
+    void *user;
+} cui_resize_handler;
+/* The handler is borrowed for this call. Records are pointer-free and may be
+ * copied. Legacy on_resize runs first on completion. Do not change the active
+ * model or end its frame from a callback. The result does not replay events. */
+cui_resize_result cui_base_resize_handle_observe(cui_context *, cui_id, cui_resizable_state *,
+                                                 size_t preceding_index, bool disabled,
+                                                 float key_step, cui_resize_handler);
 typedef struct {
     cui_resizable_axis axis;
     float extent, cross_size;
@@ -103,6 +127,10 @@ void cui_resize_handle_appearance(cui_context *, const cui_theme *, cui_resizabl
 cui_resizable_options cui_resizable_options_default(void);
 cui_resizable_error cui_resizable(cui_context *, cui_id, const cui_theme *, cui_resizable_state *,
                                   const cui_resizable_panel *, size_t, cui_resizable_options);
+/* The same input notifications in visible divider order, before pane content. */
+cui_resizable_error cui_resizable_observe(cui_context *, cui_id, const cui_theme *,
+                                          cui_resizable_state *, const cui_resizable_panel *,
+                                          size_t, cui_resizable_options, cui_resize_handler);
 #ifdef __cplusplus
 }
 #endif

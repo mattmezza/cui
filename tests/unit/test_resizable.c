@@ -247,6 +247,175 @@ static void test_base_input(void) {
     assert(count == 0);
     cui_destroy(ui);
 }
+typedef struct {
+    cui_resize_event events[16];
+    int order[24];
+    size_t count, length;
+} resize_trace;
+
+static void trace_legacy(void *user, const cui_resizable_state *state) {
+    resize_trace *trace = user;
+    assert(!state->dragging && !state->active_handle);
+    assert(trace->length < sizeof(trace->order) / sizeof(*trace->order));
+    trace->order[trace->length++] = -1;
+}
+
+static void trace_resize(void *user, const cui_resize_event *event) {
+    resize_trace *trace = user;
+    assert(trace->count < sizeof(trace->events) / sizeof(*trace->events));
+    assert(trace->length < sizeof(trace->order) / sizeof(*trace->order));
+    assert((event->metadata.flags & (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                                     CUI_COMPONENT_EVENT_HAS_SOURCE)) ==
+           (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+            CUI_COMPONENT_EVENT_HAS_SOURCE));
+    assert(event->metadata.frame_sequence);
+    trace->order[trace->length++] = event->metadata.kind;
+    trace->events[trace->count++] = *event;
+}
+
+static cui_resize_result observed_base_frame(cui_context *ui, cui_resizable_state *state,
+                                             size_t index, bool disabled, bool inert, bool omit,
+                                             resize_trace *trace) {
+    assert(cui_begin_frame(ui, 400, 100, .016f));
+    cui_begin_box(ui, 100, (cui_box){.width = 400, .height = 100, .inert = inert});
+    cui_resize_result result = {0};
+    if (!omit) {
+        result = cui_base_resize_handle_observe(ui, 101, state, index, disabled, 10,
+                                                (cui_resize_handler){trace_resize, trace});
+        float offset = 0;
+        for (size_t i = 0; i <= index; i++)
+            if (!state->slots[i].hidden)
+                offset += state->slots[i].size;
+        cui_begin_absolute_box(ui, 101, (cui_box){0}, (cui_rect){offset - 4, 0, 9, -1});
+        cui_end_box(ui);
+    }
+    cui_end_box(ui);
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return result;
+}
+
+static void observed_key(cui_context *ui, cui_key key, unsigned modifiers) {
+    assert(cui_queue_event(
+        ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = key, .modifiers = modifiers}));
+}
+
+static void test_observed_input(void) {
+    const int change = CUI_COMPONENT_EVENT_CHANGE, commit = CUI_COMPONENT_EVENT_COMMIT;
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 100});
+    assert(ui);
+    cui_resizable_state state;
+    cui_resizable_slot slots[4];
+    cui_resizable_panel panels[] = {{.id = 10}, {.id = 11, .hidden = true}, {.id = 12}};
+    assert(cui_resizable_state_init(&state, slots, 4));
+    assert(cui_resizable_sync(&state, panels, 3, CUI_RESIZABLE_HORIZONTAL, 400) ==
+           CUI_RESIZABLE_OK);
+    resize_trace trace = {0};
+    state.on_resize = trace_legacy;
+    state.resize_user = &trace;
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 200, .y = 50}));
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(trace.count == 0);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 220, .y = 50}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 350, .y = 50}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 330, .y = 50}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 330, .y = 50}));
+    cui_resize_result result = observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(result.changed && result.completed && trace.count == 3 && trace.length == 4);
+    assert(trace.order[0] == change && trace.order[1] == change && trace.order[2] == -1 &&
+           trace.order[3] == commit);
+    assert(trace.events[0].previous_position == 200 && trace.events[0].position == 220 &&
+           trace.events[1].previous_position == 220 && trace.events[1].position == 300);
+    assert(trace.events[0].metadata.event_index == 0 && trace.events[1].metadata.event_index == 1 &&
+           trace.events[2].metadata.event_index == 3);
+    for (size_t i = 0; i < trace.count; i++) {
+        const cui_resize_event *event = &trace.events[i];
+        assert(event->metadata.target == 101 && event->leading_panel == 10 &&
+               event->trailing_panel == 12 && event->axis == CUI_RESIZABLE_HORIZONTAL);
+        assert(event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER && event->has_pointer &&
+               event->pointer.type == CUI_POINTER_MOUSE && event->pointer.y == 50);
+        assert(event->has_previous_position == (i < 2));
+    }
+    assert(!(trace.events[0].metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    assert(trace.events[0].pointer.x == 220 && trace.events[2].pointer.x == 330 &&
+           trace.events[2].position == 300);
+
+    cui_focus(ui, 101);
+    observed_key(ui, CUI_KEY_LEFT, CUI_MOD_SHIFT);
+    observed_key(ui, CUI_KEY_HOME, 0);
+    observed_key(ui, CUI_KEY_LEFT, 0);
+    result = observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(result.changed && result.completed && trace.count == 8 && trace.length == 12);
+    const int keyboard_order[] = {-1, change, commit, -1, change, commit, -1, commit};
+    for (size_t i = 0; i < sizeof(keyboard_order) / sizeof(*keyboard_order); i++)
+        assert(trace.order[4 + i] == keyboard_order[i]);
+    const cui_resize_event *key = &trace.events[3], *stopped = &trace.events[7];
+    assert(key->previous_position == 300 && key->position == 200 && key->key == CUI_KEY_LEFT &&
+           key->modifiers == CUI_MOD_SHIFT && !key->has_pointer);
+    assert(key->metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           key->metadata.frame_sequence == trace.events[4].metadata.frame_sequence &&
+           key->metadata.event_index == trace.events[4].metadata.event_index);
+    assert(stopped->metadata.kind == CUI_COMPONENT_EVENT_COMMIT && stopped->key == CUI_KEY_LEFT &&
+           stopped->position == 100 && !stopped->has_previous_position);
+
+    observed_key(ui, CUI_KEY_RIGHT, 0);
+    result = observed_base_frame(ui, &state, 0, true, false, false, &trace);
+    assert(!result.changed && !result.completed && trace.count == 8);
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    cui_focus(ui, 101);
+    observed_key(ui, CUI_KEY_RIGHT, 0);
+    result = observed_base_frame(ui, &state, 0, false, true, false, &trace);
+    assert(!result.changed && !result.completed && trace.count == 8);
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    cui_focus(ui, 101);
+    observed_key(ui, CUI_KEY_RIGHT, 0);
+    observed_base_frame(ui, &state, 0, false, false, true, &trace);
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(trace.count == 8);
+
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 100, .y = 50}));
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 140, .y = 50}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_CANCEL}));
+    result = observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(result.changed && !result.completed && trace.count == 9 && slots[0].size == 140);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 140, .y = 50}));
+    observed_base_frame(ui, &state, 0, false, false, false, &trace);
+    assert(trace.count == 9);
+
+    assert(cui_resizable_resize_panel(&state, 0, 150));
+    assert(trace.count == 9 && trace.order[trace.length - 1] == -1);
+    cui_destroy(ui);
+    assert(trace.events[0].position == 220 && trace.events[8].previous_position == 100 &&
+           trace.events[8].position == 140);
+}
+
+static void test_observed_cascade(void) {
+    cui_context *ui = cui_create((cui_config){.width = 400, .height = 100});
+    assert(ui);
+    cui_resizable_state state;
+    cui_resizable_slot slots[4];
+    cui_resizable_panel panels[] = {{.id = 10, .has_initial_size = true, .initial_size = 140},
+                                    {.id = 11, .hidden = true},
+                                    {.id = 12, .has_initial_size = true, .initial_size = 100},
+                                    {.id = 13}};
+    assert(cui_resizable_state_init(&state, slots, 4));
+    assert(cui_resizable_sync(&state, panels, 4, CUI_RESIZABLE_HORIZONTAL, 400) ==
+           CUI_RESIZABLE_OK);
+    resize_trace trace = {0};
+    observed_base_frame(ui, &state, 2, false, false, false, &trace);
+    cui_focus(ui, 101);
+    observed_key(ui, CUI_KEY_LEFT, CUI_MOD_SHIFT);
+    cui_resize_result result = observed_base_frame(ui, &state, 2, false, false, false, &trace);
+    assert(result.changed && result.completed && trace.count == 2);
+    assert(slots[0].size == 100 && slots[2].size == 100 && slots[3].size == 200);
+    assert(trace.events[0].leading_panel == 12 && trace.events[0].trailing_panel == 13 &&
+           trace.events[0].previous_position == 240 && trace.events[0].position == 200);
+    cui_destroy(ui);
+}
+
 #ifndef CUI_RESIZABLE_BASE_ONLY
 static bool declined(cui_context *ui, cui_id id, cui_resizable_axis axis, cui_resize_phase phase,
                      cui_rect band, double length, double opacity, void *user) {
@@ -339,11 +508,25 @@ static void responsive_content(cui_context *ui, void *user) {
     cui_text(ui, cui_string("Panel content"), 14, (cui_color){20, 20, 20, 255});
     cui_end_box(ui);
 }
+typedef struct {
+    cui_id id;
+    const resize_trace *trace;
+    size_t expected_count;
+} observed_pane;
+
+static void responsive_observed_content(cui_context *ui, void *user) {
+    observed_pane *pane = user;
+    assert(pane->trace->count == pane->expected_count);
+    responsive_content(ui, &pane->id);
+}
+
 static void responsive_frame(cui_context *ui, cui_resizable_state *state,
-                             cui_resizable_panel *panels, cui_resizable_options options) {
+                             cui_resizable_panel *panels, cui_resizable_options options,
+                             resize_trace *trace) {
     cui_theme theme = cui_theme_light();
     assert(cui_begin_frame(ui, 1400, 1400, .016f));
-    assert(cui_resizable(ui, 100, &theme, state, panels, 2, options) == CUI_RESIZABLE_OK);
+    assert(cui_resizable_observe(ui, 100, &theme, state, panels, 2, options,
+                                 (cui_resize_handler){trace_resize, trace}) == CUI_RESIZABLE_OK);
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
 }
@@ -357,20 +540,21 @@ static void test_responsive_actual_panels(void) {
                 cui_resizable_slot slots[2];
                 assert(cui_resizable_state_init(&state, slots, 2));
                 float extent = wide ? 1100 : 320;
-                cui_id content[] = {30, 31};
+                resize_trace trace = {0};
+                observed_pane content[] = {{30, &trace, 0}, {31, &trace, 0}};
                 cui_resizable_panel panels[] = {{.id = 10,
                                                  .has_initial_size = true,
                                                  .initial_size = 140,
                                                  .custom_range = true,
                                                  .minimum = 80,
                                                  .maximum = 300,
-                                                 .content = responsive_content,
+                                                 .content = responsive_observed_content,
                                                  .content_user = &content[0]},
                                                 {.id = 11,
                                                  .custom_range = true,
                                                  .minimum = 80,
                                                  .maximum = extent,
-                                                 .content = responsive_content,
+                                                 .content = responsive_observed_content,
                                                  .content_user = &content[1]}};
                 cui_resizable_options options = cui_resizable_options_default();
                 options.axis = (cui_resizable_axis)axis;
@@ -380,7 +564,7 @@ static void test_responsive_actual_panels(void) {
                 completed = 0;
                 state.on_resize = resize_completed;
                 state.resize_user = &completed;
-                responsive_frame(ui, &state, panels, options);
+                responsive_frame(ui, &state, panels, options, &trace);
                 assert(state.fit_constraints);
                 cui_rect before = cui_bounds(ui, 10), content_before = cui_bounds(ui, 30);
                 cui_rect handle = cui_bounds(ui, cui_resizable_handle_id(100, 10));
@@ -391,13 +575,19 @@ static void test_responsive_actual_panels(void) {
                                                        .pointer_id = 7,
                                                        .x = x,
                                                        .y = y}));
-                responsive_frame(ui, &state, panels, options);
+                responsive_frame(ui, &state, panels, options, &trace);
                 assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
                                                        .pointer_type = type,
                                                        .pointer_id = 7,
                                                        .x = x + (axis == 0 ? 24 : 0),
                                                        .y = y + (axis == 1 ? 24 : 0)}));
-                responsive_frame(ui, &state, panels, options);
+                content[0].expected_count = content[1].expected_count = 1;
+                responsive_frame(ui, &state, panels, options, &trace);
+                assert(trace.count == 1 &&
+                       trace.events[0].metadata.kind == CUI_COMPONENT_EVENT_CHANGE);
+                assert(trace.events[0].has_pointer && trace.events[0].pointer.type == type &&
+                       trace.events[0].pointer.contact == 7 &&
+                       trace.events[0].axis == options.axis);
                 cui_rect after = cui_bounds(ui, 10), content_after = cui_bounds(ui, 30);
                 assert((axis == 0 ? after.w - before.w : after.h - before.h) > 23);
                 near(axis == 0 ? after.w : after.h, slots[0].size);
@@ -411,8 +601,13 @@ static void test_responsive_actual_panels(void) {
                                                        .pointer_id = 7,
                                                        .x = x + (axis == 0 ? 24 : 0),
                                                        .y = y + (axis == 1 ? 24 : 0)}));
-                responsive_frame(ui, &state, panels, options);
-                assert(completed == 1 && !state.dragging);
+                content[0].expected_count = content[1].expected_count = 2;
+                responsive_frame(ui, &state, panels, options, &trace);
+                assert(completed == 1 && !state.dragging && trace.count == 2);
+                assert(trace.events[1].metadata.kind == CUI_COMPONENT_EVENT_COMMIT &&
+                       trace.events[1].position == trace.events[0].position &&
+                       trace.events[1].pointer.type == type &&
+                       !trace.events[1].has_previous_position);
                 cui_destroy(ui);
             }
 }
@@ -658,6 +853,8 @@ int main(void) {
     test_handle_geometry();
     test_model();
     test_base_input();
+    test_observed_input();
+    test_observed_cascade();
 #ifndef CUI_RESIZABLE_BASE_ONLY
     test_edge_appearance();
     test_responsive_actual_panels();

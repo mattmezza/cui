@@ -8255,7 +8255,8 @@
         "browser": "tested_partial"
       },
       "limitations": [
-        "Caller-bounded panels, constraints, nesting, persistence, captured drag and keyboard handles tested. WASM browser audits cover repeated release/regrab, desktop DPR 1/2, 390 px touch at DPR 2, responsive pane geometry and clamps, and nested capture. Private X11 SDL software tests use injected mouse, keyboard and touch events. Physical devices, other window systems, hardware paths and arbitrary consumer compositions remain open. Edge pills follow ancestor clipping, motion duration is explicit, and the source drag-payload adapter remains unimplemented."
+        "Caller-bounded panels, constraints, nesting, persistence, captured drag and keyboard handles tested. WASM browser audits cover repeated release/regrab, desktop DPR 1/2, 390 px touch at DPR 2, responsive pane geometry and clamps, and nested capture. Private X11 SDL software tests use injected mouse, keyboard and touch events. Physical devices, other window systems, hardware paths and arbitrary consumer compositions remain open. Edge pills follow ancestor clipping, motion duration is explicit, and the source drag-payload adapter remains unimplemented.",
+        "Copied typed input observers are available in Base and Styled C. Programmatic changes use the existing legacy model hook. Retained and foreign language builders omit the new observer."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8324,6 +8325,15 @@
           ],
           "limitations": [
             "Application composition is covered with injected input and private-X11 SDL software rendering. Physical input and other hosts remain open."
+          ]
+        },
+        {
+          "name": "copied C divider change and commit observations",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_resizable.c",
+            "tests/web/test_resizable_nested_gallery.py",
+            "docs/RESIZABLE.md"
           ]
         }
       ],

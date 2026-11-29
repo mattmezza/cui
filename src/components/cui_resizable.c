@@ -96,9 +96,10 @@ static float cui_resizable_axis_padding(cui_box box, cui_resizable_axis axis) {
                                                   cui_resizable_layout_padding(edges.bottom);
 }
 
-cui_resizable_error cui_resizable(cui_context *ui, cui_id id, const cui_theme *theme,
-                                  cui_resizable_state *state, const cui_resizable_panel *panels,
-                                  size_t count, cui_resizable_options o) {
+cui_resizable_error cui_resizable_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_resizable_state *state,
+                                          const cui_resizable_panel *panels, size_t count,
+                                          cui_resizable_options o, cui_resize_handler handler) {
     if (!ui || !id || !theme || !state || !isfinite(o.extent) || o.extent < 0 ||
         !isfinite(o.cross_size) || o.cross_size < 0 || !isfinite(o.now_seconds) ||
         o.now_seconds < 0 || !isfinite(o.duration_seconds) || o.duration_seconds < 0 ||
@@ -191,9 +192,10 @@ cui_resizable_error cui_resizable(cui_context *ui, cui_id id, const cui_theme *t
         while (next < count && state->slots[next].hidden)
             next++;
         if (next < count)
-            cui_base_resize_handle(
-                ui, cui_resizable_handle_id(id, panels[i].id), state, i,
-                o.disabled || panels[next].box.inert || panels[next].box.layout_only, o.key_step);
+            cui_base_resize_handle_observe(ui, cui_resizable_handle_id(id, panels[i].id), state, i,
+                                           o.disabled || panels[next].box.inert ||
+                                               panels[next].box.layout_only,
+                                           o.key_step, handler);
     }
 
     size_t preceding = count;
@@ -262,4 +264,11 @@ cui_resizable_error cui_resizable(cui_context *ui, cui_id id, const cui_theme *t
     }
     cui_end_box(ui);
     return error;
+}
+
+cui_resizable_error cui_resizable(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_resizable_state *state, const cui_resizable_panel *panels,
+                                  size_t count, cui_resizable_options options) {
+    return cui_resizable_observe(ui, id, theme, state, panels, count, options,
+                                 (cui_resize_handler){0});
 }

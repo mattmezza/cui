@@ -344,8 +344,71 @@ cui_id cui_resizable_handle_id(cui_id group, cui_id panel) {
     x ^= x >> 31;
     return x ? x : 1;
 }
-cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizable_state *s,
-                                         size_t index, bool disabled, float step) {
+static cui_resize_event cui_resize_event_copy(const cui_context *ui, cui_id id,
+                                              const cui_resizable_state *state, size_t index,
+                                              size_t event_index, const cui_event *input,
+                                              cui_component_event_kind kind) {
+    cui_resize_event event = {.leading_panel = state->slots[index].id,
+                              .trailing_panel = state->slots[cui_resizable_next(state, index)].id,
+                              .axis = state->axis,
+                              .has_previous_position = kind == CUI_COMPONENT_EVENT_CHANGE,
+                              .modifiers = input->modifiers};
+    for (size_t i = 0; i <= index; i++) {
+        const cui_resizable_slot *slot = &state->slots[i];
+        if (slot->hidden)
+            continue;
+        event.position += slot->size;
+        if (event.has_previous_position)
+            event.previous_position += slot->scratch;
+    }
+    if (input->type == CUI_EVENT_KEY_DOWN) {
+        event.key = input->key;
+        event.key_repeat = input->repeat;
+    } else {
+        event.has_pointer = true;
+        event.pointer = (cui_pointer_activation_sample){.x = input->x,
+                                                        .y = input->y,
+                                                        .modifiers = input->modifiers,
+                                                        .click_count = input->click_count,
+                                                        .type = input->pointer_type,
+                                                        .button = input->pointer_button,
+                                                        .contact = input->pointer_id,
+                                                        .device = input->pointer_device};
+    }
+    cui_activation_snapshot activation;
+    if (cui_event_activation_snapshot(ui, event_index, &activation) && activation.target == id &&
+        cui_component_event_from_activation(&event.metadata, kind, &activation))
+        return event;
+    cui_component_event_init(&event.metadata, kind, id,
+                             event.has_pointer ? CUI_COMPONENT_EVENT_SOURCE_POINTER
+                                               : CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    cui_component_event_set_frame_index(&event.metadata, cui_frame_sequence(ui), event_index);
+    return event;
+}
+
+static void cui_resize_complete(cui_context *ui, cui_id id, cui_resizable_state *state,
+                                size_t index, size_t event_index, const cui_event *input,
+                                bool changed, cui_resize_handler handler) {
+    if (!handler.fn) {
+        cui_resizable_emit(state);
+        return;
+    }
+    cui_resize_event event =
+        cui_resize_event_copy(ui, id, state, index, event_index, input,
+                              changed ? CUI_COMPONENT_EVENT_CHANGE : CUI_COMPONENT_EVENT_COMMIT);
+    cui_resizable_emit(state);
+    if (changed) {
+        handler.fn(handler.user, &event);
+        event.metadata.kind = CUI_COMPONENT_EVENT_COMMIT;
+        event.has_previous_position = false;
+        event.previous_position = 0;
+    }
+    handler.fn(handler.user, &event);
+}
+
+cui_resize_result cui_base_resize_handle_observe(cui_context *ui, cui_id id, cui_resizable_state *s,
+                                                 size_t index, bool disabled, float step,
+                                                 cui_resize_handler handler) {
     cui_resize_result result = {0};
     if (!ui || !id || !cui_resizable_valid(s) || index >= s->count || s->slots[index].hidden ||
         cui_resizable_next(s, index) >= s->count || !isfinite(step) || step < 0)
@@ -413,14 +476,21 @@ cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizab
             for (size_t j = 0; j < index; j++)
                 if (!s->slots[j].hidden)
                     origin += s->slots[j].size;
-            result.changed |= cui_resizable_resize_at(s, index, at - origin);
+            if (cui_resizable_resize_at(s, index, at - origin)) {
+                result.changed = true;
+                if (handler.fn) {
+                    cui_resize_event event =
+                        cui_resize_event_copy(ui, id, s, index, i, &e, CUI_COMPONENT_EVENT_CHANGE);
+                    handler.fn(handler.user, &event);
+                }
+            }
         } else if (active && e.type == CUI_EVENT_POINTER_UP &&
                    e.pointer_button == CUI_POINTER_PRIMARY && cui_event_target(ui, i) == id) {
             s->active_handle = 0;
             s->dragging = false;
             active = false;
             result.completed = true;
-            cui_resizable_emit(s);
+            cui_resize_complete(ui, id, s, index, i, &e, false, handler);
         } else if (active && (e.type == CUI_EVENT_CANCEL ||
                               (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_ESCAPE))) {
             s->active_handle = 0;
@@ -452,9 +522,10 @@ cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizab
             if (resize) {
                 if (delta)
                     target += delta * (step ? step : 10) * (e.modifiers & CUI_MOD_SHIFT ? 10 : 1);
-                result.changed |= cui_resizable_resize_at(s, index, target);
+                bool changed = cui_resizable_resize_at(s, index, target);
+                result.changed |= changed;
                 result.completed = true;
-                cui_resizable_emit(s);
+                cui_resize_complete(ui, id, s, index, i, &e, changed, handler);
             }
         }
     }
@@ -469,4 +540,10 @@ cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizab
     slot->phase = result.phase;
     cui_update_semantic(ui, id, false, slot->size);
     return result;
+}
+
+cui_resize_result cui_base_resize_handle(cui_context *ui, cui_id id, cui_resizable_state *state,
+                                         size_t index, bool disabled, float step) {
+    return cui_base_resize_handle_observe(ui, id, state, index, disabled, step,
+                                          (cui_resize_handler){0});
 }

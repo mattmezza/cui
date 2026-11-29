@@ -411,6 +411,8 @@ static bool resizable_inner_disabled;
 static unsigned resizable_document;
 static cui_resizable_slot resizable_slots[2];
 static cui_resizable_state resizable_state;
+static cui_resize_event resizable_outer_event, resizable_inner_event;
+static const cui_resize_event *resizable_last_event;
 static cui_carousel_state carousel_state;
 static cui_carousel_geometry carousel_geometry[4];
 static unsigned carousel_changes;
@@ -1272,6 +1274,26 @@ static void resizable_console(cui_context *context, void *user) {
     cui_text(context, cui_string("Build complete"), 12, current_theme.muted);
     cui_end_box(context);
 }
+static void resizable_observed(void *user, const cui_resize_event *event) {
+    cui_resize_event *copy = user;
+    *copy = *event;
+    resizable_last_event = copy;
+}
+static void resizable_observation_label(cui_context *context, const cui_theme *theme,
+                                        const char *divider, const cui_resize_event *event) {
+    const char *input = "mouse";
+    if (event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD)
+        input = "keyboard";
+    else if (event->pointer.type == CUI_POINTER_TOUCH)
+        input = "touch";
+    else if (event->pointer.type == CUI_POINTER_PEN)
+        input = "pen";
+    char text[104];
+    snprintf(text, sizeof text, "%s divider %s at %.0f px (%s)", divider,
+             event->metadata.kind == CUI_COMPONENT_EVENT_COMMIT ? "committed" : "moving",
+             event->position, input);
+    cui_label(context, theme, cui_string(text));
+}
 static void resizable_workspace(cui_context *context, void *user) {
     (void)user;
     cui_resizable_panel panels[2] = {{.id = cui_id_from(context, "resizable-code"),
@@ -1298,8 +1320,9 @@ static void resizable_workspace(cui_context *context, void *user) {
     options.disabled = resizable_inner_disabled;
     options.reduced_motion = reduced_motion;
     options.now_seconds = host_seconds;
-    cui_resizable(context, cui_id_from(context, "resizable-inner"), &current_theme,
-                  &resizable_inner_state, panels, 2, options);
+    cui_resizable_observe(context, cui_id_from(context, "resizable-inner"), &current_theme,
+                          &resizable_inner_state, panels, 2, options,
+                          (cui_resize_handler){resizable_observed, &resizable_inner_event});
 }
 static void gallery_carousel_changed(size_t index, void *user) {
     (void)index;
@@ -4341,14 +4364,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         resizable_inner_disabled = options.disabled;
         options.reduced_motion = reduced_motion;
         options.now_seconds = host_seconds;
-        cui_resizable(ui, cui_id_from(ui, "resizable-group"), &t, &resizable_state, panels, 2,
-                      options);
+        cui_resizable_observe(ui, cui_id_from(ui, "resizable-group"), &t, &resizable_state, panels,
+                              2, options,
+                              (cui_resize_handler){resizable_observed, &resizable_outer_event});
         char sizes[96];
         snprintf(sizes, sizeof sizes, "Pane %s: Explorer %.0f px / Editor %.0f px",
                  resizable_vertical ? "heights" : "widths", resizable_state.slots[0].size,
                  resizable_state.slots[1].size);
         cui_label(ui, &t, cui_string(sizes));
-        cui_label(ui, &t, cui_string("Drag the divider, or focus it and use the arrow keys."));
+        if (resizable_last_event)
+            resizable_observation_label(
+                ui, &t, resizable_last_event == &resizable_inner_event ? "Code" : "Explorer",
+                resizable_last_event);
+        else
+            cui_label(ui, &t, cui_string("Drag the divider, or focus it and use the arrow keys."));
         break;
     }
     case 67: {
@@ -8177,14 +8206,17 @@ void gallery_resizable_nested_options(int nested) {
     if (resizable_nested != (nested != 0)) {
         cui_resizable_clear(&resizable_state);
         cui_resizable_clear(&resizable_inner_state);
+        resizable_last_event = NULL;
     }
     resizable_nested = nested != 0;
 }
 void gallery_resizable_options(int vertical, int disabled) {
     if (resizable_nested)
         vertical = 0;
-    if (resizable_vertical != (vertical != 0))
+    if (resizable_vertical != (vertical != 0)) {
         cui_resizable_clear(&resizable_state);
+        resizable_last_event = NULL;
+    }
     resizable_vertical = vertical != 0;
     resizable_disabled = disabled != 0;
 }

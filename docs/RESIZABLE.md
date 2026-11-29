@@ -149,3 +149,71 @@ Physical touch devices, other window systems, and hardware-renderer paths
 remain open.
 
 Select **Nested editor / console** in the gallery for a horizontal explorer/workspace split containing an independent vertical code/console split. Each group retains its own state, slots and IDs. The inner cross size uses the outer pane size after outer input reduction, so horizontal resizing updates both inner widths in the same frame. The existing two-pane example remains the default. Switching mode clears both models; the vertical-layout toggle applies only to the default example. The copied C example initializes both states once and documents the borrowed theme/content lifetimes. Both local and whole-preview disabled controls explicitly disable both groups.
+
+## Observe divider changes and commits
+
+Use `cui_resizable_observe` for a styled group or
+`cui_base_resize_handle_observe` for a custom divider. Pass a
+`cui_resize_handler` each time you submit it. Keep the handler's userdata
+valid through that call. Copy the record with a structure assignment if
+you need it later.
+
+```c
+#include "cui/cui_resizable.h"
+
+typedef struct {
+    cui_resize_event latest;
+    bool save_pending;
+} split_feedback;
+
+static void track_split(void *user, const cui_resize_event *event) {
+    split_feedback *feedback = user;
+    feedback->latest = *event;
+    if (event->metadata.kind == CUI_COMPONENT_EVENT_COMMIT)
+        feedback->save_pending = true;
+}
+
+cui_resizable_error draw_split(cui_context *ui, cui_id group, const cui_theme *theme,
+                               cui_resizable_state *state, const cui_resizable_panel *panes,
+                               size_t count, cui_resizable_options options,
+                               split_feedback *feedback) {
+    return cui_resizable_observe(ui, group, theme, state, panes, count, options,
+                                (cui_resize_handler){track_split, feedback});
+}
+```
+
+Keep the slot model alive through frame completion. After the frame, use
+`cui_resizable_save` when `save_pending` is set and clear the flag after saving.
+Pair each saved size with its pane ID if pane order can change. The WASM
+gallery's nested example copies the latest event for each group and displays
+live movement and completed resizing with its input source.
+
+- `CHANGE` reports an applied resize sample and copies the previous and
+  current divider offsets. Each offset sums the visible panes before the
+  divider in logical pixels from the first pane. Constrained no-op samples
+  produce no `CHANGE`.
+- `COMMIT` reports a matching primary release or accepted resize key, even
+  at a constraint. It carries the final offset and
+  `has_previous_position = false`. A key that changes the divider delivers
+  `CHANGE` then `COMMIT` with the same frame and event index.
+- At completion, the legacy `on_resize` callback runs at its usual point
+  before both records for that input. Records are prepared before the old
+  callback. A group delivers events before pane content, in visible
+  divider order. Each divider processes its inputs in frame order.
+- The event includes both neighbor IDs, the axis and actual normalized
+  pointer or keyboard fields. The metadata's activation flag indicates
+  whether Core supplied an accepted activation snapshot. A pointer move
+  can carry pointer evidence without that flag. Accessibility focus can
+  route keyboard input to a divider. The observer adds no accessibility
+  resize action.
+- The observer is passive and leaves event consumption and capture as before.
+  Cancel keeps any already applied move and skips completion. Disabled, inert
+  and omitted dividers emit no typed events. Fitting to the container,
+  explicit pane resize and restore, and removal use their original APIs.
+  The old Base result aggregates frame changes and never replays callbacks.
+
+A handler can copy the event, read the model or update unrelated application
+state. Active model/slot mutation, recursive composition, ending the frame and
+context destruction are unsupported inside either handler. Perform panel
+removal or teardown after the frame. Retained C and language builders omit
+the immediate C observer.

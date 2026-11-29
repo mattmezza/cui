@@ -2355,21 +2355,24 @@
     {
       "api_symbols": [
         "cui_resizable_state_init",
-        "cui_resizable"
+        "cui_resizable",
+        "cui_resizable_observe",
+        "cui_base_resize_handle_observe"
       ],
       "state_types": [
         "cui_resizable_state",
         "cui_resizable_slot"
       ],
       "state_ownership": "Caller retains state, slots and panel descriptors.",
-      "interaction": "Mouse and touch drag the handle. The focused separator responds to arrow keys. cui_resizable_resize_fn observes completed resizes.",
-      "usage": "Initialize slot storage, submit panel descriptors within a feasible combined min/max range every frame and save sizes after completed resizes.",
+      "interaction": "Mouse and touch drag the handle. The focused separator responds to arrow keys. Immediate C can observe copied applied changes and commits per input.",
+      "usage": "Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit.",
       "docs": [
         "docs/RESIZABLE.md",
         "docs/NATIVE_APP_STARTER.md"
       ],
       "callback_symbols": [
-        "cui_resizable_resize_fn"
+        "cui_resizable_resize_fn",
+        "cui_resize_event_fn"
       ],
       "scope": "styled frame component",
       "name": "Resizable",

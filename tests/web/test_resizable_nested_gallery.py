@@ -39,6 +39,8 @@ def main():
                     return a.target(name)['f'][1:5]
                 def geometry():
                     return [panel(name) for name in ('Explorer panel', 'Workspace panel', 'Code panel', 'Console panel')]
+                def rendered_text():
+                    return ' '.join(text for text in a.texts() if text)
                 def begin(inner):
                     start = a.point(handle(inner))
                     if touch:
@@ -75,6 +77,22 @@ def main():
                 assert a.page.locator('#resizable-vertical-control').is_hidden()
                 assert len([s for s in a.snapshot() if s['f'][0] == 40]) == 2
                 compile_usage(a.page.locator('#snippet').inner_text())
+                assert not any('divider committed' in text for text in a.texts())
+                start = begin(True)
+                point = {**start, 'y': start['y'] + 18}
+                if touch:
+                    a.dispatch('touchMove', [point])
+                else:
+                    a.page.mouse.move(point['x'], point['y'])
+                a.page.wait_for_timeout(80)
+                source = 'touch' if touch else 'mouse'
+                expected = f"Code divider moving at {panel('Code panel')[3]:.0f} px ({source})"
+                assert expected in rendered_text(), (touch, dpr, expected, rendered_text())
+                assert not any(text.startswith('Explorer divider') for text in a.texts())
+                end()
+                expected = f"Code divider committed at {panel('Code panel')[3]:.0f} px ({source})"
+                assert expected in rendered_text(), (touch, dpr, expected, rendered_text())
+                drag(True, -18)
                 for inner in (False, True):
                     for delta in (18, -18, 20, -20):
                         before = geometry(); drag(inner, delta); after = geometry()
@@ -100,6 +118,8 @@ def main():
                 a.page.keyboard.press('ArrowUp'); a.page.wait_for_timeout(100)
                 assert geometry()[:2] == before[:2]
                 assert abs(geometry()[2][3] - before[2][3] + 10) < 1
+                expected = f"Code divider committed at {panel('Code panel')[3]:.0f} px (keyboard)"
+                assert expected in rendered_text(), (touch, dpr, expected, rendered_text())
                 a.page.keyboard.press('Home'); a.page.wait_for_timeout(80)
                 assert abs(panel('Code panel')[3] - 100) < 1
                 a.page.keyboard.press('End'); a.page.wait_for_timeout(80)
@@ -121,8 +141,10 @@ def main():
                 for control in ('resizable-disabled', 'disabled'):
                     a.configure(control, True); locked = geometry()
                     assert handle(True)['f'][5] and handle(False)['f'][5]
+                    observations = [text for text in a.texts() if 'divider committed' in text]
                     drag(True, -20); drag(False, 20)
                     assert geometry() == locked
+                    assert [text for text in a.texts() if 'divider committed' in text] == observations
                     a.configure(control, False)
                 # A route transition during capture must leave no retained drag.
                 begin(True); a.route('Button'); end()

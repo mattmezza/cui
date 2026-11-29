@@ -6,6 +6,7 @@ export function resizableUsage(nested) {
 typedef struct {
     cui_resizable_state outer, inner;
     cui_resizable_slot outer_slots[2], inner_slots[2];
+    cui_resize_event outer_resize, inner_resize;
     const cui_theme *theme; /* borrowed during this submission */
     double now;
     bool disabled, reduced_motion;
@@ -15,6 +16,10 @@ bool workspace_init(workspace_example *app) {
     *app = (workspace_example){0};
     return cui_resizable_state_init(&app->outer, app->outer_slots, 2) &&
            cui_resizable_state_init(&app->inner, app->inner_slots, 2);
+}
+static void workspace_resize_observed(void *user, const cui_resize_event *event) {
+    /* Save a copy. Use metadata.kind to distinguish live changes from commits. */
+    *(cui_resize_event *)user = *event;
 }
 static void workspace_explorer(cui_context *ui, void *user) {
     workspace_example *app = user;
@@ -49,8 +54,9 @@ static void workspace_main(cui_context *ui, void *user) {
     options.now_seconds = app->now;
     options.disabled = app->disabled;
     options.reduced_motion = app->reduced_motion;
-    (void)cui_resizable(ui, cui_id_from(ui, "workspace-inner"), app->theme,
-                        &app->inner, panels, 2, options);
+    (void)cui_resizable_observe(ui, cui_id_from(ui, "workspace-inner"), app->theme,
+                                &app->inner, panels, 2, options,
+                                (cui_resize_handler){workspace_resize_observed, &app->inner_resize});
 }
 /* Initialize once with workspace_init; call inside a frame with width >= 160.
  * Use distinct namespaces/models for simultaneously rendered workspaces.
@@ -75,8 +81,9 @@ void draw_workspace(cui_context *ui, workspace_example *app, const cui_theme *th
     options.extent = width; options.cross_size = nested ? 300 : 160;
     options.now_seconds = now; options.disabled = disabled;
     options.reduced_motion = reduced_motion;
-    (void)cui_resizable(ui, cui_id_from(ui, "workspace-outer"), theme,
-                        &app->outer, panels, 2, options);
+    (void)cui_resizable_observe(ui, cui_id_from(ui, "workspace-outer"), theme,
+                                &app->outer, panels, 2, options,
+                                (cui_resize_handler){workspace_resize_observed, &app->outer_resize});
 }
 `;
 }

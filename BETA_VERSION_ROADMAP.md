@@ -164,6 +164,9 @@ subsets keep their compatibility checks and documented limitations.
 1. **C component APIs.** Finish consistent typed interactions and compound
    styling in immediate and retained C. Qualify new contracts with C examples and
    tests, and carry their binding expansion into the later binding milestone.
+   Immediate C Resizable reports copied per-input movement and commits in Base
+   and Styled. The nested WASM preview shows independent divider feedback.
+   [Resizable events](docs/RESIZABLE.md#observe-divider-changes-and-commits)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for

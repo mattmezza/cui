@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Immediate C Resizable reports copied changes and commits for each divider.
+  The gallery demonstrates mouse, touch and keyboard observations in nested
+  splits. The legacy completion callback keeps its timing.
+
 ## 0.1.0-alpha.19
 
 - Immediate C DatePicker, date-only actions and DateTime support named trigger

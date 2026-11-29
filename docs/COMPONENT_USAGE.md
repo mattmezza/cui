@@ -1009,11 +1009,11 @@ Additional event includes: `cui/cui_surface_events.h`.
 
 **State:** Caller retains state, slots and panel descriptors.
 
-**Interaction:** Mouse and touch drag the handle. The focused separator responds to arrow keys. cui_resizable_resize_fn observes completed resizes.
+**Interaction:** Mouse and touch drag the handle. The focused separator responds to arrow keys. Immediate C can observe copied applied changes and commits per input.
 
-**Usage:** Initialize slot storage, submit panel descriptors within a feasible combined min/max range every frame and save sizes after completed resizes.
+**Usage:** Initialize slot storage and submit panel descriptors within a feasible combined min/max range. Copy each event in a submission handler and save sizes on commit.
 
-API: `cui_resizable_state_init`, `cui_resizable`. [Public header](../include/cui/cui_resizable.h); [guide](RESIZABLE.md).
+API: `cui_resizable_state_init`, `cui_resizable`, `cui_resizable_observe`, `cui_base_resize_handle_observe`. [Public header](../include/cui/cui_resizable.h) · [Guide](RESIZABLE.md#observe-divider-changes-and-commits).
 
 ## Root View
 

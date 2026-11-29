@@ -250,6 +250,11 @@ def main():
             page.set_viewport_size({'width': 1280, 'height': 1000})
             page.evaluate('location.hash="Tooltip"')
             page.wait_for_function('cuiGallery.renderedComponent==="Tooltip"')
+            assert 'cui_tooltip_group_state_v1' in page.locator('#component-state').inner_text()
+            header = page.locator('#component-extension-headers a', has_text='cui_hover_events.h')
+            assert header.get_attribute('href') == './headers/cui_hover_events.h'
+            page.wait_for_function('document.querySelector("#component-declarations").textContent'
+                                   '.includes("cui_tooltip_group_v1(")')
             canvas = page.locator('canvas')
             canvas.scroll_into_view_if_needed()
             page.mouse.move(**point('Hover or focus here'))

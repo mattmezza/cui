@@ -112,11 +112,13 @@ class ComponentUsageTests(unittest.TestCase):
 
     def test_guide_covers_metadata_and_lifetimes(self):
         guide = (ROOT / 'docs/COMPONENT_USAGE.md').read_text(encoding='utf-8')
+        sections = dict(re.findall(r'^## ([^\n]+)\n(.*?)(?=\n## |\Z)', guide, re.M | re.S))
         for entry in self.entries:
-            self.assertIn('\n## ' + entry['name'] + '\n', guide)
+            name = entry['name']
+            self.assertIn(name, sections)
             for field in ['state_ownership','interaction','usage']:
-                self.assertTrue(entry[field] in guide,
-                                f'{entry["name"]}.{field} is missing from COMPONENT_USAGE.md; '
+                self.assertTrue(entry[field] in sections[name],
+                                f'{name}.{field} is missing from its section in COMPONENT_USAGE.md; '
                                 'synchronize the guide with component-usage.json.')
         for phrase in ['synchronously', 'cui_end_frame', 'copying', 'paint-only', 'save_document(app)', 'persist_preferences(app)']:
             self.assertIn(phrase, guide)

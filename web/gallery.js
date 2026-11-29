@@ -1653,11 +1653,30 @@ function docsNavigation(active){
 }
 
 async function loadComponentApi(component){
- const header=component.public_header?.split('/').pop();
- $('component-header').href=header?'./headers/'+header:'./api-index.json';
+ const header = component.public_header?.split('/').pop();
+ const primary = header ? './headers/' + header : '';
+ const extraHeaders = (component.usage?.additional_public_headers || []).map(
+  path => './headers/' + path.split('/').pop()
+ );
+ const documented = new Set(component.usage?.api_symbols || []);
+ $('component-header').href = primary || './api-index.json';
+ const extensionLinks = $('component-extension-headers');
+ extensionLinks.replaceChildren();
+ for (const path of extraHeaders) {
+  if (path === primary) continue;
+  const link = document.createElement('a');
+  link.href = path;
+  link.textContent = path.split('/').pop();
+  extensionLinks.append(document.createTextNode(' · '), link);
+ }
  $('component-declarations').textContent='Loading matching header declarations…';
  try{if(!apiIndex){const response=await fetch('./api-index.json');if(!response.ok)throw Error('Cannot load API index');apiIndex=(await response.json()).symbols;}
-  if(selected?.name===component.name)$('component-declarations').textContent=apiIndex.filter(symbol=>symbol.header==='./headers/'+header).map(symbol=>symbol.declaration).join('\n\n')||'See the downloadable header for types and declarations.';
+  const declarations = apiIndex.filter(symbol => symbol.header === primary ||
+   (extraHeaders.includes(symbol.header) && documented.has(symbol.name)));
+  if (selected?.name === component.name) {
+   $('component-declarations').textContent = declarations.map(symbol => symbol.declaration)
+    .join('\n\n') || 'See the downloadable header for types and declarations.';
+  }
  }catch(error){if(selected?.name===component.name)$('component-declarations').textContent=error.message;}
 }
 async function loadIconCatalog(){

@@ -340,11 +340,11 @@ API: `cui_begin_group_box`, `cui_end_group_box`. [Public header](../include/cui/
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
 
-**State:** Caller retains cui_hover_state per Tooltip or cui_tooltip_group_state_v1 per managed group.
+**State:** Caller retains cui_hover_state for delay/open lifecycle.
 
 **Interaction:** Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions, independently of composition admission or actual visibility.
 
-**Usage:** Submit the trigger first. Zero height fits wrapped children within the viewport and requests a follow-up when the fitted height changes. A positive height sets a fixed panel size, capped to the inner viewport in anchor mode. content_revision is an optional placement refresh. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission. Explicit TAP_TOGGLE accepts the submitted trigger result. LEGACY uses conservative outside taps and a retained contact workspace; RAW_PRIMARY uses unconsumed primary releases outside previous valid content bounds, with no matching down or movement threshold. Raw mode needs no contact. Accepted activation uses entry-open after release; disabled/Escape/placement retain precedence. Use cui_begin_hover_card_present_v1 for themed, bare or refined panels with shared popup styling and optional viewport-clamped anchors.
+**Usage:** Submit the trigger first. Zero height fits wrapped children within the viewport and requests a follow-up when the fitted height changes. A positive height sets a fixed panel size, capped to the inner viewport in anchor mode. content_revision is an optional placement refresh. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission. Explicit TAP_TOGGLE accepts the submitted trigger result. LEGACY uses conservative outside taps and a retained contact workspace; RAW_PRIMARY uses unconsumed primary releases outside previous valid content bounds, with no matching down or movement threshold. Raw mode needs no contact. Accepted activation uses entry-open after release; disabled/Escape/placement retain precedence. Use cui_begin_hover_card_present_v1 for themed, bare or refined panels with shared popup styling. Set anchored and choose one of eight panel anchors to clamp placement within the viewport without flipping. Movement and omission discovered at layout request a follow-up.
 
 API: `cui_begin_hover_card`, `cui_end_hover_card`, `cui_begin_hover_card_present_v1`. [Public header](../include/cui/cui_content.h) · [Panel style and anchors](HOVER_CARD_EXTENDED.md) · [Event guide](HOVER_EVENTS.md).
 
@@ -610,11 +610,11 @@ In retained C, set a shared size with `cui_bridge_set_design_size`. [Design size
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
 
-**State:** Caller retains cui_hover_state for delay/open lifecycle.
+**State:** Caller retains cui_hover_state per Tooltip or cui_tooltip_group_state_v1 per managed group.
 
-**Interaction:** Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions, independently of composition admission or actual visibility.
+**Interaction:** Hover, focus and Escape update the open model. Optional synchronous observers report model transitions after composition. A managed group reports opening, replacement or closure for the final trigger and panel.
 
-**Usage:** Submit the trigger first. Use cui_tooltip_present_v1 for fit-aware text, a visual shortcut or passive custom content with an explicit accessible description. Use cui_tooltip_group_v1 for shared reveal, handoff and dismissal across a set of triggers. Inspect changed for transitions and control_result for panel admission.
+**Usage:** Submit the trigger first. Use cui_tooltip_present_v1 for fitted text, a visual shortcut or passive custom content with an accessible description. Use cui_tooltip_group_v1 to coordinate reveal, handoff and dismissal across submitted triggers. Schedule the returned nonzero deadline on the host clock. Inspect changed for transitions and control_result for panel admission. Callback and userdata are borrowed for submission.
 
 API: `cui_tooltip`, `cui_tooltip_present_v1`, `cui_tooltip_group_v1`. [Public header](../include/cui/cui_content.h) · [Composition guide](CONTENT.md#compose-a-tooltip-in-c) · [Managed group](CONTENT.md#coordinate-tooltips-for-a-set-of-controls) · [Event header](../include/cui/cui_hover_events.h) · [Event guide](HOVER_EVENTS.md).
 

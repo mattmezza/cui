@@ -1264,24 +1264,31 @@
         "cui_tooltip",
         "cui_hover_update_events",
         "cui_tooltip_events",
-        "cui_tooltip_present_v1"
+        "cui_tooltip_present_v1",
+        "cui_tooltip_group_v1"
       ],
       "state_types": [
         "cui_hover_state",
         "cui_hover_event_result",
         "cui_hover_lifecycle_event",
-        "cui_tooltip_presentation_v1"
+        "cui_tooltip_presentation_v1",
+        "cui_tooltip_group_state_v1",
+        "cui_tooltip_target_v1",
+        "cui_tooltip_group_options_v1",
+        "cui_tooltip_group_result_v1",
+        "cui_tooltip_group_change_v1"
       ],
-      "state_ownership": "Caller retains cui_hover_state for delay/open lifecycle.",
-      "interaction": "Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions after composition.",
-      "usage": "Submit the trigger first. Use cui_tooltip_present_v1 for fit-aware text, a visual shortcut or passive custom content with an explicit accessible description. Inspect changed for transitions and control_result for panel admission. Callback and userdata are borrowed for submission.",
+      "state_ownership": "Caller retains cui_hover_state per Tooltip or cui_tooltip_group_state_v1 per managed group.",
+      "interaction": "Hover, focus and Escape update the open model. Optional synchronous observers report model transitions after composition. A managed group reports opening, replacement or closure for the final trigger and panel.",
+      "usage": "Submit the trigger first. Use cui_tooltip_present_v1 for fitted text, a visual shortcut or passive custom content with an accessible description. Use cui_tooltip_group_v1 to coordinate reveal, handoff and dismissal across submitted triggers. Schedule the returned nonzero deadline on the host clock. Inspect changed for transitions and control_result for panel admission. Callback and userdata are borrowed for submission.",
       "docs": [
         "docs/CONTENT.md",
         "docs/HOVER_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md"
       ],
       "callback_symbols": [
-        "cui_hover_lifecycle_fn"
+        "cui_hover_lifecycle_fn",
+        "cui_tooltip_group_fn_v1"
       ],
       "scope": "styled frame component",
       "name": "Tooltip",
@@ -1291,7 +1298,8 @@
         "include/cui/cui_hover_events.h"
       ],
       "handler_types": [
-        "cui_hover_handler"
+        "cui_hover_handler",
+        "cui_tooltip_group_handler_v1"
       ]
     },
     {

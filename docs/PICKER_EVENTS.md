@@ -15,8 +15,7 @@ cui_calendar_event_result result = cui_calendar_events(
     (cui_date_selection_handler){selected_date, app});
 ```
 
-This slice does not add TimeField, navigation, popup lifecycle or controlled-request
-observers. A CHANGE reports an already-applied
+Calendar CHANGE covers the selected dates. A CHANGE reports an already-applied
 date selection and cannot reject it. The existing disabled-date predicate remains
 an enablement policy, not a notification or a newly rejectable transaction.
 
@@ -128,6 +127,68 @@ admission. These remain native source proofs, not foreign or browser coverage.
 The separate date-only actions picker has its own typed value with a single
 or range shape. See [Observe preset and clear changes](DATE_PICKER_ACTIONS.md#observe-preset-and-clear-changes).
 For a civil date and time, use the [DateTime observer](DATE_TIME_PICKER.md#observe-applied-date-and-time-changes).
+
+
+## DatePicker popup events
+
+Use `cui_date_picker_present_events` for Styled DatePicker or
+`cui_base_date_picker_present_events` when you compose the popup yourself.
+Supply a selection handler, a popup handler or both. For example, retain
+`last_popup` in your app model and pass it to this render function.
+
+```c
+#include "cui/cui_picker_events.h"
+
+static void save_popup(void *user, const cui_date_picker_popup_event *event) {
+    *(cui_date_picker_popup_event *)user = *event;
+}
+
+void render_picker(cui_context *ui, cui_id id, const cui_theme *theme,
+                   cui_date_picker_state *state, cui_date_selection *selection,
+                   cui_rect viewport, cui_date_picker_popup_event *last_popup) {
+    cui_date_picker_present_events(
+        ui, id, theme, cui_string("Appointment"), state, selection,
+        (cui_date_picker_options){.viewport = viewport},
+        (cui_date_picker_calendar_options){0},
+        (cui_date_picker_presentation_v1){0},
+        (cui_date_picker_handlers){.popup = {save_popup, last_popup}});
+}
+```
+
+A callback reports one net open/close edge per active call. Use `event->open`
+and `event->reason` to distinguish trigger activation, Escape, outside
+press, Calendar confirmation, picker disable and invalid Styled viewport.
+Confirming the selected date closes the popup with reason SELECTION.
+Completing a range closes it too; choosing the first endpoint keeps it open.
+Escape inside the month or year chooser returns to the days view. A full
+open/close cycle within a call produces no popup event. If several edges
+leave a net change, its final edge determines the reason.
+
+The payload targets the trigger and carries the source and frame-local index
+of the routed input. This legacy reducer decides before current semantics
+admit an activation snapshot. Disable and invalid viewport carry frame
+evidence only. If an input already dismissed the popup before disable was
+applied, its dismissal reason wins. Each API keeps the existing input routing,
+consumption and focus return.
+
+Selection callbacks run first, then popup callbacks. Styled painting and focus
+work finish before either callback. Base callbacks precede the caller's popup
+composition. The popup payload is fixed before either callback runs. Both
+handlers and their userdata are borrowed for the call and may update unrelated
+app state. Copy the payload by value for later use. Defer picker/model removal or
+context destruction until after the call and frame consumption.
+
+The returned `selection` field preserves the existing event result.
+`popup.open` reports the final overlay model state, `popup.changed` reports a
+net edge from active submission, and `popup.event_count` counts actual calls
+to the popup handler. Reading these fields has no side effects. Omission, inert
+submission and layout-only submission produce no popup callbacks. Opening or
+closing the overlay directly before submission establishes the starting state.
+A failed popup scope submission can leave the model open.
+
+The standard single-date and range gallery previews use this C API. DateTime,
+preset/clear pickers, the standalone trigger, retained C and foreign builders keep
+their existing contracts.
 
 
 ## ColorPicker applied RGBA

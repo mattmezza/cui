@@ -38,12 +38,12 @@ def main():
                 trigger = a.target('10/12/2026', 1)
                 assert trigger['f'][4] == 20
                 usage = a.page.locator('#snippet').inner_text()
-                assert 'cui_date_picker_present_v1(' in usage
+                assert 'cui_date_picker_present_events(' in usage
                 assert '.design_size = CUI_DESIGN_XS' in usage and '.minimal = true' in usage
                 compile_usage(usage)
 
-                def click(name, role=1):
-                    target = a.target(name, role)
+                def click(name, role=1, predicate=None):
+                    target = a.target(name, role, predicate)
                     if mobile:
                         a.tap(target)
                     else:
@@ -53,6 +53,7 @@ def main():
 
                 click('10/12/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+                assert 'Calendar opened' in a.texts()
                 click('Choose month')
                 click('February')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
@@ -64,6 +65,13 @@ def main():
                 a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===20260301')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                 assert '03/01/2026' in a.texts()
+                assert 'Calendar closed after date confirmation' in a.texts()
+                trigger_id = a.target('03/01/2026', 1)['id']
+                click('03/01/2026')
+                click('03/01/2026', predicate=lambda target: target['id'] != trigger_id)
+                assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20260301
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                assert 'Calendar closed after date confirmation' in a.texts()
                 click('03/01/2026')
                 click('Choose month')
                 a.page.keyboard.press('Escape')
@@ -72,6 +80,7 @@ def main():
                 a.page.keyboard.press('Escape')
                 a.page.wait_for_timeout(80)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                assert 'Calendar dismissed with Escape' in a.texts()
                 a.page.locator('#disabled').check()
                 click('03/01/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0

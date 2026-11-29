@@ -6,7 +6,7 @@ bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui
                                    cui_date_picker_state *, cui_date_selection *,
                                    cui_date_picker_options, cui_date_picker_calendar_options,
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
-                                   bool track_anchor);
+                                   bool track_anchor, cui_picker_popup_trace *);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);

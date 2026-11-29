@@ -713,6 +713,12 @@ Go and Rust can probe their shared interaction categories. Clear a default
 time handler before configuring its field for localized time in either binding.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the launch settings forms.
 
+For immediate C DatePicker popup open/close reasons and callback order, use
+`cui_date_picker_present_events` or `cui_base_date_picker_present_events` with
+`docs/PICKER_EVENTS.md#datepicker-popup-events`. These APIs cover the standard
+single-date and range picker. Retained C and language builders still report
+single-date value changes.
+
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,
 negotiate `CUI_BRIDGE_VALUE_DATE_V1`, `CUI_BRIDGE_VALUE_TIME_V1` and
 `CUI_BRIDGE_VALUE_COLOR_RGBA_V1` on the ordinary FIFO. All five language

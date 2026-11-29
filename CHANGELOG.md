@@ -24,6 +24,9 @@
   single-date or range entry. Enter commits both range endpoints together,
   preserves rejected drafts and reports a typed change. The WASM gallery
   includes copyable C examples for both modes.
+- Immediate Base and Styled DatePicker can observe popup open and close
+  independently of selection changes. The standard gallery preview shows
+  dismissal reasons and provides copyable C.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

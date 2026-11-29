@@ -67,7 +67,7 @@ def main():
                                     '-I', str(root / 'include'), '-x', 'c', '-fsyntax-only', '-'],
                                    input=code, text=True, check=True, capture_output=True)
 
-                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 absent('Clear date')
                 click('10/12/2026')
@@ -142,7 +142,7 @@ def main():
                 absent('Clear date')
                 click('Date-only actions', 2)
                 value(20261105)
-                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 click('11/05/2026')
                 absent('Launch day')

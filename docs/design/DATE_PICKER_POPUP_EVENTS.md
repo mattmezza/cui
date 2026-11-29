@@ -26,12 +26,12 @@ active frame, with frame evidence and no input attribution. The popup result
 describes the model's open state. A failed scope submission can leave that state
 open.
 
-Snapshot the routed input at the decision point. The public event targets the
-picker trigger while optional activation evidence identifies the actual routed
-control. Directly handled Escape and outside press carry a frame/index and
-source. Keyboard Calendar acceptance can carry a frame/index even when no
-activation snapshot exists. The event adds no input consumption, acceptance
-policy, propagation or native default prevention.
+Record the routed input index at the decision point. The public event targets
+the picker trigger. Trigger activation, Calendar acceptance, Escape and
+outside press carry the actual frame/index and source. Core activation
+snapshots require current semantics admission, which follows the legacy
+reduction. Preserve that order and omit the snapshot. The event adds no input
+consumption, acceptance policy, propagation or native default prevention.
 
 Keep existing selection callbacks at their current timing. Freeze popup
 evidence first, notify selection first, then popup, synchronously before

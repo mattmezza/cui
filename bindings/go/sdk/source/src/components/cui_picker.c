@@ -367,13 +367,13 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
                                    cui_date_picker_options o,
                                    cui_date_picker_calendar_options extension,
                                    cui_picker_trigger_format *format,
-                                   cui_date_picker_presentation_v1 presentation,
-                                   bool track_anchor) {
+                                   cui_date_picker_presentation_v1 presentation, bool track_anchor,
+                                   cui_picker_popup_trace *popup) {
     if (!ui || !t || !s || !selection)
         return false;
     bool was_open = s->overlay.open;
     cui_calendar_result result = cui_picker_date_reduce_present(
-        ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format);
+        ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format, popup);
     char value[200], end_value[96];
     cui_str description = cui_picker_trigger_text(format);
     cui_str label = description;
@@ -394,6 +394,8 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
     if (!isfinite(o.viewport.x) || !isfinite(o.viewport.y) || !isfinite(o.viewport.w) ||
         !isfinite(o.viewport.h) || o.viewport.w <= 0 || o.viewport.h <= 0) {
         cui_overlay_close(ui, &s->overlay);
+        if (popup)
+            *popup = (cui_picker_popup_trace){CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT, SIZE_MAX};
         return false;
     }
     float cell = cui_picker_cell(o.calendar),
@@ -446,7 +448,7 @@ bool cui_date_picker_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str 
                         cui_date_picker_state *s, cui_date_selection *selection,
                         cui_date_picker_options o, cui_date_picker_calendar_options extension) {
     return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension, NULL,
-                                         (cui_date_picker_presentation_v1){0}, false);
+                                         (cui_date_picker_presentation_v1){0}, false, NULL);
 }
 bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                      cui_date_picker_state *s, cui_date_selection *selection,

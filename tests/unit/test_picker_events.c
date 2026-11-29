@@ -257,7 +257,10 @@ typedef struct {
     cui_date_picker_state picker;
     cui_date_picker_options options;
     cui_date_picker_calendar_options extension;
-    bool base, extended, open_at_callback;
+    bool base, extended, open_at_callback, observe_popup;
+    cui_date_picker_popup_result popup;
+    cui_date_picker_popup_event popup_events[20];
+    size_t popup_count, calls_at_popup;
     cui_id focus_at_callback;
 } date_fixture;
 static void date_observe(void *user, const cui_date_selection_change *e) {
@@ -272,16 +275,35 @@ static void date_observe(void *user, const cui_date_selection_change *e) {
     d->open_at_callback = d->picker.overlay.open;
     d->focus_at_callback = cui_focused(f->ui);
 }
+static void date_popup_observe(void *user, const cui_date_picker_popup_event *event) {
+    date_fixture *d = user;
+    assert(d->popup_count < sizeof d->popup_events / sizeof d->popup_events[0]);
+    assert(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE && event->event.target == 31);
+    assert(event->event.flags & CUI_COMPONENT_EVENT_HAS_FRAME);
+    assert(event->event.frame_sequence == cui_frame_sequence(d->f.ui));
+    assert(event->open == d->picker.overlay.open);
+    d->popup_events[d->popup_count++] = *event;
+    d->calls_at_popup = d->f.calls;
+}
 static cui_calendar_event_result date_frame(date_fixture *d, bool facade, bool observer) {
     fixture *f = &d->f;
     assert(cui_begin_frame(f->ui, 1000, 700, .016f));
     cui_theme theme = cui_theme_light();
     cui_calendar_event_result r = {0};
     cui_date_selection_handler h = {observer ? date_observe : NULL, d};
+    cui_date_picker_handlers handlers = {.selection = h,
+                                         .popup = {observer ? date_popup_observe : NULL, d}};
+    d->popup = (cui_date_picker_popup_result){0};
     cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->layout});
     if (!f->omit) {
         if (d->base) {
-            if (d->extended && facade)
+            if (d->observe_popup && facade) {
+                cui_base_date_picker_present_result presented = cui_base_date_picker_present_events(
+                    f->ui, 31, 10, cui_string("Date"), &d->picker, &f->selection, d->options,
+                    d->extension, handlers);
+                r = presented.selection;
+                d->popup = presented.popup;
+            } else if (d->extended && facade)
                 r = cui_base_date_picker_ex_events(f->ui, 31, 10, cui_string("Date"), &d->picker,
                                                    &f->selection, d->options, d->extension, h);
             else if (d->extended)
@@ -311,6 +333,20 @@ static cui_calendar_event_result date_frame(date_fixture *d, bool facade, bool o
                 cui_begin_box(f->ui, sem[i].id, (cui_box){.width = 32, .height = 24});
                 cui_end_box(f->ui);
             }
+        } else if (d->observe_popup && facade) {
+            cui_date_picker_present_result presented = cui_date_picker_present_events(
+                f->ui, 31, &theme, cui_string("Date"), &d->picker, &f->selection, d->options,
+                d->extension, (cui_date_picker_presentation_v1){0}, handlers);
+            r.control.changed = presented.selection.changed;
+            r.change_count = presented.selection.change_count;
+            d->popup = presented.popup;
+        } else if (d->observe_popup) {
+            r.control.changed =
+                cui_date_picker_present_v1(f->ui, 31, &theme, cui_string("Date"), &d->picker,
+                                           &f->selection, d->options, d->extension,
+                                           (cui_date_picker_presentation_v1){0},
+                                           (cui_date_selection_handler){0})
+                    .changed;
         } else if (d->extended && facade) {
             cui_picker_event_result styled =
                 cui_date_picker_ex_events(f->ui, 31, &theme, cui_string("Date"), &d->picker,
@@ -378,6 +414,128 @@ static void date_open(date_fixture *a, date_fixture *b) {
     click(&b->f, 31);
     assert(!date_pair(a, b, true).change_count);
     assert(a->picker.overlay.open && b->picker.overlay.open);
+}
+static void popup_edge(const date_fixture *d, cui_date_picker_popup_reason reason,
+                       cui_component_event_source source, bool open) {
+    assert(d->popup.changed && d->popup.open == open && d->popup.event_count == 1);
+    cui_date_picker_popup_event event = d->popup_events[d->popup_count - 1];
+    assert(event.reason == reason && event.open == open && event.event.source == source);
+    unsigned flags = CUI_COMPONENT_EVENT_HAS_FRAME;
+    if (source != CUI_COMPONENT_EVENT_SOURCE_UNKNOWN)
+        flags |= CUI_COMPONENT_EVENT_HAS_INDEX | CUI_COMPONENT_EVENT_HAS_SOURCE;
+    assert(event.event.flags == flags);
+}
+static void popup_dates(bool base) {
+    date_fixture a, b;
+    date_init(&a, base);
+    date_init(&b, base);
+    a.observe_popup = b.observe_popup = true;
+    date_open(&a, &b);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_TRIGGER, CUI_COMPONENT_EVENT_SOURCE_POINTER, true);
+    assert(b.popup_events[0].event.event_index == 1);
+
+    cui_id same = date_named(&b, "2024-02-15");
+    assert(cui_queue_accessibility_action(a.f.ui, same, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(b.f.ui, same, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(!date_pair(&a, &b, true).change_count);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_SELECTION, CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY,
+               false);
+    assert(b.popup_events[1].event.event_index == 0);
+
+    cui_focus(a.f.ui, 31);
+    cui_focus(b.f.ui, 31);
+    key(&a.f, CUI_KEY_ENTER);
+    key(&b.f, CUI_KEY_ENTER);
+    date_pair(&a, &b, true);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_TRIGGER, CUI_COMPONENT_EVENT_SOURCE_KEYBOARD, true);
+    a.picker.calendar.view = b.picker.calendar.view = CUI_CALENDAR_YEARS;
+    key(&a.f, CUI_KEY_ESCAPE);
+    key(&b.f, CUI_KEY_ESCAPE);
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && b.popup.open && b.picker.calendar.view == CUI_CALENDAR_DAYS);
+    key(&a.f, CUI_KEY_ESCAPE);
+    key(&b.f, CUI_KEY_ESCAPE);
+    date_pair(&a, &b, true);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_ESCAPE, CUI_COMPONENT_EVENT_SOURCE_KEYBOARD, false);
+
+    date_open(&a, &b);
+    cui_event outside = {.type = CUI_EVENT_POINTER_DOWN, .x = 999, .y = 699};
+    assert(cui_queue_event(a.f.ui, outside));
+    assert(cui_queue_event(b.f.ui, outside));
+    date_pair(&a, &b, true);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_OUTSIDE_PRESS, CUI_COMPONENT_EVENT_SOURCE_POINTER, false);
+    outside.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(a.f.ui, outside));
+    assert(cui_queue_event(b.f.ui, outside));
+    date_pair(&a, &b, true);
+    assert(!b.popup.event_count);
+
+    a.options.calendar.range = b.options.calendar.range = true;
+    date_open(&a, &b);
+    cui_id first = date_named(&b, "2024-02-18");
+    click(&a.f, first);
+    click(&b.f, first);
+    assert(date_pair(&a, &b, true).change_count == 1 && !b.popup.changed && b.popup.open);
+    cui_id last = date_named(&b, "2024-02-20");
+    click(&a.f, last);
+    click(&b.f, last);
+    assert(date_pair(&a, &b, true).change_count == 1);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_SELECTION, CUI_COMPONENT_EVENT_SOURCE_POINTER, false);
+    assert(b.calls_at_popup == 2 && b.f.request_omit);
+
+    /* Two triggers with the same prior semantics admit both actions. The
+     * final model equals its entry state and callback count stays unchanged. */
+    size_t count = b.popup_count;
+    for (unsigned i = 0; i < 2; i++) {
+        assert(cui_queue_accessibility_action(a.f.ui, 31, CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_queue_accessibility_action(b.f.ui, 31, CUI_ACCESSIBILITY_ACTIVATE));
+    }
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && !b.popup.open && b.popup_count == count);
+    click(&a.f, 31);
+    click(&b.f, 31);
+    date_pair(&a, &b, false);
+    assert(b.popup.changed && b.popup.open && !b.popup.event_count && b.popup_count == count);
+    a.options.disabled = b.options.disabled = true;
+    date_pair(&a, &b, true);
+    popup_edge(&b, CUI_DATE_PICKER_POPUP_DISABLED, CUI_COMPONENT_EVENT_SOURCE_UNKNOWN, false);
+    a.options.disabled = b.options.disabled = false;
+    date_pair(&a, &b, true);
+
+    date_open(&a, &b);
+    if (!base) {
+        a.options.viewport = b.options.viewport = (cui_rect){0};
+        date_pair(&a, &b, true);
+        popup_edge(&b, CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT, CUI_COMPONENT_EVENT_SOURCE_UNKNOWN,
+                   false);
+        a.options.viewport = b.options.viewport = (cui_rect){0, 0, 1000, 700};
+        date_open(&a, &b);
+    }
+    count = b.popup_count;
+    a.f.inert = b.f.inert = true;
+    key(&a.f, CUI_KEY_ESCAPE);
+    key(&b.f, CUI_KEY_ESCAPE);
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && b.popup_count == count);
+    a.f.inert = b.f.inert = false;
+    a.f.layout = b.f.layout = true;
+    key(&a.f, CUI_KEY_ESCAPE);
+    key(&b.f, CUI_KEY_ESCAPE);
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && b.popup_count == count);
+    a.f.layout = b.f.layout = false;
+    cui_overlay_close(a.f.ui, &a.picker.overlay);
+    cui_overlay_close(b.f.ui, &b.picker.overlay);
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && b.popup_count == count);
+    a.f.omit = b.f.omit = b.f.request_omit;
+    date_pair(&a, &b, true);
+    assert(!b.popup.changed && b.popup_count == count);
+    cui_date_picker_popup_event saved = b.popup_events[1];
+    finish(&a.f);
+    finish(&b.f);
+    assert(saved.event.target == 31 && saved.event.event_index == 0 &&
+           saved.reason == CUI_DATE_PICKER_POPUP_SELECTION);
 }
 static void dates(void) {
     date_fixture a, b;
@@ -1049,6 +1207,8 @@ int main(void) {
     range_and_chooser();
     admission();
     dates();
+    popup_dates(false);
+    popup_dates(true);
     date_extensions(false);
     date_extensions(true);
     date_pattern_presentation();

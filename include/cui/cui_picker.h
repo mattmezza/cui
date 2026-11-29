@@ -122,6 +122,15 @@ typedef struct {
     cui_design_size design_size;
     bool minimal, hide_focus_ring;
 } cui_date_picker_presentation_v1;
+/* Reasons used by the optional DatePicker popup event facade. */
+typedef enum {
+    CUI_DATE_PICKER_POPUP_TRIGGER = 1,
+    CUI_DATE_PICKER_POPUP_ESCAPE,
+    CUI_DATE_PICKER_POPUP_OUTSIDE_PRESS,
+    CUI_DATE_PICKER_POPUP_SELECTION,
+    CUI_DATE_PICKER_POPUP_DISABLED,
+    CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT
+} cui_date_picker_popup_reason;
 void cui_date_picker_init(cui_date_picker_state *, cui_id popup, cui_date initial);
 /* Base submits trigger semantics and updates dismissal/toggle; layout is caller-owned. */
 void cui_base_date_picker_trigger(cui_context *, cui_id, cui_str, cui_date_picker_state *,

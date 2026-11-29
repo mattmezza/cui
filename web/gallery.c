@@ -2233,6 +2233,27 @@ static cui_str gallery_date_pattern(void) {
 static cui_date_selection date_selection = {{2026, 10, 12}, {0}};
 static cui_date_selection date_range_selection = {{2026, 10, 12}, {2026, 10, 18}};
 static cui_date_picker_state date_picker, date_range_picker;
+static cui_date_picker_popup_event date_popup, date_range_popup;
+static void gallery_date_popup(void *user, const cui_date_picker_popup_event *event) {
+    *(cui_date_picker_popup_event *)user = *event;
+}
+static const char *gallery_date_popup_status(cui_date_picker_popup_event event) {
+    switch (event.reason) {
+    case CUI_DATE_PICKER_POPUP_TRIGGER:
+        return event.open ? "Calendar opened" : "Calendar closed";
+    case CUI_DATE_PICKER_POPUP_ESCAPE:
+        return "Calendar dismissed with Escape";
+    case CUI_DATE_PICKER_POPUP_OUTSIDE_PRESS:
+        return "Calendar dismissed by an outside press";
+    case CUI_DATE_PICKER_POPUP_SELECTION:
+        return "Calendar closed after date confirmation";
+    case CUI_DATE_PICKER_POPUP_DISABLED:
+        return "Calendar closed when disabled";
+    case CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT:
+        return "Calendar closed because the preview has no space";
+    }
+    return NULL;
+}
 static bool date_actions_enabled, date_actions_clear, date_entry_enabled, date_range_enabled;
 static bool date_time_enabled, date_time_seconds, date_time_twelve, date_time_clear;
 static cui_date_time_picker_state date_time_picker;
@@ -8139,7 +8160,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             if (result.changed)
                 cui_calendar_init(&picker->calendar, selection->start);
         }
-        cui_date_picker_present_v1(
+        cui_date_picker_popup_event *popup = date_range_enabled ? &date_range_popup : &date_popup;
+        cui_date_picker_present_events(
             ui, cui_id_from(ui, "date-picker"), &t,
             cui_string(date_range_enabled ? "Date range" : "Date"), picker, selection,
             (cui_date_picker_options){.calendar = calendar,
@@ -8149,7 +8171,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (cui_date_picker_calendar_options){.presentation = {.month_toggle = true,
                                                                 .neighboring_days = true,
                                                                 .today = calendar_today}},
-            presentation, (cui_date_selection_handler){0});
+            presentation, (cui_date_picker_handlers){.popup = {gallery_date_popup, popup}});
+        const char *popup_status = gallery_date_popup_status(*popup);
+        if (popup_status)
+            cui_label(ui, &t, cui_string(popup_status));
         break;
     }
     case GALLERY_ORDERED_TIME:

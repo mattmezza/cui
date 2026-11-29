@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_overlay.h"
+#include "cui_overlay_internal.h"
 static bool cui_overlay_contains(cui_rect r, float x, float y) {
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
@@ -30,7 +30,7 @@ void cui_overlay_set_bounds(cui_overlay *overlay, cui_rect bounds) {
         overlay->has_bounds = true;
     }
 }
-bool cui_overlay_update(cui_context *ui, cui_overlay *overlay) {
+bool cui_overlay_update_event(cui_context *ui, cui_overlay *overlay, size_t *closed_index) {
     if (!ui || !overlay || !overlay->open)
         return false;
     size_t count = 0;
@@ -47,11 +47,16 @@ bool cui_overlay_update(cui_context *ui, cui_overlay *overlay) {
                        (!overlay->modal || target == overlay->id) &&
                        !cui_overlay_contains(overlay->bounds, event.x, event.y);
         if (escape || outside) {
+            if (closed_index)
+                *closed_index = i;
             cui_overlay_close(ui, overlay);
             return true;
         }
     }
     return false;
+}
+bool cui_overlay_update(cui_context *ui, cui_overlay *overlay) {
+    return cui_overlay_update_event(ui, overlay, NULL);
 }
 bool cui_overlay_begin(cui_context *ui, const cui_overlay *overlay) {
     return ui && overlay && overlay->open && cui_begin_focus_scope(ui, overlay->id, overlay->modal);

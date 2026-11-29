@@ -604,17 +604,23 @@ function datePickerSnippet(entry,range){
 `:'';
  return `#include "cui/cui_picker_events.h"
 
+static void copy_popup(void *user, const cui_date_picker_popup_event *event) {
+    *(cui_date_picker_popup_event *)user = *event;
+}
+
 /* Initialize state with cui_date_picker_init and retain it across frames. */
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
-                 cui_date_selection *selection, cui_rect viewport, bool disabled) {${dateEntry}
-    cui_date_picker_present_v1(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
+                 cui_date_selection *selection, cui_rect viewport, bool disabled,
+                 cui_date_picker_popup_event *last_popup) {${dateEntry}
+    cui_date_picker_present_events(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
         state, selection, (cui_date_picker_options){
             .calendar = ${entry?'calendar':calendar},
             .viewport = viewport, .disabled = disabled,
             .width = ${datePickerWidth("viewport.w")}},
         (cui_date_picker_calendar_options){.presentation = {
             .month_toggle = true, .neighboring_days = true}},
-        ${datePickerPresentation(datePickerPattern())}, (cui_date_selection_handler){0});
+        ${datePickerPresentation(datePickerPattern())},
+        (cui_date_picker_handlers){.popup = {copy_popup, last_popup}});
 }`;
 }
 function dateTimeSnippet(seconds,twelve,clear){

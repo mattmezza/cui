@@ -126,6 +126,51 @@ cui_picker_event_result cui_date_picker_present_v1(cui_context *, cui_id trigger
                                                    cui_date_picker_calendar_options,
                                                    cui_date_picker_presentation_v1,
                                                    cui_date_selection_handler);
+/* A net transition of the caller-owned DatePicker overlay during active
+ * submission. The event targets the trigger. Routed input supplies its source
+ * and frame/index. Disabled and invalid viewport carry only frame evidence. */
+typedef struct {
+    cui_component_event_metadata event;
+    cui_date_picker_popup_reason reason;
+    bool open;
+} cui_date_picker_popup_event;
+typedef void (*cui_date_picker_popup_fn)(void *, const cui_date_picker_popup_event *);
+typedef struct {
+    cui_date_picker_popup_fn on_change;
+    void *user;
+} cui_date_picker_popup_handler;
+typedef struct {
+    cui_date_selection_handler selection;
+    cui_date_picker_popup_handler popup;
+} cui_date_picker_handlers;
+typedef struct {
+    bool open;          /* Final overlay model state. */
+    bool changed;       /* Net open/close transition during active submission. */
+    size_t event_count; /* Zero or one actual popup callback. */
+} cui_date_picker_popup_result;
+typedef struct {
+    cui_calendar_event_result selection;
+    cui_date_picker_popup_result popup;
+} cui_base_date_picker_present_result;
+typedef struct {
+    cui_picker_event_result selection;
+    cui_date_picker_popup_result popup;
+} cui_date_picker_present_result;
+/* Observe once after the picker operation and its selection callback. Base
+ * callers compose their popup after return. A same-date confirmation can close;
+ * a complete open/close cycle in one call is silent. Omitted, inert and layout-
+ * only submissions never notify. Direct overlay updates before the call set
+ * its baseline. The lifetime/mutation rules above apply to both handlers. */
+cui_base_date_picker_present_result
+cui_base_date_picker_present_events(cui_context *, cui_id trigger, cui_id calendar, cui_str name,
+                                    cui_date_picker_state *, cui_date_selection *,
+                                    cui_date_picker_options, cui_date_picker_calendar_options,
+                                    cui_date_picker_handlers);
+cui_date_picker_present_result
+cui_date_picker_present_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                               cui_date_picker_state *, cui_date_selection *,
+                               cui_date_picker_options, cui_date_picker_calendar_options,
+                               cui_date_picker_presentation_v1, cui_date_picker_handlers);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;

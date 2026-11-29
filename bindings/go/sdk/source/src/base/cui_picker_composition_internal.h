@@ -22,11 +22,16 @@ void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_da
 static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *format) {
     return format && format->length ? (cui_str){format->text, format->length} : (cui_str){0};
 }
+typedef struct {
+    cui_date_picker_popup_reason reason;
+    size_t index;
+} cui_picker_popup_trace;
 cui_calendar_result cui_picker_date_reduce_present(cui_context *, cui_id, cui_id, cui_str,
                                                    cui_date_picker_state *, cui_date_selection *,
                                                    cui_date_picker_options,
                                                    cui_date_picker_calendar_options,
-                                                   cui_picker_trigger_format *);
+                                                   cui_picker_trigger_format *,
+                                                   cui_picker_popup_trace *);
 /* Private value composition; legacy public factories still reduce+submit/close. */
 cui_calendar_result cui_picker_datetime_reduce(cui_context *, cui_id, cui_id,
                                                cui_date_picker_state *, cui_date_selection *,

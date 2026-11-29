@@ -142,6 +142,11 @@ add_executable(bridge_sheet_drawer_example ${CUI_BRIDGE_ROOT}/bindings/bridge/ex
 target_link_libraries(bridge_sheet_drawer_example PRIVATE cui_bridge)
 cui_warnings(bridge_sheet_drawer_example)
 add_test(NAME bridge_sheet_drawer_example COMMAND bridge_sheet_drawer_example)
+add_executable(bridge_settings_choices_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/settings_choices.c)
+target_link_libraries(bridge_settings_choices_example PRIVATE cui_bridge)
+cui_warnings(bridge_settings_choices_example)
+add_test(NAME bridge_settings_choices_example COMMAND bridge_settings_choices_example)
 add_executable(test_bridge_notification_action ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_notification_action.c)
 target_link_libraries(test_bridge_notification_action PRIVATE cui cui_software)
 cui_warnings(test_bridge_notification_action)

@@ -156,6 +156,11 @@ Existing validation captures a nonzero selection only for a live direct child. A
 
 The enqueue count and final-state aggregation remain unchanged. List can enqueue the same selected Item again on activation. Select's existing final comparison can suppress a complete frame that returns to its initial item; direct C's newer per-transition observer does not cause bridge records to appear. Delayed delivery preserves the captured generation after selected-item removal/reuse; it never resolves a historical slot to a replacement. Origin-staleness cleanup remains the existing poll policy.
 
+Retained C Settings Select fields also use this projection for a selected
+option and for the value restored by Reset. The change origin is the Select
+field and the payload owns the copied option handle. A closed menu alone
+produces no selection record. [Settings field guide](SETTINGS.md#add-a-dropdown-to-retained-settings)
+
 All five language builders support typed owner callbacks for these controls.
 Retained C uses manual typed polling.
 [Python deployment review](BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md#handle-applied-selection) ·
@@ -166,7 +171,7 @@ Retained C uses manual typed polling.
 Menu and DropdownButton Item activations have their own opt-in category.
 ComboBox and Command each have a category for query and selection reasons.
 Tree has a separate category for net selection and branch expansion.
-Carousel, Sidebar, Dock and Settings retain LEGACY.
+Carousel, Sidebar, Dock and Settings page navigation retain LEGACY.
 
 ## Named Dialog action activations
 

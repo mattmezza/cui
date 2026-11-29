@@ -56,6 +56,46 @@ All arrays and state remain alive across frames. Capacity must cover `choice_cou
 
 `cui_menu_popup_paint` supports this composition for other custom triggers. Call the drawing-free `cui_base_menu_tree` once, paint the trigger independently, then call the popup painter with its anchor. The painter does not process events, submit a trigger or mutate action/check values; it registers visible popup row semantics and retains layout/window metrics. Settings uses the shared paint-only Button renderer to avoid duplicate registration. For old descriptors with only `item.popup`, the initialized Choice popup still renders the legacy Select. This fallback retains its prior list appearance and is not the source checked Menu.
 
+## Add a dropdown to retained Settings
+
+Create a `CUI_BRIDGE_SELECT` under a Settings group. Add up to 64 leaf
+`CUI_BRIDGE_ITEM` options. Use `cui_bridge_set_text` on the field and its
+options to set their titles. Their keys provide fallback titles. Set a field
+or option's disabled state with `cui_bridge_set_disabled`. The checked menu
+supports pointer and keyboard selection and skips disabled options.
+
+```c
+cui_bridge_node field, light, dark;
+cui_bridge_node_create(app, group, CUI_BRIDGE_SELECT, "scheme", &field);
+cui_bridge_set_text(app, field, "Color scheme");
+cui_bridge_node_create(app, field, CUI_BRIDGE_ITEM, "Light", &light);
+cui_bridge_node_create(app, field, CUI_BRIDGE_ITEM, "Dark", &dark);
+cui_bridge_set_selected(app, field, light);
+```
+
+The first successful Settings frame captures the selected handle as the reset
+default and freezes the field topology and titles. Call
+`cui_bridge_set_selected` between frames to update the preference silently,
+or pass an empty handle to clear it. `cui_bridge_get_selected` reads the
+current option. `cui_bridge_settings_field_bounds` reads the trigger bounds
+after a layout that shows the field. An open menu closes when the field is
+filtered out or left off the active page.
+
+Enable `CUI_BRIDGE_VALUE_SELECTION_V1` to observe copied option handles in
+the retained event queue. User selection and reset record the applied value.
+The in-panel Reset affects matching fields. An explicit
+`cui_bridge_settings_reset_page` restores the whole page. Both report each
+eligible field, even if its current value already matches the captured default.
+The language builders expose ordinary Select. Mounting it within Settings is
+available through retained C.
+
+Build the runnable preferences app with
+`cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON` and
+`cmake --build build --target bridge_settings_choices_example`. Run
+`./build/bridge_settings_choices_example` to exercise selection and reset
+headlessly. To open a window manually with an SDL-enabled build, pass
+`--native /path/to/font.ttf`. [Example source](../bindings/bridge/examples/settings_choices.c)
+
 ## Remaining source gaps
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. The scrollable Menu window does not yet paint a source scrollbar. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.

@@ -6805,6 +6805,7 @@
       "public_header": "include/cui/cui_choice.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_settings_select.c",
         "tests/unit/test_choice.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_choice_sizes.c"
@@ -6820,6 +6821,18 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C checked Settings dropdown fields",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#add-a-dropdown-to-retained-settings"
+          ],
+          "limitations": [
+            "Dedicated Settings Select composition in the language builders remains open."
+          ]
+        },
         {
           "name": "accessibility focus and targeted option activation",
           "status": "tested",
@@ -8919,6 +8932,7 @@
       "public_header": "include/cui/cui_settings.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/unit/test_bridge_settings_select.c",
         "tests/unit/test_settings.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_input_layout.c"
@@ -8934,6 +8948,18 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C checked Settings dropdown fields",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#add-a-dropdown-to-retained-settings"
+          ],
+          "limitations": [
+            "Dedicated Settings Select composition in the language builders remains open."
+          ]
+        },
         {
           "name": "grouped settings and filtered reset",
           "status": "tested",

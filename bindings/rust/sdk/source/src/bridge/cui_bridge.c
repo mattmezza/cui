@@ -178,6 +178,18 @@ struct bridge_dock_owned {
     cui_bridge_node_record *node;
     bool initialized;
 };
+enum { BRIDGE_SETTINGS_CHOICE_LIMIT = 64 };
+typedef struct {
+    cui_bridge_node_record *field;
+    cui_settings_dropdown_state dropdown;
+    cui_id selected;
+    size_t count;
+    uint32_t slots[BRIDGE_SETTINGS_CHOICE_LIMIT];
+    cui_choice_item choices[BRIDGE_SETTINGS_CHOICE_LIMIT];
+    cui_menu_entry entries[BRIDGE_SETTINGS_CHOICE_LIMIT];
+    bool checked[BRIDGE_SETTINGS_CHOICE_LIMIT];
+} bridge_settings_select;
+
 struct bridge_settings_owned {
     cui_settings_state state;
     cui_settings_page_state page_state[8];
@@ -187,12 +199,15 @@ struct bridge_settings_owned {
     uint32_t page_slots[8], group_slots[32], field_slots[128];
     uint8_t field_pages[128], field_groups[128], field_items[128];
     char *defaults[128];
+    bridge_settings_select *selects[128];
+    uint64_t last_frame;
     uint32_t page_count, group_count, field_count;
     char query[257];
     cui_bridge_node_record *node;
     bool initialized;
 };
 static void bridge_change(cui_bridge_app *app, uint32_t slot);
+static bool bridge_inside_settings(const cui_bridge_app *, const cui_bridge_node_record *);
 static void bridge_settings_field_change(void *user) {
     cui_bridge_node_record *field = user;
     bridge_change(field->owner, field->own_slot);
@@ -1562,8 +1577,10 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
         free(node->dock);
     }
     if (node->settings) {
-        for (size_t i = 0; i < 128; i++)
+        for (size_t i = 0; i < 128; i++) {
             free(node->settings->defaults[i]);
+            free(node->settings->selects[i]);
+        }
         free(node->settings);
     }
     node->disclosure_config = NULL;
@@ -2324,7 +2341,18 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             app->nodes[p->parent].kind == CUI_BRIDGE_ITEM &&
             app->nodes[app->nodes[p->parent].parent].kind == CUI_BRIDGE_SETTINGS &&
             kind != CUI_BRIDGE_SWITCH && kind != CUI_BRIDGE_CHECKBOX && kind != CUI_BRIDGE_INPUT &&
-            kind != CUI_BRIDGE_NUMBER_INPUT)
+            kind != CUI_BRIDGE_NUMBER_INPUT && kind != CUI_BRIDGE_SELECT)
+            return CUI_BRIDGE_INVALID_STATE;
+        if (p->kind == CUI_BRIDGE_SELECT && bridge_inside_settings(app, p)) {
+            if (kind != CUI_BRIDGE_ITEM)
+                return CUI_BRIDGE_INVALID_STATE;
+            size_t count = 0;
+            for (uint32_t child = p->first_child; child; child = app->nodes[child].next_sibling)
+                if (++count == BRIDGE_SETTINGS_CHOICE_LIMIT)
+                    return CUI_BRIDGE_CAPACITY;
+        }
+        if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
+            app->nodes[p->parent].kind == CUI_BRIDGE_SELECT && bridge_inside_settings(app, p))
             return CUI_BRIDGE_INVALID_STATE;
         if (p->kind == CUI_BRIDGE_ITEM && p->parent &&
             (app->nodes[p->parent].kind == CUI_BRIDGE_TREE ||
@@ -6105,12 +6133,14 @@ cui_bridge_status cui_bridge_set_selected(cui_bridge_app *app, cui_bridge_node g
         node->kind != CUI_BRIDGE_TREE && node->kind != CUI_BRIDGE_CAROUSEL &&
         node->kind != CUI_BRIDGE_SIDEBAR)
         return CUI_BRIDGE_INVALID_STATE;
+    bool redraw = node->kind == CUI_BRIDGE_SIDEBAR ||
+                  (node->kind == CUI_BRIDGE_SELECT && bridge_inside_settings(app, node));
     if (!item.slot && !item.generation) {
         if (node->kind == CUI_BRIDGE_CAROUSEL &&
             bridge_carousel_slide_at_or_after(app, node->first_child))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         node->value = 0;
-        if (node->kind == CUI_BRIDGE_SIDEBAR)
+        if (redraw)
             cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
@@ -6120,7 +6150,7 @@ cui_bridge_status cui_bridge_set_selected(cui_bridge_app *app, cui_bridge_node g
     if (child->kind != CUI_BRIDGE_ITEM || !bridge_is_selected_item(app, node, item.slot))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->value = item.slot;
-    if (node->kind == CUI_BRIDGE_SIDEBAR)
+    if (redraw)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -12134,6 +12164,57 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
             }
     }
 }
+static void bridge_settings_select_change(void *user) {
+    bridge_settings_select *select = user;
+    cui_bridge_node_record *field = select->field;
+    field->value = 0;
+    for (size_t i = 0; i < select->count; i++)
+        if (select->choices[i].id == select->selected) {
+            field->value = select->slots[i];
+            break;
+        }
+    bridge_settings_field_change(field);
+}
+
+static cui_bridge_status bridge_settings_select_init(cui_bridge_app *app,
+                                                     cui_bridge_node_record *field,
+                                                     cui_setting_item *item,
+                                                     bridge_settings_select **out) {
+    bridge_settings_select *select = calloc(1, sizeof *select);
+    if (!select)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    select->field = field;
+    for (uint32_t slot = field->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        if (select->count == BRIDGE_SETTINGS_CHOICE_LIMIT) {
+            free(select);
+            return CUI_BRIDGE_CAPACITY;
+        }
+        const cui_bridge_node_record *child = &app->nodes[slot];
+        size_t i = select->count++;
+        select->slots[i] = slot;
+        select->choices[i] = (cui_choice_item){
+            .id = child->id, .label = cui_string(child->text[0] ? child->text : child->key)};
+        if (field->value == slot)
+            select->selected = child->id;
+    }
+    if (!cui_settings_dropdown_init(&select->dropdown, field->choice_popup.overlay.id,
+                                    select->entries, select->checked, select->count)) {
+        free(select);
+        return CUI_BRIDGE_CORE_ERROR;
+    }
+    item->kind = CUI_SETTING_DROPDOWN;
+    item->choices = select->choices;
+    item->choice_count = select->count;
+    item->choice = &select->selected;
+    item->default_choice = select->selected;
+    item->dropdown_state = &select->dropdown;
+    item->dropdown_scrollable = true;
+    item->on_change = bridge_settings_select_change;
+    item->user = select;
+    *out = select;
+    return CUI_BRIDGE_OK;
+}
+
 static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
                                    cui_bridge_node_record *node) {
     bridge_settings_owned *owned = node->settings;
@@ -12141,6 +12222,8 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
         for (uint32_t i = 0; i < owned->field_count; i++) {
             free(owned->defaults[i]);
             owned->defaults[i] = NULL;
+            free(owned->selects[i]);
+            owned->selects[i] = NULL;
         }
         owned->page_count = owned->group_count = owned->field_count = 0;
         for (uint32_t pslot = node->first_child; pslot; pslot = app->nodes[pslot].next_sibling) {
@@ -12224,6 +12307,13 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
                                                                     .has_maximum = true,
                                                                     .step = field->step};
                         item->default_number = field->value;
+                    } else if (field->kind == CUI_BRIDGE_SELECT) {
+                        cui_bridge_status status =
+                            bridge_settings_select_init(app, field, item, &owned->selects[f]);
+                        if (status != CUI_BRIDGE_OK) {
+                            app->frame_error = status;
+                            return;
+                        }
                     } else {
                         app->frame_error = CUI_BRIDGE_INVALID_STATE;
                         return;
@@ -12238,9 +12328,20 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
         }
         node->value = owned->page_slots[0];
     }
+    const bool omitted = owned->last_frame && owned->last_frame != app->last_core_frame - 1;
+    owned->last_frame = app->last_core_frame;
     for (uint32_t i = 0; i < owned->field_count; i++) {
         cui_bridge_node_record *field = &app->nodes[owned->field_slots[i]];
         owned->items[i].disabled = field->disabled;
+        bridge_settings_select *select = owned->selects[i];
+        if (select) {
+            if (omitted && select->dropdown.menu.overlay.open)
+                cui_menu_tree_init(&select->dropdown.menu, select->dropdown.menu.overlay.id);
+            uint32_t selected = (uint32_t)field->value;
+            select->selected = selected ? app->nodes[selected].id : 0;
+            for (size_t j = 0; j < select->count; j++)
+                select->choices[j].disabled = app->nodes[select->slots[j]].disabled;
+        }
         if (field->kind == CUI_BRIDGE_NUMBER_INPUT)
             owned->items[i].number_options = (cui_number_options){.minimum = field->minimum,
                                                                   .maximum = field->maximum,
@@ -12266,6 +12367,13 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
         return;
     }
     owned->initialized = true;
+    for (uint32_t i = 0; i < owned->field_count; i++) {
+        bridge_settings_select *select = owned->selects[i];
+        if (select && select->dropdown.menu.overlay.open &&
+            (owned->field_pages[i] != owned->state.selected_page ||
+             !cui_setting_item_matches(&owned->items[i], options.query)))
+            cui_menu_tree_init(&select->dropdown.menu, select->dropdown.menu.overlay.id);
+    }
     if (owned->state.selected_page < owned->page_count) {
         uint32_t selected = owned->page_slots[owned->state.selected_page];
         if ((uint32_t)node->value != selected) {

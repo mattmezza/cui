@@ -553,6 +553,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_model_part_bounds_v1(cui_brid
                                                                         uint32_t part,
                                                                         cui_bridge_rect *out);
 
+/* A Settings group accepts Select with up to 64 leaf Items. Use set_selected
+ * and get_selected on the field. The first admitted Settings frame captures
+ * its default, and edits and resets use the ordinary Select Change record. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_set_query(cui_bridge_app *,
                                                                cui_bridge_node settings,
                                                                const char *query_utf8);

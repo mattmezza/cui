@@ -285,6 +285,8 @@ subsets keep their compatibility checks and documented limitations.
    [Rust release draft](docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md#handle-applied-text-changes)
    RadioGroup, Tabs, Select, List and Stepper have typed manual polling.
    All five language builders also support typed owner callbacks after step.
+   Retained C Settings can mount checked Select fields with typed changes and
+   reset to the original option. [Preferences example](docs/SETTINGS.md#add-a-dropdown-to-retained-settings)
    List, Select and styled Combobox accept focus and activation on an enabled
    option through the C accessibility action path. Flat and hierarchical
    menus target the requested row, and both DropdownButton Link controls accept

@@ -211,7 +211,9 @@ FIFO. Retained C uses the typed poll.
 and all five language bindings. The builders support post-step callbacks
 and manual typed polling over the same queue. Existing aggregate Change
 delivery continues.
-Sidebar, Dock, Settings and other unaudited values retain their existing tags.
+Retained Settings Select fields expose applied and reset values through
+SELECTION. Page navigation, Sidebar, Dock and other unaudited producers
+retain their existing tags. [Settings dropdown guide](../SETTINGS.md#add-a-dropdown-to-retained-settings)
 [Picker contract](../BRIDGE_VALUE_NOTIFICATIONS.md#typed-picker-changes)
 Retained C Input and InputGroup can opt into masking with typed and legacy
 queue redaction. Settings and the foreign language builders use the plain

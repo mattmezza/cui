@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Settings supports checked dropdowns with typed selection changes
+  and reset to the original preference. The preferences example runs headlessly
+  or in a native window.
+
 - Retained C Sheet can keep an unsaved draft open while built-in dismissal
   queues typed requests. The drawer example demonstrates Apply, Discard,
   and a separate completed Close after exit motion.

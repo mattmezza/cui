@@ -1215,6 +1215,10 @@ The setter also covers retained boolean controls, RadioGroup, text and numeric
 fields, InputGroup, Form, Settings, Toolbar, Tag, DescriptionList and linear
 Progress. Toolbar child controls keep their own sizes. Size built-in Settings fields through
 the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
+For a retained C Settings dropdown, add a Select field with leaf Item options.
+Set the default with `cui_bridge_set_selected` before the first frame. Reset
+restores that handle. Enable typed SELECTION polling for the field.
+See `docs/SETTINGS.md#add-a-dropdown-to-retained-settings`.
 For retained Table, use the same size setter and
 `cui_bridge_table_set_row_style_v1` for copied header, body and alternate
 backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or

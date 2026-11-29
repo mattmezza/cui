@@ -1934,8 +1934,9 @@
       ],
       "state_ownership": "Caller retains cui_choice_popup, selected cui_id and item array.",
       "interaction": "Returns selection change; choice content/render callbacks customize presentation.",
-      "usage": "Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.",
+      "usage": "Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.",
       "docs": [
+        "docs/SETTINGS.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_JS.md",
         "docs/BRIDGE_VALUE_NOTIFICATIONS_GO.md",
@@ -2578,6 +2579,9 @@
         "cui_settings",
         "cui_settings_events",
         "cui_settings_reset_page_events",
+        "cui_bridge_settings_reset_page",
+        "cui_bridge_settings_field_bounds",
+        "cui_bridge_set_selected",
         "cui_bridge_set_design_size"
       ],
       "state_types": [
@@ -2586,7 +2590,7 @@
       ],
       "state_ownership": "Caller retains page state/workspace, descriptors and actual setting values.",
       "interaction": "cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.",
-      "usage": "Initialize page/query storage; submit descriptors and implement each setting through its render/dirty/reset functions.",
+      "usage": "Initialize page/query storage; submit descriptors and implement each setting through its render/dirty/reset functions. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default.",
       "docs": [
         "docs/SETTINGS.md",
         "docs/SETTINGS_EVENTS.md",

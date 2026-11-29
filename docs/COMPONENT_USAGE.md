@@ -816,7 +816,7 @@ Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum b
 
 **Interaction:** Returns selection change; choice content/render callbacks customize presentation.
 
-**Usage:** Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go.
+**Usage:** Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.
 
 API: `cui_select`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -1059,7 +1059,7 @@ API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_event
 
 **Interaction:** cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.
 
-**Usage:** Initialize page/query storage; submit descriptors and implement each setting through its render/dirty/reset functions.
+**Usage:** Initialize page/query storage; submit descriptors and implement each setting through its render/dirty/reset functions. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default.
 
 API: `cui_settings_state_init`, `cui_settings`. [Public header](../include/cui/cui_settings.h); [guide](SETTINGS.md).
 

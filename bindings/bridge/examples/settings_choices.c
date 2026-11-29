@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: MIT */
+#include <cui/cui_bridge.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node field;
+    unsigned changes;
+} preferences;
+
+static void check(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key) {
+    cui_bridge_node node;
+    check(cui_bridge_node_create(app, parent, kind, key, &node));
+    return node;
+}
+
+static cui_bridge_status after_step(void *user) {
+    preferences *p = user;
+    cui_bridge_notification_v1 notice;
+    uint32_t required;
+    char event_text[1];
+    for (;;) {
+        cui_bridge_status status = cui_bridge_poll_value_notification_v1(
+            p->app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1, &notice, event_text,
+            sizeof event_text, &required);
+        if (status == CUI_BRIDGE_EMPTY)
+            return CUI_BRIDGE_OK;
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        if (notice.node.slot != p->field.slot || notice.node.generation != p->field.generation ||
+            notice.payload_kind != CUI_BRIDGE_PAYLOAD_SELECTION)
+            continue;
+        p->changes++;
+        if (!notice.payload.selected.slot) {
+            puts("Indentation: no selection");
+            continue;
+        }
+        char label[32];
+        status =
+            cui_bridge_get_text(p->app, notice.payload.selected, label, sizeof label, &required);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        printf("Indentation: %s\n", label);
+    }
+}
+
+static void click(preferences *p, cui_bridge_rect bounds) {
+    float x = bounds.x + bounds.width * .5f, y = bounds.y + bounds.height * .5f;
+    check(cui_bridge_queue_pointer(p->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    check(cui_bridge_queue_pointer(p->app, CUI_BRIDGE_POINTER_UP, x, y));
+    check(cui_bridge_step(p->app, .016f));
+    check(after_step(p));
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1)
+        return EXIT_FAILURE;
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                        .title_utf8 = "Editor preferences",
+                                        .font_path_utf8 = font,
+                                        .width = 720,
+                                        .height = 480};
+    cui_bridge_status status;
+    preferences p = {.app = cui_bridge_create(&options, &status)};
+    check(status);
+
+    cui_bridge_node root = add(p.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(p.app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(p.app, settings, CUI_BRIDGE_ITEM, "Editor");
+    cui_bridge_node group = add(p.app, page, CUI_BRIDGE_ITEM, "Formatting");
+    p.field = add(p.app, group, CUI_BRIDGE_SELECT, "Indentation");
+    cui_bridge_node two = add(p.app, p.field, CUI_BRIDGE_ITEM, "Two spaces");
+    cui_bridge_node four = add(p.app, p.field, CUI_BRIDGE_ITEM, "Four spaces");
+    cui_bridge_node tabs = add(p.app, p.field, CUI_BRIDGE_ITEM, "Tabs");
+    check(cui_bridge_set_text(p.app, two, "Two spaces"));
+    check(cui_bridge_set_text(p.app, four, "Four spaces"));
+    check(cui_bridge_set_text(p.app, tabs, "Tabs"));
+    check(cui_bridge_set_selected(p.app, p.field, two));
+
+    if (font) {
+        check(cui_bridge_run(p.app, after_step, &p));
+    } else {
+        check(cui_bridge_step(p.app, .016f));
+        check(cui_bridge_step(p.app, .016f));
+        cui_bridge_rect trigger, option;
+        check(cui_bridge_settings_field_bounds(p.app, settings, p.field, &trigger));
+        click(&p, trigger);
+        check(cui_bridge_node_bounds(p.app, four, &option));
+        click(&p, option);
+        check(cui_bridge_settings_reset_page(p.app, settings, page));
+        check(after_step(&p));
+        cui_bridge_node selected;
+        check(cui_bridge_get_selected(p.app, p.field, &selected));
+        if (p.changes != 2 || selected.slot != two.slot || selected.generation != two.generation)
+            status = CUI_BRIDGE_CORE_ERROR;
+    }
+    cui_bridge_destroy(p.app);
+    return status == CUI_BRIDGE_OK ? EXIT_SUCCESS : EXIT_FAILURE;
+}

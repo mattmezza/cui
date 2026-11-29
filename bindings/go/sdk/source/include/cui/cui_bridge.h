@@ -787,6 +787,23 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_cell_style_v1(
  * EMPTY means no override. Errors and EMPTY leave the output unchanged. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_cell_style_v1(
     cui_bridge_app *, cui_bridge_node cell, cui_bridge_table_cell_style_v1 *);
+typedef cui_bridge_table_cell_style_v1 cui_bridge_table_part_style_v1;
+enum {
+    CUI_BRIDGE_TABLE_PART_STYLE_BACKGROUND_V1 = CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1,
+    CUI_BRIDGE_TABLE_PART_STYLE_BORDER_V1 = CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1,
+    CUI_BRIDGE_TABLE_PART_STYLE_CORNERS_V1 = CUI_BRIDGE_TABLE_CELL_STYLE_CORNERS_V1,
+    CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1 = CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1
+};
+/* Copy or query a V1 style on a static Table, section, row, cell or caption.
+ * Same ownership, record, validation and reset rules as the cell API. Padding
+ * remains cell-only. An explicit section fill backs rows without a configured
+ * row fill. TEXT inherits through table, section and row to built-in labels;
+ * a cell TEXT override applies to its fallback label. Caption TEXT overrides
+ * an authored table TEXT, otherwise the caption uses the theme's muted color. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_part_style_v1(
+    cui_bridge_app *, cui_bridge_node part, const cui_bridge_table_part_style_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_part_style_v1(
+    cui_bridge_app *, cui_bridge_node part, cui_bridge_table_part_style_v1 *);
 /* Create one retained Row for the passive contents of a Table cell Item.
  * Add Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image descendants.
  * Paint is clipped to the aligned cell content area and is inert. The Item

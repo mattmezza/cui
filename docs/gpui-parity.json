@@ -10689,7 +10689,7 @@
         "Real themed rows/cells, static header/body/footer sections, captions and validated spans plus associated data-table behavior tested. Exhaustive alignment/sizing/style composition and complete upstream scope remain pending.",
         "Named and indexed Table parts, semantic column spans, cell-level paint and physical insets, and all 14 design row/cell sizes are tested. Immediate child typography remains host-owned. Dedicated Table palette tokens, exact flex behavior and expanded retained composition remain open. See TABLE_BEHAVIOR.md.",
         "Static Table is passive in the frozen scope. Interactive selection, sorting, column management and intrinsic keyboard navigation belong to DataTable.",
-        "Retained C supports fixed widths, weighted growth, bounded column spans, and copied paints and insets on cell Items. Retained C also supports inert heading and body cell composition with caller-supplied accessible names. Retained C supports explicit Header, Body and Footer groups and a text-only caption below the grid. Interactive retained cell children, section paint overrides, and assistive-technology acceptance remain open."
+        "Retained C supports fixed widths, weighted growth, bounded column spans, and copied paints and insets on cell Items. Retained C also supports inert heading and body cell composition with caller-supplied accessible names. Retained C supports explicit Header, Body and Footer groups and a text-only caption below the grid. Immediate and retained C support part paint. Interactive retained cell children and assistive-technology acceptance remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10738,6 +10738,17 @@
             "bindings/bridge/examples/table_summary.c"
           ],
           "scope": "Immediate and retained C apply physical padding, fill, physical border widths and individual corners to the assigned cell, including spans. Retained C applies a copied label color. Headless tests check pixel and geometry effects, clipping-compatible insets, resets and stable semantics."
+        },
+        {
+          "name": "independent root, section, row and caption paint",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table_selection_contracts.c",
+            "tests/unit/test_bridge_table_row_style.c",
+            "tests/web/test_table_selection_contracts.py",
+            "bindings/bridge/examples/table_summary.c"
+          ],
+          "scope": "Immediate and retained C override part fill, physical borders and corner radii. Retained C copies each style and inherits text color within the table. Tests cover transparent fills, precedence, validation, resets and stable geometry and semantics."
         },
         {
           "name": "column spans in immediate and retained C",

@@ -10,6 +10,10 @@
   its accessible name. The review queue and WASM gallery show a merged
   summary row in the Footer.
 
+- Immediate and retained C can style a static Table's root, groups, rows and
+  caption. Retained text colors inherit within the table. The C review queue
+  and gallery show section paint and per-cell styling in the same grid.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

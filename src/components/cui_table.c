@@ -19,9 +19,16 @@ static bool table_dimension_valid(float value) {
 static bool table_name_valid(cui_str name) {
     return !name.length || name.data;
 }
+static void table_apply_style(cui_box *, const cui_table_cell_style_v1 *);
+
 bool cui_table_begin_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_table_basic_options o) {
+    return cui_table_begin_styled_v1(ui, id, t, o, NULL);
+}
+bool cui_table_begin_styled_v1(cui_context *ui, cui_id id, const cui_theme *t,
+                               cui_table_basic_options o, const cui_table_part_style_v1 *style) {
     if (!ui || !t || !id || !table_dimension_valid(o.width) ||
-        !table_name_valid(o.accessible_name) || o.row_count > INT_MAX || o.column_count > INT_MAX)
+        !table_name_valid(o.accessible_name) || o.row_count > INT_MAX || o.column_count > INT_MAX ||
+        !cui_table_part_style_valid_v1(style))
         return false;
     cui_interact(ui, id, CUI_ROLE_TABLE,
                  o.accessible_name.length ? o.accessible_name : cui_string("Table"), false, false,
@@ -29,12 +36,13 @@ bool cui_table_begin_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
     cui_set_tab_stop(ui, id, false);
     cui_set_semantic_details(
         ui, id, (cui_semantic_details){.row_count = o.row_count, .column_count = o.column_count});
-    cui_begin_box(ui, id,
-                  (cui_box){.width = o.width,
-                            .background = t->surface,
-                            .border = t->border,
-                            .border_width = 1,
-                            .radius = t->radius});
+    cui_box box = {.width = o.width,
+                   .background = t->surface,
+                   .border = t->border,
+                   .border_width = 1,
+                   .radius = t->radius};
+    table_apply_style(&box, style);
+    cui_begin_box(ui, id, box);
     return true;
 }
 bool cui_table_begin_cell_ex(cui_context *ui, cui_id id, const cui_theme *t,
@@ -62,7 +70,12 @@ bool cui_table_cell_style_valid_v1(const cui_table_cell_style_v1 *style) {
                                    style->corners.bottom_left, style->corners.bottom_right}));
 }
 
-static void table_style_cell(cui_box *box, const cui_table_cell_style_v1 *style) {
+bool cui_table_part_style_valid_v1(const cui_table_part_style_v1 *style) {
+    return (!style || !(style->fields & CUI_TABLE_CELL_STYLE_PADDING_V1)) &&
+           cui_table_cell_style_valid_v1(style);
+}
+
+static void table_apply_style(cui_box *box, const cui_table_cell_style_v1 *style) {
     if (!style || !style->fields)
         return;
     /* Zero dimensions use FIT. Leave room for both maximum edges on that axis. */
@@ -125,7 +138,7 @@ bool cui_table_begin_cell_styled_v1(cui_context *ui, cui_id id, const cui_theme 
                    .clip = true,
                    .align_x = align(o.align),
                    .align_y = CUI_ALIGN_CENTER};
-    table_style_cell(&box, style);
+    table_apply_style(&box, style);
     cui_begin_box(ui, id, box);
     return true;
 }
@@ -145,8 +158,8 @@ void cui_table_begin_row(cui_context *ui, cui_id id, const cui_theme *t, float h
                          bool header) {
     cui_table_begin_row_ex(ui, id, t, (cui_table_row_options){.height = height, .header = header});
 }
-void cui_table_begin_row_ex(cui_context *ui, cui_id id, const cui_theme *t,
-                            cui_table_row_options o) {
+static void table_begin_row_paint(cui_context *ui, cui_id id, const cui_theme *t,
+                                  cui_table_row_options o, const cui_table_part_style_v1 *style) {
     if (!ui || !t)
         return;
     cui_interact(ui, id, CUI_ROLE_ROW,
@@ -162,25 +175,34 @@ void cui_table_begin_row_ex(cui_context *ui, cui_id id, const cui_theme *t,
         if (cui_design_measure(o.design_size, t->font_size / 16, &metrics))
             o.height = metrics.control_height;
     }
-    cui_begin_box(ui, id,
-                  (cui_box){.height = o.height,
-                            .row = true,
-                            .background = o.custom_background ? o.background
-                                          : o.header          ? t->background
-                                                              : t->surface});
+    cui_box box = {.height = o.height,
+                   .row = true,
+                   .background = o.custom_background ? o.background
+                                 : o.header          ? t->background
+                                                     : t->surface};
+    table_apply_style(&box, style);
+    cui_begin_box(ui, id, box);
+}
+void cui_table_begin_row_ex(cui_context *ui, cui_id id, const cui_theme *t,
+                            cui_table_row_options o) {
+    table_begin_row_paint(ui, id, t, o, NULL);
 }
 bool cui_table_begin_row_checked(cui_context *ui, cui_id id, const cui_theme *t,
                                  cui_table_row_options o) {
+    return cui_table_begin_row_styled_v1(ui, id, t, o, NULL);
+}
+bool cui_table_begin_row_styled_v1(cui_context *ui, cui_id id, const cui_theme *t,
+                                   cui_table_row_options o, const cui_table_part_style_v1 *style) {
     if (!ui || !t || !id || !table_dimension_valid(o.height) || !table_name_valid(o.name) ||
         o.row_index > INT_MAX || o.design_size < CUI_DESIGN_INHERIT ||
-        o.design_size > CUI_DESIGN_9XL || o.parent == id)
+        o.design_size > CUI_DESIGN_9XL || o.parent == id || !cui_table_part_style_valid_v1(style))
         return false;
     if (o.design_size != CUI_DESIGN_INHERIT) {
         cui_design_metrics metrics;
         if (!cui_design_measure(o.design_size, t->font_size / 16, &metrics))
             return false;
     }
-    cui_table_begin_row_ex(ui, id, t, o);
+    table_begin_row_paint(ui, id, t, o, style);
     return true;
 }
 void cui_table_begin_cell(cui_context *ui, cui_id id, float width, float height,
@@ -198,8 +220,9 @@ void cui_table_begin_cell(cui_context *ui, cui_id id, float width, float height,
 void cui_table_end(cui_context *ui) {
     cui_end_box(ui);
 }
-void cui_table_begin_section(cui_context *ui, cui_id id, const cui_theme *t,
-                             cui_table_section section) {
+static void table_begin_section_paint(cui_context *ui, cui_id id, const cui_theme *t,
+                                      cui_table_section section,
+                                      const cui_table_part_style_v1 *style) {
     if (!ui || !t)
         return;
     cui_interact(ui, id, CUI_ROLE_ROWGROUP,
@@ -208,11 +231,24 @@ void cui_table_begin_section(cui_context *ui, cui_id id, const cui_theme *t,
                                                                   : "Table body"),
                  false, false, 0);
     cui_set_tab_stop(ui, id, false);
-    cui_begin_box(
-        ui, id,
-        (cui_box){.background = section == CUI_TABLE_SECTION_HEADER ? t->background : t->surface,
-                  .border = t->border,
-                  .border_width = section == CUI_TABLE_SECTION_FOOTER ? 1 : 0});
+    cui_box box = {.background = section == CUI_TABLE_SECTION_HEADER ? t->background : t->surface,
+                   .border = t->border,
+                   .border_width = section == CUI_TABLE_SECTION_FOOTER ? 1 : 0};
+    table_apply_style(&box, style);
+    cui_begin_box(ui, id, box);
+}
+void cui_table_begin_section(cui_context *ui, cui_id id, const cui_theme *t,
+                             cui_table_section section) {
+    table_begin_section_paint(ui, id, t, section, NULL);
+}
+bool cui_table_begin_section_styled_v1(cui_context *ui, cui_id id, const cui_theme *t,
+                                       cui_table_section section,
+                                       const cui_table_part_style_v1 *style) {
+    if (!ui || !t || !id || section < CUI_TABLE_SECTION_HEADER ||
+        section > CUI_TABLE_SECTION_FOOTER || !cui_table_part_style_valid_v1(style))
+        return false;
+    table_begin_section_paint(ui, id, t, section, style);
+    return true;
 }
 void cui_table_begin_head_cell(cui_context *ui, cui_id id, float width, float height,
                                cui_table_align a, cui_str name) {
@@ -235,14 +271,27 @@ bool cui_table_begin_cell_span(cui_context *ui, cui_id id, const float *widths, 
     cui_table_begin_cell(ui, id, width, height, a);
     return true;
 }
-void cui_table_caption(cui_context *ui, cui_id id, const cui_theme *t, cui_str text) {
+static void table_caption_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str text,
+                                const cui_table_part_style_v1 *style) {
     if (!ui || !t)
         return;
     cui_interact(ui, id, CUI_ROLE_LABEL, text, false, false, 0);
     cui_set_tab_stop(ui, id, false);
-    cui_begin_box(ui, id, (cui_box){.height = t->font_size + 12, .padding = 4});
+    cui_box box = {.height = t->font_size + 12, .padding = 4};
+    table_apply_style(&box, style);
+    cui_begin_box(ui, id, box);
     cui_text(ui, text, t->font_size, t->muted);
     cui_end_box(ui);
+}
+void cui_table_caption(cui_context *ui, cui_id id, const cui_theme *t, cui_str text) {
+    table_caption_paint(ui, id, t, text, NULL);
+}
+bool cui_table_caption_styled_v1(cui_context *ui, cui_id id, const cui_theme *t, cui_str text,
+                                 const cui_table_part_style_v1 *style) {
+    if (!ui || !t || !id || !table_name_valid(text) || !cui_table_part_style_valid_v1(style))
+        return false;
+    table_caption_paint(ui, id, t, text, style);
+    return true;
 }
 static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                         cui_table_state *s, cui_table_options o, size_t c, float header) {

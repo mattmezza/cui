@@ -178,7 +178,7 @@ typedef struct {
     bridge_chart_owned *chart;
     bridge_data_table_owned *data_table;
     cui_bridge_table_row_style_v1 *table_row_style;
-    cui_bridge_table_cell_style_v1 *table_cell_style;
+    cui_bridge_table_part_style_v1 *table_part_style;
     bridge_table_columns *table_columns;
     uint32_t table_selection_mode;
     cui_plot_sample *plot_samples;

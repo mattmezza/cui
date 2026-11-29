@@ -684,21 +684,28 @@ for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
 cui_table_end(ui); /* Body section */
 
 cui_id footer = cui_id_from(ui, "files-footer");
-cui_table_begin_section(ui, footer, &theme, CUI_TABLE_SECTION_FOOTER);
-cui_set_semantic_details(ui, footer, (cui_semantic_details){.parent = id});
-cui_id total = cui_id_from(ui, "files-total-row");
-cui_table_begin_row_ex(ui, total, &theme,
-    (cui_table_row_options){.height = 32, .parent = footer, .row_index = 4});
-cui_str summary = cui_string("2 files in this view");
-if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
-    cui_table_begin_cell_spanning_v1(ui, cui_id_from(ui, "files-summary"), &theme,
-        (cui_table_cell_options){.width = span_width, .height = 32,
-            .name = summary, .parent = total, .row_index = 4, .column_index = 1}, 2)) {
-    cui_text(ui, summary, theme.font_size, theme.text);
-    cui_table_end(ui); /* Summary cell */
+const cui_table_part_style_v1 footer_style = {
+    .fields = CUI_TABLE_PART_STYLE_BACKGROUND_V1 | CUI_TABLE_PART_STYLE_BORDER_V1,
+    .background = theme.accent, .border = theme.focus, .border_widths = {.top = 2},
+};
+if (cui_table_begin_section_styled_v1(ui, footer, &theme, CUI_TABLE_SECTION_FOOTER,
+        &footer_style)) {
+    cui_set_semantic_details(ui, footer, (cui_semantic_details){.parent = id});
+    cui_id total = cui_id_from(ui, "files-total-row");
+    cui_table_begin_row_ex(ui, total, &theme,
+        (cui_table_row_options){.height = 32, .parent = footer, .row_index = 4,
+            .custom_background = true}); /* Transparent row over the section fill */
+    cui_str summary = cui_string("2 files in this view");
+    if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
+        cui_table_begin_cell_spanning_v1(ui, cui_id_from(ui, "files-summary"), &theme,
+            (cui_table_cell_options){.width = span_width, .height = 32,
+                .name = summary, .parent = total, .row_index = 4, .column_index = 1}, 2)) {
+        cui_text(ui, summary, theme.font_size, theme.accent_foreground);
+        cui_table_end(ui); /* Summary cell */
+    }
+    cui_table_end(ui); /* Footer row */
+    cui_table_end(ui); /* Footer section */
 }
-cui_table_end(ui); /* Footer row */
-cui_table_end(ui); /* Footer section */
 
 cui_id caption = cui_id_from(ui, "files-caption");
 cui_table_caption(ui, caption, &theme, cui_string("Workspace file review queue"));

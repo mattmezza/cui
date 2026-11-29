@@ -89,6 +89,17 @@ int main(int argc, char **argv) {
                                                "table-footer", &footer));
     require(cui_bridge_table_caption_create_v1(app, table, "table-caption", &caption));
     require(cui_bridge_set_text(app, caption, "Workspace files ready for review"));
+    const cui_bridge_table_part_style_v1 footer_style = {
+        .struct_size = sizeof footer_style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_PART_STYLE_BACKGROUND_V1 |
+                  CUI_BRIDGE_TABLE_PART_STYLE_BORDER_V1 | CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1,
+        .background_rgba = UINT32_C(0x18426aff),
+        .border_rgba = UINT32_C(0x74b9eeff),
+        .border_widths = {0, 0, 2, 0},
+        .text_rgba = UINT32_C(0xffffffff),
+    };
+    require(cui_bridge_table_set_part_style_v1(app, footer, &footer_style));
     (void)row(app, header, "header", "File", "Review", "Changed");
     (void)row(app, body, "outline", "Outline", "Approved", "Today");
     cui_bridge_node draft = row(app, body, "draft", "Draft", "In review", "Yesterday");
@@ -100,23 +111,16 @@ int main(int argc, char **argv) {
     const cui_bridge_table_cell_style_v1 summary_style = {
         .struct_size = sizeof summary_style,
         .schema_version = 1,
-        .fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 |
-                  CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1 |
-                  CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1 | CUI_BRIDGE_TABLE_CELL_STYLE_CORNERS_V1 |
-                  CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1,
+        .fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 | CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1,
         .padding = {16, 4, 2, 2},
         .border_widths = {3, 0, 0, 0},
-        .corners = {0, 8, 0, 8},
-        .background_rgba = UINT32_C(0x18426aff),
         .border_rgba = UINT32_C(0x74b9eeff),
-        .text_rgba = UINT32_C(0xffffffff),
     };
     require(cui_bridge_table_set_cell_style_v1(app, message, &summary_style));
     cui_bridge_node summary_content;
     require(
         cui_bridge_table_cell_content_create_v1(app, message, "summary-content", &summary_content));
     require(cui_bridge_set_gap(app, summary_content, 8));
-    require(cui_bridge_set_text_defaults_v1(app, summary_content, 16, UINT32_C(0xffffffff), 1));
     (void)child(app, summary_content, CUI_BRIDGE_BADGE, "summary-badge", "Review");
     (void)child(app, summary_content, CUI_BRIDGE_LABEL, "summary-label", "1 of 3 files approved");
 

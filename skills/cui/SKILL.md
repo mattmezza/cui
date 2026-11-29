@@ -1090,6 +1090,11 @@ Use `cui_bridge_table_section_create_v1` and
 `cui_bridge_table_caption_create_v1` to make a grouped retained Table with a
 text caption. Choose flat rows or explicit sections. See
 `docs/TABLE.md#group-rows-and-add-a-caption`.
+Use `cui_bridge_table_set_part_style_v1` for copied fill, border, corners and
+text color on each Table part. Use the checked immediate styled begin and
+caption functions for part paint. Padding remains a cell option. See
+`docs/TABLE.md#style-a-table-section-row-or-caption`.
+
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

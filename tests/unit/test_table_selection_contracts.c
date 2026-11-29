@@ -441,6 +441,74 @@ static void assert_cell_fill(cui_context *ui, cui_draw_list draw, cui_id cell, c
     assert(!"Table cell background is missing");
 }
 
+static void static_part_paint(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    const cui_theme theme = cui_theme_light();
+    assert(ui && cui_begin_frame(ui, 260, 220, 0));
+    const cui_table_basic_options table = {.width = 120, .row_count = 2, .column_count = 1};
+    const cui_table_row_options row = {.height = 32, .parent = 2, .row_index = 1};
+    cui_table_part_style_v1 paint = {.fields = CUI_TABLE_CELL_STYLE_PADDING_V1};
+    assert(!cui_table_begin_styled_v1(ui, 10, &theme, table, &paint));
+    assert(!cui_table_begin_section_styled_v1(ui, 11, &theme, CUI_TABLE_SECTION_BODY, &paint));
+    assert(!cui_table_begin_row_styled_v1(ui, 12, &theme, row, &paint));
+    assert(!cui_table_caption_styled_v1(ui, 13, &theme, cui_string("Invalid"), &paint));
+    assert(!cui_table_begin_section_styled_v1(ui, 14, &theme, (cui_table_section)99, NULL));
+    assert(!cui_table_caption_styled_v1(ui, 15, &theme, (cui_str){.length = 1}, NULL));
+
+    const cui_color colors[] = {
+        {11, 49, 83, 255}, {12, 58, 89, 255}, {13, 67, 95, 255}, {14, 76, 99, 255}};
+    paint = (cui_table_part_style_v1){.fields = CUI_TABLE_PART_STYLE_BACKGROUND_V1 |
+                                                CUI_TABLE_PART_STYLE_BORDER_V1 |
+                                                CUI_TABLE_PART_STYLE_CORNERS_V1,
+                                      .background = colors[0],
+                                      .border = {150, 40, 20, 255},
+                                      .border_widths = {0, 1, 0, 2},
+                                      .corners = {4, 0, 0, 0}};
+    assert(cui_table_begin_styled_v1(ui, 1, &theme, table, &paint));
+    paint.background = colors[1];
+    assert(cui_table_begin_section_styled_v1(ui, 2, &theme, CUI_TABLE_SECTION_FOOTER, &paint));
+    cui_set_semantic_details(ui, 2, (cui_semantic_details){.parent = 1});
+    paint.background = colors[2];
+    assert(cui_table_begin_row_styled_v1(ui, 3, &theme, row, &paint));
+    assert(cui_table_begin_cell_ex(
+        ui, 5, &theme,
+        (cui_table_cell_options){
+            .width = 120, .height = 32, .parent = 3, .row_index = 1, .column_index = 1}));
+    cui_table_end(ui);
+    cui_table_end(ui);
+    cui_table_begin_row_ex(ui, 6, &theme,
+                           (cui_table_row_options){.height = 16, .parent = 2, .row_index = 2});
+    cui_table_begin_cell(ui, 7, 120, 16, CUI_TABLE_ALIGN_LEFT);
+    cui_table_end(ui);
+    cui_table_end(ui);
+    cui_table_end(ui);
+    paint.background = colors[3];
+    assert(cui_table_caption_styled_v1(ui, 4, &theme, cui_string("Summary"), &paint));
+    cui_table_end(ui);
+
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    for (size_t i = 0; i < sizeof colors / sizeof colors[0]; ++i)
+        assert_cell_fill(ui, draw, i + 1, colors[i]);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count == 7 && nodes[0].role == CUI_ROLE_TABLE && nodes[1].role == CUI_ROLE_ROWGROUP);
+    assert(nodes[2].role == CUI_ROLE_ROW && nodes[2].details.parent == 2);
+    assert(nodes[3].role == CUI_ROLE_CELL && nodes[6].role == CUI_ROLE_LABEL);
+    size_t borders = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = &draw.commands[i];
+        if (command->type != CUI_DRAW_BORDER || command->color.r != paint.border.r)
+            continue;
+        assert(command->border_edges.right == 1 && command->border_edges.bottom == 2);
+        assert(command->border_edges.left == 0 && command->border_edges.top == 0);
+        assert(command->custom_corners && command->corner_radii.top_left == 4);
+        ++borders;
+    }
+    assert(borders == 4);
+    cui_destroy(ui);
+}
+
 static void striped_cell_fill(void) {
     cui_context *ui = cui_create((cui_config){0});
     cui_table_model *model = cui_table_create(2);
@@ -482,6 +550,7 @@ int main(void) {
     metadata_and_design();
     static_column_spans();
     static_cell_style();
+    static_part_paint();
     selection_mode_policies();
     striped_cell_fill();
     return 0;

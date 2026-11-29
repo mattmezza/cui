@@ -288,6 +288,25 @@ bool cui_table_cell_style_valid_v1(const cui_table_cell_style_v1 *);
 bool cui_table_begin_cell_styled_v1(cui_context *, cui_id, const cui_theme *,
                                     cui_table_cell_options, unsigned column_span,
                                     const cui_table_cell_style_v1 *);
+/* Paint on the existing root, group, row or caption box. Padding is cell-only.
+ * Style is borrowed during the call. NULL or zero fields preserves defaults.
+ * Checked begins require cui_table_end only after a true return. A caption
+ * opens and closes its own box and draws text in the supplied theme's muted color. */
+typedef cui_table_cell_style_v1 cui_table_part_style_v1;
+enum {
+    CUI_TABLE_PART_STYLE_BACKGROUND_V1 = CUI_TABLE_CELL_STYLE_BACKGROUND_V1,
+    CUI_TABLE_PART_STYLE_BORDER_V1 = CUI_TABLE_CELL_STYLE_BORDER_V1,
+    CUI_TABLE_PART_STYLE_CORNERS_V1 = CUI_TABLE_CELL_STYLE_CORNERS_V1
+};
+bool cui_table_part_style_valid_v1(const cui_table_part_style_v1 *);
+bool cui_table_begin_styled_v1(cui_context *, cui_id, const cui_theme *, cui_table_basic_options,
+                               const cui_table_part_style_v1 *);
+bool cui_table_begin_section_styled_v1(cui_context *, cui_id, const cui_theme *, cui_table_section,
+                                       const cui_table_part_style_v1 *);
+bool cui_table_begin_row_styled_v1(cui_context *, cui_id, const cui_theme *, cui_table_row_options,
+                                   const cui_table_part_style_v1 *);
+bool cui_table_caption_styled_v1(cui_context *, cui_id, const cui_theme *, cui_str,
+                                 const cui_table_part_style_v1 *);
 /* Checked row submission; legacy void row_ex retains its normalization contract. */
 bool cui_table_begin_row_checked(cui_context *, cui_id, const cui_theme *, cui_table_row_options);
 void cui_table_end(cui_context *);

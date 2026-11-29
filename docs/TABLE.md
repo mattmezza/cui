@@ -166,6 +166,49 @@ summary. A caption is a text-only Item below the grid and the Table key
 provides the accessible table name. Flat Tables can also have a caption.
 Choose direct rows or explicit sections when creating a Table.
 
+### Style a table, section, row or caption
+
+In immediate C, pass a `cui_table_part_style_v1` to the checked
+`cui_table_begin_styled_v1`, `cui_table_begin_section_styled_v1`,
+`cui_table_begin_row_styled_v1` or `cui_table_caption_styled_v1`.
+Set field flags to override the fill, physical border edges or individual
+corner radii on the submitted box. A section fill is behind its child rows.
+For a row that should reveal that fill, set `custom_background = true` with
+a zero-alpha `background`. Set text colors when drawing your cells. The
+caption draws in the supplied theme's muted color.
+
+In retained C, call `cui_bridge_table_set_part_style_v1` on any static Table
+part. This example styles the Footer group in the review queue.
+
+```c
+const cui_bridge_table_part_style_v1 footer_style = {
+    .struct_size = sizeof footer_style,
+    .schema_version = 1,
+    .fields = CUI_BRIDGE_TABLE_PART_STYLE_BACKGROUND_V1 |
+              CUI_BRIDGE_TABLE_PART_STYLE_BORDER_V1 |
+              CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1,
+    .background_rgba = UINT32_C(0x18426aff),
+    .border_rgba = UINT32_C(0x74b9eeff),
+    .border_widths = {0, 0, 2, 0}, /* L, R, T, B */
+    .text_rgba = UINT32_C(0xffffffff),
+};
+require(cui_bridge_table_set_part_style_v1(app, footer, &footer_style));
+```
+
+Groups paint their authored fill once, including translucent fills. The fill
+backs rows with no authored row background. Header, body and stripe colors
+from the table's row palette paint over it. An explicit row style takes
+precedence over the palette. The root fill is visible wherever descendants
+leave it exposed. Text color inherits from Table to section to row. A cell
+can override the built-in label color. Composed cell content starts with the
+row's color and can set its own text style. A caption can use a local color
+and otherwise uses the Table's authored text color or the theme's muted color.
+
+Part styling preserves the grid and accessible names. Padding is a cell
+option. Pass NULL or zero flags to restore the part's defaults. Read back
+an authored record with `cui_bridge_table_get_part_style_v1`. These dedicated
+helpers are available in C.
+
 ### Set column widths and alignment
 
 Set fixed widths for short values and give growing columns a minimum and a

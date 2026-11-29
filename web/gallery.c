@@ -2814,7 +2814,7 @@ static cui_table_state table_state;
 static cui_table_selection table_selection[64];
 static bool table_pinned, table_actions, table_selection_locked, table_source_sort = true;
 static bool table_story_disabled;
-static bool table_custom_header = true, table_striped = true, table_merged_cells, table_cell_styles;
+static bool table_custom_header = true, table_striped = true, table_merged_cells, table_part_styles;
 typedef enum {
     TABLE_BASIC,
     TABLE_COMPOSED,
@@ -6918,21 +6918,34 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_id section_id = table_id + 50;
         cui_table_begin_section(ui, section_id, &t, CUI_TABLE_SECTION_HEADER);
         cui_set_semantic_details(ui, section_id, (cui_semantic_details){.parent = table_id});
+        bool section_open = true;
+        const cui_table_part_style_v1 footer_style = {
+            .fields = CUI_TABLE_PART_STYLE_BACKGROUND_V1 | CUI_TABLE_PART_STYLE_BORDER_V1,
+            .background = t.accent,
+            .border = t.focus,
+            .border_widths = {.top = 2},
+        };
         for (size_t r = 0; r < 5; r++) {
             const bool footer = r == 4;
+            const bool styled_footer = footer && table_part_styles;
             if (r == 1 || footer) {
                 cui_table_end(ui);
                 section_id++;
-                cui_table_begin_section(ui, section_id, &t,
-                                        footer ? CUI_TABLE_SECTION_FOOTER : CUI_TABLE_SECTION_BODY);
+                cui_table_section kind = footer ? CUI_TABLE_SECTION_FOOTER : CUI_TABLE_SECTION_BODY;
+                section_open = cui_table_begin_section_styled_v1(
+                    ui, section_id, &t, kind, styled_footer ? &footer_style : NULL);
+                if (!section_open)
+                    break;
                 cui_set_semantic_details(ui, section_id,
                                          (cui_semantic_details){.parent = table_id});
             }
             cui_id row_id = table_id + r + 1;
             bool header = r == 0;
             bool custom_background =
-                header ? table_custom_header : !footer && table_striped && r % 2 == 0;
-            cui_color foreground = header && table_custom_header ? t.accent_foreground : t.text;
+                header ? table_custom_header
+                       : styled_footer || (!footer && table_striped && r % 2 == 0);
+            cui_color foreground =
+                ((header && table_custom_header) || styled_footer) ? t.accent_foreground : t.text;
             if (!cui_table_begin_row_checked(
                     ui, row_id, &t,
                     (cui_table_row_options){.height = cell_height,
@@ -6940,7 +6953,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .parent = section_id,
                                             .row_index = (unsigned)r + 1,
                                             .custom_background = custom_background,
-                                            .background = header ? t.accent : t.muted_background}))
+                                            .background = header          ? t.accent
+                                                          : styled_footer ? (cui_color){0}
+                                                                          : t.muted_background}))
                 continue;
             for (size_t c = 0; c < 3;) {
                 cui_id cell_id = table_id + 100 + r * 3 + c;
@@ -6958,7 +6973,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 float cell_width;
                 if (!cui_table_span_width(cell_widths, 3, c, span, &cell_width))
                     break;
-                bool styled = table_cell_styles && r == 1 && c == 1;
+                bool styled = table_part_styles && r == 1 && c == 1;
                 cui_table_cell_style_v1 cell_style = {
                     .fields = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
                               CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1,
@@ -7002,10 +7017,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             }
             cui_table_end(ui);
         }
-        cui_table_end(ui);
-        cui_id caption = table_id + 60;
-        cui_table_caption(ui, caption, &t, cui_string("Workspace file review queue"));
-        cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = table_id});
+        if (section_open) {
+            cui_table_end(ui);
+            cui_id caption = table_id + 60;
+            cui_table_caption(ui, caption, &t, cui_string("Workspace file review queue"));
+            cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = table_id});
+        }
         cui_table_end(ui);
         cui_scrollable_end(ui, scroll_id, &t, &table_composition_scroll, table_scroll);
         break;
@@ -8365,7 +8382,7 @@ void gallery_table_appearance(int custom_header, int striped, int merged_cells, 
     table_custom_header = custom_header != 0;
     table_striped = striped != 0;
     table_merged_cells = merged_cells != 0;
-    table_cell_styles = cell_styles != 0;
+    table_part_styles = cell_styles != 0;
 }
 void gallery_disclosure_options(int mode, int multiple) {
     if (mode >= 0 && mode <= 6 && mode != disclosure_mode) {

@@ -21,13 +21,13 @@ static void *test_malloc(size_t size) {
 
 static float header_font;
 static cui_rect file_label, docs_label, review_label;
-static cui_color docs_color;
+static cui_color docs_color, north_color, south_color, total_color, caption_color;
 static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_color clear) {
     cui_draw_command boxes[192];
     size_t count = 0;
     header_font = 0;
     file_label = docs_label = review_label = (cui_rect){0};
-    docs_color = (cui_color){0};
+    docs_color = north_color = south_color = total_color = caption_color = (cui_color){0};
     for (size_t i = 0; i < draw->count; ++i) {
         const cui_draw_command *command = &draw->commands[i];
         if (command->type == CUI_DRAW_TEXT) {
@@ -42,6 +42,15 @@ static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_c
                 docs_label = command->bounds;
                 docs_color = command->color;
             }
+            if (command->text.length == 5 && !memcmp(command->text.data, "North", 5))
+                north_color = command->color;
+            if (command->text.length == 5 && !memcmp(command->text.data, "South", 5))
+                south_color = command->color;
+            if (command->text.length == 5 && !memcmp(command->text.data, "Total", 5))
+                total_color = command->color;
+            if (command->text.length == 26 &&
+                !memcmp(command->text.data, "Two accounts in all groups", 26))
+                caption_color = command->color;
         } else {
             assert(count < sizeof boxes / sizeof *boxes);
             boxes[count++] = *command;
@@ -503,6 +512,74 @@ static void check_sections(cui_bridge_app *app, cui_bridge_node root) {
     assert(caption_sem->name.length == 26 &&
            !memcmp(caption_sem->name.data, "Two accounts in all groups", 26));
     const cui_id stable_cell = semantic(app, first_cell)->id;
+
+    cui_bridge_table_part_style_v1 part = {
+        .struct_size = sizeof part,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_PART_STYLE_BACKGROUND_V1 | CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1,
+        .background_rgba = UINT32_C(0x000000ff),
+        .text_rgba = UINT32_C(0x7c1020ff),
+    };
+    cui_bridge_table_part_style_v1 got = part;
+    assert(cui_bridge_table_set_part_style_v1(app, root, &part) == CUI_BRIDGE_INVALID_STATE);
+    fail_allocation = true;
+    assert(cui_bridge_table_set_part_style_v1(app, table, &part) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    assert(cui_bridge_table_get_part_style_v1(app, table, &got) == CUI_BRIDGE_EMPTY);
+    assert(got.fields == part.fields && got.text_rgba == part.text_rgba);
+    assert(cui_bridge_table_set_part_style_v1(app, table, &part) == CUI_BRIDGE_OK);
+    part.background_rgba = UINT32_C(0xff000080);
+    part.text_rgba = UINT32_C(0x9f3040ff);
+    assert(cui_bridge_table_set_part_style_v1(app, footer, &part) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_part_style_v1(app, page, &part) == CUI_BRIDGE_OK);
+    part.fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1;
+    assert(cui_bridge_table_set_part_style_v1(app, footer, &part) == CUI_BRIDGE_INVALID_ARGUMENT);
+    part.fields = CUI_BRIDGE_TABLE_PART_STYLE_BORDER_V1;
+    part.border_widths[0] = INFINITY;
+    assert(cui_bridge_table_set_part_style_v1(app, footer, &part) == CUI_BRIDGE_INVALID_ARGUMENT);
+    part.fields = UINT32_C(0x80000000);
+    assert(cui_bridge_table_set_part_style_v1(app, footer, &part) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_get_part_style_v1(app, footer, &got) == CUI_BRIDGE_OK);
+    assert(got.background_rgba == UINT32_C(0xff000080) && got.text_rgba == UINT32_C(0x9f3040ff));
+    assert(cui_bridge_table_get_part_style_v1(app, table, &got) == CUI_BRIDGE_OK);
+    assert(got.background_rgba == UINT32_C(0x000000ff));
+
+    part.fields = CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1;
+    part.text_rgba = UINT32_C(0xbe5060ff);
+    assert(cui_bridge_table_set_part_style_v1(app, second, &part) == CUI_BRIDGE_OK);
+    part.text_rgba = UINT32_C(0xcc7080ff);
+    assert(cui_bridge_table_set_part_style_v1(app, second_cell, &part) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_get_cell_style_v1(app, second_cell, &got) == CUI_BRIDGE_OK);
+    assert(got.text_rgba == part.text_rgba);
+    assert(cui_bridge_table_get_cell_style_v1(app, second, &got) == CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    check_background(app, table, total, (cui_color){128, 0, 0, 255});
+    check_background(app, table, second, bridge_rgba_color(colors.alternate_rgba));
+    assert(north_color.r == 0x7c && total_color.r == 0x9f && south_color.r == 0xbe &&
+           caption_color.r == 0x7c);
+    assert(semantic(app, first_cell)->id == stable_cell && semantic_span(app, summary) == 2);
+
+    part.fields = CUI_BRIDGE_TABLE_PART_STYLE_BACKGROUND_V1;
+    part.background_rgba = UINT32_C(0x123456ff);
+    assert(cui_bridge_table_set_part_style_v1(app, total, &part) == CUI_BRIDGE_OK);
+    part.fields |= CUI_BRIDGE_TABLE_PART_STYLE_TEXT_V1;
+    part.background_rgba = 0;
+    part.text_rgba = UINT32_C(0xec90a0ff);
+    assert(cui_bridge_table_set_part_style_v1(app, caption, &part) == CUI_BRIDGE_OK);
+    step(app);
+    check_background(app, table, total, (cui_color){0x12, 0x34, 0x56, 255});
+    assert(caption_color.r == 0xec);
+    assert(cui_bridge_table_set_part_style_v1(app, caption, NULL) == CUI_BRIDGE_OK);
+    part.fields = 0;
+    assert(cui_bridge_table_set_part_style_v1(app, total, &part) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_get_part_style_v1(app, total, &got) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_table_set_cell_style_v1(app, second_cell, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_get_part_style_v1(app, second_cell, &got) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_table_set_part_style_v1(app, second, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    check_background(app, table, total, (cui_color){128, 0, 0, 255});
+    assert(caption_color.r == 0x7c && south_color.r == 0x9f);
+
     assert(cui_bridge_set_visual_size(app, table, 96, 0) == CUI_BRIDGE_OK);
     step(app);
     assert(fabsf(bounds(app, first).width - 96) < .01f &&

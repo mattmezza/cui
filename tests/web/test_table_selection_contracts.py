@@ -136,16 +136,22 @@ def check_table_cell_style(audit):
     initial = cell_pixel(audit, ready)
     left_neighbor = first_column(audit, 28, 2)
     neighbor_color = cell_pixel(audit, left_neighbor)
+    footer = audit.target('3 files in this view', 28)
+    footer_initial = cell_pixel(audit, footer)
     audit.configure('table-cell-styles', True)
     primary = audit.page.evaluate('''() => [0,1,2,3].map(
         channel => cuiGallery.exports.gallery_theme_channel(2, channel))''')
     assert initial != primary and cell_pixel(audit, ready) == primary
     assert cell_pixel(audit, left_neighbor) == neighbor_color
+    styled_footer = audit.target('3 files in this view', 28)
+    assert styled_footer['id'] == footer['id'] and styled_footer['f'][1:5] == footer['f'][1:5]
+    assert cell_pixel(audit, styled_footer) != footer_initial
     styled = audit.target('Ready', 28, lambda target: target['f'][22:24] == [2, 2])
     assert styled['id'] == ready['id'] and styled['f'][1:5] == ready['f'][1:5]
     assert 'cui_table_begin_cell_styled_v1' in audit.page.locator('#snippet').text_content()
     audit.configure('table-cell-styles', False)
     assert cell_pixel(audit, ready) == initial
+    assert cell_pixel(audit, footer) == footer_initial
 
 
 def check_data_table_appearance(audit):

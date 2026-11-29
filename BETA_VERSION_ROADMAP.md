@@ -4,11 +4,11 @@ Updated: **2026-11-29** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
-The first beta targets C on Linux and the WASM gallery. Finish C component APIs
-and layout first, then verify accessibility and input before Linux native
-reliability. New language binding coverage follows the C, accessibility and
-Linux milestones. Full macOS and Windows acceptance is follow-up. Keep shipped
-binding and platform subsets compatible.
+The first beta targets C on Linux and the WASM gallery. Close C component API,
+layout and typography gaps first. Prioritize accessibility and input next,
+then Linux native reliability. Broader language coverage follows Linux
+reliability. Full macOS and Windows acceptance can follow the first beta.
+Keep shipped binding and platform subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -108,8 +108,9 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
    state and composition in runnable C examples.
 2. **Finish layout and typography.** Verify responsive reflow and text styling
    in composed C applications and the WASM gallery.
-3. **Verify accessibility and input.** Cover keyboard, IME, touch and assistive
-   technology on the supported Linux and browser paths.
+3. **Verify accessibility and input.** Finish semantic and input acceptance
+   before taking on Linux platform reliability. Cover keyboard, IME, touch and
+   assistive technology on the supported Linux and browser paths.
 4. **Finish Linux native reliability.** Verify window lifecycle, live resize,
    rendering and media on Linux.
 5. **Qualify and deliver the first beta.** Publish matching C library, native
@@ -336,7 +337,7 @@ Check reported regressions against the current gallery as each slice lands.
 | 2 | VideoPlayer / Video | The C player and WASM gallery have capability-gated mute and volume, with Chromium proof for keyboard and touch, decoded audio and player-only fullscreen. The optional native FFV1/PCM example applies gain after rendering and passes all 22 private-display/SDL dummy audio checks. Alpha.5 deploys the player. Physical audio and broader codecs remain open. [Player guide](docs/VIDEO_PLAYER.md) · [native sound example](examples/video_player_audio/README.md) |
 | 3 | DataTable | Live updates preserve row position and selection. Private-X11 and headless Chromium cover scrolling, paging and keyboard continuation. C and all five language bindings support opt-in 10,000-row snapshots within a 32 MiB native app budget and runnable 40-row inboxes. Ordinary setters accept 32 rows. Alpha.5 ships the copied snapshots and inbox examples. Immediate C, retained C and the Composed gallery apply physical padding by column key. Private-display tests cover padded cell Buttons, clipped interaction, live column order and budget release. Language helpers and remote adapters remain open. [Column padding](docs/TABLE.md#set-padding-on-one-datatable-column) · [Capacity guide](docs/BRIDGE_COMPONENTS.md#retain-more-than-32-datatable-rows-in-c) |
 | 3 | VirtualList | The WASM gallery has a variable-height **Live inbox** example with copyable C usage. Prepending and resizing above the viewport preserve the first visible item and its offset. Removing it moves the replacement to the top where scroll bounds allow. Alpha.5 deploys the C example. Alpha.9 adds retained C and five-language support for variable heights and order updates with opt-in anchoring. Headless checks include runnable inboxes and the alpha.7 fallback. The integration branch adds retained horizontal layouts, tested with variable widths, live edits, scrolling and the alpha.14 fallback. Retained cross-axis scrolling, host measurement and physical accessibility remain open. [Live update guide](docs/VIRTUAL_LIST.md#preserve-position-during-live-updates) |
-| 3 | Table | Alpha.5 deploys independent header backgrounds and alternating rows. Retained C adds shared row sizes, copied backgrounds, fixed and flexible column widths and independent heading and body alignment. Immediate and retained C span adjacent columns in headings and body cells. Both C APIs style individual cell insets, fills, borders and corners. Headless Chromium verifies responsive widths, span semantics and independent cell paint. Retained C headings and body cells can mount a passive Row of composed content with a stable accessible name. Explicit retained Header, Body and Footer groups share one grid and keep body stripes across groups. The text caption stays outside the grid. Interactive children, section paint overrides and native screen-reader acceptance remain open. [Sections and caption](docs/TABLE.md#group-rows-and-add-a-caption) · [Cell composition](docs/TABLE.md#compose-a-heading-or-body-cell) · [Column spans](docs/TABLE.md#span-adjacent-columns) · [C review queue](docs/TABLE.md#style-a-retained-table-in-c) |
+| 3 | Table | Alpha.5 deploys independent header backgrounds and alternating rows. Retained C adds shared row sizes, copied backgrounds, fixed and flexible column widths and independent heading and body alignment. Immediate and retained C span adjacent columns in headings and body cells. Both C APIs style individual cell insets, fills, borders and corners. Headless Chromium verifies responsive widths, span semantics and independent cell paint. Retained C headings and body cells can mount a passive Row of composed content with a stable accessible name. Explicit retained Header, Body and Footer groups share one grid and keep body stripes across groups. The text caption stays outside the grid. Immediate and retained C paint the root, groups, rows and caption independently. Retained C inherits authored text colors within the table. Interactive retained children, more layout and native screen-reader acceptance remain open. [Part styling](docs/TABLE.md#style-a-table-section-row-or-caption) · [Sections and caption](docs/TABLE.md#group-rows-and-add-a-caption) · [Cell composition](docs/TABLE.md#compose-a-heading-or-body-cell) · [Column spans](docs/TABLE.md#span-adjacent-columns) · [C review queue](docs/TABLE.md#style-a-retained-table-in-c) |
 | 4 | Sidebar / Sheet | Starter Projects and Settings use the same pinned account controls. Headless tests exercise navigation and focus across layout changes. The extracted alpha.5 starter passes. Physical host behavior remains to be verified. |
 | 4 | Resizable | Projects remembers separate pane sizes for desktop and stacked layouts. Headless tests verify drag during resize, compact keyboard resizing and cancellation across axes. Private X11 confirms the seam and pane paint across all six host widths. Alpha.5 ships the starter. Physical-device checks remain open. |
 | 4 | Tabs | Projects verifies bounded scrolling, horizontal touch pan, overflow selection and focus handoff when resize hides the trigger. Private X11 confirms the selected tab stays visible and focused. Alpha.5 ships the bounded-tabs starter example. |

@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: MIT */
+#include "../base/cui_color_hsla_entry_internal.h"
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_kbd_internal.h"
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
 #include "../components/cui_choice_internal.h"
+#include "../components/cui_color_picker_popup_internal.h"
+#include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
-#include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
@@ -47,6 +49,26 @@ _Static_assert(CUI_BRIDGE_DATE_PICKER_ENTRY_TEXT_BYTES_V1 <= CUI_DATE_PATTERN_OU
 _Static_assert((int)CUI_BRIDGE_DATE_TIME_MINUTE_V1 == (int)CUI_DATE_TIME_MINUTE &&
                    (int)CUI_BRIDGE_DATE_TIME_SECOND_V1 == (int)CUI_DATE_TIME_SECOND,
                "retained DateTime precision matches the shared reducer");
+_Static_assert(CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1 <= CUI_COLOR_PICKER_POPUP_MAX_SWATCHES,
+               "retained palette fits the shared picker");
+_Static_assert(sizeof(cui_bridge_color_picker_popup_notice_v1) <=
+                       sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_color_picker_popup_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "ColorPicker popup must preserve the V1 payload union");
+
+struct bridge_color_popup {
+    cui_color_picker_popup_state state;
+    cui_color_hsla palette[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
+    uint32_t palette_count, flags;
+};
+
+static void bridge_free_color_popup(bridge_color_popup *popup) {
+    if (popup) {
+        cui_color_hsla_entry_destroy(&popup->state.entry);
+        free(popup);
+    }
+}
 
 typedef struct {
     cui_id id;
@@ -1480,6 +1502,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->date_actions);
     free(node->date_entry);
     free(node->date_time);
+    bridge_free_color_popup(node->color_popup);
     free(node->key);
     free(node->text);
     free(node->kbd);
@@ -1553,6 +1576,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->date_actions = NULL;
     node->date_entry = NULL;
     node->date_time = NULL;
+    node->color_popup = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
     node->kbd_style = NULL;
@@ -2737,7 +2761,7 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
-    if (node->date_time)
+    if (node->date_time || node->color_popup)
         cui_invalidate(app->ui);
     if (node->sheet_slot)
         cui_invalidate(app->ui);
@@ -6292,6 +6316,63 @@ static uint32_t bridge_pack_color(cui_color color) {
     return ((uint32_t)color.r << 24) | ((uint32_t)color.g << 16) | ((uint32_t)color.b << 8) |
            color.a;
 }
+static cui_color bridge_unpack_color(uint32_t rgba) {
+    return (cui_color){(uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8),
+                       (uint8_t)rgba};
+}
+static cui_color_hsla_value bridge_color_hsla_value(cui_color color) {
+    cui_color_hsla_value value = {.present = true};
+    (void)cui_color_hsla_from_color(color, &value.color);
+    return value;
+}
+
+cui_bridge_status
+cui_bridge_color_picker_set_popup_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                     const cui_bridge_color_picker_popup_config_v1 *config) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COLOR_PICKER)
+        return CUI_BRIDGE_INVALID_STATE;
+    bridge_color_popup *popup = node->color_popup;
+    if (!config) {
+        if (popup) {
+            cui_overlay_close(app->ui, &popup->state.overlay);
+            bridge_free_color_popup(popup);
+            node->color_popup = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    const uint32_t known =
+        CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1 | CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1;
+    if (config->struct_size != sizeof *config || config->flags & ~known ||
+        config->palette_count > CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!popup) {
+        popup = calloc(1, sizeof *popup);
+        if (!popup)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        if (cui_color_hsla_entry_private_replace(&popup->state.entry,
+                                                 bridge_color_hsla_value(node->color), true,
+                                                 true) != CUI_COLOR_HSLA_ENTRY_OK) {
+            bridge_free_color_popup(popup);
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        node->color_popup = popup;
+    }
+    popup->palette_count = config->palette_count;
+    popup->flags = config->flags;
+    for (uint32_t i = 0; i < popup->palette_count; ++i)
+        popup->palette[i] =
+            bridge_color_hsla_value(bridge_unpack_color(config->palette_rgba[i])).color;
+    /* Reevaluate the preview if this replacement changes the hovered swatch. */
+    popup->state.hovered_slot = 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_color_rgba(cui_bridge_app *app, cui_bridge_node handle,
                                             uint32_t rgba) {
     cui_bridge_node_record *node;
@@ -6300,8 +6381,16 @@ cui_bridge_status cui_bridge_set_color_rgba(cui_bridge_app *app, cui_bridge_node
         return status;
     if (node->kind != CUI_BRIDGE_COLOR_PICKER)
         return CUI_BRIDGE_INVALID_STATE;
-    node->color = (cui_color){(uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8),
-                              (uint8_t)rgba};
+    cui_color color = bridge_unpack_color(rgba);
+    if (node->color_popup) {
+        if (cui_color_hsla_entry_private_replace(&node->color_popup->state.entry,
+                                                 bridge_color_hsla_value(color), true,
+                                                 true) != CUI_COLOR_HSLA_ENTRY_OK)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        node->color_popup->state.hovered_slot = 0;
+        cui_invalidate(app->ui);
+    }
+    node->color = color;
     node->value = rgba;
     return CUI_BRIDGE_OK;
 }
@@ -7224,6 +7313,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_TEXTAREA:
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_OTP_INPUT:
+    case CUI_BRIDGE_COLOR_PICKER:
     case CUI_BRIDGE_DATE_PICKER:
     case CUI_BRIDGE_DATE_TIME_PICKER:
     case CUI_BRIDGE_FORM:
@@ -12400,6 +12490,98 @@ static bool bridge_render_date_actions(cui_bridge_app *app, cui_bridge_node_reco
     return result.changed;
 }
 
+static uint8_t bridge_color_popup_reason(cui_color_picker_popup_cause cause) {
+    switch (cause) {
+    case CUI_COLOR_PICKER_POPUP_TRIGGER:
+        return CUI_BRIDGE_COLOR_PICKER_POPUP_TRIGGER_V1;
+    case CUI_COLOR_PICKER_POPUP_ESCAPE:
+        return CUI_BRIDGE_COLOR_PICKER_POPUP_ESCAPE_V1;
+    case CUI_COLOR_PICKER_POPUP_OUTSIDE:
+        return CUI_BRIDGE_COLOR_PICKER_POPUP_OUTSIDE_V1;
+    case CUI_COLOR_PICKER_POPUP_SWATCH:
+        return CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1;
+    case CUI_COLOR_PICKER_POPUP_HEX:
+        return CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1;
+    default:
+        return 0;
+    }
+}
+
+static void bridge_color_popup_notice(cui_bridge_app *app, uint32_t slot,
+                                      cui_bridge_event_type type,
+                                      const cui_component_event_metadata *event,
+                                      cui_bridge_color_picker_popup_notice_v1 notice) {
+    uint64_t frame = cui_frame_sequence(app->ui);
+    bridge_activation_evidence evidence = bridge_copy_activation_evidence(frame, event);
+    notice.source = (uint8_t)evidence.source;
+    notice.flags = (uint8_t)evidence.flags;
+    notice.event_index = evidence.event_index;
+    bridge_enqueue_event(
+        app, slot, frame, type,
+        (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP,
+                                   .notification.color_picker_popup = notice});
+}
+
+static void bridge_render_color_picker(cui_bridge_app *app, uint32_t slot,
+                                       cui_bridge_node_record *node) {
+    float width = node->visual_width > 0 ? node->visual_width : 240;
+    bridge_color_popup *popup = node->color_popup;
+    if (!popup) {
+        if (cui_color_picker(app->ui, node->id, &app->theme, &node->color_state, &node->color,
+                             (cui_color_picker_options){
+                                 .alpha = true, .disabled = node->disabled, .width = width})) {
+            node->value = bridge_pack_color(node->color);
+            bridge_change(app, slot);
+        }
+        return;
+    }
+
+    /* The shared popup requires room for its panel. Keep the closed trigger
+     * available to layout while the host is smaller than this minimum. */
+    bool too_small = app->width < 28 || app->height < 28;
+    cui_color_picker_popup_options options = {
+        .viewport = {0, 0, fmaxf(28, app->width), fmaxf(28, app->height)},
+        .palette = popup->palette_count ? popup->palette : NULL,
+        .palette_count = popup->palette_count,
+        .clipboard = &app->edit_clipboard,
+        .width = fminf(width, app->width),
+        .design_size = (cui_design_size)node->size,
+        .disabled = node->disabled || too_small,
+        .hsla_tab = (popup->flags & CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1) != 0};
+    cui_color_picker_popup_result result = cui_color_picker_popup_private(
+        app->ui, node->id, &app->theme, cui_string(node->text[0] ? node->text : node->key),
+        &popup->state, options, (cui_color_picker_popup_handler){0}, true);
+    if (result.outcome == CUI_COLOR_HSLA_ENTRY_ALLOCATION_FAILED)
+        app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
+    else if (result.outcome != CUI_COLOR_HSLA_ENTRY_OK || result.edit_error != CUI_EDIT_OK)
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+
+    uint32_t previous = bridge_pack_color(node->color);
+    if (result.commit.cause || result.channels.applied_count) {
+        node->color = cui_color_hsla_entry_private_color(result.value.color, true);
+        node->value = bridge_pack_color(node->color);
+        if (node->value != previous)
+            bridge_change(app, slot);
+    }
+    if (!(popup->flags & CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1))
+        return;
+    if (result.transition.cause)
+        bridge_color_popup_notice(app, slot, CUI_BRIDGE_EVENT_LIFECYCLE, &result.transition.event,
+                                  (cui_bridge_color_picker_popup_notice_v1){
+                                      .reason = bridge_color_popup_reason(result.transition.cause),
+                                      .open = result.transition.open});
+    if (result.commit.cause)
+        bridge_color_popup_notice(
+            app, slot, CUI_BRIDGE_EVENT_COMMIT, &result.commit.event,
+            (cui_bridge_color_picker_popup_notice_v1){
+                .reason = bridge_color_popup_reason(result.commit.cause),
+                .previous_rgba = previous,
+                .rgba = bridge_pack_color(node->color),
+                .swatch_index = result.commit.cause == CUI_COLOR_PICKER_POPUP_SWATCH
+                                    ? (uint32_t)result.commit.swatch
+                                    : 0});
+}
+
 static void bridge_render_date_entry(cui_bridge_app *app, cui_bridge_node_record *node,
                                      cui_date_picker_options picker, cui_design_size size) {
     const cui_bridge_date_picker_entry_config_v1 *config = &node->date_entry->config;
@@ -12642,14 +12824,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                 (cui_time_options){.seconds = true, .disabled = node->disabled}))
             bridge_change(app, slot);
     } else if (node->kind == CUI_BRIDGE_COLOR_PICKER) {
-        if (cui_color_picker(app->ui, node->id, &app->theme, &node->color_state, &node->color,
-                             (cui_color_picker_options){
-                                 .alpha = true,
-                                 .disabled = node->disabled,
-                                 .width = node->visual_width > 0 ? node->visual_width : 240})) {
-            node->value = bridge_pack_color(node->color);
-            bridge_change(app, slot);
-        }
+        bridge_render_color_picker(app, slot, node);
     } else if (node->kind == CUI_BRIDGE_CALENDAR) {
         const cui_bridge_date_presentation_v1 *display = node->date_presentation;
         cui_calendar_options options = {
@@ -13135,7 +13310,8 @@ static bool bridge_typed_only_payload(uint32_t payload_kind) {
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_GEOMETRY ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP;
+           payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -13257,7 +13433,7 @@ cui_bridge_status cui_bridge_color_part_bounds(cui_bridge_app *app, cui_bridge_n
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_COLOR_PICKER)
+    if (node->kind != CUI_BRIDGE_COLOR_PICKER || node->color_popup)
         return CUI_BRIDGE_INVALID_STATE;
     if (!out_bounds || part < 1 || part > 3)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -13356,7 +13532,7 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 |
-    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -13418,8 +13594,9 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         bool lifecycle = event.type == CUI_BRIDGE_EVENT_CLOSE ||
                          event.type == CUI_BRIDGE_EVENT_LIFECYCLE;
         value.kind = event.type == CUI_BRIDGE_EVENT_CLICK    ? CUI_BRIDGE_NOTIFY_ACTIVATE
-                     : lifecycle                           ? CUI_BRIDGE_NOTIFY_LIFECYCLE
+                     : lifecycle                             ? CUI_BRIDGE_NOTIFY_LIFECYCLE
                      : event.type == CUI_BRIDGE_EVENT_SUBMIT ? CUI_BRIDGE_NOTIFY_SUBMIT
+                     : event.type == CUI_BRIDGE_EVENT_COMMIT ? CUI_BRIDGE_NOTIFY_COMMIT
                                                              : CUI_BRIDGE_NOTIFY_CHANGE;
         uint32_t payload_bit = 1u << payload.payload_kind;
         value.payload_kind =

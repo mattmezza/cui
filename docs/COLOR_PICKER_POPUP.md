@@ -88,7 +88,73 @@ that result or `on_channels_change` to apply side effects once. A valid hex
 submission in the same frame takes precedence. Closing after a channel update
 leaves the latest applied value in place.
 
-The popup is available in immediate C. The retained C and language builders
-offer the inline HSV/RGBA picker. The browser screen sampler is a separate
-host integration. [Public header](../include/cui/cui_color_picker_popup.h) ·
+## Add a palette popup in retained C
+
+Create a `CUI_BRIDGE_COLOR_PICKER`, give it an accessible name with
+`cui_bridge_set_text`, and set an initial packed `0xRRGGBBAA` value. Enable
+the same palette and hex editor used by immediate C.
+
+```c
+const cui_bridge_color_picker_popup_config_v1 popup = {
+    .struct_size = sizeof popup,
+    .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1 | CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1,
+    .palette_count = 2,
+    .palette_rgba = {UINT32_C(0x228866ff), UINT32_C(0x9e63f680)},
+};
+cui_bridge_status status = cui_bridge_color_picker_set_popup_v1(app, picker, &popup);
+```
+
+The node copies up to 24 swatches. An empty palette uses theme colors. Omit
+the HSLA flag for a palette and hex editor. Set the trigger and editor
+scale with `cui_bridge_set_design_size`. The host supplies the viewport and
+clipboard. The ColorPicker withdraws the popup when the viewport is smaller
+than 28 logical pixels on either axis. A `NULL` configuration restores the
+inline HSV picker. Its saturation/value, hue and alpha bounds are available
+via `cui_bridge_color_part_bounds` in inline mode.
+
+The owner can call `cui_bridge_get_color_rgba` for the live packed value and
+`cui_bridge_set_color_rgba` to replace the value and draft silently. RGB and
+alpha bytes survive a round trip through swatch selection or hex confirmation.
+The retained UI rounds HSLA channel results to the nearest byte for display
+and notifications. Its live controls keep float precision while the node is
+mounted. Immediate C continues to support float HSLA ownership and its original
+hex formatting.
+
+Drain the shared queue after each step with `cui_bridge_poll_value_notification_v1`. Request
+`CUI_BRIDGE_VALUE_COLOR_RGBA_V1` for applied color changes, including live HSLA
+updates. When capture is enabled, request `CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1`
+for open and close edges and explicit confirmation. A changed swatch or
+valid hex confirmation yields Change, Lifecycle, then Commit. Confirming the
+current color yields Lifecycle and Commit. Incomplete hex text leaves
+the popup open. Escape and outside press close without committing the draft.
+Disabled or omitted nodes withdraw silently, as do owner configuration changes.
+
+The popup notice is a fixed-size copy with the reason, flagged source and
+frame-local index when available. A Commit also contains the previous and
+applied packed colors, plus a zero-based index for a swatch. Read these
+records for distinct effects, such as refreshing a live preview on Change
+and saving preferences on Commit. Polling consumes each record once. Legacy
+pollers skip optional notices and still receive their usual Change. On queue
+overflow, Step returns `CUI_BRIDGE_CAPACITY` and retains the queued prefix and
+the already applied model. Removing the node invalidates its queued records.
+For a dynamically loaded bridge, resolve the popup setter and check the
+advertised popup payload bit before requesting it.
+
+Build and run the [appearance preferences example](../bindings/bridge/examples/color_picker_preferences.c)
+from the repository root. The headless run enters a hex value and confirms it.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_color_picker_preferences_example
+./build/bridge_color_picker_preferences_example
+```
+
+For an interactive window, configure the [SDL native backend](NATIVE_APP_STARTER.md)
+and pass a font path, such as `third_party/inter/Inter-Regular.otf`, as the
+example's first argument. The five language builders continue to offer the
+inline picker. Screen sampling remains a host integration, including the
+gallery's browser eyedropper.
+
+[Immediate public header](../include/cui/cui_color_picker_popup.h) ·
+[Retained public header](../include/cui/cui_bridge.h) ·
 [HSLA model guide](COLOR_HSLA_ENTRY.md)

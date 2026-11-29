@@ -1330,8 +1330,9 @@ typedef enum {
     CUI_BRIDGE_EVENT_CLICK = 1,
     CUI_BRIDGE_EVENT_CHANGE = 2,
     CUI_BRIDGE_EVENT_CLOSE = 3,
-    CUI_BRIDGE_EVENT_SUBMIT = 4,   /* Only when capture is enabled for a field. */
-    CUI_BRIDGE_EVENT_LIFECYCLE = 5 /* Typed-only event; legacy pollers skip it. */
+    CUI_BRIDGE_EVENT_SUBMIT = 4,    /* Only when capture is enabled for a field. */
+    CUI_BRIDGE_EVENT_LIFECYCLE = 5, /* Typed-only event; legacy pollers skip it. */
+    CUI_BRIDGE_EVENT_COMMIT = 6     /* Typed-only explicit confirmation. */
 } cui_bridge_event_type;
 typedef enum {
     CUI_BRIDGE_SURFACE_ACCEPTED = 1,
@@ -1360,6 +1361,7 @@ typedef struct {
 #define CUI_BRIDGE_NOTIFY_LIFECYCLE 3u
 #define CUI_BRIDGE_NOTIFY_SUBMIT 4u
 #define CUI_BRIDGE_NOTIFY_REQUEST 5u /* opt-in context request */
+#define CUI_BRIDGE_NOTIFY_COMMIT 6u
 #define CUI_BRIDGE_PAYLOAD_NONE 0u
 #define CUI_BRIDGE_PAYLOAD_BOOLEAN 1u
 #define CUI_BRIDGE_PAYLOAD_SCALAR 2u    /* opt-in only; old V1 poll returns LEGACY */
@@ -1391,6 +1393,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP 26u
 #define CUI_BRIDGE_PAYLOAD_DATE_RANGE 27u
 #define CUI_BRIDGE_PAYLOAD_DATE_TIME 28u
+#define CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP 29u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1622,6 +1625,20 @@ enum {
 typedef struct {
     uint32_t open, reason, source, flags, event_index;
 } cui_bridge_date_picker_popup_notice_v1;
+enum {
+    CUI_BRIDGE_COLOR_PICKER_POPUP_TRIGGER_V1 = 1,
+    CUI_BRIDGE_COLOR_PICKER_POPUP_ESCAPE_V1,
+    CUI_BRIDGE_COLOR_PICKER_POPUP_OUTSIDE_V1,
+    CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1,
+    CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1
+};
+/* Source and frame-local index require their CUI_BRIDGE_ACTIVATION_HAS_* flags.
+ * LIFECYCLE sets open. COMMIT carries packed RGBA before and after, with a
+ * zero-based swatch_index only for SWATCH. Other inapplicable fields are zero. */
+typedef struct {
+    uint32_t event_index, previous_rgba, rgba, swatch_index;
+    uint8_t reason, open, source, flags;
+} cui_bridge_color_picker_popup_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -1657,6 +1674,7 @@ typedef union {
     cui_bridge_date_picker_popup_notice_v1 date_picker_popup;
     cui_bridge_date_range_notice_v1 date_range;
     cui_bridge_date_time_v1 date_time;
+    cui_bridge_color_picker_popup_notice_v1 color_picker_popup;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1710,6 +1728,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP)
 #define CUI_BRIDGE_VALUE_DATE_RANGE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_RANGE)
 #define CUI_BRIDGE_VALUE_DATE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_TIME)
+#define CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -2888,6 +2907,25 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_color_rgba(cui_bridge_app *, cui
                                                            uint32_t rgba);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_color_rgba(cui_bridge_app *, cui_bridge_node,
                                                            uint32_t *out_rgba);
+#define CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1 24u
+enum { CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1 = 1u, CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1 = 2u };
+typedef struct {
+    uint32_t struct_size, flags, palette_count;
+    uint32_t palette_rgba[CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1];
+} cui_bridge_color_picker_popup_config_v1;
+/* Copy an optional popup palette and options on the app owner thread between
+ * steps. NULL returns to inline mode. Zero palette_count uses theme swatches.
+ * The node owns all popup state. The existing RGBA setter replaces the draft
+ * silently. Use cui_bridge_set_design_size for popup control metrics.
+ *
+ * Capture records user lifecycle and commit on the same FIFO as RGBA CHANGE.
+ * A submission orders its CHANGE, LIFECYCLE and COMMIT records in that order.
+ * Confirmation can commit the current color. Disable, omission and owner
+ * updates are silent. Poll with COLOR_PICKER_POPUP to see the optional
+ * records. Legacy pollers consume and skip them. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_color_picker_set_popup_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_color_picker_popup_config_v1 *);
+/* Inline saturation/value, hue and alpha bounds, parts 1 through 3. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_color_part_bounds(cui_bridge_app *, cui_bridge_node,
                                                               uint32_t part,
                                                               cui_bridge_rect *out_bounds);

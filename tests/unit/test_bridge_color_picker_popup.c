@@ -1,0 +1,346 @@
+/* SPDX-License-Identifier: MIT */
+#define CUI_BRIDGE_BUILD 1
+#include "../../src/bridge/cui_bridge.c"
+
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <assert.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node group, picker, neighbor;
+    cui_id trigger;
+} picker_fixture;
+
+static const uint32_t color_mask =
+    CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+
+static picker_fixture setup(uint32_t capacity) {
+    picker_fixture f = {0};
+    cui_bridge_status status;
+    f.app = cui_bridge_create(&(cui_bridge_options){.struct_size = sizeof(cui_bridge_options),
+                                                    .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                                    .width = 460,
+                                                    .height = 460,
+                                                    .max_events = capacity},
+                              &status);
+    assert(f.app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root;
+    assert(cui_bridge_node_create(f.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_BUTTON, "Save", &f.neighbor) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, root, CUI_BRIDGE_COLLAPSIBLE, "Appearance", &f.group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.group, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, f.group, CUI_BRIDGE_COLOR_PICKER, "accent", &f.picker) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, f.picker, "Accent color") == CUI_BRIDGE_OK);
+    f.trigger = f.app->nodes[f.picker.slot].id;
+    return f;
+}
+
+static void step(picker_fixture *f) {
+    assert(cui_bridge_step(f->app, .016f) == CUI_BRIDGE_OK);
+}
+
+static const cui_semantic *semantic(picker_fixture *f, cui_role role, const char *name) {
+    size_t count;
+    size_t length = strlen(name);
+    const cui_semantic *items = cui_semantics(f->app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (items[i].role == role && items[i].name.length == length &&
+            !memcmp(items[i].name.data, name, length))
+            return &items[i];
+    return NULL;
+}
+
+static void click(picker_fixture *f, cui_id id) {
+    cui_rect b = cui_bounds(f->app->ui, id);
+    assert(b.w > 0 && b.h > 0);
+    float x = b.x + b.w / 2, y = b.y + b.h / 2;
+    assert(cui_bridge_queue_pointer(f->app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(f->app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+}
+
+static void key(picker_fixture *f, cui_bridge_key key, unsigned mods) {
+    assert(cui_bridge_queue_key(f->app, CUI_BRIDGE_KEY_DOWN, key, mods, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(f->app, CUI_BRIDGE_KEY_UP, key, mods, 0) == CUI_BRIDGE_OK);
+}
+
+static void activate(picker_fixture *f, cui_id id) {
+    assert(cui_queue_event(f->app->ui,
+                           (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                       .accessibility_target = id,
+                                       .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+}
+
+static void configure(picker_fixture *f, bool capture) {
+    const cui_bridge_color_picker_popup_config_v1 config = {
+        .struct_size = sizeof config,
+        .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_HSLA_V1 |
+                 (capture ? CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1 : 0),
+        .palette_count = 2,
+        .palette_rgba = {UINT32_C(0x008866ff), UINT32_C(0x9e63f680)}};
+    assert(cui_bridge_color_picker_set_popup_v1(f->app, f->picker, &config) == CUI_BRIDGE_OK);
+    /* The editor and swatches survive the lifetime of the stack config. */
+}
+
+static uint32_t color(picker_fixture *f) {
+    uint32_t rgba;
+    assert(cui_bridge_get_color_rgba(f->app, f->picker, &rgba) == CUI_BRIDGE_OK);
+    return rgba;
+}
+
+static void empty(picker_fixture *f) {
+    char text[16];
+    uint32_t required;
+    cui_bridge_notification_v1 event;
+    assert(cui_bridge_poll_value_notification_v1(f->app, sizeof event, color_mask, &event, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_EMPTY);
+}
+
+static cui_bridge_notification_v1 take(picker_fixture *f, uint32_t kind, uint32_t payload,
+                                       const char *expected) {
+    char text[16];
+    uint32_t required;
+    cui_bridge_notification_v1 event;
+    assert(cui_bridge_poll_value_notification_v1(f->app, sizeof event, color_mask, &event, text,
+                                                 sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.kind == kind && event.payload_kind == payload &&
+           event.node.slot == f->picker.slot && event.node.generation == f->picker.generation &&
+           event.node_kind == CUI_BRIDGE_COLOR_PICKER &&
+           event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence != 0);
+    assert(text[0] == expected[0] && !strcmp(text, expected) && required == strlen(expected) + 1);
+    return event;
+}
+
+static cui_bridge_color_picker_popup_notice_v1 notice(picker_fixture *f, uint32_t kind,
+                                                      uint8_t reason, bool open, uint8_t source,
+                                                      uint32_t event_index) {
+    cui_bridge_notification_v1 event = take(f, kind, CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP, "");
+    assert(event.legacy.type == (kind == CUI_BRIDGE_NOTIFY_COMMIT ? CUI_BRIDGE_EVENT_COMMIT
+                                                                  : CUI_BRIDGE_EVENT_LIFECYCLE));
+    cui_bridge_color_picker_popup_notice_v1 item = event.payload.color_picker_popup;
+    assert(item.reason == reason && item.open == open && item.source == source &&
+           item.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1) &&
+           item.event_index == event_index);
+    return item;
+}
+
+static void open_a11y(picker_fixture *f) {
+    activate(f, f->trigger);
+    step(f);
+    notice(f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_TRIGGER_V1, true,
+           CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    const cui_semantic *textbox = semantic(f, CUI_ROLE_TEXTBOX, "Hex color");
+    assert(textbox && cui_focused(f->app->ui) == textbox->id);
+}
+
+static void replace_hex(picker_fixture *f, const char *text) {
+    key(f, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL);
+    assert(cui_bridge_queue_text(f->app, text) == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_ENTER, 0);
+    step(f);
+}
+
+static void observed_colors(void) {
+    picker_fixture f = setup(16);
+    const uint32_t initial = UINT32_C(0x008866ff);
+    const uint32_t purple = UINT32_C(0x9e63f680);
+    assert(cui_bridge_set_color_rgba(f.app, f.picker, initial) == CUI_BRIDGE_OK);
+    step(&f);
+    cui_bridge_rect inline_part;
+    assert(cui_bridge_color_part_bounds(f.app, f.picker, 3, &inline_part) == CUI_BRIDGE_OK);
+
+    configure(&f, true);
+    const cui_bridge_color_picker_popup_config_v1 bad = {
+        .struct_size = sizeof bad, .palette_count = CUI_BRIDGE_COLOR_PICKER_PALETTE_LIMIT_V1 + 1};
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.picker, &bad) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.neighbor, NULL) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_color_part_bounds(f.app, f.picker, 3, &inline_part) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_design_size(f.app, f.picker, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    step(&f);
+    empty(&f);
+
+    click(&f, f.trigger);
+    step(&f);
+    cui_bridge_notification_v1 held;
+    uint32_t need = 0;
+    assert(cui_bridge_poll_value_notification_v1(f.app, sizeof held, color_mask, &held, NULL, 0,
+                                                 &need) == CUI_BRIDGE_CAPACITY &&
+           need == 1);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_TRIGGER_V1, true,
+           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    const cui_semantic *purple_swatch = semantic(&f, CUI_ROLE_RADIO, "#9E63F680");
+    assert(purple_swatch);
+    activate(&f, purple_swatch->id);
+    step(&f);
+    assert(color(&f) == purple && cui_focused(f.app->ui) == f.trigger);
+    /* Later model writes cannot change queued values. */
+    assert(cui_bridge_set_color_rgba(f.app, f.picker, initial) == CUI_BRIDGE_OK);
+    assert(take(&f, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COLOR_RGBA, "#9E63F680")
+               .payload.color_rgba == purple);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    cui_bridge_color_picker_popup_notice_v1 committed =
+        notice(&f, CUI_BRIDGE_NOTIFY_COMMIT, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+               CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(committed.previous_rgba == initial && committed.rgba == purple &&
+           committed.swatch_index == 1);
+    empty(&f);
+
+    open_a11y(&f);
+    replace_hex(&f, "#00");
+    assert(color(&f) == initial && semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    empty(&f);
+    replace_hex(&f, "#008866");
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 3);
+    committed = notice(&f, CUI_BRIDGE_NOTIFY_COMMIT, CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1, false,
+                       CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 3);
+    assert(committed.previous_rgba == initial && committed.rgba == initial &&
+           !committed.swatch_index);
+    empty(&f);
+
+    open_a11y(&f);
+    const cui_semantic *tab = semantic(&f, CUI_ROLE_TAB, "HSLA");
+    assert(tab);
+    activate(&f, tab->id);
+    step(&f);
+    const cui_semantic *alpha = semantic(&f, CUI_ROLE_SLIDER, "Alpha");
+    const cui_accessibility_set_value_v1 numeric = {1, 0, .42};
+    assert(alpha &&
+           cui_queue_accessibility_set_value_v1(f.app->ui, alpha->id, sizeof numeric, &numeric));
+    step(&f);
+    assert(color(&f) == UINT32_C(0x0088666b));
+    assert(take(&f, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COLOR_RGBA, "#0088666B")
+               .payload.color_rgba == color(&f));
+    empty(&f);
+    key(&f, CUI_BRIDGE_KEY_ESCAPE, 0);
+    step(&f);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_ESCAPE_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color") && color(&f) == UINT32_C(0x0088666b));
+    empty(&f);
+
+    open_a11y(&f);
+    replace_hex(&f, "#11");
+    assert(cui_bridge_set_color_rgba(f.app, f.picker, purple) == CUI_BRIDGE_OK);
+    cui_edit *editor = f.app->nodes[f.picker.slot].color_popup->state.entry.edit;
+    const cui_bridge_color_picker_popup_config_v1 theme_palette = {
+        .struct_size = sizeof theme_palette, .flags = CUI_BRIDGE_COLOR_PICKER_POPUP_CAPTURE_V1};
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.picker, &theme_palette) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(semantic(&f, CUI_ROLE_DIALOG, "Accent color") &&
+           f.app->nodes[f.picker.slot].color_popup->state.entry.edit == editor);
+    empty(&f);
+    key(&f, CUI_BRIDGE_KEY_ENTER, 0);
+    step(&f);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    committed = notice(&f, CUI_BRIDGE_NOTIFY_COMMIT, CUI_BRIDGE_COLOR_PICKER_POPUP_HEX_V1, false,
+                       CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(committed.previous_rgba == purple && committed.rgba == purple && color(&f) == purple);
+    empty(&f);
+
+    open_a11y(&f);
+    click(&f, f.app->nodes[f.neighbor.slot].id);
+    step(&f);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_OUTSIDE_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 0);
+    empty(&f); /* The same press must not click through. */
+
+    open_a11y(&f);
+    f.app->height = 24;
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    empty(&f);
+    f.app->height = 460;
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    open_a11y(&f);
+    assert(cui_bridge_set_disabled(f.app, f.picker, 1) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    empty(&f);
+
+    assert(cui_bridge_set_disabled(f.app, f.picker, 0) == CUI_BRIDGE_OK);
+    step(&f);
+    open_a11y(&f);
+    assert(cui_bridge_set_checked(f.app, f.group, 0) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    assert(cui_bridge_set_checked(f.app, f.group, 1) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    empty(&f);
+
+    open_a11y(&f);
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.picker, NULL) == CUI_BRIDGE_OK);
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    assert(cui_bridge_color_part_bounds(f.app, f.picker, 3, &inline_part) == CUI_BRIDGE_OK);
+    empty(&f);
+    configure(&f, true);
+    step(&f);
+    activate(&f, f.trigger);
+    step(&f);
+    assert(cui_bridge_node_remove(f.app, f.picker) == CUI_BRIDGE_OK);
+    assert(cui_bridge_color_picker_set_popup_v1(f.app, f.picker, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    empty(&f);
+    step(&f);
+    assert(!semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    cui_bridge_destroy(f.app);
+}
+
+static void legacy_projection(bool capture) {
+    picker_fixture f = setup(16);
+    configure(&f, capture);
+    step(&f);
+    activate(&f, f.trigger);
+    step(&f);
+    if (!capture)
+        empty(&f);
+    replace_hex(&f, "#12345678");
+    char text[16];
+    uint32_t required;
+    cui_bridge_event_ex event;
+    assert(cui_bridge_poll_event_ex(f.app, &event, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.value == UINT32_C(0x12345678) &&
+           !strcmp(text, "#12345678"));
+    assert(cui_bridge_poll_event_ex(f.app, &event, text, sizeof text, &required) ==
+           CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+}
+
+static void overflow(void) {
+    picker_fixture f = setup(2);
+    configure(&f, true);
+    step(&f);
+    open_a11y(&f);
+    activate(&f, semantic(&f, CUI_ROLE_RADIO, "#9E63F680")->id);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(color(&f) == UINT32_C(0x9e63f680) && !semantic(&f, CUI_ROLE_DIALOG, "Accent color"));
+    take(&f, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COLOR_RGBA, "#9E63F680");
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    empty(&f);
+    step(&f);
+    empty(&f);
+    cui_bridge_destroy(f.app);
+}
+
+int main(void) {
+    assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1);
+    observed_colors();
+    legacy_projection(false);
+    legacy_projection(true);
+    overflow();
+    return 0;
+}

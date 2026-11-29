@@ -16,7 +16,9 @@ state. A successful option update preserves popup and editor identity. Removing
 the node or its popup configuration releases that storage. The owner sets and
 reads packed RGBA via the existing entry points. A setter replaces the draft
 and updates the committed color silently. It preserves the prior model on
-failure. The immediate API continues to offer normalized float HSLA values.
+failure. Use nearest-byte formatting and snapshots for the retained RGBA facade so
+byte-authored swatches and hex confirm with their original bytes. The immediate
+API retains normalized float HSLA values and its existing truncation policy.
 
 Reuse the immediate popup with the app viewport, shared design size and host
 clipboard. The node label names the trigger. A viewport smaller than the

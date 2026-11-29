@@ -1474,6 +1474,13 @@ The localized, explicitly configured TimeField reports changes with
 `cui_bridge_time_field_poll_change_v1` on its own opt-in queue. The TIME
 category applies to default TimeField instances. [Localized TimeField bridge](BRIDGE_TIME_FIELD_LOCALIZED.md)
 
+### Observe a retained ColorPicker popup in C
+
+Use the ordinary RGBA Change to update a live preview. Opt into
+`CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1` for open and close edges and explicit
+swatch or hex Commit, including commits of the current value.
+[Configure and poll the retained popup](COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c).
+
 ### Observe a retained DatePicker popup in C
 
 Enable capture on a mounted DatePicker between steps with

@@ -51,6 +51,7 @@ typedef struct bridge_dialog_owned bridge_dialog_owned;
 typedef struct bridge_date_actions bridge_date_actions;
 typedef struct bridge_date_entry bridge_date_entry;
 typedef struct bridge_date_time bridge_date_time;
+typedef struct bridge_color_popup bridge_color_popup;
 typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef enum {
@@ -165,6 +166,7 @@ typedef struct {
     cui_time time;
     cui_color_state color_state;
     cui_color color;
+    bridge_color_popup *color_popup;
     cui_bridge_date_presentation_v1 *date_presentation;
     bridge_date_actions *date_actions;
     bridge_date_entry *date_entry;

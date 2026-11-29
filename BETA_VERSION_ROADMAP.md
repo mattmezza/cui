@@ -231,8 +231,10 @@ subsets keep their compatibility checks and documented limitations.
    Immediate C and the WASM gallery expose the ColorPicker palette and hex
    popup with scoped keyboard, pointer and accessibility actions. The optional
    HSLA tab applies live channel batches with float precision and color ramps.
-   Retained C composition remains open.
-   [ColorPicker popup](docs/COLOR_PICKER_POPUP.md)
+   Retained C reuses the popup with copied swatches, byte-exact RGBA and
+   separate queued Change, Lifecycle and Commit. The appearance preferences
+   example exercises native authoring and headless confirmation.
+   [ColorPicker popup](docs/COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c)
    Retained C and all five bindings can poll for Menu and DropdownButton Item
    activations on the existing queue. All five builders also offer typed
    callbacks with legacy Change fallback.

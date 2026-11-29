@@ -41,6 +41,16 @@ add_executable(test_bridge_control_cursor ${CUI_BRIDGE_ROOT}/tests/unit/test_bri
 target_link_libraries(test_bridge_control_cursor PRIVATE cui)
 cui_warnings(test_bridge_control_cursor)
 add_test(NAME bridge_control_cursor COMMAND test_bridge_control_cursor)
+add_executable(test_bridge_color_picker_popup
+ ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_color_picker_popup.c)
+target_link_libraries(test_bridge_color_picker_popup PRIVATE cui)
+cui_warnings(test_bridge_color_picker_popup)
+add_test(NAME bridge_color_picker_popup COMMAND test_bridge_color_picker_popup)
+add_executable(bridge_color_picker_preferences_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/color_picker_preferences.c)
+target_link_libraries(bridge_color_picker_preferences_example PRIVATE cui_bridge)
+cui_warnings(bridge_color_picker_preferences_example)
+add_test(NAME bridge_color_picker_preferences_example COMMAND bridge_color_picker_preferences_example)
 add_executable(test_bridge_kbd ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_kbd.c)
 target_link_libraries(test_bridge_kbd PRIVATE cui)
 cui_warnings(test_bridge_kbd)

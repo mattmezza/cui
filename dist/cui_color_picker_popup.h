@@ -140,7 +140,6 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *, cui_id, cons
 #include "cui_base_slider_model.h"
 /* src/components/cui_color_picker_popup.c */
 /* SPDX-License-Identifier: MIT */
-
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BASE_SLIDER_MODEL_INTERNAL_H
 #define CUI_BASE_SLIDER_MODEL_INTERNAL_H
@@ -179,6 +178,11 @@ typedef struct {
     cui_color_hsla_entry_state *state;
     cui_color_hsla_entry_result *result;
 } cui_color_hsla_entry_observation;
+cui_color cui_color_hsla_entry_private_color(cui_color_hsla, bool round_bytes);
+bool cui_color_hsla_entry_private_format(cui_color_hsla, bool round_bytes, char out[10]);
+cui_color_hsla_entry_outcome cui_color_hsla_entry_private_replace(cui_color_hsla_entry_state *,
+                                                                  cui_color_hsla_value, bool commit,
+                                                                  bool round_bytes);
 bool cui_color_hsla_entry_private_admit(void *, cui_str);
 void cui_color_hsla_entry_private_observe(void *, const cui_component_text_event *);
 cui_color_hsla_entry_result cui_color_hsla_entry_private_begin(cui_context *, cui_id,
@@ -189,6 +193,16 @@ void cui_color_hsla_entry_private_finish(cui_color_hsla_entry_state *,
                                          cui_color_hsla_entry_handler);
 #endif
 
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_COLOR_PICKER_POPUP_INTERNAL_H
+#define CUI_COLOR_PICKER_POPUP_INTERNAL_H
+
+cui_color_picker_popup_result
+cui_color_picker_popup_private(cui_context *, cui_id, const cui_theme *, cui_str,
+                               cui_color_picker_popup_state *, cui_color_picker_popup_options,
+                               cui_color_picker_popup_handler, bool round_bytes);
+#endif
 
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_PRIVATE_H
@@ -225,15 +239,12 @@ static bool cui_color_popup_equal(cui_color_hsla_value selected, cui_color_hsla 
 }
 
 static void cui_color_popup_chip(cui_context *ui, void *user) {
-    const cui_color_hsla_value *value = user;
-    cui_color fill = {0};
-    if (value->present)
-        (void)cui_color_hsla_to_color(value->color, &fill);
+    const cui_color *fill = user;
     cui_begin_box(ui, 0,
                   (cui_box){.width = 16,
                             .height = 16,
                             .radius = 4,
-                            .background = fill,
+                            .background = *fill,
                             .border = {128, 128, 128, 192},
                             .border_width = 1});
     cui_end_box(ui);
@@ -241,12 +252,15 @@ static void cui_color_popup_chip(cui_context *ui, void *user) {
 
 static void cui_color_popup_trigger(cui_context *ui, cui_id id, const cui_theme *theme,
                                     cui_str name, cui_color_hsla_value value,
-                                    cui_color_picker_popup_options options, bool open) {
+                                    cui_color_picker_popup_options options, bool open,
+                                    bool round_bytes) {
     char hex[10];
     cui_str label = options.placeholder.length ? options.placeholder : name;
-    if (value.present &&
-        cui_color_hsla_format_hex(value.color, hex, sizeof hex).status == CUI_COLOR_HSLA_OK)
+    cui_color fill = {0};
+    if (value.present && cui_color_hsla_entry_private_format(value.color, round_bytes, hex)) {
         label = cui_string(hex);
+        fill = cui_color_hsla_entry_private_color(value.color, round_bytes);
+    }
     cui_button_paint(ui, id, theme, label,
                      (cui_button_options){.variant = CUI_BUTTON_OUTLINE,
                                           .disabled = options.disabled,
@@ -255,7 +269,7 @@ static void cui_color_popup_trigger(cui_context *ui, cui_id id, const cui_theme 
                                           .dropdown_caret = true,
                                           .open = open,
                                           .leading_content = cui_color_popup_chip,
-                                          .leading_user = &value});
+                                          .leading_user = &fill});
 }
 
 static bool cui_color_popup_activation(cui_context *ui, size_t index,
@@ -497,7 +511,7 @@ static void cui_color_popup_channel_paint(cui_context *ui, const cui_id ids[5],
 
 static void cui_color_popup_channels(cui_context *ui, const cui_theme *theme,
                                      cui_color_picker_popup_state *state, float width, float height,
-                                     cui_color_picker_popup_result *result) {
+                                     cui_color_picker_popup_result *result, bool round_bytes) {
     const char *names[] = {"Hue", "Saturation", "Lightness", "Alpha"};
     const char *short_names[] = {"H", "S", "L", "A"};
     bool wide = width >= 190;
@@ -560,12 +574,11 @@ static void cui_color_popup_channels(cui_context *ui, const cui_theme *theme,
         cui_end_box(ui);
     }
     if (edit.change.applied_count) {
-        cui_color_hsla_commit_result applied = cui_color_hsla_entry_commit_value(
-            &state->entry, edit.color, CUI_COLOR_HSLA_COMMIT_UPDATE, true);
-        result->outcome = applied.outcome;
-        if (applied.committed) {
-            edit.change.previous = applied.previous;
-            edit.change.value = applied.value;
+        edit.change.previous = state->entry.committed;
+        result->outcome = cui_color_hsla_entry_private_replace(
+            &state->entry, (cui_color_hsla_value){true, edit.color}, true, round_bytes);
+        if (result->outcome == CUI_COLOR_HSLA_ENTRY_OK) {
+            edit.change.value = state->entry.committed;
             result->channels = edit.change;
             for (unsigned i = 0; i < 4; ++i) {
                 cui_id id = cui_color_popup_part(state->overlay.id, 38 + i);
@@ -584,7 +597,7 @@ static void cui_color_popup_panel(cui_context *ui, const cui_theme *theme,
                                   cui_input_options input, const cui_color_hsla *palette,
                                   const cui_id *swatches, size_t count, float preview_size,
                                   int16_t layer, cui_id body, const cui_choice_item tabs[2],
-                                  cui_color_picker_popup_result *result) {
+                                  cui_color_picker_popup_result *result, bool round_bytes) {
     const float padding = 8, gap = 6;
     cui_rect panel = geometry.bounds;
     cui_begin_portal(ui, state->overlay.id,
@@ -622,13 +635,14 @@ static void cui_color_popup_panel(cui_context *ui, const cui_theme *theme,
         cui_begin_box(ui, body, (cui_box){.gap = gap});
     }
     if (state->tab == CUI_COLOR_PICKER_HSLA)
-        cui_color_popup_channels(ui, theme, state, scroll.width, geometry.channel_height, result);
+        cui_color_popup_channels(ui, theme, state, scroll.width, geometry.channel_height, result,
+                                 round_bytes);
     (void)cui_set_semantic_text_value_v1(ui, hex, cui_edit_get_text(state->entry.edit));
     cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = gap});
     if (preview_size > 0) {
         cui_color fill = theme->surface;
         if (state->entry.preview.present)
-            (void)cui_color_hsla_to_color(state->entry.preview.color, &fill);
+            fill = cui_color_hsla_entry_private_color(state->entry.preview.color, round_bytes);
         cui_begin_box(ui, 0,
                       (cui_box){.width = preview_size,
                                 .height = preview_size,
@@ -646,8 +660,7 @@ static void cui_color_popup_panel(cui_context *ui, const cui_theme *theme,
     for (size_t start = 0; start < count; start += columns) {
         cui_begin_box(ui, 0, (cui_box){.row = true, .gap = gap});
         for (size_t i = start; i < count && i < start + columns; ++i) {
-            cui_color fill = {0};
-            (void)cui_color_hsla_to_color(palette[i], &fill);
+            cui_color fill = cui_color_hsla_entry_private_color(palette[i], round_bytes);
             bool selected = cui_color_popup_equal(state->entry.committed, palette[i]);
             bool highlighted = selected || state->hovered_slot == i + 1;
             bool focused = cui_focused(ui) == swatches[i];
@@ -683,7 +696,7 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
                                      cui_color_picker_popup_state *state,
                                      cui_color_picker_popup_options options,
                                      cui_input_options input, cui_input_metrics metrics, bool fresh,
-                                     cui_color_picker_popup_result *result) {
+                                     cui_color_picker_popup_result *result, bool round_bytes) {
     cui_id panel_id = state->overlay.id, hex = cui_color_popup_part(panel_id, 2);
     cui_interact(ui, panel_id, CUI_ROLE_DIALOG, name, false, false, 0);
     cui_set_semantic_details(ui, panel_id,
@@ -714,7 +727,7 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
     for (size_t i = 0; i < count; ++i) {
         swatches[i] = cui_color_popup_part(panel_id, 3 + i);
         char label[10] = {0};
-        (void)cui_color_hsla_format_hex(palette[i], label, sizeof label);
+        (void)cui_color_hsla_entry_private_format(palette[i], round_bytes, label);
         cui_interact(ui, swatches[i], CUI_ROLE_RADIO, cui_string(label), false,
                      cui_color_popup_equal(state->entry.committed, palette[i]), 0);
         cui_set_semantic_details(ui, swatches[i],
@@ -757,12 +770,11 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
     result->commit = text.commit;
     if (!result->commit.cause && swatch.cause) {
         (void)cui_consume_event(ui, swatch.event.event_index);
-        cui_color_hsla_commit_result applied = cui_color_hsla_entry_commit_value(
-            &state->entry, palette[swatch.swatch], CUI_COLOR_HSLA_COMMIT_SELECT, true);
-        result->outcome = applied.outcome;
-        if (applied.committed) {
-            swatch.previous = applied.previous;
-            swatch.value = applied.value;
+        swatch.previous = state->entry.committed;
+        result->outcome = cui_color_hsla_entry_private_replace(
+            &state->entry, (cui_color_hsla_value){true, palette[swatch.swatch]}, true, round_bytes);
+        if (result->outcome == CUI_COLOR_HSLA_ENTRY_OK) {
+            swatch.value = state->entry.committed;
             result->commit = swatch;
         }
     }
@@ -774,17 +786,19 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
     }
     if (hovered && hovered != state->hovered_slot && !text.entry_result.draft_changed &&
         !result->rejected_submits)
-        result->outcome = cui_color_hsla_entry_preview(&state->entry, palette[hovered - 1], true);
+        result->outcome = cui_color_hsla_entry_private_replace(
+            &state->entry, (cui_color_hsla_value){true, palette[hovered - 1]}, false, round_bytes);
     state->hovered_slot = hovered;
     cui_color_popup_panel(ui, theme, geometry, state, hex, input, palette, swatches, count,
-                          preview_size, options.layer, body, tabs, result);
+                          preview_size, options.layer, body, tabs, result, round_bytes);
 }
 
-cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
-                                                     const cui_theme *theme, cui_str name,
-                                                     cui_color_picker_popup_state *state,
-                                                     cui_color_picker_popup_options options,
-                                                     cui_color_picker_popup_handler handler) {
+cui_color_picker_popup_result cui_color_picker_popup_private(cui_context *ui, cui_id id,
+                                                             const cui_theme *theme, cui_str name,
+                                                             cui_color_picker_popup_state *state,
+                                                             cui_color_picker_popup_options options,
+                                                             cui_color_picker_popup_handler handler,
+                                                             bool round_bytes) {
     cui_input_options input = {.design_size = options.design_size,
                                .placeholder = cui_string("#RRGGBB"),
                                .clipboard = options.clipboard,
@@ -811,7 +825,7 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
     cui_color_picker_popup_result result = {.value = state->entry.committed,
                                             .preview = state->entry.preview};
     if (!frame) {
-        cui_color_popup_trigger(ui, id, theme, name, result.value, options, false);
+        cui_color_popup_trigger(ui, id, theme, name, result.value, options, false, round_bytes);
         return result;
     }
     if (!state->overlay.id || (state->last_frame && state->last_frame != frame - 1))
@@ -831,7 +845,8 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
                                             CUI_COMPONENT_EVENT_LIFECYCLE))
                 continue;
             (void)cui_consume_event(ui, i);
-            result.outcome = cui_color_hsla_entry_restore(&state->entry, true);
+            result.outcome = cui_color_hsla_entry_private_replace(
+                &state->entry, state->entry.committed, false, round_bytes);
             if (result.outcome == CUI_COLOR_HSLA_ENTRY_OK) {
                 cui_overlay_open(ui, &state->overlay, id);
                 state->scroll = (cui_scroll_state){0};
@@ -856,7 +871,7 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
         }
         if (!result.transition.cause || result.transition.open)
             cui_color_popup_contents(ui, theme, name, state, options, input, metrics, fresh,
-                                     &result);
+                                     &result, round_bytes);
         if (result.transition.cause && !result.transition.open) {
             (void)cui_discard_previous_scope_input(ui, panel_id);
             (void)cui_dismiss_focus_scope(ui, panel_id, id);
@@ -879,10 +894,10 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
                                                     .cursor = CUI_CURSOR_POINTER});
     if (result.value.present) {
         char hex[10];
-        (void)cui_color_hsla_format_hex(result.value.color, hex, sizeof hex);
+        (void)cui_color_hsla_entry_private_format(result.value.color, round_bytes, hex);
         (void)cui_set_semantic_text_value_v1(ui, id, cui_string(hex));
     }
-    cui_color_popup_trigger(ui, id, theme, name, result.value, options, result.open);
+    cui_color_popup_trigger(ui, id, theme, name, result.value, options, result.open, round_bytes);
     if (result.transition.cause && handler.on_open_change)
         handler.on_open_change(handler.user, &result.transition);
     if (result.commit.cause && handler.on_commit)
@@ -890,6 +905,14 @@ cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
     if (result.channels.applied_count && handler.on_channels_change)
         handler.on_channels_change(handler.user, &result.channels);
     return result;
+}
+
+cui_color_picker_popup_result cui_color_picker_popup(cui_context *ui, cui_id id,
+                                                     const cui_theme *theme, cui_str name,
+                                                     cui_color_picker_popup_state *state,
+                                                     cui_color_picker_popup_options options,
+                                                     cui_color_picker_popup_handler handler) {
+    return cui_color_picker_popup_private(ui, id, theme, name, state, options, handler, false);
 }
 
 #endif

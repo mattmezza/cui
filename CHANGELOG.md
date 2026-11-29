@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C ColorPicker can open a palette, hex editor and optional live
+  HSLA controls. Swatch and hex confirmation preserve exact RGBA bytes and
+  can emit typed popup lifecycle and commit notifications.
 - Retained C can set a cursor on Buttons, Checkbox, Switch, Toggle and Radio
   controls, including RadioGroup items and Buttons inside compound views.
   The matching WASM previews demonstrate cursor overrides.

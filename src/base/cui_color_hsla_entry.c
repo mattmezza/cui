@@ -1,6 +1,29 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui_color_hsla_entry_internal.h"
+#include <math.h>
 #include <string.h>
+cui_color cui_color_hsla_entry_private_color(cui_color_hsla value, bool round_bytes) {
+    if (round_bytes) {
+        cui_color_encoded_rgba encoded;
+        if (cui_color_hsla_to_rgba(value, &encoded) == CUI_COLOR_HSLA_OK)
+            return (cui_color){
+                (uint8_t)lroundf(encoded.r * 255.f), (uint8_t)lroundf(encoded.g * 255.f),
+                (uint8_t)lroundf(encoded.b * 255.f), (uint8_t)lroundf(encoded.a * 255.f)};
+    }
+    cui_color color = {0};
+    (void)cui_color_hsla_to_color(value, &color);
+    return color;
+}
+bool cui_color_hsla_entry_private_format(cui_color_hsla value, bool round_bytes, char out[10]) {
+    if (!round_bytes)
+        return cui_color_hsla_format_hex(value, out, 10).status == CUI_COLOR_HSLA_OK;
+    if (!cui_color_hsla_valid(value))
+        return false;
+    cui_color color = cui_color_hsla_entry_private_color(value, true);
+    (void)cui_color_format_hex(color, color.a != 255, out, 10);
+    return true;
+}
+
 bool cui_color_hsla_entry_private_admit(void *user, cui_str text) {
     (void)user;
     return !text.length || (text.data && text.data[0] == '#' &&
@@ -14,16 +37,15 @@ static void cui_color_hsla_entry_refresh(cui_color_hsla_entry_state *s) {
 }
 /* No callback/allocation can observe a partially published model. On failure
  * restore the borrowed bytes before returning to the existing editor owner. */
-static cui_color_hsla_entry_outcome cui_color_hsla_entry_replace(cui_color_hsla_entry_state *s,
-                                                                 cui_color_hsla_value value) {
+cui_color_hsla_entry_outcome cui_color_hsla_entry_private_replace(cui_color_hsla_entry_state *s,
+                                                                  cui_color_hsla_value value,
+                                                                  bool commit, bool round_bytes) {
     if (value.present && !cui_color_hsla_valid(value.color))
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
     if (!value.present)
         value = (cui_color_hsla_value){0};
     char candidate[10] = {0}, previous[10];
-    if (value.present &&
-        cui_color_hsla_format_hex(value.color, candidate, sizeof candidate).status !=
-            CUI_COLOR_HSLA_OK)
+    if (value.present && !cui_color_hsla_entry_private_format(value.color, round_bytes, candidate))
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
     memcpy(previous, s->draft, sizeof previous);
     memcpy(s->draft, candidate, sizeof candidate);
@@ -41,16 +63,15 @@ static cui_color_hsla_entry_outcome cui_color_hsla_entry_replace(cui_color_hsla_
     s->preview = value;
     s->status = value.present ? CUI_COLOR_HSLA_HEX_COMPLETE : CUI_COLOR_HSLA_HEX_INCOMPLETE;
     s->dirty = false;
+    if (commit)
+        s->committed = value;
     return CUI_COLOR_HSLA_ENTRY_OK;
 }
 cui_color_hsla_entry_outcome cui_color_hsla_entry_init(cui_color_hsla_entry_state *s,
                                                        cui_color_hsla_value value) {
     if (!s || s->edit)
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
-    cui_color_hsla_entry_outcome result = cui_color_hsla_entry_replace(s, value);
-    if (result == CUI_COLOR_HSLA_ENTRY_OK)
-        s->committed = s->preview;
-    return result;
+    return cui_color_hsla_entry_private_replace(s, value, true, false);
 }
 void cui_color_hsla_entry_destroy(cui_color_hsla_entry_state *s) {
     if (s) {
@@ -65,10 +86,7 @@ cui_color_hsla_entry_outcome cui_color_hsla_entry_sync(cui_color_hsla_entry_stat
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
     if (s->dirty && !replace_draft)
         return CUI_COLOR_HSLA_ENTRY_CONFLICT;
-    cui_color_hsla_entry_outcome result = cui_color_hsla_entry_replace(s, value);
-    if (result == CUI_COLOR_HSLA_ENTRY_OK)
-        s->committed = s->preview;
-    return result;
+    return cui_color_hsla_entry_private_replace(s, value, true, false);
 }
 cui_color_hsla_entry_outcome cui_color_hsla_entry_preview(cui_color_hsla_entry_state *s,
                                                           cui_color_hsla value,
@@ -77,7 +95,8 @@ cui_color_hsla_entry_outcome cui_color_hsla_entry_preview(cui_color_hsla_entry_s
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
     if (s->dirty && !replace_draft)
         return CUI_COLOR_HSLA_ENTRY_CONFLICT;
-    return cui_color_hsla_entry_replace(s, (cui_color_hsla_value){true, value});
+    return cui_color_hsla_entry_private_replace(s, (cui_color_hsla_value){true, value}, false,
+                                                false);
 }
 cui_color_hsla_entry_outcome cui_color_hsla_entry_restore(cui_color_hsla_entry_state *s,
                                                           bool replace_draft) {
@@ -85,7 +104,7 @@ cui_color_hsla_entry_outcome cui_color_hsla_entry_restore(cui_color_hsla_entry_s
         return CUI_COLOR_HSLA_ENTRY_INVALID_ARGUMENT;
     if (s->dirty && !replace_draft)
         return CUI_COLOR_HSLA_ENTRY_CONFLICT;
-    return cui_color_hsla_entry_replace(s, s->committed);
+    return cui_color_hsla_entry_private_replace(s, s->committed, false, false);
 }
 cui_color_hsla_entry_outcome cui_color_hsla_entry_set_draft(cui_color_hsla_entry_state *s,
                                                             cui_str text) {

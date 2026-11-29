@@ -7,8 +7,9 @@ requested native, language-binding, documentation and website capabilities.
 The first beta targets C on Linux and the WASM gallery. Close C component API,
 layout and typography gaps first. Prioritize accessibility and input next,
 then Linux native reliability. Those are the engineering gates for the
-first beta. Schedule broader language coverage, registry publication and full
-macOS and Windows acceptance after those gates. Keep shipped subsets compatible.
+first beta. Broader language coverage starts after accessibility, input and
+Linux reliability pass. Full macOS and Windows acceptance and registry
+publication can follow the first beta. Keep shipped subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -115,9 +116,9 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
    rendering and media on Linux.
 5. **Qualify and deliver the first beta.** Publish matching C library, native
    starter and gallery artifacts with human and agent references.
-6. **Expand bindings and platform support.** Complete the language bindings and
-   registry delivery after the C API, accessibility and Linux work. Track full
-   macOS and Windows acceptance separately and preserve existing coverage.
+6. **Expand language bindings.** Complete Python, JavaScript, TypeScript, Go and
+   Rust authoring against verified C APIs. Registry delivery and full macOS
+   and Windows acceptance are follow-ups. Preserve existing coverage.
 
 ### Active work and acceptance gaps
 
@@ -315,7 +316,7 @@ fell by 16.3 MiB. [Allocation measurements](docs/PERFORMANCE.md#retained-bridge-
 | [ ] | Touch, states and scrollbars | One retained C API styles the scrollbar on 21 bounded owners. Tabs supports both axes, manual activation and an overflow menu. List supports a visible-row limit. Headless tests cover focus, selection and hidden scrolling. Physical touch and pointer acceptance, pan/pinch, custom cursors and enabled, disabled, loading and inert state checks remain open where applicable. Language helpers are follow-up. [Scrollbar guide](docs/SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport) · [Bounded Tabs and List](docs/CHOICE.md#bounded-tabs-and-list-in-retained-c) |
 | [ ] | Accessibility and preferences | Complete semantic/adapter gaps and native system theme/contrast/reduced-motion observation. Real assistive-technology acceptance remains separate from semantic snapshot tests. |
 | [ ] | Native windows and platforms | Verify Linux host lifecycle, DPI, hidden startup, renderer recovery and installed consumers for the first beta. Track macOS and Windows acceptance as follow-up and preserve Retina and static-linking work. |
-| [ ] | Language authoring | Follow-up. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |
+| [ ] | Language authoring | After accessibility, input and Linux reliability. Finish component, styling and event coverage in Python, JS/TS, Go and Rust with runnable authored UIs, callbacks and explicit omissions. |
 | [ ] | Package-manager delivery | Follow-up. Finish PyPI, npm and crates.io publication and clean install checks. Maintain verified Go module delivery and native dependency guidance. |
 | [ ] | Human and agent docs | Keep build/compiler/linker prerequisites, quickstarts, state/events, immediate/retained distinctions, language examples and professional app recipes reproducible. Update metadata and generated skill together; keep discovery concise. |
 | [ ] | Website and media | Keep gallery behavior, system/theme selection, search, copyable code, navigation scroll preservation, docs, version display, README media and OG coverage aligned with shipped APIs. Rendered docs and search summaries use CUI terminology with descriptive provenance links. |

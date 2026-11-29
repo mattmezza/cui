@@ -1,0 +1,128 @@
+{
+  "tag": "v0.1.0-alpha.19",
+  "source_revision": "30b7d40d19bd8aed391302d7e805111187f83836",
+  "local_ref": "release/alpha19-candidate",
+  "status": "staged and verified locally",
+  "integration_preflight": "alpha19-integration-preflight.json",
+  "source_archive": {
+    "git_blobs_verified": 4944,
+    "manifest_families": 78
+  },
+  "native_build": {
+    "cui_version": "0.1.0-alpha.19",
+    "source_revision": "30b7d40d19bd8aed391302d7e805111187f83836",
+    "os": "Linux",
+    "arch": "x86_64",
+    "compiler": "16.2.1",
+    "libc": [
+      "glibc",
+      "2.44"
+    ],
+    "build_type": "Release",
+    "library_kind": "static CUI archives",
+    "installed_archives": [
+      "libcui.a",
+      "libcui_bidi.a",
+      "libcui_sdl3.a",
+      "libcui_sdl_gpu.a",
+      "libcui_software.a",
+      "libcui_sokol.a",
+      "libcui_text.a"
+    ],
+    "system_development_versions": {
+      "sdl3": "3.4.18",
+      "freetype2": "26.7.20",
+      "harfbuzz": "15.0.0"
+    },
+    "optional_providers": {
+      "accesskit": false,
+      "regex": false
+    },
+    "gpu_hardware_acceptance": "deferred"
+  },
+  "package_origin": {
+    "python_and_npm": "Exact clean-source build receipts. Prebuilt native Release artifacts.",
+    "go_matching_files": 814,
+    "rust_matching_files": 660,
+    "rust_normalized_files": 2,
+    "starter_matches_validated_gallery": true
+  },
+  "verification": {
+    "installed_c_picker": {
+      "result": "passed",
+      "seconds": 0.03
+    },
+    "installed_c_starter_interactions": {
+      "result": "passed",
+      "seconds": 0.04
+    },
+    "installed_c_starter_sdl": {
+      "result": "passed",
+      "seconds": 0.28
+    },
+    "installed_python_node_typescript": {
+      "result": "passed",
+      "seconds": 23.52
+    },
+    "installed_go_rust": {
+      "result": "passed",
+      "seconds": 254.06
+    },
+    "packaged_text": {
+      "result": "passed",
+      "seconds": 2.35
+    }
+  },
+  "scope": {
+    "installed_c": "Relocated archive and pkg-config static link. Picker events, responsive starter interactions and SDL software rendering passed in private Xvfb.",
+    "installed_bindings": "Clean Python, JavaScript and TypeScript installs block compiler tools. Go and Rust build from the archived source SDKs. SDL integration and authored examples passed in private Xvfb.",
+    "packaged_text": "Canonical C, Python wheel and npm bridge match on real-font shaped text, bidirectional geometry and raster coverage.",
+    "deferred": "Hosted CI, hosted native callbacks, regex-enabled Pages, tag publication, released asset verification and public Go proxy verification."
+  },
+  "staged_assets": {
+    "ASSET_MANIFEST.json": {
+      "bytes": 4458,
+      "sha256": "e7fe99d53ee243d7683664b6d11627b11ce5ab42bd4bd265b933482ae6477fcd"
+    },
+    "RELEASE_NOTES.md": {
+      "bytes": 1897,
+      "sha256": "5f75c3f2686a246c493457fdf2cfec0305c5805a6c93cc989a3f47c1094a7ad1"
+    },
+    "SHA256SUMS": {
+      "bytes": 1001,
+      "sha256": "edf38f04681b78ef151578c37adc7cdf89c9801d0af7be8b0539e14128e8d4a0"
+    },
+    "cui-0.1.0-alpha.19-go-source-proxy.tar.gz": {
+      "bytes": 2755610,
+      "sha256": "bf4523035bc09ee936e843baf2d7a6032f141a5c420ffdf7bfce0d82ed47397d"
+    },
+    "cui-0.1.0-alpha.19-linux-x86_64-static.tar.gz": {
+      "bytes": 2565043,
+      "sha256": "79092ea6f745e32200aac5fdcb064232ed6ec8632a63501ac253a3cb6383c51b"
+    },
+    "cui-0.1.0-alpha.19-native-starter.tar.gz": {
+      "bytes": 2289004,
+      "sha256": "5f764ec6e7397efa4aaea5205cf2e8ea8549b2c4b225871b51b8bb521c73761d"
+    },
+    "cui-0.1.0-alpha.19-source.tar.gz": {
+      "bytes": 33526515,
+      "sha256": "0de706ff8ae3bea76e82bceb5e9c51c8e89b15a813735f918548063ba53e26c8"
+    },
+    "cui-builders-0.1.0-alpha.19.crate": {
+      "bytes": 2421745,
+      "sha256": "7b562463895c8002ff2549817d7a26f90b92e792d5e808551c9d0d2018cd7374"
+    },
+    "cui-native-0.1.0-alpha.19.tgz": {
+      "bytes": 14944043,
+      "sha256": "94e9f9d165c966c5db40f4e7d07b67902691ec7304a6051189c134afc3003443"
+    },
+    "cui_bridge-0.1.0a19-py3-none-linux_x86_64.whl": {
+      "bytes": 17999951,
+      "sha256": "bf930ece2a1165740aaeff81de50872eee441eeb0c7e6e859e0e2038b9b075ab"
+    },
+    "source-artifact-inspection.json": {
+      "bytes": 254,
+      "sha256": "0be7051f65ac4a236678a2d08016956dfd3cd22886fa9223d1ad65caf1dcf491"
+    }
+  }
+}

@@ -41,3 +41,17 @@ overflow, fractional widths, output preservation on invalid arguments,
 column limits, legacy geometry, retained resize, span semantics, and valid
 dormant columns. Use the same resolver in the WASM gallery and exercised
 retained C review queue. Language helper expansion follows the C work.
+
+## Retained viewport
+
+Retained Scrollable currently enables vertical scrolling only, although its
+C presenter already implements both axes. Expose the existing axes through
+an opt-in retained setter, with zero restoring vertical defaults. Continue
+using the authored extent setter. Accept widths up to the Table content limit
+with the horizontal axis enabled. Preserve the existing vertical range and
+vertical CHANGE records. The host can queue horizontal wheel input through
+the current pointer and scroll entry points. Axis changes do not emit events.
+
+Test a 240-pixel retained Table inside a 180-pixel horizontal viewport,
+including delivery of a horizontal wheel delta, stable cell identities and
+reset to the original vertical policy.

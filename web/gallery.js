@@ -156,6 +156,7 @@ function popoverControl(id,label,options,value){
 }
 popoverControl('mode','Positioning',[[0,'Legacy placement'],[1,'Source anchors (opt in)']],0);
 popoverControl('trigger','Trigger',[[0,'Click, tap, or keyboard'],[1,'Right-click, tap, or keyboard']],0);
+popoverControl('appearance','Panel style',[[0,'Themed panel'],[1,'Bare panel'],[2,'Custom panel']],0);
 popoverControl('anchor','Popup anchor',popoverAnchors.map((name,i)=>[i,name.toLowerCase().replaceAll('_',' ')]),0);
 popoverControl('custom-offset','Custom signed gap',null,false);
 popoverControl('offset','Gap',[-24,-8,0,8,24].map(n=>[n,String(n)]),8);
@@ -176,9 +177,10 @@ $('surface-variant').after(dialogBodyControl);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
- Number($('popover-inert').checked),Number($('popover-modal').checked),Number($('popover-trigger').value)];}
+ Number($('popover-inert').checked),Number($('popover-modal').checked),Number($('popover-trigger').value),
+ Number($('popover-appearance').value)];}
 function popoverUsage(){
- const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary]=popoverValues();
+ const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary,appearance]=popoverValues();
  const trigger=secondary?`    bool activated = false;
     cui_button_ex(ui, trigger, theme, cui_string("Open account card"),
         (cui_button_options){.open = card->overlay.open,
@@ -237,8 +239,13 @@ ${trigger}
     cui_surface_options options = {.viewport = {0, 0, width, height},
         .anchor = cui_bounds(ui, trigger), .width = width > 500 ? 340 : width - 48,
         .height = 190, .margin = 12, .side = CUI_POPUP_BELOW,
-        .popover_appearance = CUI_POPOVER_APPEARANCE_SOURCE};
-    bool admitted = cui_popover_begin_with_outside_focus(ui, theme, card,
+        .popover_appearance = CUI_POPOVER_APPEARANCE_${appearance===1?'NONE':'SOURCE'}};
+${appearance===2?`    options.popover_refinement = (cui_popover_refinement){
+        .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
+                 CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING | CUI_POPOVER_REFINE_BORDER,
+        .background = theme->secondary, .foreground = theme->secondary_foreground,
+        .border = theme->focus, .radius = 14, .padding = 16, .border_width = 2};
+`:''}    bool admitted = cui_popover_begin_with_outside_focus(ui, theme, card,
         cui_string("Alex Morgan"), cui_string("Maintainer"), options, ${placement},
         CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER);
     if (admitted) {
@@ -1259,7 +1266,7 @@ function render(){
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
-  if(!['popover-mode','popover-trigger'].includes(input.id))input.disabled=$('popover-mode').value==='0';
+  if(!['popover-mode','popover-trigger','popover-appearance'].includes(input.id))input.disabled=$('popover-mode').value==='0';
  wasm.gallery_button_collection(Number($('button-collection').value));
  wasm.gallery_button_focus(Number(buttonFocusControl.value));
  wasm.gallery_input_mode(Number($('input-mode').value));

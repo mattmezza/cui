@@ -16,7 +16,9 @@ and keeps its existing styling. Title color is scoped to the built-in panel
 title. The description and child controls keep their own colors.
 
 Expose a conditional Popover popup target in the shared retained shadow API.
-MAIN and POPUP identify the panel. Accept the existing eight-layer CSS-style
+Use the explicit POPUP role. MAIN keeps its previous capability response so
+older bindings never receive an unknown canonical role from a known request.
+Accept the existing eight-layer CSS-style
 descriptor, including explicit shadow radii. Install it on the actual panel
 portal after the themed painter, and only in a frame that submitted the
 panel. Empty clears inherited shadows. Reset restores the chosen appearance's

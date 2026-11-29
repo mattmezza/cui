@@ -256,7 +256,48 @@ admitted. Arrow paint requires a compatible renderer.
 Placement uses the trigger's most recently completed layout. Showing or
 moving an anchor can require a follow-up frame. A hidden anchor can temporarily
 leave the panel logically open with no rendered bounds. The application can
-still close it explicitly. Arbitrary part styling and transitions remain open.
+still close it explicitly. Transitions remain open.
+
+### Style the retained panel in C
+
+Apply panel paint independently of [placement](#retained-account-menu).
+The default appearance follows the placement choice, and an explicit
+appearance can select the legacy surface, the themed panel, or a bare
+panel. Presence flags let zero padding and transparent fill override the
+selected defaults. The title color applies to the built-in title. Style
+the separate trigger and authored child controls through their own APIs.
+
+```c
+const cui_bridge_popover_style_v1 style = {
+    .flags = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
+             CUI_BRIDGE_POPOVER_RADIUS_V1 | CUI_BRIDGE_POPOVER_PADDING_V1,
+    .fill_rgba = 0xf0f5ffff, .title_rgba = 0x172e54ff,
+    .radius = 16, .padding = 20
+};
+require(cui_bridge_popover_set_style_v1(app, panel, sizeof style, &style));
+```
+
+Use the shared [POPUP shadow target](BRIDGE_PART_SHADOWS.md#popover-panel)
+for copied drop and inset layers. The arrow uses the effective panel fill
+and keeps its own outline policy. Appearance and shadows can be changed
+while the panel is open. Reset appearance with a zero size and null style.
+Reset shadows through the target API. Placement, appearance and shadows
+have independent resets. Setters are owner-thread operations between
+steps and enqueue no events.
+
+The [complete C example](../bindings/bridge/examples/popover_panel.c)
+uses an Account button, a styled panel with a CSS-style shadow and a Done
+action. Enable the bridge with `-DCUI_BUILD_BRIDGE=ON`. Use the native
+argument with an SDL-enabled build, or omit it to exercise the example
+headlessly. [SDL build prerequisites](NATIVE_APP_STARTER.md)
+
+```sh
+cmake --build build --target bridge_popover_panel_example
+./build/bridge_popover_panel_example --native third_party/inter/Inter-Regular.otf
+```
+
+The new authoring calls require matching C headers and provider. The
+language builders retain their existing placement and trigger options.
 
 ### Right-click in retained builders
 

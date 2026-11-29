@@ -124,6 +124,7 @@ typedef struct {
     uint8_t dialog_slot_role, dialog_action;
     cui_bridge_node anchor;
     bridge_popover_owned *popover;
+    cui_bridge_popover_style_v1 *popover_style;
     cui_rect tracked_popover_anchor;
     uint64_t popover_measure_frame, popover_bounds_frame, popover_link_frame;
     uint32_t popover_link_slot;

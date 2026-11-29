@@ -1065,7 +1065,8 @@ static bool bridge_target_tree(cui_bridge_app *app, const cui_bridge_node_record
         cui_bridge_kind kind = app->nodes[parent].kind;
         if (kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN)
             continue;
-        return node->kind == CUI_BRIDGE_NOTIFICATION && kind == CUI_BRIDGE_ROOT_VIEW;
+        return kind == CUI_BRIDGE_ROOT_VIEW &&
+               (node->kind == CUI_BRIDGE_NOTIFICATION || node->kind == CUI_BRIDGE_POPOVER);
     }
     return true;
 }
@@ -1077,6 +1078,8 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
         return role == CUI_BRIDGE_SHADOW_MAIN || role == CUI_BRIDGE_SHADOW_CARD
                    ? CUI_BRIDGE_SHADOW_CARD
                    : UINT32_MAX;
+    if (node->kind == CUI_BRIDGE_POPOVER)
+        return role == CUI_BRIDGE_SHADOW_POPUP ? role : UINT32_MAX;
     bool indicator = node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO ||
                      node->kind == CUI_BRIDGE_ITEM;
     bool track = node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_SLIDER;
@@ -1097,7 +1100,7 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
 static bool bridge_target_valid(uint32_t size, const cui_bridge_shadow_target_v1 *target) {
     return target && size == sizeof(*target) && target->struct_size == sizeof(*target) &&
            target->schema_version == 1 && !target->reserved &&
-           target->role <= CUI_BRIDGE_SHADOW_CARD;
+           target->role <= CUI_BRIDGE_SHADOW_POPUP;
 }
 cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                     uint32_t size,
@@ -1114,7 +1117,7 @@ cui_bridge_status cui_bridge_shadow_target_query_v1(cui_bridge_app *app, cui_bri
     uint32_t flags = role == UINT32_MAX ? 0 : CUI_BRIDGE_SHADOW_SUPPORTED;
     if (role == CUI_BRIDGE_SHADOW_INDICATOR)
         flags |= CUI_BRIDGE_SHADOW_NAMED_INDICATOR;
-    if (role == CUI_BRIDGE_SHADOW_CARD)
+    if (role == CUI_BRIDGE_SHADOW_CARD || role == CUI_BRIDGE_SHADOW_POPUP)
         flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
     *out = (cui_bridge_shadow_target_info_v1){sizeof(*out), 1, role, flags};
     return CUI_BRIDGE_OK;
@@ -1158,6 +1161,8 @@ cui_bridge_status cui_bridge_set_target_box_shadows_v1(cui_bridge_app *app, cui_
     unsigned slot = bridge_target_slot(role);
     node->part_shadows->values[slot] = *style;
     node->part_shadows->mask |= 1u << slot;
+    if (role == CUI_BRIDGE_SHADOW_POPUP)
+        cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status
@@ -1182,6 +1187,8 @@ cui_bridge_reset_target_box_shadows_v1(cui_bridge_app *app, cui_bridge_node hand
             free(node->part_shadows);
             node->part_shadows = NULL;
         }
+        if (role == CUI_BRIDGE_SHADOW_POPUP)
+            cui_invalidate(app->ui);
     }
     return CUI_BRIDGE_OK;
 }
@@ -1369,6 +1376,8 @@ failed:
 static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->popover);
     node->popover = NULL;
+    free(node->popover_style);
+    node->popover_style = NULL;
     free(node->dialog);
     node->dialog = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
@@ -5405,6 +5414,70 @@ cui_bridge_status cui_bridge_popover_configure_v1(cui_bridge_app *app, cui_bridg
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+_Static_assert(sizeof(cui_bridge_popover_style_v1) == 32 &&
+                   offsetof(cui_bridge_popover_style_v1, radius) == 20,
+               "Popover style v1 wire layout");
+_Static_assert((int)CUI_BRIDGE_POPOVER_FILL_V1 == (int)CUI_POPOVER_REFINE_BACKGROUND &&
+                   (int)CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 == (int)CUI_POPOVER_REFINE_FOREGROUND &&
+                   (int)CUI_BRIDGE_POPOVER_RADIUS_V1 == (int)CUI_POPOVER_REFINE_RADIUS &&
+                   (int)CUI_BRIDGE_POPOVER_PADDING_V1 == (int)CUI_POPOVER_REFINE_PADDING &&
+                   (int)CUI_BRIDGE_POPOVER_BORDER_V1 == (int)CUI_POPOVER_REFINE_BORDER,
+               "Popover scalar refinement flags");
+static cui_popover_refinement bridge_popover_refinement(const cui_bridge_popover_style_v1 *style) {
+    return (cui_popover_refinement){.flags = style->flags,
+                                    .background = bridge_rgba_color(style->fill_rgba),
+                                    .foreground = bridge_rgba_color(style->title_rgba),
+                                    .border = bridge_rgba_color(style->border_rgba),
+                                    .radius = style->radius,
+                                    .padding = style->padding,
+                                    .border_width = style->border_width};
+}
+static cui_popover_appearance bridge_popover_appearance(uint32_t appearance,
+                                                        cui_popover_appearance fallback) {
+    switch (appearance) {
+    case CUI_BRIDGE_POPOVER_STYLE_LEGACY_V1:
+        return CUI_POPOVER_APPEARANCE_LEGACY;
+    case CUI_BRIDGE_POPOVER_STYLE_THEMED_V1:
+        return CUI_POPOVER_APPEARANCE_SOURCE;
+    case CUI_BRIDGE_POPOVER_STYLE_BARE_V1:
+        return CUI_POPOVER_APPEARANCE_NONE;
+    default:
+        return fallback;
+    }
+}
+cui_bridge_status cui_bridge_popover_set_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                  uint32_t size,
+                                                  const cui_bridge_popover_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_POPOVER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!style && !size) {
+        free(node->popover_style);
+        node->popover_style = NULL;
+    } else {
+        const uint32_t known = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
+                               CUI_BRIDGE_POPOVER_RADIUS_V1 | CUI_BRIDGE_POPOVER_PADDING_V1 |
+                               CUI_BRIDGE_POPOVER_BORDER_V1;
+        if (!style || size != sizeof(*style) ||
+            style->appearance > CUI_BRIDGE_POPOVER_STYLE_BARE_V1 || (style->flags & ~known) ||
+            !cui_popover_refinement_valid(
+                bridge_popover_appearance(style->appearance, CUI_POPOVER_APPEARANCE_LEGACY),
+                bridge_popover_refinement(style)))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!node->popover_style) {
+            node->popover_style = malloc(sizeof(*style));
+            if (!node->popover_style)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *node->popover_style = *style;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 static bool bridge_group_kind(cui_bridge_kind kind) {
     return kind == CUI_BRIDGE_RADIO_GROUP || kind == CUI_BRIDGE_TABS ||
            kind == CUI_BRIDGE_ACCORDION || kind == CUI_BRIDGE_SELECT ||
@@ -11045,6 +11118,13 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_str title = cui_string(node->text), detail = cui_string(node->detail);
     cui_bridge_node_record *anchor = bridge_node(app, node->anchor);
     const cui_bridge_popover_config_v1 *config = node->popover ? &node->popover->config : NULL;
+    if (config)
+        options.popover_appearance = CUI_POPOVER_APPEARANCE_SOURCE;
+    if (node->popover_style) {
+        options.popover_appearance =
+            bridge_popover_appearance(node->popover_style->appearance, options.popover_appearance);
+        options.popover_refinement = bridge_popover_refinement(node->popover_style);
+    }
     bool can_toggle = config && (config->flags & CUI_BRIDGE_POPOVER_SECONDARY_TRIGGER_V1) &&
                       anchor && !node->disabled && state->pending_close == CUI_SURFACE_NONE &&
                       cui_pointer_scope_allowed(ui, 0);
@@ -11066,7 +11146,6 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
         options.no_escape_dismiss = (config->flags & CUI_BRIDGE_POPOVER_NO_ESCAPE_DISMISS_V1) != 0;
         options.no_outside_dismiss =
             (config->flags & CUI_BRIDGE_POPOVER_NO_OUTSIDE_DISMISS_V1) != 0;
-        options.popover_appearance = CUI_POPOVER_APPEARANCE_SOURCE;
         if (state->overlay.open && options.anchor.w > 0 && options.anchor.h > 0) {
             cui_popover_position position = {
                 .mode = CUI_POPOVER_POSITION_ANCHOR,
@@ -11094,6 +11173,9 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                               node->kind == CUI_BRIDGE_DIALOG ? &evidence : NULL);
     }
     if (admitted) {
+        if (node->kind == CUI_BRIDGE_POPOVER)
+            bridge_apply_target(app, state->overlay.id,
+                                bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
         size_t first_body_semantic = 0;
         if (node->popover_focus_pending)
             (void)cui_semantics(ui, &first_body_semantic);

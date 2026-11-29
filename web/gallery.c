@@ -2851,6 +2851,7 @@ static cui_popover_position gallery_popover_position;
 static bool popover_edge, popover_inert, popover_modal;
 static bool popover_secondary_trigger;
 static float popover_opacity = 1;
+static int popover_appearance;
 static cui_rect popover_anchor_used;
 static void popover_keyboard_or_touch(void *user, const cui_button_click_event *event) {
     if (event->origin != CUI_BUTTON_CLICK_POINTER || event->pointer_type == CUI_POINTER_TOUCH)
@@ -7168,7 +7169,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                        .height = 190,
                                        .margin = 12,
                                        .side = CUI_POPUP_BELOW,
-                                       .popover_appearance = CUI_POPOVER_APPEARANCE_SOURCE};
+                                       .popover_appearance = popover_appearance == 1
+                                                                 ? CUI_POPOVER_APPEARANCE_NONE
+                                                                 : CUI_POPOVER_APPEARANCE_SOURCE};
+        if (popover_appearance == 2)
+            options.popover_refinement = (cui_popover_refinement){
+                .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
+                         CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING |
+                         CUI_POPOVER_REFINE_BORDER,
+                .background = t.secondary,
+                .foreground = t.secondary_foreground,
+                .border = t.focus,
+                .radius = 14,
+                .padding = 16,
+                .border_width = 2};
         bool admitted = cui_popover_begin_with_outside_focus(
             ui, &t, &popover_surface, cui_string("Alex Morgan"),
             cui_string("Maintainer · Portable UI systems"), options, gallery_popover_position,
@@ -8523,7 +8537,7 @@ double gallery_sheet_motion(unsigned field) {
  * positioning descriptor; the remainder configure only this demonstration. */
 void gallery_popover_options(int mode, int anchor, int custom_offset, float offset, int arrow,
                              float reference_rem, int edge, float opacity, int inert, int modal,
-                             int secondary_trigger) {
+                             int secondary_trigger, int appearance) {
     gallery_popover_position = (cui_popover_position){
         .mode = mode == 1 ? CUI_POPOVER_POSITION_ANCHOR : CUI_POPOVER_POSITION_LEGACY,
         .anchor = anchor >= 0 && anchor <= 7 ? (cui_popover_anchor)anchor : CUI_POPOVER_TOP_LEFT,
@@ -8537,6 +8551,7 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
     popover_opacity = isfinite(opacity) && opacity >= 0 && opacity <= 1 ? opacity : 1;
     popover_inert = inert != 0;
     popover_secondary_trigger = secondary_trigger != 0;
+    popover_appearance = appearance;
     bool next_modal = mode == 1 && modal != 0;
     if (next_modal && !popover_modal)
         cui_surface_open(ui, &dialog_surface, 0);

@@ -2287,6 +2287,8 @@
         "cui_popover_take_secondary_press",
         "cui_popover_link_trigger",
         "cui_bridge_popover_configure_v1",
+        "cui_bridge_popover_set_style_v1",
+        "cui_bridge_set_target_box_shadows_v1",
         "cui_bridge_queue_pointer_button_v1"
       ],
       "state_types": [
@@ -2294,7 +2296,7 @@
       ],
       "state_ownership": "Caller retains cui_surface_state and child form/application data.",
       "interaction": "In immediate C, cui_surface_decision_fn can veto close. An opted-in retained secondary press toggles the anchored panel. Closure uses the normal queued CLOSE result.",
-      "usage": "Initialize the surface kind and open from an action. Pair end only when begin succeeds. On the opening action, applications may use cui_focus for an enabled child in that successful frame. Call cui_popover_link_trigger after the trigger and panel with the current begin result, or false when omitted. Choose CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER with an outside-focus begin function to preserve existing pointer focus on accepted nonmodal outside dismissal. Other closes restore the trigger. Consume result once. Use cui_popover_begin for explicit anchor/offset/arrow positioning. Arrow rendering requires a mesh-capable adapter; SDL3 and browser adapters support bounded analytic meshes with documented limits. Call cui_popover_take_secondary_press after submitting an enabled trigger to opt into right-click handling. The gallery shows outside dismissal and both trigger modes in legacy and source anchor placements. Source anchors expose all eight popup anchors, signed custom gap, arrow toggle, app/host reference rem and edge clamping. The complete C11 snippet follows the current mode. Retained Python, JS/TS, Go, Rust and C bridge builders offer optional placement, focus and a right-click toggle. Use the capability probe with older providers. See the account menus in the Popover anchor guide.",
+      "usage": "Initialize the surface kind and open from an action. Pair end only when begin succeeds. On the opening action, applications may use cui_focus for an enabled child in that successful frame. Call cui_popover_link_trigger after the trigger and panel with the current begin result, or false when omitted. Choose CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER with an outside-focus begin function to preserve existing pointer focus on accepted nonmodal outside dismissal. Other closes restore the trigger. Consume result once. Use cui_popover_begin for explicit anchor/offset/arrow positioning. Arrow rendering requires a mesh-capable adapter; SDL3 and browser adapters support bounded analytic meshes with documented limits. Call cui_popover_take_secondary_press after submitting an enabled trigger to opt into right-click handling. The gallery shows outside dismissal and both trigger modes in legacy and source anchor placements. Source anchors expose all eight popup anchors, signed custom gap, arrow toggle, app/host reference rem and edge clamping. The complete C11 snippet follows the current mode. Retained Python, JS/TS, Go, Rust and C bridge builders offer optional placement, focus and a right-click toggle. Use the capability probe with older providers. See the account menus in the Popover anchor guide. Retained C can set panel appearance, paint, padding and the shared POPUP shadow target.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",

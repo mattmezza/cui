@@ -17,9 +17,10 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | RadioGroup | Group container | Unsupported | None |
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
 | Notification | Unsupported | CARD | CARD, conditional |
+| Popover | Unsupported | Unsupported | POPUP, conditional |
 
-The target API accepts ordinary Row/Column ancestor paths. Notification may
-also live under the app's Root View. A RadioGroup ITEM permits its immediate
+The target API accepts ordinary Row/Column ancestor paths. Notification and
+Popover may also live under the app's Root View. A RadioGroup ITEM permits its immediate
 group parent and Row/Column ancestors above that.
 Settings-owned fields, other ITEM owners, panel callbacks and unlisted
 kinds remain unsupported. A semantic handle with the same component name is not
@@ -51,6 +52,19 @@ The last indicator reset or removal returns the group to its legacy anonymous
 route. Reorder associates styles/derived IDs with stable retained item identity,
 not array position. No partial-naming C API or per-item interactive Radio reducer
 is introduced.
+
+## Popover panel
+
+Retained C accepts POPUP for the painted panel. The panel portal
+can be absent while the retained node is closed or its anchor is hidden.
+Query reports the conditional capability in either case. MAIN retains its
+previous unsupported response for older callers. The shadow
+descriptor is copied and applied when the panel is submitted. Its radii
+describe the shadow caster. Set panel corners through the panel style
+record. An empty list clears the appearance's default shadows. Reset
+restores those defaults. Neither the trigger nor the arrow casts a
+shadow from this target. Older providers may reject POPUP. See the
+[styled account panel](POPOVER_ANCHORS.md#style-the-retained-panel-in-c).
 
 ## Notification card
 

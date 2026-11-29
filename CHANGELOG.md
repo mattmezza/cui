@@ -22,6 +22,10 @@
   horizontal scrolling. Retained C Scrollable supports horizontal and
   two-axis viewports.
 
+- Retained C can style a Popover's panel and apply copied drop or inset
+  shadows through the shared popup target. The gallery shows themed, bare
+  and custom panels with copyable C usage.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

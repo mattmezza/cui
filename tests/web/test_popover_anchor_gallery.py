@@ -126,6 +126,29 @@ def main():
                 assert trigger_node.get_attribute('aria-expanded') == 'true'
                 panel = trigger_node.get_attribute('aria-controls')
                 assert panel and a.page.locator('#'+panel).get_attribute('role') == 'dialog'
+                panel_bounds = next(c['caster'] for c in base['commands'] if c['type'] == 7)
+                a.configure('popover-appearance', '2')
+                styled = a.page.evaluate(SNAPSHOT)
+                assert styled['open'] and [
+                    c for c in styled['commands'] if c['type'] == 0
+                    and c['b'] == panel_bounds and c['radius'] == 14
+                ]
+                assert any(c['type'] == 1 and c['b'] == panel_bounds for c in styled['commands'])
+                assert a.target('Notify me about releases')['f'][7]
+                usage = a.page.locator('#snippet').inner_text()
+                assert 'CUI_POPOVER_REFINE_PADDING' in usage
+                if not mobile and dpr == 1:
+                    compile_usage(usage)
+                a.configure('popover-appearance', '1')
+                bare = a.page.evaluate(SNAPSHOT)
+                assert bare['open'] and not any(
+                    c['type'] == 7 or (c['type'] == 0 and c['b'] == panel_bounds)
+                    for c in bare['commands']
+                )
+                assert 'CUI_POPOVER_APPEARANCE_NONE' in a.page.locator('#snippet').inner_text()
+                a.configure('popover-appearance', '0')
+                assert any(c.get('caster') == panel_bounds
+                           for c in a.page.evaluate(SNAPSHOT)['commands'])
                 dismiss_with_previews()
                 activate(a.target('Open account card'))
                 a.configure('popover-mode', '1')

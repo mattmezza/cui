@@ -53,7 +53,8 @@ enum {
     CUI_BRIDGE_SHADOW_INDICATOR = 2,
     CUI_BRIDGE_SHADOW_TRACK = 3,
     CUI_BRIDGE_SHADOW_THUMB = 4,
-    CUI_BRIDGE_SHADOW_CARD = 5
+    CUI_BRIDGE_SHADOW_CARD = 5,
+    CUI_BRIDGE_SHADOW_POPUP = 6
 };
 enum {
     CUI_BRIDGE_SHADOW_SUPPORTED = 1,
@@ -2014,8 +2015,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * targets in actual paint remain frame errors; frame failure does not undo input.
  * Slider has TRACK only, no THUMB. Notification MAIN aliases CARD, which
  * replaces the default in-app card shadow and follows its transition opacity.
- * Notification has no ROOT target. CARD is conditional and may be authored
- * while closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
+ * Popover exposes an explicit POPUP role for shadows on the panel portal.
+ * Neither has a ROOT target. CARD and POPUP are conditional and may be
+ * authored while closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_target_query_v1(
@@ -2446,6 +2448,31 @@ typedef struct {
  * The bounds query returns its painted panel and fails while it is omitted. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_configure_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t config_size, const cui_bridge_popover_config_v1 *);
+enum {
+    CUI_BRIDGE_POPOVER_STYLE_AUTO_V1 = 0,
+    CUI_BRIDGE_POPOVER_STYLE_LEGACY_V1,
+    CUI_BRIDGE_POPOVER_STYLE_THEMED_V1,
+    CUI_BRIDGE_POPOVER_STYLE_BARE_V1
+};
+enum {
+    CUI_BRIDGE_POPOVER_FILL_V1 = 1u << 0,
+    CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 = 1u << 1,
+    CUI_BRIDGE_POPOVER_RADIUS_V1 = 1u << 2,
+    CUI_BRIDGE_POPOVER_PADDING_V1 = 1u << 3,
+    CUI_BRIDGE_POPOVER_BORDER_V1 = 1u << 4
+};
+typedef struct {
+    uint32_t appearance, flags, fill_rgba, title_rgba, border_rgba;
+    float radius, padding, border_width;
+} cui_bridge_popover_style_v1;
+/* Copies panel appearance. AUTO follows the placement default. Active
+ * lengths are finite in [0,4096] and colors are 0xRRGGBBAA. Title color
+ * applies to the built-in title. Use POPUP for shadows. NULL with size 0
+ * restores default appearance. Neither operation changes placement,
+ * focus, open state or pending events. Call between steps on the owner
+ * thread. Errors preserve the previous style. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_set_style_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t style_size, const cui_bridge_popover_style_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.

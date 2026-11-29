@@ -173,6 +173,9 @@ Retained builders offer placement and focus via `popover_options`
 (`PopoverOptions` in Go) and optional `secondary_trigger` (`SecondaryTrigger` in Go).
 Probe provider support. Wire ordinary activation to your trigger's callback.
 See the retained right-click section in the same guide for runnable account menus.
+Retained C uses `cui_bridge_popover_set_style_v1` for panel paint and padding.
+Use the shared `POPUP` shadow target. See
+`docs/POPOVER_ANCHORS.md#style-the-retained-panel-in-c` for the runnable C panel.
 
 `read PATH` still prints the exact full document; `info` lists paths and hashes.
 For broad Markdown guides use `read PATH --headings`, then

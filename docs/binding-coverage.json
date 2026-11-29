@@ -965,7 +965,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Python, JavaScript, TypeScript, Go and Rust builders expose the optional retained placement, arrow, dismissal and focus record. They also support an opt-in routed secondary-click toggle and synthetic mouse-button input when the provider publishes the new symbol. Retained authoring omits the immediate geometry helpers, direct semantic-link control, transitions and arbitrary part styling. Source SDKs include the immediate C API."
+        "Python, JavaScript, TypeScript, Go and Rust builders expose the optional retained placement, arrow, dismissal and focus record. They also support an opt-in routed secondary-click toggle and synthetic mouse-button input when the provider publishes the new symbol. Retained C can style the panel and its conditional POPUP shadow target. The language builders omit those new authoring calls, the immediate geometry helpers and direct semantic-link control. Transitions remain unfinished. Source SDKs include the immediate C API."
       ]
     },
     {

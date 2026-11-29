@@ -1,7 +1,38 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
+#undef NDEBUG
 #include <assert.h>
+#include <stdlib.h>
+
+static cui_draw_list submitted;
+static bool fail_allocation;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+static void *test_malloc(size_t size) {
+    if (fail_allocation) {
+        fail_allocation = false;
+        return NULL;
+    }
+    return malloc(size);
+}
+static void *test_calloc(size_t count, size_t size) {
+    if (fail_allocation) {
+        fail_allocation = false;
+        return NULL;
+    }
+    return calloc(count, size);
+}
+
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#define malloc test_malloc
+#define calloc test_calloc
+#include "../../src/bridge/cui_bridge.c"
+#undef calloc
+#undef malloc
+#undef cui_end_frame
 
 static cui_bridge_node make_node(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                                  const char *name) {
@@ -371,8 +402,195 @@ static void test_secondary_trigger(void) {
     cui_bridge_destroy(app);
 }
 
+static bool same_panel(cui_rect command, cui_bridge_rect panel) {
+    return command.x == panel.x && command.y == panel.y && command.w == panel.width &&
+           command.h == panel.height;
+}
+
+static size_t check_shadow_casters(cui_bridge_rect panel, const cui_bridge_box_shadows_v1 *style) {
+    size_t count = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *c = &submitted.commands[i];
+        if (c->type != CUI_DRAW_DROP_SHADOW && c->type != CUI_DRAW_INSET_SHADOW)
+            continue;
+        if (!same_panel(c->shadow.caster, panel))
+            continue;
+        if (style) {
+            assert(count < style->count);
+            const cui_bridge_box_shadow_v1 layer = style->layers[count];
+            assert(c->type == (layer.kind ? CUI_DRAW_INSET_SHADOW : CUI_DRAW_DROP_SHADOW));
+            assert(c->shadow.layer.sigma == layer.sigma &&
+                   c->shadow.layer.color.r == (layer.rgba >> 24) &&
+                   c->shadow.radii.top_left == style->top_left &&
+                   c->shadow.radii.bottom_right == style->bottom_right);
+        }
+        ++count;
+    }
+    return count;
+}
+
+static void test_panel_style(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 680,
+                                        .height = 430};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "App");
+    cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Account");
+    cui_bridge_node popup = make_node(app, root, CUI_BRIDGE_POPOVER, "Workspace account");
+    cui_bridge_node action = make_node(app, popup, CUI_BRIDGE_BUTTON, "Manage settings");
+    assert(cui_bridge_set_anchor(app, popup, trigger) == CUI_BRIDGE_OK);
+    const cui_bridge_popover_config_v1 config = {.anchor = CUI_BRIDGE_POPOVER_TOP_LEFT_V1,
+                                                 .flags = CUI_BRIDGE_POPOVER_ARROW_V1 |
+                                                          CUI_BRIDGE_POPOVER_FOCUS_CONTENT_V1 |
+                                                          CUI_BRIDGE_POPOVER_HIDE_CLOSE_V1,
+                                                 .width = 260,
+                                                 .height = 140,
+                                                 .margin = 6};
+    assert(cui_bridge_popover_configure_v1(app, popup, sizeof config, &config) == CUI_BRIDGE_OK);
+
+    cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, popup, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_POPUP &&
+           info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    target.role = CUI_BRIDGE_SHADOW_ROOT;
+    assert(cui_bridge_shadow_target_query_v1(app, popup, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK &&
+           !info.flags);
+    target.role = CUI_BRIDGE_SHADOW_MAIN;
+    assert(cui_bridge_shadow_target_query_v1(app, popup, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK &&
+           !info.flags && info.canonical_role == UINT32_MAX);
+    assert(!cui_bridge_box_shadows_supported_v1(CUI_BRIDGE_POPOVER));
+    target.role = CUI_BRIDGE_SHADOW_POPUP;
+
+    const cui_bridge_popover_style_v1 paint = {
+        .flags = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
+                 CUI_BRIDGE_POPOVER_RADIUS_V1 | CUI_BRIDGE_POPOVER_PADDING_V1 |
+                 CUI_BRIDGE_POPOVER_BORDER_V1,
+        .fill_rgba = 0xf02040ff,
+        .title_rgba = 0xd0ffc0ff,
+        .border_rgba = 0xffc040ff,
+        .radius = 20,
+        .padding = 26,
+        .border_width = 3};
+    assert(cui_bridge_popover_set_style_v1(app, trigger, sizeof paint, &paint) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof paint - 1, &paint) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    fail_allocation = true;
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof paint, &paint) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+
+    const cui_bridge_box_shadows_v1 shadows = {
+        .struct_size = sizeof shadows,
+        .schema_version = 1,
+        .count = 2,
+        .top_left = 20,
+        .top_right = 20,
+        .bottom_left = 20,
+        .bottom_right = 20,
+        .layers = {{.offset_y = 2, .sigma = 6, .rgba = 0x812050cc},
+                   {.offset_y = 1, .sigma = 2, .kind = CUI_BOX_SHADOW_INSET, .rgba = 0x212040cc}}};
+    fail_allocation = true;
+    assert(cui_bridge_set_target_box_shadows_v1(app, popup, sizeof target, &target, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    assert(cui_bridge_set_open(app, popup, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    const cui_bridge_rect panel = bounds(app, popup);
+    assert(check_shadow_casters(panel, NULL) == 3);
+    assert(bounds(app, action).x == panel.x + 12);
+
+    cui_bridge_popover_style_v1 local = paint;
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof local, &local) == CUI_BRIDGE_OK);
+    local.padding = NAN;
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof local, &local) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    local = paint;
+    local.flags |= 1u << 5;
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof local, &local) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_box_shadows_v1 local_shadows = shadows;
+    assert(cui_bridge_set_target_box_shadows_v1(app, popup, sizeof target, &target,
+                                                sizeof local_shadows,
+                                                &local_shadows) == CUI_BRIDGE_OK);
+    local_shadows.layers[0].sigma = NAN;
+    assert(cui_bridge_set_target_box_shadows_v1(app, popup, sizeof target, &target,
+                                                sizeof local_shadows,
+                                                &local_shadows) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    assert(bounds(app, action).x == panel.x + paint.padding);
+    assert(check_shadow_casters(panel, &shadows) == 2);
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id);
+    bool fill = false, border = false, title = false, arrow = false;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *c = &submitted.commands[i];
+        if (c->type == CUI_DRAW_RECT && same_panel(c->bounds, panel))
+            fill |= c->color.r == 0xf0 && c->color.g == 0x20 && c->custom_corners &&
+                    c->corner_radii.top_left == 20;
+        if (c->type == CUI_DRAW_BORDER && same_panel(c->bounds, panel))
+            border |= c->color.r == 0xff && c->color.g == 0xc0 && c->stroke == 3;
+        if (c->type == CUI_DRAW_TEXT && c->text.length == 17 &&
+            !memcmp(c->text.data, "Workspace account", 17))
+            title |= c->color.r == 0xd0 && c->color.g == 0xff;
+        if (c->type == CUI_DRAW_MESH && c->mesh.vertex_count == 3)
+            arrow |= fabsf(c->mesh.color.r - 0.8713671f) < .0001f; /* linear red for 0xf0 */
+    }
+    assert(fill);
+    assert(border);
+    assert(title);
+    assert(arrow);
+    assert(!take_event(app, popup, CUI_BRIDGE_EVENT_CLOSE, 0));
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(take_event(app, action, CUI_BRIDGE_EVENT_CLICK, 0));
+
+    local_shadows = shadows;
+    local_shadows.count = 0;
+    assert(cui_bridge_set_target_box_shadows_v1(app, popup, sizeof target, &target,
+                                                sizeof local_shadows,
+                                                &local_shadows) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_shadow_casters(panel, NULL) == 0 && bounds(app, action).x == panel.x + 26);
+    assert(cui_bridge_reset_target_box_shadows_v1(app, popup, sizeof target, &target) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(check_shadow_casters(panel, NULL) == 3 && bounds(app, action).x == panel.x + 26);
+    assert(cui_bridge_popover_set_style_v1(app, popup, 0, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_shadow_casters(panel, NULL) == 3 && bounds(app, action).x == panel.x + 12);
+    assert(bounds(app, popup).x == panel.x);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!is_open(app, popup) && cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    assert(take_event(app, popup, CUI_BRIDGE_EVENT_CLOSE, CUI_SURFACE_CANCELLED));
+    assert(check_shadow_casters(panel, NULL) == 0);
+
+    local = (cui_bridge_popover_style_v1){.appearance = CUI_BRIDGE_POPOVER_STYLE_BARE_V1};
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof local, &local) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_configure_v1(app, popup, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, popup, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_id panel_id = app->nodes[popup.slot].surface_state.overlay.id;
+    cui_rect legacy = cui_bounds(app->ui, panel_id);
+    assert(legacy.w > 0 && bounds(app, action).x == legacy.x);
+    assert(cui_bridge_popover_set_style_v1(app, popup, 0, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, action).x == legacy.x + app->theme.padding);
+    assert(cui_bridge_node_remove(app, popup) == CUI_BRIDGE_OK);
+    assert(cui_bridge_popover_set_style_v1(app, popup, sizeof paint, &paint) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_options();
+    test_panel_style();
     test_secondary_trigger();
     test_hidden_anchor();
     test_remove_open_popover();

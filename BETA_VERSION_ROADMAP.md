@@ -7,9 +7,10 @@ requested native, language-binding, documentation and website capabilities.
 The first beta targets C on Linux and the WASM gallery. Close C component API,
 layout and typography gaps first. Prioritize accessibility and input next,
 then Linux native reliability. Those are the engineering gates for the
-first beta. Broader language coverage starts after accessibility, input and
-Linux reliability pass. Full macOS and Windows acceptance and registry
-publication can follow the first beta. Keep shipped subsets compatible.
+first beta. Resume broader language coverage after accessibility, input and
+Linux reliability pass. The first beta can ship with C, Linux and the WASM
+gallery. Full macOS and Windows acceptance and registry publication can
+follow. Keep shipped subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -114,11 +115,14 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
    assistive technology on the supported Linux and browser paths.
 4. **Finish Linux native reliability.** Verify window lifecycle, live resize,
    rendering and media on Linux.
-5. **Qualify and deliver the first beta.** Publish matching C library, native
-   starter and gallery artifacts with human and agent references.
-6. **Expand language bindings.** Complete Python, JavaScript, TypeScript, Go and
-   Rust authoring against verified C APIs. Registry delivery and full macOS
-   and Windows acceptance are follow-ups. Preserve existing coverage.
+5. **Qualify and deliver the first beta.** Publish matching C library, Linux
+   native starter and WASM gallery artifacts with human and agent references.
+
+**Follow-up work.** After accessibility, input and Linux reliability pass,
+resume Python, JavaScript, TypeScript, Go and Rust authoring against the
+verified C APIs. Continue compatibility checks for shipped bindings and
+platforms. Full macOS and Windows acceptance and registry publication remain
+separate follow-ups.
 
 ### Active work and acceptance gaps
 

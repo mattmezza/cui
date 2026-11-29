@@ -3,6 +3,7 @@
 #include "../base/cui_picker_composition_internal.h"
 #include "../base/cui_picker_observer_internal.h"
 #include "cui/cui_components.h"
+#include "cui_date_picker_actions_internal.h"
 #include "cui_picker_paint_internal.h"
 #include <math.h>
 #include <stdio.h>
@@ -14,24 +15,27 @@ cui_date_actions_reduce(cui_context *, cui_id, cui_id, cui_str, cui_date_picker_
 cui_date_picker_actions_event_result
 cui_date_actions_notify_change(cui_date_picker_actions_result, cui_date_picker_actions_handler,
                                uint64_t, cui_id, cui_date_picker_value, cui_date_picker_value);
-static cui_date_picker_actions_result
-cui_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
-                        cui_date_picker_actions_state *s, cui_date_picker_value *v,
-                        cui_date_picker_actions_options o, cui_picker_trigger_format *format,
-                        cui_date_picker_presentation_v1 presentation, bool track_anchor,
-                        cui_picker_popup_trace *popup) {
+cui_size cui_picker_date_actions_extent(const cui_theme *t, cui_calendar_options calendar,
+                                        size_t presets) {
+    float cell = calendar.cell_size >= 20 ? fminf(calendar.cell_size, 128) : 32;
+    unsigned months = calendar.months < 1 ? 1 : calendar.months > 3 ? 3 : calendar.months;
+    float row = 32 * t->font_size / 16;
+    return (cui_size){(cell * 7 + 12) * months + t->padding * 2 + t->gap * (months - 1),
+                      cell * 7.7f + 14 + t->padding * 2 + presets * (row + t->gap)};
+}
+cui_date_picker_actions_result
+cui_picker_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
+                               cui_date_picker_actions_state *s, cui_date_picker_value *v,
+                               cui_date_picker_actions_options o, cui_picker_trigger_format *format,
+                               cui_date_picker_presentation_v1 presentation, bool track_anchor,
+                               cui_picker_popup_trace *popup) {
     if (!t || !s)
         return (cui_date_picker_actions_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
         !isfinite(t->gap) || t->gap < 0 || !isfinite(t->radius) || t->radius < 0)
         return (cui_date_picker_actions_result){0};
-    float cell = o.picker.calendar.cell_size >= 20 ? fminf(o.picker.calendar.cell_size, 128) : 32;
-    unsigned months = o.picker.calendar.months < 1   ? 1
-                      : o.picker.calendar.months > 3 ? 3
-                                                     : o.picker.calendar.months;
-    float width = (cell * 7 + 12) * months + t->padding * 2 + t->gap * (months - 1);
-    float row = 32 * t->font_size / 16;
-    float height = cell * 7.7f + 14 + t->padding * 2 + o.preset_count * (row + t->gap);
+    cui_size size = cui_picker_date_actions_extent(t, o.picker.calendar, o.preset_count);
+    float width = size.width, height = size.height;
     if (o.preset_count && (!isfinite(width) || !isfinite(height) || width > o.picker.viewport.w ||
                            height > o.picker.viewport.h))
         return (cui_date_picker_actions_result){0};
@@ -110,8 +114,8 @@ cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id t
                                                        cui_date_picker_actions_state *s,
                                                        cui_date_picker_value *v,
                                                        cui_date_picker_actions_options o) {
-    return cui_date_actions_styled(ui, trigger, t, name, s, v, o, NULL,
-                                   (cui_date_picker_presentation_v1){0}, false, NULL);
+    return cui_picker_date_actions_styled(ui, trigger, t, name, s, v, o, NULL,
+                                          (cui_date_picker_presentation_v1){0}, false, NULL);
 }
 static cui_date_picker_actions_event_result cui_date_picker_actions_present_common(
     cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
@@ -126,7 +130,7 @@ static cui_date_picker_actions_event_result cui_date_picker_actions_present_comm
     cui_picker_popup_trace trace = {0};
     cui_date_picker_popup_event popup = {0};
     cui_picker_trigger_format format = {.pattern = presentation.pattern};
-    cui_date_picker_actions_result control = cui_date_actions_styled(
+    cui_date_picker_actions_result control = cui_picker_date_actions_styled(
         ui, trigger, theme, name, s, value, options, format.pattern.length ? &format : NULL,
         presentation, track_anchor, popup_result ? &trace : NULL);
     if (popup_result && s)

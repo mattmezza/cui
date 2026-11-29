@@ -146,6 +146,7 @@ cui_warnings(bridge_date_picker_popup_example)
 add_test(NAME bridge_date_picker_popup_example COMMAND bridge_date_picker_popup_example)
 add_test(NAME bridge_date_picker_range_example COMMAND bridge_date_picker_popup_example --range)
 add_test(NAME bridge_date_picker_locale_example COMMAND bridge_date_picker_popup_example --range --de)
+add_test(NAME bridge_date_picker_actions_example COMMAND bridge_date_picker_popup_example --range --de --actions)
 add_executable(test_bridge_date_presentation
  ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_date_presentation.c)
 target_link_libraries(test_bridge_date_presentation PRIVATE cui)

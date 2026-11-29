@@ -1486,7 +1486,8 @@ shared event drain. Inspect `payload.date_picker_popup` on
 
 The fixed-size record copies the final open bit and reason, with the originating
 node and frame in the notification envelope. The reasons are trigger, Escape,
-outside press, Calendar selection, disabled and invalid viewport. Check
+outside press, Calendar selection, disabled, invalid viewport, preset selection
+and clearing. Check
 `CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1` and
 `CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1` before reading their fields. An input
 index belongs to the record's frame. Disabling or closing because of invalid
@@ -1512,9 +1513,11 @@ cmake --build build --target bridge_date_picker_popup_example
 ./build/bridge_date_picker_popup_example /path/to/font.ttf
 ```
 
-The retained popup API covers C single-date and range pickers. DateTime and
-presets use the [immediate C picker APIs](PICKER_EVENTS.md#datepicker-popup-events).
+The retained popup API covers C single-date and range pickers, including
+[optional presets and Clear](DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c).
+User clearing yields a zero scalar, zero date endpoints and empty ISO text.
 The Python, JS/TS, Go and Rust builders expose typed single-date changes.
+Civil DateTime composition is available in [immediate C](PICKER_EVENTS.md#datepicker-popup-events).
 
 ### Pick a date range in retained C
 

@@ -22,6 +22,10 @@ static const char *popup_label(cui_bridge_date_picker_popup_notice_v1 notice) {
         return "Calendar dismissed by an outside press";
     case CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1:
         return "Selection confirmed";
+    case CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1:
+        return "Preset selected";
+    case CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1:
+        return "Calendar closed after clearing";
     case CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1:
         return "Calendar disabled";
     default:
@@ -44,17 +48,17 @@ static cui_bridge_status update_appointment(void *user) {
             event.node.generation != view->picker.generation)
             continue;
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE) {
-            cui_bridge_date date = event.payload.date;
-            char selected[40];
-            snprintf(selected, sizeof selected, "Selected date: %04d-%02u-%02u", (int)date.year,
-                     (unsigned)date.month, (unsigned)date.day);
+            char selected[64] = "No date selected";
+            if (event.payload.date.year)
+                snprintf(selected, sizeof selected, "Selected date: %s", text);
             status = cui_bridge_set_text(view->app, view->date_label, selected);
             view->date_changes++;
         } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_RANGE) {
             cui_bridge_date_range_notice_v1 range = event.payload.date_range;
-            char selected[64];
-            snprintf(selected, sizeof selected, "%s %s",
-                     range.end.year ? "Selected dates" : "Choose an end date for", text);
+            char selected[64] = "No dates selected";
+            if (range.start.year)
+                snprintf(selected, sizeof selected, "%s %s",
+                         range.end.year ? "Selected dates" : "Choose an end date for", text);
             status = cui_bridge_set_text(view->app, view->date_label, selected);
             view->date_changes++;
         } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP) {
@@ -91,8 +95,11 @@ int main(int argc, char **argv) {
     bool localized = argc > font_arg && !strcmp(argv[font_arg], "--de");
     if (localized)
         font_arg++;
+    bool actions = argc > font_arg && !strcmp(argv[font_arg], "--actions");
+    if (actions)
+        font_arg++;
     if (argc > font_arg + 1) {
-        fprintf(stderr, "Usage: %s [--range] [--de] [font.ttf]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [font.ttf]\n", argv[0]);
         return EXIT_FAILURE;
     }
     const char *font = argc > font_arg ? argv[font_arg] : NULL;
@@ -144,6 +151,23 @@ int main(int argc, char **argv) {
               CUI_BRIDGE_OK);
         CHECK(cui_bridge_set_visual_size(view.app, view.picker, 340, 0) == CUI_BRIDGE_OK);
     }
+    if (actions) {
+        const cui_bridge_date_picker_preset_v1 presets[] = {
+            {.dates = {.start = {2026, 12, 1}},
+             .label = "Next appointment",
+             .label_length = sizeof "Next appointment" - 1},
+            {.dates = {.start = {2026, 12, 1}, .end = {2026, 12, 5}},
+             .label = "December visit",
+             .label_length = sizeof "December visit" - 1}};
+        const cui_bridge_date_picker_actions_config_v1 config = {
+            .struct_size = sizeof config,
+            .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+            .cleanable = 1,
+            .delete_policy = CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1,
+            .preset_count = sizeof presets / sizeof presets[0]};
+        CHECK(cui_bridge_date_picker_set_actions_v1(view.app, view.picker, &config, presets) ==
+              CUI_BRIDGE_OK);
+    }
     CHECK(cui_bridge_set_text(view.app, view.popup_label, "Calendar closed") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
 
@@ -175,6 +199,17 @@ int main(int argc, char **argv) {
             puts("Appointment date range changed and the popup reported confirmation.");
         } else {
             puts("Appointment date changed and the popup reported confirmation.");
+        }
+        if (actions) {
+            CHECK(click(view.app, bounds) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DELETE, 0,
+                                       0) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+            CHECK(update_appointment(&view) == CUI_BRIDGE_OK);
+            CHECK(view.popup_edges == 4 && !view.last_popup.open && view.date_changes == 2 &&
+                  view.last_popup.reason == CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1);
+            puts("Delete cleared the appointment and reported the popup dismissal.");
         }
     }
     cui_bridge_destroy(view.app);

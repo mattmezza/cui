@@ -35,6 +35,9 @@
 - Retained C Calendar and DatePicker support built-in locales. DatePicker
   displays actual range values and has copied trigger patterns, shared sizes,
   minimal paint and a focus-ring setting.
+- Retained C DatePicker can copy single-date and range presets and opt into
+  Clear and scoped Delete. Clearing keeps the mode, and date changes precede
+  optional PRESET or CLEAR popup notifications.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

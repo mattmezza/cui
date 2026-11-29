@@ -195,6 +195,151 @@ static void historic_popup(cui_bridge_app *app, cui_bridge_node picker) {
     no_event(app);
 }
 
+static cui_bridge_notification_v1 action_notice(cui_bridge_app *app, uint32_t payload,
+                                                const char *expected) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
+                          CUI_BRIDGE_VALUE_DATE_RANGE_V1;
+    cui_bridge_notification_v1 event;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, mask, &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(event.payload_kind == payload && !strcmp(text, expected) &&
+           required == strlen(expected) + 1);
+    return event;
+}
+
+static uint64_t popup_notice(cui_bridge_app *app, bool open, uint32_t reason, uint32_t source) {
+    cui_bridge_notification_v1 event = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP, "");
+    cui_bridge_date_picker_popup_notice_v1 popup = event.payload.date_picker_popup;
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE && popup.open == open &&
+           popup.reason == reason && popup.source == source &&
+           popup.flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
+    return event.frame_sequence;
+}
+
+static void picker_actions(cui_bridge_app *app, cui_bridge_node picker) {
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    const cui_id trigger = app->nodes[picker.slot].id;
+    cui_bridge_date_picker_actions_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+        .cleanable = 1,
+        .delete_policy = CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1,
+        .preset_count = 2,
+        .clear_label_length = sizeof "Reset visit" - 1,
+        .clear_label = "Reset visit"};
+    const cui_bridge_date_picker_preset_v1 original[] = {
+        {.dates = {.start = {2024, 3, 5}},
+         .label_length = sizeof "Release day" - 1,
+         .label = "Release day"},
+        {.dates = {.start = {2024, 3, 5}, .end = {2024, 3, 9}},
+         .label_length = sizeof "Release week" - 1,
+         .label = "Release week"}};
+    cui_bridge_date_picker_preset_v1 presets[2];
+    memcpy(presets, original, sizeof presets);
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, presets) == CUI_BRIDGE_OK);
+    bridge_date_actions *actions = app->nodes[picker.slot].date_actions;
+    cui_id day = actions->presets[0].id, week = actions->presets[1].id, clear = actions->clear_id;
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, picker, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(text_is(semantic(app, clear)->name, "Reset visit"));
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    memset(presets[0].label, 0, sizeof presets[0].label);
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, presets) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    memcpy(presets, original, sizeof presets);
+    presets[1].dates.end = (cui_bridge_date){2024, 2, 28};
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, presets) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(text_is(semantic(app, day)->name, "Release day"));
+    assert(cui_bounds(app->ui, week).w == 0);
+    click(app, day);
+    cui_bridge_notification_v1 change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE, "2024-03-05");
+    assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date.day == 5);
+    assert(change.frame_sequence ==
+           popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1, pointer));
+
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(cui_queue_accessibility_action(app->ui, day, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(cui_focused(app->ui) != trigger);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_DELETE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE, "");
+    assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.legacy.value == 0 &&
+           !change.payload.date.year && !change.payload.date.month && !change.payload.date.day);
+    assert(change.frame_sequence == popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1,
+                                                 CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1));
+    assert(cui_bounds(app->ui, clear).w == 0);
+    cui_bridge_date selected;
+    assert(cui_bridge_get_date(app, picker, &selected) == CUI_BRIDGE_OK && !selected.year);
+
+    const cui_bridge_date_range_v1 range = {.start = {2024, 3, 2}};
+    assert(cui_bridge_date_picker_set_range_v1(app, picker, &range) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(text_is(semantic(app, week)->name, "Release week"));
+    assert(cui_bounds(app->ui, day).w == 0);
+    click(app, week);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "2024-03-05 / 2024-03-09");
+    assert(change.payload.date_range.start.day == 5 && change.payload.date_range.end.day == 9);
+    assert(change.frame_sequence ==
+           popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1, pointer));
+
+    assert(cui_bridge_set_disabled(app, picker, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, clear);
+    no_event(app);
+    assert(cui_bridge_set_disabled(app, picker, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, clear);
+    cui_bridge_notification_v1 legacy;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof legacy, &legacy, text, sizeof text,
+                                           &required) == CUI_BRIDGE_OK);
+    assert(legacy.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY && legacy.legacy.value == 0 &&
+           required == 1 && !text[0]);
+    cui_bridge_date_range_v1 cleared;
+    assert(cui_bridge_date_picker_get_range_v1(app, picker, &cleared) == CUI_BRIDGE_OK &&
+           !cleared.start.year && !cleared.end.year);
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof legacy,
+                                                 CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1, &legacy,
+                                                 text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+
+    app->height = 280;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(cui_bounds(app->ui, week).w == 0);
+    app->height = 720;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(text_is(semantic(app, week)->name, "Release week"));
+
+    assert(cui_queue_accessibility_action(app->ui, week, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, &config, original) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, week).w == 0);
+    assert(cui_bridge_poll_value_notification_v1(
+               app, sizeof legacy,
+               CUI_BRIDGE_VALUE_DATE_RANGE_V1 | CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1, &legacy,
+               text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, NULL, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_get_range_v1(app, picker, &cleared) == CUI_BRIDGE_OK &&
+           !cleared.start.year && !cleared.end.year);
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -213,6 +358,7 @@ int main(void) {
     assert(cui_bridge_set_date_presentation_v1(app, root, NULL) == CUI_BRIDGE_INVALID_STATE);
     presentation(app, picker, calendar);
     historic_popup(app, picker);
+    picker_actions(app, picker);
     cui_bridge_date_presentation_v1 display = {
         .struct_size = sizeof display, .schema_version = 1, .locale = CUI_BRIDGE_DATE_LOCALE_JA_V1};
     assert(cui_bridge_set_date_presentation_v1(app, picker, &display) == CUI_BRIDGE_OK);

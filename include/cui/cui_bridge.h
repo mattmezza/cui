@@ -1591,7 +1591,9 @@ enum {
     CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
     CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
     CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1,
-    CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1
+    CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
+    CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1
 };
 /* A net edge of a retained DatePicker popup. open is 0 or 1. Source and
  * frame-local index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. */
@@ -2884,6 +2886,34 @@ typedef struct {
  * not change the selection, open state or canonical ISO event text. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_date_presentation_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_date_presentation_v1 *);
+#define CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1 1u
+#define CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1 8u
+#define CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1 96u
+enum {
+    CUI_BRIDGE_DATE_PICKER_DELETE_OFF_V1 = 0,
+    CUI_BRIDGE_DATE_PICKER_DELETE_TRIGGER_V1,
+    CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1
+};
+typedef struct {
+    cui_bridge_date_range_v1 dates; /* Valid start, zero end for a single date. */
+    uint32_t label_length;
+    char label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1];
+} cui_bridge_date_picker_preset_v1;
+typedef struct {
+    uint32_t struct_size, schema_version, cleanable, delete_policy;
+    uint32_t preset_count, clear_label_length; /* Empty clear label uses "Clear date". */
+    char clear_label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1];
+} cui_bridge_date_picker_actions_config_v1;
+/* Owner thread, between steps. Copies the config and preset_count records.
+ * Pass NULL presets when preset_count is zero. Labels are counted UTF-8
+ * without embedded NULs. Presets match the current mode by endpoint count.
+ * A successful replacement closes the popup silently. Pass NULL for both
+ * config and presets to remove actions. Errors preserve the old configuration.
+ * User clearing preserves mode and reports zero dates, zero scalar and
+ * empty text, followed by a CLEAR lifecycle edge if the popup closed. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_actions_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_picker_actions_config_v1 *,
+    const cui_bridge_date_picker_preset_v1 *presets);
 /* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
  * range; all-zero dates denote absent endpoints. NULL leaves range mode with
  * the start as the selected date, or 2000-01-01 when empty. Mode switches close

@@ -724,6 +724,10 @@ popup capture with `cui_bridge_date_picker_set_popup_events_v1` and polls with
 for inclusive retained C ranges. Poll with `CUI_BRIDGE_VALUE_DATE_RANGE_V1`
 for copied endpoints. See the runnable appointment example and range contract
 in `docs/BRIDGE_VALUE_NOTIFICATIONS.md#pick-a-date-range-in-retained-c`.
+Use `cui_bridge_date_picker_set_actions_v1` for copied date or range presets,
+optional Clear and scoped Delete. A clear reports zero dates and empty text.
+See `docs/DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c`
+for a runnable C example. The language builders omit retained action configuration.
 Language builders report single-date value changes.
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,

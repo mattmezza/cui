@@ -253,9 +253,66 @@ The previous and final values are pointer-free snapshots. Their metadata
 contains the trigger ID and active frame. The aggregate carries UNKNOWN source.
 An observer does not consume input or decide whether a selection applies.
 Handle a side effect once through the result or through the callback. Reading
-the result never dispatches the callback. The retained C bridge and language
-bindings continue to expose their existing single-date picker notifications.
+the result never dispatches the callback.
 
+## Add presets and Clear to a retained DatePicker in C
+
+Mount a `CUI_BRIDGE_DATE_PICKER` and call
+`cui_bridge_date_picker_set_actions_v1` on the owner thread between steps.
+The node copies up to eight presets and their counted UTF-8 labels. A valid
+start and zero end define a single-date preset. Two ordered endpoints define
+an inclusive range preset. The popup shows the presets matching the current
+mode, provided the complete preset panel fits the viewport.
+
+This configuration adds one preset per mode. The appointment example uses
+the same setup to render a native window and handle committed dates.
+
+```c
+const cui_bridge_date_picker_preset_v1 presets[] = {
+    {.dates = {.start = {2026, 12, 1}}, .label = "Next appointment",
+     .label_length = sizeof "Next appointment" - 1},
+    {.dates = {.start = {2026, 12, 1}, .end = {2026, 12, 5}},
+     .label = "December visit", .label_length = sizeof "December visit" - 1}
+};
+const cui_bridge_date_picker_actions_config_v1 config = {
+    .struct_size = sizeof config,
+    .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+    .cleanable = 1,
+    .delete_policy = CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1,
+    .preset_count = sizeof presets / sizeof presets[0]
+};
+cui_bridge_status status =
+    cui_bridge_date_picker_set_actions_v1(app, picker, &config, presets);
+```
+
+`cleanable` shows **Clear date** only while a date is selected. Set
+`clear_label` and `clear_label_length` to customize its label. Labels accept
+up to 96 bytes. Unmodified, nonrepeating Delete follows the configured
+off, trigger-only or popup-scope policy. Use scope Delete from Calendar
+focus while the popup is open. Clear keeps single-date or range mode and
+sets the selected endpoints to zero.
+
+Successful replacement closes the popup silently and invalidates the old
+action targets. Failed configuration leaves the previous configuration
+in place. Pass `NULL, NULL` to remove actions and preserve the selected
+value. The application can assign a date or range through the existing
+setters. Those assignments are silent.
+
+Drain the ordinary value queue for a DATE or DATE_RANGE change, including
+zeroed dates and empty ISO text when cleared. With
+[popup capture enabled](BRIDGE_VALUE_NOTIFICATIONS.md#observe-a-retained-datepicker-popup-in-c),
+a selection change comes before its corresponding PRESET or CLEAR close.
+Choosing the current preset can report a close by itself.
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range --de --actions
+# Pass a font to open the example with an SDL-enabled bridge.
+./build/bridge_date_picker_popup_example --range --de --actions /path/to/font.ttf
+```
+
+Omit `--range` to try the single-date preset. The five language builders
+offer typed single-date changes. Retained action authoring is C-only.
 
 ## Verified worker fixture
 

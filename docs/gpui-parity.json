@@ -5339,7 +5339,7 @@
             "bindings/bridge/examples/date_picker_popup.c",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Opt-in retained popup events use the existing queue and preserve CHANGE ordering and older projections. Headless tests cover pointer and keyboard evidence, capacity, removal and copied snapshots. Foreign decoding and retained preset or DateTime popup modes remain open."
+          "scope": "Opt-in retained popup events use the existing queue and preserve CHANGE ordering and older projections. Headless tests cover pointer and keyboard evidence, capacity, removal and copied snapshots. Retained presets and Clear also use the queue. Foreign decoding and retained DateTime popup mode remain open."
         },
         {
           "name": "retained C DatePicker date ranges",
@@ -5349,7 +5349,17 @@
             "bindings/bridge/examples/date_picker_popup.c",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained preset configuration, retained DateTime, foreign range builders and hardware acceptance remain open."
+          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained DateTime, foreign range builders and hardware acceptance remain open."
+        },
+        {
+          "name": "retained C DatePicker presets, Clear and Delete",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/DATE_PICKER_ACTIONS.md"
+          ],
+          "scope": "Headless retained C tests cover copied actions, single and range filtering, pointer, keyboard and accessibility activation, small viewports, stale target rejection, zeroed value payloads and value-before-lifecycle order. Language builders omit the retained action configuration."
         },
         {
           "name": "retained C DatePicker locale and trigger presentation",

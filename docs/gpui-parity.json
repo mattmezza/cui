@@ -10677,7 +10677,8 @@
         "tests/unit/test_table.c",
         "tests/web/test_browser.py",
         "tests/unit/test_table_selection_contracts.c",
-        "tests/web/test_table_selection_contracts.py"
+        "tests/web/test_table_selection_contracts.py",
+        "tests/unit/test_bridge_table_row_style.c"
       ],
       "status": "tested",
       "platforms": {
@@ -10728,6 +10729,16 @@
           "evidence": [
             "tests/unit/test_table.c"
           ]
+        },
+        {
+          "name": "retained C row palette and design sizing",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_table_row_style.c",
+            "bindings/bridge/examples/table_summary.c",
+            "docs/TABLE.md"
+          ],
+          "scope": "Headless software pixels verify independent and transparent backgrounds, short rows, theme fallback and stripe phase after removal. The test covers all named sizes, copied state and passive semantic hierarchy."
         }
       ],
       "upstream_doc": {

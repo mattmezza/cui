@@ -704,6 +704,28 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_get_datum(cui_bridge_app *, cu
                                                             uint32_t capacity,
                                                             uint32_t *required_capacity,
                                                             double *value);
+enum {
+    CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 = 1u << 0,
+    CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 = 1u << 1,
+    CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1 = 1u << 2
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields;
+    uint32_t header_rgba, body_rgba, alternate_rgba;
+} cui_bridge_table_row_style_v1;
+/* Copy styles for a passive Table (first Item is its header). The second,
+ * fourth and subsequent even body rows use the alternate if supplied.
+ * Colors are 0xRRGGBBAA; set the corresponding field even for transparent.
+ * Inactive color words must be zero. Exact size and schema 1. NULL or a
+ * valid zero-field record clears the override. Owner thread, between steps.
+ * Errors preserve the existing style. Changes emit no event. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_row_style_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_table_row_style_v1 *);
+/* Initialize size and schema before reading. EMPTY means inherited.
+ * EMPTY and errors leave the output unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_row_style_v1(cui_bridge_app *,
+                                                                   cui_bridge_node,
+                                                                   cui_bridge_table_row_style_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,
@@ -2628,7 +2650,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
 /* Button, Avatar, Stepper, Pagination, Attachment, both Badge kinds, Tabs, List,
  * Menu, DropdownButton, Select, ComboBox, Checkbox, Switch, Toggle, Radio,
  * RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form, Settings,
- * Progress, Tag, DescriptionList and Toolbar.
+ * Progress, Tag, DescriptionList, Toolbar and Table.
  * INHERIT restores legacy metrics. Settings-owned fields take their owner's size.
  * Explicit Avatar sizes win over visual_size. A configured Badge's size is written
  * to its V1 config. Input layout V1 reads and writes the same scalar. Size changes

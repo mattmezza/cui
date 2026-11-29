@@ -63,13 +63,17 @@ cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button,
 Use it with Button, Avatar, Stepper, Pagination, Attachment, Tabs, List, Menu,
 DropdownButton, Select, ComboBox, both Badge kinds, Checkbox, Switch, Toggle,
 Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form and
-Settings, plus Toolbar, Tag, DescriptionList and Progress. Size changes apply on the next frame and preserve values,
+Settings, plus Toolbar, Tag, DescriptionList, Progress and Table. Size changes
+apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
 configuration. The children and explicit Icon geometry keep their own sizes.
 Rust’s generic retained setter delegates to the same C function. Python,
 JavaScript, TypeScript and Go builders expose named sizes for their documented
 subset, including the configured Input and Badge options.
+
+For Table, the size applies to row height, cell padding and text. Set the
+width and row colors separately. [Retained Table example](TABLE.md#style-a-retained-table-in-c)
 
 The [Project Workspace](../bindings/bridge/examples/choice_workspace.c) uses
 small Tabs and a base-sized List. Follow its [build commands](CHOICE.md#bounded-tabs-and-list-in-retained-c).

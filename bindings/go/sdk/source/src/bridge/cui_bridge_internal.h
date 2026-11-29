@@ -176,6 +176,7 @@ typedef struct {
     cui_editor_state editor_state;
     bridge_chart_owned *chart;
     bridge_data_table_owned *data_table;
+    cui_bridge_table_row_style_v1 *table_row_style;
     uint32_t table_selection_mode;
     cui_plot_sample *plot_samples;
     uint32_t plot_count;

@@ -56,6 +56,53 @@ and selection follows the row key when the caller rebinds sorted records.
 Try **Custom header** and **Alternating rows** in the Table gallery, or
 **Alternating rows** in DataTable.
 
+## Style a retained Table in C
+
+Create a `CUI_BRIDGE_TABLE` with an Item for each row and Item children for
+its cells. The first row supplies column headings. Set the colors once on the
+Table and choose the row scale with the common size setter.
+
+```c
+const cui_bridge_table_row_style_v1 rows = {
+    .struct_size = sizeof rows,
+    .schema_version = 1,
+    .fields = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 |
+              CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1,
+    .header_rgba = UINT32_C(0xdceaffff),
+    .alternate_rgba = UINT32_C(0xf1f5fbff),
+};
+cui_bridge_status paint = cui_bridge_table_set_row_style_v1(app, table, &rows);
+cui_bridge_status size = cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_LG);
+```
+
+Colors are copied as 0xRRGGBBAA. Each absent field inherits its normal paint.
+Set the corresponding field with a zero-alpha color for a transparent
+background. You can also set the regular body color. The second and every
+subsequent even body row use the alternate in the current display order.
+The background covers the full width, including when a row has fewer cells.
+Choose fills that keep the theme's text readable.
+
+Pass NULL to restore theme colors. The getter returns the copied override or
+EMPTY for theme defaults. Size controls row height, cell insets and text
+metrics. Inherit restores the 32-pixel row, four-pixel insets and theme text
+size. Set the table width separately with `cui_bridge_set_visual_size`.
+These settings leave the Table's passive semantics and event queue intact.
+Use immediate C for custom cell content and the separate DataTable for
+virtual data and interactive sorting. Dedicated language helpers for the
+new row palette remain open.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_table_summary_example
+./build/bridge_table_summary_example
+./build/bridge_table_summary_example --native third_party/inter/Inter-Regular.otf
+```
+
+The first run checks geometry headlessly. The native command opens a review
+queue with a custom header and alternating rows. See the source and the
+optional SDL build requirements.
+[C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
+
 ## Virtual DataTable
 
 `cui_table_column_default(key, label)` supplies a 100-pixel, resizable, movable column with a 20-pixel minimum and optional sorting disabled. `cui_table_options_default()` enables border and scrollbars with row selection and no stripes, matching the supported reference defaults. Zero initialization remains available for applications choosing their own configuration. Widths remain bounded by CUI's 65,536-pixel safety limit.

@@ -1,0 +1,221 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_software.h"
+#undef NDEBUG
+#include <assert.h>
+#include <stdlib.h>
+
+static bool fail_allocation;
+static void *test_malloc(size_t size) {
+    if (fail_allocation) {
+        fail_allocation = false;
+        return NULL;
+    }
+    return malloc(size);
+}
+
+#define malloc test_malloc
+#define CUI_BRIDGE_BUILD 1
+#define CUI_BRIDGE_WITH_SDL 1
+#include "../../src/bridge/cui_bridge.c"
+#undef malloc
+
+static float header_font;
+static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_color clear) {
+    cui_draw_command boxes[192];
+    size_t count = 0;
+    header_font = 0;
+    for (size_t i = 0; i < draw->count; ++i) {
+        const cui_draw_command *command = &draw->commands[i];
+        if (command->type == CUI_DRAW_TEXT) {
+            /* The simulated host supplies no native fonts. Inspect text commands directly. */
+            if (command->text.length == 4 && !memcmp(command->text.data, "File", 4))
+                header_font = command->font_size;
+        } else {
+            assert(count < sizeof boxes / sizeof *boxes);
+            boxes[count++] = *command;
+        }
+    }
+    cui_draw_list visual = *draw;
+    visual.commands = boxes;
+    visual.count = count;
+    return cui_software_render(renderer, &visual, clear);
+}
+
+#define CUI_BRIDGE_TEST_RENDER paint_boxes
+#include "../fixtures/bridge_step_software.h"
+
+static cui_bridge_node create(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                              const char *key, const char *text) {
+    cui_bridge_node node;
+    assert(cui_bridge_node_create(app, parent, kind, key, &node) == CUI_BRIDGE_OK);
+    if (text)
+        assert(cui_bridge_set_text(app, node, text) == CUI_BRIDGE_OK);
+    return node;
+}
+
+static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    assert(cui_bridge_node_bounds(app, node, &rect) == CUI_BRIDGE_OK);
+    return rect;
+}
+
+static void check_pixel(unsigned x, unsigned y, cui_color expected) {
+    unsigned width, height;
+    const uint8_t *pixels = cui_software_pixels(software, &width, &height);
+    assert(x < width && y < height);
+    const uint8_t *pixel = pixels + ((size_t)y * width + x) * 4;
+    if (pixel[0] != expected.r || pixel[1] != expected.g || pixel[2] != expected.b)
+        fprintf(stderr, "Pixel %u,%u has %u,%u,%u; expected %u,%u,%u\n", x, y, pixel[0], pixel[1],
+                pixel[2], expected.r, expected.g, expected.b);
+    assert(pixel[0] == expected.r && pixel[1] == expected.g && pixel[2] == expected.b);
+}
+
+static void check_background(cui_bridge_app *app, cui_bridge_node table, cui_bridge_node row,
+                             cui_color color) {
+    cui_bridge_rect body = bounds(app, table), box = bounds(app, row);
+    const unsigned y = (unsigned)(box.y + box.height * .5f);
+    check_pixel((unsigned)(body.x + 8), y, color);
+    check_pixel((unsigned)(body.x + body.width - 8), y, color);
+}
+
+static const cui_semantic *semantic(cui_bridge_app *app, cui_bridge_node node) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (nodes[i].id == app->nodes[node.slot].id)
+            return &nodes[i];
+    return NULL;
+}
+
+static void step(cui_bridge_app *app) {
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+}
+
+int main(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_SDL,
+                                        .width = 520,
+                                        .height = 1140};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node table = create(app, root, CUI_BRIDGE_TABLE, "inventory", NULL);
+    cui_bridge_node heading = create(app, table, CUI_BRIDGE_ITEM, "heading", "Heading");
+    cui_bridge_node name = create(app, heading, CUI_BRIDGE_ITEM, "heading-name", "File");
+    (void)create(app, heading, CUI_BRIDGE_ITEM, "heading-type", "Type");
+    cui_bridge_node first = create(app, table, CUI_BRIDGE_ITEM, "first", NULL);
+    (void)create(app, first, CUI_BRIDGE_ITEM, "first-name", "CUI");
+    cui_bridge_node ragged = create(app, table, CUI_BRIDGE_ITEM, "second", NULL);
+    cui_bridge_node entry = create(app, ragged, CUI_BRIDGE_ITEM, "second-name", "Docs");
+    cui_bridge_node third = create(app, table, CUI_BRIDGE_ITEM, "third", NULL);
+    (void)create(app, third, CUI_BRIDGE_ITEM, "third-name", "Tests");
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+
+    const cui_bridge_table_row_style_v1 empty = {.struct_size = sizeof empty, .schema_version = 1};
+    cui_bridge_table_row_style_v1 got = empty;
+    const cui_bridge_table_row_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 | CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 |
+                  CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1,
+        .header_rgba = UINT32_C(0x443355ff),
+        .body_rgba = UINT32_C(0x314153ff),
+        .alternate_rgba = UINT32_C(0x173457ff),
+    };
+    assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_EMPTY);
+    fail_allocation = true;
+    assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_EMPTY);
+    assert(!memcmp(&got, &empty, sizeof got));
+    assert(cui_bridge_table_set_row_style_v1(app, root, &style) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_table_row_style_v1 source = style;
+    assert(cui_bridge_table_set_row_style_v1(app, table, &source) == CUI_BRIDGE_OK);
+    source.alternate_rgba = 0;
+    source.fields |= UINT32_C(0x80000000);
+    assert(cui_bridge_table_set_row_style_v1(app, table, &source) == CUI_BRIDGE_INVALID_ARGUMENT);
+    source = style;
+    source.fields &= ~CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1;
+    assert(cui_bridge_table_set_row_style_v1(app, table, &source) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_table_row_style_v1 invalid = {.struct_size = sizeof invalid, .schema_version = 2};
+    assert(cui_bridge_table_get_row_style_v1(app, table, &invalid) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(invalid.schema_version == 2 && !invalid.fields);
+    assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_OK);
+    assert(!memcmp(&got, &style, sizeof got));
+
+    step(app);
+    assert(bounds(app, heading).height == 32 && header_font == app->theme.font_size);
+    check_background(app, table, heading, bridge_rgba_color(style.header_rgba));
+    check_background(app, table, first, bridge_rgba_color(style.body_rgba));
+    check_background(app, table, ragged, bridge_rgba_color(style.alternate_rgba));
+    check_background(app, table, third, bridge_rgba_color(style.body_rgba));
+
+    const cui_semantic *root_sem = semantic(app, table), *row_sem = semantic(app, ragged);
+    const cui_semantic *header_sem = semantic(app, name), *cell_sem = semantic(app, entry);
+    assert(root_sem && root_sem->role == CUI_ROLE_TABLE && root_sem->details.row_count == 4 &&
+           root_sem->details.column_count == 2);
+    assert(row_sem && row_sem->role == CUI_ROLE_ROW && row_sem->details.row_index == 3 &&
+           row_sem->details.parent == root_sem->id);
+    assert(header_sem && header_sem->role == CUI_ROLE_COLUMNHEADER && header_sem->details.readonly);
+    assert(cell_sem && cell_sem->role == CUI_ROLE_CELL && cell_sem->details.parent == row_sem->id &&
+           cell_sem->details.column_index == 1 && !cell_sem->details.focusable);
+    size_t sem_count;
+    (void)cui_semantics(app->ui, &sem_count);
+    assert(sem_count == 10); /* The ragged-row fill has no semantic node. */
+
+    for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
+        cui_design_metrics metrics;
+        assert(cui_design_measure((cui_design_size)size, app->theme.font_size / 16, &metrics));
+        assert(cui_bridge_set_design_size(app, table, size) == CUI_BRIDGE_OK);
+        step(app);
+        assert(bounds(app, heading).height == metrics.control_height &&
+               bounds(app, entry).height == metrics.control_height &&
+               header_font == metrics.font_size);
+        assert(bounds(app, table).width == 400);
+    }
+    assert(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_9XL + 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    assert(bounds(app, entry).height == 264);
+    assert(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_node_remove(app, first) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, heading).height == 32);
+    check_background(app, table, ragged, bridge_rgba_color(style.body_rgba));
+    check_background(app, table, third, bridge_rgba_color(style.alternate_rgba));
+
+    source = empty;
+    source.fields = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1;
+    assert(cui_bridge_table_set_row_style_v1(app, table, &source) == CUI_BRIDGE_OK);
+    step(app);
+    check_background(app, table, heading, app->theme.surface); /* Transparent exposes the table. */
+    check_background(app, table, ragged, app->theme.surface);
+    uint32_t dark = 0;
+    while (dark < cui_bridge_theme_preset_count() && !cui_theme_preset_is_dark(dark))
+        ++dark;
+    assert(cui_bridge_set_theme_preset(app, dark) == CUI_BRIDGE_OK && app->theme.dark);
+    step(app);
+    check_background(app, table, heading, app->theme.surface);
+    assert(cui_bridge_table_set_row_style_v1(app, table, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    check_background(app, table, heading, app->theme.background);
+    assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_row_style_v1(app, table, &empty) == CUI_BRIDGE_OK);
+    got = empty;
+    assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_EMPTY);
+    assert(!memcmp(&got, &empty, sizeof got));
+    cui_bridge_event_ex event;
+    char text[64];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!semantic(app, table));
+    assert(cui_bridge_table_get_row_style_v1(app, table, &got) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}

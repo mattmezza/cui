@@ -2936,12 +2936,15 @@
         "cui_table_begin_row_ex",
         "cui_table_begin_row_checked",
         "cui_table_begin_cell",
-        "cui_table_end"
+        "cui_table_end",
+        "cui_bridge_table_set_row_style_v1",
+        "cui_bridge_table_get_row_style_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [],
       "state_ownership": "Caller owns row/cell hierarchy and data; no retained table model is required.",
       "interaction": "Composition only; child controls handle actions.",
-      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set custom_background and background on a row for custom header fills or alternate body rows.",
+      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set custom_background and background on a row for custom header fills or alternate body rows. In retained C, apply copied row colors and a named size on the Table node.",
       "docs": [
         "docs/TABLE.md"
       ],
@@ -2949,7 +2952,10 @@
       "scope": "styled frame component",
       "name": "Table",
       "public_header": "include/cui/cui_table.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

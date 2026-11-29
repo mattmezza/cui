@@ -8,6 +8,8 @@
   stay within those insets and leave the interaction tree when fully clipped.
 - Retained C Toolbar, Tag, DescriptionList and Progress use the shared design
   sizes. The C preferences example resizes the controls and save status live.
+- Retained C Table accepts named row sizes and independent header, body and
+  alternate backgrounds. The review queue example demonstrates both.
 - Sidebar rows accept targeted accessibility activation in immediate C,
   retained C, and the browser gallery. Row selection, keyboard focus, and
   caret expansion remain independent.

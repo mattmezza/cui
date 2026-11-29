@@ -1073,6 +1073,9 @@ The setter also covers retained boolean controls, RadioGroup, text and numeric
 fields, InputGroup, Form, Settings, Toolbar, Tag, DescriptionList and linear
 Progress. Toolbar child controls keep their own sizes. Size built-in Settings fields through
 the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
+For retained Table, use the same size setter and
+`cui_bridge_table_set_row_style_v1` for copied header, body and alternate
+backgrounds. See `docs/TABLE.md#style-a-retained-table-in-c` for the C review queue.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

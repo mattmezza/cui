@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                             const char *key, const char *text) {
+    cui_bridge_node node;
+    require(cui_bridge_node_create(app, parent, kind, key, &node));
+    if (text)
+        require(cui_bridge_set_text(app, node, text));
+    return node;
+}
+
+static cui_bridge_node row(cui_bridge_app *app, cui_bridge_node table, const char *key,
+                           const char *file, const char *review, const char *changed) {
+    cui_bridge_node item = child(app, table, CUI_BRIDGE_ITEM, key, NULL);
+    const char *values[] = {file, review, changed};
+    for (size_t i = 0; i < sizeof values / sizeof *values; ++i) {
+        char cell_key[64];
+        int length = snprintf(cell_key, sizeof cell_key, "%s-cell-%zu", key, i);
+        if (length < 0 || (size_t)length >= sizeof cell_key)
+            require(CUI_BRIDGE_INVALID_ARGUMENT);
+        (void)child(app, item, CUI_BRIDGE_ITEM, cell_key, values[i]);
+    }
+    return item;
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                        .title_utf8 = "Review files",
+                                        .font_path_utf8 = font,
+                                        .width = 544,
+                                        .height = 324};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    require(status);
+    cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node heading = child(app, root, CUI_BRIDGE_COLUMN, "heading", NULL);
+    require(cui_bridge_set_text_defaults_v1(app, heading, 24, 0, 0));
+    (void)child(app, heading, CUI_BRIDGE_LABEL, "title", "Review files");
+    cui_bridge_node table = child(app, root, CUI_BRIDGE_TABLE, "Document review queue", NULL);
+    require(cui_bridge_set_visual_size(app, table, 480, 0));
+    require(cui_bridge_set_design_size(app, table, CUI_BRIDGE_SIZE_LG));
+    const cui_bridge_table_row_style_v1 palette = {
+        .struct_size = sizeof palette,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 | CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1,
+        .header_rgba = UINT32_C(0xdceaffff),
+        .alternate_rgba = UINT32_C(0xf1f5fbff),
+    };
+    require(cui_bridge_table_set_row_style_v1(app, table, &palette));
+
+    (void)row(app, table, "header", "File", "Review", "Changed");
+    (void)row(app, table, "outline", "Outline", "Approved", "Today");
+    cui_bridge_node draft = row(app, table, "draft", "Draft", "In review", "Yesterday");
+    (void)row(app, table, "appendix", "Appendix", "Queued", "Monday");
+
+    if (font)
+        status = cui_bridge_run(app, NULL, NULL);
+    else {
+        require(cui_bridge_step(app, .016f));
+        cui_bridge_rect bounds;
+        require(cui_bridge_node_bounds(app, draft, &bounds));
+        if (bounds.height != 40)
+            status = CUI_BRIDGE_INVALID_STATE;
+    }
+    cui_bridge_destroy(app);
+    if (status != CUI_BRIDGE_CLOSED)
+        require(status);
+    return EXIT_SUCCESS;
+}

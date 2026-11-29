@@ -1381,6 +1381,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->part_shadows);
     free(node->notification_card_style);
     free(node->notification_close_style);
+    free(node->table_row_style);
     free(node->key);
     free(node->text);
     free(node->kbd);
@@ -1447,6 +1448,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->part_shadows = NULL;
     node->notification_card_style = NULL;
     node->notification_close_style = NULL;
+    node->table_row_style = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
     node->kbd_style = NULL;
@@ -6220,6 +6222,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_TAG:
     case CUI_BRIDGE_DESCRIPTION_LIST:
     case CUI_BRIDGE_TOOLBAR:
+    case CUI_BRIDGE_TABLE:
         break;
     default:
         return CUI_BRIDGE_INVALID_STATE;
@@ -8401,6 +8404,81 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
     if (!cui_chart(app->ui, node->id, &chart->state, &options, cui_string(node->key)))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
+_Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&
+                   offsetof(cui_bridge_table_row_style_v1, alternate_rgba) == 20,
+               "Table row style V1 ABI");
+
+static cui_bridge_status bridge_static_table(cui_bridge_app *app, cui_bridge_node handle,
+                                             cui_bridge_node_record **out) {
+    cui_bridge_status status = bridge_valid_node(app, handle, out);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return (*out)->kind == CUI_BRIDGE_TABLE ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+}
+
+cui_bridge_status cui_bridge_table_set_row_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const cui_bridge_table_row_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_static_table(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const uint32_t header = CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1;
+    const uint32_t body = CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1;
+    const uint32_t alternate = CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1;
+    if (style && (style->struct_size != sizeof *style || style->schema_version != 1 ||
+                  (style->fields & ~(header | body | alternate)) ||
+                  (!(style->fields & header) && style->header_rgba) ||
+                  (!(style->fields & body) && style->body_rgba) ||
+                  (!(style->fields & alternate) && style->alternate_rgba)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!style || !style->fields) {
+        if (node->table_row_style) {
+            free(node->table_row_style);
+            node->table_row_style = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (!node->table_row_style) {
+        node->table_row_style = malloc(sizeof *style);
+        if (!node->table_row_style)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->table_row_style = *style;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_table_get_row_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    cui_bridge_table_row_style_v1 *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_static_table(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out || out->struct_size != sizeof *out || out->schema_version != 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->table_row_style)
+        return CUI_BRIDGE_EMPTY;
+    *out = *node->table_row_style;
+    return CUI_BRIDGE_OK;
+}
+
+static void bridge_table_row_paint(const cui_bridge_table_row_style_v1 *style, unsigned index,
+                                   cui_table_row_options *row) {
+    if (!style)
+        return;
+    if (!index) {
+        row->custom_background = (style->fields & CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1) != 0;
+        row->background = bridge_rgba_color(style->header_rgba);
+    } else if (!(index % 2) && (style->fields & CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1)) {
+        row->custom_background = true;
+        row->background = bridge_rgba_color(style->alternate_rgba);
+    } else {
+        row->custom_background = (style->fields & CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1) != 0;
+        row->background = bridge_rgba_color(style->body_rgba);
+    }
+}
+
 static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *node) {
     unsigned rows = 0, columns = 0;
     for (uint32_t row = node->first_child; row; row = app->nodes[row].next_sibling) {
@@ -8413,6 +8491,14 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
             columns = cells;
     }
     float width = node->visual_width > 0 ? node->visual_width : 480;
+    float cell_width = columns ? width / columns : width;
+    cui_design_metrics metrics = {
+        .control_height = 32, .padding_y = 4, .font_size = app->theme.font_size};
+    if (node->size &&
+        !cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16, &metrics)) {
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        return;
+    }
     if (!cui_table_begin_ex(app->ui, node->id, &app->theme,
                             (cui_table_basic_options){.width = width,
                                                       .accessible_name = cui_string(node->key),
@@ -8425,12 +8511,13 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
     for (uint32_t row = node->first_child; row; row = app->nodes[row].next_sibling) {
         cui_bridge_node_record *row_node = &app->nodes[row];
         bool header = row_index == 0;
-        if (!cui_table_begin_row_checked(app->ui, row_node->id, &app->theme,
-                                         (cui_table_row_options){.height = 32,
-                                                                 .header = header,
-                                                                 .name = cui_string(row_node->text),
-                                                                 .parent = node->id,
-                                                                 .row_index = row_index + 1})) {
+        cui_table_row_options row_options = {.height = metrics.control_height,
+                                             .header = header,
+                                             .name = cui_string(row_node->text),
+                                             .parent = node->id,
+                                             .row_index = row_index + 1};
+        bridge_table_row_paint(node->table_row_style, row_index, &row_options);
+        if (!cui_table_begin_row_checked(app->ui, row_node->id, &app->theme, row_options)) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
             break;
         }
@@ -8439,8 +8526,10 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
             cui_bridge_node_record *cell_node = &app->nodes[cell];
             if (!cui_table_begin_cell_ex(
                     app->ui, cell_node->id, &app->theme,
-                    (cui_table_cell_options){.width = columns ? width / columns : width,
-                                             .height = 32,
+                    (cui_table_cell_options){.width = cell_width,
+                                             .height = metrics.control_height,
+                                             .padding = metrics.padding_y,
+                                             .custom_padding = true,
                                              .header = header,
                                              .name = cui_string(cell_node->text),
                                              .parent = row_node->id,
@@ -8449,9 +8538,20 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
                 break;
             }
-            cui_text(app->ui, cui_string(cell_node->text), app->theme.font_size, app->theme.text);
+            if (node->size)
+                cui_text_with_line_height(app->ui, cui_string(cell_node->text), metrics.font_size,
+                                          app->theme.text, metrics.line_height);
+            else
+                cui_text(app->ui, cui_string(cell_node->text), metrics.font_size, app->theme.text);
             cui_table_end(app->ui);
             column_index++;
+        }
+        if (row_options.custom_background && app->frame_error == CUI_BRIDGE_OK &&
+            (!columns || column_index < columns)) {
+            /* Fill the trailing painted area without extending the semantic grid. */
+            const float remaining = columns ? (columns - column_index) * cell_width : width;
+            cui_begin_box(app->ui, 0, (cui_box){.width = remaining, .fixed_width = true});
+            cui_end_box(app->ui);
         }
         cui_table_end(app->ui);
         row_index++;

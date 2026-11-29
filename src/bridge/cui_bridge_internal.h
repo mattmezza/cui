@@ -156,7 +156,8 @@ typedef struct {
     cui_tree_node *tree_nodes;
     bool *tree_expanded;
     cui_tree_state tree_state;
-    bool tree_row_activation, date_picker_popup_events;
+    bool tree_row_activation, date_picker_popup_events, date_picker_range,
+        date_picker_range_refocus;
     cui_time_state time_state;
     cui_time time;
     cui_color_state color_state;

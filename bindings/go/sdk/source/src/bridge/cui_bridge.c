@@ -6182,13 +6182,67 @@ cui_bridge_status cui_bridge_date_picker_set_popup_events_v1(cui_bridge_app *app
     node->date_picker_popup_events = enabled != 0;
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_date_picker_set_range_v1(cui_bridge_app *app, cui_bridge_node picker,
+                                                      const cui_bridge_date_range_v1 *range) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, picker, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_DATE_PICKER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!range && !node->date_picker_range)
+        return CUI_BRIDGE_OK;
+
+    cui_date start = node->date_selection.start;
+    cui_date end = {0};
+    const cui_date absent = {0};
+    if (range) {
+        start = (cui_date){range->start.year, range->start.month, range->start.day};
+        end = (cui_date){range->end.year, range->end.month, range->end.day};
+        bool start_valid = cui_date_valid(start), end_valid = cui_date_valid(end);
+        if ((!start_valid && cui_date_compare(start, absent)) ||
+            (!end_valid && cui_date_compare(end, absent)) ||
+            (end_valid && (!start_valid || cui_date_compare(start, end) > 0)))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    } else if (!cui_date_valid(start)) {
+        start = (cui_date){2000, 1, 1};
+    }
+
+    if (node->date_picker_range != (range != NULL))
+        cui_overlay_close(app->ui, &node->date_picker_state.overlay);
+    node->date_picker_range = range != NULL;
+    node->date_selection = (cui_date_selection){.start = start, .end = end};
+    node->value = (double)start.year * 10000 + start.month * 100 + start.day;
+    cui_calendar_init(&node->date_picker_state.calendar, start);
+    node->date_picker_state.calendar.selecting_end =
+        range && cui_date_valid(start) && !cui_date_valid(end);
+    node->date_picker_range_refocus = node->date_picker_state.overlay.open && !node->disabled;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_date_picker_get_range_v1(cui_bridge_app *app, cui_bridge_node picker,
+                                                      cui_bridge_date_range_v1 *out_range) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, picker, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_DATE_PICKER || !node->date_picker_range)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!out_range)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_date start = node->date_selection.start, end = node->date_selection.end;
+    *out_range = (cui_bridge_date_range_v1){.start = {start.year, start.month, start.day},
+                                            .end = {end.year, end.month, end.day}};
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_set_date(cui_bridge_app *app, cui_bridge_node handle,
                                       cui_bridge_date value) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_CALENDAR && node->kind != CUI_BRIDGE_DATE_PICKER)
+    if (node->kind != CUI_BRIDGE_CALENDAR &&
+        (node->kind != CUI_BRIDGE_DATE_PICKER || node->date_picker_range))
         return CUI_BRIDGE_INVALID_STATE;
     cui_date date = {value.year, value.month, value.day};
     if (!cui_date_valid(date))
@@ -6205,7 +6259,8 @@ cui_bridge_status cui_bridge_get_date(cui_bridge_app *app, cui_bridge_node handl
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_CALENDAR && node->kind != CUI_BRIDGE_DATE_PICKER)
+    if (node->kind != CUI_BRIDGE_CALENDAR &&
+        (node->kind != CUI_BRIDGE_DATE_PICKER || node->date_picker_range))
         return CUI_BRIDGE_INVALID_STATE;
     if (!out_date)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -7178,9 +7233,15 @@ static cui_bridge_event_payload *bridge_change_at(cui_bridge_app *app, uint32_t 
         memcpy(payload.text, snapshot, length + 1);
         payload.text_length = (uint32_t)length;
     } else if (node->kind == CUI_BRIDGE_CALENDAR || node->kind == CUI_BRIDGE_DATE_PICKER) {
-        char formatted[16];
-        size_t length =
-            cui_date_format_locale(node->date_selection.start, NULL, formatted, sizeof formatted);
+        cui_date start = node->date_selection.start, end = node->date_selection.end;
+        char formatted[sizeof("YYYY-MM-DD / YYYY-MM-DD")];
+        size_t length;
+        if (node->date_picker_range && cui_date_valid(end))
+            length =
+                (size_t)snprintf(formatted, sizeof formatted, "%04d-%02d-%02d / %04d-%02d-%02d",
+                                 start.year, start.month, start.day, end.year, end.month, end.day);
+        else
+            length = cui_date_format_locale(start, NULL, formatted, sizeof formatted);
         if (!length || length >= sizeof formatted) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
             return NULL;
@@ -7192,9 +7253,15 @@ static cui_bridge_event_payload *bridge_change_at(cui_bridge_app *app, uint32_t 
         }
         memcpy(payload.text, formatted, length + 1);
         payload.text_length = (uint32_t)length;
-        payload.payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
-        cui_date date = node->date_selection.start;
-        payload.notification.date = (cui_bridge_date){date.year, date.month, date.day};
+        if (node->date_picker_range) {
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_DATE_RANGE;
+            payload.notification.date_range = (cui_bridge_date_range_notice_v1){
+                .start = {(uint16_t)start.year, (uint8_t)start.month, (uint8_t)start.day},
+                .end = {(uint16_t)end.year, (uint8_t)end.month, (uint8_t)end.day}};
+        } else {
+            payload.payload_kind = CUI_BRIDGE_PAYLOAD_DATE;
+            payload.notification.date = (cui_bridge_date){start.year, start.month, start.day};
+        }
     }
     app->event_payloads[tail] = payload;
     app->events[tail] = (cui_bridge_event){.type = CUI_BRIDGE_EVENT_CHANGE,
@@ -11810,21 +11877,29 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_DATE_PICKER) {
-        cui_date_picker_options options = {.calendar = {.disabled = node->disabled},
-                                           .viewport = {0, 0, app->width, app->height},
-                                           .placeholder = cui_string(node->text),
-                                           .disabled = node->disabled,
-                                           .width =
-                                               node->visual_width > 0 ? node->visual_width : 240};
+        cui_date_picker_options options = {
+            .calendar = {.disabled = node->disabled, .range = node->date_picker_range},
+            .viewport = {0, 0, app->width, app->height},
+            .placeholder = cui_string(node->text),
+            .disabled = node->disabled,
+            .width = node->visual_width > 0 ? node->visual_width : 240};
+        cui_picker_trigger_format format = {.pattern = cui_string("YYYY-MM-DD")};
         cui_picker_popup_trace trace = {0};
         bool capture = node->date_picker_popup_events && cui_frame_sequence(app->ui);
         if (cui_picker_date_picker_styled(
                 app->ui, node->id, &app->theme, cui_string(node->text), &node->date_picker_state,
-                &node->date_selection, options, (cui_date_picker_calendar_options){0}, NULL,
-                (cui_date_picker_presentation_v1){0}, false, capture ? &trace : NULL)) {
+                &node->date_selection, options, (cui_date_picker_calendar_options){0},
+                node->date_picker_range ? &format : NULL, (cui_date_picker_presentation_v1){0},
+                false, capture ? &trace : NULL)) {
             cui_date date = node->date_selection.start;
             node->value = (double)date.year * 10000 + date.month * 100 + date.day;
             bridge_change(app, slot);
+        }
+        if (node->date_picker_range_refocus && cui_frame_paint_enabled(app->ui)) {
+            node->date_picker_range_refocus = false;
+            if (node->date_picker_state.overlay.open)
+                cui_focus(app->ui, cui_calendar_day_id(cui_date_picker_calendar_id(node->id),
+                                                       node->date_picker_state.calendar.cursor));
         }
         if (trace.reason) {
             cui_date_picker_popup_event event;
@@ -12544,7 +12619,8 @@ uint32_t cui_bridge_notification_versions(void) {
     (CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |       \
      CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |                        \
      CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
-     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1)
+     CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1 |  \
+     CUI_BRIDGE_VALUE_DATE_RANGE_V1)
 
 static const uint32_t bridge_supported_value_payloads =
     BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |

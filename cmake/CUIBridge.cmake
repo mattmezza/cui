@@ -144,6 +144,7 @@ add_executable(bridge_date_picker_popup_example
 target_link_libraries(bridge_date_picker_popup_example PRIVATE cui_bridge)
 cui_warnings(bridge_date_picker_popup_example)
 add_test(NAME bridge_date_picker_popup_example COMMAND bridge_date_picker_popup_example)
+add_test(NAME bridge_date_picker_range_example COMMAND bridge_date_picker_popup_example --range)
 add_executable(test_bridge_slider_model ${CUI_BRIDGE_ROOT}/bindings/bridge/tests/test_bridge_slider_model.c)
 target_link_libraries(test_bridge_slider_model PRIVATE cui_bridge)
 cui_warnings(test_bridge_slider_model)

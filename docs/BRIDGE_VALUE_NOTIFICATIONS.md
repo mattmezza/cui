@@ -1492,8 +1492,8 @@ outside press, Calendar selection, disabled and invalid viewport. Check
 index belongs to the record's frame. Disabling or closing because of invalid
 geometry carries frame evidence alone.
 
-When a step changes the date and closes the popup, the DATE change precedes
-the popup record in the same FIFO. Confirming the selected date still reports
+When a step changes the selection and closes the popup, its DATE or DATE_RANGE
+change precedes the popup record in the same FIFO. Confirming the selected date still reports
 the close. Calendar navigation and application setters are silent. Capture
 defaults to off. Disabling capture keeps pending records, and removing a node
 invalidates its queued events. Legacy views and masks that omit the popup bit
@@ -1512,9 +1512,54 @@ cmake --build build --target bridge_date_picker_popup_example
 ./build/bridge_date_picker_popup_example /path/to/font.ttf
 ```
 
-The retained popup API covers C single-date pickers. DateTime, presets and
-ranges use the [immediate C picker APIs](PICKER_EVENTS.md#datepicker-popup-events).
-The Python, JS/TS, Go and Rust builders still expose typed date changes.
+The retained popup API covers C single-date and range pickers. DateTime and
+presets use the [immediate C picker APIs](PICKER_EVENTS.md#datepicker-popup-events).
+The Python, JS/TS, Go and Rust builders expose typed single-date changes.
+
+### Pick a date range in retained C
+
+Create a `CUI_BRIDGE_DATE_PICKER` node and assign a range between steps.
+
+```c
+const cui_bridge_date_range_v1 trip = {.start = {2026, 11, 27}};
+cui_bridge_status status = cui_bridge_date_picker_set_range_v1(app, picker, &trip);
+```
+
+A zeroed pair starts empty. A start with no end opens on that date and lets
+the user choose the end. For a complete range, supply two valid Gregorian
+dates in inclusive order. A one-day range uses the same date for both
+endpoints. Invalid assignments leave the selection unchanged. The setter
+copies the range, and `cui_bridge_date_picker_get_range_v1` copies it back.
+Both calls use the owning app thread between steps.
+
+The first user selection leaves the Calendar open. The second completes the
+range and closes it. Choosing an earlier end orders the two dates. Escape or
+an outside press preserves a partial selection, so reopening can continue it.
+Changing modes closes an open popup silently. Reassigning an open range
+moves keyboard focus to the new date grid on the next frame. Pass `NULL` to
+return to a single date at the current start, or 2000-01-01 if the range was empty. In range mode,
+use the range getter and setter in place of the single-date calls.
+
+Check for `CUI_BRIDGE_VALUE_DATE_RANGE_V1` and add it to the mask for
+`cui_bridge_poll_value_notification_v1`. On `CUI_BRIDGE_PAYLOAD_DATE_RANGE`,
+`payload.date_range` holds copied start and end records. An endpoint with year
+zero is absent. The FIFO carries one applied CHANGE for the net change in a
+step, followed by the opt-in popup edge when applicable. Range CHANGE carries
+frame evidence. Read the popup record for its routed source or event index.
+Programmatic assignments are silent. Legacy polls return a CHANGE with the
+start as YYYYMMDD and ISO text for the available endpoints. The typed range
+route is currently C-only.
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range
+# Launch the native window with an SDL-enabled bridge.
+./build/bridge_date_picker_popup_example --range /path/to/font.ttf
+```
+
+The example starts with November 27 selected. Choose the end with the mouse
+or with the arrow keys and Enter. The summary shows the applied inclusive
+range and the popup status reports confirmation. [C example](../bindings/bridge/examples/date_picker_popup.c)
 
 ### Handle picker changes in Python
 

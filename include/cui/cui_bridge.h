@@ -1112,6 +1112,9 @@ typedef struct {
 typedef struct {
     int32_t year, month, day;
 } cui_bridge_date;
+typedef struct {
+    cui_bridge_date start, end;
+} cui_bridge_date_range_v1;
 /* Additive localized kind55 route. Owned fixed-width V1 records; no borrowed
  * pointers. All reserved/trailing bytes are zero. Version1 requires exact sizes.
  * Legacy unconfigured TimeField rendering/setters/events remain unchanged. */
@@ -1365,6 +1368,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER 24u
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON 25u
 #define CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP 26u
+#define CUI_BRIDGE_PAYLOAD_DATE_RANGE 27u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1589,11 +1593,19 @@ enum {
     CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1,
     CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1
 };
-/* A net edge of the retained single-date popup. open is 0 or 1. Source and
+/* A net edge of a retained DatePicker popup. open is 0 or 1. Source and
  * frame-local index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. */
 typedef struct {
     uint32_t open, reason, source, flags, event_index;
 } cui_bridge_date_picker_popup_notice_v1;
+/* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
+typedef struct {
+    uint16_t year;
+    uint8_t month, day;
+} cui_bridge_date_endpoint_v1;
+typedef struct {
+    cui_bridge_date_endpoint_v1 start, end;
+} cui_bridge_date_range_notice_v1;
 typedef union {
     uint32_t boolean_value;   /* exactly0 or1 */
     double scalar_value;      /* opt-in scalar notification view */
@@ -1619,6 +1631,7 @@ typedef union {
     cui_bridge_data_table_row_header_notice_v1 data_table_row_header;
     cui_bridge_data_table_cell_button_notice_v1 data_table_cell_button;
     cui_bridge_date_picker_popup_notice_v1 date_picker_popup;
+    cui_bridge_date_range_notice_v1 date_range;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1670,6 +1683,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER)
 #define CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON)
 #define CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP)
+#define CUI_BRIDGE_VALUE_DATE_RANGE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_RANGE)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -2844,6 +2858,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_date(cui_bridge_app *, cui_bridg
                                                      cui_bridge_date);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_date(cui_bridge_app *, cui_bridge_node,
                                                      cui_bridge_date *out_date);
+/* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
+ * range; all-zero dates denote absent endpoints. NULL leaves range mode with
+ * the start as the selected date, or 2000-01-01 when empty. Mode switches close
+ * the popup. Owner assignments are silent. Single-date APIs require single mode. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_range_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_range_v1 *range);
+/* Reads an owned snapshot. Requires range mode. Failure leaves output unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_get_range_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_date_range_v1 *out_range);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_calendar_day_bounds(cui_bridge_app *,
                                                                 cui_bridge_node calendar,
                                                                 cui_bridge_date day,

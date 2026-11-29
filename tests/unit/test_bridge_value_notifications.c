@@ -28,6 +28,7 @@ _Static_assert(sizeof(frozen_notification) == sizeof(cui_bridge_notification_v1)
 _Static_assert(offsetof(frozen_notification, legacy) ==
                    offsetof(cui_bridge_notification_v1, legacy),
                "V1 offset changed");
+_Static_assert(sizeof(cui_bridge_date_range_notice_v1) == 8, "range wire layout changed");
 static cui_bridge_app *create(uint32_t events, cui_bridge_node *root) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -269,7 +270,7 @@ static cui_bridge_notification_v1 poll_picker(cui_bridge_app *app, cui_bridge_no
                                               uint32_t mask, bool old, const char *expected,
                                               double legacy_value) {
     cui_bridge_notification_v1 n;
-    char text[16];
+    char text[32];
     uint32_t required;
     cui_bridge_status status =
         old ? cui_bridge_poll_notification_v1(app, sizeof n, &n, text, sizeof text, &required)
@@ -566,6 +567,156 @@ static void picker_popup_overflow(void) {
     cui_bridge_destroy(app);
 }
 
+static void assert_date_range(cui_bridge_app *app, cui_bridge_node date,
+                              cui_bridge_date_range_v1 expected) {
+    cui_bridge_date_range_v1 range;
+    assert(cui_bridge_date_picker_get_range_v1(app, date, &range) == CUI_BRIDGE_OK);
+    assert(range.start.year == expected.start.year && range.start.month == expected.start.month &&
+           range.start.day == expected.start.day && range.end.year == expected.end.year &&
+           range.end.month == expected.end.month && range.end.day == expected.end.day);
+}
+
+static void picker_range(void) {
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_RANGE_V1 | CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+    cui_bridge_node root;
+    cui_bridge_app *app = create(16, &root);
+    cui_bridge_node date = node(app, root, CUI_BRIDGE_DATE_PICKER);
+    cui_bridge_node calendar = node(app, root, CUI_BRIDGE_CALENDAR);
+    cui_bridge_date_range_v1 range = {.start = {2024, 2, 28}}, empty_range = {0};
+    assert(cui_bridge_date_picker_get_range_v1(app, date, &range) == CUI_BRIDGE_INVALID_STATE);
+    assert(range.start.day == 28 && range.end.year == 0);
+    assert(cui_bridge_date_picker_set_range_v1(app, calendar, &range) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_open(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &empty_range) == CUI_BRIDGE_OK);
+    uint32_t open = 1;
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 0);
+    assert_date_range(app, date, empty_range);
+    assert(cui_bridge_date_picker_get_range_v1(app, date, NULL) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_date(app, date, range.start) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_date single = {0};
+    assert(cui_bridge_get_date(app, date, &single) == CUI_BRIDGE_INVALID_STATE && single.year == 0);
+    cui_bridge_date_range_v1 invalid[] = {
+        {.start = {2023, 2, 29}}, {.end = {2024, 2, 29}},
+        {.start = {0, 0, 1}},     {.start = {2024, 2, 29}, .end = {2024, 2, 28}},
+        {.start = {10000, 1, 1}},
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i)
+        assert(cui_bridge_date_picker_set_range_v1(app, date, &invalid[i]) ==
+               CUI_BRIDGE_INVALID_ARGUMENT);
+    assert_date_range(app, date, empty_range);
+    assert(cui_bridge_date_picker_set_range_v1(app, date, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_date(app, date, &single) == CUI_BRIDGE_OK && single.year == 2000 &&
+           single.month == 1 && single.day == 1);
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &empty_range) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    empty_mask(app, mask);
+    assert(cui_bridge_set_disabled(app, date, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 0);
+    empty_mask(app, mask);
+    assert(cui_bridge_set_disabled(app, date, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_event(app, date, 1, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    popup_next_day(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 1);
+    assert_date_range(app, date, (cui_bridge_date_range_v1){.start = {2000, 1, 2}});
+    cui_bridge_notification_v1 partial =
+        poll_picker(app, date, CUI_BRIDGE_DATE_PICKER, CUI_BRIDGE_PAYLOAD_DATE_RANGE, mask, false,
+                    "2000-01-02", 20000102);
+    assert(partial.payload.date_range.start.year == 2000 &&
+           partial.payload.date_range.start.month == 1 &&
+           partial.payload.date_range.start.day == 2 && partial.payload.date_range.end.year == 0 &&
+           partial.payload.date_range.end.month == 0 && partial.payload.date_range.end.day == 0);
+    empty_mask(app, mask);
+
+    queue_key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_event(app, date, 0, CUI_BRIDGE_DATE_PICKER_POPUP_ESCAPE_V1,
+                CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert_date_range(app, date, (cui_bridge_date_range_v1){.start = {2000, 1, 2}});
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_event(app, date, 1, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    queue_key(app, CUI_BRIDGE_KEY_LEFT);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert_date_range(app, date,
+                      (cui_bridge_date_range_v1){.start = {2000, 1, 1}, .end = {2000, 1, 2}});
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 0);
+
+    /* Assignment and mode exit cannot change an already queued range. */
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &range) == CUI_BRIDGE_OK);
+    range.start.day = 29;
+    assert_date_range(app, date, (cui_bridge_date_range_v1){.start = {2024, 2, 28}});
+    assert(cui_bridge_date_picker_set_range_v1(app, date, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_date(app, date, &single) == CUI_BRIDGE_OK && single.year == 2024 &&
+           single.month == 2 && single.day == 28);
+    cui_bridge_notification_v1 complete;
+    uint32_t required = 0;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof complete, mask, &complete, NULL, 0,
+                                                 &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == sizeof("2000-01-01 / 2000-01-02"));
+    complete = poll_picker(app, date, CUI_BRIDGE_DATE_PICKER, CUI_BRIDGE_PAYLOAD_DATE_RANGE, mask,
+                           false, "2000-01-01 / 2000-01-02", 20000101);
+    cui_bridge_notification_v1 closed =
+        popup_event(app, date, 0, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
+                    CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(complete.frame_sequence == closed.frame_sequence &&
+           partial.frame_sequence < complete.frame_sequence);
+    assert(complete.payload.date_range.start.day == 1 &&
+           complete.payload.date_range.end.year == 2000 &&
+           complete.payload.date_range.end.month == 1 && complete.payload.date_range.end.day == 2);
+    empty_mask(app, mask);
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &range) == CUI_BRIDGE_OK);
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    queue_key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    poll_picker(app, date, CUI_BRIDGE_DATE_PICKER, CUI_BRIDGE_PAYLOAD_LEGACY,
+                CUI_BRIDGE_VALUE_DATE_V1, true, "2024-02-29 / 2024-02-29", 20240229);
+    empty_mask(app, CUI_BRIDGE_VALUE_DATE_V1);
+
+    /* Reassigning while open keeps keyboard editing on the new starting day. */
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_event(app, date, 1, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    const cui_bridge_date_range_v1 historical = {.start = {1980, 2, 28}};
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &historical) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 1);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    empty_mask(app, mask);
+    popup_next_day(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    poll_picker(app, date, CUI_BRIDGE_DATE_PICKER, CUI_BRIDGE_PAYLOAD_DATE_RANGE, mask, false,
+                "1980-02-28 / 1980-02-29", 19800228);
+    popup_event(app, date, 0, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1,
+                CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty_mask(app, mask);
+
+    /* Withdrawal discards pending ranges and preserves data copied by the caller. */
+    target(app, date);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_next_day(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_open(app, date, &open) == CUI_BRIDGE_OK && open == 1);
+    assert(cui_bridge_node_remove(app, date) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_range_v1(app, date, &range) == CUI_BRIDGE_STALE_HANDLE);
+    empty_mask(app, mask);
+    cui_bridge_destroy(app);
+    assert(complete.payload.date_range.end.day == 2);
+}
+
 int main(void) {
     assert(cui_bridge_notification_versions() == 1 &&
            cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
@@ -573,7 +724,7 @@ int main(void) {
         CUI_BRIDGE_VALUE_SCALAR_V1 | CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_SELECTION_V1 |
         CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_DATE_V1 |
         CUI_BRIDGE_VALUE_TIME_V1 | CUI_BRIDGE_VALUE_COLOR_RGBA_V1 |
-        CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+        CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1;
     assert((cui_bridge_notification_value_payloads_v1() & required_payloads) == required_payloads);
     number_and_protocol();
     other_scalars();
@@ -583,5 +734,6 @@ int main(void) {
     picker_values(true);
     picker_popup();
     picker_popup_overflow();
+    picker_range();
     return 0;
 }

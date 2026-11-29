@@ -22,7 +22,7 @@ The node owns the applied selection. Programmatic assignment is silent,
 resets Calendar navigation to the start (or the initial date if empty), and
 arms end selection for a partial range. Switching modes closes an open popup
 silently and restores trigger focus. Assignments in the same mode leave popup
-openness unchanged. The existing range reducer accepts user changes with
+openness unchanged and focus the navigation cursor in the next rendered grid. The existing range reducer accepts user changes with
 its default policies. One endpoint stays partial. Two endpoints selected in
 reverse order are sorted. Existing Escape, outside press, and disabled
 behavior apply. Dismissal retains the applied selection, including a partial
@@ -58,8 +58,8 @@ existing kind, ABI, default behavior and foreign APIs.
 
 Implement and verify the retained C slice together with a runnable
 headless/native C example. Use the existing immediate C and WASM range
-coverage to protect those entry points. Cover configuration, keyboard and
-pointer selection, same-step notification order, legacy projection, copied
+coverage to protect those entry points. Cover configuration, pointer opening,
+keyboard selection, same-step notification order, legacy projection, copied
 snapshots, capacity and removal. Update human and agent references.
 Retained date entry, presets, locale configuration and DateTime authoring
 remain separate slices.

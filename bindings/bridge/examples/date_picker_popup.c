@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 #include <cui/cui_bridge.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
     cui_bridge_app *app;
@@ -19,7 +21,7 @@ static const char *popup_label(cui_bridge_date_picker_popup_notice_v1 notice) {
     case CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1:
         return "Calendar dismissed by an outside press";
     case CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1:
-        return "Date confirmed";
+        return "Selection confirmed";
     case CUI_BRIDGE_DATE_PICKER_POPUP_DISABLED_V1:
         return "Calendar disabled";
     default:
@@ -29,7 +31,8 @@ static const char *popup_label(cui_bridge_date_picker_popup_notice_v1 notice) {
 
 static cui_bridge_status update_appointment(void *user) {
     appointment *view = user;
-    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1 |
+                          CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
     cui_bridge_notification_v1 event;
     char text[32];
     uint32_t required;
@@ -45,6 +48,13 @@ static cui_bridge_status update_appointment(void *user) {
             char selected[40];
             snprintf(selected, sizeof selected, "Selected date: %04d-%02u-%02u", (int)date.year,
                      (unsigned)date.month, (unsigned)date.day);
+            status = cui_bridge_set_text(view->app, view->date_label, selected);
+            view->date_changes++;
+        } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_RANGE) {
+            cui_bridge_date_range_notice_v1 range = event.payload.date_range;
+            char selected[64];
+            snprintf(selected, sizeof selected, "%s %s",
+                     range.end.year ? "Selected dates" : "Choose an end date for", text);
             status = cui_bridge_set_text(view->app, view->date_label, selected);
             view->date_changes++;
         } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP) {
@@ -76,11 +86,13 @@ static cui_bridge_status click(cui_bridge_app *app, cui_bridge_rect rect) {
     } while (0)
 
 int main(int argc, char **argv) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: %s [font.ttf]\n", argv[0]);
+    bool range = argc > 1 && !strcmp(argv[1], "--range");
+    int font_arg = range ? 2 : 1;
+    if (argc > font_arg + 1) {
+        fprintf(stderr, "Usage: %s [--range] [font.ttf]\n", argv[0]);
         return EXIT_FAILURE;
     }
-    const char *font = argc == 2 ? argv[1] : NULL;
+    const char *font = argc > font_arg ? argv[font_arg] : NULL;
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend =
@@ -92,7 +104,8 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     appointment view = {.app = cui_bridge_create(&options, &status)};
     CHECK(view.app && status == CUI_BRIDGE_OK);
-    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
+    const uint32_t mask = CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1 |
+                          CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1;
     CHECK((cui_bridge_notification_value_payloads_v1() & mask) == mask);
     cui_bridge_node root;
     CHECK(cui_bridge_node_create(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "appointment",
@@ -103,11 +116,21 @@ int main(int argc, char **argv) {
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "status", &view.popup_label) ==
           CUI_BRIDGE_OK);
-    CHECK(cui_bridge_set_text(view.app, view.date_label, "Selected date: 2026-11-27") ==
-          CUI_BRIDGE_OK);
+    if (range) {
+        const cui_bridge_date_range_v1 initial = {.start = {2026, 11, 27}};
+        CHECK(cui_bridge_date_picker_set_range_v1(view.app, view.picker, &initial) ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_text(view.app, view.date_label, "Choose an end date for 2026-11-27") ==
+              CUI_BRIDGE_OK);
+    } else {
+        CHECK(cui_bridge_set_date(view.app, view.picker, (cui_bridge_date){2026, 11, 27}) ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_text(view.app, view.date_label, "Selected date: 2026-11-27") ==
+              CUI_BRIDGE_OK);
+    }
+    CHECK(cui_bridge_set_text(view.app, view.picker,
+                              range ? "Appointment dates" : "Appointment date") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_set_text(view.app, view.popup_label, "Calendar closed") == CUI_BRIDGE_OK);
-    CHECK(cui_bridge_set_date(view.app, view.picker, (cui_bridge_date){2026, 11, 27}) ==
-          CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
 
     if (font) {
@@ -130,7 +153,15 @@ int main(int argc, char **argv) {
         CHECK(update_appointment(&view) == CUI_BRIDGE_OK);
         CHECK(view.popup_edges == 2 && !view.last_popup.open && view.date_changes == 1 &&
               view.last_popup.reason == CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1);
-        puts("Appointment date changed and the popup reported confirmation.");
+        if (range) {
+            cui_bridge_date_range_v1 selected;
+            CHECK(cui_bridge_date_picker_get_range_v1(view.app, view.picker, &selected) ==
+                  CUI_BRIDGE_OK);
+            CHECK(selected.start.day == 27 && selected.end.day == 28);
+            puts("Appointment date range changed and the popup reported confirmation.");
+        } else {
+            puts("Appointment date changed and the popup reported confirmation.");
+        }
     }
     cui_bridge_destroy(view.app);
     return EXIT_SUCCESS;

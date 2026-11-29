@@ -37,6 +37,31 @@ cui_tabs_event_result cui_tabs_events(cui_context *, cui_id container, const cui
                                       const cui_choice_item *, size_t count, cui_id *selected,
                                       cui_tabs_options, cui_tab_panel_fn, void *panel_user,
                                       cui_tabs_handler);
+
+typedef struct {
+    cui_component_event_metadata event;
+    cui_id moved, before; /* before == 0 appends. moved == 0 means no request. */
+} cui_tabs_reorder_request_v1;
+typedef struct {
+    cui_tabs_event_result selection;
+    cui_tabs_reorder_request_v1 reorder;
+} cui_tabs_reorder_result_v1;
+/* Opt in to Alt+Shift+Arrow on the focused tab along the strip axis.
+ * A fresh chord in the strip is consumed even at an endpoint. Repeats and
+ * IME or preferred character input are left available and do not navigate
+ * Tabs. Also captures drops when options.drag is supplied. The last eligible
+ * move in the frame wins. This value is copied and carries no activation
+ * snapshot. Apply at most once after frame/render consumption. Owners may
+ * reject it by ignoring it. Selection and its observer keep the rules above. */
+cui_tabs_reorder_result_v1 cui_base_tabs_reorder_events_v1(cui_context *, cui_id target,
+                                                           const cui_choice_item *, size_t count,
+                                                           cui_id *selected, cui_tabs_options,
+                                                           cui_tabs_handler);
+cui_tabs_reorder_result_v1 cui_tabs_reorder_events_v1(cui_context *, cui_id container,
+                                                      const cui_theme *, const cui_choice_item *,
+                                                      size_t count, cui_id *selected,
+                                                      cui_tabs_options, cui_tab_panel_fn,
+                                                      void *panel_user, cui_tabs_handler);
 #ifdef __cplusplus
 }
 #endif
@@ -52,17 +77,41 @@ cui_tabs_event_result cui_tabs_events(cui_context *, cui_id container, const cui
 /* src/base/cui_tabs_events.c */
 /* SPDX-License-Identifier: MIT */
 
-cui_tabs_event_result cui_base_tabs_events(cui_context *ui, cui_id target,
-                                           const cui_choice_item *items, size_t count,
-                                           cui_id *selected, cui_tabs_options options,
-                                           cui_tabs_handler handler) {
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TABS_REORDER_INTERNAL_H
+#define CUI_TABS_REORDER_INTERNAL_H
+
+/* Copy the final admitted move independently of the current insertion marker. */
+typedef struct {
+    cui_id moved, before;
+    size_t event_index;
+    cui_component_event_source source;
+} cui_tab_drop;
+
+bool cui_base_tabs_reorder(cui_context *, const cui_choice_item *, size_t count, cui_id *selected,
+                           cui_tabs_options, bool keyboard_reorder, cui_tab_drop *);
+cui_tabs_event_result cui_base_tabs_observe(cui_context *, cui_id target, const cui_choice_item *,
+                                            size_t count, cui_id *selected, cui_tabs_options,
+                                            cui_tabs_handler, bool keyboard_reorder,
+                                            cui_tab_drop *);
+cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *, cui_id target, cui_tab_drop);
+
+#endif
+
+
+cui_tabs_event_result cui_base_tabs_observe(cui_context *ui, cui_id target,
+                                            const cui_choice_item *items, size_t count,
+                                            cui_id *selected, cui_tabs_options options,
+                                            cui_tabs_handler handler, bool keyboard_reorder,
+                                            cui_tab_drop *drop) {
     cui_tabs_event_result result = {0};
     if (!ui || !target || !selected)
         return result;
     cui_id previous = *selected;
     bool observe = !options.disabled && cui_frame_paint_enabled(ui);
     uint64_t frame = observe ? cui_frame_sequence(ui) : 0;
-    result.changed = cui_base_tabs(ui, items, count, selected, options);
+    result.changed =
+        cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop);
     if (frame && handler.on_change && previous != *selected) {
         cui_tabs_selection_change event = {.event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
                                                      .target = target,
@@ -75,6 +124,36 @@ cui_tabs_event_result cui_base_tabs_events(cui_context *ui, cui_id target,
         result.change_count = 1;
     }
     return result;
+}
+
+cui_tabs_event_result cui_base_tabs_events(cui_context *ui, cui_id target,
+                                           const cui_choice_item *items, size_t count,
+                                           cui_id *selected, cui_tabs_options options,
+                                           cui_tabs_handler handler) {
+    return cui_base_tabs_observe(ui, target, items, count, selected, options, handler, false, NULL);
+}
+
+cui_tabs_reorder_request_v1 cui_tabs_copy_move(cui_context *ui, cui_id target, cui_tab_drop drop) {
+    cui_tabs_reorder_request_v1 move = {0};
+    uint64_t frame = drop.moved ? cui_frame_sequence(ui) : 0;
+    if (frame && cui_frame_paint_enabled(ui) &&
+        cui_component_event_init(&move.event, CUI_COMPONENT_EVENT_REQUEST, target, drop.source)) {
+        (void)cui_component_event_set_frame_index(&move.event, frame, drop.event_index);
+        move.moved = drop.moved;
+        move.before = drop.before;
+    }
+    return move;
+}
+
+cui_tabs_reorder_result_v1 cui_base_tabs_reorder_events_v1(cui_context *ui, cui_id target,
+                                                           const cui_choice_item *items,
+                                                           size_t count, cui_id *selected,
+                                                           cui_tabs_options options,
+                                                           cui_tabs_handler handler) {
+    cui_tab_drop drop = {0};
+    cui_tabs_event_result selection =
+        cui_base_tabs_observe(ui, target, items, count, selected, options, handler, true, &drop);
+    return (cui_tabs_reorder_result_v1){selection, cui_tabs_copy_move(ui, target, drop)};
 }
 
 #endif

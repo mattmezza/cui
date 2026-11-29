@@ -124,7 +124,7 @@ struct bridge_tabs_owned {
     cui_tab_overflow overflow;
     cui_tab_drag_state drag;
     cui_id last_focus;
-    bool drag_enabled;
+    bool drag_enabled, keyboard_reorder;
 };
 struct bridge_dialog_owned {
     cui_bridge_dialog_config_v1 config;
@@ -5116,8 +5116,9 @@ cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_
     if (!layout) {
         if (tabs && tabs->layout.extent > 0) {
             cui_overlay_close(app->ui, &tabs->overflow.menu.overlay);
-            if (tabs->drag_enabled) {
-                *tabs = (bridge_tabs_owned){.drag_enabled = true};
+            if (tabs->drag_enabled || tabs->keyboard_reorder) {
+                *tabs = (bridge_tabs_owned){.drag_enabled = tabs->drag_enabled,
+                                            .keyboard_reorder = tabs->keyboard_reorder};
             } else {
                 free(tabs);
                 node->tabs = NULL;
@@ -5154,8 +5155,8 @@ cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_
     return CUI_BRIDGE_OK;
 }
 
-cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                                      uint32_t enabled) {
+static cui_bridge_status bridge_tabs_set_reorder(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint32_t enabled, bool keyboard) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
@@ -5165,23 +5166,37 @@ cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *app, cui_b
     if (enabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_tabs_owned *tabs = node->tabs;
-    if ((tabs && tabs->drag_enabled) == (enabled != 0))
+    if ((tabs && (keyboard ? tabs->keyboard_reorder : tabs->drag_enabled)) == (enabled != 0))
         return CUI_BRIDGE_OK;
 
     if (enabled) {
         tabs = bridge_tabs_ensure(node);
         if (!tabs)
             return CUI_BRIDGE_OUT_OF_MEMORY;
-        tabs->drag_enabled = true;
-    } else if (tabs->layout.extent > 0) {
-        tabs->drag = (cui_tab_drag_state){0};
-        tabs->drag_enabled = false;
+    }
+    if (keyboard) {
+        tabs->keyboard_reorder = enabled != 0;
     } else {
+        tabs->drag = (cui_tab_drag_state){0};
+        tabs->drag_enabled = enabled != 0;
+    }
+    if (!tabs->drag_enabled && !tabs->keyboard_reorder && tabs->layout.extent <= 0) {
         free(tabs);
         node->tabs = NULL;
     }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t enabled) {
+    return bridge_tabs_set_reorder(app, handle, enabled, false);
+}
+
+cui_bridge_status cui_bridge_tabs_set_keyboard_reorder_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle,
+                                                          uint32_t enabled) {
+    return bridge_tabs_set_reorder(app, handle, enabled, true);
 }
 
 cui_bridge_status cui_bridge_tabs_move_before_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -5217,7 +5232,7 @@ cui_bridge_status cui_bridge_tabs_move_before_v1(cui_bridge_app *app, cui_bridge
         tabs->last_child = slot;
     if (tabs->tabs) {
         tabs->tabs->drag = (cui_tab_drag_state){0};
-        if (tabs->value == moved.slot)
+        if (tabs->value == moved.slot || cui_focused(app->ui) == item->id)
             tabs->tabs->scroll.reveal_id = item->id;
     }
     cui_invalidate(app->ui);
@@ -8906,8 +8921,11 @@ _Static_assert(sizeof(cui_bridge_tabs_reorder_notice_v1) <=
 static void bridge_tabs_requested_move(cui_bridge_app *app, uint32_t slot,
                                        const bridge_group_scratch *scratch, size_t count,
                                        cui_tab_drop drop) {
-    cui_bridge_tabs_reorder_notice_v1 notice = {.source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
-                                                .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1};
+    cui_bridge_tabs_reorder_notice_v1 notice = {
+        .source = drop.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD
+                      ? CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1
+                      : CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+        .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1};
     if (drop.event_index <= UINT16_MAX) {
         notice.event_index = (uint16_t)drop.event_index;
         notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
@@ -9075,10 +9093,11 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             }
         }
         cui_tab_drop drop = {0};
+        bool keyboard_reorder = tabs && tabs->keyboard_reorder;
         bool changed = cui_tabs_retain_focus_reveal(
             app->ui, node->id, &app->theme, scratch->tabs, count, &selected, options,
             bridge_group_panel, &scratch->binding, tabs ? &tabs->last_focus : NULL,
-            options.drag ? &drop : NULL);
+            keyboard_reorder, options.drag || keyboard_reorder ? &drop : NULL);
         if (options.overflow)
             options.overflow->entries = NULL;
         if (changed) {

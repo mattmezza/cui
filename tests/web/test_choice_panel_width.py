@@ -238,12 +238,12 @@ def tabs_accessibility(audit):
     assert target['f'][2] + target['f'][4] <= viewport['f'][2] + viewport['f'][4] + .5
 
 
-def tabs_pointer_reordering(audit):
+def tabs_reordering(audit):
     page = audit.page
-    reorder = page.get_by_role('checkbox', name='Drag to reorder')
+    reorder = page.get_by_role('checkbox', name='Enable reordering')
     assert reorder.is_visible() and not reorder.is_checked()
     reorder.check()
-    page.wait_for_function('document.querySelector("#snippet").textContent.includes("apply_workspace_tab_drop")')
+    page.wait_for_function('document.querySelector("#snippet").textContent.includes("apply_workspace_tab_move")')
     compile_usage(page.locator('#snippet').inner_text())
 
     for mode in (0, 1, 2):
@@ -272,9 +272,21 @@ def tabs_pointer_reordering(audit):
         assert 'Content for item 2' in audit.texts()
         assert audit.target('Activity', 11)
         assert page.locator('#accessible').get_by_role('tab', name='Activity', exact=True).get_attribute('aria-selected') == 'true'
+        point = audit.point(audit.target('Activity', 8))
+        page.mouse.click(point['x'], point['y'])
+        direction = 'Up' if mode == 2 else 'Left'
+        assert f'Alt+Shift+{direction}' in page.locator('#preview-note').inner_text()
+        page.keyboard.press(f'Alt+Shift+Arrow{direction}')
+        page.wait_for_function(f'''([activity, settings, axis]) => {{
+            const tabs = ({SNAPSHOT})();
+            const from = tabs.find(tab => tab.id === activity && tab.f[0] === 8);
+            const to = tabs.find(tab => tab.id === settings && tab.f[0] === 8);
+            return from?.f[axis] < to?.f[axis] && from.f[7] === 1 && from.f[11] === 1;
+        }}''', arg=[activity['id'], settings['id'], axis])
+        assert audit.target('Activity', 11)
 
     reorder.uncheck()
-    page.wait_for_function('!document.querySelector("#snippet").textContent.includes("apply_workspace_tab_drop")')
+    page.wait_for_function('!document.querySelector("#snippet").textContent.includes("apply_workspace_tab_move")')
 
 
 def tree_accessibility(audit):
@@ -383,8 +395,8 @@ def main():
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tabs accessibility and bounded reveal touch={touch}', flush=True)
                     if not touch:
-                        tabs_pointer_reordering(audit)
-                        print('PASS Tabs drag-to-reorder, stable selection and copyable C', flush=True)
+                        tabs_reordering(audit)
+                        print('PASS Tabs pointer and keyboard reorder, stable selection and copyable C', flush=True)
                     tree_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

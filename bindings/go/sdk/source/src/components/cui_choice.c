@@ -452,7 +452,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
                             cui_tabs_handler handler, cui_tabs_event_result *events,
-                            cui_id *last_focus, cui_tab_drop *drop) {
+                            cui_id *last_focus, bool keyboard_reorder, cui_tab_drop *drop) {
     if (!theme || !items || !selected || !cui_design_valid(options.design_size) ||
         (options.overflow && !cui_design_valid(options.overflow->options.popup.design_size)) ||
         !cui_tabs_shadow_policy_valid(options))
@@ -530,10 +530,12 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         options.scroll = NULL;
     bool changed;
     if (events) {
-        *events = cui_base_tabs_events(ui, container, items, count, selected, options, handler);
+        *events = cui_base_tabs_observe(ui, container, items, count, selected, options, handler,
+                                        keyboard_reorder, drop);
         changed = events->changed;
     } else {
-        changed = cui_base_tabs_reorder(ui, items, count, selected, options, drop);
+        changed =
+            cui_base_tabs_reorder(ui, items, count, selected, options, keyboard_reorder, drop);
     }
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
@@ -905,14 +907,14 @@ bool cui_tabs(cui_context *ui, cui_id container, const cui_theme *theme,
               const cui_choice_item *items, size_t count, cui_id *selected,
               cui_tabs_options options, cui_tab_panel_fn panel, void *user) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, NULL, NULL);
+                           (cui_tabs_handler){0}, NULL, NULL, false, NULL);
 }
 bool cui_tabs_retain_focus_reveal(cui_context *ui, cui_id container, const cui_theme *theme,
                                   const cui_choice_item *items, size_t count, cui_id *selected,
                                   cui_tabs_options options, cui_tab_panel_fn panel, void *user,
-                                  cui_id *last_focus, cui_tab_drop *drop) {
+                                  cui_id *last_focus, bool keyboard_reorder, cui_tab_drop *drop) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, last_focus, drop);
+                           (cui_tabs_handler){0}, NULL, last_focus, keyboard_reorder, drop);
 }
 cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const cui_theme *theme,
                                       const cui_choice_item *items, size_t count, cui_id *selected,
@@ -922,7 +924,24 @@ cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const c
     if (!ui || !container || !selected)
         return result;
     result.changed = cui_tabs_common(ui, container, theme, items, count, selected, options, panel,
-                                     panel_user, handler, &result, NULL, NULL);
+                                     panel_user, handler, &result, NULL, false, NULL);
+    return result;
+}
+
+cui_tabs_reorder_result_v1 cui_tabs_reorder_events_v1(cui_context *ui, cui_id container,
+                                                      const cui_theme *theme,
+                                                      const cui_choice_item *items, size_t count,
+                                                      cui_id *selected, cui_tabs_options options,
+                                                      cui_tab_panel_fn panel, void *panel_user,
+                                                      cui_tabs_handler handler) {
+    cui_tabs_reorder_result_v1 result = {0};
+    if (!ui || !container || !selected)
+        return result;
+    cui_tab_drop drop = {0};
+    result.selection.changed =
+        cui_tabs_common(ui, container, theme, items, count, selected, options, panel, panel_user,
+                        handler, &result.selection, NULL, true, &drop);
+    result.reorder = cui_tabs_copy_move(ui, container, drop);
     return result;
 }
 

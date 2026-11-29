@@ -1691,7 +1691,7 @@ typedef struct {
 } cui_bridge_color_picker_popup_notice_v1;
 /* A requested move within the Tabs node, with historical Item handles.
  * An all-zero before handle means append. HAS_SOURCE and HAS_INDEX qualify
- * the pointer source and the routed release's index within the frame. */
+ * the input source and the routed keydown or pointer release index. */
 typedef struct {
     cui_bridge_node moved, before;
     uint16_t event_index;
@@ -1815,7 +1815,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
  * TABS_REORDER: opt-in Tabs REQUEST carrying moved and before handles. The
- * last eligible drop per submission follows any Tabs selection event. The
+ * last eligible move per submission follows any Tabs selection event. The
  * request does not reorder Items or alter selection. Legacy polling and
  * typed polls without this bit skip the record.
  * POPOVER_DISMISS: opt-in typed REQUEST with a copied cause and input evidence.
@@ -3297,6 +3297,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *,
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *,
                                                                      cui_bridge_node tabs,
                                                                      uint32_t enabled);
+/* Independently enable Alt+Shift+Arrow moves of the focused tab along the
+ * strip axis. Use the existing typed reorder request and apply between steps.
+ * Set enabled to 0 or 1 on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_keyboard_reorder_v1(cui_bridge_app *,
+                                                                         cui_bridge_node tabs,
+                                                                         uint32_t enabled);
 /* Place a retained Tabs Item before another direct Item child, or append
  * when before is all zero. Keep the Item identity, panel and selection.
  * The move is silent and may be used without enabling gestures. Same-item

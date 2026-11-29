@@ -12,7 +12,7 @@ typedef struct {
     cui_bridge_app *app;
     cui_bridge_node tabs, overview, activity, list, detail, project[PROJECT_COUNT];
     size_t current;
-    bool reordered;
+    size_t reorders;
 } workspace;
 
 static void require(cui_bridge_status status) {
@@ -38,7 +38,7 @@ static void build_workspace(workspace *view) {
     require(cui_bridge_set_text_defaults_v1(app, heading, 24, 0, 0));
     (void)child(app, heading, CUI_BRIDGE_LABEL, "title", "Project workspace");
     (void)child(app, root, CUI_BRIDGE_LABEL, "tab-instructions",
-                "Drag tabs to reorder your workspace.");
+                "Drag tabs or press Alt+Shift+Left or Right on a focused tab.");
     cui_bridge_node tabs = child(app, root, CUI_BRIDGE_TABS, "views", NULL);
     view->tabs = tabs;
     const cui_bridge_tabs_layout_v1 layout = {
@@ -49,6 +49,7 @@ static void build_workspace(workspace *view) {
     };
     require(cui_bridge_tabs_set_layout_v1(app, tabs, &layout));
     require(cui_bridge_tabs_set_drag_reorder_v1(app, tabs, 1));
+    require(cui_bridge_tabs_set_keyboard_reorder_v1(app, tabs, 1));
     require(cui_bridge_set_design_size(app, tabs, CUI_BRIDGE_SIZE_SM));
     cui_bridge_node overview = child(app, tabs, CUI_BRIDGE_ITEM, "projects", "Projects");
     view->overview = overview;
@@ -102,7 +103,7 @@ static cui_bridge_status after_frame(void *user) {
             status = cui_bridge_tabs_move_before_v1(view->app, event.node, move.moved, move.before);
             if (status != CUI_BRIDGE_OK)
                 return status;
-            view->reordered = true;
+            view->reorders++;
         }
         if (event.kind != CUI_BRIDGE_NOTIFY_CHANGE ||
             event.payload_kind != CUI_BRIDGE_PAYLOAD_SELECTION ||
@@ -167,7 +168,16 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(view.app, .016f));
         require(cui_bridge_node_bounds(view.app, view.overview, &first));
         require(cui_bridge_node_bounds(view.app, view.activity, &second));
-        if (view.current != 1 || !view.reordered || first.x <= second.x)
+        if (view.current != 1 || view.reorders != 1 || first.x <= second.x)
+            status = CUI_BRIDGE_INVALID_STATE;
+        require(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_LEFT,
+                                     CUI_BRIDGE_MOD_ALT | CUI_BRIDGE_MOD_SHIFT, 0));
+        require(cui_bridge_step(view.app, .016f));
+        require(after_frame(&view));
+        require(cui_bridge_step(view.app, .016f));
+        require(cui_bridge_node_bounds(view.app, view.overview, &first));
+        require(cui_bridge_node_bounds(view.app, view.activity, &second));
+        if (view.reorders != 2 || first.x >= second.x)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

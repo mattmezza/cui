@@ -8,5 +8,5 @@
 bool cui_tabs_retain_focus_reveal(cui_context *, cui_id container, const cui_theme *,
                                   const cui_choice_item *, size_t count, cui_id *selected,
                                   cui_tabs_options, cui_tab_panel_fn, void *, cui_id *last_focus,
-                                  cui_tab_drop *drop);
+                                  bool keyboard_reorder, cui_tab_drop *drop);
 #endif

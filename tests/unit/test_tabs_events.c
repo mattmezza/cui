@@ -13,8 +13,9 @@ typedef struct {
     cui_tab_overflow overflow;
     cui_menu_entry scratch[3];
     cui_tabs_selection_change copies[16];
+    cui_tabs_reorder_request_v1 move;
     size_t calls, panels, panel_index, calls_at_panel;
-    bool inert, layout, omit, consume;
+    bool inert, layout, omit, consume, keyboard, event_consumed;
     cui_draw_list draw;
 } fixture;
 static void changed(void *user, const cui_tabs_selection_change *e) {
@@ -37,17 +38,25 @@ static cui_tabs_event_result frame(fixture *f, bool facade, bool observe) {
     assert(cui_begin_frame(f->ui, 640, 480, .016f));
     cui_theme theme = cui_theme_light();
     cui_tabs_event_result result = {0};
+    f->move = (cui_tabs_reorder_request_v1){0};
     if (f->consume)
         cui_consume_event(f->ui, 0);
     cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->layout});
     if (!f->omit) {
-        if (facade)
+        if (f->keyboard) {
+            cui_tabs_reorder_result_v1 submission = cui_tabs_reorder_events_v1(
+                f->ui, 1, &theme, f->items, 3, &f->selected, f->options, panel, f,
+                (cui_tabs_handler){observe ? changed : NULL, f});
+            result = submission.selection;
+            f->move = submission.reorder;
+        } else if (facade)
             result = cui_tabs_events(f->ui, 1, &theme, f->items, 3, &f->selected, f->options, panel,
                                      f, (cui_tabs_handler){observe ? changed : NULL, f});
         else
             result.changed =
                 cui_tabs(f->ui, 1, &theme, f->items, 3, &f->selected, f->options, panel, f);
     }
+    f->event_consumed = cui_event_consumed(f->ui, 0);
     cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
     assert(cui_last_error(f->ui) == CUI_OK);
@@ -69,6 +78,13 @@ static void finish(fixture *f) {
 }
 static void key(fixture *f, cui_key key) {
     assert(cui_queue_event(f->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = key}));
+}
+static void move_key(fixture *f, cui_key key, bool repeat, bool composing) {
+    assert(cui_queue_event(f->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                              .key = key,
+                                              .modifiers = CUI_MOD_ALT | CUI_MOD_SHIFT,
+                                              .repeat = repeat,
+                                              .ime_composing = composing}));
 }
 static void click(fixture *f, cui_id id) {
     cui_rect b = cui_bounds(f->ui, id);
@@ -317,12 +333,88 @@ static void base_maintenance(void) {
     cui_end_frame(f.ui);
     finish(&f);
 }
+
+static void keyboard_reorder(void) {
+    fixture f;
+    init(&f);
+
+    /* The existing entry point preserves its prior handling of modified arrows. */
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(frame(&f, true, true).changed && f.selected == 30 && f.calls_at_panel == 1);
+    f.keyboard = true;
+    f.options.manual_activation = true;
+    key(&f, CUI_KEY_LEFT);
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(!frame(&f, true, true).changed && f.selected == 30 && cui_focused(f.ui) == 10);
+    cui_tabs_reorder_request_v1 first = f.move;
+    assert(first.moved == 10 && first.before == 30);
+    assert(first.event.kind == CUI_COMPONENT_EVENT_REQUEST && first.event.target == 1 &&
+           first.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           first.event.event_index == 1);
+    assert(first.event.flags == (CUI_COMPONENT_EVENT_HAS_SOURCE | CUI_COMPONENT_EVENT_HAS_FRAME |
+                                 CUI_COMPONENT_EVENT_HAS_INDEX));
+    assert(f.items[0].id == 10 && f.panel_index == 2 && f.calls == 1);
+    assert(!frame(&f, true, true).changed && !f.move.moved);
+
+    move_key(&f, CUI_KEY_LEFT, false, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved && f.event_consumed);
+    move_key(&f, CUI_KEY_RIGHT, true, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved && !f.event_consumed);
+    move_key(&f, CUI_KEY_RIGHT, false, true);
+    assert(!frame(&f, true, true).changed && !f.move.moved && !f.event_consumed);
+
+    f.options.disabled = true;
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved);
+    f.options.disabled = false;
+    frame(&f, true, true);
+    cui_focus(f.ui, 10);
+    f.layout = true;
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved && !f.event_consumed);
+    f.layout = false;
+    frame(&f, true, true);
+    cui_focus(f.ui, 10);
+    f.inert = true;
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved);
+    f.inert = false;
+    frame(&f, true, true);
+    cui_focus(f.ui, 10);
+    f.omit = true;
+    move_key(&f, CUI_KEY_RIGHT, false, false);
+    assert(!frame(&f, true, true).changed && !f.move.moved);
+    f.omit = false;
+    f.options.vertical = true;
+    frame(&f, true, true);
+    cui_focus(f.ui, 10);
+    move_key(&f, CUI_KEY_DOWN, false, false);
+    assert(cui_begin_frame(f.ui, 640, 480, .016f));
+    cui_tabs_reorder_result_v1 base = cui_base_tabs_reorder_events_v1(
+        f.ui, 1, f.items, 3, &f.selected, f.options, (cui_tabs_handler){changed, &f});
+    assert(!base.selection.changed && base.reorder.moved == 10 && base.reorder.before == 30 &&
+           base.reorder.event.event_index == 0 && cui_event_consumed(f.ui, 0));
+    cui_end_frame(f.ui);
+    assert(first.event.frame_sequence < base.reorder.event.frame_sequence);
+
+    f.options.manual_activation = false;
+    f.selected = 10;
+    key(&f, CUI_KEY_DOWN);
+    move_key(&f, CUI_KEY_UP, false, false);
+    cui_tabs_event_result applied = frame(&f, true, true);
+    assert(applied.changed && applied.change_count == 1);
+    assert(f.selected == 30 && f.calls == 2 && f.calls_at_panel == 2 && f.panel_index == 2);
+    assert(f.move.moved == 30 && f.move.before == 20 && f.move.event.event_index == 1);
+    finish(&f);
+}
+
 int main(void) {
     selection();
     accessibility();
     overflow();
     drag_only();
     base_maintenance();
+    keyboard_reorder();
     puts("PASS aggregate Tabs selection and legacy maintenance");
     return 0;
 }

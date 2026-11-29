@@ -71,10 +71,36 @@ silence, multiple/net-zero transitions, manual navigation, absent observer,
 callback-before-panel order, consumed input, disabled/inert/layout-only work,
 invalid selected IDs, copied payload lifetime, deferred omission, overflow
 selection, real reorder-request silence, and disabled/empty Base maintenance.
-Retained C can opt into copied drag reorder REQUESTs through the existing
-FIFO. Each request is separate from applied selection and includes the
-real pointer-release index. Applying the move preserves selection.
-See [retained Tabs reordering](CHOICE.md#reorder-retained-tabs-from-a-workspace).
+## Keyboard and pointer reorder requests
+
+Use `cui_base_tabs_reorder_events_v1` or `cui_tabs_reorder_events_v1` in
+immediate C. Each returns the ordinary aggregate selection result and a
+copied optional move. Supply `options.drag` for pointer capture as well.
+
+```c
+cui_tabs_reorder_result_v1 result = cui_tabs_reorder_events_v1(
+    ui, container_id, &theme, items, count, &selected, options,
+    render_panel, panel_user, (cui_tabs_handler){tab_changed, app});
+if (result.reorder.moved)
+    app->pending_tab_move = result.reorder;
+```
+
+Alt+Shift+Left or Right requests a one-slot move of the focused tab. Use
+Up or Down for a vertical strip. A fresh eligible chord is consumed even at
+an endpoint, where no move exists. Repeats, IME and preferred character-input
+events remain available to the input path and leave the strip's state alone.
+The host decides how to handle platform defaults. Disabled tabs occupy slots
+in the order. The move and its acceptance leave the selected ID and focus
+attached to their original tabs.
+
+At most one move is returned. The last eligible keydown or pointer drop
+wins in input order. Each request carries its actual source and frame index
+without an activation snapshot. Apply the stable ID move after rendering or
+discard it to reject. Zero `before` appends. Read the combined result once
+even when pointer drag state is supplied. Legacy entry points still report
+pointer requests in their drag state. Retained C enables keyboard and drag
+independently and copies requests into the existing FIFO after any selection.
+[Retained and gallery examples](CHOICE.md#reorder-retained-tabs-from-a-workspace)
 
 Legacy `test_choice.c` remains required. Native tests run through the private
 display wrapper. Headless Chromium verifies the gallery's semantic actions

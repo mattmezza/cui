@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Tabs can request reordering with Alt+Shift+Arrow in Base, Styled and retained
+  C. The workspace example and WASM gallery exercise the shortcut and preserve
+  the focused tab and selected panel.
+
 - Retained C Settings supports checked dropdowns with typed selection changes
   and reset to the original preference. The preferences example runs headlessly
   or in a native window.

@@ -105,7 +105,8 @@ static cui_bridge_status poll(fixture f, uint32_t mask, cui_bridge_notification_
                                                  &required);
 }
 
-static cui_bridge_tabs_reorder_notice_v1 take(fixture f, unsigned event_index) {
+static cui_bridge_tabs_reorder_notice_v1 take_source(fixture f, unsigned event_index,
+                                                     unsigned source) {
     cui_bridge_notification_v1 out;
     assert(poll(f, CUI_BRIDGE_VALUE_TABS_REORDER_V1, &out) == CUI_BRIDGE_OK);
     assert(same(out.node, f.tabs) && out.node_kind == CUI_BRIDGE_TABS);
@@ -117,9 +118,12 @@ static cui_bridge_tabs_reorder_notice_v1 take(fixture f, unsigned event_index) {
     cui_bridge_tabs_reorder_notice_v1 request = out.payload.tabs_reorder;
     assert(request.flags ==
            (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1));
-    assert(request.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&
-           request.event_index == event_index);
+    assert(request.source == source && request.event_index == event_index);
     return request;
+}
+
+static cui_bridge_tabs_reorder_notice_v1 take(fixture f, unsigned event_index) {
+    return take_source(f, event_index, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
 }
 
 static void empty(fixture f) {
@@ -298,10 +302,107 @@ static void layout_changes_and_capacity(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void chord(fixture f, bool next) {
+    cui_bridge_key arrow = f.vertical ? (next ? CUI_BRIDGE_KEY_DOWN_ARROW : CUI_BRIDGE_KEY_UP_ARROW)
+                                      : (next ? CUI_BRIDGE_KEY_RIGHT : CUI_BRIDGE_KEY_LEFT);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, arrow,
+                                CUI_BRIDGE_MOD_ALT | CUI_BRIDGE_MOD_SHIFT, 0) == CUI_BRIDGE_OK);
+}
+
+static void keyboard_request(bool vertical) {
+    fixture f = setup(vertical, false);
+    assert(cui_bridge_tabs_set_keyboard_reorder_v1(f.app, f.tabs, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tabs_set_keyboard_reorder_v1(f.app, f.tabs, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_id focused = bridge_node(f.app, f.tab[0])->id;
+    cui_focus(f.app->ui, focused);
+    chord(f, true);
+    step(f);
+    cui_bridge_tabs_reorder_notice_v1 request =
+        take_source(f, 0, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(same(request.moved, f.tab[0]) && same(request.before, f.tab[2]));
+    order(f, 0, 1, 2);
+    selection(f, 0);
+    assert(cui_bridge_tabs_move_before_v1(f.app, f.tabs, request.moved, request.before) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    order(f, 1, 0, 2);
+    assert(cui_focused(f.app->ui) == focused);
+    selection(f, 0);
+    empty(f);
+
+    /* With both inputs enabled, the later keydown overrides a drop. */
+    assert(cui_bridge_tabs_set_drag_reorder_v1(f.app, f.tabs, 1) == CUI_BRIDGE_OK);
+    drag(f, 0, 2, true, true);
+    chord(f, false);
+    step(f);
+    request = take_source(f, 3, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(same(request.moved, f.tab[0]) && same(request.before, f.tab[1]));
+    empty(f);
+    order(f, 1, 0, 2);
+    selection(f, 0);
+
+    assert(cui_bridge_tabs_set_drag_reorder_v1(f.app, f.tabs, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tabs_set_layout_v1(f.app, f.tabs, NULL) == CUI_BRIDGE_OK);
+    f.vertical = false;
+    step(f);
+    chord(f, false);
+    step(f);
+    request = take_source(f, 0, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(same(request.moved, f.tab[0]) && same(request.before, f.tab[1]));
+    empty(f);
+
+    assert(cui_bridge_tabs_set_keyboard_reorder_v1(f.app, f.tabs, 0) == CUI_BRIDGE_OK);
+    chord(f, false);
+    step(f);
+    selection(f, 1);
+    cui_bridge_notification_v1 selected;
+    assert(poll(f, CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_TABS_REORDER_V1, &selected) ==
+               CUI_BRIDGE_OK &&
+           selected.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void keep_unselected_focus_visible(void) {
+    fixture f = setup(true, false);
+    const cui_bridge_tabs_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_TABS_VERTICAL_V1 | CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1,
+        .extent = 69,
+    };
+    assert(cui_bridge_tabs_set_layout_v1(f.app, f.tabs, &layout) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tabs_set_keyboard_reorder_v1(f.app, f.tabs, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_id focused = bridge_node(f.app, f.tab[1])->id;
+    cui_focus(f.app->ui, focused);
+    step(f);
+    assert(cui_focused(f.app->ui) == focused);
+    bridge_tabs_owned *tabs = bridge_node(f.app, f.tabs)->tabs;
+    float before = tabs->scroll.offset;
+    chord(f, true);
+    step(f);
+    cui_bridge_tabs_reorder_notice_v1 request =
+        take_source(f, 0, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1);
+    assert(same(request.moved, f.tab[1]) && !request.before.slot && !request.before.generation);
+    assert(cui_bridge_tabs_move_before_v1(f.app, f.tabs, request.moved, request.before) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_focused(f.app->ui) == focused && tabs->scroll.offset > before);
+    order(f, 0, 2, 1);
+    selection(f, 0);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     accept_horizontal();
     keep_final_drop();
     compatible_and_cancelled();
     layout_changes_and_capacity();
+    keyboard_request(false);
+    keyboard_request(true);
+    keep_unselected_focus_visible();
     return 0;
 }

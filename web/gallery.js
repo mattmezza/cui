@@ -218,7 +218,7 @@ function popoverValues(){return [Number($('popover-mode').value),Number($('popov
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
  Number($('popover-inert').checked),Number($('popover-modal').checked),Number($('popover-trigger').value),
  Number($('popover-appearance').value),Number($('popover-dismissal').value)];}
-const tabsReorderUsage = `#include <cui/cui_choice.h>
+const tabsReorderUsage = `#include <cui/cui_tabs_events.h>
 #include <string.h>
 
 /* Keep this state across frames. Give each item a unique, stable ID. */
@@ -227,29 +227,30 @@ typedef struct {
     cui_tab_drag_state drag;
 } workspace_tabs;
 
-void draw_workspace_tabs(cui_context *ui, cui_id id, const cui_theme *theme,
-                         workspace_tabs *tabs, const cui_choice_item *items,
-                         size_t count, cui_tabs_options options,
-                         cui_tab_panel_fn draw_panel, void *user) {
+cui_tabs_reorder_request_v1 draw_workspace_tabs(
+    cui_context *ui, cui_id id, const cui_theme *theme, workspace_tabs *tabs,
+    const cui_choice_item *items, size_t count, cui_tabs_options options,
+    cui_tab_panel_fn draw_panel, void *user) {
     options.drag = &tabs->drag;
-    cui_tabs(ui, id, theme, items, count, &tabs->selected,
-             options, draw_panel, user);
+    return cui_tabs_reorder_events_v1(ui, id, theme, items, count, &tabs->selected,
+                                      options, draw_panel, user,
+                                      (cui_tabs_handler){0}).reorder;
 }
 
-/* After the frame, apply the drop to the application's item array.
+/* After the frame, apply the request to the application's item array.
    The panel callback uses the current array to map its index to a tab ID. */
-void apply_workspace_tab_drop(const workspace_tabs *tabs,
+void apply_workspace_tab_move(cui_tabs_reorder_request_v1 move,
                               cui_choice_item *items, size_t count) {
-    if (!tabs->drag.requested)
+    if (!move.moved)
         return;
     size_t from = count, to = count;
     for (size_t i = 0; i < count; ++i) {
-        if (items[i].id == tabs->drag.moved)
+        if (items[i].id == move.moved)
             from = i;
-        if (items[i].id == tabs->drag.before)
+        if (items[i].id == move.before)
             to = i;
     }
-    if (from == count || (tabs->drag.before && to == count))
+    if (from == count || (move.before && to == count))
         return;
 
     cui_choice_item moved = items[from];
@@ -1745,7 +1746,9 @@ function render(){
  const clipboard=wasm.gallery_clipboard_request();if(clipboard)void clipboardAction(clipboard);
  if(wasm.gallery_redraw())requestFrame();
  const wake=wasm.gallery_next_wake();if(wake>0)wakeTimer=setTimeout(requestFrame,Math.max(1,wake*1000-performance.now()));
- $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes · Mouse, Tab, Enter / Space and arrow keys`;
+ const reorderHelp=selected.name==='Tabs'&&$('tabs-reorder').checked
+  ? ' · Reorder by dragging or with Alt+Shift+'+(Number($('tabs-mode').value)===2?'Up or Down':'Left or Right') : '';
+ $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes · Mouse, Tab, Enter / Space and arrow keys${reorderHelp}`;
 }
 async function clipboardAction(action){
  let okay=1,text;

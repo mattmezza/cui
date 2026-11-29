@@ -59,6 +59,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_styled_slider_model.h"
 #include "cui/cui_surface.h"
 #include "cui/cui_table.h"
+#include "cui/cui_tabs_events.h"
 #include "cui/cui_text_view.h"
 #include "cui/cui_textarea.h"
 #include "cui/cui_time_field_v1.h"
@@ -2623,15 +2624,16 @@ static void tabs_panel(cui_context *context, size_t index, void *user) {
     panel(context, tabs_order[index], user);
 }
 
-static void apply_tabs_drop(const cui_choice_item *items, size_t count) {
+static void apply_tabs_move(const cui_choice_item *items, size_t count,
+                            cui_tabs_reorder_request_v1 move) {
     size_t source = count, destination = count;
     for (size_t i = 0; i < count; ++i) {
-        if (items[i].id == tabs_drag.moved)
+        if (items[i].id == move.moved)
             source = i;
-        if (items[i].id == tabs_drag.before)
+        if (items[i].id == move.before)
             destination = i;
     }
-    if (source == count || (tabs_drag.before && destination == count))
+    if (source == count || (move.before && destination == count))
         return;
 
     size_t moved = tabs_order[source];
@@ -2644,6 +2646,8 @@ static void apply_tabs_drop(const cui_choice_item *items, size_t count) {
                 (source - destination) * sizeof(tabs_order[0]));
     }
     tabs_order[destination] = moved;
+    if (move.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD)
+        tabs_scroll.reveal_id = move.moved;
     cui_invalidate(ui);
 }
 
@@ -4380,6 +4384,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                 .gap = design_spacing >= 0 ? t.gap : 16,
                                 .background = t.background});
     page_touch_host.yielding_viewport = 0;
+    cui_choice_item tabs_items[12];
+    cui_tabs_reorder_request_v1 tabs_move = {0};
     switch (story) {
     case 81:
     case 82: {
@@ -6643,15 +6649,15 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             for (size_t i = 0; i < sizeof tabs_order / sizeof tabs_order[0]; ++i)
                 tabs_order[i] = i;
         }
-        cui_choice_item items[12];
         for (size_t i = 0; i < count; ++i) {
             char id[24];
             size_t original = tabs_order[i];
             snprintf(id, sizeof(id), "tab%zu", original + 1);
-            items[i] = (cui_choice_item){cui_id_from(ui, id), cui_string(names[original]), false};
+            tabs_items[i] =
+                (cui_choice_item){cui_id_from(ui, id), cui_string(names[original]), false};
         }
         if (!selected_tab)
-            selected_tab = items[0].id;
+            selected_tab = tabs_items[0].id;
         if (!tabs_overflow.trigger)
             cui_tab_overflow_init(&tabs_overflow, cui_id_from(ui, "tabs-popup"),
                                   cui_id_from(ui, "tabs-all"), tabs_entries, 12);
@@ -6661,26 +6667,29 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         tabs_overflow.options.popup.design_size = design_size;
         if (tabs_mode && cui_button(ui, cui_id_from(ui, "tabs-reveal"), &t,
                                     cui_string("Reveal last tab"), disabled)) {
-            selected_tab = items[11].id;
+            selected_tab = tabs_items[11].id;
             tabs_scroll.reveal_id = selected_tab;
         }
-        cui_tabs(ui, cui_id_from(ui, "tabs"), &t, items, count, &selected_tab,
-                 (cui_tabs_options){.disabled = disabled,
+        cui_id id = cui_id_from(ui, "tabs");
+        cui_tabs_options options = {.disabled = disabled,
                                     .variant = (cui_tab_variant)tabs_variant,
                                     .size = (cui_tab_size)tabs_size,
                                     .design_size = design_size,
                                     .vertical = tabs_mode == 2,
                                     .manual_activation = tabs_manual,
-                                    .drag = tabs_reorder ? &tabs_drag : NULL,
                                     .scroll = tabs_mode ? &tabs_scroll : NULL,
                                     .bar_extent = tabs_mode == 2 ? 140 : width - 100,
                                     .max_width = tabs_mode == 2 ? 140 : 0,
                                     .overflow = tabs_mode ? &tabs_overflow : NULL,
                                     .reveal_selected = true,
-                                    .scrollbar = true},
-                 tabs_panel, NULL);
-        if (tabs_reorder && tabs_drag.requested)
-            apply_tabs_drop(items, count);
+                                    .scrollbar = true};
+        if (tabs_reorder) {
+            options.drag = &tabs_drag;
+            tabs_move = cui_tabs_reorder_events_v1(ui, id, &t, tabs_items, count, &selected_tab,
+                                                   options, tabs_panel, NULL, (cui_tabs_handler){0})
+                            .reorder;
+        } else
+            cui_tabs(ui, id, &t, tabs_items, count, &selected_tab, options, tabs_panel, NULL);
         break;
     }
     case 23:
@@ -8424,6 +8433,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_end_box(ui);
     cui_touch_page_dispatch(&page_touch_host, ui);
     draw = cui_end_frame(ui);
+    if (tabs_move.moved && cui_last_error(ui) == CUI_OK)
+        apply_tabs_move(tabs_items, tabs_mode ? 12 : 3, tabs_move);
     if (story == 51 && gallery_popover_position.mode == CUI_POPOVER_POSITION_ANCHOR) {
         /* Bounds queries during composition refer to the preceding layout.
          * Settle a moved/resized trigger before returning the preview to idle. */

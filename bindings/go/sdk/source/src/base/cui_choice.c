@@ -306,7 +306,8 @@ static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, si
             drag->moved = drag->candidate;
             drag->requested = true;
             if (drop)
-                *drop = (cui_tab_drop){drag->moved, drag->before, event_index};
+                *drop = (cui_tab_drop){drag->moved, drag->before, event_index,
+                                       CUI_COMPONENT_EVENT_SOURCE_POINTER};
         }
         drag->candidate = 0;
         drag->active = false;
@@ -314,6 +315,28 @@ static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, si
     cui_invalidate(ui);
     return true;
 }
+
+static bool cui_tab_keyboard_move(cui_context *ui, const cui_choice_item *items, size_t count,
+                                  size_t focus, bool vertical, const cui_event *event, size_t index,
+                                  cui_tab_drop *drop) {
+    if (event->type != CUI_EVENT_KEY_DOWN || event->modifiers != (CUI_MOD_ALT | CUI_MOD_SHIFT))
+        return false;
+    bool left = event->key == (vertical ? CUI_KEY_UP : CUI_KEY_LEFT);
+    bool right = event->key == (vertical ? CUI_KEY_DOWN : CUI_KEY_RIGHT);
+    if (!left && !right)
+        return false;
+    if (!cui_frame_sequence(ui) || !cui_frame_paint_enabled(ui) || event->repeat ||
+        event->ime_composing || event->prefer_character_input)
+        return true;
+    cui_consume_event(ui, index);
+    if ((left && focus > 0) || (right && focus + 1 < count)) {
+        size_t before = left ? focus - 1 : focus + 2;
+        *drop = (cui_tab_drop){items[focus].id, before < count ? items[before].id : 0, index,
+                               CUI_COMPONENT_EVENT_SOURCE_KEYBOARD};
+    }
+    return true;
+}
+
 bool cui_tabs_shadow_policy_valid(cui_tabs_options options) {
     return options.shadow_policy >= CUI_TAB_SHADOW_LEGACY &&
            options.shadow_policy <= CUI_TAB_SHADOW_SOURCE_BAR &&
@@ -322,7 +345,8 @@ bool cui_tabs_shadow_policy_valid(cui_tabs_options options) {
              (!options.animation || options.vertical));
 }
 bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t count,
-                           cui_id *selected, cui_tabs_options options, cui_tab_drop *drop) {
+                           cui_id *selected, cui_tabs_options options, bool keyboard_reorder,
+                           cui_tab_drop *drop) {
     if (drop)
         *drop = (cui_tab_drop){0};
     if (!cui_tabs_shadow_policy_valid(options))
@@ -431,6 +455,7 @@ bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t
     const cui_id routed_focus = cui_focused(ui);
     size_t event_count = 0, cursor = count;
     const cui_event *events = cui_frame_events(ui, &event_count);
+    keyboard_reorder &= drop != NULL;
     for (size_t e = 0; e < event_count && !options.disabled; ++e) {
         if (cui_event_consumed(ui, e))
             continue;
@@ -467,6 +492,9 @@ bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t
         }
         if (cursor == count)
             cursor = from;
+        if (keyboard_reorder &&
+            cui_tab_keyboard_move(ui, items, count, cursor, options.vertical, &events[e], e, drop))
+            continue;
         if (cui_event_activation(ui, e) && (events[e].type != CUI_EVENT_KEY_UP ||
                                             items[cursor].id == cui_event_activation(ui, e))) {
             if (events[e].type == CUI_EVENT_POINTER_UP)
@@ -513,7 +541,7 @@ bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t
 }
 bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, cui_id *selected,
                    cui_tabs_options options) {
-    return cui_base_tabs_reorder(ui, items, count, selected, options, NULL);
+    return cui_base_tabs_reorder(ui, items, count, selected, options, false, NULL);
 }
 static cui_component_event_metadata cui_choice_toggle_metadata(cui_context *ui, cui_id control,
                                                                size_t index, cui_event event) {

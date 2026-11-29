@@ -127,15 +127,17 @@ Run the executable without arguments for the headless example.
 
 ## Reorder retained Tabs from a workspace
 
-Use `cui_bridge_tabs_set_drag_reorder_v1(app, tabs, 1)` to let users reorder
-tabs. Drag an enabled tab by its body. The strip shows an insertion marker
-once the pointer moves four logical pixels. The layout can be unbounded or
-use the existing horizontal or vertical viewport.
+Call `cui_bridge_tabs_set_drag_reorder_v1(app, tabs, 1)` to enable drag.
+The strip shows an insertion marker once an enabled tab moves four logical
+pixels. Call `cui_bridge_tabs_set_keyboard_reorder_v1(app, tabs, 1)` to
+enable Alt+Shift+Left or Right on the focused tab. For a vertical strip,
+use Alt+Shift+Up or Down. Use either setting independently in an unbounded
+strip or a bounded viewport.
 
 Poll the ordinary notification FIFO between steps with
 `CUI_BRIDGE_VALUE_TABS_REORDER_V1`. A request carries the Tabs handle in
-`node`, the two generation-qualified Item handles and pointer release evidence.
-The final valid drop in a submission follows any applied Tabs selection from
+`node` with generation-qualified Item handles and the keydown or pointer
+release index. The last valid move follows any applied Tabs selection from
 that submission. Ignore the request to leave the order alone. The same queue
 still carries selection when you also enable `CUI_BRIDGE_VALUE_SELECTION_V1`.
 
@@ -154,11 +156,12 @@ cui_bridge_status apply_workspace_tab_move(cui_bridge_app *app,
 ```
 
 An all-zero destination appends the Item. The move preserves the tab,
-its panel children and the current selection. You can also call it directly
-from a menu command. A pending request can name an Item removed since the drop.
+its panel children, focus and selection. Moving the focused tab also reveals
+it if the strip is bounded. You can also call the move directly from a menu
+command. A pending request can name an Item removed before polling.
 In that case the move returns `CUI_BRIDGE_STALE_HANDLE` and preserves the order.
-The setter, request and move are available in retained C. The built-in drag
-gesture works within one strip. Applications own keyboard reorder commands.
+The setters, request and move are available in retained C. Each request
+moves a tab within its strip.
 
 The [Project Workspace example](../bindings/bridge/examples/choice_workspace.c)
 applies requests and keeps the project selection. Run it without arguments
@@ -549,13 +552,14 @@ scrolling cancel the candidate. Drops outside the tab bounds or scroll viewport
 and no-op insertions emit no request. Nested controls do not start a tab drag.
 Tests cover both axes, insertion painting, append requests, application-applied
 reorder/panel stability, Escape, disabled tabs and ordinary pointer activation.
-Cross-strip drag/drop, autoscroll and keyboard reordering remain unimplemented.
+Cross-strip drag/drop and autoscroll remain open.
+[Keyboard and combined reorder request API](TABS_EVENTS.md#keyboard-and-pointer-reorder-requests)
 
-In the Tabs gallery, enable **Drag to reorder** and drag a tab past the
-midpoint of an adjacent tab. The standard, bounded horizontal and bounded
-vertical previews all apply the drop while keeping the selected panel. Copy
-**Usage** for the immediate C example. It keeps drag state across frames and
-moves the application-owned descriptors using the requested IDs after the frame.
+Select **Enable reordering** in the Tabs gallery. Drag a tab past the
+midpoint of an adjacent tab, or focus it and use the shortcut below the
+preview. All three layouts preserve the selected panel as the tab moves.
+Copy **Usage** for the immediate C example. It keeps drag state across frames
+and moves the application-owned descriptors using the requested IDs.
 
 DropdownButton rounds the action's left corners and trigger's right corners,
 leaving their joining corners square. The action owns the shared seam border;

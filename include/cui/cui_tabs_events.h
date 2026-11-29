@@ -36,6 +36,31 @@ cui_tabs_event_result cui_tabs_events(cui_context *, cui_id container, const cui
                                       const cui_choice_item *, size_t count, cui_id *selected,
                                       cui_tabs_options, cui_tab_panel_fn, void *panel_user,
                                       cui_tabs_handler);
+
+typedef struct {
+    cui_component_event_metadata event;
+    cui_id moved, before; /* before == 0 appends. moved == 0 means no request. */
+} cui_tabs_reorder_request_v1;
+typedef struct {
+    cui_tabs_event_result selection;
+    cui_tabs_reorder_request_v1 reorder;
+} cui_tabs_reorder_result_v1;
+/* Opt in to Alt+Shift+Arrow on the focused tab along the strip axis.
+ * A fresh chord in the strip is consumed even at an endpoint. Repeats and
+ * IME or preferred character input are left available and do not navigate
+ * Tabs. Also captures drops when options.drag is supplied. The last eligible
+ * move in the frame wins. This value is copied and carries no activation
+ * snapshot. Apply at most once after frame/render consumption. Owners may
+ * reject it by ignoring it. Selection and its observer keep the rules above. */
+cui_tabs_reorder_result_v1 cui_base_tabs_reorder_events_v1(cui_context *, cui_id target,
+                                                           const cui_choice_item *, size_t count,
+                                                           cui_id *selected, cui_tabs_options,
+                                                           cui_tabs_handler);
+cui_tabs_reorder_result_v1 cui_tabs_reorder_events_v1(cui_context *, cui_id container,
+                                                      const cui_theme *, const cui_choice_item *,
+                                                      size_t count, cui_id *selected,
+                                                      cui_tabs_options, cui_tab_panel_fn,
+                                                      void *panel_user, cui_tabs_handler);
 #ifdef __cplusplus
 }
 #endif

@@ -9559,14 +9559,14 @@
           ]
         },
         {
-          "name": "interactive pointer reordering and copyable immediate C usage in the WASM gallery",
+          "name": "interactive pointer and keyboard reordering with copyable immediate C in the WASM gallery",
           "status": "tested",
           "evidence": [
             "tests/web/test_choice_panel_width.py",
             "web/gallery.c",
             "docs/CHOICE.md"
           ],
-          "scope": "Headless Chromium drags tabs in the standard and both bounded modes, checks stable selection and panel content and compiles the copied C11 usage. Keyboard reorder, cross-strip moves and drag autoscroll remain open."
+          "scope": "Headless Chromium reorders tabs by drag and keyboard in the standard and both bounded modes, checks the focused tab, selection and panel content, and compiles the copied C11 usage. Cross-strip moves and drag autoscroll remain open."
         },
         {
           "name": "Stable-ID reveal requests and accessible pointer/keyboard scrollbars",
@@ -9624,14 +9624,14 @@
           ]
         },
         {
-          "name": "retained C pointer reorder requests and stable moves",
+          "name": "retained C keyboard and pointer reorder requests and stable moves",
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_tabs_reorder.c",
             "bindings/bridge/examples/choice_workspace.c",
             "docs/CHOICE.md"
           ],
-          "scope": "Retained C queues the final valid drop with actual release evidence and leaves the order to the owner. The headless workspace updates the strip without changing the selected panel. Horizontal and vertical cases, dropped stale handles, cancellation, batching and legacy poll skip are tested. Foreign builders omit reorder capture and application."
+          "scope": "Retained C queues the last eligible move with actual keydown or pointer release evidence. The headless workspace applies both input paths without changing the selected panel. Tests cover both axes, mixed input ordering, stable focus, stale handles, cancellation and legacy polling. The language builders omit reorder capture and application."
         }
       ],
       "upstream_doc": {

@@ -71,6 +71,11 @@ silence, multiple/net-zero transitions, manual navigation, absent observer,
 callback-before-panel order, consumed input, disabled/inert/layout-only work,
 invalid selected IDs, copied payload lifetime, deferred omission, overflow
 selection, real reorder-request silence, and disabled/empty Base maintenance.
+Retained C can opt into copied drag reorder REQUESTs through the existing
+FIFO. Each request is separate from applied selection and includes the
+real pointer-release index. Applying the move preserves selection.
+See [retained Tabs reordering](CHOICE.md#reorder-retained-tabs-from-a-workspace).
+
 Legacy `test_choice.c` remains required. Native tests run through the private
 display wrapper. Headless Chromium verifies the gallery's semantic actions
 and offscreen-tab reveal. A private Linux AT-SPI session verifies manual focus

@@ -122,7 +122,9 @@ struct bridge_tabs_owned {
     cui_bridge_tabs_layout_v1 layout;
     cui_tab_scroll_state scroll;
     cui_tab_overflow overflow;
+    cui_tab_drag_state drag;
     cui_id last_focus;
+    bool drag_enabled;
 };
 struct bridge_dialog_owned {
     cui_bridge_dialog_config_v1 config;
@@ -5023,6 +5025,12 @@ cui_bridge_status cui_bridge_set_scrollbar_style_v1(cui_bridge_app *app, cui_bri
     return CUI_BRIDGE_OK;
 }
 
+static bridge_tabs_owned *bridge_tabs_ensure(cui_bridge_node_record *node) {
+    if (!node->tabs)
+        node->tabs = calloc(1, sizeof *node->tabs);
+    return node->tabs;
+}
+
 _Static_assert(sizeof(cui_bridge_tabs_layout_v1) == 16 &&
                    offsetof(cui_bridge_tabs_layout_v1, extent) == 12,
                "Tabs layout V1 ABI");
@@ -5036,10 +5044,14 @@ cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_
         return CUI_BRIDGE_INVALID_STATE;
     bridge_tabs_owned *tabs = node->tabs;
     if (!layout) {
-        if (tabs) {
+        if (tabs && tabs->layout.extent > 0) {
             cui_overlay_close(app->ui, &tabs->overflow.menu.overlay);
-            free(tabs);
-            node->tabs = NULL;
+            if (tabs->drag_enabled) {
+                *tabs = (bridge_tabs_owned){.drag_enabled = true};
+            } else {
+                free(tabs);
+                node->tabs = NULL;
+            }
             cui_invalidate(app->ui);
         }
         return CUI_BRIDGE_OK;
@@ -5053,15 +5065,14 @@ cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (tabs && tabs->layout.flags == layout->flags && tabs->layout.extent == layout->extent)
         return CUI_BRIDGE_OK;
-    if (!tabs) {
-        tabs = calloc(1, sizeof *tabs);
-        if (!tabs)
-            return CUI_BRIDGE_OUT_OF_MEMORY;
+    tabs = bridge_tabs_ensure(node);
+    if (!tabs)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    if (tabs->layout.extent <= 0)
         cui_tab_overflow_init(&tabs->overflow, node->id ^ UINT64_C(0xa7ce928dbe05f1c3),
                               node->id ^ UINT64_C(0x4b3fdc93d8fc865e), NULL,
                               BRIDGE_GROUP_MAX_ITEMS);
-        node->tabs = tabs;
-    }
+    tabs->drag = (cui_tab_drag_state){0};
     if ((tabs->layout.flags ^ layout->flags) & CUI_BRIDGE_TABS_VERTICAL_V1)
         tabs->scroll = (cui_tab_scroll_state){0};
     else if (tabs->layout.extent != layout->extent)
@@ -5069,6 +5080,76 @@ cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *app, cui_bridge_
     if (!(layout->flags & CUI_BRIDGE_TABS_OVERFLOW_MENU_V1))
         cui_overlay_close(app->ui, &tabs->overflow.menu.overlay);
     tabs->layout = *layout;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TABS)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_tabs_owned *tabs = node->tabs;
+    if ((tabs && tabs->drag_enabled) == (enabled != 0))
+        return CUI_BRIDGE_OK;
+
+    if (enabled) {
+        tabs = bridge_tabs_ensure(node);
+        if (!tabs)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        tabs->drag_enabled = true;
+    } else if (tabs->layout.extent > 0) {
+        tabs->drag = (cui_tab_drag_state){0};
+        tabs->drag_enabled = false;
+    } else {
+        free(tabs);
+        node->tabs = NULL;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_tabs_move_before_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 cui_bridge_node moved, cui_bridge_node before) {
+    cui_bridge_node_record *tabs;
+    cui_bridge_status status = bridge_valid_node(app, handle, &tabs);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tabs->kind != CUI_BRIDGE_TABS)
+        return CUI_BRIDGE_INVALID_STATE;
+    cui_bridge_node_record *item = bridge_node(app, moved);
+    bool append = !before.slot && !before.generation;
+    const cui_bridge_node_record *next = append ? NULL : bridge_node(app, before);
+    if (!item || (!append && !next))
+        return CUI_BRIDGE_STALE_HANDLE;
+    if (item->kind != CUI_BRIDGE_ITEM || item->parent != handle.slot ||
+        (next && (next->kind != CUI_BRIDGE_ITEM || next->parent != handle.slot)))
+        return CUI_BRIDGE_INVALID_STATE;
+    if (item == next || item->next_sibling == before.slot)
+        return CUI_BRIDGE_OK;
+
+    uint32_t *link = &tabs->first_child;
+    while (*link != moved.slot)
+        link = &app->nodes[*link].next_sibling;
+    *link = item->next_sibling;
+    link = &tabs->first_child;
+    while (*link != before.slot)
+        link = &app->nodes[*link].next_sibling;
+    item->next_sibling = *link;
+    *link = moved.slot;
+
+    for (uint32_t slot = tabs->first_child; slot; slot = app->nodes[slot].next_sibling)
+        tabs->last_child = slot;
+    if (tabs->tabs) {
+        tabs->tabs->drag = (cui_tab_drag_state){0};
+        if (tabs->value == moved.slot)
+            tabs->tabs->scroll.reveal_id = item->id;
+    }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -8559,6 +8640,36 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
             if (addons[i].id == result.activated_addon)
                 bridge_click_simple(app, slots[i]);
 }
+_Static_assert(sizeof(cui_bridge_tabs_reorder_notice_v1) <=
+                       sizeof(cui_bridge_table_notification_v1) &&
+                   _Alignof(cui_bridge_tabs_reorder_notice_v1) <=
+                       _Alignof(cui_bridge_table_notification_v1),
+               "Tabs reorder must preserve the V1 payload union");
+
+static void bridge_tabs_requested_move(cui_bridge_app *app, uint32_t slot,
+                                       const bridge_group_scratch *scratch, size_t count,
+                                       cui_tab_drop drop) {
+    cui_bridge_tabs_reorder_notice_v1 notice = {.source = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1,
+                                                .flags = CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1};
+    if (drop.event_index <= UINT16_MAX) {
+        notice.event_index = (uint16_t)drop.event_index;
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        uint32_t item = scratch->binding.slots[i];
+        cui_bridge_node handle = {item, app->nodes[item].generation};
+        if (scratch->tabs[i].id == drop.moved)
+            notice.moved = handle;
+        else if (scratch->tabs[i].id == drop.before)
+            notice.before = handle;
+    }
+    if (notice.moved.slot && (!drop.before || notice.before.slot))
+        bridge_enqueue_event(
+            app, slot, cui_frame_sequence(app->ui), CUI_BRIDGE_EVENT_REQUEST,
+            (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_TABS_REORDER,
+                                       .notification.tabs_reorder = notice});
+}
+
 static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bool accordion = node->kind == CUI_BRIDGE_ACCORDION;
     size_t style_bytes =
@@ -8687,7 +8798,9 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_tabs_options options = {.disabled = node->disabled,
                                     .design_size = (cui_design_size)node->size};
         bridge_tabs_owned *tabs = node->tabs;
-        if (tabs) {
+        if (tabs && tabs->drag_enabled)
+            options.drag = &tabs->drag;
+        if (tabs && tabs->layout.extent > 0) {
             options.vertical = (tabs->layout.flags & CUI_BRIDGE_TABS_VERTICAL_V1) != 0;
             options.manual_activation =
                 (tabs->layout.flags & CUI_BRIDGE_TABS_MANUAL_ACTIVATION_V1) != 0;
@@ -8704,9 +8817,11 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                 options.overflow->options.popup.design_size = options.design_size;
             }
         }
+        cui_tab_drop drop = {0};
         bool changed = cui_tabs_retain_focus_reveal(
             app->ui, node->id, &app->theme, scratch->tabs, count, &selected, options,
-            bridge_group_panel, &scratch->binding, tabs ? &tabs->last_focus : NULL);
+            bridge_group_panel, &scratch->binding, tabs ? &tabs->last_focus : NULL,
+            options.drag ? &drop : NULL);
         if (options.overflow)
             options.overflow->entries = NULL;
         if (changed) {
@@ -8715,6 +8830,8 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
                     node->value = scratch->binding.slots[i];
             bridge_change(app, slot);
         }
+        if (drop.moved)
+            bridge_tabs_requested_move(app, slot, scratch, count, drop);
     } else if (node->kind == CUI_BRIDGE_LIST || node->kind == CUI_BRIDGE_MENU) {
         cui_id selected = 0;
         if (node->value > 0) {
@@ -13516,7 +13633,8 @@ static bool bridge_typed_only_payload(uint32_t payload_kind) {
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_SET ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_ROW_HEADER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP;
+           payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -13737,7 +13855,8 @@ static const uint32_t bridge_supported_value_payloads =
     CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
     CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 | CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 |
-    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1;
+    CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 | CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 |
+    CUI_BRIDGE_VALUE_TABS_REORDER_V1;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -13798,11 +13917,12 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
         value.schema_version = CUI_BRIDGE_NOTIFICATION_V1;
         bool lifecycle = event.type == CUI_BRIDGE_EVENT_CLOSE ||
                          event.type == CUI_BRIDGE_EVENT_LIFECYCLE;
-        value.kind = event.type == CUI_BRIDGE_EVENT_CLICK    ? CUI_BRIDGE_NOTIFY_ACTIVATE
-                     : lifecycle                             ? CUI_BRIDGE_NOTIFY_LIFECYCLE
-                     : event.type == CUI_BRIDGE_EVENT_SUBMIT ? CUI_BRIDGE_NOTIFY_SUBMIT
-                     : event.type == CUI_BRIDGE_EVENT_COMMIT ? CUI_BRIDGE_NOTIFY_COMMIT
-                                                             : CUI_BRIDGE_NOTIFY_CHANGE;
+        value.kind = event.type == CUI_BRIDGE_EVENT_CLICK     ? CUI_BRIDGE_NOTIFY_ACTIVATE
+                     : lifecycle                              ? CUI_BRIDGE_NOTIFY_LIFECYCLE
+                     : event.type == CUI_BRIDGE_EVENT_SUBMIT  ? CUI_BRIDGE_NOTIFY_SUBMIT
+                     : event.type == CUI_BRIDGE_EVENT_COMMIT  ? CUI_BRIDGE_NOTIFY_COMMIT
+                     : event.type == CUI_BRIDGE_EVENT_REQUEST ? CUI_BRIDGE_NOTIFY_REQUEST
+                                                              : CUI_BRIDGE_NOTIFY_CHANGE;
         uint32_t payload_bit = 1u << payload.payload_kind;
         value.payload_kind =
             (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)

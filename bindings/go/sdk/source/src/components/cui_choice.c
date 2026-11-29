@@ -2,6 +2,7 @@
 #include "cui/cui_dropdown_button_styles.h"
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
+#include "../base/cui_tabs_reorder_internal.h"
 #include "cui/cui_base.h"
 #include "cui/cui_choice.h"
 #include "cui/cui_components.h"
@@ -451,7 +452,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
                             cui_tabs_handler handler, cui_tabs_event_result *events,
-                            cui_id *last_focus) {
+                            cui_id *last_focus, cui_tab_drop *drop) {
     if (!theme || !items || !selected || !cui_design_valid(options.design_size) ||
         (options.overflow && !cui_design_valid(options.overflow->options.popup.design_size)) ||
         !cui_tabs_shadow_policy_valid(options))
@@ -532,7 +533,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         *events = cui_base_tabs_events(ui, container, items, count, selected, options, handler);
         changed = events->changed;
     } else {
-        changed = cui_base_tabs(ui, items, count, selected, options);
+        changed = cui_base_tabs_reorder(ui, items, count, selected, options, drop);
     }
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
@@ -904,14 +905,14 @@ bool cui_tabs(cui_context *ui, cui_id container, const cui_theme *theme,
               const cui_choice_item *items, size_t count, cui_id *selected,
               cui_tabs_options options, cui_tab_panel_fn panel, void *user) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, NULL);
+                           (cui_tabs_handler){0}, NULL, NULL, NULL);
 }
 bool cui_tabs_retain_focus_reveal(cui_context *ui, cui_id container, const cui_theme *theme,
                                   const cui_choice_item *items, size_t count, cui_id *selected,
                                   cui_tabs_options options, cui_tab_panel_fn panel, void *user,
-                                  cui_id *last_focus) {
+                                  cui_id *last_focus, cui_tab_drop *drop) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, last_focus);
+                           (cui_tabs_handler){0}, NULL, last_focus, drop);
 }
 cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const cui_theme *theme,
                                       const cui_choice_item *items, size_t count, cui_id *selected,
@@ -921,7 +922,7 @@ cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const c
     if (!ui || !container || !selected)
         return result;
     result.changed = cui_tabs_common(ui, container, theme, items, count, selected, options, panel,
-                                     panel_user, handler, &result, NULL);
+                                     panel_user, handler, &result, NULL, NULL);
     return result;
 }
 

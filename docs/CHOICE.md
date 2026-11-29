@@ -125,6 +125,45 @@ cmake --build build --target bridge_choice_workspace_example
 
 Run the executable without arguments for the headless example.
 
+## Reorder retained Tabs from a workspace
+
+Use `cui_bridge_tabs_set_drag_reorder_v1(app, tabs, 1)` to let users reorder
+tabs. Drag an enabled tab by its body. The strip shows an insertion marker
+once the pointer moves four logical pixels. The layout can be unbounded or
+use the existing horizontal or vertical viewport.
+
+Poll the ordinary notification FIFO between steps with
+`CUI_BRIDGE_VALUE_TABS_REORDER_V1`. A request carries the Tabs handle in
+`node`, the two generation-qualified Item handles and pointer release evidence.
+The final valid drop in a submission follows any applied Tabs selection from
+that submission. Ignore the request to leave the order alone. The same queue
+still carries selection when you also enable `CUI_BRIDGE_VALUE_SELECTION_V1`.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status apply_workspace_tab_move(cui_bridge_app *app,
+                                         const cui_bridge_notification_v1 *event) {
+    if (event->kind != CUI_BRIDGE_NOTIFY_REQUEST ||
+        event->payload_kind != CUI_BRIDGE_PAYLOAD_TABS_REORDER)
+        return CUI_BRIDGE_OK;
+
+    const cui_bridge_tabs_reorder_notice_v1 move = event->payload.tabs_reorder;
+    return cui_bridge_tabs_move_before_v1(app, event->node, move.moved, move.before);
+}
+```
+
+An all-zero destination appends the Item. The move preserves the tab,
+its panel children and the current selection. You can also call it directly
+from a menu command. A pending request can name an Item removed since the drop.
+In that case the move returns `CUI_BRIDGE_STALE_HANDLE` and preserves the order.
+The setter, request and move are available in retained C. The built-in drag
+gesture works within one strip. Applications own keyboard reorder commands.
+
+The [Project Workspace example](../bindings/bridge/examples/choice_workspace.c)
+applies requests and keeps the project selection. Run it without arguments
+for the headless check or with `--native FONT_PATH` to use the window.
+
 ## List, Select and Menu
 
 `cui_dropdown_button` composes two adjacent, independently focusable actions: a

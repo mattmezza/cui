@@ -565,6 +565,21 @@ cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_e
                                            cui_input_behavior_state *, cui_base_input_options);
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TABS_REORDER_INTERNAL_H
+#define CUI_TABS_REORDER_INTERNAL_H
+
+/* Copy the final admitted drop independently of the current insertion marker. */
+typedef struct {
+    cui_id moved, before;
+    size_t event_index;
+} cui_tab_drop;
+
+bool cui_base_tabs_reorder(cui_context *, const cui_choice_item *, size_t count, cui_id *selected,
+                           cui_tabs_options, cui_tab_drop *);
+
+#endif
+
 #include <math.h>
 static void cui_tab_spring_axis(float *position, float *velocity, float target, float dt,
                                 cui_spring_settings settings) {
@@ -793,7 +808,8 @@ static void cui_tab_scrollbar_reduce(cui_context *ui, cui_tabs_options options) 
     cui_update_semantic(ui, scroll->scrollbar_id, false, scroll->offset);
 }
 static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, size_t count,
-                               cui_tabs_options options, cui_event event, cui_id target) {
+                               cui_tabs_options options, cui_event event, cui_id target,
+                               size_t event_index, cui_tab_drop *drop) {
     cui_tab_drag_state *drag = options.drag;
     if (!drag ||
         (event.type == CUI_EVENT_POINTER_UP && event.pointer_button != CUI_POINTER_PRIMARY))
@@ -863,6 +879,8 @@ static bool cui_tab_drag_event(cui_context *ui, const cui_choice_item *items, si
         if (found && drag->before != drag->candidate && drag->before != next) {
             drag->moved = drag->candidate;
             drag->requested = true;
+            if (drop)
+                *drop = (cui_tab_drop){drag->moved, drag->before, event_index};
         }
         drag->candidate = 0;
         drag->active = false;
@@ -877,8 +895,10 @@ bool cui_tabs_shadow_policy_valid(cui_tabs_options options) {
              options.shadow_policy == CUI_TAB_SHADOW_SOURCE_BAR &&
              (!options.animation || options.vertical));
 }
-bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, cui_id *selected,
-                   cui_tabs_options options) {
+bool cui_base_tabs_reorder(cui_context *ui, const cui_choice_item *items, size_t count,
+                           cui_id *selected, cui_tabs_options options, cui_tab_drop *drop) {
+    if (drop)
+        *drop = (cui_tab_drop){0};
     if (!cui_tabs_shadow_policy_valid(options))
         return false;
     if (!count && options.overflow) {
@@ -996,7 +1016,8 @@ bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, 
             }
             continue;
         }
-        if (cui_tab_drag_event(ui, items, count, options, events[e], cui_event_target(ui, e)))
+        if (cui_tab_drag_event(ui, items, count, options, events[e], cui_event_target(ui, e), e,
+                               drop))
             continue;
         if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_TAB)
             cursor = count;
@@ -1063,6 +1084,10 @@ bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, 
         cui_set_tab_stop(ui, items[i].id, i == stop);
     }
     return old != *selected;
+}
+bool cui_base_tabs(cui_context *ui, const cui_choice_item *items, size_t count, cui_id *selected,
+                   cui_tabs_options options) {
+    return cui_base_tabs_reorder(ui, items, count, selected, options, NULL);
 }
 static cui_component_event_metadata cui_choice_toggle_metadata(cui_context *ui, cui_id control,
                                                                size_t index, cui_event event) {
@@ -2762,6 +2787,21 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 }
 #endif
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TABS_REORDER_INTERNAL_H
+#define CUI_TABS_REORDER_INTERNAL_H
+
+/* Copy the final admitted drop independently of the current insertion marker. */
+typedef struct {
+    cui_id moved, before;
+    size_t event_index;
+} cui_tab_drop;
+
+bool cui_base_tabs_reorder(cui_context *, const cui_choice_item *, size_t count, cui_id *selected,
+                           cui_tabs_options, cui_tab_drop *);
+
+#endif
+
 
 
 
@@ -3211,7 +3251,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
                             const cui_choice_item *items, size_t count, cui_id *selected,
                             cui_tabs_options options, cui_tab_panel_fn panel, void *user,
                             cui_tabs_handler handler, cui_tabs_event_result *events,
-                            cui_id *last_focus) {
+                            cui_id *last_focus, cui_tab_drop *drop) {
     if (!theme || !items || !selected || !cui_design_valid(options.design_size) ||
         (options.overflow && !cui_design_valid(options.overflow->options.popup.design_size)) ||
         !cui_tabs_shadow_policy_valid(options))
@@ -3292,7 +3332,7 @@ static bool cui_tabs_common(cui_context *ui, cui_id container, const cui_theme *
         *events = cui_base_tabs_events(ui, container, items, count, selected, options, handler);
         changed = events->changed;
     } else {
-        changed = cui_base_tabs(ui, items, count, selected, options);
+        changed = cui_base_tabs_reorder(ui, items, count, selected, options, drop);
     }
     if (scrollable) {
         cui_tab_scroll_state *scroll = options.scroll;
@@ -3664,14 +3704,14 @@ bool cui_tabs(cui_context *ui, cui_id container, const cui_theme *theme,
               const cui_choice_item *items, size_t count, cui_id *selected,
               cui_tabs_options options, cui_tab_panel_fn panel, void *user) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, NULL);
+                           (cui_tabs_handler){0}, NULL, NULL, NULL);
 }
 bool cui_tabs_retain_focus_reveal(cui_context *ui, cui_id container, const cui_theme *theme,
                                   const cui_choice_item *items, size_t count, cui_id *selected,
                                   cui_tabs_options options, cui_tab_panel_fn panel, void *user,
-                                  cui_id *last_focus) {
+                                  cui_id *last_focus, cui_tab_drop *drop) {
     return cui_tabs_common(ui, container, theme, items, count, selected, options, panel, user,
-                           (cui_tabs_handler){0}, NULL, last_focus);
+                           (cui_tabs_handler){0}, NULL, last_focus, drop);
 }
 cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const cui_theme *theme,
                                       const cui_choice_item *items, size_t count, cui_id *selected,
@@ -3681,7 +3721,7 @@ cui_tabs_event_result cui_tabs_events(cui_context *ui, cui_id container, const c
     if (!ui || !container || !selected)
         return result;
     result.changed = cui_tabs_common(ui, container, theme, items, count, selected, options, panel,
-                                     panel_user, handler, &result, NULL);
+                                     panel_user, handler, &result, NULL, NULL);
     return result;
 }
 

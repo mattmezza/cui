@@ -9364,7 +9364,8 @@
         "tests/integration/test_sdl_tabs_overflow.c",
         "tests/unit/test_bridge_choice_sizes.c",
         "tests/unit/test_bridge_scrollbar_style.c",
-        "tests/web/test_design_sizes.py"
+        "tests/web/test_design_sizes.py",
+        "tests/unit/test_bridge_tabs_reorder.c"
       ],
       "status": "tested",
       "platforms": {
@@ -9505,6 +9506,16 @@
             "tests/web/test_design_sizes.py",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "retained C pointer reorder requests and stable moves",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tabs_reorder.c",
+            "bindings/bridge/examples/choice_workspace.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Retained C queues the final valid drop with actual release evidence and leaves the order to the owner. The headless workspace updates the strip without changing the selected panel. Horizontal and vertical cases, dropped stale handles, cancellation, batching and legacy poll skip are tested. Foreign builders omit reorder capture and application."
         }
       ],
       "upstream_doc": {

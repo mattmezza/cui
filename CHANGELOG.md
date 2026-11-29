@@ -47,6 +47,8 @@
 - Retained C Calendar and DatePicker support built-in locales. DatePicker
   displays actual range values and has copied trigger patterns, shared sizes,
   minimal paint and a focus-ring setting.
+- Retained C Tabs can queue pointer reorder requests. Applying a move
+  preserves existing tabs and the selected panel.
 - Retained C Calendar, DatePicker and DateTime accept inclusive bounds and
   copied blackout spans. The rule applies to selection, typed dates, presets
   and programmatic writes.

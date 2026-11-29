@@ -1332,7 +1332,8 @@ typedef enum {
     CUI_BRIDGE_EVENT_CLOSE = 3,
     CUI_BRIDGE_EVENT_SUBMIT = 4,    /* Only when capture is enabled for a field. */
     CUI_BRIDGE_EVENT_LIFECYCLE = 5, /* Typed-only event; legacy pollers skip it. */
-    CUI_BRIDGE_EVENT_COMMIT = 6     /* Typed-only explicit confirmation. */
+    CUI_BRIDGE_EVENT_COMMIT = 6,    /* Typed-only explicit confirmation. */
+    CUI_BRIDGE_EVENT_REQUEST = 7    /* Typed-only proposal; does not apply a value. */
 } cui_bridge_event_type;
 typedef enum {
     CUI_BRIDGE_SURFACE_ACCEPTED = 1,
@@ -1360,7 +1361,7 @@ typedef struct {
 #define CUI_BRIDGE_NOTIFY_CHANGE 2u
 #define CUI_BRIDGE_NOTIFY_LIFECYCLE 3u
 #define CUI_BRIDGE_NOTIFY_SUBMIT 4u
-#define CUI_BRIDGE_NOTIFY_REQUEST 5u /* opt-in context request */
+#define CUI_BRIDGE_NOTIFY_REQUEST 5u /* opt-in application decision */
 #define CUI_BRIDGE_NOTIFY_COMMIT 6u
 #define CUI_BRIDGE_PAYLOAD_NONE 0u
 #define CUI_BRIDGE_PAYLOAD_BOOLEAN 1u
@@ -1394,6 +1395,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATE_RANGE 27u
 #define CUI_BRIDGE_PAYLOAD_DATE_TIME 28u
 #define CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP 29u
+#define CUI_BRIDGE_PAYLOAD_TABS_REORDER 30u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1639,6 +1641,14 @@ typedef struct {
     uint32_t event_index, previous_rgba, rgba, swatch_index;
     uint8_t reason, open, source, flags;
 } cui_bridge_color_picker_popup_notice_v1;
+/* A requested move within the Tabs node, with historical Item handles.
+ * An all-zero before handle means append. HAS_SOURCE and HAS_INDEX qualify
+ * the pointer source and the routed release's index within the frame. */
+typedef struct {
+    cui_bridge_node moved, before;
+    uint16_t event_index;
+    uint8_t source, flags;
+} cui_bridge_tabs_reorder_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -1675,6 +1685,7 @@ typedef union {
     cui_bridge_date_range_notice_v1 date_range;
     cui_bridge_date_time_v1 date_time;
     cui_bridge_color_picker_popup_notice_v1 color_picker_popup;
+    cui_bridge_tabs_reorder_notice_v1 tabs_reorder;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1729,9 +1740,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATE_RANGE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_RANGE)
 #define CUI_BRIDGE_VALUE_DATE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_TIME)
 #define CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP)
+#define CUI_BRIDGE_VALUE_TABS_REORDER_V1 (1u << CUI_BRIDGE_PAYLOAD_TABS_REORDER)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
+ * TABS_REORDER: opt-in Tabs REQUEST carrying moved and before handles. The
+ * last eligible drop per submission follows any Tabs selection event. The
+ * request does not reorder Items or alter selection. Legacy polling and
+ * typed polls without this bit skip the record.
  * ATTACHMENT_ACTION: opt-in Attachment ACTIVATE. The LEGACY view is a CLICK
  * with the same retained handle, frame and action code in legacy.value.
  * DIALOG_ACTION: named composed Footer Button ACTIVATE. Unrequested events
@@ -3128,6 +3144,21 @@ typedef struct {
  * overflow button and the selected panel. NULL restores the unbounded strip. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *, cui_bridge_node,
                                                                const cui_bridge_tabs_layout_v1 *);
+/* Independently enable pointer-driven reorder requests on a retained Tabs
+ * node, including unbounded strips. Set enabled to 0 or 1. Disabling cancels
+ * an in-progress gesture. Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_drag_reorder_v1(cui_bridge_app *,
+                                                                     cui_bridge_node tabs,
+                                                                     uint32_t enabled);
+/* Place a retained Tabs Item before another direct Item child, or append
+ * when before is all zero. Keep the Item identity, panel and selection.
+ * The move is silent and may be used without enabling gestures. Same-item
+ * and already-satisfied moves succeed quietly. Errors leave the order intact.
+ * Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_move_before_v1(cui_bridge_app *,
+                                                                cui_bridge_node tabs,
+                                                                cui_bridge_node moved,
+                                                                cui_bridge_node before);
 /* Limit List to 1..64 visible Item rows. Zero restores the unbounded list.
  * Layout and scrolling do not change the current selection. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_list_set_visible_rows_v1(cui_bridge_app *,

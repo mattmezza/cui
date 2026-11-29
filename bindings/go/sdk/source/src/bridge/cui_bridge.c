@@ -4906,6 +4906,29 @@ cui_bridge_status cui_bridge_list_set_visible_rows_v1(cui_bridge_app *app, cui_b
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_scrollable_set_axes_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t axes) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SCROLLABLE)
+        return CUI_BRIDGE_INVALID_STATE;
+    const uint32_t known = CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 | CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
+    if (axes & ~known)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->scroll_axes == axes)
+        return CUI_BRIDGE_OK;
+    node->scroll_axes = (uint8_t)axes;
+    node->scroll_state.dragging_x = node->scroll_state.dragging_y = false;
+    if (!(axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1))
+        node->scroll_state.x = 0;
+    if (axes && !(axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1))
+        node->value = node->scroll_state.y = 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *app, cui_bridge_node handle,
                                                float width, float height) {
     cui_bridge_node_record *node;
@@ -4914,11 +4937,15 @@ cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *app, cui_bridge_n
         return status;
     if (node->kind != CUI_BRIDGE_SCROLLABLE)
         return CUI_BRIDGE_INVALID_STATE;
-    if (!isfinite(width) || !isfinite(height) || width < 0 || height < 0 || width > 32768 ||
+    const float width_limit =
+        node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 ? 65536 : 32768;
+    if (!isfinite(width) || !isfinite(height) || width < 0 || height < 0 || width > width_limit ||
         height > 32768)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->content_width = width;
     node->content_height = height;
+    if (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1)
+        cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_notification_set_auto_hide_v1(cui_bridge_app *app,
@@ -8518,7 +8545,7 @@ _Static_assert((int)CUI_BRIDGE_TABLE_ALIGN_LEFT_V1 == (int)CUI_TABLE_ALIGN_LEFT 
                "Table column alignment");
 
 struct bridge_table_columns {
-    uint32_t count;
+    uint32_t count, policy;
     cui_bridge_table_column_style_v1 styles[];
 };
 
@@ -8614,14 +8641,24 @@ cui_bridge_status
 cui_bridge_table_configure_columns_v1(cui_bridge_app *app, cui_bridge_node handle,
                                       const cui_bridge_table_column_style_v1 *styles,
                                       uint32_t count, uint32_t element_size) {
+    return cui_bridge_table_configure_grid_v1(app, handle, styles, count, element_size,
+                                              CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1);
+}
+
+cui_bridge_status cui_bridge_table_configure_grid_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     const cui_bridge_table_column_style_v1 *styles,
+                                                     uint32_t count, uint32_t element_size,
+                                                     uint32_t policy) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_static_table(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (element_size != sizeof *styles || (styles == NULL) != (count == 0))
+    if (element_size != sizeof *styles || (styles == NULL) != (count == 0) ||
+        policy > CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (count > CUI_BRIDGE_TABLE_MAX_COLUMNS_V1)
         return CUI_BRIDGE_CAPACITY;
+    double widest_minimum = CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 - count;
     for (uint32_t i = 0; i < count; ++i) {
         const cui_bridge_table_column_style_v1 style = styles[i];
         if (!(style.minimum >= 1 && style.minimum <= 4096 && style.grow >= 0 &&
@@ -8629,18 +8666,36 @@ cui_bridge_table_configure_columns_v1(cui_bridge_app *app, cui_bridge_node handl
             style.header_align > CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1 ||
             style.cell_align > CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1)
             return CUI_BRIDGE_INVALID_ARGUMENT;
+        widest_minimum += style.minimum;
     }
+    if (policy == CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1 &&
+        widest_minimum > CUI_TABLE_GRID_MAX_WIDTH_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_table_columns *next = NULL;
     if (count) {
         next = malloc(sizeof *next + count * sizeof *styles);
         if (!next)
             return CUI_BRIDGE_OUT_OF_MEMORY;
         next->count = count;
+        next->policy = policy;
         memcpy(next->styles, styles, count * sizeof *styles);
     }
     free(node->table_columns);
     node->table_columns = next;
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_table_get_grid_policy_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_static_table(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out = node->table_columns ? node->table_columns->policy
+                               : CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1;
     return CUI_BRIDGE_OK;
 }
 
@@ -8864,6 +8919,22 @@ static void bridge_table_column_widths(const bridge_table_columns *config, float
         widths[i] = (float)(width * (specs[i].minimum / minima));
 }
 
+static bool bridge_table_proportional_widths(const bridge_table_columns *config, unsigned columns,
+                                             float *widths, float *table_width) {
+    _Static_assert(CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 == CUI_TABLE_GRID_MAX_COLUMNS_V1,
+                   "Static Table grid capacity");
+    cui_table_grid_column_v1 specs[CUI_TABLE_GRID_MAX_COLUMNS_V1];
+    for (unsigned i = 0; i < columns; ++i)
+        specs[i] = i < config->count ? (cui_table_grid_column_v1){config->styles[i].minimum,
+                                                                  config->styles[i].grow}
+                                     : (cui_table_grid_column_v1){.minimum = 1, .grow = 1};
+    cui_table_grid_policy_v1 policy = config->policy == CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1
+                                          ? CUI_TABLE_GRID_FIT_V1
+                                          : CUI_TABLE_GRID_OVERFLOW_V1;
+    return cui_table_resolve_grid_v1(fmaxf(1, *table_width), specs, columns, policy, widths,
+                                     table_width);
+}
+
 static void bridge_table_row_paint(const cui_bridge_table_row_style_v1 *style, unsigned body_row,
                                    cui_table_row_options *row) {
     if (!style)
@@ -8962,6 +9033,8 @@ static void bridge_render_table_rows(cui_bridge_app *app, const cui_bridge_node_
                 current_width = 0;
                 for (unsigned i = 0; i < span; ++i)
                     current_width += layout->widths[column_index + i];
+                if (column_style->policy != CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1)
+                    current_width = fminf(layout->width, current_width);
             }
             float padding = column_style ? fminf(layout->metrics.padding_y, current_width * .5f)
                                          : layout->metrics.padding_y;
@@ -9053,8 +9126,15 @@ static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_recor
             app->frame_error = CUI_BRIDGE_CAPACITY;
             return;
         }
-        bridge_table_column_widths(node->table_columns, layout.width, layout.columns,
-                                   layout.widths);
+        if (node->table_columns->policy == CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1)
+            bridge_table_column_widths(node->table_columns, layout.width, layout.columns,
+                                       layout.widths);
+        else if (layout.columns &&
+                 !bridge_table_proportional_widths(node->table_columns, layout.columns,
+                                                   layout.widths, &layout.width)) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
     }
     if (node->size && !cui_design_measure((cui_design_size)node->size, app->theme.font_size / 16,
                                           &layout.metrics)) {
@@ -11179,12 +11259,16 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_SCROLLABLE) {
         float width = node->visual_width > 0 ? node->visual_width : 200;
         float height = node->visual_height > 0 ? node->visual_height : 100;
+        bool horizontal = (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) != 0;
+        float content_width = node->content_width > 0 ? node->content_width : width;
         cui_scroll_options options = {
             .width = width,
             .height = height,
-            .content_width = node->content_width > 0 ? node->content_width : width,
+            .content_width = horizontal ? content_width : fminf(content_width, 32768),
             .content_height = node->content_height > 0 ? node->content_height : height,
-            .vertical = true,
+            .horizontal = horizontal,
+            .vertical =
+                !node->scroll_axes || (node->scroll_axes & CUI_BRIDGE_SCROLLABLE_VERTICAL_V1) != 0,
             .scrollbar_style = node->scrollbar_style};
         float before = node->scroll_state.y;
         if (cui_scrollable_begin(app->ui, node->id, &app->theme, &node->scroll_state, options)) {

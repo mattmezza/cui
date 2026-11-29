@@ -545,12 +545,56 @@ static void striped_cell_fill(void) {
     cui_destroy(ui);
 }
 
+static void proportional_grid(void) {
+    const cui_table_grid_column_v1 columns[] = {{80, 0}, {100, 1}, {60, 2}};
+    float widths[3] = {-1, -1, -1}, extent = -1;
+    assert(cui_table_resolve_grid_v1(500, columns, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(extent == 500 && widths[0] == 80 && widths[1] == 140 && widths[2] == 280);
+    assert(cui_table_resolve_grid_v1(270, columns, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(extent == 270 && widths[0] == 80 && widths[1] == 100 && widths[2] == 90);
+    assert(cui_table_resolve_grid_v1(180, columns, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(extent == 180 && widths[0] == 60 && widths[1] == 75 && widths[2] == 45);
+    assert(cui_table_resolve_grid_v1(180, columns, 3, CUI_TABLE_GRID_OVERFLOW_V1, widths, &extent));
+    assert(extent == 240 && widths[0] == 80 && widths[1] == 100 && widths[2] == 60);
+    const cui_table_grid_column_v1 fixed[] = {{80, 0}, {60, 0}, {30, 0}};
+    assert(cui_table_resolve_grid_v1(180, fixed, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(extent == 180 && widths[0] == 80 && widths[1] == 60 && widths[2] == 30);
+    const cui_table_grid_column_v1 elastic[] = {{80.25f, 1}, {20, 1e-25f}, {30, 3}};
+    assert(cui_table_resolve_grid_v1(300.5f, elastic, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(extent == 300.5f && widths[0] == 80.25f && widths[1] == 20 && widths[2] == 200.25f);
+
+    const cui_table_grid_column_v1 invalid[] = {{80, 0}, {NAN, 2}, {60, 2}};
+    assert(!cui_table_resolve_grid_v1(180, invalid, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(!cui_table_resolve_grid_v1(0, columns, 3, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(!cui_table_resolve_grid_v1(180, columns, 0, CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(!cui_table_resolve_grid_v1(180, columns, CUI_TABLE_GRID_MAX_COLUMNS_V1 + 1,
+                                      CUI_TABLE_GRID_FIT_V1, widths, &extent));
+    assert(
+        !cui_table_resolve_grid_v1(180, columns, 3, (cui_table_grid_policy_v1)99, widths, &extent));
+    assert(extent == 300.5f && widths[0] == 80.25f && widths[1] == 20 && widths[2] == 200.25f);
+
+    cui_table_grid_column_v1 large[CUI_TABLE_GRID_MAX_COLUMNS_V1];
+    float resolved[CUI_TABLE_GRID_MAX_COLUMNS_V1] = {0};
+    for (size_t i = 0; i < CUI_TABLE_GRID_MAX_COLUMNS_V1; ++i)
+        large[i] = (cui_table_grid_column_v1){.minimum = 4096, .grow = (float)i};
+    assert(!cui_table_resolve_grid_v1(500, large, CUI_TABLE_GRID_MAX_COLUMNS_V1,
+                                      CUI_TABLE_GRID_OVERFLOW_V1, resolved, &extent));
+    assert(!resolved[0] && extent == 300.5f);
+    assert(cui_table_resolve_grid_v1(1, large, CUI_TABLE_GRID_MAX_COLUMNS_V1, CUI_TABLE_GRID_FIT_V1,
+                                     resolved, &extent));
+    float span;
+    assert(cui_table_span_width(resolved, CUI_TABLE_GRID_MAX_COLUMNS_V1, 0,
+                                CUI_TABLE_GRID_MAX_COLUMNS_V1, &span));
+    assert(span == 1 && extent == 1);
+}
+
 int main(void) {
     selection_and_sort();
     metadata_and_design();
     static_column_spans();
     static_cell_style();
     static_part_paint();
+    proportional_grid();
     selection_mode_policies();
     striped_cell_fill();
     return 0;

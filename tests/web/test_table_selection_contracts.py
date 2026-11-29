@@ -70,6 +70,7 @@ def check_table_columns(audit):
         return name[3]
 
     original_width = assert_columns()
+    assert 'cui_table_resolve_grid_v1' in audit.page.locator('#snippet').text_content()
     name = audit.target('Name', 29)
     audit.page.set_viewport_size({'width': 1050, 'height': 900})
     audit.page.wait_for_function('''([id, width]) => {

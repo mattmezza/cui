@@ -92,16 +92,18 @@ int main(int argc, char **argv) {
     };
     require(cui_bridge_table_set_row_style_v1(app, table, &palette));
     const cui_bridge_table_column_style_v1 columns[] = {
-        {.minimum = 144, .grow = 1},
-        {.minimum = 120,
+        {.minimum = 144, .grow = 3},
+        {.minimum = 96,
+         .grow = 2,
          .header_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1,
          .cell_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1},
         {.minimum = 120,
          .header_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1,
          .cell_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1},
     };
-    require(cui_bridge_table_configure_columns_v1(
-        app, table, columns, sizeof columns / sizeof columns[0], sizeof columns[0]));
+    require(cui_bridge_table_configure_grid_v1(
+        app, table, columns, sizeof columns / sizeof columns[0], sizeof columns[0],
+        CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1));
 
     cui_bridge_node header, body, footer, caption;
     require(cui_bridge_table_section_create_v1(app, table, CUI_BRIDGE_TABLE_SECTION_HEADER_V1,

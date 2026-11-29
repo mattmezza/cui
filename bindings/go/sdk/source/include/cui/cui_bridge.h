@@ -747,6 +747,26 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_table_configure_columns_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_table_column_style_v1 *styles,
     uint32_t count, uint32_t element_size);
+enum {
+    CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1,
+    CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1,
+    CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1
+};
+/* Copy the same column descriptors with an explicit shared-grid policy.
+ * Proportional modes divide the available width by grow after holding any
+ * fixed or minimum-bound tracks. FIT shrinks minima if necessary. OVERFLOW
+ * preserves them and may make the Table wider than its authored visual
+ * width. Use a horizontal scroll viewport to contain that overflow. The
+ * largest possible grid, including dormant columns, must fit 65536 logical
+ * pixels in OVERFLOW. NULL/0 restores unconfigured legacy layout. Owner
+ * thread, between steps. Errors preserve the configuration. No events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_configure_grid_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_table_column_style_v1 *styles,
+    uint32_t count, uint32_t element_size, uint32_t policy);
+/* Read the configured policy. An unconfigured Table reports MINIMUM_PLUS_EXTRA. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_grid_policy_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     uint32_t *out);
 /* Copy the authored style of a zero-based column. EMPTY means unconfigured.
  * EMPTY and errors leave the output unchanged. */
 CUI_BRIDGE_API cui_bridge_status
@@ -2704,6 +2724,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tabs_set_layout_v1(cui_bridge_app *,
 CUI_BRIDGE_API cui_bridge_status cui_bridge_list_set_visible_rows_v1(cui_bridge_app *,
                                                                      cui_bridge_node,
                                                                      uint32_t rows);
+enum { CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 = 1u << 0, CUI_BRIDGE_SCROLLABLE_VERTICAL_V1 = 1u << 1 };
+/* Set axes on a retained Scrollable. Zero restores vertical-only behavior.
+ * Disabled axes reset their offsets. Use set_scroll_extent for the content
+ * size. Existing value and CHANGE records continue to represent vertical y.
+ * Owner thread, between steps. Errors preserve the configuration. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_scrollable_set_axes_v1(cui_bridge_app *,
+                                                                   cui_bridge_node, uint32_t axes);
+/* Horizontal content widths up to 65536 while the horizontal axis is enabled.
+ * Otherwise width is limited to 32768. Height is limited to 32768. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_scroll_extent(cui_bridge_app *, cui_bridge_node,
                                                               float width, float height);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_selected(cui_bridge_app *, cui_bridge_node group,

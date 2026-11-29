@@ -782,6 +782,129 @@ static void check_live_cells(cui_bridge_app *app, cui_bridge_node root) {
     assert(cui_bridge_node_remove(app, table) == CUI_BRIDGE_OK);
 }
 
+static void check_proportional_grid(cui_bridge_app *app, cui_bridge_node root) {
+    cui_bridge_node viewport = create(app, root, CUI_BRIDGE_SCROLLABLE, "wide-grid", NULL);
+    assert(cui_bridge_set_visual_size(app, viewport, 180, 110) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, viewport, 65536, 100) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_node table = create(app, viewport, CUI_BRIDGE_TABLE, "Proportional grid", NULL);
+    assert(cui_bridge_scrollable_set_axes_v1(app, table, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, table, 500, 0) == CUI_BRIDGE_OK);
+    cui_bridge_node header = create(app, table, CUI_BRIDGE_ITEM, "proportional-header", NULL);
+    cui_bridge_node fixed = create(app, header, CUI_BRIDGE_ITEM, "proportional-file", "File");
+    cui_bridge_node review = create(app, header, CUI_BRIDGE_ITEM, "proportional-review", "Review");
+    cui_bridge_node date = create(app, header, CUI_BRIDGE_ITEM, "proportional-date", "Changed");
+    cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "proportional-body", NULL);
+    cui_bridge_node merged = create(app, row, CUI_BRIDGE_ITEM, "merge-proportional", "Docs");
+    assert(cui_bridge_table_set_cell_span_v1(app, merged, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_table_column_style_v1 columns[] = {
+        {.minimum = 80}, {.minimum = 100, .grow = 1}, {.minimum = 60, .grow = 2}};
+    const uint32_t stride = sizeof columns[0];
+    uint32_t policy = UINT32_MAX;
+    assert(cui_bridge_table_get_grid_policy_v1(app, table, &policy) == CUI_BRIDGE_OK);
+    assert(policy == CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1);
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, stride) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, fixed).width == 80 && bounds(app, review).width > 180 &&
+           bounds(app, date).width < 240);
+    const cui_id cell_id = semantic(app, merged)->id;
+
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 3, stride,
+                                              CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1) ==
+           CUI_BRIDGE_OK);
+    fail_allocation = true;
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 3, stride,
+                                              CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    assert(cui_bridge_table_get_grid_policy_v1(app, table, &policy) == CUI_BRIDGE_OK);
+    assert(policy == CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1);
+    step(app);
+    assert(bounds(app, fixed).width == 80 && bounds(app, review).width == 140 &&
+           bounds(app, date).width == 280 && bounds(app, merged).width == 220);
+
+    assert(cui_bridge_set_visual_size(app, table, 180, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, table).width == 180 && bounds(app, merged).width == 135);
+    const uint32_t overflow = CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1;
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 3, stride, overflow) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, table).width == 240 && bounds(app, merged).width == 180);
+    assert(bounds(app, fixed).width == 80 && bounds(app, review).width == 100 &&
+           bounds(app, date).width == 60);
+    assert(semantic(app, merged)->id == cell_id && semantic_span(app, merged) == 2 &&
+           semantic(app, merged)->details.column_index == 1);
+
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, viewport, 65536, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, viewport, 65537, 100) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_scroll_extent(app, viewport, 240, 100) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect pane = bounds(app, viewport);
+    const float before = bounds(app, fixed).x;
+    assert(semantic(app, viewport)->details.scroll_max_x == 60);
+    assert(semantic(app, viewport)->details.scroll_max_y == 0);
+    assert(cui_bridge_queue_scroll(app, pane.x + 60, pane.y + 25, -1, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(semantic(app, viewport)->details.scroll_x == 48);
+    assert(bounds(app, fixed).x == before - 48);
+    assert(semantic(app, merged)->id == cell_id && semantic_span(app, merged) == 2);
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, fixed).x == before && semantic(app, viewport)->details.scroll_max_x == 0);
+
+    const uint32_t both_axes =
+        CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1 | CUI_BRIDGE_SCROLLABLE_VERTICAL_V1;
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, both_axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_scroll_extent(app, viewport, 240, 180) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_queue_scroll(app, pane.x + 60, pane.y + 25, -1, -1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(semantic(app, viewport)->details.scroll_x == 48 &&
+           semantic(app, viewport)->details.scroll_y == 48);
+    cui_bridge_event_ex event;
+    char event_text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &event, event_text, sizeof event_text, &required) ==
+           CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == viewport.slot &&
+           event.value == 48);
+    double value;
+    assert(cui_bridge_get_value(app, viewport, &value) == CUI_BRIDGE_OK && value == 48);
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_get_value(app, viewport, &value) == CUI_BRIDGE_OK && value == 0);
+    step(app);
+    assert(semantic(app, viewport)->details.scroll_x == 48 &&
+           semantic(app, viewport)->details.scroll_y == 0);
+    assert(cui_bridge_scrollable_set_axes_v1(app, viewport, 0) == CUI_BRIDGE_OK);
+
+    cui_bridge_table_column_style_v1 large[16];
+    for (size_t i = 0; i < sizeof large / sizeof *large; ++i)
+        large[i] = (cui_bridge_table_column_style_v1){.minimum = 4096};
+    assert(cui_bridge_table_configure_grid_v1(app, table, large, 16, stride, overflow) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_configure_grid_v1(app, table, columns, 3, stride, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_get_grid_policy_v1(app, table, &policy) == CUI_BRIDGE_OK &&
+           policy == overflow);
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, stride) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_get_grid_policy_v1(app, table, &policy) == CUI_BRIDGE_OK &&
+           policy == CUI_BRIDGE_TABLE_GRID_MINIMUM_PLUS_EXTRA_V1);
+    step(app);
+    assert(bounds(app, table).width == 180 && bounds(app, merged).width == 135);
+    assert(cui_bridge_table_configure_grid_v1(app, table, NULL, 0, stride, overflow) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, table).width == 180 && bounds(app, merged).width == 120);
+    assert(cui_bridge_poll_event_ex(app, &event, event_text, sizeof event_text, &required) ==
+           CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(app, viewport) == CUI_BRIDGE_OK);
+}
+
 int main(void) {
     check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
@@ -917,5 +1040,6 @@ int main(void) {
     assert(cui_bridge_table_set_row_style_v1(app, table, &style) == CUI_BRIDGE_STALE_HANDLE);
     check_sections(app, root);
     check_live_cells(app, root);
+    check_proportional_grid(app, root);
     cui_bridge_destroy(app);
 }

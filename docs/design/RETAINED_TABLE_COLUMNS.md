@@ -29,8 +29,9 @@ layout edits nor repeated paint emit events or change passive semantics.
 Do not retrofit DataTable identity, reordering or callbacks to the static
 component. Reuse the responsive solver instead of introducing a second flex
 policy. Use fixed and flexible columns to exercise the same design principle
-in the immediate WASM story. Source-exact flex overflow, arbitrary retained
-cell spans and broader binding authoring remain separate work.
+in the immediate WASM story. See [proportional grids](TABLE_PROPORTIONAL_GRID.md) for the opt-in flex
+policy and [column spans](TABLE_COLUMN_SPANS.md) for merged cells. Broader
+binding authoring remains separate.
 
 Verify live width changes, clipped small widths, actual text positioning
 and stripe coverage, retention across structural changes, copied ownership,

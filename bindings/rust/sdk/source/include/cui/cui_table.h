@@ -210,6 +210,21 @@ cui_table_result cui_base_data_table(cui_context *, cui_id, cui_table_model *, c
 cui_table_result cui_data_table(cui_context *, cui_id, const cui_theme *, cui_table_model *,
                                 cui_table_state *, cui_table_options, cui_table_label_fn,
                                 cui_table_cell_fn, void *userdata);
+#define CUI_TABLE_GRID_MAX_COLUMNS_V1 64u
+#define CUI_TABLE_GRID_MAX_WIDTH_V1 65536.0f
+typedef struct {
+    float minimum, grow;
+} cui_table_grid_column_v1;
+typedef enum { CUI_TABLE_GRID_FIT_V1, CUI_TABLE_GRID_OVERFLOW_V1 } cui_table_grid_policy_v1;
+/* Resolve one grid for all sections and rows. Logical width is [1,65536],
+ * minimum [1,4096] and grow [0,4096]. Hold fixed and minimum-bound tracks,
+ * then allocate the rest proportionally to grow. FIT shrinks minima together
+ * if needed. OVERFLOW preserves them and reports the required Table width,
+ * up to 65536. A fixed grid can leave trailing space within the Table width.
+ * The input and output arrays have count entries and do not overlap each
+ * other or table_width. Invalid input leaves both outputs unchanged. */
+bool cui_table_resolve_grid_v1(float width, const cui_table_grid_column_v1 *columns, size_t count,
+                               cui_table_grid_policy_v1, float *widths, float *table_width);
 bool cui_table_span_width(const float *widths, size_t count, size_t start, size_t span,
                           float *width);
 typedef enum {

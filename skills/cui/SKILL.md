@@ -1076,8 +1076,14 @@ the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
 For retained Table, use the same size setter and
 `cui_bridge_table_set_row_style_v1` for copied header, body and alternate
 backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or
-growing column widths and independent heading and body alignment. See
-`docs/TABLE.md#style-a-retained-table-in-c` for the C review queue.
+growing column widths and independent heading and body alignment.
+Use `cui_table_resolve_grid_v1` or the retained `cui_bridge_table_configure_grid_v1`
+for proportional tracks and optional minimum-preserving overflow. See
+`docs/TABLE.md#resolve-a-shared-column-grid`. For wider retained content, choose
+horizontal scrolling with `cui_bridge_scrollable_set_axes_v1` and supply an
+explicit extent with `cui_bridge_set_scroll_extent`. See
+`docs/SCROLL.md#choose-scroll-axes-in-retained-c` and
+`docs/TABLE.md#style-a-retained-table-in-c` (runnable C review queue).
 Use `cui_table_begin_cell_spanning_v1` with a resolved width and one-based start
 column, or `cui_bridge_table_set_cell_span_v1` on a retained cell Item.
 See `docs/TABLE.md#span-adjacent-columns` for the immediate example.

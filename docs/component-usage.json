@@ -2377,7 +2377,9 @@
         "cui_scrollable_begin_events",
         "cui_scrollable_end_events",
         "cui_bridge_set_scrollbar_style_v1",
-        "cui_bridge_scrollbar_style_supported_v1"
+        "cui_bridge_scrollbar_style_supported_v1",
+        "cui_bridge_scrollable_set_axes_v1",
+        "cui_bridge_set_scroll_extent"
       ],
       "state_types": [
         "cui_scroll_state",
@@ -2387,7 +2389,7 @@
       ],
       "state_ownership": "Caller retains cui_scroll_state offsets and supplies content/viewport dimensions.",
       "interaction": "Legacy begin/end reduce scroll input. Optional paired observers report one applied final offset after children and finish; normalization is not evidence of user input.",
-      "usage": "Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers.",
+      "usage": "Preserve caller offsets. Base observer begin may return false for a valid no-change pair and must still be finished. Styled observer begin returns admission: end only after true. Handlers are borrowed by finish/end; do not mix pairing layers. In retained C, set horizontal or two-axis scrolling and supply the content extent.",
       "docs": [
         "docs/SCROLL.md",
         "docs/SCROLL_EVENTS.md",
@@ -2938,6 +2940,7 @@
         "cui_table_begin_cell",
         "cui_table_begin_cell_ex",
         "cui_table_span_width",
+        "cui_table_resolve_grid_v1",
         "cui_table_begin_cell_spanning_v1",
         "cui_table_begin_cell_styled_v1",
         "cui_table_cell_style_valid_v1",
@@ -2950,6 +2953,8 @@
         "cui_bridge_table_set_row_style_v1",
         "cui_bridge_table_get_row_style_v1",
         "cui_bridge_table_configure_columns_v1",
+        "cui_bridge_table_configure_grid_v1",
+        "cui_bridge_table_get_grid_policy_v1",
         "cui_bridge_table_get_column_style_v1",
         "cui_bridge_table_set_cell_span_v1",
         "cui_bridge_table_get_cell_span_v1",
@@ -2966,7 +2971,7 @@
       "state_types": [],
       "state_ownership": "Caller owns row/cell hierarchy and data; no retained table model is required.",
       "interaction": "Composition only; child controls handle actions.",
-      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name. Use cui_bridge_table_section_create_v1 for explicit Header, Body and Footer groups and cui_bridge_table_caption_create_v1 for a caption below the grid. Use the checked immediate styled APIs or cui_bridge_table_set_part_style_v1 for paint on each table part. Use cui_bridge_table_cell_live_content_create_v1 for in-flow controls that keep their own events and focus.",
+      "usage": "Submit sections, rows and cells using balanced begin/end nesting each frame. Set row colors, resolve combined widths for spans, and opt into cell-level insets and paint. In retained C, set a named size, column widths, alignment and row colors on the Table node, and spans and cell styles on cell Items. Use cui_bridge_table_cell_content_create_v1 to replace the built-in label with passive retained children while keeping the cell's accessible name. Use cui_bridge_table_section_create_v1 for explicit Header, Body and Footer groups and cui_bridge_table_caption_create_v1 for a caption below the grid. Use the checked immediate styled APIs or cui_bridge_table_set_part_style_v1 for paint on each table part. Use cui_bridge_table_cell_live_content_create_v1 for in-flow controls that keep their own events and focus. Resolve proportional tracks with cui_table_resolve_grid_v1 or choose the same grid policy in retained C with cui_bridge_table_configure_grid_v1.",
       "docs": [
         "docs/TABLE.md"
       ],

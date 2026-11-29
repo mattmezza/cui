@@ -17,6 +17,11 @@
 - Retained C Table cells can mount live in-flow controls with standard events.
   The review queue and gallery show a Button inside a merged Footer cell.
 
+- Static Table has an opt-in proportional column grid for immediate and
+  retained C. It can fit a narrow viewport or preserve column minima for
+  horizontal scrolling. Retained C Scrollable supports horizontal and
+  two-axis viewports.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

@@ -612,13 +612,14 @@ const snippets = {
  Form:'/* Application owns editors, validation and callbacks. */\ncui_form(ui, id, &theme, fields, count,\n    (cui_form_options){.columns = 2,\n        .name = cui_string("Profile"),\n        .render_footer = draw_save_button});',
  Scrollable:'if (cui_scrollable_begin(ui, id, &theme,\n    &state, options)) {\n    draw_content(ui);\n    cui_scrollable_end(ui, id, &theme, &state, options);\n}',
  DataTable:'cui_data_table(ui, id, &theme, model,\n    &state, options, cell_label, draw_cell, user);',
- Table:`const cui_responsive_column columns[] = {{.minimum = 96, .grow = 1}, {.minimum = 80}};
-float cell_widths[2];
-if (!cui_responsive_columns(cui_responsive_query(width, NULL), columns, 2, 0, cell_widths))
+ Table:`const cui_table_grid_column_v1 columns[] = {{.minimum = 96, .grow = 1}, {.minimum = 80}};
+float cell_widths[2], table_width;
+if (!cui_table_resolve_grid_v1(width, columns, 2, CUI_TABLE_GRID_OVERFLOW_V1,
+        cell_widths, &table_width))
     return;
 
 if (!cui_table_begin_ex(ui, id, &theme, (cui_table_basic_options){
-        .width = width, .accessible_name = cui_string("Recent files"),
+        .width = table_width, .accessible_name = cui_string("Recent files"),
         .row_count = 4, .column_count = 2}))
     return;
 cui_id header = cui_id_from(ui, "files-header-section");

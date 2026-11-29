@@ -56,6 +56,29 @@ and selection follows the row key when the caller rebinds sorted records.
 Try **Custom header** and **Alternating rows** in the Table gallery, or
 **Alternating rows** in DataTable.
 
+## Resolve a shared column grid
+
+Use `cui_table_resolve_grid_v1` to get column widths and the Table's
+layout width from the available width. A zero grow weight holds a track at
+its minimum when space permits. The other tracks divide the remaining space
+by weight, with any minimum-bound track held before the rest are sized.
+
+```c
+const cui_table_grid_column_v1 columns[] = {{80, 0}, {100, 1}, {60, 2}};
+float widths[3], table_width;
+if (!cui_table_resolve_grid_v1(viewport_width, columns, 3,
+        CUI_TABLE_GRID_OVERFLOW_V1, widths, &table_width))
+    return;
+/* Submit the Table at table_width and use widths for every row. */
+```
+
+At 500 logical pixels this resolves to 80, 140 and 280. At 180, overflow
+keeps the columns at 80, 100 and 60, and reports 240 as the Table width.
+Use that width for the content of a horizontal scroll viewport. Choose
+`CUI_TABLE_GRID_FIT_V1` to scale all minima down when they cannot fit. An
+all-fixed grid can leave trailing space. Compute the grid once per chosen
+width and reuse it for headers, ordinary cells and spans.
+
 ## Span adjacent columns
 
 To span existing columns in an immediate Table, sum their resolved widths
@@ -239,6 +262,18 @@ zero-based index. Pass NULL and zero count with the same element size to
 restore equal widths. These APIs are synchronous on the owner thread between
 steps and emit no events. The dedicated column and palette helpers are
 available in C.
+
+For the same proportional behavior in retained C, pass those column
+descriptors to `cui_bridge_table_configure_grid_v1` and choose
+`CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_FIT_V1` or
+`CUI_BRIDGE_TABLE_GRID_PROPORTIONAL_OVERFLOW_V1`. Read the authored policy
+with `cui_bridge_table_get_grid_policy_v1`. The original column setter still
+reserves all minima before distributing extra width. Overflow bases the
+actual Table width on the minima and the authored visual width. To keep that
+overflow contained, put the Table inside a [horizontal Scrollable](SCROLL.md#choose-scroll-axes-in-retained-c).
+Use the resolved Table width as the explicit content extent and update it
+when the columns change. Proportional modes treat an authored width below
+one logical pixel as one.
 
 For retained C, pass the cell Item to
 `cui_bridge_table_set_cell_span_v1(app, cell, 2)`. Its width and first column

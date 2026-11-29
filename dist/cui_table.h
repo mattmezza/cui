@@ -211,6 +211,21 @@ cui_table_result cui_base_data_table(cui_context *, cui_id, cui_table_model *, c
 cui_table_result cui_data_table(cui_context *, cui_id, const cui_theme *, cui_table_model *,
                                 cui_table_state *, cui_table_options, cui_table_label_fn,
                                 cui_table_cell_fn, void *userdata);
+#define CUI_TABLE_GRID_MAX_COLUMNS_V1 64u
+#define CUI_TABLE_GRID_MAX_WIDTH_V1 65536.0f
+typedef struct {
+    float minimum, grow;
+} cui_table_grid_column_v1;
+typedef enum { CUI_TABLE_GRID_FIT_V1, CUI_TABLE_GRID_OVERFLOW_V1 } cui_table_grid_policy_v1;
+/* Resolve one grid for all sections and rows. Logical width is [1,65536],
+ * minimum [1,4096] and grow [0,4096]. Hold fixed and minimum-bound tracks,
+ * then allocate the rest proportionally to grow. FIT shrinks minima together
+ * if needed. OVERFLOW preserves them and reports the required Table width,
+ * up to 65536. A fixed grid can leave trailing space within the Table width.
+ * The input and output arrays have count entries and do not overlap each
+ * other or table_width. Invalid input leaves both outputs unchanged. */
+bool cui_table_resolve_grid_v1(float width, const cui_table_grid_column_v1 *columns, size_t count,
+                               cui_table_grid_policy_v1, float *widths, float *table_width);
 bool cui_table_span_width(const float *widths, size_t count, size_t start, size_t span,
                           float *width);
 typedef enum {
@@ -2220,6 +2235,65 @@ cui_table_set_event_result cui_base_data_table_set_events(cui_context *ui, cui_i
         cui_table_submit_body(ui, id, model, state, options, NULL, NULL);
     }
     return result;
+}
+
+bool cui_table_resolve_grid_v1(float width, const cui_table_grid_column_v1 *columns, size_t count,
+                               cui_table_grid_policy_v1 policy, float *widths, float *table_width) {
+    if (!(width >= 1 && width <= CUI_TABLE_GRID_MAX_WIDTH_V1) || !columns || !count ||
+        count > CUI_TABLE_GRID_MAX_COLUMNS_V1 || !widths || !table_width ||
+        (policy != CUI_TABLE_GRID_FIT_V1 && policy != CUI_TABLE_GRID_OVERFLOW_V1))
+        return false;
+
+    double minimum_sum = 0, remaining = width;
+    bool flexible[CUI_TABLE_GRID_MAX_COLUMNS_V1];
+    for (size_t i = 0; i < count; ++i) {
+        cui_table_grid_column_v1 column = columns[i];
+        if (!(column.minimum >= 1 && column.minimum <= 4096 && column.grow >= 0 &&
+              column.grow <= 4096))
+            return false;
+        minimum_sum += column.minimum;
+        flexible[i] = column.grow > 0;
+        if (!flexible[i])
+            remaining -= column.minimum;
+    }
+    if (minimum_sum > width) {
+        double extent = policy == CUI_TABLE_GRID_OVERFLOW_V1 ? minimum_sum : width;
+        if (extent > CUI_TABLE_GRID_MAX_WIDTH_V1)
+            return false;
+        for (size_t i = 0; i < count; ++i)
+            widths[i] = policy == CUI_TABLE_GRID_OVERFLOW_V1
+                            ? columns[i].minimum
+                            : (float)(extent * ((double)columns[i].minimum / minimum_sum));
+        *table_width = (float)extent;
+        return true;
+    }
+
+    double unit = 0;
+    for (;;) {
+        double weight = 0;
+        for (size_t i = 0; i < count; ++i)
+            if (flexible[i])
+                weight += columns[i].grow;
+        if (!weight)
+            break;
+        unit = remaining / weight;
+        bool constrained = false;
+        for (size_t i = 0; i < count; ++i) {
+            if (!flexible[i] || unit * columns[i].grow >= columns[i].minimum)
+                continue;
+            flexible[i] = false;
+            remaining -= columns[i].minimum;
+            constrained = true;
+        }
+        if (!constrained)
+            break;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        double value = flexible[i] ? unit * columns[i].grow : columns[i].minimum;
+        widths[i] = (float)value;
+    }
+    *table_width = width;
+    return true;
 }
 
 bool cui_table_span_width(const float *widths, size_t count, size_t start, size_t span,

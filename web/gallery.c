@@ -6883,18 +6883,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         const char *width_samples[] = {"File 1000", "Status", "1000 KB"};
         const cui_table_align alignments[] = {CUI_TABLE_ALIGN_LEFT, CUI_TABLE_ALIGN_CENTER,
                                               CUI_TABLE_ALIGN_RIGHT};
-        cui_responsive_column columns[] = {
+        cui_table_grid_column_v1 columns[] = {
             {.minimum = 144, .grow = 1}, {.minimum = 100}, {.minimum = 100}};
-        float minimum_width = 0;
         for (size_t c = 0; c < 3; ++c) {
             float text_width = cui_measure_text(ui, cui_string(width_samples[c]), font_size).width;
             columns[c].minimum = fmaxf(columns[c].minimum, ceilf(text_width + 2 * padding + 2));
-            minimum_width += columns[c].minimum;
         }
-        float viewport_width = width - 48;
-        float content_width = fmaxf(viewport_width, minimum_width), cell_widths[3];
-        if (!cui_responsive_columns(cui_responsive_query(content_width, NULL), columns, 3, 0,
-                                    cell_widths))
+        float viewport_width = fmaxf(1, width - 48);
+        float content_width, cell_widths[3];
+        if (!cui_table_resolve_grid_v1(viewport_width, columns, 3, CUI_TABLE_GRID_OVERFLOW_V1,
+                                       cell_widths, &content_width))
             break;
         float table_height = 5 * cell_height + t.font_size + 12;
         cui_scroll_options table_scroll = {.width = viewport_width,

@@ -30,3 +30,25 @@ For low-level C compositions that need intrinsic first-frame sizing and current
 clamping, see [Core scroll-layout constraints](SCROLL_LAYOUT.md). Those opt-in
 Core APIs leave this container and its previous-frame auto-measurement behavior
 unchanged; they are not new Dialog/Base/foreign-builder composition facades.
+
+## Choose scroll axes in retained C
+
+A retained `CUI_BRIDGE_SCROLLABLE` defaults to vertical scrolling. Use the
+axis flags to scroll horizontally or on both axes. For a Table with a
+240-logical-pixel minimum grid, set a narrower viewport and provide the full
+content extent.
+
+```c
+require(cui_bridge_set_visual_size(app, viewport, 180, 110));
+require(cui_bridge_scrollable_set_axes_v1(app, viewport,
+    CUI_BRIDGE_SCROLLABLE_HORIZONTAL_V1));
+require(cui_bridge_set_scroll_extent(app, viewport, 240, 100));
+```
+
+Mount the [minimum-preserving Table](TABLE.md#resolve-a-shared-column-grid)
+under the viewport. Update the content extent when the layout changes.
+Combine the horizontal and vertical flags to enable both axes. Pass zero to
+restore the vertical default. Disabling an axis resets its offset. The
+existing retained Change record and numeric value continue to report
+vertical movement. When horizontal scrolling is enabled, the authored
+content width can be up to 65,536 logical pixels. The height limit is 32,768.

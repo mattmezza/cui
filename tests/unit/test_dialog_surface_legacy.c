@@ -44,10 +44,10 @@ static void frame(driver *d, bool legacy, unsigned index, cui_surface_options o)
     o.on_close = closed;
     o.close_user = d;
     d->close_evidence = (cui_dialog_close_evidence){0};
-    bool changed = legacy ? legacy_cui_base_surface_update(d->ui, &d->state, o)
-                   : d->composed
-                       ? cui_dialog_surface_update(d->ui, &d->state, o, &d->close_evidence)
-                       : cui_base_surface_update(d->ui, &d->state, o);
+    const cui_dialog_close_observer observer = {.completed = &d->close_evidence};
+    bool changed = legacy        ? legacy_cui_base_surface_update(d->ui, &d->state, o)
+                   : d->composed ? cui_dialog_surface_update(d->ui, &d->state, o, &observer)
+                                 : cui_base_surface_update(d->ui, &d->state, o);
     assert(changed == !d->state.overlay.open);
     cui_begin_box(d->ui, 1, (cui_box){.width = 20, .height = 20});
     cui_interact(d->ui, 1, CUI_ROLE_BUTTON, cui_string("Trigger"), false, false, 0);

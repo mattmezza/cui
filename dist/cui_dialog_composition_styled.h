@@ -45,12 +45,13 @@ typedef struct {
     cui_color thumb, track;
 } cui_dialog_resolved;
 struct cui_dialog_close_evidence;
+struct cui_dialog_close_observer;
 struct cui_dialog_frame {
     cui_context *ui;
     cui_dialog_layout_v1 *layout;
     cui_surface_options options;
     const cui_dialog_resolved *resolved;
-    struct cui_dialog_close_evidence *close_evidence;
+    const struct cui_dialog_close_observer *close_observer;
     float width;
     unsigned wrappers;
     bool active, input_ready, body_input_ready;
@@ -60,7 +61,7 @@ cui_dialog_submit_result
 cui_dialog_compose_resolved(cui_context *, cui_dialog_layout_v1 *, cui_surface_options,
                             const cui_dialog_sizing_v1 *, const cui_dialog_composition_v1 *,
                             const cui_dialog_resolved *, cui_dialog_close_emitter, const void *,
-                            struct cui_dialog_close_evidence *);
+                            const struct cui_dialog_close_observer *);
 bool cui_dialog_resolve(const cui_theme *, const cui_dialog_refinement_v1 *, cui_dialog_resolved *);
 bool cui_dialog_action_reduce(cui_context *, const cui_dialog_frame *, cui_dialog_action_kind,
                               const struct cui_dialog_close_evidence *);
@@ -77,7 +78,8 @@ typedef enum {
     CUI_DIALOG_CLOSE_CAUSE_ICON,
     CUI_DIALOG_CLOSE_CAUSE_ESCAPE,
     CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS,
-    CUI_DIALOG_CLOSE_CAUSE_REQUEST
+    CUI_DIALOG_CLOSE_CAUSE_REQUEST,
+    CUI_DIALOG_CLOSE_CAUSE_FOOTER
 } cui_dialog_close_cause;
 
 /* An optional stack-local output for a single retained submission. Event
@@ -90,6 +92,13 @@ typedef struct cui_dialog_close_evidence {
     bool has_event;
 } cui_dialog_close_evidence;
 
+/* Borrowed only during composed surface submission. */
+typedef struct cui_dialog_close_observer {
+    cui_dialog_close_evidence *completed;
+    bool (*decide)(void *, const cui_dialog_close_evidence *);
+    void *user;
+} cui_dialog_close_observer;
+
 typedef struct {
     cui_popover_control_v1 policy;
     cui_popover_control_result_v1 result;
@@ -99,7 +108,7 @@ void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_
 void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
                                 cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
 bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
-                               cui_dialog_close_evidence *);
+                               const cui_dialog_close_observer *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
                                    cui_surface_options, cui_popover_outside_focus,
                                    cui_dialog_close_evidence *, cui_popover_control_submission *,
@@ -115,12 +124,12 @@ void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_sta
 #ifndef CUI_DIALOG_COMPOSITION_INTERNAL_H
 #define CUI_DIALOG_COMPOSITION_INTERNAL_H
 
-struct cui_dialog_close_evidence;
+struct cui_dialog_close_observer;
 cui_dialog_submit_result cui_dialog_compose_observed(cui_context *, const cui_theme *,
                                                      cui_dialog_layout_v1 *, cui_surface_options,
                                                      const cui_dialog_sizing_v1 *,
                                                      const cui_dialog_composition_v1 *,
-                                                     struct cui_dialog_close_evidence *);
+                                                     const struct cui_dialog_close_observer *);
 /* Renders a built-in part with callback-free defaults. */
 bool cui_dialog_builtin_action(cui_context *, const cui_dialog_frame *, const cui_theme *, cui_id,
                                cui_str, cui_dialog_action_kind, cui_button_options);
@@ -141,6 +150,28 @@ static void cui_dialog_capture_button(void *user, const cui_button_click_event *
     }
 }
 
+typedef struct {
+    const cui_dialog_frame *frame;
+    cui_dialog_action_kind kind;
+    cui_dialog_close_cause cause;
+    cui_button_click_fn click;
+    cui_button_click_event_fn click_event;
+    void *user;
+} cui_dialog_guarded_button;
+
+static void cui_dialog_guarded_click(void *user, const cui_button_click_event *event) {
+    const cui_dialog_guarded_button *button = user;
+    if (button->click)
+        button->click(button->user);
+    if (button->click_event)
+        button->click_event(button->user, event);
+    const cui_dialog_close_evidence evidence = {.cause = button->cause,
+                                                .has_event = event->has_evidence,
+                                                .event_type = event->evidence.event_type,
+                                                .event_index = event->evidence.event_index};
+    (void)cui_dialog_action_reduce(button->frame->ui, button->frame, button->kind, &evidence);
+}
+
 static bool cui_dialog_styled_action(cui_context *ui, const cui_dialog_frame *f, const cui_theme *t,
                                      cui_id id, cui_str name, cui_dialog_action_kind kind,
                                      cui_button_options o, cui_button_focus_mode focus_mode,
@@ -157,15 +188,31 @@ static bool cui_dialog_styled_action(cui_context *ui, const cui_dialog_frame *f,
     }
     o.disabled |= !f->layout->surface->overlay.open;
     cui_dialog_builtin_evidence capture = {.evidence.cause = cause};
-    bool observe = f->close_evidence && cause != CUI_DIALOG_CLOSE_CAUSE_NONE;
-    if (observe) {
+    const cui_dialog_close_observer *observer = f->close_observer;
+    bool guarded = observer && observer->decide;
+    bool observe = observer && observer->completed && cause != CUI_DIALOG_CLOSE_CAUSE_NONE;
+    cui_dialog_guarded_button guard = {.frame = f,
+                                       .kind = kind,
+                                       .cause = cause,
+                                       .click = o.on_click,
+                                       .click_event = o.on_click_event,
+                                       .user = o.action_user};
+    if (guarded) {
+        if (guard.cause == CUI_DIALOG_CLOSE_CAUSE_NONE)
+            guard.cause = kind == CUI_DIALOG_CONFIRM  ? CUI_DIALOG_CLOSE_CAUSE_CONFIRM
+                          : kind == CUI_DIALOG_CANCEL ? CUI_DIALOG_CLOSE_CAUSE_CANCEL
+                                                      : CUI_DIALOG_CLOSE_CAUSE_FOOTER;
+        o.on_click = NULL;
+        o.on_click_event = cui_dialog_guarded_click;
+        o.action_user = &guard;
+    } else if (observe) {
         o.on_click_event = cui_dialog_capture_button;
         o.action_user = &capture;
     }
     bool activated =
         styles ? cui_button_surface_focus_ex(ui, id, t, name, o, *styles, focus_mode, status)
                : cui_button_focus_ex(ui, id, t, name, o, focus_mode);
-    if (activated)
+    if (activated && !guarded)
         (void)cui_dialog_action_reduce(ui, f, kind, observe ? &capture.evidence : NULL);
     return activated;
 }
@@ -218,7 +265,7 @@ cui_dialog_submit_result cui_dialog_compose_observed(cui_context *ui, const cui_
                                                      cui_dialog_layout_v1 *l, cui_surface_options o,
                                                      const cui_dialog_sizing_v1 *z,
                                                      const cui_dialog_composition_v1 *c,
-                                                     cui_dialog_close_evidence *out) {
+                                                     const cui_dialog_close_observer *observer) {
     if (!t || !isfinite(t->font_size) || t->font_size <= 0 || !cui_dialog_composition_valid_v1(c)) {
         if (ui)
             cui_report_diagnostic(ui, &(cui_diagnostic){.error = CUI_ERROR_INVALID_ACTION});
@@ -227,7 +274,7 @@ cui_dialog_submit_result cui_dialog_compose_observed(cui_context *ui, const cui_
     cui_dialog_resolved r;
     if (!cui_dialog_resolve(t, c->refinement, &r))
         return (cui_dialog_submit_result){0};
-    return cui_dialog_compose_resolved(ui, l, o, z, c, &r, cui_dialog_styled_close, t, out);
+    return cui_dialog_compose_resolved(ui, l, o, z, c, &r, cui_dialog_styled_close, t, observer);
 }
 
 #endif

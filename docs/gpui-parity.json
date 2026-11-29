@@ -338,6 +338,16 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript, TypeScript, Go and Rust. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go and Rust exercise the bundled and shared providers."
+        },
+        {
+          "name": "retained C guarded dismissal and explicit close result",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
         }
       ],
       "upstream_doc": {
@@ -7932,6 +7942,16 @@
             "docs/DIALOG_COMPOSITION.md"
           ],
           "scope": "Opt-in Footer activation and completed-close dispatch reuse the shared FIFO in Python, JavaScript, TypeScript, Go and Rust. Headless checks cover pointer and keyboard evidence, manual drains, callback-driven state and teardown, Input Submit and ButtonGroup coexistence, and older providers. Strict TypeScript checks cover both payload variants. Go and Rust exercise the bundled and shared providers."
+        },
+        {
+          "name": "retained C guarded dismissal and explicit close result",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c",
+            "docs/DIALOG_COMPOSITION.md"
+          ],
+          "scope": "Guarded composed Dialog and AlertDialog keep the open draft while named actions, default controls, Escape or an enabled backdrop propose dismissal. The wide collection poll copies proposals from the same FIFO. Headless tests exercise pointer, keyboard and injected accessibility, multiple proposals, stale owners, overflow, explicit close results and legacy events. Foreign guard bindings remain open."
         }
       ],
       "upstream_doc": {

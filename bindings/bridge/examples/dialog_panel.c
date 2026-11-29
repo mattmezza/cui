@@ -7,7 +7,7 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node trigger, dialog, feedback, summaries;
+    cui_bridge_node trigger, dialog, feedback, summaries, draft_notice;
     bool saved, summaries_enabled;
 } settings;
 
@@ -27,18 +27,45 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
     return node;
 }
 
+static bool same_node(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
 static cui_bridge_status after_step(void *user) {
     settings *s = user;
-    cui_bridge_event_ex event;
+    cui_bridge_collection_notification_v1 record;
+    const uint64_t mask =
+        CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
     char text[1];
-    uint32_t required;
+    uint32_t text_size, selected_count;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event_ex(s->app, &event, text, sizeof text, &required)) ==
-           CUI_BRIDGE_OK) {
-        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == s->trigger.slot)
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                s->app, sizeof record, mask, &record, text, sizeof text, &text_size, NULL, 0,
+                &selected_count, NULL)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 *event = &record.notification;
+        if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event->node, s->trigger)) {
+            require(cui_bridge_set_text(s->app, s->draft_notice, "Changes apply when you save."));
             require(cui_bridge_set_open(s->app, s->dialog, 1));
-        if (event.type == CUI_BRIDGE_EVENT_CLOSE && event.node.slot == s->dialog.slot) {
-            s->saved = event.value == CUI_BRIDGE_SURFACE_ACCEPTED;
+        }
+        if (!same_node(event->node, s->dialog))
+            continue;
+        if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+            event->payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS) {
+            const cui_bridge_dialog_close_notice_v1 request = event->payload.dialog_dismiss;
+            uint32_t enabled;
+            require(cui_bridge_get_checked(s->app, s->summaries, &enabled));
+            bool dirty = (enabled != 0) != s->summaries_enabled;
+            bool explicit_action = request.cause == CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1 ||
+                                   request.cause == CUI_BRIDGE_DIALOG_CLOSE_CANCEL_V1;
+            if (dirty && !explicit_action)
+                require(cui_bridge_set_text(s->app, s->draft_notice,
+                                            "Unsaved changes. Choose Save or Discard."));
+            else
+                require(cui_bridge_dialog_close_v1(s->app, s->dialog, request.result));
+        }
+        if (event->kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+            event->payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE) {
+            s->saved = event->payload.dialog_close.result == CUI_BRIDGE_SURFACE_ACCEPTED;
             if (s->saved) {
                 uint32_t enabled;
                 require(cui_bridge_get_checked(s->app, s->summaries, &enabled));
@@ -55,14 +82,18 @@ static cui_bridge_status after_step(void *user) {
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
 
+static void advance(settings *s) {
+    require(cui_bridge_step(s->app, .016f));
+    require(after_step(s));
+}
+
 static void click(settings *s, cui_bridge_node node) {
     cui_bridge_rect box;
     require(cui_bridge_node_bounds(s->app, node, &box));
     float x = box.x + box.width * .5f, y = box.y + box.height * .5f;
     require(cui_bridge_queue_pointer(s->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(s->app, CUI_BRIDGE_POINTER_UP, x, y));
-    require(cui_bridge_step(s->app, .016f));
-    require(after_step(s));
+    advance(s);
 }
 
 int main(int argc, char **argv) {
@@ -91,7 +122,8 @@ int main(int argc, char **argv) {
     s.feedback = add(app, root, CUI_BRIDGE_LABEL, "feedback", "Choose your workspace preferences");
     s.dialog = add(app, root, CUI_BRIDGE_DIALOG, "dialog", "Workspace preferences");
     require(cui_bridge_set_detail_text(app, s.dialog, "Review your changes before saving."));
-    const cui_bridge_dialog_config_v1 placement = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
+    const cui_bridge_dialog_config_v1 placement = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1 |
+                                                            CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1,
                                                    .width = 380};
     require(cui_bridge_dialog_configure_v1(app, s.dialog, sizeof placement, &placement));
 
@@ -128,29 +160,40 @@ int main(int argc, char **argv) {
     require(
         cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body));
     s.summaries = add(app, body, CUI_BRIDGE_CHECKBOX, "summaries", "Email activity summaries");
+    s.draft_notice = add(app, body, CUI_BRIDGE_LABEL, "draft", "Changes apply when you save.");
     cui_bridge_node footer;
     require(cui_bridge_dialog_slot_create_v1(app, s.dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer",
                                              &footer));
-    cui_bridge_node cancel = add(app, footer, CUI_BRIDGE_BUTTON, "cancel", "Cancel");
+    cui_bridge_node cancel = add(app, footer, CUI_BRIDGE_BUTTON, "cancel", "Discard");
     cui_bridge_node save = add(app, footer, CUI_BRIDGE_BUTTON, "save", "Save changes");
     require(cui_bridge_dialog_set_action_v1(app, cancel, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1));
     require(cui_bridge_dialog_set_action_v1(app, save, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1));
     if (font) {
         status = cui_bridge_run(app, after_step, &s);
     } else {
-        require(cui_bridge_step(app, .016f));
+        advance(&s);
         click(&s, s.trigger);
-        require(cui_bridge_step(app, .016f));
+        advance(&s);
         click(&s, s.summaries);
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+        advance(&s);
+        advance(&s);
+        uint32_t open, enabled;
+        require(cui_bridge_get_open(app, s.dialog, &open));
+        require(cui_bridge_get_checked(app, s.summaries, &enabled));
+        if (!open || !enabled)
+            require(CUI_BRIDGE_INVALID_STATE);
         click(&s, cancel);
-        uint32_t enabled;
+        advance(&s);
         require(cui_bridge_get_checked(app, s.summaries, &enabled));
         if (enabled)
             require(CUI_BRIDGE_INVALID_STATE);
         click(&s, s.trigger);
-        require(cui_bridge_step(app, .016f));
+        advance(&s);
         click(&s, s.summaries);
         click(&s, save);
+        advance(&s);
         status = s.saved && s.summaries_enabled ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

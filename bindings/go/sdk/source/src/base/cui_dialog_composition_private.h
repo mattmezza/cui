@@ -9,12 +9,13 @@ typedef struct {
     cui_color thumb, track;
 } cui_dialog_resolved;
 struct cui_dialog_close_evidence;
+struct cui_dialog_close_observer;
 struct cui_dialog_frame {
     cui_context *ui;
     cui_dialog_layout_v1 *layout;
     cui_surface_options options;
     const cui_dialog_resolved *resolved;
-    struct cui_dialog_close_evidence *close_evidence;
+    const struct cui_dialog_close_observer *close_observer;
     float width;
     unsigned wrappers;
     bool active, input_ready, body_input_ready;
@@ -24,7 +25,7 @@ cui_dialog_submit_result
 cui_dialog_compose_resolved(cui_context *, cui_dialog_layout_v1 *, cui_surface_options,
                             const cui_dialog_sizing_v1 *, const cui_dialog_composition_v1 *,
                             const cui_dialog_resolved *, cui_dialog_close_emitter, const void *,
-                            struct cui_dialog_close_evidence *);
+                            const struct cui_dialog_close_observer *);
 bool cui_dialog_resolve(const cui_theme *, const cui_dialog_refinement_v1 *, cui_dialog_resolved *);
 bool cui_dialog_action_reduce(cui_context *, const cui_dialog_frame *, cui_dialog_action_kind,
                               const struct cui_dialog_close_evidence *);

@@ -1407,6 +1407,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP 29u
 #define CUI_BRIDGE_PAYLOAD_TABS_REORDER 30u
 #define CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS 31u
+#define CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS 32u
+#define CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS)
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1456,7 +1458,8 @@ enum {
     CUI_BRIDGE_DIALOG_CLOSE_ICON_V1,
     CUI_BRIDGE_DIALOG_CLOSE_ESCAPE_V1,
     CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1,
-    CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1
+    CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1,
+    CUI_BRIDGE_DIALOG_CLOSE_FOOTER_V1 /* Named Close action, dismissal proposals only. */
 };
 /* Existing completed CLOSE with an observed built-in cause. The enclosing
  * node is the Dialog or AlertDialog. Result is a cui_bridge_surface_result.
@@ -1693,6 +1696,7 @@ typedef union {
     cui_bridge_attachment_action_v1 attachment_action;
     cui_bridge_dialog_action_notice_v1 dialog_action;
     cui_bridge_dialog_close_notice_v1 dialog_close;
+    cui_bridge_dialog_close_notice_v1 dialog_dismiss; /* Proposed result, wide poll only. */
     cui_bridge_combobox_notice_v1 combobox;
     cui_bridge_menu_command_notice_v1 menu_command;
     cui_bridge_date date; /* Gregorian year, month and day */
@@ -2141,6 +2145,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
     cui_bridge_collection_notification_v1 *out, char *text, uint32_t text_capacity,
     uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
     uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets);
+/* Same FIFO, V1 record layout and buffer rules with a 64-bit capability mask.
+ * The capability query includes DATA_TABLE_SET, which requires table_sets when
+ * enabled. DIALOG_DISMISS yields REQUEST with a copied dialog_dismiss notice.
+ * Older polls skip it. Polling has no effect on open state. */
+CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(
+    cui_bridge_app *, uint32_t struct_size, uint64_t enabled_payloads,
+    cui_bridge_collection_notification_v1 *out, char *text, uint32_t text_capacity,
+    uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
+    uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets);
 
 /* Lifecycle/handle validation precedes kind then record validation. Unsupported
  * kinds and invalid records return INVALID_ARGUMENT without replacing old state.
@@ -2510,7 +2524,8 @@ enum {
     CUI_BRIDGE_DIALOG_NO_OUTSIDE_DISMISS_V1 = 1u << 2,
     CUI_BRIDGE_DIALOG_HIDE_CLOSE_V1 = 1u << 3,
     CUI_BRIDGE_ALERT_DIALOG_SHOW_CLOSE_V1 = 1u << 4,
-    CUI_BRIDGE_ALERT_DIALOG_OUTSIDE_DISMISS_V1 = 1u << 5
+    CUI_BRIDGE_ALERT_DIALOG_OUTSIDE_DISMISS_V1 = 1u << 5,
+    CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1 = 1u << 6
 };
 typedef struct {
     uint32_t flags, reserved;
@@ -2538,9 +2553,16 @@ typedef enum {
  * while closed. NULL with size 0 clears only after removing named slots.
  * Reconfiguring an already composed dialog is allowed while open. Disabling
  * the owner disables its children and implicit dismiss controls; set_open
- * can still request closure. Removing an open owner retires it without CLOSE. */
+ * can still request closure. DISMISS_REQUESTS queues a typed proposal for each
+ * admitted built-in or named dismiss activation and keeps the dialog open.
+ * Removing an open owner retires it without CLOSE. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_configure_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t config_size, const cui_bridge_dialog_config_v1 *);
+/* Between steps, schedule ACCEPTED, CANCELLED or CLOSED for an open composed
+ * Dialog or AlertDialog. The next admitted submission closes it with that result
+ * and the programmatic REQUEST cause. The last scheduled result wins. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_close_v1(cui_bridge_app *, cui_bridge_node,
+                                                            uint32_t result);
 enum {
     CUI_BRIDGE_DIALOG_PANEL_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_DIALOG_PANEL_BORDER_V1 = 1u << 1,

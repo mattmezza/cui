@@ -1063,12 +1063,19 @@ observes closure and the frame ends. See
 `docs/ROOT.md#mount-a-composed-dialog-or-alertdialog`.
 For retained C, use `cui_bridge_dialog_configure_v1`,
 `cui_bridge_dialog_slot_create_v1` and `cui_bridge_dialog_set_action_v1` between
-steps. A typed Footer Button queues a click and an owner CLOSE notification.
+steps. A typed Footer Button queues a click and, by default, an owner CLOSE.
+For retained C validation, opt into `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1`.
+Drain `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` through
+`cui_bridge_poll_collection_notification_v2` after the step. Polling or ignoring
+its typed REQUEST leaves the dialog open. Use `cui_bridge_dialog_close_v1` with
+a result to schedule a completed Close. The five language builders expose
+the existing completed Close and omit the guard and explicit result setter.
+See `docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c`.
 Use `cui_bridge_dialog_set_style_v1` for copied retained C panel and slot
 refinements and the existing `POPUP` target for panel shadows. Query support
 on a configured owner, including while closed. The five language builders
 omit a dedicated modal refinement setter.
-Use an ordinary Button for app validation before `set_open(false)`. See
+In the language builders, use an ordinary Button to validate before `set_open(false)`. See
 `docs/DIALOG_COMPOSITION.md#compose-a-retained-c-dialog`. For Python or JS/TS,
 use `dialog_options`, `dialog_slot`, `dialog_action` and the capability probe
 `supports_dialog_composition`. Go uses `DialogOptions`, `DialogSlot` and

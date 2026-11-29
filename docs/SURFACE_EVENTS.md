@@ -91,6 +91,15 @@ helper-driven legacy composition, stale registration detection, Sheet exit and
 handler replacement, detach and reuse. Existing surface tests remain unchanged.
 This C facade does not add bridge notifications or binding subscriptions.
 
+## Guarded dismissal in the C bridge
+
+Composed retained Dialog and AlertDialog can hold the current open state
+while an application considers a dismissal proposal. The proposal is a
+copied queue record. An explicit owner decision schedules the close, and the
+completed lifecycle arrives on a later step. Immediate C decisions use the
+synchronous `decide` hook described above.
+[Retained Dialog guide](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c)
+
 ## Nonmodal Sheet closes
 
 An inspector stays open on outside actions. It keeps workspace focus when

@@ -5580,6 +5580,20 @@ _Static_assert(CUI_BRIDGE_DIALOG_FOOTER_V1 == (int)CUI_DIALOG_SLOT_COUNT &&
                    CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1 == (int)CUI_DIALOG_CLOSE + 1,
                "Bridge dialog role and action mapping");
 
+cui_bridge_status cui_bridge_dialog_close_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                             uint32_t result) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->dialog || !node->surface_state.overlay.open)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (result < CUI_BRIDGE_SURFACE_ACCEPTED || result > CUI_BRIDGE_SURFACE_CLOSED)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_surface_request_close(app->ui, &node->surface_state, (cui_surface_result)result);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_dialog_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                  uint32_t size,
                                                  const cui_bridge_dialog_config_v1 *config) {
@@ -5604,7 +5618,7 @@ cui_bridge_status cui_bridge_dialog_configure_v1(cui_bridge_app *app, cui_bridge
     } else {
         uint32_t allowed = CUI_BRIDGE_DIALOG_CENTERED_V1 | CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1 |
                            CUI_BRIDGE_DIALOG_NO_OUTSIDE_DISMISS_V1 |
-                           CUI_BRIDGE_DIALOG_HIDE_CLOSE_V1;
+                           CUI_BRIDGE_DIALOG_HIDE_CLOSE_V1 | CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1;
         if (node->kind == CUI_BRIDGE_ALERT_DIALOG)
             allowed |=
                 CUI_BRIDGE_ALERT_DIALOG_SHOW_CLOSE_V1 | CUI_BRIDGE_ALERT_DIALOG_OUTSIDE_DISMISS_V1;
@@ -8321,6 +8335,8 @@ static uint32_t bridge_dialog_close_cause(cui_dialog_close_cause cause) {
         return CUI_BRIDGE_DIALOG_CLOSE_OUTSIDE_PRESS_V1;
     case CUI_DIALOG_CLOSE_CAUSE_REQUEST:
         return CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1;
+    case CUI_DIALOG_CLOSE_CAUSE_FOOTER:
+        return CUI_BRIDGE_DIALOG_CLOSE_FOOTER_V1;
     case CUI_DIALOG_CLOSE_CAUSE_NONE:
         return 0;
     }
@@ -8342,6 +8358,37 @@ static uint32_t bridge_dialog_close_source(cui_event_type type) {
     }
 }
 
+static cui_bridge_dialog_close_notice_v1
+bridge_dialog_close_notice(const cui_dialog_close_evidence *evidence, uint32_t cause) {
+    cui_bridge_dialog_close_notice_v1 notice = {.result = evidence->result, .cause = cause};
+    if (evidence->has_event) {
+        notice.source = bridge_dialog_close_source(evidence->event_type);
+        if (notice.source != CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1)
+            notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+        if (evidence->event_index <= UINT32_MAX) {
+            notice.event_index = (uint32_t)evidence->event_index;
+            notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        }
+    }
+    return notice;
+}
+
+static bool bridge_dialog_decide(void *user, const cui_dialog_close_evidence *evidence) {
+    const cui_bridge_node_record *node = user;
+    if (evidence->cause == CUI_DIALOG_CLOSE_CAUSE_REQUEST)
+        return true;
+    uint32_t cause = bridge_dialog_close_cause(evidence->cause);
+    if (cause) {
+        cui_bridge_app *app = node->owner;
+        bridge_enqueue_event(
+            app, node->own_slot, cui_frame_sequence(app->ui), CUI_BRIDGE_EVENT_REQUEST,
+            (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS,
+                                       .notification.dialog_dismiss =
+                                           bridge_dialog_close_notice(evidence, cause)});
+    }
+    return false;
+}
+
 static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface_result result,
                                  const cui_dialog_close_evidence *evidence) {
     if (app->event_count == app->max_events) {
@@ -8356,18 +8403,8 @@ static void bridge_surface_close(cui_bridge_app *app, uint32_t slot, cui_surface
     uint32_t cause =
         evidence && evidence->result == result ? bridge_dialog_close_cause(evidence->cause) : 0;
     if (cause) {
-        cui_bridge_dialog_close_notice_v1 close = {.result = (uint32_t)result, .cause = cause};
-        if (evidence->has_event) {
-            close.source = bridge_dialog_close_source(evidence->event_type);
-            if (close.source != CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1)
-                close.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
-            if (evidence->event_index <= UINT32_MAX) {
-                close.event_index = (uint32_t)evidence->event_index;
-                close.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
-            }
-        }
         payload.payload_kind = CUI_BRIDGE_PAYLOAD_DIALOG_CLOSE;
-        payload.notification.dialog_close = close;
+        payload.notification.dialog_close = bridge_dialog_close_notice(evidence, cause);
     }
     app->event_payloads[tail] = payload;
     app->events[tail] = (cui_bridge_event){.type = CUI_BRIDGE_EVENT_CLOSE,
@@ -12670,8 +12707,12 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
             slots[i].role = (cui_dialog_slot_kind)i;
             content.slots[i] = (cui_dialog_slot){bridge_render_dialog_slot, &slots[i]};
         }
+    const cui_dialog_close_observer observer = {
+        .completed = out,
+        .decide = flags & CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1 ? bridge_dialog_decide : NULL,
+        .user = node};
     cui_dialog_submit_result result = cui_dialog_compose_observed(
-        app->ui, &app->theme, &node->dialog->layout, options, &sizing, &content, out);
+        app->ui, &app->theme, &node->dialog->layout, options, &sizing, &content, &observer);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     else if (result.submitted)
@@ -13868,7 +13909,8 @@ static bool bridge_typed_only_payload(uint32_t payload_kind) {
            payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS;
+           payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -14099,15 +14141,14 @@ typedef struct {
 } bridge_notification_group_output;
 
 static cui_bridge_status
-bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
-                            cui_bridge_notification_v1 *out, char *text, uint32_t capacity,
-                            uint32_t *required_capacity, uint32_t enabled_payloads,
-                            const bridge_notification_group_output *group,
-                            cui_bridge_data_table_set_buffers_v1 *table_sets) {
+bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_notification_v1 *out,
+                         char *text, uint32_t capacity, uint32_t *required_capacity,
+                         uint64_t enabled_payloads, const bridge_notification_group_output *group,
+                         cui_bridge_data_table_set_buffers_v1 *table_sets) {
     cui_bridge_status status = bridge_ready(app);
     if (status != CUI_BRIDGE_OK)
         return status;
-    uint32_t supported = bridge_supported_value_payloads |
+    uint64_t supported = bridge_supported_value_payloads | CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 |
                          (table_sets ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0);
     if (!out || !required_capacity || struct_size != sizeof(*out) ||
         (enabled_payloads & ~supported))
@@ -14120,7 +14161,7 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
             (event.type == CUI_BRIDGE_EVENT_SUBMIT &&
              !(enabled_payloads & CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1)) ||
             (bridge_typed_only_payload(payload.payload_kind) &&
-             !(enabled_payloads & (1u << payload.payload_kind)))) {
+             !(enabled_payloads & (UINT64_C(1) << payload.payload_kind)))) {
             bridge_consume_event(app);
             continue;
         }
@@ -14157,7 +14198,7 @@ bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                      : event.type == CUI_BRIDGE_EVENT_COMMIT  ? CUI_BRIDGE_NOTIFY_COMMIT
                      : event.type == CUI_BRIDGE_EVENT_REQUEST ? CUI_BRIDGE_NOTIFY_REQUEST
                                                               : CUI_BRIDGE_NOTIFY_CHANGE;
-        uint32_t payload_bit = 1u << payload.payload_kind;
+        uint64_t payload_bit = UINT64_C(1) << payload.payload_kind;
         value.payload_kind =
             (BRIDGE_LEGACY_PROJECTION_PAYLOADS & payload_bit) && !(enabled_payloads & payload_bit)
                 ? CUI_BRIDGE_PAYLOAD_LEGACY
@@ -14234,16 +14275,16 @@ uint32_t cui_bridge_notification_value_payloads_v1(void) {
 cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                                                   cui_bridge_notification_v1 *out, char *text,
                                                   uint32_t capacity, uint32_t *required_capacity) {
-    return bridge_poll_notification_v1(app, struct_size, out, text, capacity, required_capacity, 0,
-                                       NULL, NULL);
+    return bridge_poll_notification(app, struct_size, out, text, capacity, required_capacity, 0,
+                                    NULL, NULL);
 }
 cui_bridge_status cui_bridge_poll_value_notification_v1(cui_bridge_app *app, uint32_t struct_size,
                                                         uint32_t enabled_payloads,
                                                         cui_bridge_notification_v1 *out, char *text,
                                                         uint32_t capacity,
                                                         uint32_t *required_capacity) {
-    return bridge_poll_notification_v1(app, struct_size, out, text, capacity, required_capacity,
-                                       enabled_payloads, NULL, NULL);
+    return bridge_poll_notification(app, struct_size, out, text, capacity, required_capacity,
+                                    enabled_payloads, NULL, NULL);
 }
 cui_bridge_status cui_bridge_poll_button_group_notification_v1(
     cui_bridge_app *app, uint32_t struct_size, uint32_t enabled_payloads,
@@ -14259,16 +14300,31 @@ cui_bridge_status cui_bridge_poll_button_group_notification_v1(
                                                      .schema_version = 1};
     bridge_notification_group_output group = {&value.change, selected, selection_capacity,
                                               required_selection_count};
-    status = bridge_poll_notification_v1(app, sizeof(value.notification), &value.notification, text,
-                                         text_capacity, required_text_capacity, enabled_payloads,
-                                         &group, NULL);
+    status = bridge_poll_notification(app, sizeof(value.notification), &value.notification, text,
+                                      text_capacity, required_text_capacity, enabled_payloads,
+                                      &group, NULL);
     if (status == CUI_BRIDGE_OK)
         *out = value;
     return status;
 }
 
+uint64_t cui_bridge_collection_notification_payloads_v2(void) {
+    return bridge_supported_value_payloads | (uint64_t)CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 |
+           CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2;
+}
+
 cui_bridge_status cui_bridge_poll_collection_notification_v1(
     cui_bridge_app *app, uint32_t struct_size, uint32_t enabled_payloads,
+    cui_bridge_collection_notification_v1 *out, char *text, uint32_t text_capacity,
+    uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
+    uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets) {
+    return cui_bridge_poll_collection_notification_v2(
+        app, struct_size, enabled_payloads, out, text, text_capacity, required_text_capacity,
+        selected, selection_capacity, required_selection_count, table_sets);
+}
+
+cui_bridge_status cui_bridge_poll_collection_notification_v2(
+    cui_bridge_app *app, uint32_t struct_size, uint64_t enabled_payloads,
     cui_bridge_collection_notification_v1 *out, char *text, uint32_t text_capacity,
     uint32_t *required_text_capacity, cui_bridge_node *selected, uint32_t selection_capacity,
     uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets) {
@@ -14281,9 +14337,9 @@ cui_bridge_status cui_bridge_poll_collection_notification_v1(
                                                    .schema_version = 1};
     bridge_notification_group_output group = {&value.button_group, selected, selection_capacity,
                                               required_selection_count};
-    status = bridge_poll_notification_v1(app, sizeof value.notification, &value.notification, text,
-                                         text_capacity, required_text_capacity, enabled_payloads,
-                                         &group, table_sets);
+    status = bridge_poll_notification(app, sizeof value.notification, &value.notification, text,
+                                      text_capacity, required_text_capacity, enabled_payloads,
+                                      &group, table_sets);
     if (status == CUI_BRIDGE_OK)
         *out = value;
     return status;

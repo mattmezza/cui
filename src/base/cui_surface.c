@@ -415,9 +415,11 @@ static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_
 static bool cui_surface_approve_close(cui_context *ui, const cui_surface_state *s,
                                       const cui_surface_options *o,
                                       cui_popover_control_submission *control,
+                                      const cui_dialog_close_observer *observer,
                                       cui_dialog_close_evidence evidence, const cui_event *input) {
     if (!control)
-        return !o->decide || o->decide(o->decision_user, evidence.result);
+        return (!o->decide || o->decide(o->decision_user, evidence.result)) &&
+               (!observer || !observer->decide || observer->decide(observer->user, &evidence));
     if (!control->policy.on_dismiss)
         return false;
     cui_popover_dismiss_request_v1 request = {.close_result = evidence.result,
@@ -484,7 +486,9 @@ static bool cui_surface_approve_close(cui_context *ui, const cui_surface_state *
 static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_surface_options o,
                                      bool composed, cui_popover_outside_focus outside_focus,
                                      cui_dialog_close_evidence *out,
-                                     cui_popover_control_submission *control, bool nonmodal_sheet) {
+                                     cui_popover_control_submission *control,
+                                     const cui_dialog_close_observer *observer,
+                                     bool nonmodal_sheet) {
     if (!ui || !s || !cui_surface_popover_valid(s, o))
         return false;
     s->sheet_animation_seconds =
@@ -531,7 +535,7 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         s->pending_close = CUI_SURFACE_NONE;
         const cui_dialog_close_evidence evidence = {.cause = CUI_DIALOG_CLOSE_CAUSE_REQUEST,
                                                     .result = reason};
-        if (cui_surface_approve_close(ui, s, &o, control, evidence, NULL)) {
+        if (cui_surface_approve_close(ui, s, &o, control, observer, evidence, NULL)) {
             cui_surface_close_observed(ui, s, reason, out, &evidence);
             return !s->overlay.open;
         }
@@ -604,7 +608,7 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         }
         evidence.result = reason;
         if (reason != CUI_SURFACE_NONE &&
-            cui_surface_approve_close(ui, s, &o, control, evidence, &e)) {
+            cui_surface_approve_close(ui, s, &o, control, observer, evidence, &e)) {
             if (nonmodal_sheet && evidence.cause == CUI_DIALOG_CLOSE_CAUSE_ESCAPE)
                 (void)cui_consume_event(ui, i);
             if (keep_pointer_focus)
@@ -617,12 +621,12 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
 }
 bool cui_base_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o) {
     return cui_surface_update_route(ui, s, o, false, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-                                    NULL, NULL, false);
+                                    NULL, NULL, NULL, false);
 }
 bool cui_dialog_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o,
-                               cui_dialog_close_evidence *out) {
-    return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out,
-                                    NULL, false);
+                               const cui_dialog_close_observer *observer) {
+    return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
+                                    observer ? observer->completed : NULL, NULL, observer, false);
 }
 bool cui_base_surface_begin(cui_context *ui, cui_surface_state *s, cui_str title,
                             cui_str description, cui_surface_options o) {
@@ -666,7 +670,7 @@ bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_st
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
         return false;
-    cui_surface_update_route(ui, s, o, false, outside_focus, out, control, nonmodal_sheet);
+    cui_surface_update_route(ui, s, o, false, outside_focus, out, control, NULL, nonmodal_sheet);
     if (!s->overlay.open || !cui_overlay_begin(ui, &s->overlay))
         return false;
     if (nonmodal_sheet && s->sheet_closing)

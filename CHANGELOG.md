@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C Dialog and AlertDialog can hold an editable draft open while
+  built-in and named dismissals queue typed proposals. Apps can schedule
+  an explicit close result between steps. The settings example shows
+  how Escape, Save and Discard interact with an unsaved draft.
+
 - Retained C ButtonGroup supports shared segment sizes, variants and copied
   paint phases. Individual Buttons can refine the shared paint. The C
   schedule example uses the existing copied selection Change.

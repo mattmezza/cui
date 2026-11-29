@@ -154,12 +154,13 @@ cui_draw_list dialog_fixture_frame(dialog_fixture *f) {
     cui_interact(f->ui, 1, CUI_ROLE_BUTTON, cui_string("Trigger"), false, false, 0);
     cui_end_box(f->ui);
     if (!f->omit_submit) {
+        const cui_dialog_close_observer observer = {.completed = &f->close_evidence};
         cui_dialog_submit_result result =
-            f->styled ? cui_dialog_compose_observed(f->ui, &f->theme, &f->layout, f->options,
-                                                    &f->sizing, &f->composition,
-                                                    f->observe_close ? &f->close_evidence : NULL)
-                      : cui_base_dialog_compose_v1(f->ui, &f->layout, f->options, &f->sizing,
-                                                   &f->composition);
+            f->styled
+                ? cui_dialog_compose_observed(f->ui, &f->theme, &f->layout, f->options, &f->sizing,
+                                              &f->composition, f->observe_close ? &observer : NULL)
+                : cui_base_dialog_compose_v1(f->ui, &f->layout, f->options, &f->sizing,
+                                             &f->composition);
         if (!f->poison) {
             if (!result.valid)
                 fprintf(stderr,

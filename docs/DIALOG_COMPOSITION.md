@@ -367,10 +367,74 @@ Mark direct Footer Buttons with `CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1`,
 `CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1` or `CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1`.
 Drain the ordinary Button click and the owner's typed `CUI_BRIDGE_NOTIFY_LIFECYCLE`
 from the same queue. Use the owner's `payload.surface_result` for the outcome
-and perform each side effect once. For app-controlled validation, use an
-ordinary Button and call `cui_bridge_set_open(app, dialog, 0)` after validation.
-A programmatic close reports `CUI_BRIDGE_SURFACE_CLOSED` on the next submitted
-step. Use the immediate C API when a synchronous decision callback is required.
+and perform each side effect once. Use a guarded dialog to validate before
+closing. `cui_bridge_set_open(app, dialog, 0)` schedules
+`CUI_BRIDGE_SURFACE_CLOSED` for the next admitted submission. Immediate C
+continues to offer a synchronous decision callback.
+
+### Guard dismissal in retained C
+
+Add `CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1` when configuring a composed
+Dialog or AlertDialog. Escape, an enabled close icon or backdrop, default
+actions, and named Confirm, Cancel or Close Buttons propose a result while
+the dialog stays open. A named Button still queues its own Click first.
+Each accepted activation can produce a proposal. Routed Escape and backdrop
+input are handled before the slots, and Buttons report accepted activations
+in submission order. Disabled and hidden controls and repeated Escape follow
+the usual admission rules. The dialog stays modal until it closes.
+
+```c
+cui_bridge_dialog_config_v1 config = {
+    .flags = CUI_BRIDGE_DIALOG_CENTERED_V1 | CUI_BRIDGE_DIALOG_DISMISS_REQUESTS_V1,
+    .width = 380
+};
+require(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config));
+```
+
+After each step, use `cui_bridge_poll_collection_notification_v2` with
+`CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2`. A `CUI_BRIDGE_NOTIFY_REQUEST` with
+`CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS` carries `payload.dialog_dismiss`, with
+the proposed result, cause and optional input evidence. `CUI_BRIDGE_DIALOG_CLOSE_FOOTER_V1`
+identifies a named Close action. For Confirm and Cancel, the corresponding
+named Button's own Click provides its handle and role. Check the source
+and frame-local index flags before reading the fields. Requests contain no
+text and can be copied by assignment. Their handles and evidence are historical.
+
+```c
+const uint64_t mask = CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 |
+                      CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1;
+cui_bridge_collection_notification_v1 record;
+char text[1]; /* The example only uses events with empty text. */
+uint32_t required_text, required_selected;
+cui_bridge_status status;
+while ((status = cui_bridge_poll_collection_notification_v2(
+            app, sizeof record, mask, &record, text, sizeof text, &required_text,
+            NULL, 0, &required_selected, NULL)) == CUI_BRIDGE_OK) {
+    const cui_bridge_notification_v1 *event = &record.notification;
+    if (event->node.slot != dialog.slot || event->node.generation != dialog.generation)
+        continue;
+    if (event->kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+        event->payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS) {
+        const cui_bridge_dialog_close_notice_v1 request = event->payload.dialog_dismiss;
+        if (request.cause == CUI_BRIDGE_DIALOG_CLOSE_CONFIRM_V1)
+            require(cui_bridge_dialog_close_v1(app, dialog, request.result));
+    }
+}
+if (status != CUI_BRIDGE_EMPTY)
+    require(status);
+```
+
+Ignoring a request keeps the draft and dialog available. Calling
+`cui_bridge_dialog_close_v1` on an open composed owner schedules `ACCEPTED`,
+`CANCELLED` or `CLOSED`. If several results are scheduled before submission,
+the last one wins. `CUI_BRIDGE_VALUE_DIALOG_CLOSE_V1` observes the eventual
+lifecycle with cause `CUI_BRIDGE_DIALOG_CLOSE_REQUEST_V1` and no input flags.
+Use that completed close for any action that needs the dialog to be closed.
+Queue exhaustion during a proposal reports `CUI_BRIDGE_CAPACITY` and keeps
+the guard in place. Removing the owner purges its unread records. Match a
+copied request with your current workflow before acting on it asynchronously.
+Existing language builders expose completed Close and named Footer activation.
+Guarded dismissal and the explicit result setter are retained C APIs.
 
 ### Style the panel and slots in retained C
 
@@ -408,9 +472,10 @@ style setter with size zero and NULL to restore theme layout and paint.
 Reset the POPUP target separately. Both settings survive ordinary close
 and reopen. Clearing composition discards both settings.
 
-The complete retained C example opens an editable settings modal and
-handles the queued outcome. Build and exercise it from a matching checkout
-with the following commands. [Example source](../bindings/bridge/examples/dialog_panel.c)
+The complete retained C example opens an editable settings modal. Escape,
+the icon and the backdrop keep unsaved preferences open and display a
+message. Save and Discard use the queued outcome. Build it from a matching
+checkout. [Example source](../bindings/bridge/examples/dialog_panel.c)
 
 ```sh
 cmake -S . -B build -G Ninja

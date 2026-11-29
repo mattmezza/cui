@@ -9,7 +9,8 @@ typedef enum {
     CUI_DIALOG_CLOSE_CAUSE_ICON,
     CUI_DIALOG_CLOSE_CAUSE_ESCAPE,
     CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS,
-    CUI_DIALOG_CLOSE_CAUSE_REQUEST
+    CUI_DIALOG_CLOSE_CAUSE_REQUEST,
+    CUI_DIALOG_CLOSE_CAUSE_FOOTER
 } cui_dialog_close_cause;
 
 /* An optional stack-local output for a single retained submission. Event
@@ -22,6 +23,13 @@ typedef struct cui_dialog_close_evidence {
     bool has_event;
 } cui_dialog_close_evidence;
 
+/* Borrowed only during composed surface submission. */
+typedef struct cui_dialog_close_observer {
+    cui_dialog_close_evidence *completed;
+    bool (*decide)(void *, const cui_dialog_close_evidence *);
+    void *user;
+} cui_dialog_close_observer;
+
 typedef struct {
     cui_popover_control_v1 policy;
     cui_popover_control_result_v1 result;
@@ -31,7 +39,7 @@ void cui_base_popover_sync_open(cui_context *, cui_surface_state *, cui_popover_
 void cui_surface_close_observed(cui_context *, cui_surface_state *, cui_surface_result,
                                 cui_dialog_close_evidence *, const cui_dialog_close_evidence *);
 bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_options,
-                               cui_dialog_close_evidence *);
+                               const cui_dialog_close_observer *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
                                    cui_surface_options, cui_popover_outside_focus,
                                    cui_dialog_close_evidence *, cui_popover_control_submission *,

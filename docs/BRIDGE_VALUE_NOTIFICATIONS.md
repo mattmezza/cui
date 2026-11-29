@@ -1860,3 +1860,17 @@ same-step query and Enter, UTF-8, historical generation reuse, old poll projecti
 exact buffer retry and queue overflow for the new retained ComboBox view.
 
 Native automated tests use the invisible wrapper; no desktop display is required. Build registration, generated SDK source snapshots and human/LLM indexes include this C API. Python, JS/TypeScript, Go and Rust have owning value wrappers. The [design checkpoint](design/BRIDGE_VALUE_NOTIFICATIONS_SLICE.md) describes deferred categories and compatibility decisions; it is not evidence those categories ship.
+
+## Collection poll with a 64-bit capability mask
+
+`cui_bridge_poll_collection_notification_v2` drains the same FIFO using
+`cui_bridge_collection_notification_v1` records and the original retry and
+copy-out contract. `cui_bridge_collection_notification_payloads_v2` returns
+a 64-bit mask. For dynamic loading, resolve both optional symbols before
+configuring a producer that depends on the wide poll. Enable only categories
+your application understands. `CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1`
+requires its existing paired buffers. The wide-only bit
+`CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` enables copied Dialog or AlertDialog
+proposals. Narrow polls and wide polls without that choice skip proposals.
+Use one poll to receive proposals alongside the ordinary queue records.
+[Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c)

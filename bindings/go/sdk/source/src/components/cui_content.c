@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_content.h"
+#include "../core/cui_prepaint_bounds_internal.h"
 #include "cui/cui_avatar_events.h"
 #include "cui/cui_components.h"
 #include "cui/cui_hover_events.h"
 #include "cui/cui_icon.h"
-#include "../core/cui_prepaint_bounds_internal.h"
 #include "cui_hover_card_internal.h"
 #include <math.h>
 #include <stdio.h>
@@ -1073,7 +1073,7 @@ static float cui_hover_panel_fit_height(float content, float padding, float maxi
     return fminf(maximum, fmaxf(0, content + 2 * padding));
 }
 static bool cui_hover_panel_measure_current(const cui_prepaint_info *info, const void *data,
-                                           cui_prepaint_writer *writer) {
+                                            cui_prepaint_writer *writer) {
     const cui_hover_panel_measure *measure = data;
     cui_hover_panel_measurement *retained = measure->retained;
     if (measure->intrinsic) {
@@ -1112,8 +1112,8 @@ static void cui_content_hover_reduce(cui_context *ui, cui_id id, cui_hover_state
     cui_id focused = cui_focused(ui);
     cui_rect previous = cui_bounds(ui, id), focus_bounds = cui_bounds(ui, focused);
     bool inside_focus = card && state->open && focused && focused != o.trigger &&
-                        focus_bounds.w > 0 && focus_bounds.h > 0 &&
-                        focus_bounds.x >= previous.x && focus_bounds.y >= previous.y &&
+                        focus_bounds.w > 0 && focus_bounds.h > 0 && focus_bounds.x >= previous.x &&
+                        focus_bounds.y >= previous.y &&
                         focus_bounds.x + focus_bounds.w <= previous.x + previous.w &&
                         focus_bounds.y + focus_bounds.h <= previous.y + previous.h;
     bool changed = cui_hover_update(
@@ -1122,15 +1122,24 @@ static void cui_content_hover_reduce(cui_context *ui, cui_id id, cui_hover_state
     if (changed || state->pending)
         cui_invalidate(ui);
 }
+typedef struct {
+    float x, y, opacity;
+} cui_tooltip_visual;
+typedef struct {
+    bool card;
+    cui_hover_panel_measure *measure;
+    const cui_popover_style *style;
+    const cui_hover_card_placement *position;
+    const cui_tooltip_visual *visual;
+} cui_hover_panel_spec;
 static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme *t,
                                     cui_hover_state *state, cui_str name, cui_hover_options o,
-                                    bool card, cui_hover_panel_measure *measure,
-                                    bool update_model, const cui_popover_style *panel,
-                                    const cui_hover_card_placement *position) {
-    if (!ui || !t || !state)
-        return false;
-    if (update_model)
-        cui_content_hover_reduce(ui, id, state, o, card);
+                                    cui_hover_panel_spec spec) {
+    const bool card = spec.card;
+    cui_hover_panel_measure *measure = spec.measure;
+    const cui_popover_style *panel = spec.style;
+    const cui_hover_card_placement *position = spec.position;
+    const cui_tooltip_visual *visual = spec.visual;
     if (!state->open)
         return false;
     if (!isfinite(o.viewport.x) || !isfinite(o.viewport.y) || !isfinite(o.viewport.w) ||
@@ -1139,20 +1148,21 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
         return false;
     }
     cui_rect anchor = cui_bounds(ui, o.trigger);
-    uint64_t frame = position ? cui_frame_sequence(ui) : 0;
+    bool track = position || visual;
+    uint64_t frame = track ? cui_frame_sequence(ui) : 0;
     bool intrinsic = measure && (!isfinite(o.height) || o.height <= 0);
     cui_hover_panel_measurement *measurement = NULL;
-    if (!position && (anchor.w <= 0 || anchor.h <= 0)) {
+    if (!track && (anchor.w <= 0 || anchor.h <= 0)) {
         state->open = false;
         return false;
     }
-    if (intrinsic || position) {
-        measurement = cui_resource_get(ui, id, UINT64_C(0x29ca7264138d9517),
-                                       sizeof(*measurement), NULL, NULL);
+    if (intrinsic || track) {
+        measurement = cui_resource_get(ui, id, UINT64_C(0x29ca7264138d9517), sizeof(*measurement),
+                                       NULL, NULL);
         if (!measurement)
             return false;
     }
-    if (position && measurement->trigger == o.trigger && frame &&
+    if (track && measurement->trigger == o.trigger && frame &&
         measurement->trigger_frame == frame - 1) {
         /* Clay's generic lookup can keep an omitted box's old geometry. */
         anchor = measurement->trigger_missing ? (cui_rect){0} : measurement->trigger_bounds;
@@ -1161,21 +1171,24 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
         state->open = false;
         return false;
     }
-    float margin = position ? fminf(8, .25f * fminf(o.viewport.w, o.viewport.h)) : 0;
+    float margin = fminf(position ? 8 : visual ? 4 : 0, .25f * fminf(o.viewport.w, o.viewport.h));
+    cui_rect usable = {o.viewport.x + margin, o.viewport.y + margin, o.viewport.w - 2 * margin,
+                       o.viewport.h - 2 * margin};
     float width = cui_content_positive(o.width, card ? 240 : 200);
-    if (position)
-        width = fminf(width, o.viewport.w - 2 * margin);
-    float max_height = o.viewport.h - 2 * margin;
+    if (track)
+        width = fminf(width, usable.w);
+    float max_height = usable.h;
     if (intrinsic && isfinite(o.max_height) && o.max_height > 0)
         max_height = fminf(max_height, o.max_height);
     float height =
         cui_content_positive(o.height, card ? 120 : t->font_size * 1.5f + t->padding * 2);
-    if (position)
+    if (track)
         height = fminf(height, max_height);
-    const float card_width = fminf(width, o.viewport.w);
-    float padding_limit = position || (measure && !card)
-                              ? fminf(card_width, intrinsic ? max_height : fminf(height, max_height))
-                              : card_width;
+    const float panel_width = fminf(width, o.viewport.w);
+    float padding_limit =
+        position || (measure && !card)
+            ? fminf(panel_width, intrinsic ? max_height : fminf(height, max_height))
+            : panel_width;
     float padding =
         measure ? cui_hover_panel_padding(panel ? panel->padding : t->padding, padding_limit)
                 : fminf(t->padding,
@@ -1210,18 +1223,22 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
             return false;
         }
     } else {
-        bounds = cui_popup_place(anchor, (cui_size){width, height}, o.viewport, o.side, o.gap).bounds;
+        bounds = cui_popup_place(anchor, (cui_size){width, height}, usable, o.side, o.gap).bounds;
+    }
+    if (visual) {
+        bounds.x = fmaxf(usable.x, fminf(usable.x + usable.w - bounds.w, bounds.x + visual->x));
+        bounds.y = fmaxf(usable.y, fminf(usable.y + usable.h - bounds.h, bounds.y + visual->y));
     }
     if (measure)
         *measure = (cui_hover_panel_measure){.retained = measurement,
-                                           .placed_height = height,
-                                           .maximum = max_height,
-                                           .padding = padding,
-                                           .content_width = card_width - 2 * padding,
-                                           .intrinsic = intrinsic,
-                                           .trigger = position ? o.trigger : 0,
-                                           .frame = frame,
-                                           .placed_trigger = anchor};
+                                             .placed_height = height,
+                                             .maximum = max_height,
+                                             .padding = padding,
+                                             .content_width = panel_width - 2 * padding,
+                                             .intrinsic = intrinsic,
+                                             .trigger = track ? o.trigger : 0,
+                                             .frame = frame,
+                                             .placed_trigger = anchor};
     if (intrinsic) {
         /* The first content measurement is not known at begin. Keep that frame
          * within the viewport while retaining its actual fit height for the
@@ -1241,8 +1258,14 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
                                .background = panel ? panel->background : t->surface,
                                .border = panel ? panel->border : t->border,
                                .border_width = panel ? panel->border_width : 1,
-                               .clip = true},
+                               .clip = true,
+                               .custom_opacity = visual != NULL,
+                               .opacity = visual ? visual->opacity : 1},
                      bounds, card ? 110 : 120);
+    if (visual && cui_last_error(ui) != CUI_OK) {
+        cui_end_box(ui);
+        return false;
+    }
     if (panel && panel->shadow_count)
         cui_set_box_shadows(
             ui, panel->shadows, panel->shadow_count,
@@ -1265,15 +1288,18 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
 }
 static void cui_hover_panel_track(cui_context *ui, const cui_hover_panel_measure *measure) {
     if (measure->retained)
-        (void)cui_set_prepaint(
-            ui, (cui_prepaint_options){.callback = cui_hover_panel_measure_current,
-                                       .payload = measure,
-                                       .payload_bytes = sizeof(*measure),
-                                       .command_budget = 1});
+        (void)cui_set_prepaint(ui,
+                               (cui_prepaint_options){.callback = cui_hover_panel_measure_current,
+                                                      .payload = measure,
+                                                      .payload_bytes = sizeof(*measure),
+                                                      .command_budget = 1});
 }
 bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                  cui_str text, cui_hover_options options) {
-    if (!cui_content_hover_panel(ui, id, t, state, text, options, false, NULL, true, NULL, NULL))
+    if (!ui || !t || !state)
+        return false;
+    cui_content_hover_reduce(ui, id, state, options, false);
+    if (!cui_content_hover_panel(ui, id, t, state, text, options, (cui_hover_panel_spec){0}))
         return false;
     cui_text(ui, text, t->font_size, t->text);
     cui_end_box(ui);
@@ -1284,9 +1310,14 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
                                         cui_hover_options options, bool update_model,
                                         const cui_popover_style *panel, bool text_override,
                                         const cui_hover_card_placement *placement) {
+    if (!ui || !t || !state)
+        return false;
+    if (update_model)
+        cui_content_hover_reduce(ui, id, state, options, true);
     cui_hover_panel_measure measure = {0};
-    if (!cui_content_hover_panel(ui, id, t, state, name, options, true, &measure, update_model,
-                                 panel, placement))
+    cui_hover_panel_spec spec = {
+        .card = true, .measure = &measure, .style = panel, .position = placement};
+    if (!cui_content_hover_panel(ui, id, t, state, name, options, spec))
         return false;
     /* A clipping container permits horizontal overflow in Clay. Constrain a
      * non-scrolling inner content box so text actually reflows at card width. */
@@ -1308,9 +1339,9 @@ void cui_end_hover_card(cui_context *ui) {
     cui_end_box(ui);
 }
 
-static cui_hover_event_result cui_content_hover_observe(cui_context *ui, cui_id id,
-                                                       uint64_t frame, bool previous, bool open,
-                                                       bool admitted, cui_hover_handler handler) {
+static cui_hover_event_result cui_content_hover_observe(cui_context *ui, cui_id id, uint64_t frame,
+                                                        bool previous, bool open, bool admitted,
+                                                        cui_hover_handler handler) {
     cui_hover_event_result result = {
         .valid = true, .control_result = admitted, .changed = previous != open};
     if (result.changed && frame && frame == cui_frame_sequence(ui) && handler.on_change) {
@@ -1353,7 +1384,8 @@ cui_hover_event_result cui_begin_hover_card_events(cui_context *ui, cui_id id,
 
 static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_theme *theme,
                                        cui_hover_state *state, cui_hover_options options,
-                                       cui_tooltip_presentation_v1 p, cui_str description) {
+                                       cui_tooltip_presentation_v1 p, cui_str description,
+                                       const cui_tooltip_visual *visual) {
     const float font = cui_content_positive(theme->font_size, 16);
     const float body_size = font * .875f;
     const float hint_size = font * .75f;
@@ -1362,11 +1394,11 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
     const float text_width = p.content ? 64 : ceilf(cui_measure_text(ui, p.text, body_size).width);
     const float gap = 8;
     cui_popover_style panel = {.background = theme->popover,
-                              .foreground = theme->popover_foreground,
-                              .border = theme->border,
-                              .border_width = 1,
-                              .radius = theme->radius,
-                              .padding = 8};
+                               .foreground = theme->popover_foreground,
+                               .border = theme->border,
+                               .border_width = 1,
+                               .radius = theme->radius,
+                               .padding = 8};
     if (!isfinite(options.width) || options.width <= 0) {
         float preferred = 256;
         if (!p.content) {
@@ -1377,19 +1409,24 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
     }
 
     cui_hover_panel_measure measure = {0};
-    if (!cui_content_hover_panel(ui, id, theme, state, description, options, false, &measure, false,
-                                 &panel, NULL))
+    cui_hover_panel_spec spec = {.measure = &measure, .style = &panel, .visual = visual};
+    if (!cui_content_hover_panel(ui, id, theme, state, description, options, spec))
         return false;
 
     bool beside =
         p.shortcut.length && measure.content_width - hint_width - gap >= fminf(text_width, 64);
     float body_width = beside ? measure.content_width - hint_width - gap : measure.content_width;
     cui_begin_box(ui, cui_content_child(id, 17),
-                  (cui_box){.width = measure.content_width, .fixed_width = true, .inert = true,
-                            .row = beside, .gap = beside ? gap : 4, .align_y = CUI_ALIGN_CENTER});
+                  (cui_box){.width = measure.content_width,
+                            .fixed_width = true,
+                            .inert = true,
+                            .row = beside,
+                            .gap = beside ? gap : 4,
+                            .align_y = CUI_ALIGN_CENTER});
     cui_hover_panel_track(ui, &measure);
-    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body_size, .custom_color = true,
-                                                 .color = panel.foreground});
+    cui_set_text_defaults(ui, (cui_text_defaults){.font_size = body_size,
+                                                  .custom_color = true,
+                                                  .color = panel.foreground});
     cui_begin_box(ui, 0, (cui_box){.width = body_width, .fixed_width = true});
     if (p.content)
         p.content(ui, theme, panel.foreground, p.user);
@@ -1397,8 +1434,9 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
         cui_text(ui, p.text, body_size, panel.foreground);
     cui_end_box(ui);
     if (p.shortcut.length) {
-        cui_begin_box(ui, 0, (cui_box){.width = beside ? hint_width : measure.content_width,
-                                     .fixed_width = true});
+        cui_begin_box(
+            ui, 0,
+            (cui_box){.width = beside ? hint_width : measure.content_width, .fixed_width = true});
         cui_text(ui, p.shortcut, hint_size, theme->muted);
         cui_end_box(ui);
     }
@@ -1407,19 +1445,228 @@ static bool cui_tooltip_composed_panel(cui_context *ui, cui_id id, const cui_the
     return true;
 }
 
+static cui_str cui_tooltip_description(cui_tooltip_presentation_v1 p) {
+    return p.description.length ? p.description : p.text;
+}
+static bool cui_tooltip_content_valid(cui_tooltip_presentation_v1 p) {
+    cui_str description = cui_tooltip_description(p);
+    return description.length && description.data && (!p.shortcut.length || p.shortcut.data) &&
+           (p.content ? p.description.length != 0 : p.text.length && p.text.data);
+}
+
 cui_hover_event_result cui_tooltip_present_v1(cui_context *ui, cui_id id, const cui_theme *theme,
-                                             cui_hover_state *state, cui_hover_options options,
-                                             cui_tooltip_presentation_v1 p,
-                                             cui_hover_handler handler) {
-    cui_str description = p.description.length ? p.description : p.text;
-    if (!ui || !id || !theme || !state || !options.trigger || !description.length ||
-        !description.data || (p.content ? !p.description.length : !p.text.length || !p.text.data) ||
-        (p.shortcut.length && !p.shortcut.data))
+                                              cui_hover_state *state, cui_hover_options options,
+                                              cui_tooltip_presentation_v1 p,
+                                              cui_hover_handler handler) {
+    if (!ui || !id || !theme || !state || !options.trigger || !cui_tooltip_content_valid(p))
         return (cui_hover_event_result){0};
     bool previous = state->open;
     uint64_t frame = cui_frame_sequence(ui);
     cui_content_hover_reduce(ui, id, state, options, false);
-    bool admitted =
-        state->open && cui_tooltip_composed_panel(ui, id, theme, state, options, p, description);
+    bool admitted = state->open && cui_tooltip_composed_panel(ui, id, theme, state, options, p,
+                                                              cui_tooltip_description(p), NULL);
     return cui_content_hover_observe(ui, id, frame, previous, state->open, admitted, handler);
+}
+
+enum { CUI_TOOLTIP_MOTION_NONE, CUI_TOOLTIP_MOTION_ENTER, CUI_TOOLTIP_MOTION_SWITCH };
+
+static bool cui_tooltip_target_valid(const cui_tooltip_target_v1 *target) {
+    cui_rect viewport = target->hover.viewport;
+    return target->panel && target->hover.trigger && target->panel != target->hover.trigger &&
+           cui_tooltip_content_valid(target->content) && isfinite(viewport.x) &&
+           isfinite(viewport.y) && isfinite(viewport.w) && isfinite(viewport.h) && viewport.w > 0 &&
+           viewport.h > 0 && isfinite(viewport.x + viewport.w) && isfinite(viewport.y + viewport.h);
+}
+
+static bool cui_tooltip_trigger_enabled(cui_context *ui, const cui_tooltip_target_v1 *target) {
+    if (target->hover.disabled)
+        return false;
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        if (semantics[i].id == target->hover.trigger) {
+            cui_rect bounds = cui_bounds(ui, target->hover.trigger);
+            return !semantics[i].disabled && bounds.w > 0 && bounds.h > 0;
+        }
+    }
+    return false;
+}
+
+static bool cui_tooltip_group_dismissed(cui_context *ui, const cui_tooltip_target_v1 *targets,
+                                        size_t count) {
+    size_t event_count;
+    const cui_event *events = cui_frame_events(ui, &event_count);
+    for (size_t i = 0; i < event_count; ++i) {
+        const cui_event *event = &events[i];
+        if (event->type == CUI_EVENT_KEY_DOWN && event->key == CUI_KEY_ESCAPE)
+            return true;
+        if (event->type != CUI_EVENT_POINTER_DOWN || event->pointer_type == CUI_POINTER_TOUCH ||
+            event->pointer_button != CUI_POINTER_PRIMARY)
+            continue;
+        cui_id trigger = cui_event_target(ui, i);
+        for (size_t j = 0; trigger && j < count; ++j)
+            if (targets[j].hover.trigger == trigger && cui_tooltip_trigger_enabled(ui, &targets[j]))
+                return true;
+    }
+    return false;
+}
+
+static void cui_tooltip_group_clear_wait(cui_tooltip_group_state_v1 *state) {
+    state->waiting_panel = 0;
+    state->waiting_trigger = 0;
+    state->show_at = 0;
+}
+
+static const cui_tooltip_target_v1 *cui_tooltip_group_select(cui_context *ui,
+                                                             cui_tooltip_group_state_v1 *state,
+                                                             const cui_tooltip_target_v1 *active,
+                                                             const cui_tooltip_target_v1 *candidate,
+                                                             double now) {
+    if (!active || (state->hide_at && now >= state->hide_at)) {
+        active = NULL;
+        state->hide_at = 0;
+        state->motion = CUI_TOOLTIP_MOTION_NONE;
+    }
+    if (!candidate) {
+        cui_tooltip_group_clear_wait(state);
+        if (active && !state->hide_at)
+            state->hide_at = now + .300;
+        return active;
+    }
+    state->hide_at = 0;
+    if (active) {
+        if (active != candidate) {
+            cui_rect previous = cui_bounds(ui, active->hover.trigger);
+            cui_rect next = cui_bounds(ui, candidate->hover.trigger);
+            state->switch_dx = (previous.x - next.x) + (previous.w - next.w) * .5f;
+            state->motion_start = now;
+            state->motion = fabsf(previous.y - next.y) < 10 && state->switch_dx != 0
+                                ? CUI_TOOLTIP_MOTION_SWITCH
+                                : CUI_TOOLTIP_MOTION_NONE;
+        }
+        return candidate;
+    }
+    if (state->waiting_panel != candidate->panel ||
+        state->waiting_trigger != candidate->hover.trigger) {
+        state->waiting_panel = candidate->panel;
+        state->waiting_trigger = candidate->hover.trigger;
+        state->show_at = now + .500;
+    }
+    if (now < state->show_at)
+        return NULL;
+    cui_tooltip_group_clear_wait(state);
+    state->motion_start = now;
+    state->motion = CUI_TOOLTIP_MOTION_ENTER;
+    return candidate;
+}
+
+static cui_tooltip_visual
+cui_tooltip_group_visual(cui_context *ui, cui_tooltip_group_state_v1 *state, bool reduced_motion) {
+    cui_tooltip_visual visual = {.opacity = 1};
+    bool entering = state->motion == CUI_TOOLTIP_MOTION_ENTER;
+    double duration = entering ? .150 : .200;
+    if (reduced_motion || state->now_seconds >= state->motion_start + duration)
+        state->motion = CUI_TOOLTIP_MOTION_NONE;
+    if (state->motion) {
+        float progress = (float)((state->now_seconds - state->motion_start) / duration);
+        if (entering) {
+            float remaining = 1 - progress;
+            float rest = remaining * remaining * remaining;
+            visual.y = 4 * rest;
+            visual.opacity = 1 - rest;
+        } else {
+            float half = progress < .5f ? progress : 1 - progress;
+            float fraction = 4 * half * half * half;
+            visual.x = state->switch_dx * (progress < .5f ? 1 - fraction : fraction);
+        }
+        cui_invalidate(ui);
+    }
+    return visual;
+}
+
+cui_tooltip_group_result_v1 cui_tooltip_group_v1(cui_context *ui, const cui_theme *theme,
+                                                 cui_tooltip_group_state_v1 *state,
+                                                 const cui_tooltip_target_v1 *targets, size_t count,
+                                                 cui_tooltip_group_options_v1 options,
+                                                 cui_tooltip_group_handler_v1 handler) {
+    cui_tooltip_group_result_v1 result = {0};
+    uint64_t frame = cui_frame_sequence(ui);
+    double now = options.now_seconds;
+    if (!frame || !theme || !state || state->frame == frame || (!targets && count) ||
+        !isfinite(now) || now < 0)
+        return result;
+    for (size_t i = 0; i < count; ++i)
+        if (!cui_tooltip_target_valid(&targets[i]))
+            return result;
+    cui_tooltip_group_state_v1 model = {0};
+    if (state->frame && state->frame == frame - 1) {
+        if (now < state->now_seconds)
+            return result;
+        model = *state;
+    }
+    cui_id previous_panel = model.panel, previous_trigger = model.trigger;
+    bool enabled = !options.disabled && cui_pointer_scope_allowed(ui, 0);
+    const cui_tooltip_target_v1 *active = NULL, *hovered = NULL, *focused = NULL;
+    if (enabled && count) {
+        cui_pointer_type source;
+        bool pointer_hover = cui_pointer_source(ui, &source) && source != CUI_POINTER_TOUCH;
+        cui_id focus = options.keyboard_focus ? cui_focused(ui) : 0;
+        for (size_t i = 0; i < count; ++i) {
+            const cui_tooltip_target_v1 *t = &targets[i];
+            cui_id trigger = t->hover.trigger;
+            if (!cui_tooltip_trigger_enabled(ui, t))
+                continue;
+            if (t->panel == model.panel && trigger == model.trigger)
+                active = t;
+            if (!hovered && pointer_hover && cui_hovered(ui, trigger))
+                hovered = t;
+            if (focus == trigger && cui_interaction_state(ui, trigger).focus_visible)
+                focused = t;
+        }
+    }
+    const cui_tooltip_target_v1 *candidate = hovered ? hovered : focused;
+    cui_id candidate_id = candidate ? candidate->hover.trigger : 0;
+    if (model.suppressed_trigger != candidate_id)
+        model.suppressed_trigger = 0;
+    if (enabled && count && cui_tooltip_group_dismissed(ui, targets, count)) {
+        model.suppressed_trigger = candidate_id;
+        active = NULL;
+    }
+    if (model.suppressed_trigger)
+        candidate = NULL;
+    active = cui_tooltip_group_select(ui, &model, active, candidate, now);
+    model.frame = frame;
+    model.now_seconds = now;
+    model.panel = active ? active->panel : 0;
+    model.trigger = active ? active->hover.trigger : 0;
+    *state = model;
+    bool admitted = false;
+    if (active) {
+        cui_tooltip_visual visual = cui_tooltip_group_visual(ui, state, options.reduced_motion);
+        cui_hover_state open = {.open = true};
+        admitted = cui_tooltip_composed_panel(ui, active->panel, theme, &open, active->hover,
+                                              active->content,
+                                              cui_tooltip_description(active->content), &visual);
+    }
+    result = (cui_tooltip_group_result_v1){
+        .valid = true,
+        .control_result = admitted,
+        .changed = previous_panel != model.panel || previous_trigger != model.trigger,
+        .panel = model.panel,
+        .trigger = model.trigger,
+        .next_wake_seconds = model.show_at ? model.show_at : model.hide_at};
+    if (result.changed && handler.on_change && frame == cui_frame_sequence(ui)) {
+        cui_tooltip_group_change_v1 event = {.previous_panel = previous_panel,
+                                             .previous_trigger = previous_trigger,
+                                             .panel = model.panel,
+                                             .trigger = model.trigger};
+        (void)cui_component_event_init(&event.event, CUI_COMPONENT_EVENT_LIFECYCLE,
+                                       model.panel ? model.panel : previous_panel,
+                                       CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+        event.event.flags = CUI_COMPONENT_EVENT_HAS_FRAME;
+        event.event.frame_sequence = frame;
+        result.change_count = 1;
+        handler.on_change(handler.user, &event);
+    }
+    return result;
 }

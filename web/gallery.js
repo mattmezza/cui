@@ -445,7 +445,7 @@ for(const [value,label] of [['0','Default icon box'],['1','Padding 4px'],['2','P
 $('icon-size').after(iconLayoutControl);iconLayoutControl.addEventListener('change',requestFrame);
 
 for(const [id,label,choices] of [
- ['tooltip-preview','Tooltip content',[['0','Text'],['1','Text and shortcut'],['2','Custom content']]],
+ ['tooltip-preview','Tooltip example',[['0','Text'],['1','Text and shortcut'],['2','Custom content'],['3','Managed group']]],
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
  ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge']]],
  ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],

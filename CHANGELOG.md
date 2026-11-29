@@ -37,6 +37,9 @@
 
 - Immediate C Tooltip supports fit-aware text, a visual shortcut or passive
   custom content. The gallery shows each option with copyable C.
+- Adjacent controls can share one managed C Tooltip with scheduled reveal,
+  immediate handoff, reduced-motion support and optional lifecycle callbacks.
+  The gallery includes a copyable example.
 
 ## 0.1.0-alpha.19
 

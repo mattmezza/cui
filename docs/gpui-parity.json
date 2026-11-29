@@ -4679,7 +4679,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Delayed pointer/focus opening, collision placement, viewport portals, Escape suppression, disabled omission and trigger description tested. Immediate C supports fit-aware literal and passive custom content with optional shortcuts. Managed tooltip switching, motion, configurable layer policy and physical native accessibility remain open."
+        "Delayed pointer/focus opening, collision placement, viewport portals, Escape suppression, disabled omission and trigger description tested. Immediate C supports fit-aware literal and passive custom content with optional shortcuts. Managed C groups support one panel, shared timing, keyboard-visible focus and optional motion. Root auto-registration, configurable layer policy and physical native accessibility remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -4713,7 +4713,17 @@
             "tests/unit/test_hover_styled_events.c",
             "tests/web/test_hover_card_release.py"
           ],
-          "scope": "Themed immediate C Tooltip with literal/custom body, centered shortcut row or narrow stack, preserved trigger description and borrowed lifecycle observers. Desktop headless WASM exercises all three gallery modes and compiles their copied examples. Other hosts and language builders retain existing coverage."
+          "scope": "Themed immediate C Tooltip with literal/custom body, centered shortcut row or narrow stack, preserved trigger description and borrowed lifecycle observers. Desktop headless WASM exercises the three single-trigger examples and compiles their copied code. Other hosts and language builders retain existing coverage."
+        },
+        {
+          "name": "managed trigger group and transition timing",
+          "status": "tested",
+          "evidence": [
+            "docs/design/TOOLTIP_GROUP_V1.md",
+            "tests/unit/test_hover_styled_events.c",
+            "tests/web/test_hover_card_release.py"
+          ],
+          "scope": "Immediate C group with one active panel, reveal and leave deadlines, synchronous lifecycle observations, same-row sliding, reduced motion, keyboard fallback and touch exclusion. The WASM gallery demonstrates scheduling and switching between two triggers."
         }
       ],
       "upstream_doc": {

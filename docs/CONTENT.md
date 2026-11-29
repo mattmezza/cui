@@ -36,8 +36,8 @@ to update collision placement. This also works while a card is already open.
 `content_revision` is optional and can explicitly request a redraw when
 the app moves an anchor within the same viewport. Submit the requested redraw
 in idle hosts. The gallery shows this with compact, wrapped and near-edge
-profiles. Tooltip animation, coordination among unrelated overlays and native
-accessibility announcements remain outside this behavior.
+profiles. Coordination with other overlay families and native accessibility
+announcements remain open.
 
 Headless tests verify UTF-8 validation, formatting truncation, lifecycle transitions, reduced motion and animated redraw, measured geometry, named semantic snapshots, controlled pointer dismissal, actual portal clipping escape, edge flipping, keyboard opening, hover-card retention, Escape suppression, trigger-description preservation, and omission of dismissed content across all four themes. The worker compiles the new files with C11 strict warnings, runs `test_content` linked to the core library, and runs the existing CTest suite. Build/distribution registration belongs to the integrator.
 
@@ -89,8 +89,59 @@ admission and `changed` reports the final open-state transition. Tooltips
 manage their own box balancing. Content and handler userdata are borrowed
 during submission. Existing plain-text calls retain their sizing and
 presentation. The gallery offers text, shortcut and custom body variants
-with copyable C. Managed tooltip switching, motion and broader native
-accessibility acceptance remain open. [Hover event contract](HOVER_EVENTS.md)
+with copyable C. [Hover event contract](HOVER_EVENTS.md)
+
+## Coordinate Tooltips for a set of controls
+
+Use `cui_tooltip_group_v1` when adjacent controls should share one Tooltip.
+Keep one zero-initialized group state per window or independent region.
+Submit the controls, then submit their targets together once per eligible
+frame. Set a unique panel ID for each trigger.
+
+```c
+#include <cui/cui_components.h>
+#include <cui/cui_hover_events.h>
+
+double draw_actions(cui_context *ui, const cui_theme *theme,
+                    cui_tooltip_group_state_v1 *group, cui_rect viewport,
+                    double now_seconds, bool reduced_motion) {
+    cui_id search = cui_id_from(ui, "search");
+    cui_id files = cui_id_from(ui, "files");
+    cui_begin_box(ui, 0, (cui_box){.row = true, .gap = theme->gap});
+    cui_button(ui, search, theme, cui_string("Search"), false);
+    cui_button(ui, files, theme, cui_string("Files"), false);
+    cui_end_box(ui);
+
+    cui_tooltip_target_v1 targets[] = {
+        {.panel = cui_id_from(ui, "search-hint"),
+         .hover = {.trigger = search, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Find your work"), .shortcut = cui_string("Ctrl+K")}},
+        {.panel = cui_id_from(ui, "files-hint"),
+         .hover = {.trigger = files, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Browse files")}}};
+    return cui_tooltip_group_v1(ui, theme, group, targets, 2,
+        (cui_tooltip_group_options_v1){.now_seconds = now_seconds, .keyboard_focus = true,
+                                      .reduced_motion = reduced_motion},
+        (cui_tooltip_group_handler_v1){0}).next_wake_seconds;
+}
+```
+
+Mouse and pen reveal the first hint after 500 ms. After leaving a trigger,
+the group keeps the hint open for up to 300 ms so moving to another trigger
+can switch it immediately. With `keyboard_focus` enabled, keyboard-visible
+focus can also start a hint. Escape or a primary press on a registered
+trigger dismisses it. Presses still reach the original control.
+
+Pass monotonic host time in seconds. Schedule a frame at the returned
+nonzero deadline and honor `cui_needs_redraw` for motion and placement.
+Cancel the scheduled wake when omitting the entire group. Reduced motion
+snaps visual transitions to their final position. Touch users can use
+the same controls and need another way to access information conveyed
+by hover-only hints.
+
+This is an immediate C API. Existing per-trigger and retained text Tooltip
+calls keep their timing and ownership. The WASM gallery's **Managed group**
+preview has a copyable two-button example. [Group event contract](HOVER_EVENTS.md#managed-tooltip-group)
 
 ## Explicit HoverCard tap mode and relationships
 

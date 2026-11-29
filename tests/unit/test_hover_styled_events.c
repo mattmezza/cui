@@ -309,7 +309,8 @@ static void tooltip_content(cui_context *ui, const cui_theme *theme, cui_color c
     assert(defaults.custom_color && defaults.font_size == theme->font_size * .875f);
     cui_text(ui, cui_string("Custom help"), defaults.font_size, color);
     cui_begin_box(ui, 43, (cui_box){.width = 25, .height = 10, .background = color});
-    assert(!cui_interact(ui, 43, CUI_ROLE_BUTTON, cui_string("Decorative"), false, false, 0).activated);
+    assert(!cui_interact(ui, 43, CUI_ROLE_BUTTON, cui_string("Decorative"), false, false, 0)
+                .activated);
     cui_end_box(ui);
 }
 
@@ -334,9 +335,9 @@ static output tooltip_frame(tooltip_fixture *f) {
         f->ui, 41, (cui_semantic_details){.required = true, .description = cui_string("Default")});
     cui_end_box(f->ui);
     f->frame_children = 0;
-    cui_hover_event_result result = cui_tooltip_present_v1(
-        f->ui, 42, &f->theme, &f->state, f->options, f->presentation,
-        (cui_hover_handler){tooltip_observer, f});
+    cui_hover_event_result result =
+        cui_tooltip_present_v1(f->ui, 42, &f->theme, &f->state, f->options, f->presentation,
+                               (cui_hover_handler){tooltip_observer, f});
     cui_end_box(f->ui);
     cui_draw_list draw = cui_end_frame(f->ui);
     assert(cui_last_error(f->ui) == CUI_OK);
@@ -358,11 +359,11 @@ static cui_rect tooltip_text_bounds(cui_draw_list draw, const char *text, cui_co
 }
 
 static void test_tooltip_composition(void) {
-    tooltip_fixture f = {.ui = cui_create((cui_config){.max_elements = 128}),
-                         .theme = cui_theme_light(),
-                         .options = {.trigger = 41, .viewport = {0, 0, 300, 180}, .gap = 6},
-                         .presentation = {.text = cui_string("Open help"),
-                                          .shortcut = cui_string("Ctrl+H")}};
+    tooltip_fixture f = {
+        .ui = cui_create((cui_config){.max_elements = 128}),
+        .theme = cui_theme_light(),
+        .options = {.trigger = 41, .viewport = {0, 0, 300, 180}, .gap = 6},
+        .presentation = {.text = cui_string("Open help"), .shortcut = cui_string("Ctrl+H")}};
     assert(f.ui && !tooltip_frame(&f).result.control_result);
     cui_focus(f.ui, 41);
     assert(tooltip_frame(&f).result.change_count == 1 && f.calls == 1 && f.last.open);
@@ -412,8 +413,8 @@ static void test_tooltip_composition(void) {
     assert(semantics[0].details.description.length == 10);
     assert(!memcmp(semantics[0].details.description.data, "Help panel", 10));
     assert(!cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
-                                            .accessibility_target = 43,
-                                            .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+                                              .accessibility_target = 43,
+                                              .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
     assert(cui_last_error(f.ui) == CUI_ERROR_INVALID_ACTION);
     cui_clear_error(f.ui);
 
@@ -437,10 +438,246 @@ static void test_tooltip_composition(void) {
     cui_destroy(f.ui);
 }
 
+typedef struct {
+    cui_context *ui;
+    cui_tooltip_group_state_v1 state;
+    cui_tooltip_group_change_v1 last;
+    size_t calls, children;
+    bool child_drawn, activated, reduced_motion, disabled, omit, inert, modal, target_disabled;
+    bool limit_resources;
+    size_t targets;
+} group_fixture;
+
+static void group_child(cui_context *ui, const cui_theme *theme, cui_color foreground, void *user) {
+    group_fixture *f = user;
+    assert(f->state.panel == 42);
+    f->child_drawn = true;
+    f->children++;
+    cui_text(ui, cui_string("Search shortcut"), theme->font_size, foreground);
+}
+
+static void group_change(void *user, const cui_tooltip_group_change_v1 *event) {
+    group_fixture *f = user;
+    assert(f->state.panel == event->panel && f->state.trigger == event->trigger);
+    assert(!event->panel || event->panel != 42 || f->child_drawn);
+    assert(event->event.kind == CUI_COMPONENT_EVENT_LIFECYCLE);
+    assert(event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+    assert(event->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+    assert(event->event.frame_sequence == cui_frame_sequence(f->ui));
+    assert(event->event.target == (event->panel ? event->panel : event->previous_panel));
+    f->last = *event;
+    f->calls++;
+}
+
+static cui_tooltip_group_result_v1 group_frame(group_fixture *f, double now) {
+    cui_theme theme = cui_theme_light();
+    cui_context *ui = f->ui;
+    cui_tooltip_target_v1 targets[] = {
+        {.panel = 42,
+         .hover = options(),
+         .content = {.description = cui_string("Find your work"),
+                     .content = group_child,
+                     .user = f}},
+        {.panel = 44, .hover = options(), .content = {.text = cui_string("Browse files")}}};
+    for (size_t i = 0; i < 2; ++i) {
+        targets[i].hover.trigger = 41 + i * 2;
+        targets[i].hover.width = 120;
+        targets[i].hover.height = 36;
+        targets[i].hover.gap = 8;
+    }
+    assert(cui_begin_frame(ui, 300, 180, .016f));
+    if (f->modal) {
+        assert(cui_begin_focus_scope(ui, 100, true));
+        cui_end_focus_scope(ui);
+    }
+    cui_begin_box(ui, 1, (cui_box){.width = 300, .height = 180, .inert = f->inert});
+    f->activated = false;
+    for (size_t i = 0; i < 2; ++i) {
+        cui_id trigger = targets[i].hover.trigger;
+        cui_begin_absolute_box(ui, trigger, (cui_box){0},
+                               (cui_rect){20 + (float)i * 130, 20, 100, 30});
+        cui_interaction interaction =
+            cui_interact(ui, trigger, CUI_ROLE_BUTTON, cui_string(i ? "Files" : "Search"),
+                         i == 0 && f->target_disabled, false, 0);
+        f->activated |= interaction.activated;
+        cui_end_box(ui);
+    }
+    f->child_drawn = false;
+    size_t before = f->calls;
+    size_t event_count;
+    cui_frame_events(ui, &event_count);
+    const bool was_consumed = event_count && cui_event_consumed(ui, 0);
+    cui_tooltip_group_result_v1 result = {0};
+    if (!f->omit) {
+        if (f->limit_resources)
+            assert(cui_resource_get(ui, 99, 99, 1, NULL, NULL));
+        cui_tooltip_group_options_v1 options = {.now_seconds = now,
+                                                .keyboard_focus = true,
+                                                .disabled = f->disabled,
+                                                .reduced_motion = f->reduced_motion};
+        result = cui_tooltip_group_v1(ui, &theme, &f->state, targets, f->targets, options,
+                                      (cui_tooltip_group_handler_v1){group_change, f});
+        if (result.valid)
+            assert(!cui_tooltip_group_v1(ui, &theme, &f->state, targets, f->targets, options,
+                                         (cui_tooltip_group_handler_v1){group_change, f})
+                        .valid);
+    }
+    assert(f->calls == before + result.change_count);
+    if (event_count)
+        assert(cui_event_consumed(ui, 0) == was_consumed);
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) ==
+           (f->limit_resources && result.panel ? CUI_ERROR_CAPACITY : CUI_OK));
+    if (result.control_result) {
+        size_t count;
+        const cui_semantic *semantics = cui_semantics(ui, &count);
+        assert(count == 3 && semantics[2].id == result.panel);
+        assert(semantics[2].details.parent == result.trigger);
+        const cui_semantic *trigger = &semantics[result.trigger == 41 ? 0 : 1];
+        assert(trigger->details.description.length == semantics[2].name.length);
+        bool painted = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            painted |= cmd->type == CUI_DRAW_RECT &&
+                       !memcmp(&cmd->color, &theme.popover, sizeof(cmd->color));
+        }
+        if (f->reduced_motion)
+            assert(painted);
+    }
+    return result;
+}
+
+static void test_tooltip_group_timing(void) {
+    group_fixture f = {.ui = cui_create((cui_config){.max_elements = 128}), .targets = 2};
+    assert(f.ui && group_frame(&f, 0).valid);
+    move(f.ui, 30, 30);
+    cui_tooltip_group_result_v1 group = group_frame(&f, 1);
+    assert(!group.panel && group.next_wake_seconds == 1.5);
+    group = group_frame(&f, 1.25);
+    assert(!group.panel && group.next_wake_seconds == 1.5 && !cui_needs_redraw(f.ui));
+    move(f.ui, 170, 30);
+    group = group_frame(&f, 1.4);
+    assert(!group.panel && group.next_wake_seconds > 1.8);
+    group = group_frame(&f, group.next_wake_seconds);
+    assert(group.panel == 44 && group.control_result && group.change_count == 1 &&
+           !group.next_wake_seconds && cui_needs_redraw(f.ui));
+    cui_rect entering = cui_bounds(f.ui, 44);
+    assert(group_frame(&f, 2.0).panel == 44 && cui_needs_redraw(f.ui));
+    assert(group_frame(&f, 2.1).panel == 44 && !cui_needs_redraw(f.ui));
+    cui_rect settled = cui_bounds(f.ui, 44);
+    assert(fabsf(entering.y - settled.y - 4) < .1f);
+
+    move(f.ui, 299, 179);
+    group = group_frame(&f, 2.2);
+    assert(group.panel == 44 && group.next_wake_seconds == 2.5 && !group.changed);
+    move(f.ui, 30, 30);
+    group = group_frame(&f, 2.25);
+    assert(group.panel == 42 && group.changed && group.change_count == 1 && f.calls == 2);
+    assert(f.last.previous_panel == 44 && f.last.previous_trigger == 43 && f.last.trigger == 41);
+    assert(cui_bounds(f.ui, 42).x == settled.x && cui_needs_redraw(f.ui));
+    assert(group_frame(&f, 2.35).panel == 42);
+    assert(fabsf(cui_bounds(f.ui, 42).x - (settled.x - 65)) < .1f);
+    assert(group_frame(&f, 2.5).panel == 42 && !cui_needs_redraw(f.ui));
+    assert(cui_bounds(f.ui, 42).x == settled.x - 130);
+
+    move(f.ui, 299, 179);
+    group = group_frame(&f, 2.6);
+    assert(group.panel == 42 && group.next_wake_seconds > 2.6);
+    move(f.ui, 170, 30);
+    group = group_frame(&f, group.next_wake_seconds);
+    assert(!group.panel && group.next_wake_seconds > 3 && group.change_count == 1);
+    assert(f.last.previous_panel == 42 && !f.last.panel && f.children >= 3);
+    f.reduced_motion = true;
+    assert(group_frame(&f, group.next_wake_seconds).panel == 44);
+    assert(!cui_needs_redraw(f.ui));
+    assert(cui_bounds(f.ui, 44).y == settled.y);
+    cui_destroy(f.ui);
+}
+
+static void test_tooltip_group_input_and_lifetime(void) {
+    group_fixture f = {
+        .ui = cui_create((cui_config){.max_elements = 128}), .targets = 2, .reduced_motion = true};
+    assert(f.ui && group_frame(&f, 0).valid);
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+    assert(group_frame(&f, 1).next_wake_seconds == 1.5);
+    assert(group_frame(&f, 1.5).trigger == 41);
+    move(f.ui, 170, 30);
+    assert(group_frame(&f, 1.6).trigger == 43);
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 170, .y = 30}));
+    assert(group_frame(&f, 1.7).changed && !f.last.panel);
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 170, .y = 30}));
+    assert(!group_frame(&f, 2.5).next_wake_seconds && f.activated);
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE,
+                                             .pointer_type = CUI_POINTER_TOUCH,
+                                             .pointer_id = 1,
+                                             .x = 30,
+                                             .y = 30}));
+    assert(!group_frame(&f, 2.6).next_wake_seconds);
+    move(f.ui, 30, 30);
+    assert(group_frame(&f, 3).next_wake_seconds == 3.5);
+    assert(group_frame(&f, 3.5).panel == 42);
+    assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE}));
+    assert(group_frame(&f, 3.6).changed && !f.last.panel);
+    assert(!group_frame(&f, 4.2).next_wake_seconds);
+    move(f.ui, 170, 30);
+    assert(group_frame(&f, 4.5).next_wake_seconds == 5);
+    assert(group_frame(&f, 5).panel == 44);
+    f.targets = 1;
+    assert(group_frame(&f, 5.1).changed && !f.last.panel);
+    move(f.ui, 30, 30);
+    assert(group_frame(&f, 5.2).next_wake_seconds > 5.2);
+    assert(group_frame(&f, 5.8).panel == 42);
+    f.target_disabled = true;
+    assert(group_frame(&f, 5.9).changed && !f.last.panel);
+    f.target_disabled = false;
+    assert(group_frame(&f, 6).next_wake_seconds == 6.5);
+    assert(group_frame(&f, 6.5).panel == 42);
+    assert(!group_frame(&f, 6.4).valid && f.state.panel == 42);
+    assert(!group_frame(&f, NAN).valid && f.state.panel == 42);
+    f.omit = true;
+    assert(!group_frame(&f, 6.8).valid && f.state.panel == 42);
+    f.omit = false;
+    assert(group_frame(&f, 7).next_wake_seconds == 7.5);
+    assert(group_frame(&f, 7.5).panel == 42 && !f.last.previous_panel);
+    f.disabled = true;
+    assert(group_frame(&f, 7.6).changed && !f.last.panel);
+    f.disabled = false;
+    assert(group_frame(&f, 8).next_wake_seconds == 8.5);
+    assert(group_frame(&f, 8.5).panel == 42);
+    f.inert = true;
+    assert(!group_frame(&f, 8.6).valid && f.state.panel == 42);
+    f.inert = false;
+    assert(!group_frame(&f, 9).next_wake_seconds); /* Inert triggers had no hit regions. */
+    cui_tooltip_group_result_v1 resumed = group_frame(&f, 9.1);
+    assert(resumed.next_wake_seconds > 9.1);
+    assert(group_frame(&f, resumed.next_wake_seconds).panel == 42);
+    f.modal = true;
+    assert(group_frame(&f, 9.7).changed && !f.last.panel);
+    cui_destroy(f.ui);
+}
+
+static void test_tooltip_group_capacity(void) {
+    group_fixture f = {.ui = cui_create((cui_config){.max_elements = 128, .max_resources = 1}),
+                       .targets = 2,
+                       .reduced_motion = true,
+                       .limit_resources = true};
+    assert(f.ui && group_frame(&f, 0).valid);
+    move(f.ui, 170, 30);
+    assert(group_frame(&f, 1).next_wake_seconds == 1.5);
+    cui_tooltip_group_result_v1 result = group_frame(&f, 1.5);
+    assert(result.valid && result.changed && result.panel == 44 && !result.control_result);
+    assert(result.change_count == 1 && f.calls == 1 && f.last.panel == 44);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
     test_equivalence();
     test_fallback_and_passive();
     test_protected_measure();
     test_tooltip_composition();
+    test_tooltip_group_timing();
+    test_tooltip_group_input_and_lifetime();
+    test_tooltip_group_capacity();
     return 0;
 }

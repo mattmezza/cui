@@ -152,3 +152,25 @@ Strict Release and ASan/UBSan private-wrapper runs include Base and legacy conte
 regressions; sanitizer checks reuse instrumented Core/software archives. No actual
 visibility/presentation, retained listener, bridge producer or foreign callback is
 claimed.
+
+## Managed Tooltip group
+
+`cui_tooltip_group_v1` uses one caller-owned model for the submitted trigger
+set. It reports an open, replacement, or close once per frame when the
+final panel/trigger pair changes. An optional synchronous `on_change`
+runs after the chosen content has been composed. The lifecycle record is
+copyable and contains the previous and current IDs, UNKNOWN source and the
+eligible frame sequence. A zero current ID denotes closure. Results report
+model identity, actual callback count and panel admission. Reading the
+result never runs a second callback.
+
+The group borrows its array, content and handler userdata only during the
+call. Invalid arguments and duplicate frame submissions leave the model
+untouched. Omission calls no handler and resumption starts a new session.
+Disabling a submitted group or removing an active target can report a
+close. Protected scopes are silent. The group observes eligible pointer
+press and Escape events without consuming or rerouting either. Use one
+result or callback path for each app side effect.
+
+See the [C example and scheduling instructions](CONTENT.md#coordinate-tooltips-for-a-set-of-controls)
+and the [coverage and timing checkpoint](design/TOOLTIP_GROUP_V1.md).

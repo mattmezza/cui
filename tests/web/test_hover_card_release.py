@@ -285,13 +285,50 @@ def main():
             page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Keyboard help for this workspace")''')
             assert target.get_attribute('aria-description') is None
 
+            # One managed panel, with a scheduled dwell and immediate handoff.
+            page.mouse.move(**outside())
+            page.locator('#tooltip-preview').select_option('3')
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Files")''')
+            compile_usage(page.locator('#snippet').inner_text())
+            page.emulate_media(reduced_motion='reduce')
+            page.wait_for_function('cuiGallery.renderedReducedMotion')
+            page.mouse.move(**point('Search'))
+            page.wait_for_function('cuiGallery.exports.gallery_next_wake()>0')
+            assert bounds('Find your work') is None
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Find your work")?.[3]>15''')
+            search = page.get_by_role('button', name='Search', exact=True)
+            files = page.get_by_role('button', name='Files', exact=True)
+            assert search.get_attribute('aria-description') == 'Find your work'
+            page.mouse.move(**point('Files'))
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Browse files")?.[3]>15''')
+            assert bounds('Find your work') is None
+            assert search.get_attribute('aria-description') is None
+            assert files.get_attribute('aria-description') == 'Browse files'
+            assert page.evaluate('cuiGallery.exports.gallery_next_wake()') == 0
+            page.mouse.move(**outside())
+            page.wait_for_function('cuiGallery.exports.gallery_next_wake()>0')
+            assert bounds('Browse files') is not None
+            page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Browse files")''')
+
+            t = {'id': 4, **point('Search')}
+            touch('touchStart', [t])
+            touch('touchEnd', [])
+            assert page.evaluate('cuiGallery.exports.gallery_next_wake()') == 0
+            assert bounds('Find your work') is None and bounds('Browse files') is None
+            canvas.focus()
+            page.keyboard.press('Tab')
+            page.wait_for_function('cuiGallery.exports.gallery_next_wake()>0')
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Browse files")?.[3]>15''')
+            page.keyboard.press('Escape')
+            page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Browse files")''')
+
             page.evaluate('location.hash="HoverCard"')
             page.wait_for_function('cuiGallery.renderedComponent==="HoverCard"')
             wait_open(False)
             assert bounds('Profile details') is None
             assert not errors, errors
             browser.close()
-            print('PASS: actual WASM HoverCard policies, live content fit, eight anchors, edge clamping, composable Tooltip and route cleanup')
+            print('PASS: actual WASM HoverCard policies and anchors, composable and managed Tooltip, and route cleanup')
     finally:
         server.shutdown()
         server.server_close()

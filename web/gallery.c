@@ -1930,9 +1930,38 @@ static void conversation_row(cui_context *context, cui_id id, size_t index, void
     cui_message(context, id, &current_theme, options);
 }
 static cui_hover_state tooltip_state, card_state;
+static cui_tooltip_group_state_v1 tooltip_group;
 static int tooltip_preview;
 void gallery_tooltip_preview(int preview) {
-    tooltip_preview = preview >= 0 && preview <= 2 ? preview : 0;
+    int next = preview >= 0 && preview <= 3 ? preview : 0;
+    if ((next == 3) != (tooltip_preview == 3)) {
+        tooltip_state = (cui_hover_state){0};
+        tooltip_group = (cui_tooltip_group_state_v1){0};
+    }
+    tooltip_preview = next;
+}
+static double gallery_tooltip_group(cui_context *ui, const cui_theme *theme, cui_rect viewport,
+                                    bool disabled) {
+    cui_id search = cui_id_from(ui, "search-action"), files = cui_id_from(ui, "files-action");
+    cui_begin_box(ui, 0, (cui_box){.row = true, .gap = theme->gap});
+    cui_button(ui, search, theme, cui_string("Search"), disabled);
+    cui_button(ui, files, theme, cui_string("Files"), disabled);
+    cui_end_box(ui);
+    cui_tooltip_target_v1 targets[] = {
+        {.panel = cui_id_from(ui, "search-hint"),
+         .hover = {.trigger = search, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Find your work"), .shortcut = cui_string("Ctrl+K")}},
+        {.panel = cui_id_from(ui, "files-hint"),
+         .hover = {.trigger = files, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Browse files"), .shortcut = cui_string("Ctrl+O")}}};
+    cui_tooltip_group_result_v1 result =
+        cui_tooltip_group_v1(ui, theme, &tooltip_group, targets, 2,
+                             (cui_tooltip_group_options_v1){.now_seconds = host_seconds,
+                                                            .keyboard_focus = true,
+                                                            .disabled = disabled,
+                                                            .reduced_motion = reduced_motion},
+                             (cui_tooltip_group_handler_v1){0});
+    return result.next_wake_seconds;
 }
 static void gallery_tooltip_content(cui_context *ui, const cui_theme *theme, cui_color foreground,
                                     void *user) {
@@ -4045,8 +4074,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     if (design_spacing >= 0)
         t.gap = cui_space(design_spacing);
     if (previous_story != story) {
-        if (previous_story == 23)
+        if (previous_story == 23) {
             tooltip_state = (cui_hover_state){0};
+            tooltip_group = (cui_tooltip_group_state_v1){0};
+        }
         if (previous_story == 24)
             gallery_card_reset();
         if (previous_story == 78)
@@ -6371,6 +6402,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 23:
     case 24: {
+        if (story == 23 && tooltip_preview == 3) {
+            next_wake = gallery_tooltip_group(ui, &t, (cui_rect){0, 0, width, height}, disabled);
+            break;
+        }
         cui_id trigger = cui_id_from(ui, "hover-trigger");
         bool edge = story == 24 && card_view == CARD_EDGE;
         if (edge)
@@ -6419,8 +6454,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                   : card_appearance    ? CUI_POPOVER_APPEARANCE_SOURCE
                                                        : CUI_POPOVER_APPEARANCE_LEGACY,
                     .anchored = card_anchor != 0,
-                    .anchor = card_anchor ? (cui_popover_anchor)(card_anchor - 1)
-                                          : CUI_POPOVER_TOP_LEFT};
+                    .anchor =
+                        card_anchor ? (cui_popover_anchor)(card_anchor - 1) : CUI_POPOVER_TOP_LEFT};
                 if (card_appearance == 3) {
                     presentation.panel = (cui_popover_refinement){
                         .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |

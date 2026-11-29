@@ -65,8 +65,52 @@ typedef struct {
  * Submit content only during its borrowed callback. No begin/end to balance.
  * Observer sees the final model after content; same lifecycle contract above. */
 cui_hover_event_result cui_tooltip_present_v1(cui_context *, cui_id, const cui_theme *,
-                                             cui_hover_state *, cui_hover_options,
-                                             cui_tooltip_presentation_v1, cui_hover_handler);
+                                              cui_hover_state *, cui_hover_options,
+                                              cui_tooltip_presentation_v1, cui_hover_handler);
+
+typedef struct {
+    cui_id panel;
+    cui_hover_options hover; /* The group owns timing and ignores dt/open_delay/close_delay. */
+    cui_tooltip_presentation_v1 content;
+} cui_tooltip_target_v1;
+/* Zero-initialize and dedicate to one CUI context/group. Treat fields as private. */
+typedef struct {
+    uint64_t frame;
+    cui_id panel, trigger, waiting_panel, waiting_trigger, suppressed_trigger;
+    double now_seconds, show_at, hide_at, motion_start;
+    float switch_dx;
+    unsigned motion;
+} cui_tooltip_group_state_v1;
+typedef struct {
+    double now_seconds; /* Nonnegative monotonic host clock; same domain as the returned wake. */
+    bool keyboard_focus, disabled, reduced_motion;
+} cui_tooltip_group_options_v1;
+typedef struct {
+    cui_component_event_metadata event; /* LIFECYCLE, UNKNOWN with the current frame only. */
+    cui_id previous_panel, previous_trigger, panel, trigger;
+} cui_tooltip_group_change_v1;
+typedef void (*cui_tooltip_group_fn_v1)(void *user, const cui_tooltip_group_change_v1 *);
+typedef struct {
+    cui_tooltip_group_fn_v1 on_change;
+    void *user;
+} cui_tooltip_group_handler_v1;
+typedef struct {
+    bool valid, control_result, changed;
+    cui_id panel, trigger; /* Model identity, even if a capacity limit prevents composition. */
+    size_t change_count;
+    double next_wake_seconds; /* Zero for no timed wake; motion uses cui_needs_redraw. */
+} cui_tooltip_group_result_v1;
+/* Submit once per frame after the enabled named triggers in one input scope.
+ * Use distinct panel and trigger IDs. Targets and callbacks are borrowed through
+ * submission. One optional final transition runs after composition. A replacement
+ * is a single transition. Omission resets pending and active state on resumption.
+ * An empty list closes the group. Frames in protected scopes are observationally
+ * silent. Pointer input remains available to its original receiver. */
+cui_tooltip_group_result_v1 cui_tooltip_group_v1(cui_context *, const cui_theme *,
+                                                 cui_tooltip_group_state_v1 *,
+                                                 const cui_tooltip_target_v1 *, size_t count,
+                                                 cui_tooltip_group_options_v1,
+                                                 cui_tooltip_group_handler_v1);
 #ifdef __cplusplus
 }
 #endif

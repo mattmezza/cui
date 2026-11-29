@@ -57,6 +57,33 @@ ${begin}
 }
 
 export function tooltipUsage(mode) {
+ if(mode===3)return `#include "cui/cui_components.h"
+#include "cui/cui_hover_events.h"
+
+/* Retain a zero-initialized group per window.
+ * Schedule the returned nonzero deadline on the same host clock. */
+double draw_tooltips(cui_context *ui, const cui_theme *theme,
+                     cui_tooltip_group_state_v1 *group, cui_rect viewport,
+                     double now_seconds, bool reduced_motion, bool disabled) {
+    cui_id search = cui_id_from(ui, "search-action"), files = cui_id_from(ui, "files-action");
+    cui_begin_box(ui, 0, (cui_box){.row = true, .gap = theme->gap});
+    cui_button(ui, search, theme, cui_string("Search"), disabled);
+    cui_button(ui, files, theme, cui_string("Files"), disabled);
+    cui_end_box(ui);
+
+    cui_tooltip_target_v1 targets[] = {
+        {.panel = cui_id_from(ui, "search-hint"),
+         .hover = {.trigger = search, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Find your work"), .shortcut = cui_string("Ctrl+K")}},
+        {.panel = cui_id_from(ui, "files-hint"),
+         .hover = {.trigger = files, .viewport = viewport, .side = CUI_POPUP_BELOW, .gap = 8},
+         .content = {.text = cui_string("Browse files"), .shortcut = cui_string("Ctrl+O")}}};
+    return cui_tooltip_group_v1(ui, theme, group, targets, 2,
+        (cui_tooltip_group_options_v1){.now_seconds = now_seconds, .keyboard_focus = true,
+                                      .disabled = disabled, .reduced_motion = reduced_motion},
+        (cui_tooltip_group_handler_v1){0}).next_wake_seconds;
+}
+`;
  return `#include "cui/cui_components.h"
 #include "cui/cui_hover_events.h"
 ${mode===2 ? `

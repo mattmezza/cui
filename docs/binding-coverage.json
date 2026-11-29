@@ -613,7 +613,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The fit-aware Tooltip presentation, literal shortcuts, passive custom content and synchronous lifecycle observer are exposed in immediate C."
+        "Fit-aware Tooltip presentation, literal shortcuts, passive custom content and synchronous lifecycle observers are exposed in immediate C.",
+        "Managed Tooltip groups and their lifecycle observer are specific to immediate C."
       ]
     },
     {

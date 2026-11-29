@@ -69,7 +69,7 @@ full-family verification. Each family links its authoritative public header.
 | [Switch](../../include/cui/cui_components.h) | A | [BOOLEAN_EVENTS](../BOOLEAN_EVENTS.md): Base/Styled immutable entry requests; ToggleGroup transitions are separately covered by LIST_EVENTS. |
 | [Tag](../../include/cui/cui_status.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [Toggle](../../include/cui/cui_components.h) | A | [BOOLEAN_EVENTS](../BOOLEAN_EVENTS.md): Base/Styled immutable entry requests; ToggleGroup transitions are separately covered by LIST_EVENTS. |
-| [Tooltip](../../include/cui/cui_content.h) | A | [HOVER_EVENTS](../HOVER_EVENTS.md): Aggregate applied open-model transition, distinct from composition bool; omission retains no listener or synthetic close. |
+| [Tooltip](../../include/cui/cui_content.h) | A | [HOVER_EVENTS](../HOVER_EVENTS.md): Aggregate applied open-model transition, distinct from composition admission. An immediate C group reports one final open, replacement or close per eligible frame. Omission retains no listener and delivers no synthetic close. |
 | [Calendar](../../include/cui/cui_picker.h) | A | [PICKER_EVENTS](../PICKER_EVENTS.md): Aggregate applied dates/RGBA; navigation/latent HSV/popup lifecycle excluded. |
 | [ColorPicker](../../include/cui/cui_picker.h) | A | [PICKER_EVENTS](../PICKER_EVENTS.md): Aggregate applied dates/RGBA; navigation/latent HSV/popup lifecycle excluded. |
 | [Combobox](../../include/cui/cui_choice.h) | A | [COMBOBOX_EVENTS](../COMBOBOX_EVENTS.md): Selection only; query editing and submission are not derived from selection notifications. |

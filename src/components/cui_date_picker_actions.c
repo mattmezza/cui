@@ -17,7 +17,8 @@ cui_date_actions_notify_change(cui_date_picker_actions_result, cui_date_picker_a
 static cui_date_picker_actions_result
 cui_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
                         cui_date_picker_actions_state *s, cui_date_picker_value *v,
-                        cui_date_picker_actions_options o, cui_picker_trigger_format *format) {
+                        cui_date_picker_actions_options o, cui_picker_trigger_format *format,
+                        cui_date_picker_presentation_v1 presentation, bool track_anchor) {
     if (!t || !s)
         return (cui_date_picker_actions_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
@@ -51,19 +52,16 @@ cui_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui
         label = cui_string(text);
     } else if (!label.length)
         label = o.picker.placeholder.length ? o.picker.placeholder : cui_string("Select date");
-    cui_button_paint(ui, trigger, t, label,
-                     (cui_button_options){.variant = CUI_BUTTON_OUTLINE,
-                                          .width = o.picker.width > 0 ? o.picker.width : 240,
-                                          .disabled = o.picker.disabled,
-                                          .icon = cui_string("calendar")});
+    cui_picker_paint_date_button(ui, trigger, t, label, o.picker.width > 0 ? o.picker.width : 240,
+                                 o.picker.disabled, false, presentation);
     if (o.cleanable && cui_date_valid(v->dates.start))
-        cui_button_paint(
-            ui, o.clear_id, t, o.clear_label,
-            (cui_button_options){.variant = CUI_BUTTON_OUTLINE, .disabled = o.picker.disabled});
+        cui_picker_paint_date_button(ui, o.clear_id, t, o.clear_label, 0, o.picker.disabled, true,
+                                     presentation);
     if (!s->picker.overlay.open)
         return r;
-    cui_popup_result placement = cui_popup_place(cui_bounds(ui, trigger), (cui_size){width, height},
-                                                 o.picker.viewport, CUI_POPUP_BELOW, 4);
+    cui_rect anchor = cui_bounds(ui, trigger);
+    cui_popup_result placement =
+        cui_popup_place(anchor, (cui_size){width, height}, o.picker.viewport, CUI_POPUP_BELOW, 4);
     cui_overlay_set_bounds(&s->picker.overlay, placement.bounds);
     if (!cui_overlay_begin(ui, &s->picker.overlay))
         return r;
@@ -76,6 +74,8 @@ cui_date_actions_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui
                                .align_y = CUI_ALIGN_CENTER,
                                .clip = true},
                      placement.bounds, 100);
+    if (track_anchor)
+        cui_picker_watch_date_anchor(ui, trigger, anchor);
     cui_calendar_options child = o.picker.calendar;
     child.range = s->calendar_value.shape == CUI_DATE_PICKER_RANGE;
     child.disabled = child.disabled || o.picker.disabled;
@@ -109,7 +109,32 @@ cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id t
                                                        cui_date_picker_actions_state *s,
                                                        cui_date_picker_value *v,
                                                        cui_date_picker_actions_options o) {
-    return cui_date_actions_styled(ui, trigger, t, name, s, v, o, NULL);
+    return cui_date_actions_styled(ui, trigger, t, name, s, v, o, NULL,
+                                   (cui_date_picker_presentation_v1){0}, false);
+}
+static cui_date_picker_actions_event_result cui_date_picker_actions_present_common(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+    cui_date_picker_actions_options options, cui_date_picker_presentation_v1 presentation,
+    cui_date_picker_actions_handler handler, bool track_anchor) {
+    if (!value)
+        return (cui_date_picker_actions_event_result){0};
+    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_picker_value previous = *value;
+    cui_picker_trigger_format format = {.pattern = presentation.pattern};
+    cui_date_picker_actions_result control =
+        cui_date_actions_styled(ui, trigger, theme, name, s, value, options,
+                                format.pattern.length ? &format : NULL, presentation, track_anchor);
+    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
+}
+
+cui_date_picker_actions_event_result cui_date_picker_actions_present_v1(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+    cui_date_picker_actions_options options, cui_date_picker_presentation_v1 presentation,
+    cui_date_picker_actions_handler handler) {
+    return cui_date_picker_actions_present_common(ui, trigger, theme, name, s, value, options,
+                                                  presentation, handler, true);
 }
 cui_date_picker_actions_event_result
 cui_date_picker_actions_present(cui_context *ui, cui_id trigger, const cui_theme *theme,
@@ -117,15 +142,11 @@ cui_date_picker_actions_present(cui_context *ui, cui_id trigger, const cui_theme
                                 cui_date_picker_value *value,
                                 cui_date_picker_actions_options options, cui_str pattern,
                                 cui_date_picker_actions_handler handler) {
-    if (!value)
-        return (cui_date_picker_actions_event_result){0};
-    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
-    cui_date_picker_value previous = *value;
-    cui_picker_trigger_format format = {.pattern = pattern};
-    cui_date_picker_actions_result control = cui_date_actions_styled(
-        ui, trigger, theme, name, s, value, options, pattern.length ? &format : NULL);
-    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
+    return cui_date_picker_actions_present_common(
+        ui, trigger, theme, name, s, value, options,
+        (cui_date_picker_presentation_v1){.pattern = pattern}, handler, false);
 }
+
 cui_date_picker_actions_event_result cui_date_picker_actions_events(
     cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
     cui_date_picker_actions_state *s, cui_date_picker_value *value,

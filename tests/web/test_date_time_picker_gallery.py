@@ -76,16 +76,16 @@ def main():
                 def snippet(seconds, twelve, clear, locale='EN_US'):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_time_picker.h"' in code
-                    assert 'cui_date_time_picker_events(' in code
+                    assert 'cui_date_time_picker_present_v1(' in code
                     assert ('CUI_DATE_TIME_SECOND' if seconds else 'CUI_DATE_TIME_MINUTE') in code
                     assert f'.twelve_hour = {str(twelve).lower()}' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
                     assert f'CUI_DATE_LOCALE_{locale}' in code
                     copy_snippet(code)
 
-                assert 'cui_date_picker_ex(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
                 a.configure('date-display-pattern', 1)
-                pattern_display('Date', '12 Oct 2026', 'cui_date_picker_present', '%d %b %Y')
+                pattern_display('Date', '12 Oct 2026', 'cui_date_picker_present_v1', '%d %b %Y')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
                 a.configure('date-display-pattern', 0)
                 absent('Include seconds'); absent('12-hour clock')
@@ -122,7 +122,7 @@ def main():
                 a.page.keyboard.press('Escape')
                 a.configure('date-display-pattern', 2)
                 pattern_display('Date and time', 'October 12, 2026 · 09:45:59 PM',
-                                'cui_date_time_picker_present', '%B %d, %Y · %I:%M:%S %p')
+                                'cui_date_time_picker_present_v1', '%B %d, %Y · %I:%M:%S %p')
                 changes(5)
                 a.configure('date-display-pattern', 0)
                 click('Date and time')
@@ -156,7 +156,7 @@ def main():
                 click('Date and time'); absent('Second'); absent('AM/PM')
                 a.page.keyboard.press('Escape')
                 click('Date + time', 2)
-                assert 'cui_date_picker_ex(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
                 a.target('11/05/2026', 1); absent('Include seconds')
                 click('Date + time', 2)
                 value(20261105, 93000)
@@ -184,7 +184,7 @@ def main():
                 a.configure('date-display-pattern', 1)
                 click('Date'); click('Review day')
                 value(20261218, 93000)
-                pattern_display('Date', '18 déc. 2026', 'cui_date_picker_actions_present', '%d %b %Y')
+                pattern_display('Date', '18 déc. 2026', 'cui_date_picker_actions_present_v1', '%d %b %Y')
                 assert 'Date changes: 1' in a.texts()
                 a.configure('date-display-pattern', 0)
                 click('Date + time', 2)
@@ -192,7 +192,7 @@ def main():
                 click('Date and time'); click('Launch day')
                 value(20261105, 93000)
                 click('Date + time', 2)
-                assert 'cui_date_picker_actions_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_actions_present_v1(' in a.page.locator('#snippet').inner_text()
                 a.target('05/11/2026', 1); absent('Include seconds')
                 click('Date + time', 2); click('Date and time'); modal(1)
                 a.route('Button'); modal(0)

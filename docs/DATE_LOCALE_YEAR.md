@@ -120,6 +120,48 @@ the existing contracts. Retained C and language builders have no pattern
 setter. The gallery's **Date display format** control generates C code
 for the active date-only or DateTime mode.
 
+## Set the trigger size and appearance
+
+Use `cui_date_picker_present_v1` with a `cui_date_picker_presentation_v1` record.
+Take the same record to `cui_date_picker_actions_present_v1` for presets and clear,
+or to `cui_date_time_picker_present_v1` for a civil date and time.
+
+```c
+#include "cui/cui_picker_events.h"
+
+/* Initialize state once with cui_date_picker_init. */
+void render_departure(cui_context *ui, const cui_theme *theme, cui_id id,
+                      cui_date_picker_state *state, cui_date_selection *selection,
+                      cui_rect viewport) {
+    cui_date_picker_present_v1(
+        ui, id, theme, cui_string("Departure"), state, selection,
+        (cui_date_picker_options){.viewport = viewport, .width = 200,
+            .calendar = {.cell_size = 28, .locale = cui_date_locale_builtin(CUI_DATE_LOCALE_FR)}},
+        (cui_date_picker_calendar_options){0},
+        (cui_date_picker_presentation_v1){.pattern = cui_string("%d %b %Y"),
+            .design_size = CUI_DESIGN_SM, .minimal = true},
+        (cui_date_selection_handler){0});
+}
+```
+
+The shared design scale controls the trigger and the optional clear button.
+`CUI_DESIGN_INHERIT` keeps the original control metrics. `minimal` uses Ghost
+paint with an unfilled resting surface and themed hover/press feedback. Use
+`hide_focus_ring` when the surrounding UI already draws a keyboard focus
+indicator. With a zero-initialized record, the picker retains its Outline
+paint and focus indicator. `picker.width` still controls the trigger width.
+
+The popup follows its own options. For example, set `calendar.cell_size`
+for roomier day targets. Time segments and preset buttons retain their usual
+sizing. If an open picker's trigger moves or changes size, the V1 presentation
+requests a follow-up frame to place the popup at the new bounds. Appearance
+does not change keyboard focus, selection
+notifications or the borrow lifetime of the pattern. The gallery exposes
+**Design size** and **DatePicker trigger appearance** and copies the active C
+configuration. The V1 presentation is available in immediate C. Base continues
+to accept caller-authored trigger paint. Retained C and language builders omit
+the presentation record.
+
 ## Interaction, constraints and focus
 
 Year and month cells use stable `cui_calendar_year_id()` and

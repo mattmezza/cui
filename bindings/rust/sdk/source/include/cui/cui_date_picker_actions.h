@@ -131,6 +131,11 @@ cui_date_picker_actions_present(cui_context *, cui_id trigger, const cui_theme *
                                 cui_date_picker_actions_state *, cui_date_picker_value *,
                                 cui_date_picker_actions_options, cui_str pattern,
                                 cui_date_picker_actions_handler);
+cui_date_picker_actions_event_result
+cui_date_picker_actions_present_v1(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                                   cui_date_picker_actions_state *, cui_date_picker_value *,
+                                   cui_date_picker_actions_options, cui_date_picker_presentation_v1,
+                                   cui_date_picker_actions_handler);
 
 #ifdef __cplusplus
 }

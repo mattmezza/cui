@@ -5262,7 +5262,7 @@
       },
       "limitations": [
         "Bounded Gregorian popup, locale/custom-label formatting, live bounds/disabled policy, keyboard/AT semantics and legacy close/focus are tested. Additive Calendar presentation/behavior forwarding is native/WASI-tested; zero extension preserves legacy defaults, pass ordering and late-error bool. Actual desktop/touch browser checks cover the month menu, neighboring-date selection, Escape and disabled trigger. Other behavior policies lack comprehensive browser coverage; language builders omit the extensions.",
-        "Editable date masks, parsing typed dates, date-time range editing, responsive scrolling and arbitrary styling remain pending. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Open/close lifecycle and full source event semantics remain open.",
+        "Editable date masks, parsing typed dates, date-time range editing, responsive scrolling and arbitrary styling remain pending. Immediate C supports a shared design size, minimal paint and a focus-ring override for the trigger and clear button. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Open/close lifecycle and full source event semantics remain open.",
         "Opt-in date-only presets and clear/Delete actions have native and WASI coverage with separate retained Calendar selection, bounded identities and stale-target protection. Existing partial-range behavior and modal outside-clear restrictions are documented. A typed C observer copies outer dates and shape once per changed submission. Actual desktop and touch browser checks cover preset and clear notifications, same-value silence, disabled popup and copyable C usage. Language builders omit these extensions. See docs/DATE_PICKER_ACTIONS.md.",
         "Optional separate single-date time model and Base/Styled facade have native/WASI coverage for sync/drafts/defaults, ordered changed-day versus same-day confirmation, retained-child divergence, presets/clear, disabled routing and software popup geometry. Source changes are coalesced, TimeField uses net phase change, and Calendar/time/actions do not globally interleave. Headless Chromium desktop/CDP touch checks cover the opt-in WASM DateTime story, actual segment drafts, precision/period controls, date confirmation, clear/Delete, presets, locale, disabled and mode transfer with compiled copied snippets. No date-time range/timezone/arbitrary format parser, bindings, broad browser matrix, live-AT or GPU proof; see docs/DATE_TIME_PICKER.md."
       ],
@@ -5398,6 +5398,18 @@
             "docs/DATE_LOCALE_YEAR.md"
           ],
           "scope": "C pure formatting and Styled DatePicker, preset/clear and DateTime triggers. Bounded UTF-8 patterns preserve typed selection events. The gallery verifies short and full patterns, browser descriptions and copyable C with emulated mouse and touch. Typed entry, foreign builders and physical assistive technology remain open."
+        },
+        {
+          "name": "shared trigger size, minimal appearance and keyboard focus indicator",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_date_time_picker_styled.c",
+            "tests/web/test_date_picker_presentation_gallery.py",
+            "tests/web/test_date_picker_actions_gallery.py",
+            "tests/web/test_date_time_picker_gallery.py",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "All three immediate Styled C pickers accept the same display pattern and design size, Outline or Ghost appearance, and focus-ring choice. Trigger and clear button share the treatment. Browser previews change sizes while preserving the popup and selection. Calendar, presets and segmented time use independent metrics. Retained styles and arbitrary trigger composition remain separate."
         }
       ],
       "upstream_doc": {

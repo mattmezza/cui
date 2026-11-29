@@ -3,6 +3,7 @@
 #include "../../src/components/cui_picker_paint_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_date_time_picker.h"
+#include "cui/cui_picker_events.h"
 #include "cui/cui_software.h"
 #include "date_semantic_details.h"
 #include <math.h>
@@ -278,6 +279,85 @@ static void styled_observer(void) {
     cui_destroy(f.ui);
     cui_destroy(old.ui);
 }
+static bool trigger_border(cui_draw_list draw, cui_rect bounds, cui_color color) {
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_BORDER && cmd->bounds.x == bounds.x &&
+            cmd->bounds.y == bounds.y && cmd->bounds.w == bounds.w && cmd->bounds.h == bounds.h &&
+            cmd->color.r == color.r && cmd->color.g == color.g && cmd->color.b == color.b &&
+            cmd->color.a == color.a)
+            return true;
+    }
+    return false;
+}
+static void styled_trigger_presentation(void) {
+    for (unsigned mode = 0; mode < 3; ++mode) {
+        fixture f;
+        create(&f);
+        f.theme.focus = (cui_color){31, 82, 216, 255};
+        cui_date_picker_state simple;
+        cui_date_picker_actions_state actions;
+        cui_date_picker_init(&simple, 32, f.v.date);
+        cui_date_picker_actions_init(&actions, 32, f.v.date);
+        cui_date_picker_value value = {.dates = {.start = f.v.date}};
+        cui_date_picker_presentation_v1 style = {.pattern = cui_string("%d %b %Y")};
+        cui_date_picker_actions_options options = {
+            .picker = f.o.picker, .cleanable = true, .clear_id = 33, .clear_label = {"Clear", 5}};
+        bool *open = mode == 0   ? &simple.overlay.open
+                     : mode == 1 ? &actions.picker.overlay.open
+                                 : &f.s.actions.picker.overlay.open;
+        for (unsigned step = 0; step < 7; ++step) {
+            if (step == 1) {
+                style.design_size = CUI_DESIGN_XS;
+                style.minimal = true;
+            } else if (step == 2) {
+                style.design_size = CUI_DESIGN_LG;
+                CHECK(cui_queue_event(f.ui,
+                                      (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_TAB}));
+            } else if (step == 3)
+                style.hide_focus_ring = true;
+            else if (step == 4)
+                CHECK(cui_queue_accessibility_action(f.ui, 31, CUI_ACCESSIBILITY_ACTIVATE));
+            else if (step == 5)
+                style.design_size = CUI_DESIGN_2XL;
+            CHECK(cui_begin_frame(f.ui, 1000, 800, .016f));
+            if (mode == 0)
+                (void)cui_date_picker_present_v1(f.ui, 31, &f.theme, cui_string("Appointment"),
+                                                 &simple, &value.dates, f.o.picker,
+                                                 (cui_date_picker_calendar_options){0}, style,
+                                                 (cui_date_selection_handler){0});
+            else if (mode == 1)
+                CHECK(cui_date_picker_actions_present_v1(
+                          f.ui, 31, &f.theme, cui_string("Appointment"), &actions, &value, options,
+                          style, (cui_date_picker_actions_handler){0})
+                          .control.valid);
+            else
+                CHECK(cui_date_time_picker_present_v1(f.ui, 31, &f.theme, cui_string("Appointment"),
+                                                      &f.s, &f.v, f.o, style,
+                                                      (cui_date_time_picker_handler){observe, &f})
+                          .control.valid);
+            f.draw = cui_end_frame(f.ui);
+            CHECK(cui_last_error(f.ui) == CUI_OK && *open == (step >= 4) && !f.calls);
+            cui_rect bounds = cui_bounds(f.ui, 31);
+            float expected_height = step >= 5 ? 56 : step >= 2 ? 40 : step == 1 ? 20 : 32;
+            CHECK(bounds.w == 240 && bounds.h == expected_height);
+            if (mode)
+                CHECK(cui_bounds(f.ui, 33).h == expected_height);
+            if (step == 0 || step == 1)
+                CHECK(trigger_border(f.draw, bounds, f.theme.border) == (step == 0));
+            if (step == 2 || step == 3) {
+                CHECK(cui_focused(f.ui) == 31);
+                CHECK(trigger_border(f.draw, bounds, f.theme.focus) == (step == 2));
+            }
+            if (step >= 5) {
+                float placed = cui_bounds(f.ui, 32).y;
+                CHECK(placed == bounds.y + (step == 5 ? 40 : 56) + 4);
+                CHECK(cui_needs_redraw(f.ui) == (step == 5));
+            }
+        }
+        cui_destroy(f.ui);
+    }
+}
 static void legacy_time_equivalence(void) {
     fixture a, b;
     create(&a);
@@ -360,6 +440,7 @@ int main(void) {
     supported_metrics();
     interactions();
     styled_observer();
+    styled_trigger_presentation();
     legacy_time_equivalence();
     printf("PASS: %u Styled DateTime assertions\n", checks);
     return 0;

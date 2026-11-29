@@ -56,7 +56,7 @@ def main():
                 def copy_compile(clear):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_picker_actions.h"' in code
-                    assert 'cui_date_picker_actions_events(' in code
+                    assert 'cui_date_picker_actions_present_v1(' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
                     assert ('CUI_DATE_PICKER_DELETE_SCOPE' if clear else 'CUI_DATE_PICKER_DELETE_OFF') in code
                     a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
@@ -67,8 +67,7 @@ def main():
                                     '-I', str(root / 'include'), '-x', 'c', '-fsyntax-only', '-'],
                                    input=code, text=True, check=True, capture_output=True)
 
-                # Default story still uses the legacy API, without action targets.
-                assert 'cui_date_picker_ex(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 absent('Clear date')
                 click('10/12/2026')
@@ -93,6 +92,13 @@ def main():
                 value(20261105)  # Delete policy remains OFF until explicitly enabled.
                 changes(1)
                 click('Clear button and Delete', 2)
+                a.configure('design-size', 14)
+                clear = a.target('Clear date', 1)['f']
+                assert clear[4] == 264
+                assert clear[2] + clear[4] < a.page.locator('canvas').bounding_box()['height']
+                a.configure('design-size', 6)
+                assert a.target('Clear date', 1)['f'][4] == 48
+                assert a.target('11/05/2026', 1)['f'][4] == 48
                 copy_compile(True)
                 assert a.target('Clear date', 1)['f'][5] == 0
                 click('Clear date')
@@ -136,7 +142,7 @@ def main():
                 absent('Clear date')
                 click('Date-only actions', 2)
                 value(20261105)
-                assert 'cui_date_picker_ex(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_v1(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 click('11/05/2026')
                 absent('Launch day')

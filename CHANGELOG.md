@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- All three immediate C DatePicker variants and the WASM preview support
+  named trigger sizes and a minimal appearance. C also supports custom focus
+  indicator ownership. Existing date formatting and typed observers compose
+  with the new presentation options.
+
 - Immediate C DatePicker delivers typed final changes with Calendar forwarding,
   presets and clear. Date-only actions include the previous and final single or
   range shape. The WASM gallery shows when the action callback runs.

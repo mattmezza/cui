@@ -101,6 +101,11 @@ cui_date_time_picker_present(cui_context *, cui_id trigger, const cui_theme *, c
                              cui_date_time_picker_state *, cui_date_time_value *,
                              cui_date_time_picker_options, cui_str pattern,
                              cui_date_time_picker_handler);
+cui_date_time_picker_event_result
+cui_date_time_picker_present_v1(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                                cui_date_time_picker_state *, cui_date_time_value *,
+                                cui_date_time_picker_options, cui_date_picker_presentation_v1,
+                                cui_date_time_picker_handler);
 /* Inside caller's one open popup scope AFTER Base reduction: semantics only.
  * Submit Calendar separately. Neither helper reduces input or begins a scope. */
 void cui_date_time_picker_submit_time(cui_context *, cui_id time, cui_date_time_picker_state *,

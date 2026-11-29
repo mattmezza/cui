@@ -106,6 +106,14 @@ typedef struct {
     bool disabled;
     float width;
 } cui_date_picker_options;
+/* Shared Styled trigger and clear-button presentation. Zero keeps the
+ * original paint and size. Pattern text is borrowed only for submission.
+ * Calendar cells, time segments and presets have independent sizing. */
+typedef struct {
+    cui_str pattern;
+    cui_design_size design_size;
+    bool minimal, hide_focus_ring;
+} cui_date_picker_presentation_v1;
 void cui_date_picker_init(cui_date_picker_state *, cui_id popup, cui_date initial);
 /* Base submits trigger semantics and updates dismissal/toggle; layout is caller-owned. */
 void cui_base_date_picker_trigger(cui_context *, cui_id, cui_str, cui_date_picker_state *,

@@ -22,6 +22,22 @@ visible date formatting and accessible trigger names intact. Keep all existing
 signatures and types. Legacy entry points delegate with the previous pattern
 and default chrome. Avoid a full Button options override, which includes
 interaction ownership and callback slots already managed by the picker.
-There are no additional layout passes, callbacks, allocations, retained
-resources or binding options. Base continues to own semantics and accepts
-caller-authored chrome around its existing APIs.
+The browser touch test exposed a stale popup position after resizing an open
+picker. V1 uses a bounded frame-local prepaint observation to request one
+follow-up when the trigger bounds change. It adds no paint commands, persistent
+state, event callbacks, heap allocations or extra layout passes within a frame.
+The old entry points keep their original scheduling. Base continues to own
+semantics and accepts caller-authored chrome around its existing APIs.
+
+## Verification
+
+- Ten focused Linux CTest checks passed under private Xvfb. Tests verify the
+  trigger and clear-button sizes, Outline and focus paint, live placement,
+  quiescence after one follow-up, and the original selection behavior.
+- Four WASI suites passed. The standalone and umbrella C distributions,
+  C++ headers, guide example and generated agent resources passed their checks.
+- Headless Chromium exercised all three pickers with mouse and touch.
+  The gallery keeps the largest clear button reachable, and the long date-time
+  label fits at the default scale on the tested mobile width. The browser
+  compiled the active C examples and confirmed that a restyled open picker
+  still accepts the intended day.

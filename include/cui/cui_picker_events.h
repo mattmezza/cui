@@ -75,6 +75,13 @@ cui_picker_event_result cui_date_picker_present(cui_context *, cui_id trigger, c
                                                 cui_date_selection *, cui_date_picker_options,
                                                 cui_date_picker_calendar_options, cui_str pattern,
                                                 cui_date_selection_handler);
+/* Same value observer and Calendar behavior, with opt-in Styled button paint. */
+cui_picker_event_result cui_date_picker_present_v1(cui_context *, cui_id trigger, const cui_theme *,
+                                                   cui_str name, cui_date_picker_state *,
+                                                   cui_date_selection *, cui_date_picker_options,
+                                                   cui_date_picker_calendar_options,
+                                                   cui_date_picker_presentation_v1,
+                                                   cui_date_selection_handler);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;

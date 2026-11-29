@@ -9,6 +9,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
+from test_questionnaire_progress_gallery import compile_usage
 from test_touch_components import Audit
 
 
@@ -32,6 +33,14 @@ def main():
                     a.page.set_viewport_size({'width': 390, 'height': 844})
                 a.route('DatePicker')
                 a.configure('date-locale', 0)
+                a.configure('design-size', 1)
+                a.configure('date-appearance', 1)
+                trigger = a.target('10/12/2026', 1)
+                assert trigger['f'][4] == 20
+                usage = a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_v1(' in usage
+                assert '.design_size = CUI_DESIGN_XS' in usage and '.minimal = true' in usage
+                compile_usage(usage)
 
                 def click(name):
                     target = a.target(name, 1)
@@ -47,6 +56,9 @@ def main():
                 click('Choose month')
                 click('February')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
+                a.configure('design-size', 5)
+                assert a.target('10/12/2026', 1)['f'][4] == 40
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
                 # Trailing dates are real targets, including the next month's first day.
                 click('03/01/2026')
                 a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===20260301')

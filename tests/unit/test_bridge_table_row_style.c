@@ -20,13 +20,13 @@ static void *test_malloc(size_t size) {
 #undef malloc
 
 static float header_font;
-static cui_rect file_label, docs_label;
+static cui_rect file_label, docs_label, review_label;
 static cui_color docs_color;
 static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_color clear) {
     cui_draw_command boxes[192];
     size_t count = 0;
     header_font = 0;
-    file_label = docs_label = (cui_rect){0};
+    file_label = docs_label = review_label = (cui_rect){0};
     docs_color = (cui_color){0};
     for (size_t i = 0; i < draw->count; ++i) {
         const cui_draw_command *command = &draw->commands[i];
@@ -36,6 +36,8 @@ static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_c
                 header_font = command->font_size;
                 file_label = command->bounds;
             }
+            if (command->text.length == 5 && !memcmp(command->text.data, "Ready", 5))
+                review_label = command->bounds;
             if (command->text.length == 4 && !memcmp(command->text.data, "Docs", 4)) {
                 docs_label = command->bounds;
                 docs_color = command->color;
@@ -292,7 +294,124 @@ static void check_cell_style(cui_bridge_app *app, cui_bridge_node table, cui_bri
     assert(out.border_widths[0] == 3 && out.fields == style.fields);
 }
 
+static void check_composed_cells(cui_bridge_app *app, cui_bridge_node table,
+                                 cui_bridge_node heading, cui_bridge_node name,
+                                 cui_bridge_node docs) {
+    const cui_bridge_node unchanged = {UINT32_MAX, 17};
+    cui_bridge_node slot = unchanged;
+    assert(cui_bridge_table_cell_content_create_v1(app, heading, "wrong-owner", &slot) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_table_cell_content_create_v1(app, docs, "missing-out", NULL) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    fail_allocation = true;
+    assert(cui_bridge_table_cell_content_create_v1(app, docs, "icons-and-text", &slot) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation && slot.slot == unchanged.slot &&
+           slot.generation == unchanged.generation);
+    cui_bridge_node legacy = create(app, docs, CUI_BRIDGE_LABEL, "legacy-child", "Ready");
+    assert(cui_bridge_table_cell_content_create_v1(app, docs, "icons-and-text", &slot) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node extra = unchanged;
+    assert(cui_bridge_table_cell_content_create_v1(app, docs, "duplicate-slot", &extra) ==
+           CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_table_column_style_v1 columns[] = {
+        {.minimum = 40, .grow = 1, .cell_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1},
+        {.minimum = 80, .grow = 1}};
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 2, sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 2) == CUI_BRIDGE_OK);
+    const cui_bridge_table_cell_style_v1 style = {.struct_size = sizeof style,
+                                                  .schema_version = 1,
+                                                  .fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1,
+                                                  .padding = {12, 22, 0, 0}};
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, &style) == CUI_BRIDGE_OK);
+
+    step(app);
+    assert(docs_label.w > 0 && review_label.w == 0);
+    size_t semantics_before;
+    (void)cui_semantics(app->ui, &semantics_before);
+    const cui_id original_id = semantic(app, docs)->id;
+    cui_bridge_node header_slot;
+    assert(cui_bridge_table_cell_content_create_v1(app, name, "heading-content", &header_slot) ==
+           CUI_BRIDGE_OK);
+    (void)create(app, header_slot, CUI_BRIDGE_LABEL, "heading-content-label", "Documents");
+    assert(cui_bridge_set_gap(app, slot, 5) == CUI_BRIDGE_OK);
+    cui_bridge_node badge = create(app, slot, CUI_BRIDGE_BADGE, "review-badge", "OK");
+    cui_bridge_node nested = create(app, slot, CUI_BRIDGE_COLUMN, "review-column", NULL);
+    cui_bridge_node label = create(app, nested, CUI_BRIDGE_LABEL, "review-label", "Ready");
+    assert(cui_bridge_node_create(app, nested, CUI_BRIDGE_BUTTON, "bad-child", &extra) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(extra.slot == unchanged.slot && extra.generation == unchanged.generation);
+    step(app);
+    const cui_bridge_rect cell = bounds(app, docs), content = bounds(app, slot);
+    assert(cell.width == 400 && content.width == cell.width - 34);
+    assert(content.x == cell.x + 12 && content.y == cell.y && content.height == cell.height);
+    assert(bounds(app, badge).x > cell.x + cell.width * .5f);
+    assert(review_label.w > 0 && review_label.x + review_label.w == cell.x + cell.width - 22);
+    assert(docs_label.w == 0 && file_label.w == 0);
+    const cui_semantic *entry = semantic(app, docs);
+    assert(entry && entry->id == original_id && entry->details.column_index == 1);
+    assert(entry->name.length == 4 && !memcmp(entry->name.data, "Docs", 4));
+    assert(semantic_span(app, docs) == 2 && semantic(app, name)->role == CUI_ROLE_COLUMNHEADER);
+    size_t semantics_after;
+    (void)cui_semantics(app->ui, &semantics_after);
+    assert(semantics_after == semantics_before && !semantic(app, badge) && !semantic(app, label));
+    assert(!cui_accessibility_action_supported(app->ui, app->nodes[badge.slot].id,
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_visual_size(app, table, 120, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, docs).width == 120 && bounds(app, slot).width == 86);
+    assert(review_label.x + review_label.w == cell.x + 120 - 22);
+    assert(cui_bridge_node_remove(app, badge) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, nested) == CUI_BRIDGE_OK);
+    step(app);
+    assert(docs_label.w > 0 && review_label.w == 0);
+    assert(cui_bridge_node_remove(app, slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, header_slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, legacy) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_cell_content_create_v1(app, label, "stale", &extra) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_configure_columns_v1(app, table, NULL, 0, sizeof columns[0]) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(file_label.w > 0 && docs_label.w > 0 &&
+           cui_bridge_node_bounds(app, label, &(cui_bridge_rect){0}) == CUI_BRIDGE_STALE_HANDLE);
+}
+
+static void check_composed_capacity(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend = CUI_BRIDGE_BACKEND_NONE,
+                                        .width = 320,
+                                        .height = 240,
+                                        .max_nodes = 5};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node table = create(app, root, CUI_BRIDGE_TABLE, "table", NULL);
+    cui_bridge_node row = create(app, table, CUI_BRIDGE_ITEM, "row", NULL);
+    cui_bridge_node cell = create(app, row, CUI_BRIDGE_ITEM, "cell", "Accessible name");
+    cui_bridge_node placeholder = create(app, root, CUI_BRIDGE_LABEL, "placeholder", "W");
+    cui_bridge_node slot = {0};
+    assert(cui_bridge_table_cell_content_create_v1(app, cell, "content", &slot) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(!slot.slot && !slot.generation);
+    assert(cui_bridge_node_remove(app, placeholder) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_cell_content_create_v1(app, cell, "content", &slot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, slot) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    check_composed_capacity();
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_SDL,
@@ -370,6 +489,7 @@ int main(void) {
                   bridge_rgba_color(style.alternate_rgba));
     check_cell_spans(app, table, heading, name, type, entry);
     check_cell_style(app, table, entry, bridge_rgba_color(style.alternate_rgba));
+    check_composed_cells(app, table, heading, name, entry);
 
     for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
         cui_design_metrics metrics;

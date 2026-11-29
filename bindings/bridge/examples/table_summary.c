@@ -103,6 +103,13 @@ int main(int argc, char **argv) {
         .text_rgba = UINT32_C(0xffffffff),
     };
     require(cui_bridge_table_set_cell_style_v1(app, message, &summary_style));
+    cui_bridge_node summary_content;
+    require(
+        cui_bridge_table_cell_content_create_v1(app, message, "summary-content", &summary_content));
+    require(cui_bridge_set_gap(app, summary_content, 8));
+    require(cui_bridge_set_text_defaults_v1(app, summary_content, 16, UINT32_C(0xffffffff), 1));
+    (void)child(app, summary_content, CUI_BRIDGE_BADGE, "summary-badge", "Review");
+    (void)child(app, summary_content, CUI_BRIDGE_LABEL, "summary-label", "1 of 3 files approved");
 
     if (font)
         status = cui_bridge_run(app, NULL, NULL);
@@ -110,9 +117,11 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect bounds;
         cui_bridge_rect merged;
+        cui_bridge_rect content;
         require(cui_bridge_node_bounds(app, draft, &bounds));
         require(cui_bridge_node_bounds(app, message, &merged));
-        if (bounds.height != 40 || merged.width != 480)
+        require(cui_bridge_node_bounds(app, summary_content, &content));
+        if (bounds.height != 40 || merged.width != 480 || content.width != 460)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

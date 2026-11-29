@@ -99,6 +99,13 @@ def check_table_spans(audit):
     assert heading.get_attribute('aria-colspan') == cell.get_attribute('aria-colspan') == '2'
     assert heading.get_attribute('aria-colindex') == '1'
     assert cell.get_attribute('aria-colindex') == '2'
+    part = audit.target('In review', 28)['f']
+    draws = audit.page.evaluate(PAINT)
+    badge = next(draw['b'] for draw in draws if draw['text'] == 'Queue')
+    label = next(draw['b'] for draw in draws if draw['text'] == 'In review')
+    assert part[1] <= badge[0] < label[0] < part[1] + part[3]
+    assert part[2] <= badge[1] < part[2] + part[4]
+    assert cell.get_by_text('Queue').count() == 0
     assert 'cui_table_begin_cell_spanning_v1' in audit.page.locator('#snippet').text_content()
     audit.configure('table-merged-cells', False)
     assert table.get_by_role('columnheader', name='Name', exact=True).get_attribute('aria-colspan') is None

@@ -632,7 +632,12 @@ if (cui_table_span_width(cell_widths, 2, 0, 2, &span_width) &&
         (cui_table_cell_options){.width = span_width, .height = 32, .header = true,
             .name = cui_string("File details"), .parent = header_id, .row_index = 1,
             .column_index = 1}, 2)) {
+    cui_begin_box(ui, 0, (cui_box){.row = true, .gap = 6,
+        .align_y = CUI_ALIGN_CENTER, .inert = true});
+    cui_badge_label_sized(ui, cui_id_from(ui, "header-badge"), &theme,
+        cui_string("Workspace"), CUI_DESIGN_XS);
     cui_text(ui, cui_string("File details"), theme.font_size, theme.accent_foreground);
+    cui_end_box(ui);
     cui_table_end(ui); /* Merged header */
 }
 cui_table_end(ui); /* Header row */

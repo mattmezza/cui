@@ -786,6 +786,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_cell_style_v1(
  * EMPTY means no override. Errors and EMPTY leave the output unchanged. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_cell_style_v1(
     cui_bridge_app *, cui_bridge_node cell, cui_bridge_table_cell_style_v1 *);
+/* Create one retained Row for the passive contents of a Table cell Item.
+ * Add Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image descendants.
+ * Paint is clipped to the aligned cell content area and is inert. The Item
+ * text remains the accessible name. An empty or removed slot restores the
+ * built-in label. Removing the Item also removes the slot. The app owns the
+ * nodes and keys. Owner thread, between steps. Errors leave out_slot and
+ * the cell unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_cell_content_create_v1(cui_bridge_app *,
+                                                                         cui_bridge_node cell,
+                                                                         const char *key_utf8,
+                                                                         cui_bridge_node *out_slot);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,

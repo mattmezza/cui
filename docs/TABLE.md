@@ -138,8 +138,7 @@ EMPTY for theme defaults. Size controls row height, cell insets and text
 metrics. Inherit restores the 32-pixel row, four-pixel insets and theme text
 size. Set the table width separately with `cui_bridge_set_visual_size`.
 These settings leave the Table's passive semantics and event queue intact.
-Use immediate C for custom cell content and the separate DataTable for
-virtual data and interactive sorting.
+Use the separate DataTable for virtual data and interactive sorting.
 
 ### Set column widths and alignment
 
@@ -196,8 +195,39 @@ cmake --build build --target bridge_table_summary_example
 
 The first run checks geometry headlessly. The native command opens a review
 queue with mixed column widths, a custom header, alternating rows and a
-styled summary cell spanning the full width.
+styled summary cell spanning the full width. The summary contains a Badge
+and a Label.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
+
+### Compose a heading or body cell
+
+Call `cui_bridge_table_cell_content_create_v1` on a retained cell Item.
+The handle it returns is a Row owned by that Item. Set the Item's text to
+the accessible summary and add visible content to the Row.
+
+```c
+cui_bridge_node content, badge, label;
+require(cui_bridge_set_text(app, cell, "1 of 3 files approved"));
+require(cui_bridge_table_cell_content_create_v1(app, cell, "review-summary", &content));
+require(cui_bridge_set_gap(app, content, 8));
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_BADGE, "review-badge", &badge));
+require(cui_bridge_set_text(app, badge, "Review"));
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_LABEL, "review-text", &label));
+require(cui_bridge_set_text(app, label, "1 of 3 files approved"));
+```
+
+Use Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image children.
+Compose within the cell's padding and first column's alignment. The cell
+clips content to its bounds and uses its existing design size for height.
+Style composed text through `cui_bridge_set_text_defaults_v1`. The Item's
+cell text color override still styles the built-in label.
+
+Each cell accepts one content Row. A slot with children replaces the
+built-in label visually. Removing the children or the Row restores it.
+Deleting the cell also deletes that subtree. Content is passive and the
+cell supplies its accessible name. Use the owner thread between steps.
+The complete [review queue](../bindings/bridge/examples/table_summary.c)
+includes a `require` helper that checks each bridge status.
 
 ## Virtual DataTable
 

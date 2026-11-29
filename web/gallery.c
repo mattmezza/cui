@@ -6974,11 +6974,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .header = header,
                                                  .design_size = design_size},
                         span, styled ? &cell_style : NULL)) {
+                    bool review = table_merged_cells && r == 2 && c == 1;
+                    if (review) {
+                        cui_begin_box(
+                            ui, 0,
+                            (cui_box){
+                                .row = true, .gap = 6, .align_y = CUI_ALIGN_CENTER, .inert = true});
+                        (void)cui_badge_label_sized(ui, cui_id_from(ui, "table-review-badge"), &t,
+                                                    cui_string("Queue"), CUI_DESIGN_XS);
+                    }
                     if (scaled)
                         cui_text_with_line_height(ui, label, metrics.font_size, cell_foreground,
                                                   metrics.line_height);
                     else
                         cui_text(ui, label, t.font_size, cell_foreground);
+                    if (review)
+                        cui_end_box(ui);
                     cui_table_end(ui);
                 }
                 c += span;

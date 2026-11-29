@@ -1083,6 +1083,9 @@ column, or `cui_bridge_table_set_cell_span_v1` on a retained cell Item.
 See `docs/TABLE.md#span-adjacent-columns` for the immediate example.
 Use `cui_table_begin_cell_styled_v1` or `cui_bridge_table_set_cell_style_v1`
 for per-cell paint and physical insets. The span and column layout stay intact.
+Use `cui_bridge_table_cell_content_create_v1` for a passive Row inside a retained
+heading or body cell. The Item text supplies its accessible name and default
+label. See `docs/TABLE.md#compose-a-heading-or-body-cell`.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

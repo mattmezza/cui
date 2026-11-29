@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Table heading and body cells can hold passive content such as
+  a Badge beside a Label. The original cell name stays available to assistive
+  technology. The browser preview shows the corresponding immediate C layout.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

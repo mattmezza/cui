@@ -30,6 +30,9 @@
   dismissal requests. The gallery demonstrates acceptance, veto and silent
   owner close with copyable C.
 
+- Immediate C HoverCard supports themed, bare and refined panels, with
+  fit-aware padding, scoped foreground and copied drop or inset shadows.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

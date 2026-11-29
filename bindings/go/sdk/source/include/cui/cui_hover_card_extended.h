@@ -2,6 +2,7 @@
 #ifndef CUI_HOVER_CARD_EXTENDED_H
 #define CUI_HOVER_CARD_EXTENDED_H
 #include "cui_hover_events.h"
+#include "cui_surface.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -63,6 +64,22 @@ cui_hover_card_extended_result
 cui_begin_hover_card_extended(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                               cui_str name, cui_hover_options, const cui_hover_card_policy *,
                               cui_hover_card_contact *, cui_hover_handler);
+typedef struct {
+    cui_hover_card_policy input;
+    cui_hover_card_release_policy release;
+    cui_popover_appearance appearance;
+    cui_popover_refinement panel;
+} cui_hover_card_presentation_v1;
+/* NULL and zero preserve desktop hover/focus with the legacy panel. The shared
+ * popup recipe styles the clipped portal. Its padding affects content width and
+ * fit. SOURCE or an explicit foreground sets scoped defaults for participating
+ * children. BARE (CUI_POPOVER_APPEARANCE_NONE) preserves inherited text defaults
+ * unless explicitly refined. Panel and layers are copied during submission.
+ * Invalid configuration fails before state/contact mutation. Input policy,
+ * contact rules, borrowed observers and composition match the release facade. */
+cui_hover_card_extended_result cui_begin_hover_card_present_v1(
+    cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,
+    const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler);
 #ifdef __cplusplus
 }
 #endif

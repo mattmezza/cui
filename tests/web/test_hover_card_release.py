@@ -158,6 +158,41 @@ def main():
             wait_open(True)
             assert page.evaluate('cuiGallery.exports.gallery_hover_state(6)') == changes
 
+            # Style changes reflow the open card and keep the same lifecycle.
+            def paint(expected):
+                page.wait_for_function(f'''expected=>{{
+                    const e=cuiGallery.exports;
+                    const panel=({SEMANTIC_BOUNDS})('Profile details');
+                    if(!panel)return false;
+                    const out=[0,0,0,0,0];
+                    const matches=value=>panel.every((v,j)=>Math.abs(value(j)-v)<.001);
+                    for(let i=0;i<e.gallery_count();i++){{
+                        const f=n=>e.gallery_command(i,n), type=f(0);
+                        if(type===7||type===8){{
+                            if(matches(j=>e.gallery_shadow_value(i,j)))
+                                out[type===7?2:3]++;
+                        }}else if(matches(j=>f(j+1))){{
+                            if(type===0){{out[0]++;out[4]=f(12)?f(13):f(9);}}
+                            if(type===1)out[1]++;
+                        }}
+                    }}
+                    return expected.every((v,i)=>v===null||out[i]===v);
+                }}''', arg=expected)
+            page.locator('#hover-appearance').select_option('2')
+            bare = card_height(15, compact)
+            paint([0, 0, 0, 0, 0])
+            compile_usage(page.locator('#snippet').inner_text())
+            page.locator('#hover-appearance').select_option('1')
+            card_height(bare + 23.9, bare + 24.1)
+            paint([1, 0, 3, 0, None])
+            page.locator('#hover-appearance').select_option('3')
+            card_height(bare + 35.9, bare + 36.1)
+            paint([1, 1, 1, 1, 14])
+            compile_usage(page.locator('#snippet').inner_text())
+            assert page.evaluate('cuiGallery.exports.gallery_hover_state(6)') == changes
+            page.locator('#hover-appearance').select_option('0')
+            card_height(compact - .1, compact + .1)
+
             # At a narrow width, touching a low trigger must reveal the whole
             # bio above it. Leaving that route must discard the open card.
             page.set_viewport_size({'width': 390, 'height': 844})

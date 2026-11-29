@@ -163,6 +163,8 @@ For HoverCard, read the fit section of `docs/CONTENT.md`. Zero height fits
 children and may request one follow-up for edge placement. A child height
 change remeasures automatically. Tap dismissal and its host limits are in
 `docs/HOVER_CARD_EXTENDED.md`.
+Use `cui_begin_hover_card_present_v1` for a themed, bare or refined panel in
+immediate C. See `docs/HOVER_CARD_EXTENDED.md#style-the-panel-in-c`.
 For Popover focus and trigger semantics, read `docs/POPOVER_ANCHORS.md`.
 Use `cui_focus` only on the accepted opening action inside a successful begin,
 then call `cui_popover_link_trigger` with the current begin result after the panel.

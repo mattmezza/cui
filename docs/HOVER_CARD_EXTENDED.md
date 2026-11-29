@@ -1,5 +1,56 @@
 # HoverCard desktop and tap policy
 
+## Style the panel in C
+
+`cui_begin_hover_card_present_v1` applies the shared popup appearance from
+`cui_surface.h`. Choose LEGACY for the original surface, SOURCE for the
+theme's popup fill, foreground, radius, 12px padding and three shadow layers,
+or NONE for a bare panel. Set `panel.flags` to override individual properties,
+including explicit zero padding and a zero-length shadow list. The panel
+keeps clipping its contents in each mode.
+
+```c
+#include <cui/cui_components.h>
+#include <cui/cui_hover_card_extended.h>
+
+/* Retain a zero-initialized state per card. Call in a viewport-sized box. */
+void draw_team_card(cui_context *ui, const cui_theme *theme, cui_hover_state *state,
+                    cui_rect viewport, float elapsed) {
+    cui_id trigger = cui_id_from(ui, "team-trigger");
+    cui_id card = cui_id_from(ui, "team-card");
+    cui_button(ui, trigger, theme, cui_string("Team details"), false);
+    const cui_hover_card_presentation_v1 presentation = {
+        .appearance = CUI_POPOVER_APPEARANCE_SOURCE,
+        .panel = {.flags = CUI_POPOVER_REFINE_PADDING | CUI_POPOVER_REFINE_RADIUS,
+                  .padding = 16, .radius = 12}};
+    cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
+        ui, card, theme, state, cui_string("Team profile"),
+        (cui_hover_options){.trigger = trigger, .viewport = viewport, .width = 240,
+                            .side = CUI_POPUP_BELOW, .gap = 8, .dt = elapsed,
+                            .open_delay = .6f, .close_delay = .3f},
+        &presentation, NULL, (cui_hover_handler){0});
+    if (result.lifecycle.control_result) {
+        cui_label(ui, theme, cui_string("Infrastructure"));
+        cui_label(ui, theme, cui_string("Owns deployments and reliability."));
+        cui_end_hover_card(ui);
+    }
+}
+```
+
+Padding contributes to the intrinsic height and wrapping width. SOURCE and
+an explicit foreground override set the scoped default used by `cui_label`
+and other controls that read text defaults. Explicit child colors still
+work. The default scope ends at `cui_end_hover_card`.
+
+To use the tap policies below, fill `presentation.input` and
+`presentation.release` and supply the same optional contact workspace.
+Changing paint while a card is open leaves its lifecycle callback count
+alone. Values are copied during submission. NULL and an empty record retain
+the existing desktop path. The gallery's **Panel style** selector demonstrates
+the legacy, themed, bare and mixed-shadow profiles with copyable C.
+
+## Input and lifecycle
+
 Include `cui/cui_hover_card_extended.h`. This additive C API combines explicit
 tap-toggle policy, bounded outside taps and optional semantic relationships.
 Existing HoverCard/Tooltip functions retain their behavior, including global

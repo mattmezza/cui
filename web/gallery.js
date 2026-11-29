@@ -447,6 +447,7 @@ $('icon-size').after(iconLayoutControl);iconLayoutControl.addEventListener('chan
 for(const [id,label,choices] of [
  ['hover-policy','HoverCard dismissal',[['0','Legacy hover/focus'],['1','Tap toggle · conservative outside tap'],['2','Tap toggle · outside release']]],
  ['hover-preview','HoverCard content',[['0','Compact profile'],['1','Wrapped bio'],['2','Near bottom edge']]],
+ ['hover-appearance','HoverCard panel style',[['0','Legacy panel'],['1','Themed panel'],['2','Bare panel'],['3','Custom panel']]],
  ['spinner-size','Spinner size',[['12','Extra small · 12px'],['14','Small · 14px'],['16','Medium · 16px'],['24','Large · 24px'],['64','Custom · 64px']]],
  ['spinner-icon','Spinner icon',[['0','Loader'],['1','Loader circle'],['2','Arrow right'],['3','Custom SVG']]],
  ['spinner-color','Spinner color',[['0','Theme foreground'],['1','Custom pink'],['2','Transparent']]],
@@ -1341,7 +1342,7 @@ function render(){
  }
  wasm.gallery_spinner_contract_options(Number($('spinner-sizing').value),Number($('spinner-rem').value));
  wasm.gallery_hover_policy(Number($('hover-policy').value));
- wasm.gallery_hover_preview(Number($('hover-preview').value));
+ wasm.gallery_hover_preview(Number($('hover-preview').value),Number($('hover-appearance').value));
  wasm.gallery_spinner_options(Number($('spinner-size').value),Number($('spinner-icon').value),Number($('spinner-color').value),Number($('spinner-easing').value));
  wasm.gallery_shimmer_mode(Number($('shimmer-mode').value));
  wasm.gallery_notification_options(Number($('notification-anchor').value),Number($('notification-kind').value),Number($('notification-autohide').checked));
@@ -1451,7 +1452,7 @@ function render(){
  if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
- if(selected.name==='HoverCard')$('snippet').textContent=hoverCardUsage(Number($('hover-policy').value),Number($('hover-preview').value));
+ if(selected.name==='HoverCard')$('snippet').textContent=hoverCardUsage(Number($('hover-policy').value),Number($('hover-preview').value),Number($('hover-appearance').value));
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
  if(selected.name==='VirtualList')$('snippet').textContent=
@@ -1757,6 +1758,7 @@ function selectComponent(){
  stepperControls.hidden=selected.name!=='Stepper';resetStepperControls();
  $('hover-policy').hidden=selected.name!=='HoverCard';
  $('hover-preview').hidden=$('hover-policy').hidden;
+ $('hover-appearance').hidden=$('hover-policy').hidden;
  for(const id of ['spinner-size','spinner-icon','spinner-color','spinner-easing','spinner-sizing','spinner-rem'])$(id).hidden=selected.name!=='Spinner';
  $('icon-catalog-panel').hidden=selected.name!=='Icon';if(selected.name==='Icon')loadIconCatalog();
  loadComponentApi(selected);

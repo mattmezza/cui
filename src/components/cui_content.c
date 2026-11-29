@@ -1055,8 +1055,8 @@ typedef struct {
     cui_hover_card_measurement *retained;
     float placed_height, maximum, padding;
 } cui_hover_card_measure;
-static float cui_hover_card_padding(const cui_theme *theme, float width) {
-    float padding = isfinite(theme->padding) ? theme->padding : 0;
+static float cui_hover_card_padding(float requested, float width) {
+    float padding = isfinite(requested) ? requested : 0;
     return truncf(fminf(fminf(65535, width / 2), fmaxf(0, padding)));
 }
 static float cui_hover_card_fit_height(float content, float padding, float maximum) {
@@ -1076,7 +1076,8 @@ static bool cui_hover_card_measure_current_height(const cui_prepaint_info *info,
 }
 static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme *t,
                                     cui_hover_state *state, cui_str name, cui_hover_options o,
-                                    cui_hover_card_measure *measure, bool update_model) {
+                                    cui_hover_card_measure *measure, bool update_model,
+                                    const cui_popover_style *panel) {
     if (!ui || !t || !state)
         return false;
     bool card = measure != NULL;
@@ -1117,7 +1118,8 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
     float height =
         cui_content_positive(o.height, card ? 120 : t->font_size * 1.5f + t->padding * 2);
     float padding =
-        card ? cui_hover_card_padding(t, fminf(width, o.viewport.w))
+        card ? cui_hover_card_padding(panel ? panel->padding : t->padding,
+                                      fminf(width, o.viewport.w))
              : fminf(t->padding,
                      fmaxf(0, (height - cui_measure_text(ui, name, t->font_size).height) / 2));
     if (intrinsic) {
@@ -1161,12 +1163,16 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
                                .gap = t->gap,
                                .align_x = card ? CUI_ALIGN_START : CUI_ALIGN_CENTER,
                                .align_y = card ? CUI_ALIGN_START : CUI_ALIGN_CENTER,
-                               .radius = t->radius,
-                               .background = t->surface,
-                               .border = t->border,
-                               .border_width = 1,
+                               .radius = panel ? panel->radius : t->radius,
+                               .background = panel ? panel->background : t->surface,
+                               .border = panel ? panel->border : t->border,
+                               .border_width = panel ? panel->border_width : 1,
                                .clip = true},
                      placement.bounds, card ? 110 : 120);
+    if (panel && panel->shadow_count)
+        cui_set_box_shadows(
+            ui, panel->shadows, panel->shadow_count,
+            (cui_corner_radii){panel->radius, panel->radius, panel->radius, panel->radius});
     cui_content_semantic(ui, id, card ? CUI_ROLE_GROUP : CUI_ROLE_LABEL, name, false, false, 0);
     cui_set_semantic_details(ui, id, (cui_semantic_details){.parent = o.trigger});
     if (!card) {
@@ -1185,7 +1191,7 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
 }
 bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                  cui_str text, cui_hover_options options) {
-    if (!cui_content_hover_panel(ui, id, t, state, text, options, NULL, true))
+    if (!cui_content_hover_panel(ui, id, t, state, text, options, NULL, true, NULL))
         return false;
     cui_text(ui, text, t->font_size, t->text);
     cui_end_box(ui);
@@ -1193,20 +1199,26 @@ bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state
 }
 /* Private shared placement seam; not part of the public API. */
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
-                                        cui_str, cui_hover_options, bool);
+                                        cui_str, cui_hover_options, bool, const cui_popover_style *,
+                                        bool);
 bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_hover_state *state, cui_str name,
-                                        cui_hover_options options, bool update_model) {
+                                        cui_hover_options options, bool update_model,
+                                        const cui_popover_style *panel, bool text_override) {
     cui_hover_card_measure measure = {0};
-    if (!cui_content_hover_panel(ui, id, t, state, name, options, &measure, update_model))
+    if (!cui_content_hover_panel(ui, id, t, state, name, options, &measure, update_model, panel))
         return false;
     /* A clipping container permits horizontal overflow in Clay. Constrain a
      * non-scrolling inner content box so text actually reflows at card width. */
     float width = fminf(cui_content_positive(options.width, 240), options.viewport.w);
     cui_begin_box(ui, cui_content_child(id, 17),
-                  (cui_box){.width = width - 2 * cui_hover_card_padding(t, width),
+                  (cui_box){.width = width - 2 * cui_hover_card_padding(
+                                                     panel ? panel->padding : t->padding, width),
                             .fixed_width = true,
                             .gap = t->gap});
+    if (text_override)
+        cui_set_text_defaults(
+            ui, (cui_text_defaults){.custom_color = true, .color = panel->foreground});
     if (measure.retained)
         (void)cui_set_prepaint(
             ui, (cui_prepaint_options){.callback = cui_hover_card_measure_current_height,
@@ -1217,7 +1229,7 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
 }
 bool cui_begin_hover_card(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                           cui_str name, cui_hover_options options) {
-    return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true);
+    return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true, NULL, false);
 }
 void cui_end_hover_card(cui_context *ui) {
     cui_end_box(ui);

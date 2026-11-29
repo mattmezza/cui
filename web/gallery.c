@@ -1931,7 +1931,7 @@ static void conversation_row(cui_context *context, cui_id id, size_t index, void
 }
 static cui_hover_state tooltip_state, card_state;
 static cui_hover_card_contact card_contact;
-static int card_policy;
+static int card_policy, card_appearance;
 typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE } gallery_card_view;
 static gallery_card_view card_view;
 static unsigned card_changes;
@@ -1953,11 +1953,12 @@ void gallery_hover_policy(int policy) {
         gallery_card_reset();
     }
 }
-void gallery_hover_preview(int preview) {
+void gallery_hover_preview(int preview, int appearance) {
     gallery_card_view next = preview == 1 ? CARD_BIO : preview == 2 ? CARD_EDGE : CARD_PROFILE;
     if ((card_view == CARD_EDGE) != (next == CARD_EDGE))
         gallery_card_reset();
     card_view = next;
+    card_appearance = appearance >= 0 && appearance <= 3 ? appearance : 0;
 }
 static cui_virtual_list *virtual_list;
 static cui_virtual_list *virtual_horizontal;
@@ -6380,19 +6381,41 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                         cui_string("A real CUI floating tooltip"), options);
         else {
             bool admitted;
-            if (!card_policy)
+            if (!card_policy && !card_appearance)
                 admitted = cui_begin_hover_card(ui, cui_id_from(ui, "hover-card"), &t, &card_state,
                                                 cui_string("Profile details"), options);
             else {
-                cui_hover_card_policy policy = {.mode = CUI_HOVER_CARD_TAP_TOGGLE,
-                                                .accepted_trigger_activation = accepted,
-                                                .relationship = true,
-                                                .outside_tap = true};
-                card_result = cui_begin_hover_card_with_release(
+                cui_hover_card_presentation_v1 presentation = {
+                    .input = {.mode = card_policy ? CUI_HOVER_CARD_TAP_TOGGLE
+                                                  : CUI_HOVER_CARD_DESKTOP_HOVER,
+                              .accepted_trigger_activation = accepted,
+                              .relationship = card_policy != 0,
+                              .outside_tap = card_policy == 1},
+                    .release = card_policy == 2 ? CUI_HOVER_CARD_RELEASE_RAW_PRIMARY
+                                                : CUI_HOVER_CARD_RELEASE_LEGACY,
+                    .appearance = card_appearance == 2 ? CUI_POPOVER_APPEARANCE_NONE
+                                  : card_appearance    ? CUI_POPOVER_APPEARANCE_SOURCE
+                                                       : CUI_POPOVER_APPEARANCE_LEGACY};
+                if (card_appearance == 3) {
+                    presentation.panel = (cui_popover_refinement){
+                        .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
+                                 CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING |
+                                 CUI_POPOVER_REFINE_BORDER | CUI_POPOVER_REFINE_SHADOWS,
+                        .background = t.secondary,
+                        .foreground = t.secondary_foreground,
+                        .border = t.focus,
+                        .border_width = 2,
+                        .padding = 18,
+                        .radius = 14,
+                        .shadow_count = 2};
+                    cui_box_shadow_from_css(0, 5, 16, 0, (cui_color){0, 0, 0, 76},
+                                            CUI_BOX_SHADOW_DROP, &presentation.panel.shadows[0]);
+                    cui_box_shadow_from_css(0, 1, 4, 0, (cui_color){0, 0, 0, 44},
+                                            CUI_BOX_SHADOW_INSET, &presentation.panel.shadows[1]);
+                }
+                card_result = cui_begin_hover_card_present_v1(
                     ui, cui_id_from(ui, "hover-card"), &t, &card_state,
-                    cui_string("Profile details"), options, &policy, &card_contact,
-                    card_policy == 2 ? CUI_HOVER_CARD_RELEASE_RAW_PRIMARY
-                                     : CUI_HOVER_CARD_RELEASE_LEGACY,
+                    cui_string("Profile details"), options, &presentation, &card_contact,
                     (cui_hover_handler){gallery_card_changed, NULL});
                 admitted = card_result.lifecycle.control_result;
             }

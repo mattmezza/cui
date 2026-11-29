@@ -1,19 +1,33 @@
 /* SPDX-License-Identifier: MIT */
-export function hoverCardUsage(mode, preview) {
+export function hoverCardUsage(mode, preview, appearance) {
  const edge = preview === 2;
  const body = preview
   ? 'Alex designs tools for teams and keeps a notebook full of ideas from the people who use them.'
   : 'A composable floating card.';
- const begin = mode ? `    cui_hover_card_policy policy = {.mode = CUI_HOVER_CARD_TAP_TOGGLE,
-        .accepted_trigger_activation = accepted, .outside_tap = true,
-        .relationship = true};
-    cui_hover_card_extended_result result = cui_begin_hover_card_with_release(
-        ui, card, theme, state, cui_string("Profile details"), options, &policy,
-        ${mode === 2 ? 'NULL, CUI_HOVER_CARD_RELEASE_RAW_PRIMARY' : 'contact, CUI_HOVER_CARD_RELEASE_LEGACY'},
-        (cui_hover_handler){0});
+ const extended = mode || appearance;
+ const begin = extended ? `    cui_hover_card_presentation_v1 presentation = {
+        .input = {.mode = CUI_HOVER_CARD_${mode ? 'TAP_TOGGLE' : 'DESKTOP_HOVER'},
+            .accepted_trigger_activation = ${mode ? 'accepted' : 'false'},
+            .outside_tap = ${mode === 1}, .relationship = ${!!mode}},
+        .release = CUI_HOVER_CARD_RELEASE_${mode === 2 ? 'RAW_PRIMARY' : 'LEGACY'},
+        .appearance = CUI_POPOVER_APPEARANCE_${appearance === 2 ? 'NONE' : appearance ? 'SOURCE' : 'LEGACY'}};
+${appearance === 3 ? `    presentation.panel = (cui_popover_refinement){
+        .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
+                 CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING |
+                 CUI_POPOVER_REFINE_BORDER | CUI_POPOVER_REFINE_SHADOWS,
+        .background = theme->secondary, .foreground = theme->secondary_foreground,
+        .border = theme->focus, .border_width = 2, .padding = 18, .radius = 14,
+        .shadow_count = 2};
+    cui_box_shadow_from_css(0, 5, 16, 0, (cui_color){0, 0, 0, 76},
+        CUI_BOX_SHADOW_DROP, &presentation.panel.shadows[0]);
+    cui_box_shadow_from_css(0, 1, 4, 0, (cui_color){0, 0, 0, 44},
+        CUI_BOX_SHADOW_INSET, &presentation.panel.shadows[1]);
+` : ''}    cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
+        ui, card, theme, state, cui_string("Profile details"), options, &presentation,
+        ${mode === 1 ? 'contact' : 'NULL'}, (cui_hover_handler){0});
     if (result.lifecycle.control_result) {` : `    if (cui_begin_hover_card(ui, card, theme, state, cui_string("Profile details"), options)) {`;
  return `#include "cui/cui_components.h"
-${mode ? '#include "cui/cui_hover_card_extended.h"\n' : ''}
+${extended ? '#include "cui/cui_hover_card_extended.h"\n' : ''}
 /* Keep state per card across frames.${mode === 1 ? ' Also retain contact for strict outside taps.' : ''}
  * Begin inside a viewport-sized box. The card fits its children with height = 0. */
 void draw_profile(cui_context *ui, const cui_theme *theme, cui_hover_state *state,

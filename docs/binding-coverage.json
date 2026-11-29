@@ -252,7 +252,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The immediate C presentation record exposes shared popup appearance, panel overrides and the extended dismissal policies. Language builders retain their existing coverage."
+      ]
     },
     {
       "name": "Icon",

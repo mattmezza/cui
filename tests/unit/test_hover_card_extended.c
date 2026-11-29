@@ -13,6 +13,7 @@ typedef struct {
     cui_hover_card_contact contact;
     cui_hover_card_policy policy;
     cui_hover_card_release_policy release;
+    const cui_hover_card_presentation_v1 *presentation;
     bool with_release, mouse, no_contact;
     cui_hover_options options;
     cui_hover_card_extended_result result;
@@ -100,7 +101,14 @@ static void frame(fixture *f) {
                 f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, handler);
         else {
             f->policy.accepted_trigger_activation = accepted;
-            if (f->with_release)
+            if (f->presentation) {
+                cui_hover_card_presentation_v1 presentation = *f->presentation;
+                presentation.input = f->policy;
+                presentation.release = f->release;
+                f->result = cui_begin_hover_card_present_v1(
+                    f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, &presentation,
+                    f->no_contact ? NULL : &f->contact, handler);
+            } else if (f->with_release)
                 f->result = cui_begin_hover_card_with_release(
                     f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, &f->policy,
                     f->no_contact ? NULL : &f->contact, f->release, handler);
@@ -113,9 +121,13 @@ static void frame(fixture *f) {
         if (f->result.lifecycle.control_result) {
             f->children++;
             (void)cui_button(f->ui, 43, &theme, cui_string("Child"), false);
+            if (f->presentation)
+                cui_label(f->ui, &theme, cui_string("Card text"));
             cui_end_hover_card(f->ui);
         }
     }
+    if (f->presentation)
+        cui_label(f->ui, &theme, cui_string("Outside text"));
     cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
     assert(cui_last_error(f->ui) ==
@@ -554,7 +566,112 @@ static void raw_release(void) {
     assert(!r.lifecycle.valid && !memcmp(&before, &f.state, sizeof(before)));
     cui_destroy(f.ui);
 }
+static bool same_color(cui_color a, cui_color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+static bool same_rect(cui_rect a, cui_rect b) {
+    return fabsf(a.x - b.x) < .001f && fabsf(a.y - b.y) < .001f && fabsf(a.w - b.w) < .001f &&
+           fabsf(a.h - b.h) < .001f;
+}
+static float check_panel(const fixture *f, cui_color fill, cui_color foreground, float padding,
+                         float radius, size_t drop_count, size_t inset_count, bool border) {
+    cui_rect panel = cui_bounds(f->ui, 42);
+    unsigned fill_count = 0, border_count = 0, clip_count = 0, inner_text = 0, outside_text = 0;
+    for (size_t i = 0; i < f->draw.count; ++i) {
+        const cui_draw_command *command = &f->draw.commands[i];
+        if (same_rect(command->bounds, panel)) {
+            if (command->type == CUI_DRAW_RECT) {
+                assert(same_color(command->color, fill));
+                assert(command->custom_corners && command->corner_radii.top_left == radius);
+                fill_count++;
+            }
+            border_count += command->type == CUI_DRAW_BORDER;
+            clip_count += command->type == CUI_DRAW_CLIP_PUSH;
+        }
+        if (command->type == CUI_DRAW_DROP_SHADOW || command->type == CUI_DRAW_INSET_SHADOW) {
+            assert(same_rect(command->shadow.caster, panel));
+            assert(command->shadow.radii.top_left == radius);
+            if (command->type == CUI_DRAW_DROP_SHADOW) {
+                assert(drop_count);
+                drop_count--;
+            } else {
+                assert(inset_count && command->shadow.layer.sigma == 1);
+                inset_count--;
+            }
+        }
+        if (command->type != CUI_DRAW_TEXT)
+            continue;
+        if (command->text.length == 9 && !memcmp(command->text.data, "Card text", 9)) {
+            assert(same_color(command->color, foreground));
+            assert(command->bounds.x == panel.x + padding);
+            inner_text++;
+        } else if (command->text.length == 12 && !memcmp(command->text.data, "Outside text", 12)) {
+            assert(same_color(command->color, cui_theme_light().text));
+            outside_text++;
+        }
+    }
+    assert(fill_count == (fill.a != 0) && border_count == border && clip_count == 1);
+    assert(!drop_count && !inset_count && inner_text == 1 && outside_text == 1);
+    return panel.h;
+}
+static void styled_panel(void) {
+    fixture f = create();
+    cui_theme theme = cui_theme_light();
+    cui_hover_card_presentation_v1 presentation = {.appearance = CUI_POPOVER_APPEARANCE_SOURCE};
+    f.presentation = &presentation;
+    f.options.height = 0;
+    f.release = CUI_HOVER_CARD_RELEASE_RAW_PRIMARY;
+    f.no_contact = true;
+    opened(&f);
+    frame(&f);
+    float themed =
+        check_panel(&f, theme.popover, theme.popover_foreground, 12, theme.radius, 3, 0, false);
+    presentation.appearance = CUI_POPOVER_APPEARANCE_NONE;
+    frame(&f);
+    frame(&f);
+    float bare = check_panel(&f, (cui_color){0}, theme.text, 0, 0, 0, 0, false);
+    assert(fabsf(themed - bare - 24) < .001f && f.calls == 1 && !f.result.lifecycle.changed);
+
+    presentation.panel = (cui_popover_refinement){
+        .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
+                 CUI_POPOVER_REFINE_BORDER | CUI_POPOVER_REFINE_RADIUS |
+                 CUI_POPOVER_REFINE_PADDING | CUI_POPOVER_REFINE_SHADOWS,
+        .background = {19, 50, 72, 255},
+        .foreground = {240, 230, 203, 255},
+        .border = {73, 92, 122, 255},
+        .border_width = 2,
+        .radius = 9,
+        .padding = 16,
+        .shadow_count = 1};
+    assert(cui_box_shadow_from_css(0, 0, 2, 1, (cui_color){0, 0, 0, 70}, CUI_BOX_SHADOW_INSET,
+                                   &presentation.panel.shadows[0]));
+    frame(&f);
+    frame(&f);
+    float custom = check_panel(&f, presentation.panel.background, presentation.panel.foreground, 16,
+                               9, 0, 1, true);
+    /* Border is paint-only and does not alter Clay padding. */
+    assert(fabsf(custom - bare - 32) < .001f && f.calls == 1);
+    tap(&f, 41);
+    assert(!f.state.open && f.calls == 2 && !semantic(f.ui, 41).details.expanded);
+
+    presentation.input = f.policy;
+    presentation.input.accepted_trigger_activation = true;
+    presentation.panel.padding = NAN;
+    f.contact.active = true;
+    const cui_hover_state prior = f.state;
+    const cui_hover_card_contact contact = f.contact;
+    assert(cui_begin_frame(f.ui, 300, 220, .016f));
+    cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
+        f.ui, 42, &theme, &f.state, cui_string("Details"), f.options, &presentation, &f.contact,
+        (cui_hover_handler){changed, &f});
+    assert(!result.lifecycle.valid && f.calls == 2);
+    assert(!memcmp(&f.state, &prior, sizeof(prior)));
+    assert(!memcmp(&f.contact, &contact, sizeof(contact)));
+    cui_end_frame(f.ui);
+    cui_destroy(f.ui);
+}
 int main(void) {
+    styled_panel();
     raw_release();
     mobile();
     outside_cases();

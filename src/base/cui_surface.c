@@ -377,9 +377,79 @@ static void cui_surface_resize_event(cui_context *ui, cui_surface_state *s, cui_
         cui_invalidate(ui);
     }
 }
+static bool cui_surface_approve_close(cui_context *ui, const cui_surface_state *s,
+                                      const cui_surface_options *o,
+                                      cui_popover_control_submission *control,
+                                      cui_dialog_close_evidence evidence, const cui_event *input) {
+    if (!control)
+        return !o->decide || o->decide(o->decision_user, evidence.result);
+    if (!control->policy.on_dismiss)
+        return false;
+    cui_popover_dismiss_request_v1 request = {.close_result = evidence.result,
+                                              .current_open = true};
+    switch (evidence.cause) {
+    case CUI_DIALOG_CLOSE_CAUSE_ICON:
+        request.cause = CUI_POPOVER_DISMISS_CLOSE_BUTTON_V1;
+        break;
+    case CUI_DIALOG_CLOSE_CAUSE_ESCAPE:
+        request.cause = CUI_POPOVER_DISMISS_ESCAPE_V1;
+        break;
+    case CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS:
+        request.cause = CUI_POPOVER_DISMISS_OUTSIDE_PRESS_V1;
+        break;
+    case CUI_DIALOG_CLOSE_CAUSE_REQUEST:
+        request.cause = CUI_POPOVER_DISMISS_REQUEST_V1;
+        break;
+    default:
+        return false;
+    }
+    cui_component_event_source source = CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC;
+    if (input) {
+        request.event_type = input->type;
+        switch (input->type) {
+        case CUI_EVENT_POINTER_DOWN:
+        case CUI_EVENT_POINTER_UP:
+            source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
+            request.modifiers = input->modifiers;
+            request.pointer = (cui_pointer_activation_sample){.x = input->x,
+                                                              .y = input->y,
+                                                              .modifiers = input->modifiers,
+                                                              .click_count = input->click_count,
+                                                              .type = input->pointer_type,
+                                                              .button = input->pointer_button,
+                                                              .contact = input->pointer_id,
+                                                              .device = input->pointer_device};
+            break;
+        case CUI_EVENT_KEY_DOWN:
+        case CUI_EVENT_KEY_UP:
+            source = CUI_COMPONENT_EVENT_SOURCE_KEYBOARD;
+            request.key = input->key;
+            request.modifiers = input->modifiers;
+            break;
+        case CUI_EVENT_ACCESSIBILITY_ACTION:
+            source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
+            request.accessibility_action = input->accessibility_action;
+            break;
+        default:
+            source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN;
+            break;
+        }
+    }
+    (void)cui_component_event_init(&request.event, CUI_COMPONENT_EVENT_REQUEST, s->overlay.id,
+                                   source);
+    if (input)
+        (void)cui_component_event_set_frame_index(&request.event, cui_frame_sequence(ui),
+                                                  evidence.event_index);
+    control->result.request_count++;
+    if (!control->policy.on_dismiss(control->policy.user, &request))
+        return false;
+    control->result.accepted_close = evidence.result;
+    return true;
+}
 static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_surface_options o,
                                      bool composed, cui_popover_outside_focus outside_focus,
-                                     cui_dialog_close_evidence *out) {
+                                     cui_dialog_close_evidence *out,
+                                     cui_popover_control_submission *control) {
     if (!ui || !s || !cui_surface_popover_valid(s, o))
         return false;
     s->sheet_animation_seconds =
@@ -415,11 +485,13 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         cui_surface_block_input(ui);
         return false;
     }
-    if (s->pending_close != CUI_SURFACE_NONE) {
+    bool dispatch = !control || (cui_frame_sequence(ui) && cui_last_error(ui) == CUI_OK);
+    if (dispatch && s->pending_close != CUI_SURFACE_NONE) {
         cui_surface_result reason = s->pending_close;
         s->pending_close = CUI_SURFACE_NONE;
-        if (!o.decide || o.decide(o.decision_user, reason)) {
-            const cui_dialog_close_evidence evidence = {.cause = CUI_DIALOG_CLOSE_CAUSE_REQUEST};
+        const cui_dialog_close_evidence evidence = {.cause = CUI_DIALOG_CLOSE_CAUSE_REQUEST,
+                                                    .result = reason};
+        if (cui_surface_approve_close(ui, s, &o, control, evidence, NULL)) {
             cui_surface_close_observed(ui, s, reason, out, &evidence);
             return !s->overlay.open;
         }
@@ -440,6 +512,8 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
         cui_invalidate(ui);
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
+    if (control && (!dispatch || !cui_pointer_scope_allowed(ui, s->overlay.id)))
+        return false;
     for (size_t i = 0; i < count && s->overlay.open && !s->sheet_closing; ++i) {
         if (cui_event_consumed(ui, i))
             continue;
@@ -488,7 +562,9 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
                                      outside_focus == CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER;
             }
         }
-        if (reason != CUI_SURFACE_NONE && (!o.decide || o.decide(o.decision_user, reason))) {
+        evidence.result = reason;
+        if (reason != CUI_SURFACE_NONE &&
+            cui_surface_approve_close(ui, s, &o, control, evidence, &e)) {
             if (keep_pointer_focus)
                 cui_surface_finish_close(ui, s, reason, false, NULL, NULL);
             else
@@ -499,11 +575,12 @@ static bool cui_surface_update_route(cui_context *ui, cui_surface_state *s, cui_
 }
 bool cui_base_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o) {
     return cui_surface_update_route(ui, s, o, false, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
-                                    NULL);
+                                    NULL, NULL);
 }
 bool cui_dialog_surface_update(cui_context *ui, cui_surface_state *s, cui_surface_options o,
                                cui_dialog_close_evidence *out) {
-    return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out);
+    return cui_surface_update_route(ui, s, o, true, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out,
+                                    NULL);
 }
 bool cui_base_surface_begin(cui_context *ui, cui_surface_state *s, cui_str title,
                             cui_str description, cui_surface_options o) {
@@ -513,17 +590,32 @@ bool cui_base_surface_begin(cui_context *ui, cui_surface_state *s, cui_str title
 bool cui_base_surface_begin_with_outside_focus(cui_context *ui, cui_surface_state *s, cui_str title,
                                                cui_str description, cui_surface_options o,
                                                cui_popover_outside_focus outside_focus) {
-    return cui_base_surface_begin_observed(ui, s, title, description, o, outside_focus, NULL);
+    return cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, NULL, NULL);
 }
-bool cui_base_surface_begin_observed(cui_context *ui, cui_surface_state *s, cui_str title,
-                                     cui_str description, cui_surface_options o,
-                                     cui_popover_outside_focus outside_focus,
-                                     cui_dialog_close_evidence *out) {
+void cui_base_popover_sync_open(cui_context *ui, cui_surface_state *s,
+                                cui_popover_control_v1 control) {
+    if (control.open) {
+        if (!s->overlay.open)
+            cui_surface_open(ui, s, control.trigger);
+    } else if (s->overlay.open) {
+        if (cui_focus_within(ui, s->overlay.id))
+            (void)cui_focus_restore(ui, s->overlay.trigger);
+        s->overlay.open = false;
+        s->overlay.has_bounds = false;
+        s->pending_close = CUI_SURFACE_NONE;
+        cui_invalidate(ui);
+    }
+}
+bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_str title,
+                                   cui_str description, cui_surface_options o,
+                                   cui_popover_outside_focus outside_focus,
+                                   cui_dialog_close_evidence *out,
+                                   cui_popover_control_submission *control) {
     if (!ui || !s || !cui_surface_popover_valid(s, o) ||
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
         return false;
-    cui_surface_update_route(ui, s, o, false, outside_focus, out);
+    cui_surface_update_route(ui, s, o, false, outside_focus, out, control);
     if (!s->overlay.open || !cui_overlay_begin(ui, &s->overlay))
         return false;
     cui_interact(ui, s->overlay.id,

@@ -8001,7 +8001,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md for exact upstream gaps. C supports deferred close requests. Automatic root overlay management, Popover-specific overflow acceptance, transitions and full controlled-open notification remain pending. Retained C supports panel style and a conditional shared shadow target. Broader part styling remains open.",
+        "Partial surface behavior; see docs/SURFACES.md for remaining scope. Immediate C supports deferred close requests, owner-controlled open and typed dismissal requests. Automatic root overlay management, Popover-specific overflow, transitions and broader part styling remain open. Retained C supports panel style and a conditional shared shadow target.",
         "Legacy placement retains side-based flip/clamp. The optional C trigger link, explicit focus entry/return, opt-in nonmodal outside focus preservation and secondary trigger have Base, Styled and actual WASM subset coverage. Retained C and five foreign builders expose optional placement, common focus policies and a routed secondary-click toggle. Native screen-reader validation remains pending.",
         "Additive C anchor/offset/arrow positioning retains legacy defaults and uses frame-owned copied paint. Scoped software/WASI and private-Xvfb Sokol evidence does not establish complete family parity: SDL3 and Canvas analytic mesh subsets have runtime pixel evidence, but exact reference stroke/raster antialiasing remains pending. Retained placement uses the last completed bounds and may need a follow-up frame."
       ],
@@ -8038,8 +8038,10 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_surface.c",
-            "docs/validation/gcc-surfaces.txt"
-          ]
+            "tests/web/test_popover_anchor_gallery.py",
+            "docs/POPOVER_ANCHORS.md"
+          ],
+          "scope": "Immediate C tests verify silent state synchronization, one accepted dismissal, ordered vetoes, result and focus commit and copied input evidence. The browser exercises real pointer and touch dismissal with owner approval and veto. Controlled requests are immediate C; retained and language builders expose their existing API."
         },
         {
           "name": "focus and accessible relationship",

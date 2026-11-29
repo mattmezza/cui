@@ -340,6 +340,205 @@ static void popover_outside_focus(void) {
     check_popover_outside_focus(CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER, false);
     check_popover_outside_focus(CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER, true);
 }
+#ifndef CUI_SURFACE_BASE_ONLY
+typedef struct {
+    popover_close_observation completed;
+    cui_popover_dismiss_request_v1 requests[8];
+    size_t count, accept_call;
+    bool open;
+} controlled_popover;
+
+static bool request_popover_dismissal(void *user, const cui_popover_dismiss_request_v1 *request) {
+    controlled_popover *owner = user;
+    assert(owner->count < sizeof(owner->requests) / sizeof(owner->requests[0]));
+    assert(owner->open && owner->completed.surface->overlay.open);
+    assert(request->current_open && !request->requested_open);
+    assert(request->event.kind == CUI_COMPONENT_EVENT_REQUEST && request->event.target == 100);
+    assert(!(request->event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    owner->requests[owner->count++] = *request;
+    if (owner->count != owner->accept_call)
+        return false;
+    owner->open = request->requested_open;
+    return true;
+}
+
+static void controlled_popover_closed(void *user, cui_surface_result result) {
+    controlled_popover *owner = user;
+    assert(!owner->open && owner->count == owner->accept_call);
+    assert(owner->requests[owner->count - 1].close_result == result);
+    observe_popover_close(&owner->completed, result);
+}
+
+static cui_popover_control_result_v1 controlled_popover_frame(cui_context *ui, cui_surface_state *s,
+                                                              controlled_popover *owner,
+                                                              cui_surface_options options,
+                                                              bool inert, bool omit, bool consume,
+                                                              bool use_policy) {
+    const cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    if (consume)
+        assert(cui_consume_event(ui, 0));
+    cui_begin_box(ui, 900, (cui_box){.width = 600, .height = 400});
+    button(ui, 1, &theme, cui_string("Open"), false);
+    button(ui, 2, &theme, cui_string("Background"), false);
+    cui_begin_box(ui, 901, (cui_box){.inert = inert});
+    cui_popover_control_result_v1 result = {0};
+    if (!omit) {
+        result = cui_popover_begin_controlled_v1(
+            ui, &theme, s, cui_string("Account"), cui_string("Profile"), options,
+            (cui_popover_position){.mode = CUI_POPOVER_POSITION_ANCHOR, .arrow = true},
+            CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER,
+            (cui_popover_control_v1){.trigger = 1,
+                                     .open = owner->open,
+                                     .on_dismiss = use_policy ? request_popover_dismissal : NULL,
+                                     .user = owner});
+        if (result.accepted_close == CUI_SURFACE_CANCELLED &&
+            owner->requests[owner->count - 1].cause == CUI_POPOVER_DISMISS_OUTSIDE_PRESS_V1)
+            assert(!cui_event_consumed(ui, owner->requests[owner->count - 1].event.event_index));
+        if (result.submitted) {
+            button(ui, 20, &theme, cui_string("First action"), false);
+            end(ui);
+        }
+    }
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return result;
+}
+
+static void popover_controlled_events(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_surface_state state;
+    assert(ui);
+    cui_surface_init(&state, 100, CUI_SURFACE_POPOVER);
+    controlled_popover owner = {.completed = {.ui = ui, .surface = &state}, .open = true};
+    cui_surface_options options = {.viewport = {0, 0, 600, 400},
+                                   .anchor = {100, 100, 30, 30},
+                                   .width = 280,
+                                   .height = 200,
+                                   .on_close = controlled_popover_closed,
+                                   .close_user = &owner};
+    const cui_theme theme = cui_theme_light();
+    assert(!cui_popover_begin_controlled_v1(ui, &theme, &state, cui_string("Account"), (cui_str){0},
+                                            options, (cui_popover_position){0},
+                                            CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER,
+                                            (cui_popover_control_v1){.trigger = 1, .open = true})
+                .valid);
+    options.decide = decide;
+    assert(!controlled_popover_frame(ui, &state, &owner, options, false, false, false, true).valid);
+    assert(!state.overlay.open && !owner.count);
+    options.decide = NULL;
+    cui_popover_control_result_v1 r =
+        controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(r.valid && r.submitted && r.open && r.request_count == 0);
+
+    cui_focus(ui, 20);
+    key(ui, CUI_KEY_ESCAPE);
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, true, true);
+    assert(r.submitted && r.open && !r.request_count && !owner.count);
+    key(ui, CUI_KEY_ESCAPE);
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, false);
+    assert(r.submitted && r.open && !r.request_count && !owner.count);
+    key(ui, CUI_KEY_ESCAPE);
+    (void)controlled_popover_frame(ui, &state, &owner, options, false, true, false, true);
+    assert(state.overlay.open && !owner.count && !owner.completed.count);
+
+    cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+    r = controlled_popover_frame(ui, &state, &owner, options, true, false, false, true);
+    assert(r.submitted && r.open && !r.request_count && !owner.count);
+    assert(state.pending_close == CUI_SURFACE_CLOSED);
+    (void)controlled_popover_frame(ui, &state, &owner, options, true, true, false, true);
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(r.submitted && r.open && r.request_count == 1 && owner.count == 1);
+    assert(owner.requests[0].cause == CUI_POPOVER_DISMISS_REQUEST_V1 &&
+           owner.requests[0].event.source == CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC &&
+           owner.requests[0].event.flags == CUI_COMPONENT_EVENT_HAS_SOURCE);
+
+    cui_focus(ui, 20);
+    cui_rect outside = cui_bounds(ui, 2);
+    cui_event touch = {.type = CUI_EVENT_POINTER_DOWN,
+                       .x = outside.x + outside.w / 2,
+                       .y = outside.y + outside.h / 2,
+                       .pointer_type = CUI_POINTER_TOUCH,
+                       .pointer_id = 17,
+                       .pointer_device = 55};
+    assert(cui_queue_event(ui, touch));
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(r.submitted && r.open && r.request_count == 1);
+    const cui_popover_dismiss_request_v1 outside_request = owner.requests[1];
+    assert(outside_request.cause == CUI_POPOVER_DISMISS_OUTSIDE_PRESS_V1 &&
+           outside_request.event_type == CUI_EVENT_POINTER_DOWN &&
+           outside_request.event.event_index == 0 &&
+           outside_request.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER &&
+           outside_request.pointer.type == CUI_POINTER_TOUCH &&
+           outside_request.pointer.contact == touch.pointer_id &&
+           outside_request.pointer.device == touch.pointer_device &&
+           outside_request.pointer.x == touch.x && outside_request.pointer.y == touch.y);
+    touch.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, touch));
+    cui_focus(ui, 20);
+    (void)controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+
+    cui_focus(ui, 20);
+    size_t next = owner.count;
+    owner.accept_call = next + 2;
+    cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN,
+                                           .key = CUI_KEY_ESCAPE,
+                                           .modifiers = CUI_MOD_SHIFT}));
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(r.valid && !r.submitted && !r.open && r.request_count == 2 &&
+           r.accepted_close == CUI_SURFACE_CANCELLED);
+    assert(owner.requests[next].cause == CUI_POPOVER_DISMISS_REQUEST_V1);
+    const cui_popover_dismiss_request_v1 escape = owner.requests[next + 1];
+    assert(escape.cause == CUI_POPOVER_DISMISS_ESCAPE_V1 && escape.key == CUI_KEY_ESCAPE &&
+           escape.modifiers == CUI_MOD_SHIFT && escape.event.event_index == 0 &&
+           escape.event.frame_sequence &&
+           escape.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(owner.completed.count == 1 && owner.completed.focus == 1);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_NONE && owner.completed.count == 1);
+
+    owner.open = true;
+    (void)controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    owner.accept_call = owner.count + 1;
+    assert(cui_queue_accessibility_action(ui, cui_surface_part_id(100, 1),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(!r.open && r.request_count == 1 && r.accepted_close == CUI_SURFACE_CLOSED);
+    const cui_popover_dismiss_request_v1 ax = owner.requests[owner.count - 1];
+    assert(ax.event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY &&
+           ax.cause == CUI_POPOVER_DISMISS_CLOSE_BUTTON_V1 &&
+           ax.accessibility_action == CUI_ACCESSIBILITY_ACTIVATE);
+
+    owner.open = true;
+    (void)controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    owner.accept_call = owner.count + 1;
+    cui_focus(ui, 20);
+    pointer(ui, touch.x, touch.y);
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(!r.open && r.request_count == 1 && r.accepted_close == CUI_SURFACE_CANCELLED);
+    assert(owner.completed.count == 3 && owner.completed.focus == 2);
+    r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+    assert(!r.open && !r.submitted && !r.request_count && r.accepted_close == CUI_SURFACE_NONE);
+
+    for (cui_id focus = 2; focus <= 20; focus += 18) {
+        owner.open = true;
+        (void)controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+        cui_focus(ui, focus);
+        cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+        owner.open = false;
+        r = controlled_popover_frame(ui, &state, &owner, options, false, false, false, true);
+        assert(r.valid && !r.submitted && !r.open && !r.request_count);
+        assert(cui_focused(ui) == (focus == 20 ? 1 : 2));
+        assert(state.pending_close == CUI_SURFACE_NONE && state.result == CUI_SURFACE_NONE);
+    }
+    assert(owner.completed.count == 3);
+    cui_destroy(ui);
+    assert(escape.key == CUI_KEY_ESCAPE && outside_request.pointer.contact == 17);
+}
+#endif
 static const cui_semantic *find_semantic(cui_context *ui, cui_id id) {
     size_t count;
     const cui_semantic *nodes = cui_semantics(ui, &count);
@@ -1022,6 +1221,27 @@ static void surface_skin_resources(void) {
     cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     cui_destroy(ui);
+
+    ui = cui_create((cui_config){.max_resources = 1, .resource_bytes = 1});
+    assert(ui);
+    cui_surface_init(&state, 100, CUI_SURFACE_POPOVER);
+    cui_popover_control_v1 control = {.trigger = 1, .open = true};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_popover_control_result_v1 r = cui_popover_begin_controlled_v1(
+        ui, &theme, &state, cui_string("Account"), (cui_str){0}, options, (cui_popover_position){0},
+        CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, control);
+    assert(r.valid && !r.submitted && r.open && cui_last_error(ui) == CUI_ERROR_CAPACITY);
+    cui_clear_error(ui);
+    cui_end_frame(ui);
+    control.open = false;
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    r = cui_popover_begin_controlled_v1(ui, &theme, &state, cui_string("Account"), (cui_str){0},
+                                        options, (cui_popover_position){0},
+                                        CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, control);
+    assert(r.valid && !r.submitted && !r.open && !r.request_count && cui_last_error(ui) == CUI_OK);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
 }
 static void nested_surface_skins(void) {
     cui_context *ui = cui_create((cui_config){.max_resources = 3});
@@ -1213,6 +1433,9 @@ int main(void) {
     dialog_events();
     confirmation_and_popover();
     popover_outside_focus();
+#ifndef CUI_SURFACE_BASE_ONLY
+    popover_controlled_events();
+#endif
     popover_secondary_trigger();
     popover_link_and_focus();
     sheet_events();

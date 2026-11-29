@@ -150,6 +150,25 @@ def main():
                 assert any(c.get('caster') == panel_bounds
                            for c in a.page.evaluate(SNAPSHOT)['commands'])
                 dismiss_with_previews()
+                a.configure('popover-dismissal', '2')
+                activate(a.target('Open account card'))
+                activate(a.target('Show previews', 2))
+                assert a.page.evaluate(SNAPSHOT)['open'], 'Outside press ignored owner veto'
+                assert trigger_node.get_attribute('aria-expanded') == 'true'
+                activate(a.target('View profile'))
+                a.page.wait_for_function('!cuiGallery.exports.gallery_surface_open(3)')
+                assert trigger_node.get_attribute('aria-expanded') == 'false'
+                a.configure('popover-dismissal', '1')
+                activate(a.target('Open account card'))
+                assert 'cui_popover_begin_controlled_v1' in a.page.locator('#snippet').inner_text()
+                if not mobile and dpr == 1:
+                    compile_usage(a.page.locator('#snippet').inner_text())
+                dismiss_with_previews()
+                activate(a.target('Open account card'))
+                a.route('Button')
+                a.route('Popover')
+                assert not a.page.evaluate(SNAPSHOT)['open'], 'Owner state survived route exit'
+                a.configure('popover-dismissal', '0')
                 activate(a.target('Open account card'))
                 a.configure('popover-mode', '1')
                 def check(anchor, rem=16, offset=None, arrow=True):

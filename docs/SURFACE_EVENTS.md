@@ -90,3 +90,11 @@ decision veto, imperative close, no-handler reduction, conflicts without mutatio
 helper-driven legacy composition, stale registration detection, Sheet exit and
 handler replacement, detach and reuse. Existing surface tests remain unchanged.
 This C facade does not add bridge notifications or binding subscriptions.
+
+## Immediate Popover dismissal requests
+
+`cui_popover_begin_controlled_v1` adds a synchronous request policy in immediate
+C. It proposes a typed open-state change before the reducer commits, and includes
+available input evidence. Owner-supplied state changes are silent. Use
+`options.on_close` or the frame result to observe a completed dismissal along
+this path. See the [controlled Popover example](POPOVER_ANCHORS.md#control-open-state-in-c).

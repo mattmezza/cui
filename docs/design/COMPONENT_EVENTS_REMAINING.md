@@ -92,7 +92,7 @@ full-family verification. Each family links its authoritative public header.
 | [Dock](../../include/cui/cui_dock.h) | T | Typed event/panel/node, resize and transfer requests, explicit lifecycle capture/dispatch and retained descriptors; no blanket submission borrowing. |
 | [List](../../include/cui/cui_choice.h) | A | [LIST_EVENTS](../LIST_EVENTS.md): Ordered ID transitions and confirmation; ToggleGroup per-item changes separate. |
 | [Menu](../../include/cui/cui_choice.h) | A | [MENU_EVENTS](../MENU_EVENTS.md): MenuTree, SimpleMenu and ContextMenu forwarding implemented; opening is not command activation. |
-| [Popover](../../include/cui/cui_surface.h) | A | [SURFACE_EVENTS](../SURFACE_EVENTS.md): Retained completed-close only; existing decision policy separate; open/request/veto not notifications. |
+| [Popover](../../include/cui/cui_surface.h) | A | [Controlled open](../POPOVER_ANCHORS.md#control-open-state-in-c): Immediate C has typed synchronous dismissal requests, silent owner synchronization and completed-close results. The legacy policy stays separate. Retained queues report completed closes. |
 | [Resizable](../../include/cui/cui_resizable.h) | T | Retained on_resize receives borrowed live state; typed changed/completed/phase results. Immutable snapshot facade would need independent lifetime review. |
 | [Root View](../../include/cui/cui_root.h) | H | Retained plugin build/render/destroy/copy services; explicit dispose ordering, not value notifications. |
 | [Scrollable](../../include/cui/cui_scroll.h) | A | [SCROLL_EVENTS](../SCROLL_EVENTS.md): Paired Base/Styled final-offset observer after children/finish; aggregate normalization included, no fabricated per-input transitions. Overlay, virtual and message paths remain separate. |

@@ -2852,7 +2852,15 @@ static bool popover_edge, popover_inert, popover_modal;
 static bool popover_secondary_trigger;
 static float popover_opacity = 1;
 static int popover_appearance;
+static int popover_dismissal;
+static bool popover_open;
 static cui_rect popover_anchor_used;
+static bool popover_dismiss(void *user, const cui_popover_dismiss_request_v1 *request) {
+    if (popover_dismissal == 2)
+        return false;
+    *(bool *)user = request->requested_open;
+    return true;
+}
 static void popover_keyboard_or_touch(void *user, const cui_button_click_event *event) {
     if (event->origin != CUI_BUTTON_CLICK_POINTER || event->pointer_type == CUI_POINTER_TOUCH)
         *(bool *)user = true;
@@ -4044,6 +4052,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_overlay_close(ui, &alert_dialog_surface.overlay);
         cui_overlay_close(ui, &sheet_surface.overlay);
         cui_overlay_close(ui, &popover_surface.overlay);
+        popover_open = false;
         cui_overlay_close(ui, &root_dialog_surface.overlay);
         cui_overlay_close(ui, &root_sheet_surface.overlay);
         previous_story = story;
@@ -7159,8 +7168,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         } else {
             opening = cui_button(ui, trigger, &t, trigger_label, disabled);
         }
-        if (opening)
-            cui_surface_open(ui, &popover_surface, trigger);
+        if (opening) {
+            if (popover_dismissal)
+                popover_open = true;
+            else
+                cui_surface_open(ui, &popover_surface, trigger);
+        }
         cui_rect anchor = cui_bounds(ui, trigger);
         popover_anchor_used = anchor;
         cui_surface_options options = {.viewport = {0, 0, width, height},
@@ -7183,10 +7196,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .radius = 14,
                 .padding = 16,
                 .border_width = 2};
-        bool admitted = cui_popover_begin_with_outside_focus(
-            ui, &t, &popover_surface, cui_string("Alex Morgan"),
-            cui_string("Maintainer · Portable UI systems"), options, gallery_popover_position,
-            CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER);
+        cui_str name = cui_string("Alex Morgan");
+        cui_str role = cui_string("Project maintainer");
+        bool admitted;
+        if (popover_dismissal)
+            admitted = cui_popover_begin_controlled_v1(
+                           ui, &t, &popover_surface, name, role, options, gallery_popover_position,
+                           CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER,
+                           (cui_popover_control_v1){.trigger = trigger,
+                                                    .open = popover_open,
+                                                    .on_dismiss = popover_dismiss,
+                                                    .user = &popover_open})
+                           .submitted;
+        else
+            admitted = cui_popover_begin_with_outside_focus(ui, &t, &popover_surface, name, role,
+                                                            options, gallery_popover_position,
+                                                            CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER);
         if (admitted) {
             cui_id updates = cui_id_from(ui, "popover-updates");
             if (opening)
@@ -7195,8 +7220,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_checkbox(ui, updates, &t, cui_string("Notify me about releases"), &popover_updates,
                          false);
             if (cui_button(ui, cui_id_from(ui, "popover-profile"), &t, cui_string("View profile"),
-                           false))
-                cui_surface_close(ui, &popover_surface, CUI_SURFACE_ACCEPTED);
+                           false)) {
+                if (popover_dismissal) {
+                    popover_open = false;
+                    cui_invalidate(ui);
+                } else
+                    cui_surface_close(ui, &popover_surface, CUI_SURFACE_ACCEPTED);
+            }
             cui_surface_end(ui);
         }
         (void)cui_popover_link_trigger(ui, &popover_surface, trigger, admitted);
@@ -8537,7 +8567,7 @@ double gallery_sheet_motion(unsigned field) {
  * positioning descriptor; the remainder configure only this demonstration. */
 void gallery_popover_options(int mode, int anchor, int custom_offset, float offset, int arrow,
                              float reference_rem, int edge, float opacity, int inert, int modal,
-                             int secondary_trigger, int appearance) {
+                             int secondary_trigger, int appearance, int dismissal) {
     gallery_popover_position = (cui_popover_position){
         .mode = mode == 1 ? CUI_POPOVER_POSITION_ANCHOR : CUI_POPOVER_POSITION_LEGACY,
         .anchor = anchor >= 0 && anchor <= 7 ? (cui_popover_anchor)anchor : CUI_POPOVER_TOP_LEFT,
@@ -8552,6 +8582,9 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
     popover_inert = inert != 0;
     popover_secondary_trigger = secondary_trigger != 0;
     popover_appearance = appearance;
+    if (!popover_dismissal)
+        popover_open = popover_surface.overlay.open;
+    popover_dismissal = dismissal;
     bool next_modal = mode == 1 && modal != 0;
     if (next_modal && !popover_modal)
         cui_surface_open(ui, &dialog_surface, 0);

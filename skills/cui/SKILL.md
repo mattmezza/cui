@@ -169,6 +169,9 @@ then call `cui_popover_link_trigger` with the current begin result after the pan
 Use `cui_popover_begin_with_outside_focus` and
 `CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER` to keep a nonmodal outside click's focus.
 For right-click, call `cui_popover_take_secondary_press` after submitting the trigger.
+For immediate C model-owned open state, use `cui_popover_begin_controlled_v1`.
+Persist accepted dismissal in the model and balance `cui_surface_end` only
+when `submitted` is true. See `docs/POPOVER_ANCHORS.md#control-open-state-in-c`.
 Retained builders offer placement and focus via `popover_options`
 (`PopoverOptions` in Go) and optional `secondary_trigger` (`SecondaryTrigger` in Go).
 Probe provider support. Wire ordinary activation to your trigger's callback.

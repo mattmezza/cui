@@ -26,6 +26,10 @@
   shadows through the shared popup target. The gallery shows themed, bare
   and custom panels with copyable C usage.
 
+- Immediate C Popover supports model-owned open state and typed synchronous
+  dismissal requests. The gallery demonstrates acceptance, veto and silent
+  owner close with copyable C.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

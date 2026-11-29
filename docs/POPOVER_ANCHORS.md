@@ -164,6 +164,83 @@ gallery uses its existing canvas context-menu policy. Custom hosts provide
 their own pointer mapping, including any secondary pen input. Touch long
 press is outside this contract.
 
+## Control open state in C
+
+Keep a boolean with the rest of the app model and submit it with
+`cui_popover_begin_controlled_v1`. Initialize the surface with
+`CUI_SURFACE_POPOVER` and give its trigger a stable ID. Both placement modes
+work. The trigger remains an ordinary control with its own activation.
+
+```c
+#include <cui/cui_components.h>
+
+typedef struct {
+    bool open, saving;
+} account_ui;
+
+static bool request_dismiss(void *user, const cui_popover_dismiss_request_v1 *request) {
+    account_ui *account = user;
+    if (account->saving)
+        return false;
+    account->open = request->requested_open;
+    return true;
+}
+
+void account_panel(cui_context *ui, const cui_theme *theme, cui_surface_state *panel,
+                   cui_surface_options options, account_ui *account) {
+    cui_id trigger = cui_id_from(ui, "account-trigger");
+    if (cui_button(ui, trigger, theme, cui_string("Open account"), false))
+        account->open = true;
+    options.anchor = cui_bounds(ui, trigger);
+    cui_popover_control_result_v1 frame = cui_popover_begin_controlled_v1(
+        ui, theme, panel, cui_string("Account"), (cui_str){0}, options,
+        (cui_popover_position){.mode = CUI_POPOVER_POSITION_ANCHOR},
+        CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER,
+        (cui_popover_control_v1){.trigger = trigger, .open = account->open,
+                                 .on_dismiss = request_dismiss, .user = account});
+    if (frame.submitted) {
+        cui_label(ui, theme, cui_string("Account settings"));
+        cui_surface_end(ui);
+    }
+    (void)cui_popover_link_trigger(ui, panel, trigger, frame.submitted);
+}
+```
+
+Leave `options.decide` and `options.decision_user` empty. A missing handler or
+a false return vetoes the request. An accepted request closes synchronously
+and invokes the existing `options.on_close` after focus and result commit.
+Persist acceptance in the model during the handler, as above, or check
+`frame.accepted_close` after begin. Use one path per side effect.
+
+Changing the supplied boolean directly opens or closes the panel silently.
+If focus is still inside the panel when the owner closes it, the trigger
+regains focus. Background focus stays where it is. Silent close discards any queued
+dismissal and leaves an unread previous result alone. A fresh open resets the
+previous result through the ordinary surface open path.
+
+Escape, the close button, outside primary press and
+`cui_surface_request_close` consult the policy. The pending programmatic
+slot runs first; multiple vetoed requests can precede the first acceptance.
+`request_count` counts handler calls, including vetoes. Without a handler the
+count is zero. Inert submissions defer pending requests and suppress user
+input. Omitting the call produces no requests. There is no event consumption
+or platform default prevention implied by approval.
+
+Read `event.flags` and `event.source` before using evidence. Input requests
+carry frame/index and available raw pointer, keyboard or accessibility data.
+Programmatic requests have no input identity. Close button proposals carry
+no accepted activation snapshot. The policy and user pointer are borrowed for
+this begin call, and the pointer-free request can be copied by value.
+Callbacks can update the application model. Defer surface or context teardown
+until they return. The existing completion handler retains its usual lifetime.
+
+`valid` reports preflight and `open` snapshots the actual state after begin.
+Balance composition only when `submitted` is true. A valid open panel can
+still fail resource or overlay admission. The owner can close it without
+allocating panel resources. Use the existing begin functions
+for the legacy state and decision contract. The retained bridge and foreign
+builders continue to use their existing open/close API.
+
 ## Browser gallery
 
 The Popover story starts with its existing legacy account card. Select **Source
@@ -172,6 +249,10 @@ In either mode, open the card and click or tap **Show previews** to dismiss it
 while making a change in the control outside it.
 Choose **Right-click, tap, or keyboard** in **Trigger** to try the secondary
 press toggle. The displayed C11 example follows that selection.
+Choose **Owner keeps open** under **Dismissal**, then tap **Show previews** to
+change the checkbox while the card stays open. **View profile** sets the
+owner's open value directly. **Owner allows** demonstrates an accepted
+dismissal and updates the model in the callback. Both modes have copyable C.
 All eight names identify the popup's own anchor. Controls map directly to
 `mode`, `anchor`, `custom_offset`, signed scalar `offset`, `arrow` and
 `reference_rem`. The latter is explicit application/host root sizing: zero means

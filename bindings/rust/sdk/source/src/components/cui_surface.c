@@ -113,7 +113,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                        cui_str title, cui_str description, cui_surface_options o,
                                        const cui_rect *positioned, const cui_popover_paint *arrow,
                                        cui_popover_outside_focus outside_focus,
-                                       cui_dialog_close_evidence *out) {
+                                       cui_dialog_close_evidence *out,
+                                       cui_popover_control_submission *control) {
     cui_rect bounds = positioned ? *positioned
                       : s        ? cui_surface_geometry(s->kind, o)
                                  : (cui_rect){0};
@@ -130,6 +131,12 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
     if (s->kind == CUI_SURFACE_POPOVER &&
         !cui_popover_style_resolve(t, o.popover_appearance, o.popover_refinement, &style))
         return false;
+    if (control) {
+        control->result.valid = true;
+        cui_base_popover_sync_open(ui, s, control->policy);
+        if (!s->overlay.open)
+            return false;
+    }
     const cui_scrollbar_style *skin = o.scrollbar_style ? o.scrollbar_style : &t->scrollbar;
     bool active =
         skin->visibility == CUI_SCROLLBAR_VISIBLE || skin->visibility == CUI_SCROLLBAR_AUTO_HIDE;
@@ -138,7 +145,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
         stack = cui_resource_get(ui, CUI_SURFACE_SKIN_OWNER, CUI_SURFACE_SKIN_NAMESPACE,
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
-        !cui_base_surface_begin_observed(ui, s, title, description, o, outside_focus, out))
+        !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, out, control))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -224,22 +231,23 @@ bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface
                                 cui_str title, cui_str description, cui_surface_options o,
                                 cui_dialog_close_evidence *out) {
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out);
+                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out, NULL);
 }
 bool cui_popover_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o, cui_popover_position p) {
     return cui_popover_begin_with_outside_focus(ui, t, s, title, description, o, p,
                                                 CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER);
 }
-bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, cui_surface_state *s,
-                                          cui_str title, cui_str description, cui_surface_options o,
-                                          cui_popover_position p,
-                                          cui_popover_outside_focus outside_focus) {
+static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                     cui_str title, cui_str description, cui_surface_options o,
+                                     cui_popover_position p,
+                                     cui_popover_outside_focus outside_focus,
+                                     cui_popover_control_submission *control) {
     if (!s || s->kind != CUI_SURFACE_POPOVER)
         return false;
     if (p.mode == CUI_POPOVER_POSITION_LEGACY)
         return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                          outside_focus, NULL);
+                                          outside_focus, NULL, control);
     cui_rect bounds;
     cui_popover_style style;
     if (!t || !cui_popover_surface_geometry(o, p, &bounds) ||
@@ -249,7 +257,29 @@ bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, c
     if (p.arrow && !cui_popover_paint_build(bounds, o.anchor, o.viewport, p, t, style, o, &paint))
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, &bounds,
-                                      p.arrow ? &paint : NULL, outside_focus, NULL);
+                                      p.arrow ? &paint : NULL, outside_focus, NULL, control);
+}
+bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                          cui_str title, cui_str description, cui_surface_options o,
+                                          cui_popover_position p,
+                                          cui_popover_outside_focus outside_focus) {
+    return cui_popover_begin_routed(ui, t, s, title, description, o, p, outside_focus, NULL);
+}
+cui_popover_control_result_v1
+cui_popover_begin_controlled_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                                cui_str title, cui_str description, cui_surface_options o,
+                                cui_popover_position p, cui_popover_outside_focus outside_focus,
+                                cui_popover_control_v1 policy) {
+    cui_popover_control_submission control = {.policy = policy};
+    control.result.open = s && s->overlay.open;
+    if (!cui_frame_is_submitting(ui) || !s || !s->overlay.id || !policy.trigger ||
+        policy.trigger == s->overlay.id || (title.length && !title.data) ||
+        (description.length && !description.data) || o.decide || o.decision_user)
+        return control.result;
+    control.result.submitted =
+        cui_popover_begin_routed(ui, t, s, title, description, o, p, outside_focus, &control);
+    control.result.open = s->overlay.open;
+    return control.result;
 }
 void cui_surface_footer_begin(cui_context *ui, const cui_theme *t) {
     if (!ui || !t)

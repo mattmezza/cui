@@ -157,6 +157,7 @@ function popoverControl(id,label,options,value){
 popoverControl('mode','Positioning',[[0,'Legacy placement'],[1,'Source anchors (opt in)']],0);
 popoverControl('trigger','Trigger',[[0,'Click, tap, or keyboard'],[1,'Right-click, tap, or keyboard']],0);
 popoverControl('appearance','Panel style',[[0,'Themed panel'],[1,'Bare panel'],[2,'Custom panel']],0);
+popoverControl('dismissal','Dismissal',[[0,'Automatic'],[1,'Owner allows'],[2,'Owner keeps open']],0);
 popoverControl('anchor','Popup anchor',popoverAnchors.map((name,i)=>[i,name.toLowerCase().replaceAll('_',' ')]),0);
 popoverControl('custom-offset','Custom signed gap',null,false);
 popoverControl('offset','Gap',[-24,-8,0,8,24].map(n=>[n,String(n)]),8);
@@ -178,9 +179,9 @@ function popoverValues(){return [Number($('popover-mode').value),Number($('popov
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
  Number($('popover-inert').checked),Number($('popover-modal').checked),Number($('popover-trigger').value),
- Number($('popover-appearance').value)];}
+ Number($('popover-appearance').value),Number($('popover-dismissal').value)];}
 function popoverUsage(){
- const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary,appearance]=popoverValues();
+ const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary,appearance,dismissal]=popoverValues();
  const trigger=secondary?`    bool activated = false;
     cui_button_ex(ui, trigger, theme, cui_string("Open account card"),
         (cui_button_options){.open = card->overlay.open,
@@ -218,6 +219,12 @@ static void account_keep_trigger_touch(cui_context *ui, cui_id trigger) {
             cui_event_target(ui, i) == trigger)
             cui_consume_event(ui, i);
 }
+`:''}${dismissal?`static bool account_dismiss(void *user, const cui_popover_dismiss_request_v1 *request) {
+${dismissal===2?`    (void)user;
+    (void)request;
+    return false;`:`    *(bool *)user = request->requested_open;
+    return true;`}
+}
 `:''}/* Retain card and layer across frames. Call init once before drawing. */
 void account_init(cui_context *ui, cui_surface_state *card, cui_surface_state *layer) {
     cui_surface_init(card, cui_id_from(ui, "account"), CUI_SURFACE_POPOVER);
@@ -228,14 +235,14 @@ void account_modal_open(cui_context *ui, cui_surface_state *layer) {
     cui_surface_open(ui, layer, 0);
 }
 `:''}void account_draw(cui_context *ui, const cui_theme *theme,
-        cui_surface_state *card, cui_surface_state *layer, bool *previews,
+        cui_surface_state *card, cui_surface_state *layer, bool *previews,${dismissal?' bool *account_open,':''}
         float width, float height) {
     (void)layer;
 ${position}
     cui_id trigger = cui_id_from(ui, "account-trigger");
 ${trigger}
     if (opening)
-        cui_surface_open(ui, card, trigger);
+        ${dismissal?'*account_open = true;':'cui_surface_open(ui, card, trigger);'}
     cui_surface_options options = {.viewport = {0, 0, width, height},
         .anchor = cui_bounds(ui, trigger), .width = width > 500 ? 340 : width - 48,
         .height = 190, .margin = 12, .side = CUI_POPUP_BELOW,
@@ -245,15 +252,23 @@ ${appearance===2?`    options.popover_refinement = (cui_popover_refinement){
                  CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING | CUI_POPOVER_REFINE_BORDER,
         .background = theme->secondary, .foreground = theme->secondary_foreground,
         .border = theme->focus, .radius = 14, .padding = 16, .border_width = 2};
-`:''}    bool admitted = cui_popover_begin_with_outside_focus(ui, theme, card,
-        cui_string("Alex Morgan"), cui_string("Maintainer"), options, ${placement},
-        CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER);
+`:''}${dismissal?`    /* Initialize *account_open to false. Keep it across frames. */
+    bool admitted = cui_popover_begin_controlled_v1(ui, theme, card,
+        cui_string("Alex Morgan"), cui_string("Project maintainer"), options, ${placement},
+        CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER,
+        (cui_popover_control_v1){.trigger = trigger, .open = *account_open,
+            .on_dismiss = account_dismiss, .user = account_open}).submitted;`:`    bool admitted = cui_popover_begin_with_outside_focus(ui, theme, card,
+        cui_string("Alex Morgan"), cui_string("Project maintainer"), options, ${placement},
+        CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER);`}
     if (admitted) {
         cui_id profile = cui_id_from(ui, "view-profile");
         if (opening)
             cui_focus(ui, profile);
-        if (cui_button(ui, profile, theme, cui_string("View profile"), false))
-            cui_surface_close(ui, card, CUI_SURFACE_ACCEPTED);
+        if (cui_button(ui, profile, theme, cui_string("View profile"), false)){${dismissal?`
+            *account_open = false;
+            cui_invalidate(ui);`:`
+            cui_surface_close(ui, card, CUI_SURFACE_ACCEPTED);`}
+        }
         cui_surface_end(ui);
     }
     (void)cui_popover_link_trigger(ui, card, trigger, admitted);
@@ -1266,7 +1281,7 @@ function render(){
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
-  if(!['popover-mode','popover-trigger','popover-appearance'].includes(input.id))input.disabled=$('popover-mode').value==='0';
+  if(!['popover-mode','popover-trigger','popover-appearance','popover-dismissal'].includes(input.id))input.disabled=$('popover-mode').value==='0';
  wasm.gallery_button_collection(Number($('button-collection').value));
  wasm.gallery_button_focus(Number(buttonFocusControl.value));
  wasm.gallery_input_mode(Number($('input-mode').value));

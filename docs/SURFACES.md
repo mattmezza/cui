@@ -14,6 +14,9 @@ consumption, veto, result and callback timing alone. Escape, modal dismissal,
 child actions and programmatic close use ordinary trigger restoration.
 See [Popover anchors](POPOVER_ANCHORS.md#keyboard-focus-and-the-trigger).
 
+Use `cui_popover_begin_controlled_v1` when an application model owns the open
+state and needs to approve typed dismissal requests. [Controlled Popover guide](POPOVER_ANCHORS.md#control-open-state-in-c)
+
 Custom triggers can use `cui_popover_take_secondary_press` after they submit
 an enabled interactive ID. Apply your chosen open or request-close action
 before composing the Popover. [Right-click trigger](POPOVER_ANCHORS.md#right-click-trigger)

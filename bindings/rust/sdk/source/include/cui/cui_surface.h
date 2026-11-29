@@ -2,6 +2,7 @@
 #ifndef CUI_SURFACE_H
 #define CUI_SURFACE_H
 #include "cui_base.h"
+#include "cui_component_events.h"
 #include "cui_overlay.h"
 #include "cui_theme.h"
 #ifdef __cplusplus
@@ -206,6 +207,52 @@ bool cui_popover_begin(cui_context *, const cui_theme *, cui_surface_state *, cu
 bool cui_popover_begin_with_outside_focus(cui_context *, const cui_theme *, cui_surface_state *,
                                           cui_str title, cui_str description, cui_surface_options,
                                           cui_popover_position, cui_popover_outside_focus);
+typedef enum {
+    CUI_POPOVER_DISMISS_CLOSE_BUTTON_V1,
+    CUI_POPOVER_DISMISS_ESCAPE_V1,
+    CUI_POPOVER_DISMISS_OUTSIDE_PRESS_V1,
+    CUI_POPOVER_DISMISS_REQUEST_V1
+} cui_popover_dismiss_cause_v1;
+typedef struct {
+    cui_component_event_metadata event;
+    cui_popover_dismiss_cause_v1 cause;
+    cui_surface_result close_result;
+    bool current_open, requested_open;
+    cui_event_type event_type;                     /* Present with CUI_COMPONENT_EVENT_HAS_INDEX. */
+    cui_key key;                                   /* Present for keyboard source. */
+    unsigned modifiers;                            /* Present for keyboard or pointer source. */
+    cui_pointer_activation_sample pointer;         /* Raw sample for pointer source. */
+    cui_accessibility_action accessibility_action; /* Present for accessibility source. */
+} cui_popover_dismiss_request_v1;
+typedef bool (*cui_popover_dismiss_fn_v1)(void *user, const cui_popover_dismiss_request_v1 *);
+typedef struct {
+    cui_id trigger;
+    bool open;
+    cui_popover_dismiss_fn_v1 on_dismiss;
+    void *user;
+} cui_popover_control_v1;
+typedef struct {
+    bool valid;           /* Arguments passed preflight. */
+    bool submitted;       /* Balance with surface_end, even if a child later closes. */
+    bool open;            /* Actual surface state when begin returned. */
+    size_t request_count; /* Number of synchronous policy calls in this begin. */
+    cui_surface_result accepted_close;
+} cui_popover_control_result_v1;
+/* Submit once per frame with a stable nonzero trigger distinct from the
+ * Popover ID. The owner supplies open each frame. Synchronization is silent;
+ * owner close restores focus if still inside the panel. Set options.decide
+ * and decision_user to NULL. A false or missing policy vetoes dismissal.
+ * A true policy closes immediately with legacy focus/result/observer timing.
+ * The application can update its model in the handler or from accepted_close.
+ * Approval neither consumes input nor prevents platform defaults. Policy
+ * userdata and request are borrowed through the call; copy the request by
+ * value to defer processing. The legacy on_close keeps its existing lifetime.
+ * No recursive submission, surface mutation or context teardown in callbacks.
+ * Invalid preflight leaves state unchanged. Resource/overlay admission may
+ * fail after preflight; use submitted to balance composition. */
+cui_popover_control_result_v1 cui_popover_begin_controlled_v1(
+    cui_context *, const cui_theme *, cui_surface_state *, cui_str title, cui_str description,
+    cui_surface_options, cui_popover_position, cui_popover_outside_focus, cui_popover_control_v1);
 /* Call after submitting an enabled trigger with a stable interactive ID, in
  * its scope. Consumes unconsumed secondary pointer downs routed to that exact
  * ID, coalesced into one true per frame. Routing uses the prior clipped layout.

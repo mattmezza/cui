@@ -961,8 +961,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_input_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_input);
-/* Resolve a live keyed Button, Checkbox, Switch, Toggle or Input to its original
- * table, row key and zero-based source column, including while suspended.
+/* Place a retained Select in an existing keyed body cell, with the key as its
+ * accessible name. It starts at size XS and accepts ordinary leaf Item options
+ * and Select notifications. The padded cell caps the trigger. Its popup closes
+ * if the trigger is suspended, while selection is retained. It shares the
+ * existing cell address and capacity limits. The output is unchanged on failure.
+ * Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_select);
+/* Resolve a live keyed Button, Checkbox, Switch, Toggle, Input or Select to its
+ * original table, row key and zero-based source column, including while suspended.
  * All three outputs are required and stay unchanged on failure. Call on the
  * owner thread between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_control_address_v1(

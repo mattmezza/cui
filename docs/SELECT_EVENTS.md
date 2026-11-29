@@ -48,3 +48,7 @@ Disabled or dismissed options become ineligible. The action reports
 ACCESSIBILITY source and real frame/index metadata. The option is reduced before
 its registration in the current frame, so a full activation snapshot is absent.
 The gallery routes its accessible option buttons through these actions.
+
+For a [keyed retained DataTable Select](BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell),
+the bridge queues the same aggregate selection change as standalone retained
+Select. The origin is the live control handle. Table interactions are separate.

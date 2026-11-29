@@ -10709,6 +10709,12 @@
           ]
         },
         {
+          "name": "retained keyed body cells with Select options",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_data_table_row_headers.c", "bindings/bridge/examples/data_table_interactions.c", "docs/BRIDGE_COMPONENTS.md"],
+          "scope": "Retained C opens a viewport-bounded Select from a padded cell. Headless tests exercise menu clicks outside the table, touch opening, keyboard and accessibility activation, independent typed selection, keyed refresh, and suspension during loading and scrolling."
+        },
+        {
           "name": "cell/row selection keyboard and mouse",
           "status": "tested",
           "evidence": [

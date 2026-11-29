@@ -1905,6 +1905,54 @@ matrix. Run the same `--content` example with `--native /path/to/font.ttf`
 to try editing in an SDL window. The factory and live address query are
 available to C callers. [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 
+### Choose a value in a keyed DataTable cell
+
+Mount a retained Select after binding the table's keyed rows. The factory
+takes the stable row key and zero-based source column. Its key names the
+field for assistive technology. Add direct Item options and use their handles
+to seed and read the selection.
+
+```c
+cui_bridge_node workflow, queued;
+cui_bridge_status status = cui_bridge_data_table_cell_select_create_v1(
+    app, inbox, design_feedback_key, 1, "Workflow status", &workflow);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, workflow, CUI_BRIDGE_ITEM, "queued", &queued);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, queued, "Queued");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_selected(app, workflow, queued);
+```
+
+Use `cui_bridge_set_detail_text` on the Select to show a placeholder when
+selection is empty. Options may be disabled individually. The XS trigger
+fills the padded cell. The popup can extend beyond the table, within the
+window. When clipping, loading or a missing address hides the trigger,
+the popup closes and the selected option stays attached to the row key.
+Each address accepts one control or passive slot within the 64-slot budget.
+The matrix text remains the accessible name of the cell itself and may be
+shown while the trigger is clipped.
+
+After step, poll with `CUI_BRIDGE_VALUE_SELECTION_V1`. A user change yields
+`CUI_BRIDGE_NOTIFY_CHANGE` with the Select as `event.node` and the applied
+option as `event.payload.selected`. Resolve the live Select to its row and
+source column with `cui_bridge_data_table_cell_control_address_v1`.
+Save the selected value in your model and rebind the matrix if it changed.
+Table selection is independent. Owner writes remain silent.
+
+The [C inbox](../bindings/bridge/examples/data_table_interactions.c)
+uses this path to save a checked workflow status. Build and run it headlessly
+from the repository root.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+./build/bridge_data_table_interactions_example --select
+```
+
+With the SDL backend enabled, add `--native /path/to/font.ttf` to try the
+same inbox in a window. The keyed Select factory is a retained C API.
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call

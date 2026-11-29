@@ -1253,14 +1253,52 @@ cui_list_event_result cui_list_events(cui_context *ui, cui_id container, const c
     return result;
 }
 
-static bool cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme,
-                                    cui_str name, cui_str placeholder, const cui_choice_item *items,
-                                    size_t count, cui_id *selected, cui_choice_popup *state,
-                                    cui_choice_popup_options options, bool menu,
-                                    cui_selection_handler handler,
-                                    cui_selection_event_result *observed,
-                                    cui_menu_command_handler commands,
-                                    cui_menu_command_result *command_result) {
+static void cui_choice_sized_trigger(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_str label, bool disabled, cui_size size) {
+    bool focused = !disabled && cui_focused(ui) == id;
+    cui_color foreground = disabled ? theme->muted : theme->text;
+    float padding = fminf(theme->padding, size.width / 8);
+    float caret = fminf(theme->font_size * .85f, fminf(size.height * .65f, size.width / 4));
+    float text_width = size.width - 3 * padding - caret;
+    cui_begin_box(ui, id,
+                  (cui_box){.width = size.width,
+                            .height = size.height,
+                            .row = true,
+                            .clip = true,
+                            .padding_edges = {.left = padding, .right = padding},
+                            .custom_padding = true,
+                            .gap = padding,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .background = !disabled && cui_hovered(ui, id) ? theme->secondary_hover
+                                                                           : theme->surface,
+                            .border = focused ? theme->focus : theme->border,
+                            .border_width = focused ? 2 : 1,
+                            .radius = theme->radius});
+    cui_begin_box(ui, 0, (cui_box){.width = text_width, .clip = true});
+    if (cui_measure_text(ui, label, theme->font_size).width > text_width)
+        cui_choice_ellipsized_text(ui, label, theme->font_size, foreground, text_width);
+    else
+        cui_text(ui, label, theme->font_size, foreground);
+    cui_end_box(ui);
+    if (caret >= 1)
+        (void)cui_icon_named(ui, id ^ UINT64_C(0x4aef702b79ab3171), theme,
+                             cui_string("chevron-down"),
+                             (cui_icon_options){.size = CUI_ICON_CUSTOM,
+                                                .custom_size = caret,
+                                                .custom_color = true,
+                                                .color = foreground});
+    if (!disabled)
+        (void)cui_set_cursor(ui, id, CUI_CURSOR_POINTER);
+    cui_end_box(ui);
+}
+
+static bool
+cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+                        cui_str placeholder, const cui_choice_item *items, size_t count,
+                        cui_id *selected, cui_choice_popup *state, cui_choice_popup_options options,
+                        bool menu, cui_selection_handler handler,
+                        cui_selection_event_result *observed, cui_menu_command_handler commands,
+                        cui_menu_command_result *command_result, cui_size trigger_size) {
     if (!theme || !selected || !state || !state->overlay.id || (!items && count) ||
         !isfinite(options.viewport.x) || !isfinite(options.viewport.y) ||
         !isfinite(options.viewport.w) || !isfinite(options.viewport.h) || options.viewport.w <= 0 ||
@@ -1285,12 +1323,20 @@ static bool cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_t
         for (size_t i = 0; i < count; i++)
             if (items[i].id == *selected)
                 display = items[i].label;
-    cui_set_semantic_details(ui, trigger,
-                             (cui_semantic_details){.expanded = state->overlay.open,
-                                                    .controls = state->overlay.id,
-                                                    .description = display});
-    cui_choice_item trigger_item = {trigger, display, options.disabled};
-    cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled, CUI_TAB_DEFAULT);
+    bool fitted = trigger_size.width > 0 && trigger_size.height > 0;
+    cui_semantic_details details = {.expanded = state->overlay.open,
+                                    .controls = state->overlay.id,
+                                    .description = display,
+                                    .blocks_pointer_activation = fitted && options.disabled};
+    cui_set_semantic_details(ui, trigger, details);
+    if (fitted)
+        cui_choice_sized_trigger(ui, trigger, &trigger_theme, display, options.disabled,
+                                 trigger_size);
+    else {
+        cui_choice_item trigger_item = {trigger, display, options.disabled};
+        cui_choice_draw(ui, &trigger_item, &trigger_theme, false, options.disabled,
+                        CUI_TAB_DEFAULT);
+    }
     if (!state->overlay.open)
         return false;
     cui_list_metrics metrics = cui_choice_search_metrics(theme, options);
@@ -1345,8 +1391,8 @@ static bool cui_choice_popup_render(cui_context *ui, cui_id trigger, const cui_t
         cui_dismiss_focus_scope(ui, scope, trigger);
         cui_overlay_end(ui);
         cui_update_semantic(ui, trigger, false, 0);
-        cui_set_semantic_details(ui, trigger,
-                                 (cui_semantic_details){.controls = scope, .description = display});
+        details.expanded = false;
+        cui_set_semantic_details(ui, trigger, details);
         return menu || old != *selected;
     }
     cui_begin_portal(ui, state->overlay.id,
@@ -1381,7 +1427,15 @@ bool cui_select(cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str
                 cui_choice_popup *state, cui_choice_popup_options options) {
     return cui_choice_popup_render(ui, trigger, theme, name, placeholder, items, count, selected,
                                    state, options, false, (cui_selection_handler){0}, NULL,
-                                   (cui_menu_command_handler){0}, NULL);
+                                   (cui_menu_command_handler){0}, NULL, (cui_size){0});
+}
+bool cui_select_sized_internal(cui_context *ui, cui_id trigger, const cui_theme *theme,
+                               cui_str name, cui_str placeholder, const cui_choice_item *items,
+                               size_t count, cui_id *selected, cui_choice_popup *state,
+                               cui_choice_popup_options options, cui_size trigger_size) {
+    return cui_choice_popup_render(ui, trigger, theme, name, placeholder, items, count, selected,
+                                   state, options, false, (cui_selection_handler){0}, NULL,
+                                   (cui_menu_command_handler){0}, NULL, trigger_size);
 }
 cui_select_event_result cui_select_events(cui_context *ui, cui_id trigger, const cui_theme *theme,
                                           cui_str name, cui_str placeholder,
@@ -1395,7 +1449,7 @@ cui_select_event_result cui_select_events(cui_context *ui, cui_id trigger, const
         return result;
     result.legacy_changed = cui_choice_popup_render(
         ui, trigger, theme, name, placeholder, items, count, selected, state, options, false,
-        handler, &result.events, (cui_menu_command_handler){0}, NULL);
+        handler, &result.events, (cui_menu_command_handler){0}, NULL, (cui_size){0});
     return result;
 }
 
@@ -1404,7 +1458,7 @@ bool cui_menu(cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str n
               cui_choice_popup_options options) {
     return cui_choice_popup_render(ui, trigger, theme, name, name, items, count, action, state,
                                    options, true, (cui_selection_handler){0}, NULL,
-                                   (cui_menu_command_handler){0}, NULL);
+                                   (cui_menu_command_handler){0}, NULL, (cui_size){0});
 }
 
 cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const cui_theme *theme,
@@ -1416,9 +1470,9 @@ cui_menu_command_result cui_menu_events(cui_context *ui, cui_id trigger, const c
     memset(&result, 0, sizeof(result));
     if (!ui || !trigger)
         return result;
-    result.legacy_activated =
-        cui_choice_popup_render(ui, trigger, theme, name, name, items, count, action, state,
-                                options, true, (cui_selection_handler){0}, NULL, handler, &result);
+    result.legacy_activated = cui_choice_popup_render(
+        ui, trigger, theme, name, name, items, count, action, state, options, true,
+        (cui_selection_handler){0}, NULL, handler, &result, (cui_size){0});
     return result;
 }
 

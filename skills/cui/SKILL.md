@@ -873,6 +873,11 @@ insets by source index with `cui_bridge_data_table_set_column_padding_v1`.
 Same-count keyed refreshes preserve them. See the runnable inbox in
 `docs/BRIDGE_COMPONENTS.md#set-padding-on-a-retained-datatable-column`.
 Language wrappers remain open.
+Use `cui_bridge_data_table_cell_select_create_v1` for a retained C Select
+at a keyed body cell. Add ordinary Item options and read the copied
+SELECTION Change on the existing queue. The popup closes when its trigger
+is hidden. See the `--select` inbox in
+`docs/BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell`.
 DataTable accessibility Focus reveals a mounted cell or header. Activate the
 stable target ID for cell and row actions or eligible column sort and selection.
 The Linux AccessKit adapter exposes sorted heading descriptions and sends

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C DataTable can host a Select in a keyed body cell. The inbox
+  example saves a checked workflow status through the ordinary selection
+  queue and keeps table selection independent.
+
 - Retained C Command can mix flat actions and named groups and fill its parent.
   The Reports workspace example filters grouped actions and reports which
   action was confirmed through the existing typed notifications.

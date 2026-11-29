@@ -16,11 +16,12 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node table, status, archive, subject_label, status_heading, review, watch, workflow;
+    cui_bridge_node queued;
     char saved_workflow[129];
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
-        watch_count, submit_count;
+        watch_count, save_count;
     uint32_t sort_column, sort_direction;
-    bool multiple, pinned, custom_content;
+    bool multiple, pinned, custom_content, checked_workflow;
 } inbox;
 
 static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
@@ -79,6 +80,28 @@ static cui_bridge_status archive_selection(inbox *view) {
     return cui_bridge_set_text(view->app, view->status, summary);
 }
 
+static cui_bridge_status save_workflow(inbox *view, cui_bridge_node control, const char *text,
+                                       uint32_t needed) {
+    cui_bridge_node table;
+    uint32_t row, column;
+    cui_bridge_status status =
+        cui_bridge_data_table_cell_control_address_v1(view->app, control, &table, &row, &column);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (table.slot != view->table.slot || table.generation != view->table.generation ||
+        row != keys[2] || column != 1)
+        return CUI_BRIDGE_OK;
+    if (needed > sizeof view->saved_workflow)
+        return cui_bridge_set_text(view->app, view->status,
+                                   "Workflow status must fit in 128 UTF-8 bytes");
+    memcpy(view->saved_workflow, text, needed);
+    status = show_rows(view, view->sort_column, view->sort_direction);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    ++view->save_count;
+    return cui_bridge_set_text(view->app, view->status, "Saved workflow status");
+}
+
 static cui_bridge_status after_frame(void *user) {
     inbox *view = user;
     cui_bridge_collection_notification_v1 collection;
@@ -88,6 +111,7 @@ static cui_bridge_status after_frame(void *user) {
     uint32_t needed, group_needed;
     const uint32_t mask =
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
+        (view->checked_workflow ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
         (view->custom_content
              ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
              : 0);
@@ -126,27 +150,19 @@ static cui_bridge_status after_frame(void *user) {
             }
             continue;
         }
-        /* Save on Submit. The field's ordinary Change does not update the model. */
-        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) {
-            cui_bridge_node table;
-            uint32_t row, column;
-            status = cui_bridge_data_table_cell_control_address_v1(view->app, event.node, &table,
-                                                                   &row, &column);
+        /* Save a typed choice immediately, or save a free-text draft on Submit. */
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
+            event.node_kind == CUI_BRIDGE_SELECT) {
+            status =
+                cui_bridge_get_text(view->app, event.payload.selected, text, sizeof text, &needed);
+            if (status == CUI_BRIDGE_OK)
+                status = save_workflow(view, event.node, text, needed);
             if (status != CUI_BRIDGE_OK)
                 return status;
-            if (table.slot != view->table.slot || table.generation != view->table.generation ||
-                row != keys[2] || column != 1)
-                continue;
-            if (needed > sizeof view->saved_workflow) {
-                status = cui_bridge_set_text(view->app, view->status,
-                                             "Workflow status must fit in 128 UTF-8 bytes");
-            } else {
-                memcpy(view->saved_workflow, text, needed);
-                status = show_rows(view, view->sort_column, view->sort_direction);
-                if (status == CUI_BRIDGE_OK)
-                    status = cui_bridge_set_text(view->app, view->status, "Saved workflow status");
-                ++view->submit_count;
-            }
+            continue;
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) {
+            status = save_workflow(view, event.node, text, needed);
             if (status != CUI_BRIDGE_OK)
                 return status;
             continue;
@@ -229,6 +245,25 @@ static cui_bridge_status after_frame(void *user) {
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
 }
 
+static cui_bridge_status build_checked_workflow(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_status status = cui_bridge_data_table_cell_select_create_v1(
+        app, view->table, keys[2], 1, "Workflow status", &view->workflow);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const char *labels[] = {"Unread", "Queued", "Done"};
+    cui_bridge_node items[3];
+    for (size_t i = 0; i < 3; ++i) {
+        status = cui_bridge_node_create(app, view->workflow, CUI_BRIDGE_ITEM, labels[i], &items[i]);
+        if (status == CUI_BRIDGE_OK)
+            status = cui_bridge_set_text(app, items[i], labels[i]);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    view->queued = items[1];
+    return cui_bridge_set_selected(app, view->workflow, items[0]);
+}
+
 /* Bound data supplies accessible names. The slots customize the visible content. */
 static cui_bridge_status build_content(inbox *view) {
     cui_bridge_app *app = view->app;
@@ -262,9 +297,12 @@ static cui_bridge_status build_content(inbox *view) {
                                                                &view->watch)) != CUI_BRIDGE_OK)
         return status;
     if ((status = cui_bridge_set_text(app, view->watch, "Watch changes")) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_control_cursor_v1(
-             app, view->watch, CUI_BRIDGE_CURSOR_POINTER_V1)) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_data_table_cell_input_create_v1(app, view->table, keys[2], 1,
+        (status = cui_bridge_set_control_cursor_v1(app, view->watch,
+                                                   CUI_BRIDGE_CURSOR_POINTER_V1)) != CUI_BRIDGE_OK)
+        return status;
+    if (view->checked_workflow)
+        return build_checked_workflow(view);
+    if ((status = cui_bridge_data_table_cell_input_create_v1(app, view->table, keys[2], 1,
                                                              "Edit workflow status",
                                                              &view->workflow)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, view->workflow, view->saved_workflow)) != CUI_BRIDGE_OK)
@@ -400,16 +438,23 @@ static cui_bridge_status headless(inbox *view) {
         if (view->watch_count != 1 || checked != 1 || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
         if ((result = cui_bridge_node_bounds(app, view->workflow, &bounds)) != CUI_BRIDGE_OK ||
-            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
-            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
-                                           CUI_BRIDGE_MOD_CTRL, 0)) != CUI_BRIDGE_OK ||
-            (result = cui_bridge_queue_text(app, "Queued")) != CUI_BRIDGE_OK ||
-            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0)) !=
-                CUI_BRIDGE_OK ||
-            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->checked_workflow) {
+            if ((result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+                (result = cui_bridge_node_bounds(app, view->queued, &bounds)) != CUI_BRIDGE_OK ||
+                (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)
+                return result;
+        } else if ((result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
+                                                  CUI_BRIDGE_MOD_CTRL, 0)) != CUI_BRIDGE_OK ||
+                   (result = cui_bridge_queue_text(app, "Queued")) != CUI_BRIDGE_OK ||
+                   (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0,
+                                                  0)) != CUI_BRIDGE_OK)
+            return result;
+        if ((result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
             (result = after_frame(view)) != CUI_BRIDGE_OK)
             return result;
-        if (view->submit_count != 1 || strcmp(view->saved_workflow, "Queued") || view->count != 0)
+        if (view->save_count != 1 || strcmp(view->saved_workflow, "Queued") || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
@@ -477,7 +522,7 @@ static cui_bridge_status headless(inbox *view) {
 
 int main(int argc, char **argv) {
     const char *font = NULL;
-    bool multiple = false, pinned = false, custom_content = false;
+    bool multiple = false, pinned = false, custom_content = false, checked_workflow = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--multi") && !multiple)
             multiple = true;
@@ -485,10 +530,13 @@ int main(int argc, char **argv) {
             pinned = true;
         else if (!strcmp(argv[i], "--content") && !custom_content)
             custom_content = true;
+        else if (!strcmp(argv[i], "--select") && !checked_workflow)
+            checked_workflow = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
-            fprintf(stderr, "Usage: %s [--multi] [--pin] [--content] [--native FONT_PATH]\n",
+            fprintf(stderr,
+                    "Usage: %s [--multi] [--pin] [--content] [--select] [--native FONT_PATH]\n",
                     argv[0]);
             return EXIT_FAILURE;
         }
@@ -507,7 +555,8 @@ int main(int argc, char **argv) {
     inbox view = {.app = cui_bridge_create(&options, &result),
                   .multiple = multiple,
                   .pinned = pinned,
-                  .custom_content = custom_content,
+                  .custom_content = custom_content || checked_workflow,
+                  .checked_workflow = checked_workflow,
                   .saved_workflow = "Unread"};
     if (view.app) {
         if ((result = build_inbox(&view)) == CUI_BRIDGE_OK)

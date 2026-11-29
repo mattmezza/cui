@@ -8612,6 +8612,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_sidebar.c",
+        "tests/unit/test_sidebar_events.c",
         "tests/unit/test_bridge_selection_notifications.c",
         "tests/unit/test_bridge_sidebar_slots.c",
         "tests/web/test_browser.py",
@@ -8625,7 +8626,7 @@
         "linux_x11": "tested_partial"
       },
       "limitations": [
-        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style. Language helpers, direct accessibility activation of Item rows and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
+        "Variable-height bounded navigation, nested items, independent carets, callbacks and animated Icon/Offcanvas collapse are tested. Pinned regions, custom scrollbar geometry and reveal on new focus are verified in immediate C and the gallery. Retained C supports expanded and compact pinned regions, catalog or SVG artwork, and nested Items with separate route activation and caret disclosure. Expanded top-level branches are virtualized as units. Retained C supports per-Sidebar scrollbar style. Immediate and retained C support targeted accessibility activation of enabled rows. The browser semantic mirror forwards it. Language-specific helpers and physical assistive-technology acceptance remain open. Built-in typography styling, intrinsic virtual measurement and host popup placement remain partial. See docs/SIDEBAR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8692,6 +8693,17 @@
             "docs/SIDEBAR_EVENTS.md"
           ],
           "scope": "Retained C tests nested selection snapshots, synchronous caret state and queued typed evidence, loop multiplicity, keyboard and accessibility focus, disabled and omitted branches, removal, capacity and offscreen height estimates. The workspace opens nested Activity and a separate Account page."
+        },
+        {
+          "name": "targeted accessibility activation of mounted Sidebar Items",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_sidebar_events.c",
+            "tests/unit/test_bridge_sidebar_slots.c",
+            "tests/web/test_browser.py",
+            "docs/SIDEBAR_EVENTS.md"
+          ],
+          "scope": "Immediate C checks multiple targeted actions, accepted snapshots, legacy ordering, disabled and passive rejection. Retained C checks nested and compact Item delivery, disabled and omitted descendants, and focus independence. Chromium checks semantic activation and focus at desktop and mobile widths."
         },
         {
           "name": "responsive native sidebar with pinned account footer",

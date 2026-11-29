@@ -1073,7 +1073,7 @@ Additional event includes: `cui/cui_surface_events.h`.
 
 **State:** Caller retains sidebar state/cache, entry descriptors and selected application route.
 
-**Interaction:** cui_sidebar_content_fn composes regions; menu-item results expose selection/activation.
+**Interaction:** cui_sidebar_content_fn composes regions. Menu-item results report activation. Enabled rows accept targeted accessibility Activate and separate Focus.
 
 **Usage:** Initialize measurement cache, submit current entries, and update routing from menu-item events. The body reveals newly keyboard-focused mounted rows between pinned regions. Hidden scrollbars return their lane to the rows. In retained C, use cui_bridge_sidebar_slot_create_v1 to compose expanded and compact pinned regions. Their Buttons use ordinary Click records. Nest Items to group routes, read caret changes through the disclosure notification, and use the Item text to label its optional decorative SVG artwork.
 

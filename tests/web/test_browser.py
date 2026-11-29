@@ -786,6 +786,21 @@ def verify_sidebar_scrolling(browser, url):
                 if name != 'Toggle sidebar':
                     row = page.evaluate(snapshot)['rows'][name]['bounds']
                     assert row[1] >= body[1]-.1 and row[1]+row[3] <= body[1]+body[3]+.1, (name, row, body)
+            # The semantic row click targets its identity. Focus still belongs
+            # to Help, and a separate semantic focus can reveal another row.
+            files = page.locator('#accessible').get_by_role('treeitem', name='Files', exact=True)
+            files.evaluate('element => element.click()')
+            page.wait_for_function("""() => {
+                const e = cuiGallery.exports;
+                return e.gallery_sidebar_stats(3) === 1 && e.gallery_sidebar_stats(4) === 1;
+            }""")
+            assert page.evaluate(snapshot)['rows']['Help']['focused']
+            page.locator('#accessible [aria-label="Files"][aria-selected="true"]').wait_for(state='attached')
+            overview = page.locator('#accessible').get_by_role('treeitem', name='Overview', exact=True)
+            overview.evaluate('element => element.focus()')
+            page.wait_for_function(f'() => ({snapshot})().rows["Overview"]?.focused')
+            assert files.get_attribute('aria-selected') == 'true'
+            assert page.evaluate('cuiGallery.exports.gallery_sidebar_stats(3)') == 1
             assert not errors, errors
         finally:
             context.close()
@@ -840,6 +855,7 @@ def main():
                 return
             if args.sidebar_only:
                 verify_sidebar_scrolling(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+                print('Sidebar scrolling, focus and targeted accessibility activation passed.')
                 browser.close()
                 return
             if args.notification_only:

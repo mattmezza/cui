@@ -88,6 +88,12 @@ suffix, caret and descendants, and preserves submenu state. Nested descriptors
 can retain their own collapsed flag; the top-level menu overrides it with the
 menu's collapsed argument, as in source.
 
+Enable the row to accept `CUI_ACCESSIBILITY_ACTIVATE` from a host through
+`cui_queue_accessibility_action`. It targets the mounted Item by ID, preserves
+focus, and follows the same activation and expansion rules as Enter. A separate
+`CUI_ACCESSIBILITY_FOCUS` request reveals the focused row in the scrollable
+Sidebar body. Disabled Items and omitted descendants are ineligible.
+
 A submenu requires persistent `cui_sidebar_item_state`. `default_open` initializes
 it once when the item first has children. Removing and re-adding children retains
 that state. An optional `expanded` pointer supplies a controlled value; requests
@@ -246,8 +252,9 @@ virtualizes top-level branches. An open branch submits its nested Items
 together. Keep branches within the frame budget of the rest of your UI.
 
 Pinned regions, nested Items and Item artwork are available in retained C.
-The language builders offer flat Items. C exposes accessibility Focus for
-Items and Activate for their carets. Physical screen-reader acceptance
+The language builders offer flat Items. Accessibility Activate on an Item
+queues its ordinary navigation records in both rail modes. The independent
+caret still queues a disclosure record. Physical screen-reader acceptance
 remains open.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)

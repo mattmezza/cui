@@ -154,8 +154,27 @@ static void test_base(void) {
     r = base_frame(&item, true, false, false, 0);
     assert(r.activation_count == 1 &&
            copies[calls - 1].event.activation.release.type == CUI_POINTER_TOUCH);
-    assert(!cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
-    assert(!cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    const cui_id caret = cui_sidebar_part_id(10, 0);
+    cui_focus(ui, caret);
+    assert(cui_accessibility_action_supported(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
+    size_t first = calls, trace_start = trace_count;
+    bool was_open = state.open;
+    r = base_frame(&item, true, false, false, 0);
+    assert(r.control.activated && r.control.expansion_changed && r.activation_count == 2);
+    assert(state.open == was_open && cui_focused(ui) == caret);
+    assert(trace_count == trace_start + 6 &&
+           !memcmp(trace + trace_start, expected, sizeof(expected)));
+    for (size_t i = 0; i < 2; i++) {
+        const cui_component_event_metadata *event = &copies[first + i].event;
+        assert(event->source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+        assert(event->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+        assert(event->target == 10 && event->event_index == i);
+        assert(event->activation.event_type == CUI_EVENT_ACCESSIBILITY_ACTION);
+        assert(!event->activation.has_press && !event->activation.has_release &&
+               !event->activation.has_key_bounds);
+    }
     assert(base_frame(&item, true, false, false, 0).activation_count == 0);
     assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_FOCUS));
     base_frame(&item, true, false, false, 0);
@@ -164,20 +183,31 @@ static void test_base(void) {
     assert(base_frame(&item, true, false, false, 0).activation_count == 1);
     assert(copies[calls - 1].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
     assert(copies[calls - 1].event.flags & CUI_COMPONENT_EVENT_HAS_INDEX);
-    assert(!(copies[calls - 1].event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    const cui_component_event_metadata *enter = &copies[calls - 1].event;
+    assert(enter->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+    assert(enter->activation.event_type == CUI_EVENT_KEY_DOWN &&
+           enter->activation.key == CUI_KEY_ENTER);
     size_t before = calls;
     click(10, false);
     r = base_frame(&item, false, false, false, 0);
     assert(r.control.activated && r.activation_count == 0 && calls == before);
+    assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
     item.disabled = true;
-    base_frame(&item, true, false, false, 0);
+    size_t disabled_legacy = legacy_calls;
+    r = base_frame(&item, true, false, false, 0);
+    assert(!r.control.activated && legacy_calls == disabled_legacy);
+    assert(!cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
     click(10, false);
     assert(!base_frame(&item, true, false, false, 0).control.activated);
     item.disabled = false;
     for (unsigned passive = 1; passive <= 2; passive++) {
         base_frame(&item, true, false, false, 0);
+        assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
         click(10, false);
-        assert(base_frame(&item, true, false, false, passive).activation_count == 0);
+        size_t before_passive = legacy_calls;
+        r = base_frame(&item, true, false, false, passive);
+        assert(!r.control.activated && r.activation_count == 0 && legacy_calls == before_passive);
+        assert(!cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
     }
     base_frame(&item, true, false, false, 0);
     redirect = true;
@@ -216,6 +246,7 @@ static void test_legacy_equivalence(void) {
         base_frame(&item, pass != 0, pass == 0, false, 0);
         click(10, false);
         click(10, false);
+        assert(cui_queue_accessibility_action(ui, 10, CUI_ACCESSIBILITY_ACTIVATE));
         cui_sidebar_item_event_result r = base_frame(&item, pass != 0, pass == 0, false, 0);
         if (!pass) {
             old = r.control;
@@ -225,7 +256,7 @@ static void test_legacy_equivalence(void) {
             assert(old.activated == r.control.activated && old.open == r.control.open &&
                    old.expansion_changed == r.control.expansion_changed);
             assert(legacy_calls == old_activations && expands == old_expansions);
-            assert(r.activation_count == 2 && calls == 2);
+            assert(r.activation_count == 3 && calls == 3);
         }
         cui_destroy(ui);
     }

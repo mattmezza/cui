@@ -1426,7 +1426,7 @@ function syncSemantics(){
   const activeMirror=role==='spinbutton'&&secureInput.element?.dataset.cuiSemanticId===id;
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
   const dropdownLink=selected.name==='DropdownButton'&&role==='link';
-  const treeControl=selected.name==='Tree'&&(role==='treeitem'||role==='button');
+  const treeControl=['Tree','Sidebar'].includes(selected.name)&&(role==='treeitem'||role==='button');
   const tableControl=selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role);
   if((orderedFocus&&!activeMirror||choiceRow||dropdownLink||treeControl||tableControl)&&f(38)){
    el.tabIndex=-1;

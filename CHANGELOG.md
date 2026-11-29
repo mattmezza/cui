@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sidebar rows accept targeted accessibility activation in immediate C,
+  retained C, and the browser gallery. Row selection, keyboard focus, and
+  caret expansion remain independent.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. The Buttons have

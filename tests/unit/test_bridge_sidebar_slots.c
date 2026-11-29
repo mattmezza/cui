@@ -346,7 +346,11 @@ static void test_compact_rail(void) {
                                           .height = 16};
     assert(cui_bridge_icon_configure_node_v1(app, art, resource, &options, "Projects icon", 13) ==
            CUI_BRIDGE_OK);
-    assert(!cui_accessibility_action_supported(app->ui, item_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, item_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, item);
+    expect_empty(app);
     click(app, icon);
     step(app);
     event_is(app, CUI_BRIDGE_EVENT_CHANGE, sidebar);
@@ -471,7 +475,7 @@ static void test_hierarchy(void) {
     branch_open_is(app, projects, true);
     const cui_semantic *released_sem = semantic_for(app, released_id);
     assert(released_sem && released_sem->details.level == 3 && released_sem->details.selected);
-    assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_FOCUS));
     step(app);
     assert(cui_focused(app->ui) == released_id);
@@ -491,21 +495,36 @@ static void test_hierarchy(void) {
     branch_open_is(app, branch, true);
     select_is(app, sidebar, branch);
     expect_empty(app);
-    assert(cui_bridge_set_selected(app, sidebar, released) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(poll(app, &selected) == CUI_BRIDGE_OK && selected.node.slot == sidebar.slot &&
+           selected.type == CUI_BRIDGE_EVENT_CHANGE && selected.selected.slot == released.slot &&
+           selected.selected.generation == released.generation);
+    event_is(app, CUI_BRIDGE_EVENT_CLICK, released);
+    expect_empty(app);
+    select_is(app, sidebar, released);
+    branch_open_is(app, branch, true);
+    assert(cui_focused(app->ui) == branch_id);
+    step(app);
+    expect_empty(app);
 
     assert(cui_bridge_set_disabled(app, branch, 1) == CUI_BRIDGE_OK);
     assert(cui_queue_accessibility_action(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
     step(app);
     expect_empty(app);
     assert(!cui_accessibility_action_supported(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
     assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_FOCUS));
+    assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_set_disabled(app, branch, 0) == CUI_BRIDGE_OK);
     step(app);
     assert(cui_queue_accessibility_action(app->ui, caret, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
     assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
     step(app);
     expect_empty(app);
     assert(!semantic_for(app, caret) && !semantic_for(app, released_id));
+    assert(!cui_accessibility_action_supported(app->ui, released_id, CUI_ACCESSIBILITY_ACTIVATE));
     branch_open_is(app, branch, true);
     select_is(app, sidebar, released);
 

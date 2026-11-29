@@ -49,14 +49,13 @@ does not prevent normal legacy mutation. Caret-only expansion is not row activat
 Defaults/initialization, disabled rows, inert/layout-only work and omitted children
 do not generate activation notifications.
 
-Real pointer, touch and keyboard paths use genuine accepted snapshots when available.
-The existing Core has a tested accessibility-focus/Enter transition where legacy row
-activation exists but a copied accepted snapshot is unavailable. The fallback carries
-only genuine local frame/index and explicit input source; HAS_ACTIVATION remains
-absent. Presence flags alone establish evidence; empty snapshot fields prove nothing.
-TREEITEM accessibility **ACTIVATE is unsupported** and rejected at queue ingress.
-Accessibility FOCUS followed by keyboard activation is tested separately; this does
-not establish accessibility activation parity. No Core allowlist or routing changes.
+Pointer, touch, keyboard and targeted accessibility Activate use accepted
+snapshots when available. An accessibility snapshot records its original
+target and index. Its pointer and keyboard sample flags are unset. If Core
+cannot supply an accepted snapshot for a legacy activation, the fallback
+carries the local frame/index and known input source with HAS_ACTIVATION unset.
+Activate keeps the current focus. A separate accessibility Focus followed by
+Enter reports a keyboard activation. Both paths use the existing Core router.
 
 Existing callback input mutation remains existing behavior. In particular, consuming
 later ordinary mouse input does not cancel its cached activation at this seam;
@@ -93,10 +92,10 @@ For a row that expands, order is old expansion → typed expansion → old activ
 typed activation. Caret-only expansion invokes no row activation observer. Metadata
 is frozen before old callbacks, even if they cancel the current input afterward.
 Base expansion target is the item ID and Styled target is the menu ID; copied
-activation.target remains the actual row or caret Button. Caret accessibility
-ACTIVATE is genuinely supported and tested separately from unsupported TREEITEM
-activation. Existing `disable_caret`, collapsed/omitted and passive policies remain;
-a disabled row does not implicitly disable its separate caret in the legacy API.
+activation.target remains the actual row or caret Button. Targeting the caret
+requests or applies expansion and skips the row callback. Use `disable_caret`
+to disable the caret independently in immediate C. Collapsed, omitted and
+passive targets follow their existing submission rules.
 
 ## Collapse toggle requests
 
@@ -154,7 +153,7 @@ changes and resource teardown until outer submission and renderer consumption fi
 
 `tests/unit/test_sidebar_events.c` proves repeated/net-zero Base activations,
 legacy expansion/activation/typed order, old/new results and callback counts, pointer,
-touch, keyboard, rejected accessibility activation, focus+keyboard, missing handlers,
+touch, keyboard, targeted accessibility activation and rejection, focus+keyboard, missing handlers,
 legacy state redirection, caret exclusion, disabled/passive/omitted paths, nested
 levels, traversal with decreasing indices, preserved consume/cancel behavior and
 copied lifetime. Expansion tests cover controlled rejection/new-handler acceptance/legacy acceptance, repeated requests, actual changes and redirected net-zero suppression, precise callback order, frozen evidence after legacy cancellation, missing observers, passive work, genuine caret accessibility/touch and Styled forwarding. Styled legacy/new paint command types/bounds/colors are compared;
@@ -217,8 +216,9 @@ the expanded value in the Item Change's checked field. Both polls drain
 the same queue. Reading them applies no input or state change.
 
 Closing a branch or collapsing to Icon mode omits its nested interaction
-targets and retains descendant handles. Carets accept targeted
-accessibility Activate. Item rows support accessibility Focus and ordinary
+targets and retains descendant handles. Targeted accessibility Activate on an
+Item queues Sidebar Change followed by Item Click. Targeting a caret queues
+only its expansion record. Item rows also support accessibility Focus and
 keyboard activation. A disabled branch disables its caret and descendant
 targets. Subtree removal clears a contained selected Item and skips queued
 records whose origin was removed. A queued Change with a surviving Sidebar

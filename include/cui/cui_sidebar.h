@@ -92,7 +92,9 @@ struct cui_sidebar_menu_item {
 typedef struct {
     bool activated, expansion_changed, open;
 } cui_sidebar_item_result;
-/* Drawing-free actual input; does not invoke styled suffix/context callbacks. */
+/* Drawing-free actual input; does not invoke styled suffix/context callbacks.
+ * An enabled TreeItem accepts targeted accessibility Activate without changing
+ * focus. Expansion follows the same options as pointer or keyboard activation. */
 cui_sidebar_item_result cui_base_sidebar_item(cui_context *, const cui_sidebar_menu_item *,
                                               bool collapsed, unsigned level);
 /* Group and menu forward collapsed to children. Group label is hidden when collapsed. */

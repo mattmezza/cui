@@ -228,13 +228,13 @@ static cui_sidebar_item_result cui_sidebar_item_common(cui_context *ui,
     cui_str name = item->accessibility_label.length ? item->accessibility_label : item->label;
     cui_interaction row =
         cui_interact(ui, item->id, CUI_ROLE_TREEITEM, name, item->disabled, item->active, 0);
-    cui_set_semantic_details(
-        ui, item->id,
-        (cui_semantic_details){.selected = item->active,
-                               .expanded = item->child_count && !collapsed && r.open,
-                               .level = level,
-                               .controls =
-                                   item->child_count ? cui_sidebar_part_id(item->id, 1) : 0});
+    cui_semantic_details details = {.selected = item->active,
+                                    .expanded = item->child_count && !collapsed && r.open,
+                                    .level = level,
+                                    .controls =
+                                        item->child_count ? cui_sidebar_part_id(item->id, 1) : 0,
+                                    .pointer_activatable = !item->disabled};
+    cui_set_semantic_details(ui, item->id, details);
     cui_interaction caret = {0};
     cui_id caret_id = cui_sidebar_part_id(item->id, 0);
     if (item->child_count && !collapsed) {
@@ -245,7 +245,9 @@ static cui_sidebar_item_result cui_sidebar_item_common(cui_context *ui,
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; i++) {
         cui_id activation = cui_event_activation(ui, i);
-        if (row.activated && activation == item->id) {
+        if (row.activated && activation == item->id &&
+            (events[i].type != CUI_EVENT_ACCESSIBILITY_ACTION ||
+             cui_event_accepted_activation(ui, i) == item->id)) {
             cui_sidebar_activation notification;
             bool notify = observed && handler.on_activate;
             bool expansion_observer =
@@ -285,13 +287,9 @@ static cui_sidebar_item_result cui_sidebar_item_common(cui_context *ui,
     }
     r.open = item->child_count && cui_sidebar_open(item);
     cui_update_semantic(ui, item->id, item->active, 0);
-    cui_set_semantic_details(
-        ui, item->id,
-        (cui_semantic_details){.selected = item->active,
-                               .expanded = item->child_count && !collapsed && r.open,
-                               .level = level,
-                               .controls =
-                                   item->child_count ? cui_sidebar_part_id(item->id, 1) : 0});
+    details.selected = item->active;
+    details.expanded = item->child_count && !collapsed && r.open;
+    cui_set_semantic_details(ui, item->id, details);
     if (item->child_count && !collapsed)
         cui_set_semantic_details(
             ui, caret_id,

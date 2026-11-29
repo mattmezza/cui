@@ -1039,8 +1039,9 @@ and `card.SetNotificationCloseStyle(&style)`. Rust uses
 
 For a pinned navigation header/footer with body-only scrolling, use
 `cui_sidebar` with a persistent measurement cache. Tab and accessibility focus
-reveal mounted controls using the previous completed geometry. Pass a
-`scrollbar_style` to configure the lane. In retained C, check
+reveal mounted controls using the previous completed geometry. A targeted
+accessibility Activate invokes the mounted Item by ID and preserves focus.
+Pass a `scrollbar_style` to configure the lane. In retained C, check
 `cui_bridge_scrollbar_style_supported_v1` and copy a per-node override with
 `cui_bridge_set_scrollbar_style_v1`. A null record restores the theme. See
 `docs/SCROLLBAR_APPEARANCE.md` for supported kinds. See `docs/SIDEBAR.md` for scroll,

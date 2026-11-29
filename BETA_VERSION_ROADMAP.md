@@ -200,7 +200,9 @@ subsets keep their compatibility checks and documented limitations.
    [Carousel events](docs/CAROUSEL.md#observe-selection-changes-in-c)
    C Notification reports admitted card, action and Close activations through
    Styled and Root, plus exact completed-close IDs and causes. Base reports
-   recognized system responses. OS delivery remains host-owned.
+   recognized system responses. Retained C reports typed card and Close-control
+   activations and distinguishes timeout from explicit closure. OS delivery
+   remains host-owned.
    [Notification events](docs/STATUS_COMPONENTS.md#observe-activations-in-c)
    Immediate C TextView observes links with input evidence and clears cancelled
    secondary presses. The gallery demonstrates all four activation routes.

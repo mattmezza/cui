@@ -388,6 +388,16 @@ bool cui_notifications_with_events(cui_context *, cui_id, const cui_theme *,
 /* src/base/cui_status.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_STATUS_OBSERVER_INTERNAL_H
+#define CUI_STATUS_OBSERVER_INTERNAL_H
+
+/* The private retained observer borrows the completed entry's userdata. */
+cui_notification_advance cui_notification_update_retained(cui_notification_state *, cui_id,
+                                                          double now, bool paused,
+                                                          cui_notification_close_handler,
+                                                          cui_notification_close_fn retained_close);
+#endif
 
 #include <math.h>
 cui_tag_options cui_tag_options_default(void) {
@@ -607,9 +617,10 @@ size_t cui_notification_clear(cui_notification_state *s, double now) {
         count += cui_notification_dismiss(s, s->entries[i].notification.id, now);
     return count;
 }
-cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
-                                                         double now, bool paused,
-                                                         cui_notification_close_handler handler) {
+cui_notification_advance
+cui_notification_update_retained(cui_notification_state *s, cui_id owner, double now, bool paused,
+                                 cui_notification_close_handler handler,
+                                 cui_notification_close_fn retained_close) {
     cui_notification_advance r = {0};
     if (!s || !cui_status_notification_time(now) || !cui_notification_settings_valid(s->settings))
         return r;
@@ -657,14 +668,17 @@ cui_notification_advance cui_notification_update_observe(cui_notification_state 
             r.changed = true;
             if (n.on_close)
                 n.on_close(n.user, n.id);
-            if (owner && handler.fn) {
+            if (owner && (handler.fn || retained_close)) {
                 cui_notification_close_event event = {
                     .id = n.id,
                     .cause = explicit_close ? CUI_NOTIFICATION_CLOSE_EXPLICIT
                                             : CUI_NOTIFICATION_CLOSE_TIMEOUT};
                 cui_component_event_init(&event.metadata, CUI_COMPONENT_EVENT_LIFECYCLE, owner,
                                          CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
-                handler.fn(handler.user, &event);
+                if (handler.fn)
+                    handler.fn(handler.user, &event);
+                if (retained_close)
+                    retained_close(n.user, &event);
             }
         } else {
             i++;
@@ -683,6 +697,11 @@ cui_notification_advance cui_notification_update_observe(cui_notification_state 
             r.next_wake_seconds = now + delay;
     }
     return r;
+}
+cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
+                                                         double now, bool paused,
+                                                         cui_notification_close_handler handler) {
+    return cui_notification_update_retained(s, owner, now, paused, handler, NULL);
 }
 cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
                                                  bool paused) {
@@ -819,6 +838,17 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
                                 font[size] * density};
     return true;
 }
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_STATUS_OBSERVER_INTERNAL_H
+#define CUI_STATUS_OBSERVER_INTERNAL_H
+
+/* The private retained observer borrows the completed entry's userdata. */
+cui_notification_advance cui_notification_update_retained(cui_notification_state *, cui_id,
+                                                          double now, bool paused,
+                                                          cui_notification_close_handler,
+                                                          cui_notification_close_fn retained_close);
 #endif
 
 
@@ -1099,6 +1129,7 @@ bool cui_tag(cui_context *ui, cui_id id, const cui_theme *t, cui_str text, cui_t
 #define CUI_STATUS_INTERNAL_H
 
 
+
 /* Components can use Marker shimmer with a pre-fitted styled line. */
 bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
                        const cui_marker_child *, size_t, cui_marker_options,
@@ -1127,6 +1158,8 @@ typedef struct {
 } cui_notification_close_style;
 typedef struct {
     cui_notification_retained_slot_fn body, action;
+    cui_notification_activation_fn activation;
+    cui_notification_close_fn closed;
     bool (*card_style)(const void *user, cui_notification_card_style *);
     bool (*close_style)(const void *user, cui_notification_close_style *);
     /* False selects the default. True with count zero suppresses it. */
@@ -1596,7 +1629,7 @@ static bool cui_status_notification_activation(cui_context *ui,
                                                cui_notification_id id, cui_id trigger,
                                                cui_notification_activation_kind kind,
                                                cui_notification_activation_event *out) {
-    if (!dispatch.scope || !dispatch.handler.fn)
+    if (!dispatch.scope)
         return false;
     uint64_t frame = cui_frame_sequence(ui);
     if (!frame)
@@ -1634,7 +1667,8 @@ static void cui_status_notification_action(cui_context *ui, cui_id trigger, cons
                                             .width = width}))
         return;
     cui_notification_activation_event event;
-    bool observed = cui_status_notification_activation(ui, dispatch, note->id, trigger,
+    bool observed = dispatch.handler.fn &&
+                    cui_status_notification_activation(ui, dispatch, note->id, trigger,
                                                        CUI_NOTIFICATION_ACTIVATION_ACTION, &event);
     if (note->on_action)
         note->on_action(note->user, note->id);
@@ -1843,14 +1877,13 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                 }
             }
         }
-    if (id && observers.close.fn) {
-        cui_status_notification_observation observation = {observers.close, cui_frame_sequence(ui)};
-        result = cui_notification_update_observe(
-            s, id, now, paused,
-            (cui_notification_close_handler){cui_status_observe_close, &observation});
-    } else
-        result = cui_notification_update(s, now, paused);
-    cui_status_activation_dispatch dispatch = {id, observers.activation};
+    cui_status_notification_observation observation = {observers.close, cui_frame_sequence(ui)};
+    cui_notification_close_handler close_handler = {0};
+    if (observers.close.fn)
+        close_handler = (cui_notification_close_handler){cui_status_observe_close, &observation};
+    result = cui_notification_update_retained(s, id, now, paused, close_handler, hooks.closed);
+    cui_status_activation_dispatch dispatch = {observers.activation.fn || hooks.activation ? id : 0,
+                                               observers.activation};
     bool source_reduced =
         s->motion_policy == CUI_NOTIFICATION_MOTION_SOURCE && s->settings.reduced_motion;
     if (source_reduced)
@@ -2026,16 +2059,19 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                     *submitted = false;
             }
             cui_track_bounds(ui, card, &e->bounds);
+            bool clickable = n.on_click || hooks.activation;
             cui_interaction interaction =
-                cui_interact(ui, card, n.on_click ? CUI_ROLE_BUTTON : CUI_ROLE_ALERT,
+                cui_interact(ui, card, clickable ? CUI_ROLE_BUTTON : CUI_ROLE_ALERT,
                              n.message.length ? n.message : n.title, false, false, 0);
-            cui_notification_activation_event card_activation, close_activation;
+            cui_notification_activation_event card_activation = {
+                .id = n.id, .kind = CUI_NOTIFICATION_ACTIVATION_CARD};
+            cui_notification_activation_event close_activation;
             bool card_observed =
                 interaction.activated &&
                 cui_status_notification_activation(
                     ui, dispatch, n.id, card, CUI_NOTIFICATION_ACTIVATION_CARD, &card_activation);
             bool close_observed = false;
-            cui_set_tab_stop(ui, card, n.on_click != NULL);
+            cui_set_tab_stop(ui, card, clickable);
             if (n.title.length)
                 cui_set_semantic_details(ui, card, (cui_semantic_details){.description = n.title});
             if (responsive_card)
@@ -2086,10 +2122,14 @@ cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
                 cui_notification_dismiss(s, n.id, now);
                 if (interaction.activated && n.on_click)
                     n.on_click(n.user, n.id);
-                if (card_observed)
+                if (card_observed && dispatch.handler.fn)
                     dispatch.handler.fn(dispatch.handler.user, &card_activation);
-                if (close_observed)
+                if (interaction.activated && hooks.activation)
+                    hooks.activation(n.user, &card_activation);
+                if (close_observed && dispatch.handler.fn)
                     dispatch.handler.fn(dispatch.handler.user, &close_activation);
+                if (close_observed && hooks.activation)
+                    hooks.activation(n.user, &close_activation);
                 cui_invalidate(ui);
                 result.changed = true;
             }

@@ -1408,6 +1408,12 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TABS_REORDER 30u
 #define CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS 31u
 #define CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS 32u
+#define CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION 33u
+#define CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE 34u
+#define CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2                                           \
+    (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION)
+#define CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2                                                \
+    (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE)
 #define CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS)
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
@@ -1468,6 +1474,19 @@ enum {
 typedef struct {
     uint32_t result, cause, source, flags, event_index;
 } cui_bridge_dialog_close_notice_v1;
+enum { CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1 };
+/* Copied ACTIVATE on the Notification itself. Count covers accepted inputs
+ * for this control in the frame. Test CUI_BRIDGE_ACTIVATION_HAS_* for optional
+ * source and index. A batch with several inputs has no single source/index. */
+typedef struct {
+    uint32_t control, activation_count, source, flags, event_index;
+} cui_bridge_notification_activation_notice_v1;
+enum { CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1 = 1, CUI_BRIDGE_NOTIFICATION_CLOSE_TIMEOUT_V1 };
+/* Completed exit. Explicit includes built-in dismissal and an owner close.
+ * The evidence in the envelope belongs to completion. No input is implied. */
+typedef struct {
+    uint32_t cause;
+} cui_bridge_notification_close_notice_v1;
 enum { CUI_BRIDGE_COMBOBOX_QUERY_V1 = 1, CUI_BRIDGE_COMBOBOX_SELECTION_V1 = 2 };
 /* Existing ComboBox CHANGE with an aggregate query or selection reason. The
  * separate text buffer contains the query for either reason. Selected matches
@@ -1697,6 +1716,8 @@ typedef union {
     cui_bridge_dialog_action_notice_v1 dialog_action;
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_dialog_close_notice_v1 dialog_dismiss; /* Proposed result, wide poll only. */
+    cui_bridge_notification_activation_notice_v1 notification_activation;
+    cui_bridge_notification_close_notice_v1 notification_close;
     cui_bridge_combobox_notice_v1 combobox;
     cui_bridge_menu_command_notice_v1 menu_command;
     cui_bridge_date date; /* Gregorian year, month and day */
@@ -1957,6 +1978,11 @@ CUI_BRIDGE_API uint32_t cui_bridge_notification_slot_supports_kind_v1(uint32_t k
  * Auto-hide emits the existing queued Close after exit and no body Click. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_auto_hide_v1(
     cui_bridge_app *, cui_bridge_node notification, uint32_t enabled);
+/* Enable an additional typed-only ACTIVATE for admitted inputs on the built-in
+ * Close control. Ordinary child events, Card Click and completed Close keep
+ * their existing behavior. Poll with COLLECTION_NOTIFICATION_ACTIVATION_V2. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_notification_set_close_activation_v1(
+    cui_bridge_app *, cui_bridge_node notification, uint32_t enabled);
 enum {
     CUI_BRIDGE_NOTIFICATION_CARD_FILL_V1 = 1u << 0,
     CUI_BRIDGE_NOTIFICATION_CARD_BORDER_COLOR_V1 = 1u << 1,
@@ -2147,8 +2173,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
     uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets);
 /* Same FIFO, V1 record layout and buffer rules with a 64-bit capability mask.
  * The capability query includes DATA_TABLE_SET, which requires table_sets when
- * enabled. DIALOG_DISMISS yields REQUEST with a copied dialog_dismiss notice.
- * Older polls skip it. Polling has no effect on open state. */
+ * enabled. DIALOG_DISMISS yields REQUEST. NOTIFICATION_ACTIVATION and
+ * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
+ * Older polls skip dismissal proposals and opt-in Close-control activations.
+ * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(
     cui_bridge_app *, uint32_t struct_size, uint64_t enabled_payloads,

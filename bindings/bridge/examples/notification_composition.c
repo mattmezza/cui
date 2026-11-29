@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static void check(cui_bridge_status status) {
     if (status != CUI_BRIDGE_OK) {
@@ -34,10 +36,70 @@ static void press(cui_bridge_app *app, cui_bridge_node node) {
     press_rect(app, rect);
 }
 
-int main(void) {
+static cui_bridge_status next_notice(cui_bridge_app *app, cui_bridge_notification_v1 *event) {
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
+                          CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2;
+    cui_bridge_collection_notification_v1 record;
+    char text[1]; /* All controls in this example publish text-free records. */
+    uint32_t required_text, required_selection;
+    cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+        app, sizeof record, mask, &record, text, sizeof text, &required_text, NULL, 0,
+        &required_selection, NULL);
+    if (status == CUI_BRIDGE_OK)
+        *event = record.notification;
+    return status;
+}
+
+static bool same_node(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node heading, card, review, archive;
+} workspace;
+
+static cui_bridge_status update_workspace(void *user) {
+    workspace *view = user;
+    cui_bridge_notification_v1 event;
+    cui_bridge_status status;
+    while ((status = next_notice(view->app, &event)) == CUI_BRIDGE_OK) {
+        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->review))
+            check(cui_bridge_set_text(view->app, view->heading, "Reviewing the latest draft"));
+        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same_node(event.node, view->archive)) {
+            check(cui_bridge_set_text(view->app, view->heading, "Draft archived"));
+            check(cui_bridge_set_open(view->app, view->card, 0));
+        }
+        if (!same_node(event.node, view->card))
+            continue;
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION &&
+            event.payload.notification_activation.control ==
+                CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1)
+            check(cui_bridge_set_text(view->app, view->heading, "Dismissed the report notice"));
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE)
+            printf("Report notice %s after exit.\n",
+                   event.payload.notification_close.cause ==
+                           CUI_BRIDGE_NOTIFICATION_CLOSE_TIMEOUT_V1
+                       ? "expired"
+                       : "closed");
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
-                                  .backend = CUI_BRIDGE_BACKEND_NONE,
+                                  .backend =
+                                      font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                  .title_utf8 = "Reports workspace",
+                                  .font_path_utf8 = font,
                                   .width = 320,
                                   .height = 480};
     cui_bridge_status status;
@@ -112,7 +174,16 @@ int main(void) {
     cui_bridge_node archive = child(app, actions, CUI_BRIDGE_BUTTON, "archive", "Archive");
     check(cui_bridge_set_button_variant(app, archive, CUI_BRIDGE_BUTTON_OUTLINE));
 
+    check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
     check(cui_bridge_set_open(app, card, 1));
+    if (font) {
+        workspace view = {app, heading, card, review, archive};
+        status = cui_bridge_run(app, update_workspace, &view);
+        cui_bridge_destroy(app);
+        if (status != CUI_BRIDGE_CLOSED)
+            check(status);
+        return EXIT_SUCCESS;
+    }
     check(cui_bridge_step(app, .4f));
     check(cui_bridge_step(app, .016f));
     /* A native host would queue real input before each step. */
@@ -155,6 +226,14 @@ int main(void) {
         !open)
         exit(1);
     puts("Draft rated 2 of 3");
+    check(cui_bridge_set_open(app, card, 0));
+    check(cui_bridge_step(app, .4f));
+    check(next_notice(app, &change));
+    if (change.payload_kind != CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE ||
+        !same_node(change.node, card) ||
+        change.payload.notification_close.cause != CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1)
+        exit(1);
+    puts("Report notice closed after exit.");
     cui_bridge_destroy(app);
     return 0;
 }

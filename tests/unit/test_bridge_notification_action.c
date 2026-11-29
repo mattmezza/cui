@@ -14,17 +14,22 @@ static cui_draw_list capture_frame(cui_context *ui) {
 #include "../../src/bridge/cui_bridge.c"
 #undef cui_end_frame
 
-static cui_bridge_app *create(uint32_t max_nodes) {
+static cui_bridge_app *create_with_queue(uint32_t max_nodes, uint32_t max_events) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
                                   .backend = CUI_BRIDGE_BACKEND_NONE,
                                   .width = 220,
                                   .height = 400,
-                                  .max_nodes = max_nodes};
+                                  .max_nodes = max_nodes,
+                                  .max_events = max_events};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
     return app;
+}
+
+static cui_bridge_app *create(uint32_t max_nodes) {
+    return create_with_queue(max_nodes, 0);
 }
 
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
@@ -1105,9 +1110,191 @@ static void hidden_card_shadow(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status poll_typed(cui_bridge_app *app, cui_bridge_notification_v1 *event) {
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
+                          CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2;
+    assert((cui_bridge_collection_notification_payloads_v2() & mask) == mask);
+    cui_bridge_collection_notification_v1 record;
+    char text[1];
+    uint32_t text_size, selection_count;
+    cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+        app, sizeof record, mask, &record, text, sizeof text, &text_size, NULL, 0, &selection_count,
+        NULL);
+    if (status == CUI_BRIDGE_OK) {
+        assert(text_size == 1 && !text[0] && !selection_count);
+        *event = record.notification;
+    }
+    return status;
+}
+
+static uint64_t expect_activation(cui_bridge_app *app, cui_bridge_node note, uint32_t control,
+                                  uint32_t count, uint32_t source, uint32_t index) {
+    cui_bridge_notification_v1 event;
+    assert(poll_typed(app, &event) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION &&
+           event.node_kind == CUI_BRIDGE_NOTIFICATION);
+    assert(event.node.slot == note.slot && event.node.generation == note.generation);
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME &&
+           event.legacy.type == CUI_BRIDGE_EVENT_CLICK);
+    cui_bridge_notification_activation_notice_v1 click = event.payload.notification_activation;
+    assert(click.control == control && click.activation_count == count && click.source == source);
+    assert(click.event_index == index &&
+           click.flags ==
+               (source ? (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1)
+                       : 0));
+    return event.frame_sequence;
+}
+
+static uint64_t expect_completion(cui_bridge_app *app, cui_bridge_node note, uint32_t cause) {
+    cui_bridge_notification_v1 event;
+    assert(poll_typed(app, &event) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE);
+    assert(event.node.slot == note.slot && event.node.generation == note.generation);
+    assert(event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && event.frame_sequence);
+    assert(event.legacy.type == CUI_BRIDGE_EVENT_CLOSE &&
+           event.legacy.value == CUI_BRIDGE_SURFACE_CLOSED);
+    assert(event.payload.notification_close.cause == cause);
+    return event.frame_sequence;
+}
+
+static void reopen(cui_bridge_app *app, cui_bridge_node note) {
+    assert(cui_bridge_set_open(app, note, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+}
+
+static void typed_notification_events(void) {
+    cui_bridge_app *app = create(8);
+    assert(cui_bridge_set_responsive_notifications_v1(app, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
+    cui_id body = part(app, note, CUI_NOTIFICATION_PART_CONTENT);
+    cui_id close = part(app, note, CUI_NOTIFICATION_PART_CLOSE);
+    cui_bridge_notification_v1 event;
+    const uint32_t explicit_close = CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1;
+
+    assert(cui_bridge_notification_set_close_activation_v1(app, root, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_notification_set_close_activation_v1(app, note, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    reopen(app, note);
+    tap(app, close, CUI_POINTER_MOUSE);
+    step(app);
+    assert(!open(app, note) && poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+    step(app);
+    expect_completion(app, note, explicit_close);
+
+    assert(cui_bridge_notification_set_close_activation_v1(app, note, 1) == CUI_BRIDGE_OK);
+    reopen(app, note);
+    tap(app, body, CUI_POINTER_TOUCH);
+    step(app);
+    uint64_t frame = expect_activation(app, note, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1, 1,
+                                       CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    assert(!open(app, note) && poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+    step(app);
+    assert(expect_completion(app, note, explicit_close) > frame);
+
+    reopen(app, note);
+    cui_focus(app->ui, close);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    frame = expect_activation(app, note, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1, 1,
+                              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    step(app);
+    assert(expect_completion(app, note, explicit_close) > frame);
+
+    /* Both observers see their own accepted inputs and keep the card-before-close order. */
+    reopen(app, note);
+    cui_id card = part(app, note, CUI_NOTIFICATION_PART_CARD);
+    assert(cui_queue_accessibility_action(app->ui, close, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, card, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, card, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    frame = expect_activation(app, note, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1, 2, 0, 0);
+    assert(expect_activation(app, note, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1, 1,
+                             CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0) == frame);
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+    step(app);
+    assert(expect_completion(app, note, explicit_close) > frame);
+
+    /* A legacy poll still returns one card Click and one completed Close. */
+    reopen(app, note);
+    tap(app, close, CUI_POINTER_MOUSE);
+    tap(app, body, CUI_POINTER_MOUSE);
+    step(app);
+    step(app);
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof event, &event, text, sizeof text,
+                                           &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_bridge_poll_notification_v1(app, sizeof event, &event, text, sizeof text,
+                                           &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE);
+    assert(event.payload.surface_result == CUI_BRIDGE_SURFACE_CLOSED);
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_notification_set_auto_hide_v1(app, note, 1) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, 0);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 0, .y = 0}));
+    reopen(app, note);
+    for (int i = 0; i < 6; ++i)
+        assert(cui_bridge_step(app, 1) == CUI_BRIDGE_OK);
+    expect_completion(app, note, CUI_BRIDGE_NOTIFICATION_CLOSE_TIMEOUT_V1);
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+
+    reopen(app, note);
+    assert(cui_bridge_set_open(app, note, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_completion(app, note, explicit_close);
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+
+    reopen(app, note);
+    tap(app, close, CUI_POINTER_MOUSE);
+    step(app);
+    assert(cui_bridge_node_remove(app, note) == CUI_BRIDGE_OK);
+    step(app);
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_notification_set_close_activation_v1(app, note, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
+static void notification_activation_capacity(void) {
+    cui_bridge_app *app = create_with_queue(6, 1);
+    assert(cui_bridge_set_responsive_notifications_v1(app, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    cui_bridge_node note = add(app, root, CUI_BRIDGE_NOTIFICATION, "report", "Report ready");
+    cui_bridge_node action;
+    assert(cui_bridge_notification_action_create_v1(app, note, "review", &action) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Review") == CUI_BRIDGE_OK);
+    assert(cui_bridge_notification_set_close_activation_v1(app, note, 1) == CUI_BRIDGE_OK);
+    reopen(app, note);
+    tap(app, id(app, action), CUI_POINTER_MOUSE);
+    step(app);
+    tap(app, part(app, note, CUI_NOTIFICATION_PART_CLOSE), CUI_POINTER_MOUSE);
+    assert(cui_bridge_step(app, .4f) == CUI_BRIDGE_CAPACITY);
+    assert(!open(app, note));
+    expect_event(app, action, CUI_BRIDGE_EVENT_CLICK);
+    step(app);
+    expect_completion(app, note, CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1);
+    cui_bridge_notification_v1 event;
+    assert(poll_typed(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     ownership();
     auto_hide();
+    typed_notification_events();
+    notification_activation_capacity();
     render_and_dispatch(false);
     render_and_dispatch(true);
     slot_ownership();

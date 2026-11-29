@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Notification can report built-in Card and Close-control
+  activation and distinguish explicit dismissal from auto-hide after exit.
+  The Reports example reads the typed records from the existing queue.
+
 - Retained C Dialog and AlertDialog can hold an editable draft open while
   built-in and named dismissals queue typed proposals. Apps can schedule
   an explicit close result between steps. The settings example shows

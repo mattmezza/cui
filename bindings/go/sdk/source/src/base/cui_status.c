@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_status.h"
 #include "cui/cui_content.h"
+#include "cui_status_observer_internal.h"
 #include <math.h>
 cui_tag_options cui_tag_options_default(void) {
     return (cui_tag_options){.variant = CUI_TAG_SECONDARY, .size = CUI_STATUS_MEDIUM};
@@ -219,9 +219,10 @@ size_t cui_notification_clear(cui_notification_state *s, double now) {
         count += cui_notification_dismiss(s, s->entries[i].notification.id, now);
     return count;
 }
-cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
-                                                         double now, bool paused,
-                                                         cui_notification_close_handler handler) {
+cui_notification_advance
+cui_notification_update_retained(cui_notification_state *s, cui_id owner, double now, bool paused,
+                                 cui_notification_close_handler handler,
+                                 cui_notification_close_fn retained_close) {
     cui_notification_advance r = {0};
     if (!s || !cui_status_notification_time(now) || !cui_notification_settings_valid(s->settings))
         return r;
@@ -269,14 +270,17 @@ cui_notification_advance cui_notification_update_observe(cui_notification_state 
             r.changed = true;
             if (n.on_close)
                 n.on_close(n.user, n.id);
-            if (owner && handler.fn) {
+            if (owner && (handler.fn || retained_close)) {
                 cui_notification_close_event event = {
                     .id = n.id,
                     .cause = explicit_close ? CUI_NOTIFICATION_CLOSE_EXPLICIT
                                             : CUI_NOTIFICATION_CLOSE_TIMEOUT};
                 cui_component_event_init(&event.metadata, CUI_COMPONENT_EVENT_LIFECYCLE, owner,
                                          CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
-                handler.fn(handler.user, &event);
+                if (handler.fn)
+                    handler.fn(handler.user, &event);
+                if (retained_close)
+                    retained_close(n.user, &event);
             }
         } else {
             i++;
@@ -295,6 +299,11 @@ cui_notification_advance cui_notification_update_observe(cui_notification_state 
             r.next_wake_seconds = now + delay;
     }
     return r;
+}
+cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
+                                                         double now, bool paused,
+                                                         cui_notification_close_handler handler) {
+    return cui_notification_update_retained(s, owner, now, paused, handler, NULL);
 }
 cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
                                                  bool paused) {

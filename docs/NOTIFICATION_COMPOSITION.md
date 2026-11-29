@@ -9,8 +9,10 @@ display several actions without crowding its separate Close target.
 The [Reports workspace](../bindings/bridge/examples/notification_composition.c)
 shows a status label, a Pin checkbox and separate Review and Archive Buttons.
 A details panel contains an information alert and a three-star rating. The
-example runs headlessly, activates Review and rates the draft while the card
-stays open.
+example runs headlessly, activates Review, rates the draft while the card
+stays open, and verifies its eventual close. On an SDL-enabled build, run
+`build/bridge_notification_composition_example --native FONT_PATH` for the
+interactive window.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_NATIVE=OFF -DCUI_BUILD_BRIDGE=ON
@@ -60,6 +62,59 @@ An independent owner Close arrives after the existing exit phase. A disabled
 slot makes its children inert. A pointer click over an inert slot can still
 activate the card body. A child can also be disabled through its usual control
 API. In a timed card, focusing a slot control pauses the timer.
+
+## Observe activation and completed close in retained C
+
+Select `CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2` and
+`CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2` in
+`cui_bridge_poll_collection_notification_v2`. For dynamic providers, resolve
+the poll and `cui_bridge_collection_notification_payloads_v2` and check both
+bits before using them. Use this poll for the rest of the app's events too.
+The bits give the existing card-body Click and completed Close typed payloads.
+Child Buttons and value controls still publish events under their own handles.
+
+```c
+const uint64_t mask = CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
+                      CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2;
+check(cui_bridge_notification_set_close_activation_v1(app, card, 1));
+/* After step. Use a larger text buffer when other controls publish text. */
+cui_bridge_collection_notification_v1 record;
+char text[1];
+uint32_t text_size, selection_count;
+cui_bridge_status status;
+while ((status = cui_bridge_poll_collection_notification_v2(
+            app, sizeof record, mask, &record, text, sizeof text, &text_size,
+            NULL, 0, &selection_count, NULL)) == CUI_BRIDGE_OK) {
+    const cui_bridge_notification_v1 *event = &record.notification;
+    if (event->node.slot != card.slot || event->node.generation != card.generation)
+        continue;
+    if (event->payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE)
+        printf("Report notice %s after exit.\n",
+               event->payload.notification_close.cause == CUI_BRIDGE_NOTIFICATION_CLOSE_TIMEOUT_V1
+                   ? "expired" : "closed");
+}
+if (status != CUI_BRIDGE_EMPTY)
+    check(status);
+```
+
+The optional setter adds an ACTIVATE for the built-in Close control. The
+payload distinguishes `CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1` from
+`CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1`. A batch on one control reports
+the accepted count in a single record. A single activation may also carry
+source and index, qualified by `CUI_BRIDGE_ACTIVATION_HAS_*`. If both controls
+activate in one submission, Card precedes the Close control. The Close
+control's activation precedes the card's completed Close, which arrives after
+exit. An explicit owner close or middle-click shortcut also completes with
+`CUI_BRIDGE_NOTIFICATION_CLOSE_EXPLICIT_V1`. Auto-hide expiry completes with
+`CUI_BRIDGE_NOTIFICATION_CLOSE_TIMEOUT_V1`. The completed record's frame marks
+completion, and carries only the cause.
+
+Legacy polls retain the original card Click and completed Close. They skip the
+opt-in Close-control activation. If the queue fills, the step reports
+`CUI_BRIDGE_CAPACITY` and the card still exits. Removing a card withdraws its
+unread events. Polling copies events without dispatching or changing the card.
+Python, JavaScript, TypeScript, Go and Rust continue to expose the ordinary
+queued events. [Runnable C example](../bindings/bridge/examples/notification_composition.c)
 
 ## Style the card surface in retained C
 

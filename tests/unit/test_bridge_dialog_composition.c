@@ -860,9 +860,10 @@ static void test_guarded_dialog(void) {
     step(app);
 
     const uint64_t mask = CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2;
-    assert(cui_bridge_collection_notification_payloads_v2() ==
-           ((uint64_t)cui_bridge_notification_value_payloads_v1() |
-            CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 | mask));
+    uint64_t supported = cui_bridge_collection_notification_payloads_v2();
+    assert((uint32_t)supported ==
+           (cui_bridge_notification_value_payloads_v1() | CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1));
+    assert(supported & mask);
     cui_bridge_collection_notification_v1 untouched;
     memset(&untouched, 0xa5, sizeof untouched);
     unsigned char previous[sizeof untouched];

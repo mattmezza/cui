@@ -3,6 +3,7 @@
 #define CUI_STATUS_INTERNAL_H
 #include "cui/cui_button_styles.h"
 #include "cui/cui_content.h"
+#include "cui/cui_status.h"
 
 /* Components can use Marker shimmer with a pre-fitted styled line. */
 bool cui_marker_styled(cui_context *, cui_id, const cui_theme *, cui_marker_state *,
@@ -32,6 +33,8 @@ typedef struct {
 } cui_notification_close_style;
 typedef struct {
     cui_notification_retained_slot_fn body, action;
+    cui_notification_activation_fn activation;
+    cui_notification_close_fn closed;
     bool (*card_style)(const void *user, cui_notification_card_style *);
     bool (*close_style)(const void *user, cui_notification_close_style *);
     /* False selects the default. True with count zero suppresses it. */

@@ -3159,6 +3159,16 @@
           "scope": "Copied fills for normal, hover and press, focus ink and mode, corners, cursor and embedded glyph/tint on the actual Close Button. Headless C checks verify software fill pixels, glyph replacement, keyboard focus, pointer capture, accessibility activation, transition and the ordinary queued Close. Card and Close styles support Root View ancestry. Python and JavaScript verify the copied record, validation, replacement, reset and optional-provider fallback. TypeScript checks types and executes the Reports example. Go and Rust exercise copied styles with bundled and matching shared providers and fallback with an older shared provider. Native hardware pixels for this override remain unverified."
         },
         {
+          "name": "retained C typed Notification activation and close cause",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_notification_action.c",
+            "bindings/bridge/examples/notification_composition.c",
+            "docs/NOTIFICATION_COMPOSITION.md"
+          ],
+          "scope": "The wide C poll preserves card Click and completed Close on the same FIFO. Opt-in Close-control activation remains separate from child events and completed lifecycle. Tests exercise touch, keyboard, injected accessibility, coalescing, explicit and timeout completion, overflow, stale handles and the legacy projection. The language builders keep ordinary views."
+        },
+        {
           "name": "completed in-app close observers in Base, Styled and Root",
           "status": "tested",
           "evidence": [

@@ -1873,4 +1873,8 @@ requires its existing paired buffers. The wide-only bit
 `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` enables copied Dialog or AlertDialog
 proposals. Narrow polls and wide polls without that choice skip proposals.
 Use one poll to receive proposals alongside the ordinary queue records.
-[Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c)
+For retained Notification, the `NOTIFICATION_ACTIVATION` and
+`NOTIFICATION_CLOSE` bits project copied built-in activation and completed
+exit causes. The Close-control activation also requires a producer opt-in.
+[Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) ·
+[Retained Notification events](NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c)

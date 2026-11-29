@@ -245,8 +245,10 @@ For a drawing-free manager use `cui_notification_update_observe` with a
 stable stack ID and the same handler. With Root, use
 `cui_root_render_observe_notifications` and the usual
 `cui_root_render_options`. Root supplies its derived stack ID. A system-only
-registration can be retracted without removing an in-app toast. The retained
-C bridge and language builders continue to queue their existing Close event.
+registration can be retracted without removing an in-app toast. Retained C
+can also read the cause of a queued Close and observe built-in card and Close
+activations. The language builders retain their existing queued views.
+[Retained Notification events](NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c)
 
 To use OS delivery, explicitly configure portable host `send`, `retract`, and
 `activate` callbacks and select System or Both delivery. No native OS adapters are

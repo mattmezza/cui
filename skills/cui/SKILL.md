@@ -1118,9 +1118,14 @@ For Notification events in C, pass borrowed handlers to
 `cui_notifications_with_events` or `cui_root_render_with_notification_events`.
 Copy records by assignment. Built-in activation can carry a Core snapshot.
 Completed close reports removal after exit with a timeout or explicit cause.
-A drawing-free manager uses `cui_notification_update_observe`. The retained
-queue keeps its existing Close and child Click events. See
-`docs/STATUS_COMPONENTS.md#observe-activations-in-c`.
+A drawing-free manager uses `cui_notification_update_observe`. In retained C,
+select `CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2` and
+`CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2` in the wide collection poll for
+copied built-in activations and completed explicit or timeout causes. Enable
+Close-control activation with `cui_bridge_notification_set_close_activation_v1`.
+Ordinary child events and the original Click and Close views remain available.
+The five language builders keep those ordinary views. See
+`docs/NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c`.
 
 For retained Notification composition in C, probe
 `cui_bridge_notification_slot_create_v1` on shared providers. Mount the Body

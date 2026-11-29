@@ -176,7 +176,8 @@ void draw_sheet(cui_context *ui, const cui_theme *theme, cui_surface_state *shee
 Set `composition.presentation` for panel style and viewport insets and
 `composition.nonmodal` for a persistent inspector. Keep the modality
 consistent through an open lifetime. Leave the renderer empty to draw the
-ordinary title.
+ordinary title. For automatic mounting and a fixed footer callback in styled
+Root, use [Root's composed Sheet](ROOT.md#mount-a-composed-sheet).
 
 ### Configure a retained Sheet in C
 

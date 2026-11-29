@@ -8457,7 +8457,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Per-window plugin snapshots, ordered render stages, field-specific style overrides, factory rollback, automatic Sheet/Dialog/Notification layers and Sheet-aware notification placement are tested. The C Root renderer supports composed dialogs in its shared stack, plus optional responsive notification mounting and wake reporting. Window creation, entity observations, global selection/copy service, tooltip/native-menu/touch-selection hosts and automatic chrome remain incomplete; see docs/ROOT.md."
+        "Per-window plugin snapshots, ordered render stages, field-specific style overrides, factory rollback, automatic Sheet/Dialog/Notification layers and Sheet-aware notification placement are tested. The C Root renderer supports composed dialogs in its shared stack, a composed Sheet with fixed Header and Footer, and responsive notification mounting and wake reporting. Window creation, entity observations, global selection/copy service, tooltip/native-menu/touch-selection hosts and automatic chrome remain incomplete; see docs/ROOT.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -8482,6 +8482,16 @@
           "evidence": [
             "tests/unit/test_root.c"
           ]
+        },
+        {
+          "name": "automatic composed Sheet mounting in Styled Root",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_root.c",
+            "tests/web/test_root_notifications.py",
+            "docs/ROOT.md"
+          ],
+          "scope": "One borrowed styled C Sheet descriptor with fixed Header and Footer, optional nonmodal input and notification space based on the rendered panel. New composed registration waits for any current composed Sheet to finish closing."
         },
         {
           "name": "responsive notifications and timed wake reporting",
@@ -8760,7 +8770,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Combined pointer pass-through with trapped keyboard focus, Root integration details, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed header and footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop, reserve viewport insets and mount a persistent nonmodal inspector. Styled Root mounts a composed Sheet and reserves notification space from the visible panel. Combined pointer pass-through with trapped keyboard focus, direct replacement of a mounted composed Sheet, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,

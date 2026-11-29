@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Root-owned Dialog and responsive notifications in actual WASM on two viewports."""
+"""Root-owned Dialog, Sheet and responsive notifications in WASM on two viewports."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -85,7 +85,26 @@ def main():
                 _, action = assert_notice_geometry(audit)
                 audit.tap(action)
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(10)===1')
-                # A persistent notice remains available after Review.
+                # A nonmodal Sheet keeps the notice and the workspace interactive.
+                audit.tap(audit.target('Open root sheet', 1))
+                page.wait_for_function('cuiGallery.exports.gallery_root_stats(9)===1')
+                assert 'cui_root_sheet_open_composed_v1' in page.locator('#snippet').text_content()
+                panel = audit.target('Root sheet')
+                guides = audit.target('Show layout guides')
+                footer = audit.target('Close root sheet', 1)
+                assert guides['f'][2] + guides['f'][4] <= footer['f'][2]
+                action = audit.target('Review', 1)
+                assert action['f'][2] + action['f'][4] <= panel['f'][2], (action, panel)
+                audit.tap(guides)
+                page.wait_for_function(
+                    '''document.querySelector('#accessible [aria-label="Show layout guides"]')
+                    ?.getAttribute('aria-checked')==='true' ''')
+                audit.tap(action)
+                page.wait_for_function('cuiGallery.exports.gallery_root_stats(10)===2')
+                audit.tap(footer)
+                page.wait_for_function('cuiGallery.exports.gallery_root_stats(9)===0')
+                assert 'Layout guides on' in audit.texts()
+
                 close, _ = assert_notice_geometry(audit)
                 audit.tap(close)
                 page.wait_for_function('cuiGallery.exports.gallery_root_stats(7)===0')
@@ -93,7 +112,7 @@ def main():
                 assert 'cui_root_render_with_options' in page.locator('#snippet').text_content()
                 assert not audit.errors, audit.errors
                 page.close()
-                print(f'PASS: Root Dialog and responsive notice touch at {width}px', flush=True)
+                print(f'PASS: Root Dialog, Sheet and responsive notice touch at {width}px', flush=True)
             browser.close()
     finally:
         server.shutdown()

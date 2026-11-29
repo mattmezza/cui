@@ -56,9 +56,17 @@ bool cui_root_init(cui_root *root, cui_root_plugin_instance *instances, size_t c
                        .initialized = true};
     return true;
 }
+void cui_root_release_composed_sheet(cui_root *root) {
+    if (root->sheet.surface && !root->sheet.content) {
+        root->sheet.surface->on_close = NULL;
+        root->sheet.surface->close_user = NULL;
+        root->sheet = (cui_root_surface){0};
+    }
+}
 void cui_root_dispose(cui_root *root) {
     if (!root || !root->initialized)
         return;
+    cui_root_release_composed_sheet(root);
     for (size_t i = root->plugin_count; i > 0; i--) {
         cui_root_plugin_instance *plugin = &root->plugins[i - 1];
         if (plugin->plugin.destroy)
@@ -133,10 +141,14 @@ bool cui_root_dialog_close_top(cui_root *root, cui_context *ui, cui_surface_resu
     }
     return false;
 }
+bool cui_root_sheet_entry_valid(cui_root_surface sheet) {
+    return sheet.surface && sheet.surface->overlay.id && sheet.surface->kind == CUI_SURFACE_SHEET &&
+           (!sheet.title.length || sheet.title.data) &&
+           (!sheet.description.length || sheet.description.data) && sheet.content;
+}
 bool cui_root_sheet_open(cui_root *root, cui_context *ui, cui_root_surface sheet, cui_id trigger) {
-    if (!root || !root->initialized || !ui || !sheet.surface || !sheet.surface->overlay.id ||
-        sheet.surface->kind != CUI_SURFACE_SHEET || (sheet.title.length && !sheet.title.data) ||
-        (sheet.description.length && !sheet.description.data) || !sheet.content)
+    if (!root || !root->initialized || !ui || !cui_root_sheet_entry_valid(sheet) ||
+        (root->sheet.surface && !root->sheet.content))
         return false;
     if (root->sheet.surface && root->sheet.surface != sheet.surface &&
         root->sheet.surface->overlay.open)

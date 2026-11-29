@@ -29,6 +29,27 @@ bool cui_root_dialog_open_composed_v1(cui_root *root, cui_context *ui,
     return false;
 }
 
+bool cui_root_sheet_open_composed_v1(cui_root *root, cui_context *ui,
+                                     cui_root_composed_sheet_v1 *sheet, cui_id trigger) {
+    if (!root || !root->initialized || !ui || !sheet || !cui_root_sheet_entry_valid(sheet->sheet) ||
+        sheet->sheet.surface->overlay.open ||
+        (root->sheet.surface && (!root->sheet.content || root->sheet.surface->overlay.open)) ||
+        sheet->sheet.options.edge < CUI_SHEET_LEFT ||
+        sheet->sheet.options.edge > CUI_SHEET_BOTTOM ||
+        !cui_sheet_style_valid_v1(sheet->composition.presentation.style) ||
+        !cui_sheet_insets_valid_v1(sheet->composition.presentation.insets))
+        return false;
+    /* Legacy registration requires content. Its absence tags the borrowed
+     * descriptor without changing the size of Root or its Surface records. */
+    cui_surface_state *surface = sheet->sheet.surface;
+    root->sheet = (cui_root_surface){.surface = surface, .user = sheet};
+    surface->overlay.modal = !sheet->composition.nonmodal;
+    surface->on_close = sheet->sheet.options.on_close;
+    surface->close_user = sheet->sheet.options.close_user;
+    cui_surface_open(ui, surface, trigger);
+    return true;
+}
+
 static void cui_root_reclaim_composed_dialogs(cui_root *root) {
     size_t remaining = 0;
     for (size_t i = 0; i < root->dialog_count; ++i) {
@@ -72,6 +93,59 @@ static bool cui_root_render_dialog(cui_context *ui, const cui_theme *theme, cui_
     return true;
 }
 
+static cui_rect cui_root_reserve_composed_sheet(cui_rect viewport, cui_rect panel,
+                                                cui_sheet_edge edge) {
+    float x = fmaxf(viewport.x, panel.x);
+    float y = fmaxf(viewport.y, panel.y);
+    float right = fminf(viewport.x + viewport.w, panel.x + panel.w);
+    float bottom = fminf(viewport.y + viewport.h, panel.y + panel.h);
+    if (right <= x || bottom <= y)
+        return viewport;
+    switch (edge) {
+    case CUI_SHEET_LEFT:
+        viewport.w -= right - viewport.x;
+        viewport.x = right;
+        break;
+    case CUI_SHEET_RIGHT:
+        viewport.w = x - viewport.x;
+        break;
+    case CUI_SHEET_TOP:
+        viewport.h -= bottom - viewport.y;
+        viewport.y = bottom;
+        break;
+    case CUI_SHEET_BOTTOM:
+        viewport.h = y - viewport.y;
+        break;
+    }
+    return viewport;
+}
+
+static void cui_root_render_sheet(cui_context *ui, const cui_theme *theme, cui_root_surface entry,
+                                  cui_rect *notification_viewport) {
+    if (!entry.surface || !entry.surface->overlay.open)
+        return;
+    const cui_root_composed_sheet_v1 *composed = entry.content ? NULL : entry.user;
+    cui_root_surface sheet = composed ? composed->sheet : entry;
+    sheet.options.viewport = *notification_viewport;
+    sheet.options.layer = 1;
+    bool shown = composed ? cui_sheet_begin_composed_v1(ui, theme, sheet.surface, sheet.title,
+                                                        sheet.description, sheet.options,
+                                                        composed->composition)
+                          : cui_surface_begin(ui, theme, sheet.surface, sheet.title,
+                                              sheet.description, sheet.options);
+    if (!shown)
+        return;
+    if (composed)
+        *notification_viewport = cui_root_reserve_composed_sheet(
+            *notification_viewport, sheet.surface->overlay.bounds, sheet.options.edge);
+    sheet.content(ui, sheet.user);
+    if (composed && composed->footer) {
+        cui_surface_footer_begin(ui, theme);
+        composed->footer(ui, composed->footer_user);
+    }
+    cui_surface_end(ui);
+}
+
 typedef struct {
     cui_root *root;
     const cui_theme *theme;
@@ -87,16 +161,8 @@ typedef struct {
 static void cui_root_facilities(cui_context *ui, void *user) {
     cui_root_facility_frame *frame = user;
     cui_root *root = frame->root;
-    if (root->sheet.surface && root->sheet.surface->overlay.open) {
-        cui_root_surface sheet = root->sheet;
-        sheet.options.viewport = frame->viewport;
-        sheet.options.layer = 1;
-        if (cui_surface_begin(ui, frame->theme, sheet.surface, sheet.title, sheet.description,
-                              sheet.options)) {
-            sheet.content(ui, sheet.user);
-            cui_surface_end(ui);
-        }
-    }
+    cui_rect notification_viewport = frame->viewport;
+    cui_root_render_sheet(ui, frame->theme, root->sheet, &notification_viewport);
     /* Take the snapshot before a facility callback can open another dialog.
      * Application and Sheet content ran first and can mount immediately. */
     size_t count = root->dialog_count;
@@ -111,8 +177,9 @@ static void cui_root_facilities(cui_context *ui, void *user) {
             frame->dialogs_valid = false;
     }
     cui_root_reclaim_composed_dialogs(root);
-    cui_rect notification_viewport = frame->viewport;
-    if (root->sheet.surface && root->sheet.surface->overlay.open) {
+    if (root->sheet.surface && !root->sheet.surface->overlay.open)
+        cui_root_release_composed_sheet(root);
+    if (root->sheet.surface && root->sheet.content && root->sheet.surface->overlay.open) {
         cui_surface_options options = root->sheet.options;
         options.viewport = frame->viewport;
         cui_rect sheet = cui_surface_current_geometry(root->sheet.surface, options);

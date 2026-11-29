@@ -17,6 +17,8 @@
 - Immediate and retained C Sheets can replace the visual title with a fixed
   header that supports controls. The gallery and workspace drawer demonstrate
   Reset while preserving the accessible name and built-in Close.
+- Styled C Root can mount a composed Sheet with fixed Header and Footer
+  callbacks. Notifications stay outside its visible panel during resize and motion.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

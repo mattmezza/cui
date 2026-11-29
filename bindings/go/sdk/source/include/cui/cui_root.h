@@ -92,6 +92,20 @@ bool cui_root_dialog_open_composed_v1(cui_root *, cui_context *, cui_root_compos
  * Its next submission runs the usual decision and focus policy. */
 bool cui_root_dialog_close_top(cui_root *, cui_context *, cui_surface_result);
 bool cui_root_sheet_open(cui_root *, cui_context *, cui_root_surface, cui_id trigger);
+typedef struct {
+    cui_root_surface sheet;
+    cui_sheet_composition_v1 composition;
+    cui_root_content_fn footer;
+    void *footer_user;
+} cui_root_composed_sheet_v1;
+/* Mount a closed styled Sheet in Root's single Sheet slot. Root supplies the
+ * viewport and layer, and submits Header, Body and optional Footer. Keep the
+ * descriptor fixed and its referenced storage live until the Root frame that
+ * observes close ends, or until Root is disposed outside a frame. Root installs
+ * the close observer at open and clears it when releasing the registration.
+ * A new Sheet can mount after reclamation. Use the normal Surface close APIs. */
+bool cui_root_sheet_open_composed_v1(cui_root *, cui_context *, cui_root_composed_sheet_v1 *,
+                                     cui_id trigger);
 bool cui_root_notification_push(cui_root *, cui_notification, double now_seconds);
 bool cui_root_set_copy_hook(cui_root *, cui_root_copy_fn, void *user);
 /* Base composition. Call during a frame; content and overlays each run once.

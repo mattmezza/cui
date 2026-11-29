@@ -783,7 +783,7 @@ static cui_surface_state root_dialog_surface, root_sheet_surface;
 static cui_dialog_layout_v1 root_dialog_layout;
 static cui_notification_state root_notices;
 static cui_notification_entry root_notice_entries[4];
-static bool root_dialog_checked;
+static bool root_dialog_checked, root_inspector_guides;
 static bool root_disabled;
 static unsigned root_notice_reviews;
 static void gallery_root_notice_review(void *user, cui_notification_id id) {
@@ -818,7 +818,8 @@ static void gallery_root_plugin_overlay(cui_context *context, void *state, cui_r
                                      .radius = current_theme.radius},
                            (cui_rect){viewport.w - 168, 12, 152, 30});
     cui_interact(context, id, CUI_ROLE_GROUP, cui_string("Root plugin overlay"), false, false, 0);
-    cui_text(context, cui_string("Plugin overlay"), 12, current_theme.text);
+    cui_text(context, cui_string(root_inspector_guides ? "Layout guides on" : "Plugin overlay"), 12,
+             current_theme.text);
     cui_end_box(context);
 }
 static void gallery_root_dialog_body(cui_context *context, const cui_dialog_frame *frame,
@@ -848,14 +849,34 @@ static const cui_dialog_composition_v1 root_dialog_content = {
               [CUI_DIALOG_FOOTER] = {gallery_root_dialog_footer, NULL}}};
 static cui_root_composed_dialog_v1 root_dialog = {
     .layout = &root_dialog_layout, .options = {.margin = 16}, .composition = &root_dialog_content};
+static void gallery_root_sheet_header(cui_context *context, const cui_theme *theme, void *user) {
+    (void)user;
+    cui_label(context, theme, cui_string("Workspace inspector"));
+}
 static void gallery_root_sheet_content(cui_context *context, void *user) {
     (void)user;
     root_counts.sheets++;
-    cui_label(context, &current_theme, cui_string("Sheet mounted by Root"));
+    cui_checkbox(context, cui_id_from(context, "root-inspector-guides"), &current_theme,
+                 cui_string("Show layout guides"), &root_inspector_guides, root_disabled);
+}
+static void gallery_root_sheet_footer(cui_context *context, void *user) {
+    (void)user;
     if (cui_button(context, cui_id_from(context, "root-sheet-close"), &current_theme,
                    cui_string("Close root sheet"), false))
         cui_surface_close(context, &root_sheet_surface, CUI_SURFACE_CLOSED);
 }
+static cui_root_composed_sheet_v1 root_sheet = {
+    .sheet = {.surface = &root_sheet_surface,
+              .title = {"Root sheet", sizeof("Root sheet") - 1},
+              .description = {"Inspect the workspace while it stays interactive.",
+                              sizeof("Inspect the workspace while it stays interactive.") - 1},
+              .options = {.edge = CUI_SHEET_BOTTOM, .height = 200, .margin = 8},
+              .content = gallery_root_sheet_content},
+    .composition = {.presentation.insets = {.bottom = 12, .left = 8, .right = 8},
+                    .header = gallery_root_sheet_header,
+                    .nonmodal = true},
+    .footer = gallery_root_sheet_footer,
+};
 static void gallery_root_content(cui_context *context, void *user) {
     (void)user;
     root_counts.content++;
@@ -867,14 +888,7 @@ static void gallery_root_content(cui_context *context, void *user) {
         (void)cui_root_dialog_open_composed_v1(&root_view, context, &root_dialog, dialog);
     cui_id sheet = cui_id_from(context, "root-sheet-trigger");
     if (cui_button(context, sheet, &current_theme, cui_string("Open root sheet"), root_disabled))
-        (void)cui_root_sheet_open(
-            &root_view, context,
-            (cui_root_surface){.surface = &root_sheet_surface,
-                               .title = cui_string("Root sheet"),
-                               .description = cui_string("Notifications avoid this sheet."),
-                               .options = {.edge = CUI_SHEET_RIGHT, .width = 320, .margin = 16},
-                               .content = gallery_root_sheet_content},
-            sheet);
+        (void)cui_root_sheet_open_composed_v1(&root_view, context, &root_sheet, sheet);
     bool notices_full = root_notices.count == root_notices.capacity;
     if (cui_button(context, cui_id_from(context, "root-notify"), &current_theme,
                    cui_string("Notify workspace"), root_disabled || notices_full)) {

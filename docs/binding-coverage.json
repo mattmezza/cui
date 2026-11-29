@@ -1000,7 +1000,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Automatic responsive notifications, notification scheduling results and the composed Dialog/AlertDialog stack are styled C APIs."
+        "Automatic responsive notifications, notification scheduling results, the composed Dialog/AlertDialog stack and automatic composed Sheet mounting are styled C APIs."
       ]
     },
     {

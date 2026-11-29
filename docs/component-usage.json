@@ -2419,16 +2419,18 @@
         "cui_root_render_with_notification_events",
         "cui_root_dialog_open_composed_v1",
         "cui_root_dialog_close_top",
+        "cui_root_sheet_open_composed_v1",
         "cui_root_dispose"
       ],
       "state_types": [
         "cui_root",
         "cui_root_registry",
-        "cui_root_composed_dialog_v1"
+        "cui_root_composed_dialog_v1",
+        "cui_root_composed_sheet_v1"
       ],
       "state_ownership": "Caller retains cui_root, plugin instance storage, registry and bound surface/notification storage.",
       "interaction": "cui_root_content_fn composes application content; cui_root_copy_fn handles copy; plugins have explicit lifecycle hooks.",
-      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes.",
+      "usage": "Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_sheet_open_composed_v1 to mount a Sheet with fixed Header and Footer callbacks and the current viewport. Use cui_root_render_with_notification_events to receive admitted Notification activations and completed in-app closes.",
       "docs": [
         "docs/ROOT.md"
       ],

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_components.h"
 #include "cui/cui_root.h"
 #include <assert.h>
 #include <stdio.h>
@@ -279,6 +280,233 @@ static void test_styled_facilities(void) {
     }
     cui_destroy(ui);
 }
+enum { SHEET_TRIGGER = 301, SHEET_HEADER, SHEET_BODY, SHEET_FOOTER, BACKGROUND_REFRESH };
+typedef struct {
+    cui_root root;
+    cui_theme theme;
+    cui_surface_state sheet, nested_dialog;
+    cui_root_composed_sheet_v1 composed;
+    unsigned slot, background_clicks, closes, decisions;
+    bool veto;
+} composed_sheet_fixture;
+
+static void composed_sheet_app(cui_context *ui, void *user) {
+    composed_sheet_fixture *f = user;
+    if (cui_button(ui, SHEET_TRIGGER, &f->theme, cui_string("Open inspector"), false))
+        assert(cui_root_sheet_open_composed_v1(&f->root, ui, &f->composed, SHEET_TRIGGER));
+    f->background_clicks +=
+        cui_button(ui, BACKGROUND_REFRESH, &f->theme, cui_string("Refresh"), false);
+}
+static void composed_sheet_header(cui_context *ui, const cui_theme *theme, void *user) {
+    composed_sheet_fixture *f = user;
+    assert(f->slot++ == 0);
+    cui_button(ui, SHEET_HEADER, theme, cui_string("Summary"), false);
+}
+static void composed_sheet_body(cui_context *ui, void *user) {
+    composed_sheet_fixture *f = user;
+    assert(f->slot++ == 1);
+    assert(!cui_root_sheet_open(&f->root, ui, f->composed.sheet, SHEET_TRIGGER));
+    cui_begin_box(ui, SHEET_BODY, (cui_box){.width = -1, .height = 320, .fixed_height = true});
+    cui_label(ui, &f->theme, cui_string("Workspace data"));
+    cui_end_box(ui);
+}
+static void nested_inspector_dialog(cui_context *ui, void *user) {
+    composed_sheet_fixture *f = user;
+    cui_label(ui, &f->theme, cui_string("Inspector details"));
+}
+static void composed_sheet_footer(cui_context *ui, void *user) {
+    composed_sheet_fixture *f = user;
+    assert(f->slot++ == 2);
+    if (cui_button(ui, SHEET_FOOTER, &f->theme, cui_string("Details"), false))
+        assert(cui_root_dialog_open(&f->root, ui,
+                                    (cui_root_surface){.surface = &f->nested_dialog,
+                                                       .title = cui_string("Details"),
+                                                       .content = nested_inspector_dialog,
+                                                       .user = f},
+                                    SHEET_FOOTER));
+}
+static bool composed_sheet_decide(void *user, cui_surface_result reason) {
+    composed_sheet_fixture *f = user;
+    assert(reason == CUI_SURFACE_CLOSED);
+    f->decisions++;
+    return !f->veto;
+}
+static void composed_sheet_closed(void *user, cui_surface_result reason) {
+    composed_sheet_fixture *f = user;
+    assert(reason == CUI_SURFACE_CLOSED);
+    f->closes++;
+}
+static void composed_sheet_render(cui_context *ui, composed_sheet_fixture *f, float width) {
+    f->slot = 0;
+    assert(cui_begin_frame(ui, width, 420, .1f));
+    assert(cui_root_render(ui, 500, &f->root, &f->theme, (cui_rect){0, 0, width, 420}, NULL,
+                           composed_sheet_app, f, 1));
+    cui_end_frame(ui);
+    cui_diagnostic diagnostic;
+    if (cui_latest_diagnostic(ui, &diagnostic))
+        fprintf(stderr, "Composed Sheet frame %llu, %u slots: %s: %s (id %llu)\n",
+                (unsigned long long)diagnostic.frame_sequence, f->slot, diagnostic.operation,
+                diagnostic.message, (unsigned long long)diagnostic.id);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void activate_root_test(cui_context *ui, cui_id target) {
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                           .accessibility_target = target,
+                                           .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+}
+static void assert_notice_outside_sheet(cui_rect notice, cui_rect panel, cui_sheet_edge edge) {
+    assert(notice.w > 0 && notice.h > 0);
+    switch (edge) {
+    case CUI_SHEET_LEFT:
+        assert(notice.x >= panel.x + panel.w);
+        break;
+    case CUI_SHEET_RIGHT:
+        assert(notice.x + notice.w <= panel.x);
+        break;
+    case CUI_SHEET_TOP:
+        assert(notice.y >= panel.y + panel.h);
+        break;
+    case CUI_SHEET_BOTTOM:
+        assert(notice.y + notice.h <= panel.y);
+        break;
+    }
+}
+static void test_root_composed_sheet(void) {
+    cui_context *ui = cui_create((cui_config){.width = 640, .height = 420});
+    composed_sheet_fixture f = {.theme = cui_theme_light()};
+    assert(ui && cui_root_init(&f.root, NULL, 0, NULL, NULL));
+    cui_surface_init(&f.sheet, 710, CUI_SURFACE_SHEET);
+    cui_surface_init(&f.nested_dialog, 711, CUI_SURFACE_DIALOG);
+    cui_root_surface stack[1];
+    cui_notification_entry note_entry;
+    cui_notification_state notes;
+    cui_notification_settings settings = cui_notification_settings_default();
+    settings.reduced_motion = true;
+    assert(cui_notification_init(&notes, &note_entry, 1, settings, (cui_notification_host){0}));
+    assert(cui_root_bind_facilities(&f.root, stack, 1, &notes));
+    cui_notification notice = cui_notification_default();
+    notice.id = (cui_notification_id){22, 1};
+    notice.title = cui_string("Workspace updated");
+    notice.autohide = false;
+    assert(cui_root_notification_push(&f.root, notice, 1));
+
+    f.composed = (cui_root_composed_sheet_v1){
+        .sheet = {.surface = &f.sheet,
+                  .title = cui_string("Workspace inspector"),
+                  .options = {.edge = CUI_SHEET_RIGHT,
+                              .width = 220,
+                              .height = 180,
+                              .margin = 10,
+                              .decide = composed_sheet_decide,
+                              .decision_user = &f,
+                              .on_close = composed_sheet_closed,
+                              .close_user = &f},
+                  .content = composed_sheet_body,
+                  .user = &f},
+        .composition = {.presentation.insets = {.top = 32, .right = 40, .left = 12, .bottom = 8},
+                        .header = composed_sheet_header,
+                        .header_user = &f,
+                        .nonmodal = true},
+        .footer = composed_sheet_footer,
+        .footer_user = &f,
+    };
+    cui_root_composed_sheet_v1 invalid = f.composed;
+    invalid.composition.presentation.insets.top = -1;
+    assert(!cui_root_sheet_open_composed_v1(&f.root, ui, &invalid, SHEET_TRIGGER));
+    assert(!f.root.sheet.surface && !f.sheet.overlay.open);
+    cui_surface_state legacy;
+    cui_surface_init(&legacy, 712, CUI_SURFACE_SHEET);
+    cui_id legacy_content = 310;
+    assert(cui_root_sheet_open(
+        &f.root, ui,
+        (cui_root_surface){.surface = &legacy, .content = dialog_content, .user = &legacy_content},
+        SHEET_TRIGGER));
+    assert(!cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+    assert(f.root.sheet.surface == &legacy && legacy.overlay.open);
+    assert(cui_begin_frame(ui, 640, 420, .1f));
+    cui_surface_close(ui, &legacy, CUI_SURFACE_CLOSED);
+    cui_end_frame(ui);
+    composed_sheet_render(ui, &f, 640);
+    assert(f.slot == 0 && note_entry.bounds.w > 0);
+    cui_rect notice_without_sheet = note_entry.bounds;
+
+    activate_root_test(ui, SHEET_TRIGGER);
+    composed_sheet_render(ui, &f, 640);
+    assert(f.sheet.overlay.open && !f.sheet.overlay.modal && f.slot == 3);
+    assert(!cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+    assert(cui_semantic_parent(ui, SHEET_HEADER) == f.sheet.overlay.id);
+    assert(cui_bounds(ui, SHEET_HEADER).y < cui_bounds(ui, SHEET_BODY).y);
+    assert(cui_bounds(ui, SHEET_BODY).y < cui_bounds(ui, SHEET_FOOTER).y);
+    cui_rect panel = cui_bounds(ui, f.sheet.overlay.id);
+    assert(panel.x == 370 && panel.y == 42 && panel.w == 220);
+    assert(note_entry.bounds.x + note_entry.bounds.w <= panel.x);
+    activate_root_test(ui, BACKGROUND_REFRESH);
+    composed_sheet_render(ui, &f, 540);
+    assert(f.background_clicks == 1 && cui_bounds(ui, f.sheet.overlay.id).x == panel.x - 100);
+    assert(note_entry.bounds.x + note_entry.bounds.w <= panel.x - 100);
+
+    activate_root_test(ui, SHEET_FOOTER);
+    composed_sheet_render(ui, &f, 640);
+    assert(f.nested_dialog.overlay.open && cui_bounds(ui, f.nested_dialog.overlay.id).w > 0);
+    assert(cui_root_dialog_close_top(&f.root, ui, CUI_SURFACE_CLOSED));
+    composed_sheet_render(ui, &f, 640);
+    assert(!f.nested_dialog.overlay.open && f.sheet.overlay.open &&
+           cui_focused(ui) == SHEET_FOOTER);
+
+    f.veto = true;
+    cui_surface_request_close(ui, &f.sheet, CUI_SURFACE_CLOSED);
+    composed_sheet_render(ui, &f, 640);
+    assert(f.sheet.overlay.open && f.decisions == 1 && !f.closes);
+    f.veto = false;
+    cui_surface_request_close(ui, &f.sheet, CUI_SURFACE_CLOSED);
+    composed_sheet_render(ui, &f, 640);
+    assert(!f.sheet.overlay.open && !f.root.sheet.surface && f.slot == 0 && f.decisions == 2 &&
+           f.closes == 1 && cui_focused(ui) == SHEET_TRIGGER);
+    assert(cui_surface_take_result(&f.sheet) == CUI_SURFACE_CLOSED);
+    assert(cui_surface_take_result(&f.sheet) == CUI_SURFACE_NONE && f.closes == 1);
+    assert(note_entry.bounds.x == notice_without_sheet.x);
+
+    f.composed.sheet.options.sheet_animation_seconds = .25f;
+    for (cui_sheet_edge edge = CUI_SHEET_LEFT; edge <= CUI_SHEET_BOTTOM; edge++) {
+        f.composed.sheet.options.edge = edge;
+        assert(cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+        for (unsigned i = 0; i < 4; i++)
+            composed_sheet_render(ui, &f, 640);
+        panel = cui_bounds(ui, f.sheet.overlay.id);
+        assert(f.slot == 3);
+        assert_notice_outside_sheet(note_entry.bounds, panel, edge);
+        unsigned closes = f.closes;
+        cui_surface_request_close(ui, &f.sheet, CUI_SURFACE_CLOSED);
+        composed_sheet_render(ui, &f, 640);
+        assert(f.sheet.overlay.open && f.sheet.sheet_closing && f.slot == 3 && f.closes == closes);
+        assert(!cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+        composed_sheet_render(ui, &f, 640);
+        cui_rect animated = cui_bounds(ui, f.sheet.overlay.id);
+        assert(f.sheet.overlay.open && (animated.x != panel.x || animated.y != panel.y));
+        assert_notice_outside_sheet(note_entry.bounds, animated, edge);
+        composed_sheet_render(ui, &f, 640);
+        composed_sheet_render(ui, &f, 640);
+        assert(!f.sheet.overlay.open && !f.root.sheet.surface && f.slot == 0);
+        assert(f.closes == closes + 1 && cui_surface_take_result(&f.sheet) == CUI_SURFACE_CLOSED);
+        assert(note_entry.bounds.x == notice_without_sheet.x &&
+               note_entry.bounds.y == notice_without_sheet.y);
+    }
+    assert(!f.sheet.on_close && !f.sheet.close_user);
+    unsigned closes = f.closes;
+    assert(cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+    assert(cui_begin_frame(ui, 640, 420, .1f));
+    cui_surface_close(ui, &f.sheet, CUI_SURFACE_CLOSED);
+    cui_end_frame(ui);
+    assert(f.closes == closes + 1 && !f.sheet.overlay.open && f.root.sheet.surface == &f.sheet);
+    assert(!cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+    composed_sheet_render(ui, &f, 640);
+    assert(!f.root.sheet.surface && !f.sheet.on_close && !f.sheet.close_user);
+    assert(cui_root_sheet_open_composed_v1(&f.root, ui, &f.composed, SHEET_TRIGGER));
+    assert(f.sheet.on_close && f.sheet.close_user == &f);
+    cui_root_dispose(&f.root);
+    assert(!f.sheet.on_close && !f.sheet.close_user && f.closes == closes + 1);
+    cui_destroy(ui);
+}
 static const cui_semantic *root_control(cui_context *ui, const char *name) {
     size_t count;
     const cui_semantic *nodes = cui_semantics(ui, &count);
@@ -429,6 +657,7 @@ int main(void) {
     test_registry_and_base_root();
 #ifndef CUI_ROOT_BASE_ONLY
     test_styled_facilities();
+    test_root_composed_sheet();
     test_root_responsive_notifications();
 #endif
     return 0;

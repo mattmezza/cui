@@ -49,6 +49,58 @@ storage inside a callback. A composed entry is reclaimed during the Root frame
 that observes closure. Keep checking the end-frame diagnostic to detect delayed
 layout failures. This authoring API is available in styled C.
 
+## Mount a composed Sheet
+
+Use `cui_root_sheet_open_composed_v1` to mount a styled Sheet with a fixed
+header and footer around its scrolling body. Root supplies the current
+viewport and layer. An inspector can keep workspace controls available
+while open. Root reserves space for notifications using the panel's visible
+bounds, including its insets, current size and motion.
+
+```c
+/* Store this descriptor with the inspector and its initialized Sheet state. */
+cui_root_composed_sheet_v1 inspector = {
+    .sheet = {
+        .surface = &inspector_state,
+        .title = cui_string("Workspace inspector"),
+        .options = {.edge = CUI_SHEET_BOTTOM, .height = 200, .sheet_animation_seconds = .2f},
+        .content = draw_inspector_body,
+        .user = app,
+    },
+    .composition = {
+        .presentation.insets = {.bottom = 12, .left = 8, .right = 8},
+        .header = draw_inspector_header,
+        .header_user = app,
+        .nonmodal = true,
+    },
+    .footer = draw_inspector_actions,
+    .footer_user = app,
+};
+
+/* From the inspector trigger's activation in application content. */
+bool opened = cui_root_sheet_open_composed_v1(&root, ui, &inspector, trigger);
+```
+
+Set `draw_inspector_header` to a `cui_sheet_header_fn` and the Body and Footer
+to `cui_root_content_fn` callbacks. The footer callback submits controls directly.
+Root opens the footer region for you. The Body can open a dialog in the same
+frame through the existing Root stack. The Title supplies the panel's
+accessible name. [Sheet composition](SURFACES.md#compose-a-fixed-sheet-header)
+
+Request close with `cui_surface_request_close`. Existing decisions and close
+observers run through the Sheet, and `cui_surface_take_result` reads its result.
+Keep the descriptor fixed and its referenced storage live until the Root frame
+that observes completed close ends. Root keeps one Sheet slot, so wait for
+that frame before opening another Sheet with either API. The close observer is
+installed at open, including for a direct close in an active frame before the
+first submission. Root releases the observer when it reclaims the registration.
+Disposing Root outside a frame releases the registration and observer without
+emitting a close. Keep the Sheet state alive through disposal. This composition
+is available in styled C.
+The gallery source demonstrates the inspector. The headless C fixture covers
+mounting, veto, exit and focus restoration. [Gallery source](../web/gallery.c)
+· [Headless fixture](../tests/unit/test_root.c)
+
 ## Responsive notifications
 
 Use `cui_root_render_with_options` to wrap notification text on narrow windows

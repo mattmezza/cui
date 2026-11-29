@@ -63,7 +63,7 @@ cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button,
 Use it with Button, Avatar, Stepper, Pagination, Attachment, Tabs, List, Menu,
 DropdownButton, Select, ComboBox, both Badge kinds, Checkbox, Switch, Toggle,
 Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form and
-Settings. Size changes apply on the next frame and preserve values,
+Settings, plus Toolbar, Tag, DescriptionList and Progress. Size changes apply on the next frame and preserve values,
 selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
 configuration. The children and explicit Icon geometry keep their own sizes.
@@ -91,8 +91,15 @@ width, a sized NumberInput reserves room for both step buttons, affixes and an
 editable value. Callers using immediate C can provide an explicit width.
 
 The [Notification preferences example](../bindings/bridge/examples/form_sizes.c)
-updates the size of a Form, Input, Switch and Button from an ordinary click
-record. Edits survive the change. Build the example from the repository root
+updates the form, toolbar and save status from a Button click. The Toolbar's
+chrome and built-in Display label change size, while the size command keeps its
+own Button geometry. The summary's DescriptionList scales its labels, values
+and insets. The Draft/Saved Tag and linear Progress bar scale with the same
+token. Progress keeps its 160-pixel width and uses one quarter of the token's
+control height. Inherit restores the legacy 8-pixel track.
+
+Typed edits survive the size change. The Apply button updates the status and
+completion value through ordinary C bridge setters. Build from the repository root
 with the C bridge enabled. Add `-DCUI_REQUIRE_NATIVE=ON` when configuring a
 native build. See the [native starter guide](NATIVE_APP_STARTER.md#prerequisites)
 for compiler and SDL requirements.

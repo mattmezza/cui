@@ -25,6 +25,11 @@ ignores label width. Callbacks receive a theme copy with the appropriate text
 size and color; they own their semantics. Plain content exposes passive labels
 inside a group and adds no Tab stops.
 
+In retained C, create a `CUI_BRIDGE_DESCRIPTION_LIST` with Item children.
+Set each Item's label with `cui_bridge_set_text` and its value with
+`cui_bridge_set_detail_text`. Size the list with `cui_bridge_set_design_size`.
+[Runnable preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 `tests/unit/test_description.c` covers grouping, oversized spans, separators,
 first-frame and resized fractions, all four themes/sizes/layouts/border modes,
 custom content, wrapped row height, percentage labels, and invalid IDs.

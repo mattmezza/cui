@@ -53,3 +53,9 @@ base toolbar opens a nonmodal focus scope; a base group adds semantics without
 owning navigation. All pointer, focus, modal, clipping and inert rules come from
 core. Arrays/callbacks/state belong to the application; no platform or Clay types
 appear in the public API.
+
+In retained C, create a `CUI_BRIDGE_TOOLBAR` with Item slots. Put text on an
+empty Item for a passive label, or add your own controls to its slot. The
+shared `cui_bridge_set_design_size` sizes the bar and its built-in labels.
+Hosted controls keep their own sizes and queued events.
+[Runnable preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)

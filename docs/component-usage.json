@@ -866,7 +866,8 @@
         "cui_progress",
         "cui_progress_ex",
         "cui_progress_circle_defaults",
-        "cui_progress_circle"
+        "cui_progress_circle",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_progress_options",
@@ -875,15 +876,19 @@
       ],
       "state_ownership": "Caller owns the target fraction, host clock and optional zero-initialized cui_progress_motion.",
       "interaction": "Presentation only; the extended return reports whether another animation frame is needed.",
-      "usage": "Submit the controlled fraction each frame; use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering.",
+      "usage": "Submit the controlled fraction each frame; use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering. Use cui_bridge_set_design_size for a named size on a retained C node.",
       "docs": [
-        "docs/PROGRESS.md"
+        "docs/PROGRESS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
       "name": "Progress",
       "public_header": "include/cui/cui_components.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -1197,22 +1202,27 @@
       "api_symbols": [
         "cui_tag",
         "cui_begin_tag",
-        "cui_end_tag"
+        "cui_end_tag",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_tag_style"
       ],
       "state_ownership": "Caller owns tag text/content; no tag model.",
       "interaction": "Presentation only; child controls provide actions.",
-      "usage": "Use the text helper or pair successful begin/end and apply returned foreground/font style to children.",
+      "usage": "Use the text helper or pair successful begin/end and apply returned foreground/font style to children. Use cui_bridge_set_design_size for a named size on a retained C node.",
       "docs": [
-        "docs/STATUS_COMPONENTS.md"
+        "docs/STATUS_COMPONENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
       "name": "Tag",
       "public_header": "include/cui/cui_status.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -2079,16 +2089,18 @@
     },
     {
       "api_symbols": [
-        "cui_description_list"
+        "cui_description_list",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_description_item"
       ],
       "state_ownership": "Caller owns item descriptors/content; no separate list model.",
       "interaction": "cui_description_render_fn composes custom values; child controls provide actions.",
-      "usage": "Submit label/value descriptors each frame; respect the resolved layout width in custom content.",
+      "usage": "Submit label/value descriptors each frame; respect the resolved layout width in custom content. Use cui_bridge_set_design_size for a named size on a retained C node.",
       "docs": [
-        "docs/DESCRIPTION_LIST.md"
+        "docs/DESCRIPTION_LIST.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_description_render_fn"
@@ -2096,7 +2108,10 @@
       "scope": "styled frame component",
       "name": "DescriptionList",
       "public_header": "include/cui/cui_description.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -2615,7 +2630,8 @@
       "api_symbols": [
         "cui_toolbar",
         "cui_toolbar_command_render",
-        "cui_toolbar_command_events"
+        "cui_toolbar_command_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_toolbar_item",
@@ -2623,10 +2639,11 @@
       ],
       "state_ownership": "Caller owns item/command descriptors and command user data.",
       "interaction": "cui_toolbar_render_fn composes items; cui_toolbar_command.on_activate handles command activation.",
-      "usage": "Submit command descriptors each frame and perform application actions in on_activate.",
+      "usage": "Submit command descriptors each frame and perform application actions in on_activate. Use cui_bridge_set_design_size for a named size on a retained C node.",
       "docs": [
         "docs/TOOLBAR.md",
-        "docs/TOOLBAR_EVENTS.md"
+        "docs/TOOLBAR_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_toolbar_render_fn",
@@ -2637,7 +2654,8 @@
       "public_header": "include/cui/cui_toolbar.h",
       "composition": "immediate frame submission",
       "additional_public_headers": [
-        "include/cui/cui_toolbar_events.h"
+        "include/cui/cui_toolbar_events.h",
+        "include/cui/cui_bridge.h"
       ],
       "handler_types": [
         "cui_component_activation_handler"

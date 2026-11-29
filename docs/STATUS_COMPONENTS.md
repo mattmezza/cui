@@ -25,6 +25,10 @@ function link dependency. Styled tags require core and status base defaults.
 
 Tag and Marker are implemented in this checkpoint.
 
+In retained C, set the text on a `CUI_BRIDGE_TAG` node and size its text and
+insets with `cui_bridge_set_design_size`.
+[Runnable preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 Marker accepts up to 32 ordered children: typed icon, typed text, rich content,
 and direct custom children. Callback IDs are reserved child IDs, not the enclosing
 slot ID. Callback/user/string lifetimes last through the render call. The retained

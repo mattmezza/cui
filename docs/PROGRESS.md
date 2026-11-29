@@ -44,6 +44,15 @@ the track uses 20% of its alpha. Zero/negative/nonfinite width selects 160px.
 Nonfinite fractions become zero; finite fractions clamp to `0..1`. CUI uses
 fractions rather than the reference's `0..100` percentage API.
 
+## Retained C
+
+Create a `CUI_BRIDGE_PROGRESS` node and set its normalized value with
+`cui_bridge_set_value`. Use `cui_bridge_set_design_size` for a named track
+height. The width is 160 logical pixels. The retained bar is determinate
+and updates immediately. Use the immediate C options above for animation
+or an indeterminate bar. See the runnable
+[Notification preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size).
+
 ## Base composition
 
 `cui_progress_measure` is allocation-free, independent geometry in normalized

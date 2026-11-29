@@ -6216,6 +6216,10 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_OTP_INPUT:
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_SETTINGS:
+    case CUI_BRIDGE_PROGRESS:
+    case CUI_BRIDGE_TAG:
+    case CUI_BRIDGE_DESCRIPTION_LIST:
+    case CUI_BRIDGE_TOOLBAR:
         break;
     default:
         return CUI_BRIDGE_INVALID_STATE;
@@ -6984,12 +6988,13 @@ static void bridge_group_panel(cui_context *ui, size_t index, void *user) {
 }
 static void bridge_toolbar_render(cui_context *ui, const cui_theme *theme,
                                   const cui_toolbar_presentation *presentation, void *user) {
-    (void)ui;
-    (void)presentation;
     bridge_panel_binding *binding = user;
     cui_bridge_node_record *item = &binding->app->nodes[binding->slot];
-    if (!item->first_child)
-        cui_text(binding->app->ui, cui_string(item->text), theme->font_size, theme->text);
+    if (!item->first_child) {
+        float font_size =
+            presentation->metrics.design_size ? presentation->metrics.font_size : theme->font_size;
+        cui_text(ui, cui_string(item->text), font_size, theme->text);
+    }
     bool previous = binding->app->render_disabled;
     binding->app->render_disabled =
         previous || binding->app->nodes[item->parent].disabled || item->disabled;
@@ -7584,9 +7589,10 @@ static void bridge_render_toolbar(cui_bridge_app *app, uint32_t slot,
             .id = app->nodes[child].id, .render = bridge_toolbar_render, .user = &bindings[count]};
         count++;
     }
-    if (!cui_toolbar(
-            app->ui, node->id, &app->theme, items, count,
-            (cui_toolbar_options){.label = cui_string(node->text), .disabled = node->disabled}))
+    cui_toolbar_options options = {.label = cui_string(node->text),
+                                   .disabled = node->disabled,
+                                   .design_size = (cui_design_size)node->size};
+    if (!cui_toolbar(app->ui, node->id, &app->theme, items, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 static cui_image_load bridge_image_loader(void *user, cui_image_source source) {
@@ -9604,8 +9610,9 @@ static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_
         items[count++] = (cui_description_item){
             .id = item->id, .label = cui_string(item->text), .value = cui_string(item->detail)};
     }
-    if (!cui_description_list(app->ui, node->id, &app->theme, items, count,
-                              cui_description_options_default()))
+    cui_description_options options = cui_description_options_default();
+    options.design_size = (cui_design_size)node->size;
+    if (!cui_description_list(app->ui, node->id, &app->theme, items, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
@@ -10807,8 +10814,9 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                         node->visual_width > 0 ? node->visual_width : 16, phase, false);
         }
     } else if (node->kind == CUI_BRIDGE_TAG) {
-        if (!cui_tag(app->ui, node->id, &app->theme, cui_string(node->text),
-                     cui_tag_options_default()))
+        cui_tag_options options = cui_tag_options_default();
+        options.design_size = (cui_design_size)node->size;
+        if (!cui_tag(app->ui, node->id, &app->theme, cui_string(node->text), options))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_MARKER) {
         cui_marker_child child = {.kind = CUI_MARKER_TEXT, .text = cui_string(node->text)};
@@ -10903,7 +10911,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         if (result.error != CUI_EDIT_OK)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
-        cui_progress(app->ui, node->id, &app->theme, (float)node->value, 160);
+        cui_progress_options options = {.design_size = (cui_design_size)node->size};
+        (void)cui_progress_ex(app->ui, node->id, &app->theme, (float)node->value, 160, options);
     } else if (node->kind == CUI_BRIDGE_CHECKBOX) {
         cui_check_state value = node->checked ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
         const cui_checkbox_options options = {.disabled = node->disabled,

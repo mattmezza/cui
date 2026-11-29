@@ -3321,7 +3321,8 @@
       "tests": [
         "tests/unit/test_base.c",
         "tests/unit/test_components.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_status_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -3358,6 +3359,16 @@
             "tests/unit/test_base.c",
             "tests/unit/test_components.c"
           ]
+        },
+        {
+          "name": "shared design sizes in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_status_sizes.c",
+            "bindings/bridge/examples/form_sizes.c",
+            "docs/DESIGN_SIZES.md"
+          ],
+          "scope": "The retained linear track follows the named height while preserving width, determinate value and event behavior."
         }
       ],
       "upstream_doc": {
@@ -4425,7 +4436,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_status.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_status_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4464,6 +4476,16 @@
             "tests/web/test_browser.py",
             "docs/validation/browser-56-integrated.txt"
           ]
+        },
+        {
+          "name": "shared design sizes in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_status_sizes.c",
+            "bindings/bridge/examples/form_sizes.c",
+            "docs/DESIGN_SIZES.md"
+          ],
+          "scope": "The retained label and its insets follow the named size. The node stays passive."
         }
       ],
       "upstream_doc": {
@@ -7285,7 +7307,8 @@
       "public_header": "include/cui/cui_description.h",
       "sample": null,
       "tests": [
-        "tests/unit/test_description.c"
+        "tests/unit/test_description.c",
+        "tests/unit/test_bridge_status_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -7317,6 +7340,16 @@
           "evidence": [
             "tests/unit/test_description.c"
           ]
+        },
+        {
+          "name": "shared design sizes in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_status_sizes.c",
+            "bindings/bridge/examples/form_sizes.c",
+            "docs/DESIGN_SIZES.md"
+          ],
+          "scope": "The retained list scales text and insets while keeping the existing label and value layout."
         }
       ],
       "upstream_doc": {
@@ -9241,7 +9274,8 @@
       "public_header": "include/cui/cui_toolbar.h",
       "sample": null,
       "tests": [
-        "tests/unit/test_toolbar.c"
+        "tests/unit/test_toolbar.c",
+        "tests/unit/test_bridge_status_sizes.c"
       ],
       "status": "tested",
       "platforms": {
@@ -9273,6 +9307,16 @@
           "evidence": [
             "tests/unit/test_toolbar.c"
           ]
+        },
+        {
+          "name": "shared design sizes in retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_status_sizes.c",
+            "bindings/bridge/examples/form_sizes.c",
+            "docs/DESIGN_SIZES.md"
+          ],
+          "scope": "The retained bar uses named chrome and passive label metrics. Hosted controls keep their own size and event delivery."
         }
       ],
       "upstream_doc": {

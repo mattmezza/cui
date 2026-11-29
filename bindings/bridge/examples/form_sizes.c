@@ -8,14 +8,15 @@
 static const struct {
     cui_bridge_design_size size;
     const char *label;
-} sizes[] = {{CUI_BRIDGE_SIZE_XS, "Text size: xs"},
-             {CUI_BRIDGE_SIZE_BASE, "Text size: base"},
-             {CUI_BRIDGE_SIZE_LG, "Text size: lg"},
-             {CUI_BRIDGE_SIZE_2XL, "Text size: 2xl"}};
+} sizes[] = {{CUI_BRIDGE_SIZE_XS, "Size: xs"},
+             {CUI_BRIDGE_SIZE_BASE, "Size: base"},
+             {CUI_BRIDGE_SIZE_LG, "Size: lg"},
+             {CUI_BRIDGE_SIZE_2XL, "Size: 2xl"}};
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node size_button, form, email, alerts, apply, status;
+    cui_bridge_node toolbar, size_button, form, email, alerts, apply, status, summary, digest,
+        progress;
     size_t size_index;
     bool applied;
 } preferences;
@@ -38,7 +39,8 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
 
 static cui_bridge_status apply_size(preferences *view) {
     const cui_bridge_design_size size = sizes[view->size_index].size;
-    const cui_bridge_node nodes[] = {view->form, view->email, view->alerts, view->apply};
+    const cui_bridge_node nodes[] = {view->toolbar, view->form,   view->email,   view->alerts,
+                                     view->apply,   view->status, view->summary, view->progress};
     for (size_t i = 0; i < sizeof nodes / sizeof *nodes; i++) {
         cui_bridge_status status = cui_bridge_set_design_size(view->app, nodes[i], size);
         if (status != CUI_BRIDGE_OK)
@@ -47,13 +49,28 @@ static cui_bridge_status apply_size(preferences *view) {
     return cui_bridge_set_text(view->app, view->size_button, sizes[view->size_index].label);
 }
 
+static cui_bridge_status update_summary(preferences *view) {
+    uint32_t digest;
+    cui_bridge_status status = cui_bridge_get_checked(view->app, view->alerts, &digest);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_detail_text(view->app, view->digest, digest ? "Email" : "Off");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(view->app, view->status, view->applied ? "Saved" : "Draft");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_value(view->app, view->progress, view->applied ? 1 : .5);
+    return status;
+}
+
 static void build_preferences(preferences *view) {
     cui_bridge_app *app = view->app;
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     cui_bridge_node heading = child(app, root, CUI_BRIDGE_COLUMN, "heading", NULL);
     require(cui_bridge_set_text_defaults_v1(app, heading, 24, 0, 0));
     (void)child(app, heading, CUI_BRIDGE_LABEL, "title", "Notification preferences");
-    view->size_button = child(app, root, CUI_BRIDGE_BUTTON, "size", NULL);
+    view->toolbar = child(app, root, CUI_BRIDGE_TOOLBAR, "toolbar", "Display settings");
+    (void)child(app, view->toolbar, CUI_BRIDGE_ITEM, "display", "Display");
+    cui_bridge_node slot = child(app, view->toolbar, CUI_BRIDGE_ITEM, "size-command", NULL);
+    view->size_button = child(app, slot, CUI_BRIDGE_BUTTON, "size", NULL);
     view->form = child(app, root, CUI_BRIDGE_FORM, "preferences", "Notification preferences");
     cui_bridge_node row = child(app, view->form, CUI_BRIDGE_ITEM, "email-row", "Email address");
     view->email = child(app, row, CUI_BRIDGE_INPUT, "email", "alex@example.org");
@@ -61,8 +78,13 @@ static void build_preferences(preferences *view) {
     row = child(app, view->form, CUI_BRIDGE_ITEM, "digest-row", "Weekly digest");
     view->alerts = child(app, row, CUI_BRIDGE_SWITCH, "digest", "Send by email");
     require(cui_bridge_set_checked(app, view->alerts, 1));
+    view->summary = child(app, root, CUI_BRIDGE_DESCRIPTION_LIST, "delivery", NULL);
+    view->digest = child(app, view->summary, CUI_BRIDGE_ITEM, "digest-summary", "Digest");
     view->apply = child(app, root, CUI_BRIDGE_BUTTON, "apply", "Apply preferences");
-    view->status = child(app, root, CUI_BRIDGE_LABEL, "status", "");
+    cui_bridge_node state = child(app, root, CUI_BRIDGE_ROW, "save-state", NULL);
+    view->status = child(app, state, CUI_BRIDGE_TAG, "status", NULL);
+    view->progress = child(app, state, CUI_BRIDGE_PROGRESS, "progress", NULL);
+    require(update_summary(view));
     require(apply_size(view));
 }
 
@@ -74,14 +96,16 @@ static cui_bridge_status after_frame(void *user) {
     cui_bridge_status status;
     while ((status = cui_bridge_poll_event_ex(view->app, &event, text, sizeof text, &required)) ==
            CUI_BRIDGE_OK) {
-        if (event.type != CUI_BRIDGE_EVENT_CLICK)
-            continue;
-        if (event.node.slot == view->size_button.slot) {
+        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == view->size_button.slot) {
             view->size_index = (view->size_index + 1) % (sizeof sizes / sizeof *sizes);
             status = apply_size(view);
-        } else if (event.node.slot == view->apply.slot) {
+        } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == view->apply.slot) {
             view->applied = true;
-            status = cui_bridge_set_text(view->app, view->status, "Preferences applied");
+            status = update_summary(view);
+        } else if (event.type == CUI_BRIDGE_EVENT_CHANGE &&
+                   (event.node.slot == view->email.slot || event.node.slot == view->alerts.slot)) {
+            view->applied = false;
+            status = update_summary(view);
         }
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -114,7 +138,7 @@ int main(int argc, char **argv) {
                                         .title_utf8 = "Notification preferences",
                                         .font_path_utf8 = font,
                                         .width = 560,
-                                        .height = 420};
+                                        .height = 480};
     cui_bridge_status status;
     preferences view = {.app = cui_bridge_create(&options, &status), .size_index = 1};
     require(status);
@@ -123,15 +147,25 @@ int main(int argc, char **argv) {
         status = cui_bridge_run(view.app, after_frame, &view);
     else {
         require(cui_bridge_step(view.app, .016f));
+        click(&view, view.email);
+        require(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_END, 0, 0));
+        require(cui_bridge_queue_text(view.app, ".uk"));
+        require(cui_bridge_step(view.app, .016f));
+        require(after_frame(&view));
         click(&view, view.size_button);
         require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect field;
+        cui_bridge_rect field, progress;
         require(cui_bridge_node_bounds(view.app, view.email, &field));
+        require(cui_bridge_node_bounds(view.app, view.progress, &progress));
         click(&view, view.apply);
-        char email[64];
+        char email[64], label[16];
         uint32_t required;
+        double completion;
         require(cui_bridge_get_text(view.app, view.email, email, sizeof email, &required));
-        if (field.height != 40 || !view.applied || strcmp(email, "alex@example.org"))
+        require(cui_bridge_get_text(view.app, view.status, label, sizeof label, &required));
+        require(cui_bridge_get_value(view.app, view.progress, &completion));
+        if (field.height != 40 || progress.height != 10 || !view.applied ||
+            strcmp(email, "alex@example.org.uk") || strcmp(label, "Saved") || completion != 1)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

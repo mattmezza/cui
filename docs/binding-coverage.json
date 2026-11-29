@@ -394,7 +394,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+      ]
     },
     {
       "name": "Radio",
@@ -578,7 +581,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+      ]
     },
     {
       "name": "Toggle",
@@ -892,7 +898,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+      ]
     },
     {
       "name": "Dialog",
@@ -1081,7 +1090,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+      ]
     },
     {
       "name": "Tree",

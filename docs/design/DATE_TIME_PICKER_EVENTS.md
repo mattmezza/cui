@@ -42,3 +42,13 @@ semantics and copy lifetime. Validate old and new C paths and the WASM DateTime
 story. The retained C and foreign builders retain their existing single-date
 notifications. Confirmation, popup lifecycle and date-time ranges remain
 separate contracts.
+
+## Verification
+
+- The isolated Linux runner passed 14 focused checks, including legacy pickers,
+  standalone and umbrella DateTime distributions, and generated resource checks.
+- WASI ran both picker suites with 706 Base and 760 Styled assertions.
+- Headless Chromium verified DateTime and date-only actions with mouse and touch
+  emulation. Both gallery examples were copied and built as C11.
+- All 20 agent skill tests passed. Physical input and assistive technology
+  remain outside this slice's verification.

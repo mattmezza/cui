@@ -26,6 +26,9 @@ typedef struct {
     cui_date_time_picker_options o;
     cui_date_time_preset p;
     cui_date_time_picker_result r;
+    cui_date_time_picker_change last;
+    size_t calls, change_count;
+    bool events;
     cui_draw_list draw;
 } fixture;
 static void create(fixture *f) {
@@ -45,14 +48,43 @@ static void create(fixture *f) {
     f->o.preset_count = 1;
     cui_date_time_picker_init(&f->s, 32, (cui_date){2024, 2, 1});
 }
+static void observe(void *user, const cui_date_time_picker_change *event) {
+    fixture *f = user;
+    CHECK(event->event.target == 31 && event->event.frame_sequence == cui_frame_sequence(f->ui));
+    if (f->s.actions.picker.overlay.open)
+        CHECK(f->s.time_submitted_frame == event->event.frame_sequence &&
+              f->s.actions.submitted_frame == event->event.frame_sequence);
+    CHECK(!cui_date_compare(event->value.date, f->v.date));
+    f->last = *event;
+    f->calls++;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
-    f->r = cui_date_time_picker(f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v, f->o);
+    if (f->events) {
+        cui_date_time_picker_event_result event =
+            cui_date_time_picker_events(f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v,
+                                        f->o, (cui_date_time_picker_handler){observe, f});
+        f->r = event.control;
+        f->change_count = event.change_count;
+    } else {
+        f->r =
+            cui_date_time_picker(f->ui, 31, &f->theme, cui_string("Date/time"), &f->s, &f->v, f->o);
+    }
     f->draw = cui_end_frame(f->ui);
     CHECK(cui_last_error(f->ui) == CUI_OK);
 }
 static void activate(fixture *f, cui_id id) {
     CHECK(cui_queue_accessibility_action(f->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    frame(f);
+}
+static void click(fixture *f, cui_id id) {
+    cui_rect bounds = cui_bounds(f->ui, id);
+    CHECK(bounds.w > 0 && bounds.h > 0);
+    cui_event pointer = {
+        .type = CUI_EVENT_POINTER_DOWN, .x = bounds.x + bounds.w / 2, .y = bounds.y + bounds.h / 2};
+    CHECK(cui_queue_event(f->ui, pointer));
+    pointer.type = CUI_EVENT_POINTER_UP;
+    CHECK(cui_queue_event(f->ui, pointer));
     frame(f);
 }
 static bool semantic(fixture *f, cui_id id) {
@@ -201,6 +233,51 @@ static void interactions(void) {
     CHECK(!f.s.actions.picker.overlay.open);
     cui_destroy(f.ui);
 }
+static void styled_observer(void) {
+    fixture f, old;
+    create(&f);
+    create(&old);
+    f.events = true;
+    frame(&f);
+    frame(&old);
+    click(&f, 31);
+    click(&old, 31);
+    CHECK(f.calls == 0);
+    cui_id next = cui_calendar_day_id(cui_date_picker_calendar_id(31), (cui_date){2024, 2, 16});
+    click(&f, next);
+    click(&old, next);
+    CHECK(f.calls == 1 && f.change_count == 1 && f.last.previous.date.day == 15 &&
+          f.last.value.date.day == 16);
+    CHECK(f.r.source_change && old.r.source_change && f.r.value_changed && old.r.value_changed);
+    CHECK(!cui_date_compare(f.v.date, old.v.date) && cui_focused(f.ui) == cui_focused(old.ui));
+    CHECK(f.draw.count == old.draw.count);
+    click(&f, next);
+    click(&old, next);
+    CHECK(f.r.confirmed && old.r.confirmed && !f.change_count && f.calls == 1);
+    CHECK(!f.s.actions.picker.overlay.open && !old.s.actions.picker.overlay.open);
+
+    CHECK(cui_queue_accessibility_action(f.ui, 33, CUI_ACCESSIBILITY_ACTIVATE));
+    f.o.picker.disabled = true;
+    frame(&f);
+    CHECK(!f.r.source_change && !f.change_count && f.calls == 1 && f.v.date.day == 16);
+    f.o.picker.disabled = false;
+    frame(&f);
+    CHECK(cui_queue_accessibility_action(f.ui, 33, CUI_ACCESSIBILITY_ACTIVATE));
+    CHECK(cui_begin_frame(f.ui, 1000, 800, .016f));
+    cui_begin_box(f.ui, 300, (cui_box){.inert = true});
+    cui_date_time_picker_event_result passive =
+        cui_date_time_picker_events(f.ui, 31, &f.theme, cui_string("Date/time"), &f.s, &f.v, f.o,
+                                    (cui_date_time_picker_handler){observe, &f});
+    CHECK(!passive.control.valid && !passive.change_count && f.calls == 1);
+    cui_end_box(f.ui);
+    (void)cui_end_frame(f.ui);
+    CHECK(cui_begin_frame(f.ui, 1000, 800, .016f));
+    (void)cui_end_frame(f.ui); /* Omit the picker and consume no queued callback. */
+    frame(&f);
+    CHECK(f.calls == 1 && f.v.date.day == 16);
+    cui_destroy(f.ui);
+    cui_destroy(old.ui);
+}
 static void legacy_time_equivalence(void) {
     fixture a, b;
     create(&a);
@@ -282,6 +359,7 @@ int main(void) {
     geometry();
     supported_metrics();
     interactions();
+    styled_observer();
     legacy_time_equivalence();
     printf("PASS: %u Styled DateTime assertions\n", checks);
     return 0;

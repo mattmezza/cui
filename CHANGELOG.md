@@ -5,6 +5,9 @@
 - Immediate C DatePicker delivers typed final changes with Calendar forwarding,
   presets and clear. Date-only actions include the previous and final single or
   range shape. The WASM gallery shows when the action callback runs.
+- Immediate C DateTime can report the final applied civil date and time after
+  processing edits, presets and clear. The WASM preview demonstrates the
+  callback and separates genuine selection changes from same-day confirmation.
 
 ## 0.1.0-alpha.19
 

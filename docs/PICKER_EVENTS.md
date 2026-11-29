@@ -127,6 +127,7 @@ admission. These remain native source proofs, not foreign or browser coverage.
 
 The separate date-only actions picker has its own typed value with a single
 or range shape. See [Observe preset and clear changes](DATE_PICKER_ACTIONS.md#observe-preset-and-clear-changes).
+For a civil date and time, use the [DateTime observer](DATE_TIME_PICKER.md#observe-applied-date-and-time-changes).
 
 
 ## ColorPicker applied RGBA

@@ -5,11 +5,19 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-cui_date_time_picker_result cui_date_time_picker(cui_context *ui, cui_id trigger,
-                                                 const cui_theme *t, cui_str name,
-                                                 cui_date_time_picker_state *s,
-                                                 cui_date_time_value *v,
-                                                 cui_date_time_picker_options o) {
+cui_date_time_picker_result cui_datetime_reduce(cui_context *, cui_id, cui_id, cui_id, cui_str,
+                                                cui_date_time_picker_state *, cui_date_time_value *,
+                                                cui_date_time_picker_options,
+                                                cui_date_time_value *);
+cui_date_time_picker_event_result cui_datetime_notify_change(cui_date_time_picker_result,
+                                                             cui_date_time_picker_handler, uint64_t,
+                                                             cui_id, cui_date_time_value,
+                                                             const cui_date_time_value *);
+
+static cui_date_time_picker_result
+cui_datetime_styled(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
+                    cui_date_time_picker_state *s, cui_date_time_value *v,
+                    cui_date_time_picker_options o, cui_date_time_value *before_input) {
     if (!t || !s)
         return (cui_date_time_picker_result){0};
     if (!isfinite(t->font_size) || t->font_size <= 0 || !isfinite(t->padding) || t->padding < 0 ||
@@ -33,8 +41,8 @@ cui_date_time_picker_result cui_date_time_picker(cui_context *ui, cui_id trigger
         return (cui_date_time_picker_result){0};
     bool was_open = s->actions.picker.overlay.open;
     cui_id root = cui_date_picker_calendar_id(trigger);
-    cui_date_time_picker_result r = cui_base_date_time_picker(
-        ui, trigger, root, cui_date_time_picker_time_id(trigger), name, s, v, o);
+    cui_date_time_picker_result r = cui_datetime_reduce(
+        ui, trigger, root, cui_date_time_picker_time_id(trigger), name, s, v, o, before_input);
     if (!r.valid)
         return r;
     char text[240], date[200], time_text[16];
@@ -114,4 +122,23 @@ cui_date_time_picker_result cui_date_time_picker(cui_context *ui, cui_id trigger
     cui_end_box(ui);
     cui_overlay_end(ui);
     return r;
+}
+
+cui_date_time_picker_result cui_date_time_picker(cui_context *ui, cui_id trigger,
+                                                 const cui_theme *t, cui_str name,
+                                                 cui_date_time_picker_state *s,
+                                                 cui_date_time_value *v,
+                                                 cui_date_time_picker_options o) {
+    return cui_datetime_styled(ui, trigger, t, name, s, v, o, NULL);
+}
+
+cui_date_time_picker_event_result
+cui_date_time_picker_events(cui_context *ui, cui_id trigger, const cui_theme *t, cui_str name,
+                            cui_date_time_picker_state *s, cui_date_time_value *v,
+                            cui_date_time_picker_options o, cui_date_time_picker_handler handler) {
+    uint64_t frame = o.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_time_value before_input = {0};
+    cui_date_time_picker_result control =
+        cui_datetime_styled(ui, trigger, t, name, s, v, o, &before_input);
+    return cui_datetime_notify_change(control, handler, frame, trigger, before_input, v);
 }

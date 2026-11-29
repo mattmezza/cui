@@ -2166,6 +2166,11 @@ static bool date_actions_enabled, date_actions_clear;
 static bool date_time_enabled, date_time_seconds, date_time_twelve, date_time_clear;
 static cui_date_time_picker_state date_time_picker;
 static cui_date_time_value date_time_value = {{2026, 10, 12}, {9, 30, 45}};
+static unsigned date_time_change_count;
+static void gallery_date_time_changed(void *user, const cui_date_time_picker_change *event) {
+    (void)event;
+    ++*(unsigned *)user;
+}
 static cui_date_picker_actions_state date_actions;
 static cui_date_picker_value date_actions_value;
 static unsigned date_actions_change_count;
@@ -7720,6 +7725,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             cui_overlay_close(ui, &date_actions.picker.overlay);
             if (date_time_enabled) {
                 date_time_value.date = date_selection.start;
+                date_time_change_count = 0;
                 cui_date_time_picker_init(
                     &date_time_picker, cui_id_from(ui, "date-time-popup"),
                     cui_date_valid(date_selection.start) ? date_selection.start : date);
@@ -7751,7 +7757,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .has_time = true,
                  .time = {23, 15, 30}},
             };
-            cui_date_time_picker(
+            cui_date_time_picker_events(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date and time"),
                 &date_time_picker, &date_time_value,
                 (cui_date_time_picker_options){
@@ -7774,7 +7780,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .clear_label = cui_string("Clear date"),
                     .cleanable = date_time_clear,
                     .delete_policy = date_time_clear ? CUI_DATE_PICKER_DELETE_SCOPE
-                                                     : CUI_DATE_PICKER_DELETE_OFF});
+                                                     : CUI_DATE_PICKER_DELETE_OFF},
+                (cui_date_time_picker_handler){gallery_date_time_changed, &date_time_change_count});
+            char changes[48];
+            snprintf(changes, sizeof changes, "Date and time changes: %u", date_time_change_count);
+            cui_label(ui, &t, cui_string(changes));
             date_selection = (cui_date_selection){.start = date_time_value.date};
             break;
         }

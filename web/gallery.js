@@ -550,9 +550,14 @@ function dateTimeSnippet(seconds,twelve,clear){
  const localeExpression=locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
  return `#include "cui/cui_date_time_picker.h"
 
+static void copy_appointment(void *user, const cui_date_time_picker_change *change) {
+    *(cui_date_time_value *)user = change->value;
+}
+
 /* One owner UI context; retain state/value, and submit once per frame. */
 void render_date_time(cui_context *ui, const cui_theme *theme,
-                      float width, float height, bool disabled) {
+                      float width, float height, bool disabled,
+                      cui_date_time_value *appointment) {
     static cui_date_time_picker_state state;
     static cui_date_time_value value = {{2026, 10, 12}, {9, 30, 0}};
     static bool initialized;
@@ -566,7 +571,7 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Timed review"),
          .date = {2026, 12, 18}, .has_time = true, .time = {23, 15, 30}},
     };
-    cui_date_time_picker(ui, cui_id_from(ui, "date-picker"), theme,
+    cui_date_time_picker_events(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date and time"), &state, &value,
         (cui_date_time_picker_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
@@ -579,7 +584,8 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
             .presets = presets, .preset_count = 2,
             .clear_id = cui_id_from(ui, "clear-date"), .clear_label = cui_string("Clear date"),
             .cleanable = ${clear},
-            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}});
+            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
+        (cui_date_time_picker_handler){appointment ? copy_appointment : NULL, appointment});
     /* Single civil date/time: no timezone/range. Empty date has year == 0.
        Same-day selection confirms; changed day stays open for time editing.
        Popup requires enough viewport space. Bindings and full source events differ. */

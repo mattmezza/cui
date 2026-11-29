@@ -1462,6 +1462,8 @@
         "cui_date_time_picker_assign",
         "cui_base_date_time_picker",
         "cui_date_time_picker",
+        "cui_date_time_picker_events",
+        "cui_base_date_time_picker_events",
         "cui_date_time_picker_submit_time",
         "cui_date_time_picker_submit_presets",
         "cui_date_time_picker_time_id"
@@ -1480,7 +1482,7 @@
       ],
       "state_ownership": "Caller retains cui_date_picker_state and cui_date_selection. DateTime uses separately initialized cui_date_time_picker_state plus cui_date_time_value; both are owner-thread/context local.",
       "interaction": "Returns final selection changes; live cui_date_disabled_fn restricts dates. Typed CHANGE observers also support Calendar forwarding and report final endpoint changes after original close and focus work. Date-only actions report the final dates and shape.",
-      "usage": "Initialize stable popup identity once; submit caller state and selection each frame. Optional cui_date_picker_ex forwards month/today/neighbor presentation and independent range/year/recenter policies. Zero extension preserves legacy behavior, including late-error bool; rebuild matching headers/library. The separate date-only actions facade adds bounded presets, an optional clear button and explicit Delete scope with retained child selection. Use cui_date_picker_actions_events and cui_base_date_picker_actions_events for typed applied changes. Language builders omit the actions facade. Optional cui_date_time_picker is a separate single civil date/time model with retained time, explicit assignment, bounded presets/clear and one-reduction Styled composition; Base helpers submit semantics inside caller-owned popup. No timezone/range/chrono parser, typed callback stream or binding facade is provided. The DatePicker gallery has an explicit single-date Date + time mode with desktop/touch segment editing, presets/clear and copyable C11 snippet; turning it off retains the date in legacy/actions modes. Retained C can poll for the copied single-date change using CUI_BRIDGE_VALUE_DATE_V1. Python, JavaScript, TypeScript and Rust use on_date_change. Go uses OnDateChange.",
+      "usage": "Initialize stable popup identity once; submit caller state and selection each frame. Optional cui_date_picker_ex forwards month/today/neighbor presentation and independent range/year/recenter policies. Zero extension preserves legacy behavior, including late-error bool; rebuild matching headers/library. The separate date-only actions facade adds bounded presets, an optional clear button and explicit Delete scope with retained child selection. Use cui_date_picker_actions_events and cui_base_date_picker_actions_events for typed applied changes. Language builders omit the actions facade. Optional cui_date_time_picker is a separate single civil date/time model with retained time, explicit assignment, bounded presets/clear and one-reduction Styled composition; Base helpers submit semantics inside caller-owned popup. Use cui_date_time_picker_events or cui_base_date_time_picker_events for copied applied date/time values after owner and configuration sync. Timezone, ranges, custom format parsing and the DateTime binding facade remain open. The DatePicker gallery has an explicit single-date Date + time mode with desktop/touch segment editing, presets/clear and copyable C11 snippet; turning it off retains the date in legacy/actions modes. Retained C can poll for the copied single-date change using CUI_BRIDGE_VALUE_DATE_V1. Python, JavaScript, TypeScript and Rust use on_date_change. Go uses OnDateChange.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS.md",
         "docs/PICKERS.md",
@@ -1492,7 +1494,8 @@
       "callback_symbols": [
         "cui_date_disabled_fn",
         "cui_date_selection_change_fn",
-        "cui_date_picker_actions_change_fn"
+        "cui_date_picker_actions_change_fn",
+        "cui_date_time_picker_change_fn"
       ],
       "scope": "styled frame component",
       "name": "DatePicker",

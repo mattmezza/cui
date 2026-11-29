@@ -158,6 +158,50 @@ TimeField source_change uses the existing reducer's net phase result: Up then
 Down restoring the entry time does not report a time source change. There is no
 ordered callback stream or per-intermediate-time-edit notification claim.
 
+## Observe applied date and time changes
+
+Pass a `cui_date_time_picker_handler` to `cui_date_time_picker_events` for Styled
+composition, or `cui_base_date_time_picker_events` for custom popup layout. The
+result's `control` contains the original DateTime result. `change_count` counts
+actual callbacks. Use the callback or read the result to drive a given side
+effect once. Accessing the result has no effect on callback delivery.
+
+```c
+#include "cui/cui_date_time_picker.h"
+
+static void store_appointment(void *user, const cui_date_time_picker_change *change) {
+    cui_date_time_value *appointment = (cui_date_time_value *)user;
+    *appointment = change->value;
+}
+
+void render_appointment(cui_context *ui, const cui_theme *theme, cui_id trigger,
+                        cui_date_time_picker_state *picker, cui_date_time_value *selection,
+                        cui_date_time_value *appointment, cui_date_time_picker_options options) {
+    cui_date_time_picker_events(ui, trigger, theme, cui_string("Appointment"), picker,
+        selection, options, (cui_date_time_picker_handler){store_appointment, appointment});
+}
+```
+
+Initialize `picker` once and keep `selection` and `appointment` separate. The
+handler runs synchronously once when user input changes the final civil
+selection. `previous` is the value after any owner assignment, default or
+precision change in that submission. `value` is the final applied value. Both
+snapshots include their retained time. Time edits while both dates are absent
+remain internal to the selection model.
+
+The handler receives the outer trigger ID and the active frame, with UNKNOWN
+input origin. Same-day confirmation stays in `control.confirmed`. Same-value
+presets, draft-only edits and batches with no net selection change stay silent.
+Configuration changes can still set `control.value_changed`. Repeated presets
+can still set `control.source_change`. The two result fields retain these
+distinct meanings. Both apply as usual with an empty handler.
+
+Handlers and userdata are borrowed for the call, after trigger semantics in Base
+and after popup composition in Styled. Base owns its remaining popup submission.
+Copy the payload to retain it. Keep active picker state, selection, labels and options
+unchanged from the callback. Defer removal and teardown through the return and
+frame consumption. Retained C and language builders continue to expose their
+existing single-date notifications.
 
 ## Styled composition
 
@@ -270,6 +314,9 @@ selecting that same day confirms. Clear/Delete empties the date and resets time.
 The visible date/time label follows the selected date locale and time appearance;
 Time/segment names and preset labels are explicit English sample strings. The
 copied complete C11 snippet reflects precision, period, clear/Delete and locale.
+The preview counts applied changes and the snippet copies them into a separate
+appointment value. Reconfirming a day or choosing the same preset leaves the
+count where it was.
 No timezone conversion or localization service is involved.
 
 `tests/web/test_date_time_picker_gallery.py` uses actual headless Chromium mouse/

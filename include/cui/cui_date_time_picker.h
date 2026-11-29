@@ -64,6 +64,35 @@ cui_date_time_picker_result cui_date_time_picker(cui_context *, cui_id trigger, 
                                                  cui_str name, cui_date_time_picker_state *,
                                                  cui_date_time_value *,
                                                  cui_date_time_picker_options);
+typedef struct {
+    cui_component_event_metadata event;
+    cui_date_time_value previous, value;
+} cui_date_time_picker_change;
+typedef void (*cui_date_time_picker_change_fn)(void *, const cui_date_time_picker_change *);
+typedef struct {
+    cui_date_time_picker_change_fn on_change;
+    void *user;
+} cui_date_time_picker_handler;
+typedef struct {
+    cui_date_time_picker_result control;
+    size_t change_count; /* Zero or one actual callback invocation. */
+} cui_date_time_picker_event_result;
+/* One applied CHANGE when input alters the civil selection after configuration
+ * and owner sync. Two absent dates, same-value actions and net-zero changes
+ * are silent. A copied absent snapshot includes its retained time. Metadata
+ * carries the trigger and frame, with UNKNOWN input origin. Handlers are
+ * borrowed through the call, after Base semantics or Styled composition.
+ * Keep active state and options unchanged in the handler. Copy the payload
+ * or update a separate model; defer teardown through frame consumption.
+ * Base callers still submit the popup. Confirmation stays in control.confirmed. */
+cui_date_time_picker_event_result
+cui_base_date_time_picker_events(cui_context *, cui_id trigger, cui_id calendar, cui_id time,
+                                 cui_str name, cui_date_time_picker_state *, cui_date_time_value *,
+                                 cui_date_time_picker_options, cui_date_time_picker_handler);
+cui_date_time_picker_event_result
+cui_date_time_picker_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                            cui_date_time_picker_state *, cui_date_time_value *,
+                            cui_date_time_picker_options, cui_date_time_picker_handler);
 /* Inside caller's one open popup scope AFTER Base reduction: semantics only.
  * Submit Calendar separately. Neither helper reduces input or begins a scope. */
 void cui_date_time_picker_submit_time(cui_context *, cui_id time, cui_date_time_picker_state *,

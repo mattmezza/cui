@@ -5309,6 +5309,18 @@
           "evidence": []
         },
         {
+          "name": "typed applied civil date and time changes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_date_time_picker.c",
+            "tests/unit/test_date_time_picker_styled.c",
+            "tests/distribution/date_time_picker.c",
+            "tests/web/test_date_time_picker_gallery.py",
+            "docs/design/DATE_TIME_PICKER_EVENTS.md"
+          ],
+          "scope": "Immediate Base/Styled C reports one copied final civil selection change from the post-configuration baseline. Same-day confirmation, repeated presets and net-zero edits stay distinct. Existing DateTime results, binding omissions and popup lifecycle boundaries remain."
+        },
+        {
           "name": "localized keyboard traversal across year pages, dates and the popup trigger",
           "status": "tested",
           "evidence": [

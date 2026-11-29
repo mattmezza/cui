@@ -208,11 +208,12 @@ void cui_date_time_picker_submit_presets(cui_context *ui, cui_date_time_picker_s
     s->actions.submitted_open = true;
     s->actions.submitted_frame = frame;
 }
-cui_date_time_picker_result cui_base_date_time_picker(cui_context *ui, cui_id trigger,
-                                                      cui_id calendar, cui_id time, cui_str name,
-                                                      cui_date_time_picker_state *s,
-                                                      cui_date_time_value *v,
-                                                      cui_date_time_picker_options o) {
+/* Shared reduction for both presentations. Capture the baseline after silent
+ * owner/config changes and before the first input phase. */
+cui_date_time_picker_result
+cui_datetime_reduce(cui_context *ui, cui_id trigger, cui_id calendar, cui_id time, cui_str name,
+                    cui_date_time_picker_state *s, cui_date_time_value *v,
+                    cui_date_time_picker_options o, cui_date_time_value *before_input) {
     cui_date_time_picker_result r = {0};
     uint64_t frame = cui_frame_sequence(ui);
     if (!ui || !frame || !v || cui_last_error(ui) != CUI_OK ||
@@ -263,6 +264,8 @@ cui_date_time_picker_result cui_base_date_time_picker(cui_context *ui, cui_id tr
     s->actions.submitted_frame = 0;
     s->actions.clear_frame = 0;
     s->actions.submitted_open = false;
+    if (before_input)
+        *before_input = *v;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t e = 0; e < count; e++)
@@ -368,4 +371,46 @@ cui_date_time_picker_result cui_base_date_time_picker(cui_context *ui, cui_id tr
     } else
         s->actions.submitted_clear = false;
     return r;
+}
+
+cui_date_time_picker_result cui_base_date_time_picker(cui_context *ui, cui_id trigger,
+                                                      cui_id calendar, cui_id time, cui_str name,
+                                                      cui_date_time_picker_state *s,
+                                                      cui_date_time_value *v,
+                                                      cui_date_time_picker_options o) {
+    return cui_datetime_reduce(ui, trigger, calendar, time, name, s, v, o, NULL);
+}
+
+cui_date_time_picker_event_result cui_datetime_notify_change(cui_date_time_picker_result control,
+                                                             cui_date_time_picker_handler handler,
+                                                             uint64_t frame, cui_id trigger,
+                                                             cui_date_time_value before_input,
+                                                             const cui_date_time_value *value) {
+    cui_date_time_picker_event_result result = {.control = control};
+    if (frame && control.valid && control.source_change && handler.on_change &&
+        (cui_date_valid(before_input.date) || cui_date_valid(value->date)) &&
+        !cui_datetime_same(before_input, *value)) {
+        cui_date_time_picker_change event = {.event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
+                                                       .target = trigger,
+                                                       .source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN,
+                                                       .flags = CUI_COMPONENT_EVENT_HAS_FRAME,
+                                                       .frame_sequence = frame},
+                                             .previous = before_input,
+                                             .value = *value};
+        handler.on_change(handler.user, &event);
+        result.change_count = 1;
+    }
+    return result;
+}
+
+cui_date_time_picker_event_result
+cui_base_date_time_picker_events(cui_context *ui, cui_id trigger, cui_id calendar, cui_id time,
+                                 cui_str name, cui_date_time_picker_state *s,
+                                 cui_date_time_value *v, cui_date_time_picker_options o,
+                                 cui_date_time_picker_handler handler) {
+    uint64_t frame = o.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_time_value before_input = {0};
+    cui_date_time_picker_result control =
+        cui_datetime_reduce(ui, trigger, calendar, time, name, s, v, o, &before_input);
+    return cui_datetime_notify_change(control, handler, frame, trigger, before_input, v);
 }

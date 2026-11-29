@@ -53,9 +53,13 @@ def main():
                 def modal(expected):
                     assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == expected
 
+                def changes(count):
+                    assert f'Date and time changes: {count}' in a.texts(), a.texts()
+
                 def snippet(seconds, twelve, clear, locale='EN_US'):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_time_picker.h"' in code
+                    assert 'cui_date_time_picker_events(' in code
                     assert ('CUI_DATE_TIME_SECOND' if seconds else 'CUI_DATE_TIME_MINUTE') in code
                     assert f'.twelve_hour = {str(twelve).lower()}' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
@@ -72,6 +76,7 @@ def main():
                 absent('Include seconds'); absent('12-hour clock')
                 click('Date + time', 2)
                 value(20261012, 93000)
+                changes(0)
                 absent('Date-only actions')
                 snippet(False, False, False)
                 click('Date and time')
@@ -98,20 +103,29 @@ def main():
                 click('AM/PM', 6)
                 a.page.keyboard.type('p')
                 value(20261012, 214559)
+                changes(5)
                 click('10/13/2026')
                 value(20261013, 214559); modal(1)
+                changes(6)
                 click('10/13/2026')
                 modal(0)
+                changes(6)
                 click('Date and time'); click('Launch day')
                 value(20261105, 214559); modal(0)
                 click('Date and time'); click('Timed review')
                 value(20261218, 231530); modal(0)
+                changes(8)
+                click('Date and time'); click('Timed review')
+                value(20261218, 231530); modal(0)
+                changes(8)
                 click('Include seconds', 2)
                 value(20261218, 231500)
                 click('Include seconds', 2)
                 value(20261218, 231500)  # Raising precision cannot restore dropped seconds.
+                changes(8)
                 click('Clear date')
                 value(0, 93000); absent('Clear date')
+                changes(9)
                 click('Date and time'); click('Launch day')
                 value(20261105, 93000)
                 # Precision truncation and period controls remain opt-in.
@@ -124,20 +138,24 @@ def main():
                 a.target('11/05/2026', 1); absent('Include seconds')
                 click('Date + time', 2)
                 value(20261105, 93000)
+                changes(0)
                 a.configure('date-locale', 3)
                 snippet(False, False, True, 'FR')
                 click('Date and time'); click('06/11/2026')
                 value(20261106, 93000); modal(1)
+                changes(1)
                 click('06/11/2026'); modal(0)
                 click('Date and time')
                 a.configure('disabled', True)
                 modal(0); absent('Minute'); absent('Launch day')
                 assert a.target('Date and time', 1)['f'][5] == 1
                 click('Date and time'); value(20261106, 93000); modal(0)
+                changes(1)
                 a.configure('disabled', False)
                 click('Date and time'); click('Minute', 6)
                 a.page.keyboard.press('Delete')
                 value(0, 93000); modal(0); absent('Clear date')
+                changes(2)
                 # Date-only actions retain their opt-in selection when returning from time mode.
                 click('Date + time', 2)
                 click('Date-only actions', 2)
@@ -148,7 +166,7 @@ def main():
                 click('Date and time'); click('Launch day')
                 value(20261105, 93000)
                 click('Date + time', 2)
-                assert 'cui_date_picker_actions(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_actions_events(' in a.page.locator('#snippet').inner_text()
                 a.target('05/11/2026', 1); absent('Include seconds')
                 click('Date + time', 2); click('Date and time'); modal(1)
                 a.route('Button'); modal(0)

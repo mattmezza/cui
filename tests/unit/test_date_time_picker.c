@@ -20,8 +20,10 @@ typedef struct {
     cui_date_time_picker_options o;
     cui_date_time_preset p[2];
     cui_date_time_picker_result r;
+    cui_date_time_picker_change change;
+    size_t callbacks, change_count;
     cui_id resolved_target;
-    bool omit_time, omit_presets, fail_time, legacy;
+    bool omit_time, omit_presets, fail_time, legacy, events, missing_handler;
     unsigned predicate_calls;
     int blocked;
 } fixture;
@@ -53,15 +55,39 @@ static void create(fixture *f) {
     f->o.calendar.presentation.month_toggle = true;
     cui_date_time_picker_init(&f->s, 32, (cui_date){2024, 2, 1});
 }
+static void observe(void *user, const cui_date_time_picker_change *event) {
+    fixture *f = user;
+    CHECK(event->event.kind == CUI_COMPONENT_EVENT_CHANGE && event->event.target == 31);
+    CHECK(event->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN &&
+          event->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME &&
+          event->event.frame_sequence == cui_frame_sequence(f->ui));
+    CHECK(!cui_date_compare(event->value.date, f->v.date));
+    CHECK(event->value.time.hour == f->v.time.hour &&
+          event->value.time.minute == f->v.time.minute &&
+          event->value.time.second == f->v.time.second);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(f->ui, &count);
+    CHECK(count && nodes[0].id == 31 &&
+          nodes[0].details.expanded == f->s.actions.picker.overlay.open);
+    CHECK(!f->s.time_submitted_frame && !f->s.actions.submitted_frame);
+    f->change = *event;
+    f->callbacks++;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
     size_t event_count;
     (void)cui_frame_events(f->ui, &event_count);
     f->resolved_target = event_count ? cui_event_target(f->ui, event_count - 1) : 0;
-    if (!f->legacy)
+    if (f->events) {
+        cui_date_time_picker_event_result event = cui_base_date_time_picker_events(
+            f->ui, 31, 10, 51, cui_string("Date/time"), &f->s, &f->v, f->o,
+            (cui_date_time_picker_handler){f->missing_handler ? NULL : observe, f});
+        f->r = event.control;
+        f->change_count = event.change_count;
+    } else if (!f->legacy) {
         f->r = cui_base_date_time_picker(f->ui, 31, 10, 51, cui_string("Date/time"), &f->s, &f->v,
                                          f->o);
-    if (f->legacy) {
+    } else {
         f->r = (cui_date_time_picker_result){.valid = true};
         f->r.calendar =
             cui_base_date_picker_ex(f->ui, 31, 10, cui_string("Legacy"), &f->s.actions.picker,
@@ -325,6 +351,76 @@ static void repeated_and_phase_order(void) {
     CHECK(f.v.time.minute == 59 && !f.s.actions.picker.overlay.open);
     cui_destroy(f.ui);
 }
+static void applied_observer(void) {
+    fixture f;
+    create(&f);
+    f.events = true;
+    f.o.cleanable = true;
+    f.o.delete_policy = CUI_DATE_PICKER_DELETE_TRIGGER;
+    open_picker(&f);
+    CHECK(!f.callbacks && !f.change_count);
+    queue_day(&f, 16);
+    queue_day(&f, 15);
+    frame(&f);
+    CHECK(f.r.source_change && !f.r.value_changed && !f.change_count && !f.callbacks);
+
+    cui_id minute = cui_time_segment_id(51, 1);
+    cui_focus(f.ui, minute);
+    cui_event up = {.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_UP};
+    CHECK(cui_queue_event(f.ui, up));
+    CHECK(cui_queue_event(f.ui, up));
+    frame(&f);
+    CHECK(f.r.time_edited && f.change_count == 1 && f.callbacks == 1);
+    CHECK(f.change.previous.time.minute == 30 && f.change.value.time.minute == 32);
+    cui_date_time_picker_change saved = f.change;
+    activate(&f, cui_calendar_day_id(10, (cui_date){2024, 2, 15}));
+    CHECK(f.r.confirmed && !f.change_count && f.callbacks == 1);
+
+    activate(&f, 33);
+    CHECK(f.change_count == 1 && f.callbacks == 2 && !cui_date_valid(f.change.value.date));
+    CHECK(f.change.value.time.hour == 8 && f.change.value.time.second == 37);
+    key(&f, 31, CUI_KEY_DELETE);
+    CHECK(f.r.source_change && !f.change_count && f.callbacks == 2);
+    open_picker(&f);
+    key(&f, minute, CUI_KEY_UP);
+    CHECK(f.r.time_edited && f.r.value_changed && !f.change_count && f.callbacks == 2);
+    queue_day(&f, 17);
+    frame(&f);
+    CHECK(f.r.source_change && f.v.date.day == 17 && f.change_count == 1 && f.callbacks == 3);
+    CHECK(f.change.previous.date.year == 0 && f.change.previous.time.minute == 16);
+    activate(&f, cui_calendar_day_id(10, (cui_date){2024, 2, 17}));
+    f.missing_handler = true;
+    activate(&f, 33);
+    CHECK(f.r.source_change && f.v.date.year == 0 && !f.change_count && f.callbacks == 3);
+    cui_destroy(f.ui);
+    CHECK(saved.previous.time.minute == 30 && saved.value.time.minute == 32);
+}
+static void configuration_and_input_observer(void) {
+    fixture f;
+    create(&f);
+    f.events = true;
+    f.p[1].date = f.v.date;
+    f.p[1].time = (cui_time){13, 0, 0};
+    open_picker(&f);
+    f.o.default_time = f.p[1].time;
+    activate(&f, 35);
+    CHECK(f.r.action_activated && f.r.source_change && f.r.value_changed && !f.change_count);
+    CHECK(f.callbacks == 0 && f.v.time.hour == 13);
+
+    open_picker(&f);
+    f.o.default_time = (cui_time){11, 0, 0};
+    activate(&f, 35);
+    CHECK(f.r.action_activated && f.r.source_change && !f.r.value_changed && f.change_count == 1);
+    CHECK(f.change.previous.time.hour == 11 && f.change.value.time.hour == 13);
+
+    CHECK(
+        cui_date_time_picker_assign(&f.s, &f.v, (cui_date_time_value){{2024, 2, 20}, {7, 23, 51}}));
+    f.o.precision = CUI_DATE_TIME_MINUTE;
+    frame(&f);
+    CHECK(f.r.value_changed && !f.r.source_change && !f.change_count && f.callbacks == 1);
+    CHECK(f.v.date.day == 20 && f.v.time.hour == 7 && f.v.time.second == 0);
+    cui_destroy(f.ui);
+}
 static void failed_time_binding(void) {
     fixture f;
     create(&f);
@@ -505,6 +601,8 @@ int main(void) {
     drafts_sync();
     presets_clear();
     repeated_and_phase_order();
+    applied_observer();
+    configuration_and_input_observer();
     failed_time_binding();
     divergence();
     invalid();

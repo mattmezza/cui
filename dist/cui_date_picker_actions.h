@@ -165,9 +165,12 @@ typedef struct {
     char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
     size_t length;
 } cui_picker_trigger_format;
+#define CUI_DATE_RANGE_NUMERIC_SEPARATOR " .. "
 enum {
     CUI_DATE_NUMERIC_SEPARATOR_LIMIT = 16,
-    CUI_DATE_NUMERIC_CAPACITY = 8 + 2 * CUI_DATE_NUMERIC_SEPARATOR_LIMIT + 1
+    CUI_DATE_NUMERIC_CAPACITY = 8 + 2 * CUI_DATE_NUMERIC_SEPARATOR_LIMIT + 1,
+    CUI_DATE_RANGE_NUMERIC_CAPACITY = 2 * (CUI_DATE_NUMERIC_CAPACITY - 1) +
+        sizeof(CUI_DATE_RANGE_NUMERIC_SEPARATOR)
 };
 bool cui_picker_date_numeric(cui_str *separator, const cui_date_locale *);
 void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,
@@ -646,9 +649,12 @@ typedef struct {
     char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
     size_t length;
 } cui_picker_trigger_format;
+#define CUI_DATE_RANGE_NUMERIC_SEPARATOR " .. "
 enum {
     CUI_DATE_NUMERIC_SEPARATOR_LIMIT = 16,
-    CUI_DATE_NUMERIC_CAPACITY = 8 + 2 * CUI_DATE_NUMERIC_SEPARATOR_LIMIT + 1
+    CUI_DATE_NUMERIC_CAPACITY = 8 + 2 * CUI_DATE_NUMERIC_SEPARATOR_LIMIT + 1,
+    CUI_DATE_RANGE_NUMERIC_CAPACITY = 2 * (CUI_DATE_NUMERIC_CAPACITY - 1) +
+        sizeof(CUI_DATE_RANGE_NUMERIC_SEPARATOR)
 };
 bool cui_picker_date_numeric(cui_str *separator, const cui_date_locale *);
 void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,

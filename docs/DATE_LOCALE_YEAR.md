@@ -115,9 +115,52 @@ date is zero. Handler and userdata are borrowed during submission. Use either
 the handler or `changed` for each application side effect. The general [date
 observer lifetime rules](PICKER_EVENTS.md) apply.
 
-The entry takes one date. The picker keeps its separate range and DateTime
-interfaces. Named months, alternative digit scripts, arbitrary date patterns
-and retained binding entry methods remain open.
+## Let users type a date range
+
+Use `cui_date_range_entry` with the same caller-owned `cui_date_selection` as a
+range-enabled DatePicker. In the gallery, check **Date range** and **Type a date
+range**. With the German locale, type `18.02.1980 .. 29.02.1980` and press Enter.
+
+```c
+#include "cui/cui_picker_events.h"
+
+/* Initialize picker with cui_date_picker_init once for this UI context. */
+void render_travel_dates(cui_context *ui, const cui_theme *theme,
+                         cui_date_picker_state *picker, cui_date_selection *dates,
+                         cui_rect viewport, const cui_platform *clipboard) {
+    const cui_calendar_options calendar = {
+        .locale = cui_date_locale_builtin(CUI_DATE_LOCALE_DE), .range = true,
+        .minimum = {1900, 1, 1}, .maximum = {2099, 12, 31}
+    };
+    cui_date_entry_result edit = cui_date_range_entry(
+        ui, cui_id_from(ui, "travel-date-text"), theme, cui_string("Travel dates"),
+        dates, (cui_date_entry_options){.calendar = calendar, .clipboard = clipboard},
+        (cui_date_selection_handler){0});
+    if (edit.changed)
+        cui_calendar_init(&picker->calendar, dates->start);
+    cui_date_picker(ui, cui_id_from(ui, "travel-date-picker"), theme,
+        cui_string("Choose travel dates"), picker, dates,
+        (cui_date_picker_options){.calendar = calendar, .viewport = viewport});
+}
+```
+
+Separate the two localized numeric dates with the literal ` .. ` including
+both spaces. Enter requires two valid dates in chronological order and
+accepts identical endpoints for a one-day range. Bounds and the disabled-date
+predicate apply to the two endpoints, as in Calendar range selection.
+`cui_date_range_parse_locale` parses the same syntax without applying Calendar
+policy and updates its output only on success.
+
+An empty selection starts with a format hint. A partial Calendar selection
+shows just its start date until the end is chosen or typed. Invalid and
+unavailable submissions preserve the entire committed selection and expose
+the reason. Both dates commit together, with at most one typed net-change
+notification carrying both endpoints, by the same lifetime and aggregation
+rules as the single field. Use stable, separate IDs for the range field and
+Calendar trigger. The example recenters the Calendar after an accepted edit.
+
+Named months, alternative digit scripts, arbitrary input patterns, DateTime
+ranges and retained entry methods remain open.
 
 ## Choose a display pattern for one picker
 

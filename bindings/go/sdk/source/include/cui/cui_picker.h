@@ -45,6 +45,9 @@ size_t cui_date_format_locale(cui_date, const cui_date_locale *, char *, size_t 
  * locale uses ISO. Separators can contain up to 16 UTF-8 bytes and no ASCII
  * digits or control characters. On rejection *out is unchanged. */
 bool cui_date_parse_locale(cui_str, const cui_date_locale *, cui_date *out);
+/* Parse two locale-formatted dates joined by " .. ". Both dates must be
+ * present, with start <= end. Rejection leaves *out unchanged. */
+bool cui_date_range_parse_locale(cui_str, const cui_date_locale *, cui_date_selection *out);
 /* Single-line UTF-8 patterns. Date tokens: %Y %y %m %d %e %b %B %F %%.
  * DateTime also accepts %H %I %M %S %p %R %T. A NULL locale uses English
  * month names. See docs/DATE_LOCALE_YEAR.md for the exact tokens.

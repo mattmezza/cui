@@ -11,7 +11,7 @@ typedef struct {
     cui_date_selection_change copies[16];
     size_t calls, policy_calls, policy_at_callback, semantic_at_callback;
     unsigned mode; /* Styled, Base, reduce-only with caller-owned submission. */
-    bool inert, layout, omit, deny_weekends, request_omit;
+    bool inert, layout, omit, deny_weekends, request_omit, range_entry;
     cui_str date_entry_unavailable;
     cui_draw_list draw;
 } fixture;
@@ -743,6 +743,7 @@ static void observe_date_entry(void *user, const cui_date_selection_change *even
     fixture *f = user;
     assert(f->calls < 16);
     assert(!cui_date_compare(event->value.start, f->selection.start));
+    assert(!cui_date_compare(event->value.end, f->selection.end));
     f->copies[f->calls++] = *event;
     f->request_omit = true;
 }
@@ -753,12 +754,14 @@ static cui_date_entry_result date_entry_frame(fixture *f, bool observer) {
     cui_date_entry_result result = {0};
     if (!f->omit) {
         cui_theme theme = cui_theme_light();
-        result = cui_date_entry(
-            f->ui, 301, &theme, cui_string("Date text"), &f->selection.start,
-            (cui_date_entry_options){.calendar = f->options,
-                                     .width = -1,
-                                     .unavailable_message = f->date_entry_unavailable},
-            (cui_date_selection_handler){observer ? observe_date_entry : NULL, f});
+        cui_date_entry_options options = {
+            .calendar = f->options, .width = -1, .unavailable_message = f->date_entry_unavailable};
+        cui_date_selection_handler handler = {observer ? observe_date_entry : NULL, f};
+        cui_str name = cui_string("Date text");
+        result =
+            f->range_entry
+                ? cui_date_range_entry(f->ui, 301, &theme, name, &f->selection, options, handler)
+                : cui_date_entry(f->ui, 301, &theme, name, &f->selection.start, options, handler);
         assert(result.error == CUI_EDIT_OK);
     }
     cui_end_box(f->ui);
@@ -898,6 +901,148 @@ static void date_entry_editing(void) {
     cui_destroy(f.ui);
 }
 
+static void date_range_parser(void) {
+    const cui_date start = {1980, 2, 18}, end = {1980, 2, 29};
+    cui_date_selection value;
+    for (int i = -1; i <= CUI_DATE_LOCALE_JA; ++i) {
+        const cui_date_locale *locale = cui_date_locale_builtin((cui_date_locale_kind)i);
+        char first[41], last[41], draft[85];
+        assert(cui_date_format_locale(start, locale, first, sizeof first));
+        assert(cui_date_format_locale(end, locale, last, sizeof last));
+        int length = snprintf(draft, sizeof draft, "%s .. %s", first, last);
+        assert(length > 0 && (unsigned)length < sizeof draft);
+        assert(cui_date_range_parse_locale((cui_str){draft, (size_t)length}, locale, &value));
+        assert(!cui_date_compare(value.start, start) && !cui_date_compare(value.end, end));
+    }
+    const char *invalid[] = {"",
+                             "1980-02-18",
+                             "1980-02-18 .. ",
+                             " .. 1980-02-18",
+                             "1980-02-29 .. 1980-02-18",
+                             "1980-02-18 .. 1980-02-30",
+                             "1980-02-18..1980-02-29",
+                             "1980-02-18 .. 1980-02-29 ",
+                             "1980-02-18 .. 1980-02-29 .. 1980-02-29"};
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        assert(!cui_date_range_parse_locale(cui_string(invalid[i]), NULL, &value));
+        assert(!cui_date_compare(value.start, start) && !cui_date_compare(value.end, end));
+    }
+    char embedded[] = "1980-02-18 .. 1980-02-29\0x";
+    assert(!cui_date_range_parse_locale((cui_str){embedded, sizeof embedded - 1}, NULL, &value));
+    assert(cui_date_range_parse_locale(cui_string("1980-2-29 .. 1980-2-29"), NULL, &value));
+    assert(!cui_date_compare(value.start, end) && !cui_date_compare(value.end, end));
+
+    const cui_date_locale custom = {.order = CUI_DATE_DAY_MONTH_YEAR, .separator = " .. "};
+    assert(cui_date_range_parse_locale(cui_string("18 .. 2 .. 1980 .. 29 .. 2 .. 1980"), &custom,
+                                       &value));
+    assert(!cui_date_compare(value.start, start) && !cui_date_compare(value.end, end));
+
+    const cui_date_locale maximum = {.order = CUI_DATE_DAY_MONTH_YEAR,
+                                     .separator = "................"};
+    const char max_text[] =
+        "01................01................0001 .. 31................12................9999";
+    assert(sizeof max_text - 1 == 84);
+    assert(cui_date_range_parse_locale(cui_string(max_text), &maximum, &value));
+    assert(value.start.year == 1 && value.end.year == 9999);
+    assert(!cui_date_range_parse_locale((cui_str){max_text, sizeof max_text}, &maximum, &value));
+    assert(value.start.year == 1 && value.end.year == 9999);
+}
+
+static void date_range_editing(void) {
+    fixture f = {.selection = {.start = {2024, 2, 15}, .end = {2024, 2, 20}}, .range_entry = true};
+    f.ui = cui_create((cui_config){.max_elements = 256, .max_commands = 512});
+    assert(f.ui);
+    f.options = (cui_calendar_options){.locale = cui_date_locale_builtin(CUI_DATE_LOCALE_DE),
+                                       .minimum = {1900, 1, 1},
+                                       .maximum = {2030, 1, 1},
+                                       .is_disabled = policy,
+                                       .disabled_user = &f,
+                                       .range = true};
+    date_entry_frame(&f, true);
+    date_entry_semantic(&f, "15.02.2024 .. 20.02.2024", NULL);
+    cui_focus(f.ui, 301);
+
+    date_entry_type(&f, "29.2.1980 .. 18.2.1980", true);
+    cui_date_entry_result r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_INVALID && r.rejected_count == 1 && !r.changed &&
+           !f.calls && !f.policy_calls);
+    date_entry_semantic(&f, "29.2.1980 .. 18.2.1980",
+                        "Enter a range like 01.12.2000 .. 31.12.2000");
+
+    f.deny_weekends = true;
+    date_entry_type(&f, "18.2.1980 .. 23.2.1980", true);
+    r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_UNAVAILABLE && r.rejected_count == 1 && !r.changed);
+    assert(f.policy_calls == 2 && f.selection.start.year == 2024 && f.selection.end.day == 20);
+    date_entry_semantic(&f, "18.2.1980 .. 23.2.1980", "The start or end date is unavailable");
+    f.deny_weekends = false;
+    f.date_entry_unavailable = cui_string("Datum nicht verfügbar");
+    date_entry_type(&f, "18.2.1980 .. 1.1.2031", true);
+    r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_UNAVAILABLE && !r.changed && f.policy_calls == 3);
+    date_entry_semantic(&f, "18.2.1980 .. 1.1.2031", "Datum nicht verfügbar");
+
+    date_entry_type(&f, "18.2.1980 .. 19.2.1980", true);
+    date_entry_type(&f, "18.2.1980 .. 29.2.1980", true);
+    date_entry_type(&f, "20.2.1980", true);
+    r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_INVALID && r.accepted_count == 2 &&
+           r.rejected_count == 1);
+    assert(r.changed && r.change_count == 1 && f.calls == 1 && f.request_omit);
+    const cui_date_selection_change *change = &f.copies[0];
+    assert(change->event.kind == CUI_COMPONENT_EVENT_CHANGE && change->event.target == 301 &&
+           change->event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD &&
+           change->event.event_index == 5);
+    assert(change->previous.start.year == 2024 && change->previous.end.day == 20);
+    assert(change->value.start.year == 1980 && change->value.start.day == 18 &&
+           change->value.end.day == 29);
+    date_entry_type(&f, "18.2.1980 .. 29.2.1980", true);
+    r = date_entry_frame(&f, true);
+    assert(r.accepted_count == 1 && !r.changed && !r.change_count && f.calls == 1);
+
+    date_entry_type(&f, "17.2.1980", false);
+    date_entry_frame(&f, true);
+    f.selection.end = (cui_date){1980, 2, 20};
+    date_entry_frame(&f, true);
+    date_entry_semantic(&f, "18.02.1980 .. 20.02.1980", NULL);
+    f.selection.end = (cui_date){0}; /* Calendar may select only the start. */
+    f.options.locale = NULL;
+    date_entry_frame(&f, true);
+    date_entry_semantic(&f, "1980-02-18", NULL);
+
+    date_entry_type(&f, "1980-02-18 .. 1980-02-29", true);
+    f.options.disabled = true;
+    r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_NONE && !f.selection.end.year && f.calls == 1);
+    f.options.disabled = false;
+    date_entry_frame(&f, true);
+    cui_focus(f.ui, 301);
+    date_entry_type(&f, "1980-02-18 .. 1980-02-29", true);
+    f.inert = true;
+    r = date_entry_frame(&f, true);
+    assert(r.submission == CUI_DATE_ENTRY_NONE && !f.selection.end.year && f.calls == 1);
+    f.inert = false;
+    date_entry_frame(&f, true);
+    cui_focus(f.ui, 301);
+    date_entry_type(&f, "1980-02-18 .. 1980-02-29", false);
+    date_entry_frame(&f, true);
+    date_entry_semantic(&f, "1980-02-18 .. 1980-02-29", NULL);
+    f.omit = true;
+    key(&f, CUI_KEY_ENTER);
+    date_entry_frame(&f, true);
+    f.omit = false;
+    date_entry_frame(&f, true);
+    date_entry_semantic(&f, "1980-02-18", NULL);
+    assert(!f.selection.end.year && f.calls == 1);
+
+    cui_focus(f.ui, 301);
+    date_entry_type(&f, "1980-02-18 .. 1980-02-29", true);
+    r = date_entry_frame(&f, false);
+    assert(r.changed && r.accepted_count == 1 && !r.change_count && f.calls == 1);
+    assert(f.selection.end.day == 29);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
     for (unsigned mode = 0; mode < 3; ++mode)
         keyboard(mode);
@@ -909,6 +1054,8 @@ int main(void) {
     date_pattern_presentation();
     date_entry_parser();
     date_entry_editing();
+    date_range_parser();
+    date_range_editing();
     colors(false);
     colors(true);
     puts("PASS Calendar selection observers, legacy equivalence and navigation silence");

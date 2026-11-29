@@ -52,6 +52,14 @@ typedef struct {
 cui_date_entry_result cui_date_entry(cui_context *, cui_id, const cui_theme *, cui_str name,
                                      cui_date *, cui_date_entry_options,
                                      cui_date_selection_handler);
+/* Same editor, lifetime and aggregation as cui_date_entry for an empty,
+ * partial-start or complete ordered selection. Enter accepts only complete
+ * "start .. end" input. It validates both endpoints and commits without
+ * exposing a partial change. An unavailable endpoint rejects the whole draft.
+ * Calendar range phase and popup focus are owned by the caller. */
+cui_date_entry_result cui_date_range_entry(cui_context *, cui_id, const cui_theme *, cui_str name,
+                                           cui_date_selection *, cui_date_entry_options,
+                                           cui_date_selection_handler);
 
 typedef struct {
     cui_calendar_result control; /* Exact legacy aggregate result. */

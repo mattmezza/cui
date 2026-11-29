@@ -2231,8 +2231,9 @@ static cui_str gallery_date_pattern(void) {
                                        : (cui_str){0};
 }
 static cui_date_selection date_selection = {{2026, 10, 12}, {0}};
-static cui_date_picker_state date_picker;
-static bool date_actions_enabled, date_actions_clear, date_entry_enabled;
+static cui_date_selection date_range_selection = {{2026, 10, 12}, {2026, 10, 18}};
+static cui_date_picker_state date_picker, date_range_picker;
+static bool date_actions_enabled, date_actions_clear, date_entry_enabled, date_range_enabled;
 static bool date_time_enabled, date_time_seconds, date_time_twelve, date_time_clear;
 static cui_date_time_picker_state date_time_picker;
 static cui_date_time_value date_time_value = {{2026, 10, 12}, {9, 30, 45}};
@@ -3739,6 +3740,8 @@ int gallery_init(void) {
                                                           .max_history_steps = 16});
     cui_calendar_init(&calendar, date);
     cui_date_picker_init(&date_picker, cui_id_from(ui, "date-popup"), date);
+    cui_date_picker_init(&date_range_picker, cui_id_from(ui, "date-range-popup"),
+                         date_range_selection.start);
     cui_date_picker_actions_init(&date_actions, cui_id_from(ui, "date-actions-popup"), date);
     cui_overlay_init(&trap, cui_id_from(ui, "focus-trap"), true);
     cui_choice_popup_init(&select_popup, cui_id_from(ui, "select-popup"));
@@ -4236,6 +4239,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_overlay_close(ui, &context_menu.overlay);
         cui_overlay_close(ui, &combo_popup.overlay);
         cui_overlay_close(ui, &date_picker.overlay);
+        cui_overlay_close(ui, &date_range_picker.overlay);
         cui_overlay_close(ui, &date_actions.picker.overlay);
         cui_overlay_close(ui, &date_time_picker.actions.picker.overlay);
         cui_overlay_close(ui, &trap);
@@ -7973,6 +7977,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                      &date_time_enabled, disabled);
         if (previous_time != date_time_enabled) {
             cui_overlay_close(ui, &date_picker.overlay);
+            cui_overlay_close(ui, &date_range_picker.overlay);
             cui_overlay_close(ui, &date_actions.picker.overlay);
             if (date_time_enabled) {
                 date_time_value.date = date_selection.start;
@@ -8053,6 +8058,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                      &date_actions_enabled, disabled);
         if (previous_actions != date_actions_enabled) {
             cui_overlay_close(ui, &date_picker.overlay);
+            cui_overlay_close(ui, &date_range_picker.overlay);
             cui_date_picker_actions_init(&date_actions, cui_id_from(ui, "date-actions-popup"),
                                          cui_date_valid(date_selection.start) ? date_selection.start
                                                                               : date);
@@ -8100,12 +8106,22 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             date_selection = date_actions_value.dates;
             break;
         }
+        if (cui_checkbox(ui, cui_id_from(ui, "date-range-mode"), &t, cui_string("Date range"),
+                         &date_range_enabled, disabled)) {
+            cui_overlay_close(ui, &date_picker.overlay);
+            cui_overlay_close(ui, &date_range_picker.overlay);
+        }
         const cui_calendar_options calendar = {
             .first_weekday = 1,
             .cell_size = 28,
+            .range = date_range_enabled,
             .locale = cui_date_locale_builtin((cui_date_locale_kind)date_locale),
         };
-        cui_checkbox(ui, cui_id_from(ui, "date-entry-mode"), &t, cui_string("Type a date"),
+        cui_date_picker_state *picker = date_range_enabled ? &date_range_picker : &date_picker;
+        cui_date_selection *selection =
+            date_range_enabled ? &date_range_selection : &date_selection;
+        cui_checkbox(ui, cui_id_from(ui, "date-entry-mode"), &t,
+                     cui_string(date_range_enabled ? "Type a date range" : "Type a date"),
                      &date_entry_enabled, disabled);
         if (date_entry_enabled) {
             cui_date_entry_options entry = {.calendar = calendar,
@@ -8114,14 +8130,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .clipboard = &gallery_edit_clipboard};
             entry.calendar.disabled = disabled;
             cui_date_entry_result result =
-                cui_date_entry(ui, cui_id_from(ui, "date-entry"), &t, cui_string("Date text"),
-                               &date_selection.start, entry, (cui_date_selection_handler){0});
+                date_range_enabled
+                    ? cui_date_range_entry(ui, cui_id_from(ui, "date-range-entry"), &t,
+                                           cui_string("Date range text"), selection, entry,
+                                           (cui_date_selection_handler){0})
+                    : cui_date_entry(ui, cui_id_from(ui, "date-entry"), &t, cui_string("Date text"),
+                                     &selection->start, entry, (cui_date_selection_handler){0});
             if (result.changed)
-                cui_calendar_init(&date_picker.calendar, date_selection.start);
+                cui_calendar_init(&picker->calendar, selection->start);
         }
         cui_date_picker_present_v1(
-            ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_picker,
-            &date_selection,
+            ui, cui_id_from(ui, "date-picker"), &t,
+            cui_string(date_range_enabled ? "Date range" : "Date"), picker, selection,
             (cui_date_picker_options){.calendar = calendar,
                                       .viewport = {0, 0, width, height},
                                       .disabled = disabled,
@@ -8426,9 +8446,12 @@ void gallery_calendar_today(int year, unsigned month, unsigned day) {
     cui_date supplied = {year, month, day};
     calendar_today = cui_date_valid(supplied) ? supplied : (cui_date){0};
 }
+static unsigned gallery_date_number(cui_date value) {
+    return (unsigned)(value.year * 10000 + value.month * 100 + value.day);
+}
+
 unsigned gallery_date_value(void) {
-    return (unsigned)(date_selection.start.year * 10000 + date_selection.start.month * 100 +
-                      date_selection.start.day);
+    return gallery_date_number(date_selection.start);
 }
 void gallery_resizable_nested_options(int nested) {
     if (resizable_nested != (nested != 0)) {
@@ -9082,9 +9105,9 @@ int gallery_modal(void) {
         return 1;
     return (previous_story == 42 && color_popup.overlay.open) || select_popup.overlay.open ||
            menu_popup.overlay.open || combo_popup.overlay.open || trap.open ||
-           date_picker.overlay.open || date_actions.picker.overlay.open ||
-           date_time_picker.actions.picker.overlay.open || menu_tree.overlay.open ||
-           context_menu.overlay.open;
+           date_picker.overlay.open || date_range_picker.overlay.open ||
+           date_actions.picker.overlay.open || date_time_picker.actions.picker.overlay.open ||
+           menu_tree.overlay.open || context_menu.overlay.open;
 }
 
 int gallery_clipboard_request(void) {
@@ -9338,6 +9361,12 @@ double gallery_control_stats(unsigned field) {
         return time_field_state.pending_length;
     case 24:
         return date_entry_enabled;
+    case 25:
+        return date_range_enabled;
+    case 26:
+        return gallery_date_number(date_range_selection.start);
+    case 27:
+        return gallery_date_number(date_range_selection.end);
     default:
         return 0;
     }

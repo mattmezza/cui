@@ -589,15 +589,16 @@ function datePickerWidth(width){
  const available=`(${width} - (${width} < 400 ? 24 : 48))`;
  return `${available} > ${preferred} ? ${preferred} : ${available}`;
 }
-function datePickerSnippet(entry){
- const calendar=`{.first_weekday = 1, .cell_size = 28, .locale = ${datePickerLocale()}}`;
+function datePickerSnippet(entry,range){
+ const calendar=`{.first_weekday = 1, .cell_size = 28${range?", .range = true":""}, .locale = ${datePickerLocale()}}`;
  const dateEntry=entry?`
     const cui_calendar_options calendar = ${calendar};
     cui_date_entry_options input = {.calendar = calendar,
         .width = ${datePickerWidth("viewport.w")}, .design_size = ${datePickerDesignSize()}};
     input.calendar.disabled = disabled;
-    cui_date_entry_result edit = cui_date_entry(ui, cui_id_from(ui, "date-entry"), theme,
-        cui_string("Date text"), &selection->start, input, (cui_date_selection_handler){0});
+    cui_date_entry_result edit = ${range?"cui_date_range_entry":"cui_date_entry"}(ui,
+        cui_id_from(ui, "date-entry"), theme, cui_string("${range?"Date range text":"Date text"}"),
+        ${range?"selection":"&selection->start"}, input, (cui_date_selection_handler){0});
     if (edit.changed)
         cui_calendar_init(&state->calendar, selection->start);
 `:'';
@@ -606,7 +607,7 @@ function datePickerSnippet(entry){
 /* Initialize state with cui_date_picker_init and retain it across frames. */
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
                  cui_date_selection *selection, cui_rect viewport, bool disabled) {${dateEntry}
-    cui_date_picker_present_v1(ui, cui_id_from(ui, "date"), theme, cui_string("Date"),
+    cui_date_picker_present_v1(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
         state, selection, (cui_date_picker_options){
             .calendar = ${entry?'calendar':calendar},
             .viewport = viewport, .disabled = disabled,
@@ -1643,7 +1644,7 @@ function render(){
   $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
  }
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
- if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)));
+ if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)),Boolean(wasm.gallery_control_stats(25)));
  if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(datePickerDesignSize());
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){

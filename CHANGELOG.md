@@ -21,8 +21,9 @@
   callbacks. Notifications stay outside its visible panel during resize and motion.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
-  entry. Enter validates the date, preserves rejected drafts and exposes a
-  typed change. The WASM gallery includes a copyable single-date example.
+  single-date or range entry. Enter commits both range endpoints together,
+  preserves rejected drafts and reports a typed change. The WASM gallery
+  includes copyable C examples for both modes.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

@@ -146,12 +146,8 @@ bool cui_picker_date_numeric(cui_str *separator, const cui_date_locale *locale) 
     return true;
 }
 
-bool cui_date_parse_locale(cui_str text, const cui_date_locale *locale, cui_date *out) {
-    cui_str separator;
-    if (!out || !text.data || text.length >= CUI_DATE_NUMERIC_CAPACITY ||
-        !cui_picker_date_numeric(&separator, locale))
-        return false;
-    cui_date_order order = locale ? locale->order : CUI_DATE_ISO;
+static bool cui_picker_parse_date_prefix(cui_str text, cui_str separator, cui_date_order order,
+                                         cui_date *out, size_t *consumed) {
     bool year_last = order == CUI_DATE_MONTH_DAY_YEAR || order == CUI_DATE_DAY_MONTH_YEAR;
     unsigned year = year_last ? 2 : 0;
     unsigned month = order == CUI_DATE_MONTH_DAY_YEAR ? 0 : 1;
@@ -175,7 +171,44 @@ bool cui_date_parse_locale(cui_str text, const cui_date_locale *locale, cui_date
         at += separator.length;
     }
     cui_date parsed = {values[year], values[month], values[day]};
-    if (at != text.length || !cui_date_valid(parsed))
+    if (!cui_date_valid(parsed))
+        return false;
+    *out = parsed;
+    *consumed = at;
+    return true;
+}
+
+bool cui_date_parse_locale(cui_str text, const cui_date_locale *locale, cui_date *out) {
+    cui_date parsed;
+    cui_str separator;
+    size_t consumed;
+    cui_date_order order = locale ? locale->order : CUI_DATE_ISO;
+    if (!out || !text.data || text.length >= CUI_DATE_NUMERIC_CAPACITY ||
+        !cui_picker_date_numeric(&separator, locale) ||
+        !cui_picker_parse_date_prefix(text, separator, order, &parsed, &consumed) ||
+        consumed != text.length)
+        return false;
+    *out = parsed;
+    return true;
+}
+
+bool cui_date_range_parse_locale(cui_str text, const cui_date_locale *locale,
+                                 cui_date_selection *out) {
+    cui_date_selection parsed;
+    cui_str separator;
+    size_t consumed;
+    const size_t join_size = sizeof(CUI_DATE_RANGE_NUMERIC_SEPARATOR) - 1;
+    cui_date_order order = locale ? locale->order : CUI_DATE_ISO;
+    if (!out || !text.data || text.length >= CUI_DATE_RANGE_NUMERIC_CAPACITY ||
+        !cui_picker_date_numeric(&separator, locale) ||
+        !cui_picker_parse_date_prefix(text, separator, order, &parsed.start, &consumed) ||
+        text.length - consumed < join_size ||
+        memcmp(text.data + consumed, CUI_DATE_RANGE_NUMERIC_SEPARATOR, join_size))
+        return false;
+    size_t end = consumed + join_size;
+    cui_str tail = {text.data + end, text.length - end};
+    if (!cui_picker_parse_date_prefix(tail, separator, order, &parsed.end, &consumed) ||
+        consumed != tail.length || cui_date_compare(parsed.start, parsed.end) > 0)
         return false;
     *out = parsed;
     return true;

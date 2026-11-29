@@ -699,7 +699,7 @@
         }
       ],
       "limitations": [
-        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python, JavaScript, TypeScript and Rust also dispatch typed dates through on_date_change. Go uses OnDateChange. The optional numeric date entry is an immediate C component. Retained and language builders omit it."
+        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python, JavaScript, TypeScript and Rust also dispatch typed dates through on_date_change. Go uses OnDateChange. Immediate C provides localized numeric fields for single dates and complete ordered ranges. Retained C and language builders omit these editors."
       ]
     },
     {

@@ -2,7 +2,7 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual DatePicker month menu, neighboring dates and localized text entry."""
+"""Actual DatePicker month menu, neighboring dates and localized date and range entry."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -105,20 +105,56 @@ def main():
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
                 click('28.02.1980')
                 a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===19800228')
-                a.page.wait_for_function('''() => {
-                    const e=cuiGallery.exports, d=new TextDecoder();
-                    for(let i=0;i<e.gallery_semantic_count();i++){
-                        if(e.gallery_semantic(i,0)!==6)continue;
-                        const name=d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)));
-                        if(name==='Date text')return '28.02.1980'===d.decode(new Uint8Array(e.memory.buffer,
-                            e.gallery_semantic_text_value(i),e.gallery_semantic_text_value_length(i)));
-                    }
-                    return false;
-                }''')
+                def wait_entry_value(name, value):
+                    a.page.wait_for_function('''([expectedName, value]) => {
+                        const e=cuiGallery.exports, d=new TextDecoder();
+                        for(let i=0;i<e.gallery_semantic_count();i++){
+                            if(e.gallery_semantic(i,0)!==6)continue;
+                            const name=d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)));
+                            if(name===expectedName)return value===d.decode(new Uint8Array(e.memory.buffer,
+                                e.gallery_semantic_text_value(i),e.gallery_semantic_text_value_length(i)));
+                        }
+                        return false;
+                    }''', arg=[name, value])
+
+                def wait_range(start, end):
+                    a.page.wait_for_function('''([start, end]) => {
+                        const e=cuiGallery.exports;
+                        return e.gallery_control_stats(26)===start && e.gallery_control_stats(27)===end;
+                    }''', arg=[start, end])
+
+                wait_entry_value('Date text', '28.02.1980')
+                click('Date range', 2)
+                a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(25)===1')
+                wait_range(20261012, 20261018)
+                wait_entry_value('Date range text', '12.10.2026 .. 18.10.2026')
+                usage = a.page.locator('#snippet').inner_text()
+                assert 'cui_date_range_entry(' in usage and '.range = true' in usage
+                compile_usage(usage)
+                click('Date range text', 6)
+                type_date('29.02.1980 .. 18.02.1980')
+                assert a.target('Date range text', 6)['f'][28] == 1
+                wait_range(20261012, 20261018)
+                type_date('18.02.1980 .. 29.02.1980')
+                wait_range(19800218, 19800229)
+                assert a.target('Date range text', 6)['f'][28] == 0
+
+                click('18.02.1980 / 29.02.1980')
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+                click('21.02.1980')
+                wait_range(19800221, 0)
+                wait_entry_value('Date range text', '21.02.1980')
+                click('25.02.1980')
+                wait_range(19800221, 19800225)
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                wait_entry_value('Date range text', '21.02.1980 .. 25.02.1980')
+                click('Date range', 2)
+                a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(25)===0')
+                wait_entry_value('Date text', '28.02.1980')
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DatePicker month/day selection, dismissal, typed dates and Calendar sync; touch={mobile}', flush=True)
+                print(f'PASS: DatePicker month/day selection, dismissal, typed dates/ranges and Calendar sync; touch={mobile}', flush=True)
             browser.close()
     finally:
         server.shutdown()

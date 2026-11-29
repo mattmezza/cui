@@ -56,7 +56,7 @@ def main():
                 def copy_compile(clear):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_picker_actions.h"' in code
-                    assert 'cui_date_picker_actions_present_events(' in code
+                    assert 'cui_date_picker_actions_present_scrollable_v1(' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
                     assert ('CUI_DATE_PICKER_DELETE_SCOPE' if clear else 'CUI_DATE_PICKER_DELETE_OFF') in code
                     a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
@@ -67,7 +67,7 @@ def main():
                                     '-I', str(root / 'include'), '-x', 'c', '-fsyntax-only', '-'],
                                    input=code, text=True, check=True, capture_output=True)
 
-                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 absent('Clear date')
                 click('10/12/2026')
@@ -144,15 +144,39 @@ def main():
                 absent('Clear date')
                 click('Date-only actions', 2)
                 value(20261105)
-                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 absent('Clear button and Delete')
                 click('11/05/2026')
                 absent('Launch day')
                 a.page.keyboard.press('Escape')
+                a.page.set_viewport_size({'width': a.page.viewport_size['width'], 'height': 410})
+                a.page.wait_for_function('document.querySelector("canvas").clientHeight < 260')
+                click('Date-only actions', 2)
+                click('11/05/2026')
+                viewport = a.target('Scrollable content', predicate=lambda s: s['f'][21] > 40)
+                if touch:
+                    for _ in range(7):
+                        body = a.target('Scrollable content')
+                        if body['f'][19] >= body['f'][21] - .1:
+                            break
+                        a.drag(body, 0, -55, .5, .7)
+                else:
+                    point = a.point(viewport)
+                    a.page.mouse.move(point['x'], point['y'])
+                    a.page.mouse.wheel(0, 500)
+                    a.page.wait_for_timeout(100)
+                body = a.target('Scrollable content')['f']
+                review = a.target('Review day', 1)['f']
+                assert body[19] > 0
+                assert body[2] <= review[2] and review[2] + review[4] <= body[2] + body[4] + 1
+                value(20261105)
+                click('Review day')
+                value(20261218)
+                assert 'Calendar closed after applying a preset' in a.texts()
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DatePicker opt-in presets, optional clear/Delete, disabled, legacy absence and compiled copied snippet; touch={touch}', flush=True)
+                print(f'PASS: DatePicker presets, Clear and Delete, disabled state, short-window scrolling and copied C11 usage; touch={touch}', flush=True)
             browser.close()
     finally:
         server.shutdown()

@@ -362,18 +362,168 @@ void cui_picker_watch_date_anchor(cui_context *ui, cui_id trigger, cui_rect prev
                                                       .payload_bytes = sizeof watch,
                                                       .command_budget = 1});
 }
+
+typedef struct {
+    cui_scroll_state scroll;
+    cui_rect content;
+    uint64_t frame;
+    cui_id focus;
+    float height;
+} cui_picker_popup_scroll_state;
+
+static cui_size cui_picker_popup_content(const cui_theme *t, cui_calendar_options calendar,
+                                         float minimum_width, float extra_height) {
+    float cell = cui_picker_cell(calendar);
+    unsigned months = cui_picker_style_months(calendar);
+    float width = (cell * 7 + 12) * months + t->padding * 2 + t->gap * (months - 1);
+    return (cui_size){fmaxf(width, minimum_width),
+                      cell * 7.7f + 14 + t->padding * 2 + extra_height};
+}
+
+static void cui_picker_popup_fit_width(const cui_theme *t, cui_calendar_options *calendar,
+                                       float width) {
+    unsigned months = cui_picker_style_months(*calendar);
+    float available = (width - 2 * t->padding - (months - 1) * t->gap) / months;
+    calendar->cell_size =
+        fmaxf(20, fminf(cui_picker_cell(*calendar), floorf((available - 12) / 7)));
+}
+
+cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *t, cui_date_picker_options *o,
+                                                 cui_picker_popup_view view, float minimum_width,
+                                                 float extra_height) {
+    cui_picker_popup_layout layout = {0};
+    cui_rect viewport = o->viewport;
+    bool valid_viewport = isfinite(viewport.x) && isfinite(viewport.y) && isfinite(viewport.w) &&
+                          isfinite(viewport.h) && viewport.w > 0 && viewport.h > 0;
+    bool fit_calendar = view.responsive && valid_viewport && isfinite(o->calendar.cell_size) &&
+                        o->calendar.cell_size >= 0;
+    if (fit_calendar)
+        cui_picker_popup_fit_width(t, &o->calendar, viewport.w);
+    layout.content = cui_picker_popup_content(t, o->calendar, minimum_width, extra_height);
+    layout.minimum_height = fmaxf(48, 2 * t->font_size);
+    if (view.responsive && valid_viewport && layout.content.height > viewport.h &&
+        viewport.h >= layout.minimum_height) {
+        layout.overflow = true;
+        layout.scroll = cui_scroll_resolve(t, (cui_scroll_options){.width = viewport.w,
+                                                                   .height = viewport.h,
+                                                                   .vertical = true,
+                                                                   .axis_lock = true,
+                                                                   .scrollbar_style = view.style});
+        layout.gutter = viewport.w - cui_scroll_layout(layout.scroll).viewport.width;
+        if (fit_calendar)
+            cui_picker_popup_fit_width(t, &o->calendar, viewport.w - layout.gutter);
+        layout.content = cui_picker_popup_content(t, o->calendar, minimum_width, extra_height);
+    }
+    layout.usable = valid_viewport && isfinite(layout.content.width) &&
+                    isfinite(layout.content.height) &&
+                    layout.content.width + layout.gutter <= viewport.w &&
+                    (layout.overflow || layout.content.height <= viewport.h);
+    return layout;
+}
+
+static void cui_picker_popup_reveal_focus(cui_context *ui, cui_id popup, cui_id body,
+                                          cui_picker_popup_scroll_state *s, float height) {
+    cui_id focus = cui_focused(ui);
+    if (!focus || focus == cui_scrollbar_id(body, true) || !cui_focus_within(ui, popup)) {
+        s->focus = 0;
+        return;
+    }
+    if (focus == s->focus && height == s->height)
+        return;
+    cui_rect target = cui_bounds(ui, focus);
+    if (target.h <= 0 || s->content.h <= 0)
+        return;
+    float top = target.y - s->content.y;
+    s->scroll.y = fminf(top, fmaxf(s->scroll.y, top + target.h - height));
+    s->focus = focus;
+}
+
+bool cui_picker_popup_begin(cui_context *ui, cui_id trigger, const cui_theme *t,
+                            cui_overlay *overlay, cui_rect viewport, cui_picker_popup_layout layout,
+                            bool track_anchor, bool was_open, cui_picker_popup_scope *scope) {
+    *scope = (cui_picker_popup_scope){0};
+    cui_rect anchor = cui_bounds(ui, trigger);
+    cui_size panel = layout.content;
+    if (layout.overflow) {
+        float above = anchor.y - viewport.y - 4;
+        float below = viewport.y + viewport.h - anchor.y - anchor.h - 4;
+        float side = fminf(viewport.h, fmaxf(above, below));
+        panel.height = side >= layout.minimum_height ? side : viewport.h;
+        panel.width += layout.gutter;
+    }
+    cui_popup_result placement = cui_popup_place(anchor, panel, viewport, CUI_POPUP_BELOW, 4);
+    cui_overlay_set_bounds(overlay, placement.bounds);
+    if (!cui_overlay_begin(ui, overlay))
+        return false;
+    cui_begin_portal(ui, overlay->id,
+                     (cui_box){.background = t->surface,
+                               .border = t->border,
+                               .border_width = 1,
+                               .radius = t->radius,
+                               .align_x = CUI_ALIGN_CENTER,
+                               .align_y = CUI_ALIGN_CENTER,
+                               .clip = true},
+                     placement.bounds, 100);
+    if (track_anchor)
+        cui_picker_watch_date_anchor(ui, trigger, anchor);
+    if (!layout.overflow)
+        return true;
+
+    cui_picker_popup_scroll_state *s =
+        cui_resource_get(ui, overlay->id, UINT64_C(0x25a6323d8f5c14be), sizeof *s, NULL, NULL);
+    if (!s)
+        return true;
+    uint64_t frame = cui_frame_sequence(ui);
+    if (!was_open || s->frame + 1 != frame)
+        *s = (cui_picker_popup_scroll_state){0};
+    s->frame = frame;
+    cui_id body = overlay->id ^ UINT64_C(0x19401103ef2cd125);
+    cui_id content = overlay->id ^ UINT64_C(0xb4871edd8583f6a9);
+    cui_scroll_options scroll = layout.scroll;
+    scroll.width = panel.width;
+    scroll.height = panel.height;
+    scroll.content_height = s->content.h > 0 ? s->content.h : layout.content.height;
+    cui_picker_popup_reveal_focus(ui, overlay->id, body, s, scroll.height);
+    s->height = scroll.height;
+    if (cui_scrollable_begin(ui, body, t, &s->scroll, scroll)) {
+        cui_begin_box(ui, content, (cui_box){.width = -1, .align_x = CUI_ALIGN_CENTER});
+        cui_track_bounds(ui, content, &s->content);
+        *scope = (cui_picker_popup_scope){.state = &s->scroll, .options = scroll, .body = body};
+    }
+    return true;
+}
+
+void cui_picker_popup_end(cui_context *ui, const cui_theme *t, cui_picker_popup_scope *scope) {
+    if (scope->state) {
+        cui_end_box(ui);
+        cui_scrollable_end_ex(ui, scope->body, t, scope->state, scope->options);
+    }
+    cui_end_box(ui);
+    cui_overlay_end(ui);
+}
+
+void cui_picker_popup_viewport_reason(cui_picker_popup_trace *trace, bool disabled_by_viewport) {
+    if (disabled_by_viewport && trace && trace->reason == CUI_DATE_PICKER_POPUP_DISABLED)
+        trace->reason = CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT;
+}
+
 bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                    cui_date_picker_state *s, cui_date_selection *selection,
                                    cui_date_picker_options o,
                                    cui_date_picker_calendar_options extension,
                                    cui_picker_trigger_format *format,
                                    cui_date_picker_presentation_v1 presentation, bool track_anchor,
-                                   cui_picker_popup_trace *popup) {
+                                   cui_picker_popup_view view, cui_picker_popup_trace *popup) {
     if (!ui || !t || !s || !selection)
         return false;
+    cui_picker_popup_layout layout = cui_picker_popup_resolve(t, &o, view, 0, 0);
+    bool viewport_disabled =
+        view.responsive && !layout.usable && !o.disabled && !o.calendar.disabled;
+    o.disabled |= view.responsive && !layout.usable;
     bool was_open = s->overlay.open;
     cui_calendar_result result = cui_picker_date_reduce_present(
         ui, id, cui_picker_style_id(id, 900), name, s, selection, o, extension, format, popup);
+    cui_picker_popup_viewport_reason(popup, viewport_disabled);
     char value[200], end_value[96];
     cui_str description = cui_picker_trigger_text(format);
     cui_str label = description;
@@ -397,27 +547,10 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
         cui_picker_trace_popup(popup, CUI_DATE_PICKER_POPUP_INVALID_VIEWPORT, SIZE_MAX);
         return false;
     }
-    float cell = cui_picker_cell(o.calendar),
-          width = (cell * 7 + 12) * cui_picker_style_months(o.calendar) + t->padding * 2 +
-                  t->gap * (cui_picker_style_months(o.calendar) - 1);
-    float height = cell * 7.7f + 14 + t->padding * 2;
-    cui_rect anchor = cui_bounds(ui, id);
-    cui_popup_result placement =
-        cui_popup_place(anchor, (cui_size){width, height}, o.viewport, CUI_POPUP_BELOW, 4);
-    cui_overlay_set_bounds(&s->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &s->overlay))
+    cui_picker_popup_scope scope;
+    if (!cui_picker_popup_begin(ui, id, t, &s->overlay, o.viewport, layout, track_anchor, was_open,
+                                &scope))
         return false;
-    cui_begin_portal(ui, s->overlay.id,
-                     (cui_box){.background = t->surface,
-                               .border = t->border,
-                               .border_width = 1,
-                               .radius = t->radius,
-                               .align_x = CUI_ALIGN_CENTER,
-                               .align_y = CUI_ALIGN_CENTER,
-                               .clip = true},
-                     placement.bounds, 100);
-    if (track_anchor)
-        cui_picker_watch_date_anchor(ui, id, anchor);
     cui_calendar_options calendar = o.calendar;
     calendar.disabled = calendar.disabled || o.disabled;
     cui_calendar_submit_ex(ui, cui_picker_style_id(id, 900), &s->calendar, *selection, calendar,
@@ -435,8 +568,7 @@ bool cui_picker_date_picker_styled(cui_context *ui, cui_id id, const cui_theme *
                            : cui_calendar_day_id(calendar_id, s->calendar.cursor);
         cui_focus(ui, focus);
     }
-    cui_end_box(ui);
-    cui_overlay_end(ui);
+    cui_picker_popup_end(ui, t, &scope);
     cui_set_semantic_details(ui, id,
                              (cui_semantic_details){.description = description,
                                                     .expanded = s->overlay.open,
@@ -447,7 +579,8 @@ bool cui_date_picker_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str 
                         cui_date_picker_state *s, cui_date_selection *selection,
                         cui_date_picker_options o, cui_date_picker_calendar_options extension) {
     return cui_picker_date_picker_styled(ui, id, t, name, s, selection, o, extension, NULL,
-                                         (cui_date_picker_presentation_v1){0}, false, NULL);
+                                         (cui_date_picker_presentation_v1){0}, false,
+                                         (cui_picker_popup_view){0}, NULL);
 }
 bool cui_date_picker(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                      cui_date_picker_state *s, cui_date_selection *selection,

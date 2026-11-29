@@ -5324,7 +5324,7 @@
       },
       "limitations": [
         "Bounded Gregorian popup, locale/custom-label formatting, live bounds/disabled policy, keyboard/AT semantics and legacy close/focus are tested. Additive Calendar presentation/behavior forwarding is native/WASI-tested; zero extension preserves legacy defaults, pass ordering and late-error bool. Actual desktop/touch browser checks cover the month menu, neighboring-date selection, Escape and disabled trigger. Other behavior policies lack comprehensive browser coverage; language builders omit the extensions.",
-        "Immediate C and the gallery pair single-date and date-range pickers with localized numeric entry and typed net changes. Enter commits both range endpoints together. Embedded popup editing, masks, DateTime range editing, responsive scrolling for date-only popups and arbitrary styling remain pending. Immediate C supports a shared design size, minimal paint and a focus-ring override for the trigger and clear button. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Base and Styled standard DatePicker report one net popup edge with a reason and routed source/index where available. Preset/clear and DateTime use the same popup evidence through their typed C facades. Retained C accepts inclusive date ranges and reports copied endpoint changes and opt-in popup edges through its bounded notification queue. Foreign builders keep typed single dates.",
+        "Immediate C and the gallery pair single-date and date-range pickers with localized numeric entry and typed net changes. Enter commits both range endpoints together. Embedded popup editing, masks, DateTime range editing and arbitrary styling remain pending. Responsive Styled C, retained C and the gallery keep the calendar and presets reachable in short date-only popups. Immediate C supports a shared design size, minimal paint and a focus-ring override for the trigger and clear button. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Base and Styled standard DatePicker report one net popup edge with a reason and routed source/index where available. Preset/clear and DateTime use the same popup evidence through their typed C facades. Retained C accepts inclusive date ranges and reports copied endpoint changes and opt-in popup edges through its bounded notification queue. Foreign builders keep typed single dates.",
         "Opt-in date-only presets and clear/Delete actions have native and WASI coverage with separate retained Calendar selection, bounded identities and stale-target protection. Existing partial-range behavior and modal outside-clear restrictions are documented. A typed C observer copies outer dates and shape once per changed submission. Actual desktop and touch browser checks cover preset and clear notifications, same-value silence, disabled popup and copyable C usage. Language builders omit these extensions. See docs/DATE_PICKER_ACTIONS.md.",
         "Optional separate single-date time model and Base/Styled facade have native/WASI coverage for sync/drafts/defaults, ordered changed-day versus same-day confirmation, retained-child divergence, presets/clear, disabled routing and software popup geometry. Source changes are coalesced, TimeField uses net phase change, and Calendar/time/actions do not globally interleave. Headless Chromium desktop/CDP touch checks cover the opt-in WASM DateTime story, actual segment drafts, precision/period controls, date confirmation, clear/Delete, presets, locale, disabled and mode transfer with compiled copied snippets. No date-time range/timezone/arbitrary format parser, bindings, broad browser matrix, live-AT or GPU proof; see docs/DATE_TIME_PICKER.md."
       ],
@@ -5361,6 +5361,18 @@
             "docs/DATE_TIME_PICKER.md"
           ],
           "scope": "Headless C covers typed date and time edits, same-day confirmation, presets, clear, viewport fallback, queue ordering, legacy projection and target removal. Responsive Styled and retained C keep all content accessible in short windows. Native tests cover wheel, touch, hidden scrollbars, target focus and Tab reveal. Headless Chromium verifies wheel and CDP touch in a short viewport. Foreign authoring and physical accessibility remain open."
+        },
+        {
+          "name": "responsive C date-only popups",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "tests/web/test_date_picker_presentation_gallery.py",
+            "tests/web/test_date_picker_actions_gallery.py",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/PICKERS.md"
+          ],
+          "scope": "Standard single-date and range pickers and the date-only actions facade share popup scrolling and focus reveal with DateTime. Headless C tests cover hidden bars, keyboard access to presets and value-before-close ordering. Headless Chromium verifies wheel and touch selection in short viewports. Binding authoring helpers and physical input acceptance remain open."
         },
         {
           "name": "retained C DatePicker localized numeric entry",

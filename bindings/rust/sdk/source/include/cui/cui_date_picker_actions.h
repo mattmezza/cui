@@ -154,6 +154,13 @@ cui_date_picker_actions_present_result cui_date_picker_actions_present_events(
     cui_date_picker_value *, cui_date_picker_actions_options, cui_date_picker_presentation_v1,
     cui_date_picker_actions_handlers);
 
+/* Same responsive popup and style borrowing as the standard scrollable
+ * DatePicker. Presets remain mounted and keyboard-reachable when scrolling. */
+cui_date_picker_actions_present_result cui_date_picker_actions_present_scrollable_v1(
+    cui_context *, cui_id trigger, const cui_theme *, cui_str name, cui_date_picker_actions_state *,
+    cui_date_picker_value *, cui_date_picker_actions_options, cui_date_picker_presentation_v1,
+    const cui_scrollbar_style *, cui_date_picker_actions_handlers);
+
 #ifdef __cplusplus
 }
 #endif

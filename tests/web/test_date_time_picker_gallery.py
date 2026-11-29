@@ -83,9 +83,9 @@ def main():
                     assert f'CUI_DATE_LOCALE_{locale}' in code
                     copy_snippet(code)
 
-                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 a.configure('date-display-pattern', 1)
-                pattern_display('Date', '12 Oct 2026', 'cui_date_picker_present_events', '%d %b %Y')
+                pattern_display('Date', '12 Oct 2026', 'cui_date_picker_present_scrollable_v1', '%d %b %Y')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
                 a.configure('date-display-pattern', 0)
                 absent('Include seconds'); absent('12-hour clock')
@@ -158,7 +158,7 @@ def main():
                 click('Date and time'); absent('Second'); absent('AM/PM')
                 a.page.keyboard.press('Escape')
                 click('Date + time', 2)
-                assert 'cui_date_picker_present_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 a.target('11/05/2026', 1); absent('Include seconds')
                 click('Date + time', 2)
                 value(20261105, 93000)
@@ -186,7 +186,7 @@ def main():
                 a.configure('date-display-pattern', 1)
                 click('Date'); click('Review day')
                 value(20261218, 93000)
-                pattern_display('Date', '18 déc. 2026', 'cui_date_picker_actions_present_events', '%d %b %Y')
+                pattern_display('Date', '18 déc. 2026', 'cui_date_picker_actions_present_scrollable_v1', '%d %b %Y')
                 assert 'Date changes: 1' in a.texts()
                 a.configure('date-display-pattern', 0)
                 click('Date + time', 2)
@@ -194,7 +194,7 @@ def main():
                 click('Date and time'); click('Launch day')
                 value(20261105, 93000)
                 click('Date + time', 2)
-                assert 'cui_date_picker_actions_present_events(' in a.page.locator('#snippet').inner_text()
+                assert 'cui_date_picker_actions_present_scrollable_v1(' in a.page.locator('#snippet').inner_text()
                 a.target('05/11/2026', 1); absent('Include seconds')
                 click('Date + time', 2); click('Date and time'); modal(1)
                 a.route('Button'); modal(0)

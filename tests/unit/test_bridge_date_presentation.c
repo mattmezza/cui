@@ -73,7 +73,7 @@ static void no_event(cui_bridge_app *app) {
                &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
 }
 
-static cui_id date_time_scroll_body(cui_bridge_app *app) {
+static cui_id picker_scroll_body(cui_bridge_app *app) {
     size_t count;
     const cui_semantic *nodes = cui_semantics(app->ui, &count);
     for (size_t i = 0; i < count; ++i)
@@ -338,9 +338,32 @@ static void picker_actions(cui_bridge_app *app, cui_bridge_node picker) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     click(app, trigger);
     popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
-    assert(cui_bounds(app->ui, week).w == 0);
+    cui_id body = picker_scroll_body(app);
+    assert(body && text_is(semantic(app, week)->name, "Release week"));
+    cui_rect pane = cui_bounds(app->ui, body);
+    for (unsigned i = 0; i < 16 && cui_focused(app->ui) != week; ++i) {
+        assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0) ==
+               CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    }
+    cui_rect action = cui_bounds(app->ui, week);
+    assert(cui_focused(app->ui) == week && semantic(app, body)->details.scroll_y > 0);
+    assert(action.y >= pane.y && action.y + action.h <= pane.y + pane.h);
+    no_event(app);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "2024-03-05 / 2024-03-09");
+    assert(change.frame_sequence == popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
+                                                 CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1));
+    click(app, clear);
+    (void)action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "");
+    no_event(app);
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
     app->height = 720;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!picker_scroll_body(app));
     assert(text_is(semantic(app, week)->name, "Release week"));
 
     assert(cui_queue_accessibility_action(app->ui, week, CUI_ACCESSIBILITY_ACTIVATE));
@@ -518,6 +541,70 @@ static void picker_entry(cui_bridge_app *app, cui_bridge_node picker) {
     no_event(app);
 }
 
+static void picker_date_only_scroll(cui_bridge_app *app, cui_bridge_node root) {
+    cui_bridge_node picker;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATE_PICKER, "Short date", &picker) ==
+           CUI_BRIDGE_OK);
+    const cui_id trigger = app->nodes[picker.slot].id;
+    const cui_id calendar = cui_date_picker_calendar_id(trigger);
+    const uint32_t pointer = CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1;
+    const cui_bridge_scrollbar_style_v1 hidden = {.struct_size = sizeof hidden,
+                                                  .schema_version = 1,
+                                                  .visibility = CUI_BRIDGE_SCROLLBAR_HIDDEN_V1};
+    assert(cui_bridge_set_scrollbar_style_v1(app, picker, &hidden) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_set_popup_events_v1(app, picker, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, picker, (cui_bridge_date){1980, 2, 1}) == CUI_BRIDGE_OK);
+    app->width = 240;
+    app->height = 180;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_id body = picker_scroll_body(app);
+    assert(body && !cui_bounds(app->ui, cui_scrollbar_id(body, true)).w);
+    cui_rect pane = cui_bounds(app->ui, body);
+    assert(pane.x >= 0 && pane.y >= 0 && pane.x + pane.w <= app->width &&
+           pane.y + pane.h <= app->height);
+    const cui_id leap_day = cui_calendar_day_id(calendar, (cui_date){1980, 2, 29});
+    assert(cui_bounds(app->ui, leap_day).y >= pane.y + pane.h);
+    assert(cui_bridge_queue_scroll(app, pane.x + 40, pane.y + 40, 0, -20) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    no_event(app);
+    assert(cui_bounds(app->ui, leap_day).y < pane.y + pane.h);
+    click(app, leap_day);
+    assert(action_notice(app, CUI_BRIDGE_PAYLOAD_DATE, "1980-02-29").payload.date.day == 29);
+    popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1, pointer);
+
+    const cui_bridge_date_range_v1 range = {.start = {1980, 2, 4}};
+    assert(cui_bridge_date_picker_set_range_v1(app, picker, &range) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, body)->details.scroll_y == 0);
+    pane = cui_bounds(app->ui, body);
+    assert(cui_bridge_queue_scroll(app, pane.x + 40, pane.y + 40, 0, -20) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    no_event(app);
+    click(app, leap_day);
+    cui_bridge_notification_v1 change =
+        action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "1980-02-04 / 1980-02-29");
+    assert(change.payload.date_range.start.day == 4 && change.payload.date_range.end.day == 29);
+    assert(change.frame_sequence ==
+           popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_SELECTION_V1, pointer));
+
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
+    app->width = 130;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_INVALID_VIEWPORT_V1, 0);
+    assert(semantic(app, trigger)->disabled && cui_bounds(app->ui, trigger).w > 0);
+    no_event(app);
+    assert(cui_bridge_node_remove(app, picker) == CUI_BRIDGE_OK);
+    app->height = app->width = 720;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+}
+
 static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     cui_bridge_node picker;
     assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATE_TIME_PICKER, "civil", &picker) ==
@@ -624,7 +711,7 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1, pointer);
     app->height = 180;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    cui_id body = date_time_scroll_body(app);
+    cui_id body = picker_scroll_body(app);
     assert(body && !semantic(app, trigger)->disabled);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     assert(semantic(app, cui_scrollbar_id(body, true))->role == CUI_ROLE_SCROLLBAR);
@@ -688,7 +775,7 @@ static void picker_date_time(cui_bridge_app *app, cui_bridge_node root) {
     assert(semantic(app, body)->details.scroll_y == 0);
     app->height = 720;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
-    assert(!date_time_scroll_body(app));
+    assert(!picker_scroll_body(app));
     no_event(app);
     app->height = 40;
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
@@ -748,6 +835,7 @@ int main(void) {
     assert(cui_bridge_node_remove(app, picker) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_date_presentation_v1(app, picker, NULL) == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_node_remove(app, calendar) == CUI_BRIDGE_OK);
+    picker_date_only_scroll(app, root);
     picker_date_time(app, root);
     cui_bridge_destroy(app);
     return 0;

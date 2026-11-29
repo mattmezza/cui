@@ -255,6 +255,8 @@ An observer does not consume input or decide whether a selection applies.
 Handle a side effect once through the result or through the callback. Reading
 the result never dispatches the callback.
 
+For a short window, use the [scrollable Styled entry point](PICKERS.md#keep-date-pickers-usable-in-short-windows).
+
 ## Add presets and Clear to a retained DatePicker in C
 
 Mount a `CUI_BRIDGE_DATE_PICKER` and call

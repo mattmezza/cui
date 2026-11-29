@@ -172,6 +172,15 @@ cui_date_picker_present_events(cui_context *, cui_id trigger, const cui_theme *,
                                cui_date_picker_state *, cui_date_selection *,
                                cui_date_picker_options, cui_date_picker_calendar_options,
                                cui_date_picker_presentation_v1, cui_date_picker_handlers);
+/* Scrollable Styled popup for single dates and ranges. Calendar cells can
+ * compact to 20 logical pixels. The scrollbar style is borrowed for this
+ * call, or inherited from the theme with NULL. A viewport too small to use
+ * disables the trigger and can close an open popup with INVALID_VIEWPORT.
+ * Scrolling alone reports no selection or lifecycle event. */
+cui_date_picker_present_result cui_date_picker_present_scrollable_v1(
+    cui_context *, cui_id trigger, const cui_theme *, cui_str name, cui_date_picker_state *,
+    cui_date_selection *, cui_date_picker_options, cui_date_picker_calendar_options,
+    cui_date_picker_presentation_v1, const cui_scrollbar_style *, cui_date_picker_handlers);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;
@@ -633,11 +642,37 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
 #define CUI_PICKER_PAINT_INTERNAL_H
 
+
+typedef struct {
+    const cui_scrollbar_style *style;
+    bool responsive;
+} cui_picker_popup_view;
+typedef struct {
+    cui_size content;
+    cui_scroll_options scroll;
+    float minimum_height, gutter;
+    bool usable, overflow;
+} cui_picker_popup_layout;
+typedef struct {
+    cui_scroll_state *state;
+    cui_scroll_options options;
+    cui_id body;
+} cui_picker_popup_scope;
+
+cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *, cui_date_picker_options *,
+                                                 cui_picker_popup_view, float minimum_width,
+                                                 float extra_height);
+bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cui_overlay *,
+                            cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
+                            bool was_open, cui_picker_popup_scope *);
+void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
+void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
 bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
                                    cui_date_picker_state *, cui_date_selection *,
                                    cui_date_picker_options, cui_date_picker_calendar_options,
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
-                                   bool track_anchor, cui_picker_popup_trace *);
+                                   bool track_anchor, cui_picker_popup_view,
+                                   cui_picker_popup_trace *);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);
@@ -902,7 +937,7 @@ static cui_picker_event_result cui_date_picker_present_common(
     cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
     cui_date_picker_state *state, cui_date_selection *selection, cui_date_picker_options options,
     cui_date_picker_calendar_options extension, cui_date_picker_presentation_v1 presentation,
-    cui_date_picker_handlers handlers, bool track_anchor,
+    cui_date_picker_handlers handlers, bool track_anchor, cui_picker_popup_view view,
     cui_date_picker_popup_result *popup_result) {
     cui_picker_event_result result = {0};
     if (!ui || !trigger || !theme || !state || !selection)
@@ -916,7 +951,7 @@ static cui_picker_event_result cui_date_picker_present_common(
     cui_date_picker_popup_event popup = {0};
     result.changed = cui_picker_date_picker_styled(
         ui, trigger, theme, name, state, selection, options, extension,
-        format.pattern.length ? &format : NULL, presentation, track_anchor,
+        format.pattern.length ? &format : NULL, presentation, track_anchor, view,
         popup_result && cui_frame_sequence(ui) ? &trace : NULL);
     if (popup_result)
         *popup_result = cui_picker_popup_finish(ui, trigger, state->overlay.open, &trace, &popup);
@@ -945,9 +980,21 @@ cui_date_picker_present_result cui_date_picker_present_events(
     cui_date_picker_calendar_options extension, cui_date_picker_presentation_v1 presentation,
     cui_date_picker_handlers handlers) {
     cui_date_picker_present_result result = {0};
-    result.selection =
-        cui_date_picker_present_common(ui, trigger, theme, name, state, selection, options,
-                                       extension, presentation, handlers, true, &result.popup);
+    result.selection = cui_date_picker_present_common(
+        ui, trigger, theme, name, state, selection, options, extension, presentation, handlers,
+        true, (cui_picker_popup_view){0}, &result.popup);
+    return result;
+}
+
+cui_date_picker_present_result cui_date_picker_present_scrollable_v1(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    cui_date_picker_state *state, cui_date_selection *selection, cui_date_picker_options options,
+    cui_date_picker_calendar_options extension, cui_date_picker_presentation_v1 presentation,
+    const cui_scrollbar_style *style, cui_date_picker_handlers handlers) {
+    cui_date_picker_present_result result = {0};
+    result.selection = cui_date_picker_present_common(
+        ui, trigger, theme, name, state, selection, options, extension, presentation, handlers,
+        true, (cui_picker_popup_view){style, true}, &result.popup);
     return result;
 }
 
@@ -958,7 +1005,7 @@ cui_picker_event_result cui_date_picker_present_v1(
     cui_date_selection_handler handler) {
     return cui_date_picker_present_common(
         ui, trigger, theme, name, state, selection, options, extension, presentation,
-        (cui_date_picker_handlers){.selection = handler}, true, NULL);
+        (cui_date_picker_handlers){.selection = handler}, true, (cui_picker_popup_view){0}, NULL);
 }
 cui_picker_event_result
 cui_date_picker_present(cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
@@ -968,7 +1015,7 @@ cui_date_picker_present(cui_context *ui, cui_id trigger, const cui_theme *theme,
     return cui_date_picker_present_common(
         ui, trigger, theme, name, state, selection, options, extension,
         (cui_date_picker_presentation_v1){.pattern = pattern},
-        (cui_date_picker_handlers){.selection = handler}, false, NULL);
+        (cui_date_picker_handlers){.selection = handler}, false, (cui_picker_popup_view){0}, NULL);
 }
 cui_picker_event_result cui_date_picker_ex_events(
     cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,

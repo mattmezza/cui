@@ -171,6 +171,15 @@ cui_date_picker_present_events(cui_context *, cui_id trigger, const cui_theme *,
                                cui_date_picker_state *, cui_date_selection *,
                                cui_date_picker_options, cui_date_picker_calendar_options,
                                cui_date_picker_presentation_v1, cui_date_picker_handlers);
+/* Scrollable Styled popup for single dates and ranges. Calendar cells can
+ * compact to 20 logical pixels. The scrollbar style is borrowed for this
+ * call, or inherited from the theme with NULL. A viewport too small to use
+ * disables the trigger and can close an open popup with INVALID_VIEWPORT.
+ * Scrolling alone reports no selection or lifecycle event. */
+cui_date_picker_present_result cui_date_picker_present_scrollable_v1(
+    cui_context *, cui_id trigger, const cui_theme *, cui_str name, cui_date_picker_state *,
+    cui_date_selection *, cui_date_picker_options, cui_date_picker_calendar_options,
+    cui_date_picker_presentation_v1, const cui_scrollbar_style *, cui_date_picker_handlers);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;

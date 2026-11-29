@@ -5,10 +5,10 @@
 #include "../base/cui_picker_observer_internal.h"
 #include "../base/cui_table_internal.h"
 #include "../components/cui_choice_internal.h"
-#include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
+#include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_status_internal.h"
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
@@ -4882,6 +4882,7 @@ uint32_t cui_bridge_scrollbar_style_supported_v1(uint32_t kind) {
     case CUI_BRIDGE_ALERT_DIALOG:
     case CUI_BRIDGE_SHEET:
     case CUI_BRIDGE_POPOVER:
+    case CUI_BRIDGE_DATE_PICKER:
     case CUI_BRIDGE_DATE_TIME_PICKER:
         return 1;
     default:
@@ -6419,8 +6420,6 @@ cui_bridge_date_picker_set_entry_v1(cui_bridge_app *app, cui_bridge_node handle,
         entry->range_id = app->next_id++;
         entry->config = *config;
     }
-    if (!entry && node->date_entry)
-        node->date_entry_reanchor = true;
     free(node->date_entry);
     node->date_entry = entry;
     cui_invalidate(app->ui);
@@ -12224,7 +12223,7 @@ static bool bridge_render_date_actions(cui_bridge_app *app, cui_bridge_node_reco
                                        cui_date_picker_options options,
                                        cui_picker_trigger_format *format,
                                        cui_date_picker_presentation_v1 presentation,
-                                       bool track_anchor, cui_picker_popup_trace *trace) {
+                                       cui_picker_popup_view view, cui_picker_popup_trace *trace) {
     bridge_date_actions *actions = node->date_actions;
     cui_date_picker_value value = {.dates = node->date_selection,
                                    .shape = node->date_picker_range ? CUI_DATE_PICKER_RANGE
@@ -12237,9 +12236,6 @@ static bool bridge_render_date_actions(cui_bridge_app *app, cui_bridge_node_reco
             presets[count++] = (cui_date_picker_preset){
                 .id = p->id, .label = {p->label, p->label_length}, .value = p->value};
     }
-    cui_size extent = cui_picker_date_actions_extent(&app->theme, options.calendar, count);
-    if (extent.width > options.viewport.w || extent.height > options.viewport.h)
-        count = 0;
     actions->state.picker = node->date_picker_state;
     cui_date_picker_actions_result result = cui_picker_date_actions_styled(
         app->ui, node->id, &app->theme, cui_string(node->text), &actions->state, &value,
@@ -12252,7 +12248,7 @@ static bool bridge_render_date_actions(cui_bridge_app *app, cui_bridge_node_reco
             .cleanable = actions->cleanable != 0,
             .delete_policy = (cui_date_picker_delete_policy)actions->delete_policy,
             .preset_policy = CUI_DATE_PICKER_PRESET_MATCH_SHAPE},
-        format, presentation, track_anchor, trace);
+        format, presentation, true, view, trace);
     node->date_picker_state = actions->state.picker;
     node->date_selection = value.dates;
     return result.changed;
@@ -12307,7 +12303,7 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
     cui_picker_trigger_format *formatter = display || node->date_picker_range ? &format : NULL;
     cui_picker_popup_trace *observer = capture ? &trace : NULL;
     const bool with_entry = node->date_entry != NULL;
-    const bool track_anchor = with_entry || node->date_entry_reanchor;
+    const cui_picker_popup_view view = {node->scrollbar_style, true};
     const cui_date_selection previous = node->date_selection;
     if (with_entry) {
         cui_begin_box(app->ui, 0, (cui_box){.width = options.width, .gap = app->theme.gap});
@@ -12315,14 +12311,12 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
     }
     bool changed =
         node->date_actions
-            ? bridge_render_date_actions(app, node, options, formatter, presentation, track_anchor,
+            ? bridge_render_date_actions(app, node, options, formatter, presentation, view,
                                          observer)
             : cui_picker_date_picker_styled(app->ui, node->id, &app->theme, cui_string(node->text),
                                             &node->date_picker_state, &node->date_selection,
                                             options, (cui_date_picker_calendar_options){0},
-                                            formatter, presentation, track_anchor, observer);
-    if (cui_frame_paint_enabled(app->ui))
-        node->date_entry_reanchor = false;
+                                            formatter, presentation, true, view, observer);
     if (with_entry) {
         cui_end_box(app->ui);
         changed = cui_date_compare(previous.start, node->date_selection.start) ||

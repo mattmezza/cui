@@ -149,6 +149,7 @@ add_test(NAME bridge_date_picker_locale_example COMMAND bridge_date_picker_popup
 add_test(NAME bridge_date_picker_actions_example COMMAND bridge_date_picker_popup_example --range --de --actions)
 add_test(NAME bridge_date_picker_entry_example COMMAND bridge_date_picker_popup_example --entry)
 add_test(NAME bridge_date_picker_range_entry_example COMMAND bridge_date_picker_popup_example --range --de --actions --entry)
+add_test(NAME bridge_date_picker_short_example COMMAND bridge_date_picker_popup_example --range --actions --short)
 add_executable(bridge_date_time_appointment_example
  ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/date_time_appointment.c)
 target_link_libraries(bridge_date_time_appointment_example PRIVATE cui_bridge)

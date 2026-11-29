@@ -38,7 +38,7 @@ def main():
                 trigger = a.target('10/12/2026', 1)
                 assert trigger['f'][4] == 20
                 usage = a.page.locator('#snippet').inner_text()
-                assert 'cui_date_picker_present_events(' in usage
+                assert 'cui_date_picker_present_scrollable_v1(' in usage
                 assert '.design_size = CUI_DESIGN_XS' in usage and '.minimal = true' in usage
                 compile_usage(usage)
 
@@ -160,10 +160,30 @@ def main():
                 click('Date range', 2)
                 a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(25)===0')
                 wait_entry_value('Date text', '28.02.1980')
+                a.page.set_viewport_size({'width': a.page.viewport_size['width'], 'height': 410})
+                a.page.wait_for_function('document.querySelector("canvas").clientHeight < 260')
+                click('28.02.1980')
+                viewport = a.target('Scrollable content', predicate=lambda s: s['f'][21] > 40)
+                assert viewport['f'][19] > 0  # Initial focus reveals the selected date.
+                if mobile:
+                    for _ in range(6):
+                        body = a.target('Scrollable content')
+                        if body['f'][19] < .1:
+                            break
+                        a.drag(body, 0, 52, .5, .25)
+                else:
+                    point = a.point(viewport)
+                    a.page.mouse.move(point['x'], point['y'])
+                    a.page.mouse.wheel(0, -500)
+                    a.page.wait_for_timeout(100)
+                assert a.value(viewport, 19) == 0
+                click('02.02.1980')
+                a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===19800202')
+                wait_entry_value('Date text', '02.02.1980')
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DatePicker month/day selection, dismissal, typed dates/ranges and Calendar sync; touch={mobile}', flush=True)
+                print(f'PASS: DatePicker month/day selection, dismissal, typed dates/ranges, short-window scrolling and Calendar sync; touch={mobile}', flush=True)
             browser.close()
     finally:
         server.shutdown()

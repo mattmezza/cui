@@ -613,14 +613,14 @@ ${datePopupCopy}
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
                  cui_date_selection *selection, cui_rect viewport, bool disabled,
                  cui_date_picker_popup_event *last_popup) {${dateEntry}
-    cui_date_picker_present_events(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
+    cui_date_picker_present_scrollable_v1(ui, cui_id_from(ui, "date"), theme, cui_string("${range?"Date range":"Date"}"),
         state, selection, (cui_date_picker_options){
             .calendar = ${entry?'calendar':calendar},
             .viewport = viewport, .disabled = disabled,
             .width = ${datePickerWidth("viewport.w")}},
         (cui_date_picker_calendar_options){.presentation = {
             .month_toggle = true, .neighboring_days = true}},
-        ${datePickerPresentation(datePickerPattern())},
+        ${datePickerPresentation(datePickerPattern())}, NULL,
         (cui_date_picker_handlers){.popup = {copy_popup, last_popup}});
 }`;
 }
@@ -706,7 +706,7 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Review day"),
          .value = {.dates = {.start = {2026, 12, 18}}}},
     };
-    cui_date_picker_actions_present_events(ui, cui_id_from(ui, "date-picker"), theme,
+    cui_date_picker_actions_present_scrollable_v1(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date"), &state, &value,
         (cui_date_picker_actions_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
@@ -719,12 +719,12 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
             .clear_id = cui_id_from(ui, "clear-date"),
             .clear_label = cui_string("Clear date"), .cleanable = ${clear},
             .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
-        ${style},
+        ${style}, NULL,
         (cui_date_picker_actions_handlers){
             .selection = {change_count ? count_date_changes : NULL, change_count},
             .popup = {last_popup ? copy_popup : NULL, last_popup}});
     /* Consume value.dates in application code. Empty dates have year == 0.
-       Date-only sample: no time editor. Popup needs enough viewport space.
+       The popup scrolls in short windows and inherits the theme scrollbar style.
        For an open modal popup, dismiss before clicking its outside clear button. */
 }`;}
 const attachmentSlotsUsage = '__CUI_ATTACHMENT_SLOTS__';
@@ -1416,7 +1416,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):520):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);

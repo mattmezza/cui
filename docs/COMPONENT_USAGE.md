@@ -688,6 +688,9 @@ Applied changes: `cui/cui_picker_events.h` and [observer guide](PICKER_EVENTS.md
 
 Calendar forwarding: `cui/cui_date_picker_calendar.h`; [presentation and behavior guide](DATE_PICKER_CALENDAR.md).
 
+For short date-only popups, use `cui_date_picker_present_scrollable_v1` or
+`cui_date_picker_actions_present_scrollable_v1`. [Usage](PICKERS.md#keep-date-pickers-usable-in-short-windows)
+
 Optional civil date/time and its typed observer use `cui/cui_date_time_picker.h`. [DateTime guide](DATE_TIME_PICKER.md#observe-applied-date-and-time-changes).
 Use `cui_date_time_picker_present_scrollable_v1` to keep the calendar, time
 segments and presets reachable in short windows. Retained C uses this route

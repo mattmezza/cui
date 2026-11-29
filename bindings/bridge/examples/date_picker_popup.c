@@ -101,8 +101,12 @@ int main(int argc, char **argv) {
     bool entry = argc > font_arg && !strcmp(argv[font_arg], "--entry");
     if (entry)
         font_arg++;
+    bool short_window = argc > font_arg && !strcmp(argv[font_arg], "--short");
+    if (short_window)
+        font_arg++;
     if (argc > font_arg + 1) {
-        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [--entry] [font.ttf]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [--entry] [--short] [font.ttf]\n",
+                argv[0]);
         return EXIT_FAILURE;
     }
     const char *font = argc > font_arg ? argv[font_arg] : NULL;
@@ -113,7 +117,7 @@ int main(int argc, char **argv) {
                                         .font_path_utf8 = font,
                                         .title_utf8 = "Schedule an appointment",
                                         .width = 520,
-                                        .height = 500};
+                                        .height = short_window ? 220 : 500};
     cui_bridge_status status;
     appointment view = {.app = cui_bridge_create(&options, &status)};
     CHECK(view.app && status == CUI_BRIDGE_OK);
@@ -129,6 +133,14 @@ int main(int argc, char **argv) {
           CUI_BRIDGE_OK);
     CHECK(cui_bridge_node_create(view.app, root, CUI_BRIDGE_LABEL, "status", &view.popup_label) ==
           CUI_BRIDGE_OK);
+    if (short_window) {
+        const cui_bridge_scrollbar_style_v1 bar = {.struct_size = sizeof bar,
+                                                   .schema_version = 1,
+                                                   .visibility = CUI_BRIDGE_SCROLLBAR_AUTO_HIDE_V1,
+                                                   .flags = CUI_BRIDGE_SCROLLBAR_NO_TRACK_V1,
+                                                   .thumb_radius = 4};
+        CHECK(cui_bridge_set_scrollbar_style_v1(view.app, view.picker, &bar) == CUI_BRIDGE_OK);
+    }
     if (range) {
         const cui_bridge_date_range_v1 initial = {.start = {2026, 11, 27}};
         CHECK(cui_bridge_date_picker_set_range_v1(view.app, view.picker, &initial) ==

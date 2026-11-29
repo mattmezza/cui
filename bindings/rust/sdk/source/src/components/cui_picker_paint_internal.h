@@ -2,11 +2,38 @@
 #ifndef CUI_PICKER_PAINT_INTERNAL_H
 #define CUI_PICKER_PAINT_INTERNAL_H
 #include "cui/cui_picker.h"
+#include "cui/cui_scroll.h"
+
+typedef struct {
+    const cui_scrollbar_style *style;
+    bool responsive;
+} cui_picker_popup_view;
+typedef struct {
+    cui_size content;
+    cui_scroll_options scroll;
+    float minimum_height, gutter;
+    bool usable, overflow;
+} cui_picker_popup_layout;
+typedef struct {
+    cui_scroll_state *state;
+    cui_scroll_options options;
+    cui_id body;
+} cui_picker_popup_scope;
+
+cui_picker_popup_layout cui_picker_popup_resolve(const cui_theme *, cui_date_picker_options *,
+                                                 cui_picker_popup_view, float minimum_width,
+                                                 float extra_height);
+bool cui_picker_popup_begin(cui_context *, cui_id trigger, const cui_theme *, cui_overlay *,
+                            cui_rect viewport, cui_picker_popup_layout, bool watch_anchor,
+                            bool was_open, cui_picker_popup_scope *);
+void cui_picker_popup_end(cui_context *, const cui_theme *, cui_picker_popup_scope *);
+void cui_picker_popup_viewport_reason(cui_picker_popup_trace *, bool disabled_by_viewport);
 bool cui_picker_date_picker_styled(cui_context *, cui_id, const cui_theme *, cui_str,
                                    cui_date_picker_state *, cui_date_selection *,
                                    cui_date_picker_options, cui_date_picker_calendar_options,
                                    cui_picker_trigger_format *, cui_date_picker_presentation_v1,
-                                   bool track_anchor, cui_picker_popup_trace *);
+                                   bool track_anchor, cui_picker_popup_view,
+                                   cui_picker_popup_trace *);
 void cui_picker_paint_date_button(cui_context *, cui_id, const cui_theme *, cui_str label,
                                   float width, bool disabled, bool clear,
                                   cui_date_picker_presentation_v1);

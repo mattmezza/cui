@@ -8,7 +8,7 @@ Month/year buttons navigate by one/twelve months. Arrow keys move one day or one
 
 The additive `cui_calendar_presentation.h` API enables independent month headers, a host-supplied today marker and selectable neighboring-day occurrences through `cui_calendar_ex`. Zero presentation options preserve legacy behavior. Use matching rebuilt headers/library, keep the canonical day ID for in-month cells and query neighboring occurrence IDs with `cui_calendar_cell_resolve`. DatePicker and typed CHANGE wrappers remain separate from these extensions. See [Calendar presentation](CALENDAR_PRESENTATION.md) for input ordering, policy checks, focus, borrowed lifetimes and explicit CUI range/recentering differences from frozen source. New presentation behavior is headless-tested; no browser or language-builder coverage is implied.
 
-The base Calendar offers reduction and semantic submission separately, plus a combined convenience function. DatePicker uses this separation to close a selected popup before submitting its modal scope. Closing on selection, Escape, outside click or disabling restores a valid trigger focus; this avoids leaving a closed modal scope in the activation frame. It uses the same `cui_overlay` focus/dismissal state and `cui_popup_place` collision model as choice popups. Its actual calendar renders as a viewport portal beyond ancestor clips, flips/clamps to the supplied viewport, and confines Tab focus while open. Range pickers close only after the second endpoint. Trigger semantics report expanded/controls. Calendar day and weekday labels are centered in their cells; month/year navigation uses SVG chevrons and retains accessible navigation names. DatePicker shares this renderer and uses a centered trigger with a calendar SVG. Choose ISO labels or a numeric locale and optional trigger pattern. Pair a single-date picker with an independent [numeric entry field](DATE_LOCALE_YEAR.md#let-users-type-a-date) when users know the date. The separate [date-only actions](DATE_PICKER_ACTIONS.md) facade provides clear controls and preset dates or ranges. Small viewports clip a calendar rather than resize or scroll it.
+The base Calendar offers reduction and semantic submission separately, plus a combined convenience function. DatePicker uses this separation to close a selected popup before submitting its modal scope. Closing on selection, Escape, outside click or disabling restores a valid trigger focus; this avoids leaving a closed modal scope in the activation frame. It uses the same `cui_overlay` focus/dismissal state and `cui_popup_place` collision model as choice popups. Its actual calendar renders as a viewport portal beyond ancestor clips, flips/clamps to the supplied viewport, and confines Tab focus while open. Range pickers close only after the second endpoint. Trigger semantics report expanded/controls. Calendar day and weekday labels are centered in their cells; month/year navigation uses SVG chevrons and retains accessible navigation names. DatePicker shares this renderer and uses a centered trigger with a calendar SVG. Choose ISO labels or a numeric locale and optional trigger pattern. Pair a single-date picker with an independent [numeric entry field](DATE_LOCALE_YEAR.md#let-users-type-a-date) when users know the date. The separate [date-only actions](DATE_PICKER_ACTIONS.md) facade provides clear controls and preset dates or ranges. The responsive Styled entry points below keep contents reachable in short viewports.
 
 Retained C can own [one date or an inclusive date range](BRIDGE_VALUE_NOTIFICATIONS.md#pick-a-date-range-in-retained-c) and report typed changes and popup lifecycle in the same event queue. The runnable appointment example uses the retained range API with optional [presets and Clear](DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c). [Retained date presentation](DATE_LOCALE_YEAR.md#localize-a-retained-picker-or-calendar-in-c) sets a locale on Calendar and DatePicker and customizes the DatePicker trigger.
 
@@ -19,6 +19,38 @@ Meaningful tests exercise leap years and weekday grids over forty years, minimum
 ColorPicker includes a retained HSV model controlled by application RGBA bytes, a two-dimensional saturation/brightness surface, hue and alpha controls, numeric RGBA channel sliders and up to 64 palette swatches. Arrow/Home/End keys adjust named channel semantics. Pointer capture survives separate down/move/up frames and is cancelled explicitly. Readonly/disabled suppress changes. HSV conversion handles negative/wrapped hues and sanitizes nonfinite components; strict `#RRGGBB[AA]` parsing and formatting are allocation-free. A 12×8 common-rectangle grid approximates the SV gradient and shows a selected-cell outline; hue uses 24 bands and alpha uses 16 bands. Channels display their numeric values and horizontal ranges. Palette clicks and external replacements synchronize HSV; achromatic channel edits preserve hue. The current widget lacks editable hex/channel text, exact continuous shader gradients, a native eyedropper and upstream popup presentation/options. It is an inline, real interactive color control rather than a claim of complete ColorPicker parity.
 
 Color tests add 20,000 deterministic RGBA→HSV→RGBA and hex round trips, primary/wrapped-hue/nonfinite boundaries, channel/palette keyboard/pointer behavior, cross-frame captured SV release, readonly/disabled checks, semantic ranges, all themes and measured gradient geometry. The base-only flavor exercises the same color reducer without theme/components. Twelve-hour TimeField semantics expose the displayed 1..12 range; Home/End preserve AM/PM while choosing 1/12.
+
+## Keep date pickers usable in short windows
+
+Use `cui_date_picker_present_scrollable_v1` for a single date or range and
+`cui_date_picker_actions_present_scrollable_v1` for a picker with presets and
+Clear. Pass a borrowed `cui_scrollbar_style` pointer before the handlers, or
+`NULL` to inherit the theme. These entry points share the original value and
+popup handler order.
+
+The responsive popup compacts Calendar cells to fit its width, down to 20
+logical pixels. Wheel, touch and the scrollbar move through the calendar and
+presets in short windows. Tab reveals newly focused controls, including
+preset buttons. Scrolling alone emits no value change or popup event. At least
+48 logical pixels of viewport height or two font sizes, whichever is larger,
+and room for the compact calendar are required. An unusable positive viewport
+disables the trigger and closes the popup with `INVALID_VIEWPORT`.
+
+Retained C uses the responsive policy for `CUI_BRIDGE_DATE_PICKER` and
+`CUI_BRIDGE_DATE_TIME_PICKER`. Use `cui_bridge_set_scrollbar_style_v1` to
+hide, show or configure the picker scrollbar. An independent typed entry
+field stays outside the popup. The original immediate and Base entry points
+keep their documented layout contracts.
+
+Run the retained appointment example with a short viewport and auto-hiding bar.
+Pass a font path for an SDL window.
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range --actions --short /path/to/font.ttf
+```
+
+[Runnable C source](../bindings/bridge/examples/date_picker_popup.c)
 
 ## Picking a screen color
 

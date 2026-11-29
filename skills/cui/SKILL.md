@@ -728,6 +728,11 @@ Use `cui_bridge_date_picker_set_actions_v1` for copied date or range presets,
 optional Clear and scoped Delete. A clear reports zero dates and empty text.
 See `docs/DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c`
 for a runnable C example. The language builders omit retained action configuration.
+Use `cui_date_picker_present_scrollable_v1` or
+`cui_date_picker_actions_present_scrollable_v1` for short date-only popups.
+Retained C uses the responsive popup and supports
+`cui_bridge_set_scrollbar_style_v1`. See
+`docs/PICKERS.md#keep-date-pickers-usable-in-short-windows`.
 Use `cui_bridge_date_picker_set_entry_v1` for an optional localized single-date
 or complete range editor in retained C. Enter commits on the usual DATE or
 DATE_RANGE path. Guide and example in

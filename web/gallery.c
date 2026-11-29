@@ -8113,7 +8113,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .label = cui_string("Review day"),
                  .value = {.dates = {.start = {2026, 12, 18}}}},
             };
-            cui_date_picker_actions_present_events(
+            cui_date_picker_actions_present_scrollable_v1(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_actions,
                 &date_actions_value,
                 (cui_date_picker_actions_options){
@@ -8134,7 +8134,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .cleanable = date_actions_clear,
                     .delete_policy = date_actions_clear ? CUI_DATE_PICKER_DELETE_SCOPE
                                                         : CUI_DATE_PICKER_DELETE_OFF},
-                presentation,
+                presentation, NULL,
                 (cui_date_picker_actions_handlers){
                     .selection = {gallery_date_actions_changed, &date_actions_change_count},
                     .popup = {gallery_date_popup, &date_actions_popup}});
@@ -8179,7 +8179,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 cui_calendar_init(&picker->calendar, selection->start);
         }
         cui_date_picker_popup_event *popup = date_range_enabled ? &date_range_popup : &date_popup;
-        cui_date_picker_present_events(
+        cui_date_picker_present_scrollable_v1(
             ui, cui_id_from(ui, "date-picker"), &t,
             cui_string(date_range_enabled ? "Date range" : "Date"), picker, selection,
             (cui_date_picker_options){.calendar = calendar,
@@ -8189,7 +8189,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (cui_date_picker_calendar_options){.presentation = {.month_toggle = true,
                                                                 .neighboring_days = true,
                                                                 .today = calendar_today}},
-            presentation, (cui_date_picker_handlers){.popup = {gallery_date_popup, popup}});
+            presentation, NULL, (cui_date_picker_handlers){.popup = {gallery_date_popup, popup}});
         gallery_show_date_popup(ui, &t, *popup);
         break;
     }

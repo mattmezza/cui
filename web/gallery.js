@@ -188,6 +188,12 @@ sheetPlacement.setAttribute('aria-label','Sheet panel insets');
 sheetPlacement.append(new Option('Flush to edge','0'),new Option('Inset for window chrome','1'));
 sheetPlacement.addEventListener('change',requestFrame);
 sheetAppearance.after(sheetPlacement);
+const sheetInput=document.createElement('select');
+sheetInput.id='sheet-input';sheetInput.hidden=true;
+sheetInput.setAttribute('aria-label','Sheet input mode');
+sheetInput.append(new Option('Modal drawer','0'),new Option('Nonmodal inspector','1'));
+sheetInput.addEventListener('change',requestFrame);
+sheetPlacement.after(sheetInput);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
@@ -1436,8 +1442,9 @@ function render(){
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
  const sheetInset=sheetPlacement.value==='1';
- wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset));
- if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset);
+ const nonmodalSheet=sheetInput.value==='1';
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset),Number(nonmodalSheet));
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset,nonmodalSheet);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
@@ -1521,6 +1528,7 @@ function render(){
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
+ sheetInput.disabled=selected.name==='Sheet'&&Boolean(wasm.gallery_surface_open(2));
  applyTouchPageFallback();
  const commandCount=wasm.gallery_count();let meshVertices=0;
  if(commandCount>131072)throw Error('CUI mesh command capacity');
@@ -1744,7 +1752,10 @@ function syncSemantics(){
   if(columnSpan>1)el.setAttribute('aria-colspan',String(columnSpan));else el.removeAttribute('aria-colspan');
   if(role==='gridcell'||role==='columnheader'||role==='row'||role==='rowheader')el.setAttribute('aria-selected',String(Boolean(f(11))));
   if(role==='columnheader')el.setAttribute('aria-sort',f(8)===1?'ascending':f(8)===2?'descending':'none');
-  if(role==='dialog'||role==='alertdialog')el.setAttribute('aria-modal',String(selected.name!=='Popover'));else el.removeAttribute('aria-modal');
+  if(role==='dialog'||role==='alertdialog'){
+   const modal=selected.name==='Sheet'?Boolean(wasm.gallery_modal()):selected.name!=='Popover';
+   el.setAttribute('aria-modal',String(modal));
+  }else el.removeAttribute('aria-modal');
   if(role==='textbox'){el.setAttribute('aria-readonly',String(Boolean(f(26))));el.setAttribute('aria-required',String(Boolean(f(27))));el.setAttribute('aria-invalid',String(Boolean(f(28))));el.setAttribute('aria-multiline',String(Boolean(f(29))));}
   if(role==='progressbar'){el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));if(f(14))el.removeAttribute('aria-valuenow');else el.setAttribute('aria-valuenow',String(f(8)));}
   if(role==='slider'||role==='scrollbar'){el.setAttribute('aria-valuenow',String(f(8)));el.setAttribute('aria-valuemin',String(f(12)));el.setAttribute('aria-valuemax',String(f(13)));}
@@ -1965,6 +1976,7 @@ function selectComponent(){
  $('surface-variant').hidden=selected.name!=='Sheet';$('surface-variant').value='0';
  sheetAppearance.hidden=selected.name!=='Sheet';sheetAppearance.value='0';
  sheetPlacement.hidden=selected.name!=='Sheet';sheetPlacement.value='0';
+ sheetInput.hidden=selected.name!=='Sheet';sheetInput.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;

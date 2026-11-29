@@ -31,7 +31,7 @@ const {stories, snippets} = context.data;
 const inline = {
     Accordion: [false, true].map(interactive => disclosureHeadingUsage(true, interactive)),
     Collapsible: [false, true].map(interactive => disclosureHeadingUsage(false, interactive)),
-    Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true)],
+    Sheet: [sheetUsage(1, 1), sheetUsage(3, 2), sheetUsage(1, 1, true), sheetUsage(1, 0, true, true)],
 };
 const standalone = {
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),

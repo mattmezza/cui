@@ -223,6 +223,112 @@ static void inset_sheets(void) {
         cui_destroy(ui);
     }
 }
+typedef struct {
+    unsigned background, covered, panel;
+    bool close_during_submission;
+} nonmodal_probe;
+static void nonmodal_scene(cui_context *ui, const cui_theme *theme, cui_surface_state *state,
+                           cui_surface_options options, float dt, nonmodal_probe *probe) {
+    assert(cui_begin_frame(ui, 600, 400, dt));
+    button(ui, 1, theme, cui_string("Open inspector"), false);
+    probe->background += button(ui, 2, theme, cui_string("Workspace action"), false);
+    cui_begin_portal(ui, 95, (cui_box){0}, (cui_rect){460, 250, 128, 50}, 1);
+    probe->covered += button(ui, 3, theme, cui_string("Covered action"), false);
+    cui_end_box(ui);
+#ifdef CUI_SURFACE_BASE_ONLY
+    bool shown =
+        cui_base_sheet_begin_nonmodal_v1(ui, state, cui_string("Inspector"), (cui_str){0}, options);
+    if (shown)
+        cui_begin_portal(ui, state->overlay.id, (cui_box){0},
+                         cui_surface_current_geometry(state, options), 101);
+#else
+    bool shown =
+        cui_sheet_present_nonmodal_v1(ui, theme, state, cui_string("Inspector"), (cui_str){0},
+                                      options, (cui_sheet_presentation_v1){0});
+#endif
+    if (shown) {
+        probe->panel += button(ui, 20, theme, cui_string("Inspector action"), false);
+        if (probe->close_during_submission)
+            cui_surface_close(ui, state, CUI_SURFACE_CLOSED);
+        end(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void pointer_on(cui_context *ui, cui_id id) {
+    cui_rect r = cui_bounds(ui, id);
+    assert(r.w > 0 && r.h > 0);
+    pointer(ui, r.x + r.w / 2, r.y + r.h / 2);
+}
+static void nonmodal_sheet(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    assert(ui);
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    const cui_theme theme = cui_theme_light();
+#endif
+    cui_surface_state state;
+    cui_surface_init(&state, 100, CUI_SURFACE_SHEET);
+    cui_surface_options o = {.viewport = {0, 0, 600, 400},
+                             .width = 260,
+                             .edge = CUI_SHEET_RIGHT,
+                             .sheet_animation_seconds = .25f,
+                             .hide_close = true,
+                             .no_sheet_resize = true};
+    nonmodal_probe probe = {0};
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    cui_surface_open(ui, &state, 1);
+    nonmodal_scene(ui, &theme, &state, o, .25f, &probe);
+    assert(state.overlay.open && !state.overlay.modal);
+    pointer_on(ui, 2);
+    pointer_on(ui, 3);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(state.overlay.open && probe.background == 1 && probe.covered == 0 &&
+           cui_focused(ui) == 2);
+    pointer_on(ui, 20);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(probe.panel == 1 && cui_focused(ui) == 20);
+    key(ui, CUI_KEY_TAB);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(cui_focused(ui) == 1 && state.overlay.open);
+
+    cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(state.sheet_closing && cui_surface_take_result(&state) == CUI_SURFACE_NONE);
+    pointer_on(ui, 20);
+    pointer_on(ui, 2);
+    nonmodal_scene(ui, &theme, &state, o, .125f, &probe);
+    assert(state.overlay.open && probe.background == 2 && probe.panel == 1 && cui_focused(ui) == 2);
+    nonmodal_scene(ui, &theme, &state, o, .125f, &probe);
+    assert(!state.overlay.open && cui_focused(ui) == 2);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_CLOSED);
+    assert(cui_surface_take_result(&state) == CUI_SURFACE_NONE);
+
+    o.sheet_animation_seconds = 0;
+    cui_surface_open(ui, &state, 1);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    pointer_on(ui, 20);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(cui_focused(ui) == 20);
+    key(ui, CUI_KEY_ESCAPE);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(!state.overlay.open && cui_focused(ui) == 1 &&
+           cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
+
+    cui_surface_open(ui, &state, 1);
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    pointer_on(ui, 2);
+    probe.close_during_submission = true;
+    nonmodal_scene(ui, &theme, &state, o, 0, &probe);
+    assert(!state.overlay.open && cui_focused(ui) == 2 &&
+           cui_surface_take_result(&state) == CUI_SURFACE_CLOSED);
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        assert(nodes[i].id != 100 && nodes[i].id != 20);
+    cui_destroy(ui);
+}
 static void dialog_events(void) {
 #ifdef CUI_SURFACE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -1638,6 +1744,7 @@ int main(void) {
 #endif
     geometry();
     inset_sheets();
+    nonmodal_sheet();
     dialog_events();
     confirmation_and_popover();
     popover_outside_focus();

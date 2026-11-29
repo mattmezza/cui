@@ -2,7 +2,7 @@
 
 `cui_surface.h` adds application-owned surface state, drawing-free reducers and paired styled composition. A surface ID and its derived close, confirm, cancel and title IDs must be unique within the UI. Applications call `cui_surface_open` with a valid trigger, submit open surfaces every frame, and consume explicit outcomes with `cui_surface_take_result`. `cui_surface_request_close` queues a programmatic close safely between frames and applies the decision policy once on the next submission. `on_close` runs after state changes and focus handling, including direct child-action closure. Call `cui_surface_close` during an active frame; if begin succeeded, its matching end remains required even after closing from a child action.
 
-Dialogs, alerts and sheets trap focus. Popovers are nonmodal by default, with an explicit modal option. Already-consumed events are ignored by the reducer. Escape and outside primary pointer presses can dismiss an open surface; the options disable either policy independently. Alerts suppress outside dismissal and their header close button by default. A decision callback can reject confirm, cancel or close before state changes. Closing withdraws current scoped semantics and restores an enabled trigger, including when a nested dialog closes back into its parent.
+Dialogs, alerts and default Sheets trap focus. Sheets can also be mounted as nonmodal inspectors. Popovers are nonmodal by default, with an explicit modal option. Already-consumed events are ignored by the reducer. Escape and outside primary pointer presses can dismiss a modal surface, and the options disable either policy independently. Alerts suppress outside dismissal and their header close button by default. A decision callback can reject confirm, cancel or close before state changes. Closing withdraws current scoped semantics and restores an enabled trigger where applicable, including when a nested dialog closes back into its parent.
 
 `cui_popover_begin_with_outside_focus` and `cui_base_surface_begin_with_outside_focus`
 accept `CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER` for nonmodal Popovers. When
@@ -35,7 +35,15 @@ For a child such as a command palette that handles Escape first, set `no_escape_
 
 Set `options.sheet_animation_seconds = 0.22f` to slide a sheet in and out from its configured edge. The default zero keeps immediate behavior. Motion reads `cui_frame_time(ui)`, which advances from the delta passed to `cui_begin_frame`; continue scheduling invalidated frames. `cui_surface_current_geometry` reports the moving bounds. Resize controls appear once entry completes.
 
-With animation enabled, closing keeps the modal mounted during its exit and consumes input events. Focus returns to the trigger, `on_close` fires, and a result becomes available only when the exit completes. `state.sheet_closing` exposes this phase to application composition. Calling open during exit reverses toward the open position. Pass `options.reduced_motion = true` to snap directly to the destination; changing it during exit completes the close in the next submitted frame. Duration is finite, positive and capped at ten seconds; invalid values disable animation. Dialog/AlertDialog/Popover behavior remains immediate.
+With animation enabled, closing keeps the Sheet mounted during exit. A modal
+Sheet consumes frame input. A nonmodal inspector limits this to input owned by
+its panel. Focus handling, `on_close` and result delivery happen at completion.
+`state.sheet_closing` exposes this phase to application composition. Calling
+open during exit reverses toward the open position. Pass
+`options.reduced_motion = true` to snap directly to the destination. Changing
+it during exit completes the close in the next submitted frame. Duration is
+finite, positive and capped at ten seconds. Invalid values disable animation.
+Dialog, AlertDialog and Popover keep their immediate close behavior.
 
 ### Style a Sheet panel and backdrop
 
@@ -66,7 +74,7 @@ Gap applies to the panel, header and body layout. Use `cui_surface_footer_begin`
 to compose a fixed footer with the theme's footer gap.
 
 With the backdrop field selected, set its alpha to zero for a clear backdrop.
-The Sheet still owns modal focus and honors `no_outside_dismiss`. To add drop
+The modal Sheet owns focus and honors `no_outside_dismiss`. To add drop
 or inset shadows, target `sheet.overlay.id` with the ordinary
 `cui_element_set_box_shadows` API after a successful begin. Match the caster's
 corner radii to the panel radius. [Shadow guide](DROP_SHADOW.md)
@@ -96,6 +104,35 @@ of space, or the entire extent for a subpixel viewport. Motion still enters
 and exits through the selected edge and can pass through the reserved space.
 When composing a Base-only Sheet, use `cui_sheet_inset_viewport_v1` to resolve
 the viewport before geometry, reduction and resize submission.
+
+### Keep the workspace active behind an inspector
+
+Use `cui_sheet_present_nonmodal_v1` in the usual begin/end pair. The inspector
+stays open on outside presses, leaves the workspace interactive and paints
+without a backdrop. Its panel covers underlying pointer targets. Tab follows
+the surrounding scope. Escape uses the existing Surface routing and respects
+`no_escape_dismiss`. Use the same entry point throughout an open lifetime.
+Base-only apps use `cui_base_sheet_begin_nonmodal_v1` and compose the panel
+under its named overlay ID.
+
+On close, focus returns to the trigger if it was within the inspector.
+An already focused workspace control keeps focus. During exit motion, held
+input and activations owned by the panel are discarded. Workspace controls
+can still receive their events, and the Sheet reports completion after exit.
+
+In retained C, set `CUI_BRIDGE_SHEET_NONMODAL_V1` in the existing configuration
+while closed. Use ordinary child Clicks and the completed Sheet Close.
+
+```c
+const cui_bridge_sheet_config_v1 inspector = {
+    .edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+    .flags = CUI_BRIDGE_SHEET_NONMODAL_V1,
+    .thickness = 300,
+    .animation_seconds = .2f,
+};
+cui_bridge_status status =
+    cui_bridge_sheet_configure_v1(app, sheet, sizeof inspector, &inspector);
+```
 
 ### Configure a retained Sheet in C
 

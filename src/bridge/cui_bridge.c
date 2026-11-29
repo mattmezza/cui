@@ -5494,7 +5494,7 @@ cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_
         const uint32_t flags = CUI_BRIDGE_SHEET_NO_RESIZE_V1 | CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 |
                                CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 |
                                CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 |
-                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1;
+                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 | CUI_BRIDGE_SHEET_NONMODAL_V1;
         if (!config || size != sizeof *config || (config->flags & ~flags) ||
             config->edge > CUI_BRIDGE_SHEET_BOTTOM_V1 ||
             !(config->thickness >= 0 && config->thickness <= 4096) ||
@@ -11369,6 +11369,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_surface_state *state = &node->surface_state;
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
                                    .scrollbar_style = node->scrollbar_style};
+    bool nonmodal_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_NONMODAL_V1);
     if (node->sheet) {
         const cui_bridge_sheet_config_v1 *sheet = node->sheet;
         options.edge = (cui_sheet_edge)sheet->edge;
@@ -11432,15 +11433,16 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
-    } else if (node->sheet_insets) {
-        cui_sheet_presentation_v1 presentation = {.insets = *node->sheet_insets};
+    } else if (nonmodal_sheet || node->sheet_insets || node->sheet_style) {
+        cui_sheet_presentation_v1 presentation = {0};
+        if (node->sheet_insets)
+            presentation.insets = *node->sheet_insets;
         if (node->sheet_style)
             presentation.style = *node->sheet_style;
-        admitted =
-            cui_sheet_present_v1(ui, &app->theme, state, title, detail, options, presentation);
-    } else if (node->sheet_style) {
-        admitted =
-            cui_sheet_begin_v1(ui, &app->theme, state, title, detail, options, *node->sheet_style);
+        admitted = nonmodal_sheet ? cui_sheet_present_nonmodal_v1(ui, &app->theme, state, title,
+                                                                  detail, options, presentation)
+                                  : cui_sheet_present_v1(ui, &app->theme, state, title, detail,
+                                                         options, presentation);
     } else {
         if (anchor)
             options.anchor = cui_bounds(ui, anchor->id);

@@ -91,6 +91,17 @@ helper-driven legacy composition, stale registration detection, Sheet exit and
 handler replacement, detach and reuse. Existing surface tests remain unchanged.
 This C facade does not add bridge notifications or binding subscriptions.
 
+## Nonmodal Sheet closes
+
+An inspector stays open on outside actions. It keeps workspace focus when
+closing from outside the panel and restores its trigger when focus is inside.
+Duration, decision and completed-close timing follow the usual Sheet rules.
+Use the ordinary `on_close` option or take the persistent result. To reuse a
+registered observer with the nonmodal entry point, pass the options produced
+by `cui_surface_events_options`. Retained C continues to queue its existing
+Close and ordinary child activations.
+[Inspector guide](SURFACES.md#keep-the-workspace-active-behind-an-inspector)
+
 ## Immediate Popover dismissal requests
 
 `cui_popover_begin_controlled_v1` adds a synchronous request policy in immediate

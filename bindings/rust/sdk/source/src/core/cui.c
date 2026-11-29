@@ -6380,7 +6380,7 @@ bool cui_hovered(cui_context *ui, cui_id id) {
     return false;
 }
 
-bool cui_dismiss_focus_scope(cui_context *ui, cui_id scope, cui_id trigger) {
+bool cui_core_withdraw_focus_scope(cui_context *ui, cui_id scope) {
     if (!cui_core_mutation(ui))
         return false;
     if (!cui_core_active(ui) || cui_core_inert(ui))
@@ -6414,8 +6414,14 @@ bool cui_dismiss_focus_scope(cui_context *ui, cui_id scope, cui_id trigger) {
     for (size_t i = 0; i < ui->focus_scope_count; i++)
         if (ui->focus_scopes[i].active && ui->focus_scopes[i].modal)
             ui->top_modal = i;
-    cui_focus_restore(ui, trigger);
     ui->dirty = true;
+    return true;
+}
+
+bool cui_dismiss_focus_scope(cui_context *ui, cui_id scope, cui_id trigger) {
+    if (!cui_core_withdraw_focus_scope(ui, scope))
+        return false;
+    (void)cui_focus_restore(ui, trigger);
     return true;
 }
 

@@ -227,7 +227,8 @@ bool cui_dialog_surface_update(cui_context *, cui_surface_state *, cui_surface_o
                                cui_dialog_close_evidence *);
 bool cui_base_surface_begin_routed(cui_context *, cui_surface_state *, cui_str, cui_str,
                                    cui_surface_options, cui_popover_outside_focus,
-                                   cui_dialog_close_evidence *, cui_popover_control_submission *);
+                                   cui_dialog_close_evidence *, cui_popover_control_submission *,
+                                   bool nonmodal_sheet);
 bool cui_surface_begin_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,
                                 cui_str, cui_surface_options, cui_dialog_close_evidence *);
 void cui_alert_dialog_observed(cui_context *, const cui_theme *, cui_surface_state *, cui_str,

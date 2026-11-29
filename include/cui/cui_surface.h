@@ -171,6 +171,11 @@ cui_id cui_surface_part_id(cui_id, unsigned part);
 bool cui_base_surface_update(cui_context *, cui_surface_state *, cui_surface_options);
 bool cui_base_surface_begin(cui_context *, cui_surface_state *, cui_str title, cui_str description,
                             cui_surface_options);
+/* Persistent Sheet with ordinary background input and no outside dismissal.
+ * Use throughout the open lifetime. Balance true with cui_base_surface_end
+ * and compose the panel under the semantic's overlay ID. */
+bool cui_base_sheet_begin_nonmodal_v1(cui_context *, cui_surface_state *, cui_str title,
+                                      cui_str description, cui_surface_options);
 /* KEEP_POINTER preserves Core's focus on an accepted outside primary press
  * on a nonmodal Popover. All other closes use ordinary focus restoration.
  * Submit once per frame. Invalid policy returns false before state mutation. */
@@ -230,6 +235,13 @@ bool cui_sheet_inset_viewport_v1(cui_rect viewport, cui_sheet_insets_v1, cui_rec
  * Balance true with cui_surface_end. Invalid inputs fail before reduction. */
 bool cui_sheet_present_v1(cui_context *, const cui_theme *, cui_surface_state *, cui_str title,
                           cui_str description, cui_surface_options, cui_sheet_presentation_v1);
+/* Persistent Sheet with no backdrop or outside dismissal. The app stays
+ * interactive outside the panel, including during exit. An accepted close
+ * only restores the trigger if focus is inside. Use throughout one open
+ * lifetime. Geometry, styling and begin/end follow cui_sheet_present_v1. */
+bool cui_sheet_present_nonmodal_v1(cui_context *, const cui_theme *, cui_surface_state *,
+                                   cui_str title, cui_str description, cui_surface_options,
+                                   cui_sheet_presentation_v1);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.

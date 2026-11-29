@@ -815,7 +815,7 @@ def verify_sidebar_scrolling(browser, url):
 
 def verify_sheet_appearance(browser, url):
     page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2,
-                            reduced_motion='reduce')
+                            reduced_motion='reduce', has_touch=True)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     try:
@@ -896,6 +896,37 @@ def verify_sheet_appearance(browser, url):
         box = canvas.bounding_box()
         page.mouse.click(box['x'] + inset_panel[0] + inset_panel[2] / 2, box['y'] + 20)
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
+
+        mode = page.get_by_role('combobox', name='Sheet input mode')
+        mode.select_option('1')
+        appearance.select_option('1')
+        page.locator('#accessible').get_by_role('button', name='Open settings sheet').evaluate(
+            'element=>element.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===1')
+        assert mode.is_disabled()
+        assert page.locator('#accessible [role=dialog]').get_attribute('aria-modal') == 'false'
+        assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+        assert not page.evaluate(snapshot)['tint']
+        assert 'cui_sheet_present_nonmodal_v1' in page.locator('#snippet').inner_text()
+        backdrop_name = 'Show project IDs'
+        setting_box = page.evaluate(semantic_bounds, backdrop_name)
+        assert setting_box and setting_box[0] + setting_box[2] < inset_panel[0]
+        canvas.scroll_into_view_if_needed()
+        box = canvas.bounding_box()
+        x = box['x'] + setting_box[0] + setting_box[2] / 2
+        y = box['y'] + setting_box[1] + setting_box[3] / 2
+        checked = '''(value)=>document.querySelector(
+            '#accessible [role=checkbox][aria-label="Show project IDs"]'
+        )?.getAttribute('aria-checked')===value'''
+        page.mouse.click(x, y)
+        page.wait_for_function(checked, arg='true')
+        page.touchscreen.tap(x, y)
+        page.wait_for_function(checked, arg='false')
+        assert page.evaluate('cuiGallery.exports.gallery_surface_open(2)') == 1
+        page.locator('#accessible').get_by_role('button', name=action_name).evaluate(
+            'element=>element.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
+        assert mode.is_enabled()
         assert not errors, errors
     finally:
         page.close()

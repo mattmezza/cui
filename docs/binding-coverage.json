@@ -1039,7 +1039,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C can configure edge, thickness, resizing, dismissal, motion, panel and backdrop style, a conditional panel shadow, a fixed Footer Row and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. Dedicated configuration, styling, footer and inset helpers remain open."
+        "Retained C can configure edge, thickness, resizing, dismissal, motion, nonmodal input, panel and backdrop style, a conditional panel shadow, a fixed Footer Row and per-edge viewport insets. The language builders keep their existing default Sheet and queued Close APIs. Dedicated configuration, styling, footer and inset helpers remain open."
       ]
     },
     {

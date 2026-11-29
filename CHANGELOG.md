@@ -12,6 +12,8 @@
   scroll. The workspace drawer example and the WASM gallery show Apply actions.
 - C Sheets can fit inside per-edge viewport insets for window chrome. Resize
   limits use the inset panel area, and the modal backdrop covers the viewport.
+- Immediate and retained C Sheets can act as nonmodal inspectors. The
+  workspace stays interactive while the panel is open and throughout exit.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

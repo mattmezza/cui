@@ -44,7 +44,7 @@ static void drag_sheet_edge(cui_bridge_app *app) {
     assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
 }
 
-static void footer_click(cui_bridge_app *app, cui_bridge_rect rect) {
+static void click_rect(cui_bridge_app *app, cui_bridge_rect rect) {
     float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
@@ -99,7 +99,7 @@ static void fixed_footer(const cui_bridge_options *options) {
     assert(action_after.x == action_before.x && action_after.y == action_before.y);
     cui_bridge_event event;
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
-    footer_click(app, action_after);
+    click_rect(app, action_after);
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
            event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == apply.slot &&
            event.node.generation == apply.generation);
@@ -108,7 +108,7 @@ static void fixed_footer(const cui_bridge_options *options) {
     open_sheet(app, sheet, 0);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     expect_open(app, sheet, 1);
-    footer_click(app, bounds(app, apply));
+    click_rect(app, bounds(app, apply));
     status = cui_bridge_poll_event(app, &event);
     if (status == CUI_BRIDGE_OK)
         fprintf(stderr, "Unexpected event %d from slot %u during exit (Apply slot %u)\n",
@@ -133,6 +133,51 @@ static void fixed_footer(const cui_bridge_options *options) {
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     expect_open(app, sheet, 1);
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
+static void nonmodal_sheet(const cui_bridge_options *options) {
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, background, sheet, action;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "background", &background) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, background, "Refresh workspace") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SHEET, "details", &sheet) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, sheet, "Inspector") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, sheet, CUI_BRIDGE_BUTTON, "panel", &action) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Apply changes") == CUI_BRIDGE_OK);
+    const cui_bridge_sheet_config_v1 config = {.edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+                                               .flags = CUI_BRIDGE_SHEET_NONMODAL_V1,
+                                               .thickness = 250,
+                                               .animation_seconds = .25f};
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    open_sheet(app, sheet, 1);
+    assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
+    click_rect(app, bounds(app, background));
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == background.slot);
+    expect_open(app, sheet, 1);
+    expect_no_event(app);
+
+    open_sheet(app, sheet, 0);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    click_rect(app, bounds(app, action));
+    expect_open(app, sheet, 1);
+    expect_no_event(app);
+    click_rect(app, bounds(app, background));
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == background.slot);
+    expect_no_event(app);
+    assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
+    expect_open(app, sheet, 0);
+    expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);
     cui_bridge_destroy(app);
 }
 
@@ -365,4 +410,5 @@ int main(void) {
            event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == background.slot);
     cui_bridge_destroy(app);
     fixed_footer(&options);
+    nonmodal_sheet(&options);
 }

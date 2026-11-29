@@ -2450,7 +2450,8 @@ enum {
     CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 = 1u << 1,
     CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 = 1u << 2,
     CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 = 1u << 3,
-    CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 = 1u << 4
+    CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 = 1u << 4,
+    CUI_BRIDGE_SHEET_NONMODAL_V1 = 1u << 5
 };
 typedef struct {
     uint32_t edge, flags;
@@ -2462,7 +2463,8 @@ typedef struct {
  * top/bottom. Pass (0, NULL) for the legacy left-edge, immediate Sheet.
  * Invalid calls preserve the previous configuration. The ordinary queued
  * CLOSE reports completion after any exit animation. get_open stays true
- * during exit, and set_open(..., 1) can reverse it. */
+ * during exit, and set_open(..., 1) can reverse it. NONMODAL keeps the app
+ * interactive outside the Sheet and omits the backdrop and outside dismissal. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *, cui_bridge_node,
                                                                uint32_t config_size,
                                                                const cui_bridge_sheet_config_v1 *);

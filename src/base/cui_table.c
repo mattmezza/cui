@@ -5,10 +5,17 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#define CUI_TABLE_COLUMN_LIMIT 128
+typedef struct {
+    cui_id key;
+    cui_border_edges edges;
+} cui_table_padding_record;
+
 struct cui_table_model {
     size_t capacity, slots, count, columns, active;
     const cui_table_row *rows;
     cui_table_column *cols;
+    cui_table_padding_record *padding;
     cui_id *keys[2];
     size_t *indices[2];
 };
@@ -96,12 +103,13 @@ void cui_table_destroy(cui_table_model *m) {
             free(m->keys[b]);
             free(m->indices[b]);
         }
+        free(m->padding);
         free(m);
     }
 }
 cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, size_t n,
                                cui_table_column *cols, size_t nc) {
-    if (!m || (n && !rows) || !cols || !nc || nc > 128)
+    if (!m || (n && !rows) || !cols || !nc || nc > CUI_TABLE_COLUMN_LIMIT)
         return CUI_TABLE_INVALID;
     if (n > m->capacity)
         return CUI_TABLE_CAPACITY;
@@ -134,6 +142,19 @@ cui_table_error cui_table_bind(cui_table_model *m, const cui_table_row *rows, si
         }
         m->keys[b][slot] = rows[r].key;
         m->indices[b][slot] = r;
+    }
+    if (m->padding) {
+        cui_table_padding_record rebound[CUI_TABLE_COLUMN_LIMIT] = {0};
+        for (size_t old = 0; old < m->columns; old++) {
+            if (!m->padding[old].key)
+                continue;
+            for (size_t c = 0; c < nc; c++)
+                if (m->padding[old].key == cols[c].key) {
+                    rebound[c] = m->padding[old];
+                    break;
+                }
+        }
+        memcpy(m->padding, rebound, nc * sizeof(rebound[0]));
     }
     m->active = b;
     m->rows = rows;
@@ -175,6 +196,12 @@ bool cui_table_get_column(const cui_table_model *m, size_t c, cui_table_column *
     *out = m->cols[c];
     return true;
 }
+bool cui_table_get_column_padding(const cui_table_model *m, size_t c, cui_border_edges *out) {
+    if (!m || !out || c >= m->columns || !m->padding || !m->padding[c].key)
+        return false;
+    *out = m->padding[c].edges;
+    return true;
+}
 bool cui_table_row_index(const cui_table_model *m, cui_id key, size_t *out) {
     if (!m || !key || !out)
         return false;
@@ -193,6 +220,31 @@ static size_t column(const cui_table_model *m, cui_id key) {
         if (m->cols[c].key == key)
             return c;
     return SIZE_MAX;
+}
+static bool padding_edge_valid(float edge) {
+    return edge >= 0 && edge <= 4096;
+}
+bool cui_table_set_column_padding(cui_table_model *m, cui_id key, const cui_border_edges *edges) {
+    if (!m)
+        return false;
+    size_t c = column(m, key);
+    if (c == SIZE_MAX)
+        return false;
+    if (!edges) {
+        if (m->padding)
+            m->padding[c] = (cui_table_padding_record){0};
+        return true;
+    }
+    if (!padding_edge_valid(edges->left) || !padding_edge_valid(edges->right) ||
+        !padding_edge_valid(edges->top) || !padding_edge_valid(edges->bottom))
+        return false;
+    if (!m->padding) {
+        m->padding = calloc(CUI_TABLE_COLUMN_LIMIT, sizeof(m->padding[0]));
+        if (!m->padding)
+            return false;
+    }
+    m->padding[c] = (cui_table_padding_record){key, *edges};
+    return true;
 }
 bool cui_table_resize(cui_table_model *m, cui_id key, float width) {
     if (!m || !isfinite(width))
@@ -224,6 +276,14 @@ bool cui_table_move_column(cui_table_model *m, cui_id key, size_t dest) {
     else
         memmove(m->cols + dest + 1, m->cols + dest, (c - dest) * sizeof(save));
     m->cols[dest] = save;
+    if (m->padding) {
+        cui_table_padding_record inset = m->padding[c];
+        if (c < dest)
+            memmove(m->padding + c, m->padding + c + 1, (dest - c) * sizeof(inset));
+        else
+            memmove(m->padding + dest + 1, m->padding + dest, (c - dest) * sizeof(inset));
+        m->padding[dest] = inset;
+    }
     return true;
 }
 float cui_table_row_header_width(cui_table_options o) {

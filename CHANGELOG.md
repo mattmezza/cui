@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Immediate C DataTable supports keyed column padding for leaf headings and body
+  cells. The Composed gallery example includes the C usage.
 - Sidebar rows accept targeted accessibility activation in immediate C,
   retained C, and the browser gallery. Row selection, keyboard focus, and
   caret expansion remain independent.

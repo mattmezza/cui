@@ -188,27 +188,52 @@ void cui_table_caption(cui_context *ui, cui_id id, const cui_theme *t, cui_str t
     cui_text(ui, text, t->font_size, t->muted);
     cui_end_box(ui);
 }
+static cui_border_edges fit_column_padding(cui_border_edges edges, float width, float height) {
+    float horizontal = edges.left + edges.right;
+    float vertical = edges.top + edges.bottom;
+    float x = horizontal > width ? width / horizontal : 1;
+    float y = vertical > height ? height / vertical : 1;
+    /* Match the integer units used by Core box padding. */
+    return (cui_border_edges){.left = floorf(edges.left * x),
+                              .right = floorf(edges.right * x),
+                              .top = floorf(edges.top * y),
+                              .bottom = floorf(edges.bottom * y)};
+}
 static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                         cui_table_state *s, cui_table_options o, size_t c, float header) {
     cui_table_column col;
     if (!cui_table_get_column(m, c, &col))
         return;
     cui_id cid = cui_table_header_id(id, col.key);
+    float grip = col.resizable ? 8 : 0;
+    float sort_size = fmaxf(1, fminf(header - 8, t->font_size));
+    float width = col.width - 8 - grip, height = header - 8;
+    cui_border_edges edges = {0};
+    bool custom = cui_table_get_column_padding(m, c, &edges);
+    if (custom) {
+        float grip_lane = col.resizable ? grip + 2 : 0;
+        float sort_lane = col.sortable ? sort_size + 4 : 0;
+        edges = fit_column_padding(edges, fmaxf(0, col.width - grip_lane - sort_lane - 1),
+                                   fmaxf(0, header - (col.sortable ? sort_size : 1)));
+        width = col.width - grip_lane - edges.left - edges.right;
+        height = header - edges.top - edges.bottom;
+    }
     cui_begin_box(ui, cid,
                   (cui_box){.width = col.width,
                             .height = header,
                             .row = true,
                             .padding = 4,
+                            .custom_padding = custom,
+                            .padding_edges = edges,
                             .gap = 2,
                             .clip = true,
                             .background = t->background,
                             .border = t->focus,
                             .border_width = cui_focused(ui) == cid ? 2 : 0});
     cui_table_submit_header_column(ui, id, m, s, o, c);
-    float grip = col.resizable ? 8 : 0;
     cui_begin_box(ui, style_id(cid, 1),
-                  (cui_box){.width = fmaxf(1, col.width - 8 - grip),
-                            .height = fmaxf(1, header - 8),
+                  (cui_box){.width = fmaxf(1, width),
+                            .height = fmaxf(1, height),
                             .row = true,
                             .gap = 4,
                             .align_x = align(col.align),
@@ -231,7 +256,7 @@ static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
                                                                         : "arrow-down");
         cui_icon_named(ui, style_id(cid, 3), t, icon,
                        (cui_icon_options){.size = CUI_ICON_CUSTOM,
-                                          .custom_size = fmaxf(1, fminf(header - 8, t->font_size)),
+                                          .custom_size = sort_size,
                                           .custom_color = true,
                                           .color = col.disabled || o.disabled ? t->muted
                                                    : sorted                   ? t->primary
@@ -241,7 +266,7 @@ static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
     if (col.resizable) {
         cui_begin_box(ui, cui_table_resize_id(id, col.key),
                       (cui_box){.width = 8,
-                                .height = fmaxf(1, header - 8),
+                                .height = fmaxf(1, height),
                                 .background = cui_focused(ui) == cui_table_resize_id(id, col.key)
                                                   ? t->focus
                                                   : t->border});
@@ -273,10 +298,16 @@ static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_
     cui_id cid = cui_table_cell_id(id, rr.key, col.key);
     bool selected = (o.selection_mode == CUI_TABLE_SELECT_ROW || !col.nonselectable) &&
                     cui_table_is_selected(s, o, rr.key, col.key);
+    cui_border_edges edges = {0};
+    bool custom = cui_table_get_column_padding(m, c, &edges);
+    if (custom)
+        edges = fit_column_padding(edges, fmaxf(0, col.width - 1), fmaxf(0, row - 1));
     cui_begin_box(ui, cid,
                   (cui_box){.width = col.width,
                             .height = row,
                             .padding = CUI_TABLE_BODY_CELL_PADDING,
+                            .custom_padding = custom,
+                            .padding_edges = edges,
                             .clip = true,
                             .align_x = align(col.align),
                             .align_y = CUI_ALIGN_CENTER,

@@ -757,6 +757,11 @@ native traffic lights, and borderless windows use client controls. Read
 `docs/CHROME.md` for available actions.
 DataTable wheel steps match Scrollable at 48 logical pixels. Custom hosts
 that send pixel deltas must set `scroll_precise`. See `docs/TABLE.md`.
+After binding an immediate C DataTable, copy physical column insets with
+`cui_table_set_column_padding`. A zero record is flush and NULL restores the
+default. Overrides follow keys through moves and rebinds. See
+`docs/TABLE.md#set-padding-on-one-datatable-column` for the example and the
+retained builder limitation.
 DataTable accessibility Focus reveals a mounted cell or header. Activate the
 stable target ID for cell and row actions or eligible column sort and selection.
 The Linux AccessKit adapter exposes sorted heading descriptions and sends

@@ -58,6 +58,15 @@ size_t cui_table_fixed_columns(const cui_table_model *);
 float cui_table_fixed_width(const cui_table_model *);
 bool cui_table_get_row(const cui_table_model *, size_t, cui_table_row *);
 bool cui_table_get_column(const cui_table_model *, size_t, cui_table_column *);
+/* Copy physical content insets for an existing column between submissions.
+ * Each edge must be finite and in [0,4096]. NULL restores default padding.
+ * Overrides survive moves and successful binds that retain the column key.
+ * Failure leaves the old configuration in place. No input event is emitted. */
+bool cui_table_set_column_padding(cui_table_model *, cui_id column, const cui_border_edges *);
+/* Query an override by zero-based display index, before any layout clamping.
+ * False leaves out untouched. Styled DataTable applies the override to the
+ * leaf heading and its body cells without changing their dimensions. */
+bool cui_table_get_column_padding(const cui_table_model *, size_t column, cui_border_edges *out);
 bool cui_table_row_index(const cui_table_model *, cui_id, size_t *);
 bool cui_table_resize(cui_table_model *, cui_id column, float width);
 bool cui_table_move_column(cui_table_model *, cui_id column, size_t destination);

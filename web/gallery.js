@@ -3,7 +3,7 @@ import {createSecureInputBridge} from "./secure_input.js";
 import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_shadow.js";
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -1354,7 +1354,8 @@ function render(){
   $('virtual-axis').value==='2'?virtualInboxUsage:snippets.VirtualList;
  if(selected.name==='DataTable'){
   const mode=$('table-mode').value;
-  $('snippet').textContent=mode==='5'?pagedDataTableUsage:mode==='4'?liveDataTableUsage:snippets.DataTable;
+  $('snippet').textContent=mode==='5'?pagedDataTableUsage:mode==='4'?liveDataTableUsage:
+    mode==='1'?composedDataTableUsage:snippets.DataTable;
  }
  if(selected.name==='Stepper') {
   for(const k of ['density','icons','design'])$('stepper-'+k).parentElement.hidden=$('stepper-mode').value==='0';

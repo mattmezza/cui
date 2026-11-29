@@ -182,6 +182,20 @@ static cui_time_field_result_v1 time_field_draw(cui_context *ui, cui_id id,
 }`;
 }
 
+export const composedDataTableUsage = `#include <cui/cui_table.h>
+
+/* Call after binding the columns. The model copies the four edges. */
+bool style_file_column(cui_table_model *model, cui_id name_column) {
+    const cui_border_edges padding = {.left = 16, .right = 8, .top = 2, .bottom = 6};
+    return cui_table_set_column_padding(model, name_column, &padding);
+}
+
+/* Submit as usual. The Name padding follows its key through a column move. */
+cui_table_result draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
+    cui_table_model *model, cui_table_state *state, cui_table_options options) {
+    return cui_data_table(ui, id, theme, model, state, options, NULL, NULL, NULL);
+}`;
+
 export const liveDataTableUsage = `#include <cui/cui_table.h>
 
 /* On the UI thread, before drawing. Keep the new rows and columns alive

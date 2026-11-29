@@ -18,6 +18,49 @@ static void defaults(void) {
     assert(cui_table_resize(m, 10, 1) && col.width == 20);
     cui_table_destroy(m);
 }
+static void column_padding_configuration(void) {
+    const cui_id amount = UINT64_C(9007199254740993);
+    cui_table_model *m = cui_table_create(2);
+    cui_table_row rows[] = {{.key = 1}, {.key = 2}};
+    cui_table_column cols[] = {
+        {.key = amount, .width = 100, .movable = true},
+        {.key = 20, .width = 80, .movable = true},
+    };
+    cui_border_edges insets = {.left = 8, .right = 16, .top = 2, .bottom = 10};
+    cui_border_edges out = {.left = 77};
+    assert(m && !cui_table_set_column_padding(m, amount, &insets));
+    assert(cui_table_bind(m, rows, 2, cols, 2) == CUI_TABLE_OK);
+    assert(!cui_table_get_column_padding(m, 0, &out) && out.left == 77);
+    assert(!cui_table_set_column_padding(m, 200, &insets));
+    assert(cui_table_set_column_padding(m, amount, &insets));
+    insets.left = 111;
+    assert(!cui_table_set_column_padding(m, amount, &(cui_border_edges){.left = NAN}));
+    assert(!cui_table_set_column_padding(m, amount, &(cui_border_edges){.right = INFINITY}));
+    assert(!cui_table_set_column_padding(m, amount, &(cui_border_edges){.top = -1}));
+    assert(!cui_table_set_column_padding(m, amount, &(cui_border_edges){.bottom = 4097}));
+    assert(cui_table_get_column_padding(m, 0, &out) && out.left == 8 && out.right == 16 &&
+           out.top == 2 && out.bottom == 10);
+    assert(cui_table_set_column_padding(m, 20, &(cui_border_edges){0}));
+    assert(cui_table_move_column(m, amount, 1));
+    assert(cui_table_get_column_padding(m, 0, &out) && out.left == 0 && out.right == 0);
+    assert(cui_table_get_column_padding(m, 1, &out) && out.left == 8);
+
+    /* A rebind may use a fresh column array and reorder or remove keys. */
+    cui_table_column reordered[] = {cols[1], cols[0]};
+    const cui_table_row duplicate[] = {rows[0], rows[0]};
+    assert(cui_table_bind(m, duplicate, 2, reordered, 2) == CUI_TABLE_DUPLICATE_KEY);
+    assert(cui_table_get_column_padding(m, 1, &out) && out.left == 8);
+    assert(cui_table_bind(m, rows, 2, reordered, 2) == CUI_TABLE_OK);
+    assert(cui_table_get_column_padding(m, 0, &out) && out.left == 8);
+    assert(cui_table_get_column_padding(m, 1, &out) && out.left == 0);
+    assert(cui_table_bind(m, rows, 2, reordered + 1, 1) == CUI_TABLE_OK);
+    assert(cui_table_bind(m, rows, 2, reordered, 2) == CUI_TABLE_OK);
+    assert(!cui_table_get_column_padding(m, 0, &out));
+    assert(cui_table_get_column_padding(m, 1, &out) && out.right == 0);
+    assert(cui_table_set_column_padding(m, 20, NULL));
+    assert(!cui_table_get_column_padding(m, 1, &out) && out.right == 0);
+    cui_table_destroy(m);
+}
 static void models(void) {
     assert(!cui_table_create(SIZE_MAX));
     cui_table_model *m = cui_table_create(10000);
@@ -617,6 +660,104 @@ static void scrollbars(void) {
     cui_table_destroy(m);
 }
 #ifndef CUI_TABLE_BASE_ONLY
+static void padding_header_probe(cui_context *ui, const cui_theme *theme, void *user,
+                                 cui_id column) {
+    (void)theme;
+    (void)user;
+    cui_begin_box(ui, 100 + column, (cui_box){.width = 4, .height = 4});
+    cui_end_box(ui);
+}
+static void padding_cell_probe(cui_context *ui, const cui_theme *theme, void *user, size_t row,
+                               cui_id column) {
+    (void)theme;
+    (void)user;
+    assert(row == 0);
+    cui_begin_box(ui, 200 + column, (cui_box){.width = 4, .height = 4});
+    cui_end_box(ui);
+}
+static cui_draw_list padding_frame(cui_context *ui, cui_table_model *m, cui_table_state *s) {
+    assert(cui_begin_frame(ui, 300, 160, .016f));
+    cui_theme theme = cui_theme_light();
+    cui_table_options options = {.width = 280,
+                                 .height = 64,
+                                 .header_height = 32,
+                                 .row_height = 32,
+                                 .render_header = padding_header_probe};
+    cui_table_result frame =
+        cui_data_table(ui, 10, &theme, m, s, options, label, padding_cell_probe, NULL);
+    assert(frame.error == CUI_TABLE_OK && frame.rows.begin == 0 && frame.rows.end == 1 &&
+           frame.columns.begin == 0 && frame.columns.end == 2);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(draw.count && cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+static void column_padding_geometry(void) {
+    cui_context *ui = cui_create((cui_config){.width = 300, .height = 160});
+    cui_table_model *m = cui_table_create(1);
+    cui_table_row row = {.key = 1};
+    cui_table_column cols[] = {
+        {.key = 10, .width = 80, .sortable = true, .resizable = true},
+        {.key = 20, .width = 60, .align = CUI_TABLE_ALIGN_RIGHT},
+    };
+    cui_table_state state = {0};
+    assert(ui && m && cui_table_bind(m, &row, 1, cols, 2) == CUI_TABLE_OK);
+    padding_frame(ui, m, &state);
+    const cui_id heading_id = cui_table_header_id(10, 10);
+    const cui_id cell_id = cui_table_cell_id(10, 1, 10);
+    const cui_id grip_id = cui_table_resize_id(10, 10);
+    const cui_rect default_cell = cui_bounds(ui, cell_id);
+    assert(cui_bounds(ui, 110).x == 4 && cui_bounds(ui, 210).x == 4);
+    assert(cui_bounds(ui, 220).x == 132);
+    assert(cui_table_set_column_padding(
+        m, 10, &(cui_border_edges){.left = 12, .right = 6, .top = 2, .bottom = 10}));
+    assert(cui_table_set_column_padding(m, 20, &(cui_border_edges){0}));
+    cui_draw_list draw = padding_frame(ui, m, &state);
+    cui_rect heading = cui_bounds(ui, heading_id), cell = cui_bounds(ui, cell_id);
+    cui_rect grip = cui_bounds(ui, grip_id);
+    assert(heading.w == 80 && heading.h == 32);
+    assert(cell.x == default_cell.x && cell.y == default_cell.y && cell.w == default_cell.w &&
+           cell.h == default_cell.h);
+    assert(cui_bounds(ui, 110).x == heading.x + 12 && cui_bounds(ui, 110).y == heading.y + 10);
+    assert(cui_bounds(ui, 210).x == cell.x + 12 && cui_bounds(ui, 210).y == cell.y + 10);
+    assert(cui_bounds(ui, 120).x == 136 && cui_bounds(ui, 220).x == 136);
+    assert(grip.x == heading.x + heading.w - 6 - 8 && grip.w == 8 && grip.h == 20);
+    unsigned icons = 0;
+    for (size_t i = 0; i < draw.count; i++) {
+        if (draw.commands[i].type == CUI_DRAW_IMAGE) {
+            cui_rect icon = draw.commands[i].bounds;
+            assert(icon.x > cui_bounds(ui, 110).x && icon.x + icon.w <= grip.x);
+            assert(icon.y >= heading.y && icon.y + icon.h <= heading.y + heading.h);
+            ++icons;
+        }
+    }
+    assert(icons == 1);
+
+    cui_rect probe = cui_bounds(ui, 110);
+    cui_event click = {.type = CUI_EVENT_POINTER_DOWN, .x = probe.x + 2, .y = probe.y + 2};
+    assert(cui_queue_event(ui, click));
+    click.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, click));
+    padding_frame(ui, m, &state);
+    assert(state.sort_column == 10 && state.sort == CUI_TABLE_SORT_ASCENDING);
+
+    /* Large insets shrink to the available size while the column keeps its box. */
+    assert(cui_table_resize(m, 10, 36));
+    assert(cui_table_set_column_padding(
+        m, 10, &(cui_border_edges){.left = 4096, .right = 4096, .top = 4096, .bottom = 4096}));
+    padding_frame(ui, m, &state);
+    heading = cui_bounds(ui, heading_id);
+    cell = cui_bounds(ui, cell_id);
+    grip = cui_bounds(ui, grip_id);
+    assert(heading.w == 36 && cell.w == 36 && heading.h == 32 && cell.h == 32);
+    assert(grip.w == 8 && grip.h >= 16 && grip.x + grip.w <= heading.x + heading.w);
+    assert(cui_bounds(ui, 210).x > cell.x && cui_bounds(ui, 210).x < cell.x + cell.w);
+
+    assert(cui_table_set_column_padding(m, 10, NULL));
+    padding_frame(ui, m, &state);
+    assert(cui_bounds(ui, 110).x == 4 && cui_bounds(ui, 210).x == 4);
+    cui_destroy(ui);
+    cui_table_destroy(m);
+}
 static void composed_data_table(void) {
     cui_table_model *m = cui_table_create(4);
     cui_table_row rows[] = {{.key = 1}, {.key = 2}, {.key = 3}, {.key = 4}};
@@ -1070,6 +1211,7 @@ int main(void) {
     custom_row_backgrounds();
 #endif
     defaults();
+    column_padding_configuration();
     models();
     row_anchors();
     spans();
@@ -1080,6 +1222,7 @@ int main(void) {
     row_headers();
     scrollbars();
 #ifndef CUI_TABLE_BASE_ONLY
+    column_padding_geometry();
     composed_data_table();
     sort_header_graphics();
     static_tables();

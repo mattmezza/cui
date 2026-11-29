@@ -136,6 +136,35 @@ private-X11 inbox check shows how a custom cell can use `cui_hovered` with a
 stable row ID, while composition stays within the virtual viewport. See the
 [reproducible workload and timings](PERFORMANCE.md#native-datatable-inbox).
 
+### Set padding on one DataTable column
+
+After binding the model, set physical content insets on a column key. The
+**Composed** DataTable gallery uses this on the Name column. The same override
+applies to its leaf heading, body cells and custom header/cell renderers.
+
+```c
+#include <cui/cui_table.h>
+
+bool style_name_column(cui_table_model *model, cui_id name_column) {
+    const cui_border_edges padding = {.left = 16, .right = 8, .top = 2, .bottom = 6};
+    return cui_table_set_column_padding(model, name_column, &padding);
+}
+```
+
+Set padding between submissions and check the return value. The model copies the
+edges and preserves them by key through moves and successful rebinds. A removed
+key loses its override. Each edge accepts finite values from 0 to 4096 logical
+pixels. An all-zero record makes the content flush. Pass NULL to restore the
+default four-pixel inset. Query an override by current display index with
+`cui_table_get_column_padding`.
+
+The presenter fits larger insets within the resolved cell or heading. It reserves
+space for the heading's sort indicator and resize grip where the column can fit
+them. Padding leaves the row height, column width, hit box and virtual scroll
+extent intact. Column groups, row headings and trailing cells have separate
+layout. The setting is available in immediate C and has no retained builder or
+foreign binding setter yet.
+
 ### Keep the visible row during a live update
 
 Capture the first visible row before mutating or replacing the current borrowed
@@ -228,6 +257,6 @@ secondary gestures, wheel/focus interaction, scrollbar keyboard/thumb behavior a
 behavior tests run with a base-only core link; sanitizer validation instruments
 both layout and reducer.
 
-This is not full GPUI family parity. Remaining features include composed menus, cell Tab traversal, double-click events, per-column padding/default sort configuration, and variable row heights. Selection defaults to a single controlled keyed item in each dimension. An opt-in multiple-selection mode uses a caller-provided buffer of at most 4096 keyed items, with Ctrl/Meta toggles and Shift row/column/rectangular ranges. Disabled rows and columns are excluded from ranges. Capacity failures preserve the prior selection and keep the table rendered; callers may enlarge the buffer and retry. The anchor and buffer are controlled state, and callers must retain unique normalized keys in the buffer. Caller
+Remaining DataTable features include composed menus, cell Tab traversal, double-click events, retained column padding, per-column default sort configuration, and variable row heights. Selection defaults to a single controlled keyed item in each dimension. An opt-in multiple-selection mode uses a caller-provided buffer of at most 4096 keyed items, with Ctrl/Meta toggles and Shift row/column/rectangular ranges. Disabled rows and columns are excluded from ranges. Capacity failures preserve the prior selection and keep the table rendered; callers may enlarge the buffer and retry. The anchor and buffer are controlled state, and callers must retain unique normalized keys in the buffer. Caller
 sorting/filtering is supported but this module does not provide a comparator or
 filter engine. Native accessibility adapters must map the portable grid roles.

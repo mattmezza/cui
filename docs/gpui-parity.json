@@ -9975,7 +9975,7 @@
       },
       "limitations": [
         "Actual keyed rows/columns, controlled sort, bounded multiple selection, pointer/keyboard resize/reorder, pinned left columns and row headers, virtual rows/columns, context requests, load-range signaling, multi-level group headers, whole-row/trailing callbacks and actual scrollbars tested. Complete reference-default, remote adapter and behavior audit remains in progress.",
-        "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Exact edge padding, span metadata, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md."
+        "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Immediate C sets keyed physical column padding. Retained column padding, span metadata, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9990,6 +9990,19 @@
           ],
           "limitations": [
             "Controlled keyed columns, sort, pointer/keyboard resize/reorder and pinned-left geometry are covered. Headless Chromium verifies composed gallery groups remain visible and move with their own columns while pinned. Full source defaults, arbitrary pinning and exact palette/spacing remain incomplete."
+          ]
+        },
+        {
+          "name": "keyed physical padding in DataTable leaf headings and body cells",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table.c",
+            "tests/web/test_table_selection_contracts.py",
+            "web/gallery.c",
+            "docs/TABLE.md"
+          ],
+          "limitations": [
+            "Immediate C copies optional insets by key and preserves them across reordering and rebind. The Styled presenter fits them within the existing geometry. The Composed WASM story uses the same C API. Retained authoring, static Table edge insets and dedicated group, row heading and trailing insets are separate work."
           ]
         },
         {

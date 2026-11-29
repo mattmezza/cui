@@ -104,6 +104,28 @@ def check_data_table_appearance(audit):
     assert cell_pixel(audit, first_column(audit, 30, 4)) == stripe_color
 
 
+def check_data_table_padding(audit):
+    audit.route('DataTable')
+    audit.configure('table-mode', 1)
+    audit.configure('table-mode', 0)
+
+    def insets():
+        heading = audit.target('Name', 29)
+        cell = first_column(audit, 30, 1)
+        paints = audit.page.evaluate(PAINT)
+        return tuple(next(draw['b'][0] for draw in paints if draw['text'] == target['name'])
+                     - target['f'][1] for target in (heading, cell))
+
+    assert insets() == (4, 4)
+    audit.configure('table-mode', 1)
+    assert 'cui_table_set_column_padding' in audit.page.locator('#snippet').text_content()
+    assert insets() == (16, 16)
+    audit.tap(audit.target('Name', 29))
+    assert insets() == (16, 16)
+    audit.configure('table-mode', 0)
+    assert insets() == (4, 4)
+
+
 def check_pinned_data_table(audit):
     page = audit.page
     page.set_viewport_size({'width': 390, 'height': 960})
@@ -362,6 +384,7 @@ def main():
    appearance = Audit(browser,f'http://127.0.0.1:{server.server_port}')
    check_table_appearance(appearance)
    check_data_table_appearance(appearance)
+   check_data_table_padding(appearance)
    check_pinned_data_table(appearance)
    check_loading_data_table(appearance)
    check_live_data_table(appearance)

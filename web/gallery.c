@@ -8288,6 +8288,9 @@ void gallery_table_mode(int mode) {
         }
     }
     if (cui_table_bind(table, rows, count, table_columns, 3) == CUI_TABLE_OK) {
+        const cui_border_edges name_padding = {.left = 16, .right = 8, .top = 2, .bottom = 6};
+        (void)cui_table_set_column_padding(table, 101,
+                                           mode == TABLE_COMPOSED ? &name_padding : NULL);
         table_mode = (table_story)mode;
         table_active_buffer = buffer;
         table_arrival_at = 0;

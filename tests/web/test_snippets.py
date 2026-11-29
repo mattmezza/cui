@@ -16,7 +16,8 @@ import {pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 const source=readFileSync(process.argv[1],'utf8');
 const load = name => import(pathToFileURL(join(process.argv[2], name)).href);
-const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, liveDataTableUsage, pagedDataTableUsage,
+const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composedDataTableUsage,
+       liveDataTableUsage, pagedDataTableUsage,
        radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
        iconTextDefaultsUsage} =
     await load('cui_usage.js');
@@ -37,7 +38,7 @@ const standalone = {
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
-    DataTable: [liveDataTableUsage, pagedDataTableUsage],
+    DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],
     HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2].map(preview => hoverCardUsage(mode, preview))),
     Icon: [iconTextDefaultsUsage('bell', false, false), iconTextDefaultsUsage('check', true, true)],
     Rating: [snippets.Rating, ratingUsage(14, false, true, true, false)],

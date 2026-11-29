@@ -313,6 +313,18 @@ class AgentSkillTests(unittest.TestCase):
                 self.assertIn('include/cui/cui_bridge.h', result.stdout)
 
 
+    def test_example_discovery_uses_only_checkout_relative_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'build' / 'examples' / 'checkout'
+            expected = {'examples/app/main.c', 'bindings/python/examples/app.py'}
+            excluded = {'examples/build/ghost.c', 'bindings/python/internal.py'}
+            for name in expected | excluded:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('', encoding='utf-8')
+            found = {path.relative_to(root).as_posix() for path in agent_resources.source_files(root)}
+            self.assertEqual(found, expected)
+
     def test_fingerprint_tracks_header_and_doc_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

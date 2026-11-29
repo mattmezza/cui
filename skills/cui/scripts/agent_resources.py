@@ -42,9 +42,10 @@ def source_files(root):
     # Runnable examples and language API definitions, not binary assets or test reports.
     for directory in ('examples', 'bindings'):
         for p in (root / directory).rglob('*'):
-            if (p.is_file() and not any(x in {'build', 'target', 'node_modules', '__pycache__'} for x in p.parts)
+            parts = p.relative_to(root).parts
+            if (p.is_file() and not any(x in {'build', 'target', 'node_modules', '__pycache__'} for x in parts)
                     and p.suffix in {'.c', '.h', '.py', '.js', '.cjs', '.ts', '.go', '.rs', '.toml'}
-                    and ('examples' in p.parts or p.name in {'index.d.ts', '__init__.py', 'lib.rs'})):
+                    and ('examples' in parts or p.name in {'index.d.ts', '__init__.py', 'lib.rs'})):
                 paths.add(p)
     # Narrow typed module exports; do not include arbitrary binding internals.
     paths.update(root / path for path in ('bindings/python/cui_bridge/icons.py',

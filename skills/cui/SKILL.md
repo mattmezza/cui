@@ -1058,7 +1058,9 @@ See `docs/CHOICE.md#bounded-tabs-and-list-in-retained-c` for the runnable
 Project Workspace example. The language builders expose the unbounded layouts.
 Use `cui_bridge_set_design_size` for retained Tabs, List, Menu, DropdownButton,
 Select, ComboBox and both Badge kinds in C. Use `CUI_BRIDGE_SIZE_INHERIT` to reset.
-See `docs/DESIGN_SIZES.md` for the scale and popup inheritance.
+The setter also covers retained boolean controls, RadioGroup, text and numeric
+fields, InputGroup, Form and Settings. Size built-in Settings fields through
+the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

@@ -1279,7 +1279,8 @@
       "tests": [
         "tests/unit/test_components.c",
         "tests/unit/test_checkbox_motion.c",
-        "tests/web/test_checkbox_motion.py"
+        "tests/web/test_checkbox_motion.py",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -1352,6 +1353,14 @@
           ],
           "limitations": [
             "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling. Settings reset callbacks preserve absent frame metadata."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Checkbox",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -3395,7 +3404,8 @@
         "tests/unit/test_radio_group_base.c",
         "tests/unit/test_radio_events.c",
         "tests/unit/test_bridge_radio_motion.c",
-        "tests/web/test_radio_group.py"
+        "tests/web/test_radio_group.py",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -3632,6 +3642,14 @@
           ],
           "limitations": [
             "Retained C copies style values between steps. Geometry is configured in the base layer, groups expose their frame, and Item overrides apply to each option. The language builders support copied layers with a capability check and runnable delivery forms."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Radio and RadioGroup",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -4294,7 +4312,8 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
-        "tests/unit/test_components.c"
+        "tests/unit/test_components.c",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4354,6 +4373,15 @@
           ],
           "limitations": [
             "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling. Settings reset callbacks preserve absent frame metadata."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Switch",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md",
+            "bindings/bridge/examples/form_sizes.c"
           ]
         }
       ],
@@ -4486,7 +4514,8 @@
       "sample": "gallery/main.c",
       "tests": [
         "tests/unit/test_components.c",
-        "tests/unit/test_choice.c"
+        "tests/unit/test_choice.c",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -4541,6 +4570,14 @@
           ],
           "limitations": [
             "Aggregate after-frame applied change on the existing queue. All five language builders support typed dispatch. Retained C uses typed manual polling."
+          ]
+        },
+        {
+          "name": "shared scale for retained C Toggle",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -5465,7 +5502,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_form.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {},
@@ -5497,6 +5535,15 @@
           "evidence": [
             "tests/unit/test_form.c",
             "docs/FORMS.md"
+          ]
+        },
+        {
+          "name": "shared scale for retained C Form",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md",
+            "bindings/bridge/examples/form_sizes.c"
           ]
         }
       ],
@@ -5809,6 +5856,15 @@
             "tests/web/test_input_regex_gallery.py"
           ],
           "scope": "Opt-in pinned Rust archive with C ABI, whole-value Unicode matching, initialized WASI and actual IME/clipboard gallery. Default builds stay provider-free. Linux native and WASI archive/linkage are tested; all native platforms and complete Source Input lifecycle are not claimed."
+        },
+        {
+          "name": "shared scale for retained C Input",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md",
+            "bindings/bridge/examples/form_sizes.c"
+          ]
         }
       ],
       "upstream_doc": {
@@ -5872,7 +5928,8 @@
         "bindings/python/test_input_submit.py",
         "bindings/node/test/input-submit.test.cjs",
         "bindings/go/cui/input_submit_test.go",
-        "bindings/rust/tests/input_submit.rs"
+        "bindings/rust/tests/input_submit.rs",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {},
@@ -5924,6 +5981,14 @@
             "tests/unit/test_form.c",
             "docs/FORMS.md"
           ]
+        },
+        {
+          "name": "shared scale for retained C Input Group",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
+          ]
         }
       ],
       "upstream_doc": {
@@ -5957,7 +6022,8 @@
         "bindings/rust/tests/edit_shortcuts.rs",
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
-        "bindings/typescript/components.typecheck.ts"
+        "bindings/typescript/components.typecheck.ts",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6028,6 +6094,14 @@
           "evidence": [
             "tests/unit/test_numeric.c"
           ]
+        },
+        {
+          "name": "shared scale for retained C NumberInput",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
+          ]
         }
       ],
       "upstream_doc": {
@@ -6072,7 +6146,8 @@
       "public_header": "include/cui/cui_otp.h",
       "sample": null,
       "tests": [
-        "tests/unit/test_otp.c"
+        "tests/unit/test_otp.c",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {},
@@ -6105,6 +6180,14 @@
           "evidence": [
             "tests/unit/test_otp.c",
             "tests/web/test_input_acceptance_gallery.py"
+          ]
+        },
+        {
+          "name": "shared scale for retained C OtpInput",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -6648,7 +6731,8 @@
         "bindings/rust/tests/edit_shortcuts.rs",
         "bindings/python/test_components.py",
         "bindings/node/test/components.test.cjs",
-        "bindings/typescript/components.typecheck.ts"
+        "bindings/typescript/components.typecheck.ts",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -6755,6 +6839,14 @@
           "evidence": [
             "tests/unit/test_edit.c",
             "tests/unit/test_textarea.c"
+          ]
+        },
+        {
+          "name": "shared scale for retained C Textarea",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],
@@ -8272,7 +8364,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_settings.c",
-        "tests/web/test_browser.py"
+        "tests/web/test_browser.py",
+        "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
       "platforms": {
@@ -8317,6 +8410,14 @@
           "evidence": [
             "tests/unit/test_settings.c",
             "tests/unit/test_choice.c"
+          ]
+        },
+        {
+          "name": "shared scale for retained C Settings",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
           ]
         }
       ],

@@ -103,6 +103,22 @@ static void test_input(void) {
     assert(hint && hint->font_size == 12);
     assert(fabsf(hint->bounds.x + hint->bounds.w * .5f - sized.x - sized.width * .5f) < .1f);
     assert(readonly(app, field));
+    assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_XL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_9XL + 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_input_layout_v1 bigger = initial;
+    bigger.design_size = CUI_BRIDGE_SIZE_XL;
+    assert(cui_bridge_input_get_layout_v1(app, field, &current) == CUI_BRIDGE_OK);
+    assert(!memcmp(&current, &bigger, sizeof bigger));
+    hint = drawn_text(app, "Type a city");
+    assert(hint && hint->font_size == 20 && bounds(app, field).height == 48);
+    assert(bounds(app, field).width == 180 && readonly(app, field));
+    assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).height == 32 && bounds(app, field).width == 180);
+    assert(cui_bridge_input_configure_layout_v1(app, field, &initial) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(bounds(app, field).height == 20);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, sized.x + 10, sized.y + 10) ==
            CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, sized.x + 10, sized.y + 10) ==
@@ -165,6 +181,10 @@ static void test_composites(void) {
     cui_bridge_input_layout_v1 layout = input_layout();
     assert(cui_bridge_input_configure_layout_v1(app, field, &layout) == CUI_BRIDGE_OK);
     assert(cui_bridge_input_set_placeholder_v1(app, field, "Form placeholder") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, row, "City") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, form, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    const cui_draw_command *label = drawn_text(app, "City");
+    assert(label && label->font_size == 18 * .875f);
     assert(drawn_text(app, "Form placeholder"));
     assert(bounds(app, field).height == 20 && readonly(app, field));
     cui_bridge_destroy(app);
@@ -178,10 +198,28 @@ static void test_composites(void) {
     assert(cui_bridge_set_detail_text(app, field, "Settings field") == CUI_BRIDGE_OK);
     assert(cui_bridge_input_configure_layout_v1(app, field, &layout) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_input_set_placeholder_v1(app, field, "ignored") == CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_kind settings_fields[] = {CUI_BRIDGE_SWITCH, CUI_BRIDGE_CHECKBOX,
+                                               CUI_BRIDGE_NUMBER_INPUT};
+    assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_INVALID_STATE);
+    for (size_t i = 0; i < sizeof settings_fields / sizeof *settings_fields; i++) {
+        const char *const keys[] = {"switch", "check", "number"};
+        cui_bridge_node child = add(app, group, settings_fields[i], keys[i]);
+        assert(cui_bridge_set_design_size(app, child, CUI_BRIDGE_SIZE_XS) ==
+               CUI_BRIDGE_INVALID_STATE);
+    }
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
     cui_bridge_rect active;
     assert(cui_bridge_settings_field_bounds(app, settings, field, &active) == CUI_BRIDGE_OK);
     assert(active.width > 0 && active.height > 0);
+    const float legacy_height = active.height;
+    assert(cui_bridge_set_design_size(app, settings, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &active) == CUI_BRIDGE_OK);
+    assert(active.height == 40);
+    assert(cui_bridge_set_design_size(app, settings, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &active) == CUI_BRIDGE_OK);
+    assert(active.height == legacy_height);
     cui_bridge_destroy(app);
 }
 
@@ -209,9 +247,158 @@ static void test_otp_presentation_wake(void) {
     cui_bridge_destroy(app);
 }
 
+static void click_at(cui_bridge_app *app, cui_bridge_rect target) {
+    const float x = target.x + target.width / 2, y = target.y + target.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+}
+
+static void test_sized_selection_controls(void) {
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_CHECKBOX, CUI_BRIDGE_RADIO, CUI_BRIDGE_RADIO_GROUP,
+                                     CUI_BRIDGE_SWITCH, CUI_BRIDGE_TOGGLE};
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++) {
+        cui_bridge_app *app = new_app();
+        app->width = 1200;
+        const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+        const cui_bridge_node owner = add(app, root, kinds[i], "owner");
+        const bool group = kinds[i] == CUI_BRIDGE_RADIO_GROUP;
+        cui_bridge_node target = owner;
+        if (group) {
+            cui_bridge_node first = add(app, owner, CUI_BRIDGE_ITEM, "first");
+            assert(cui_bridge_set_text(app, first, "First") == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_selected(app, owner, first) == CUI_BRIDGE_OK);
+            target = add(app, owner, CUI_BRIDGE_ITEM, "second");
+        }
+        assert(cui_bridge_set_text(app, target, "Choice") == CUI_BRIDGE_OK);
+        const cui_draw_command *label = drawn_text(app, "Choice");
+        assert(label);
+        const float legacy_font = label->font_size;
+        for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL;
+             size++) {
+            cui_design_metrics design;
+            assert(cui_design_measure((cui_design_size)size, 1, &design));
+            assert(cui_bridge_set_design_size(app, owner, size) == CUI_BRIDGE_OK);
+            label = drawn_text(app, "Choice");
+            assert(label && label->font_size == design.font_size);
+            assert(bounds(app, target).height >= design.indicator_size);
+        }
+        assert(cui_bridge_set_design_size(app, owner, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+        label = drawn_text(app, "Choice");
+        assert(label && label->font_size == legacy_font);
+        assert(cui_bridge_set_design_size(app, owner, CUI_BRIDGE_SIZE_LG) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_disabled(app, owner, 1) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        char text[32];
+        uint32_t required;
+        cui_bridge_event_ex event;
+        click_at(app, bounds(app, target));
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+               CUI_BRIDGE_EMPTY);
+        assert(cui_bridge_set_disabled(app, owner, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        click_at(app, bounds(app, target));
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+               CUI_BRIDGE_OK);
+        assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == owner.slot);
+        assert(group ? event.selected.slot == target.slot : event.checked);
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+               CUI_BRIDGE_EMPTY);
+        cui_bridge_destroy(app);
+    }
+}
+
+static void test_sized_text_controls(void) {
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_INPUT, CUI_BRIDGE_TEXTAREA, CUI_BRIDGE_NUMBER_INPUT,
+                                     CUI_BRIDGE_OTP_INPUT, CUI_BRIDGE_INPUT_GROUP};
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++) {
+        cui_bridge_app *app = new_app();
+        app->width = 2800;
+        app->height = 1200;
+        const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+        const cui_bridge_node field = add(app, root, kinds[i], "field");
+        cui_bridge_node addon = {0};
+        if (kinds[i] == CUI_BRIDGE_INPUT_GROUP) {
+            assert(cui_bridge_set_visual_size(app, field, 800, 0) == CUI_BRIDGE_OK);
+            addon = add(app, field, CUI_BRIDGE_ITEM, "send");
+            assert(cui_bridge_set_text(app, addon, "Send") == CUI_BRIDGE_OK);
+        }
+        if (kinds[i] == CUI_BRIDGE_NUMBER_INPUT) {
+            assert(cui_bridge_set_range(app, field, 0, 10, 1) == CUI_BRIDGE_OK);
+            assert(cui_bridge_set_value(app, field, 3) == CUI_BRIDGE_OK);
+        } else {
+            assert(cui_bridge_set_text(app, field, "42") == CUI_BRIDGE_OK);
+        }
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const float inherited = bounds(app, field).height;
+        for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL;
+             size++) {
+            cui_design_metrics design;
+            assert(cui_design_measure((cui_design_size)size, 1, &design));
+            assert(cui_bridge_set_design_size(app, field, size) == CUI_BRIDGE_OK);
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+            float expected = kinds[i] == CUI_BRIDGE_TEXTAREA
+                                 ? 3 * design.line_height + 2 * (design.padding_y + 1)
+                                 : design.control_height;
+            const cui_bridge_rect field_bounds = bounds(app, field);
+            if (kinds[i] == CUI_BRIDGE_NUMBER_INPUT) {
+                cui_id id = app->nodes[field.slot].id;
+                cui_rect frame = cui_bounds(app->ui, cui_numeric_part_id(id, 0));
+                cui_rect increment = cui_bounds(app->ui, cui_numeric_part_id(id, 2));
+                assert(frame.h == expected && increment.x + increment.w <= frame.x + frame.w);
+                assert(field_bounds.width > 2 * design.padding_x);
+                expected -= 2;
+            }
+            const float actual = field_bounds.height;
+            if (fabsf(expected - actual) > .01f)
+                fprintf(stderr, "Kind %d size %d height %.2f, expected %.2f\n", kinds[i], size,
+                        actual, expected);
+            assert(fabsf(expected - actual) <= .01f);
+            if (addon.slot)
+                assert(bounds(app, addon).height == design.control_height);
+        }
+        assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_INHERIT) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        assert(bounds(app, field).height == inherited);
+        char text[32];
+        uint32_t required;
+        cui_bridge_event_ex event;
+        assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+               CUI_BRIDGE_EMPTY);
+        if (kinds[i] != CUI_BRIDGE_NUMBER_INPUT) {
+            assert(cui_bridge_get_text(app, field, text, sizeof text, &required) == CUI_BRIDGE_OK);
+            assert(!strcmp(text, "42"));
+        }
+        if (kinds[i] == CUI_BRIDGE_NUMBER_INPUT) {
+            assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_9XL) == CUI_BRIDGE_OK);
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+            cui_id id = app->nodes[field.slot].id;
+            const cui_rect plus = cui_bounds(app->ui, cui_numeric_part_id(id, 2));
+            click_at(app, (cui_bridge_rect){plus.x, plus.y, plus.w, plus.h});
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == field.slot &&
+                   event.value == 4);
+        }
+        if (addon.slot) {
+            assert(cui_bridge_set_design_size(app, field, CUI_BRIDGE_SIZE_XS) == CUI_BRIDGE_OK);
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+            click_at(app, bounds(app, addon));
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+                   CUI_BRIDGE_OK);
+            assert(event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == addon.slot);
+            assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &required) ==
+                   CUI_BRIDGE_EMPTY);
+        }
+        cui_bridge_destroy(app);
+    }
+}
+
 int main(void) {
     test_input();
     test_composites();
     test_otp_presentation_wake();
+    test_sized_selection_controls();
+    test_sized_text_controls();
     return 0;
 }

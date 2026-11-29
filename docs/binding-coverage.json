@@ -133,7 +133,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -406,7 +407,8 @@
       },
       "omissions": [
         "Retained C and all five language bindings support typed SELECTION polling. All five language builders support typed selection callbacks after step. This selection projection covers RadioGroup.",
-        "Standalone Radio and RadioGroup animation is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. All shared-provider bindings probe for the optional motion symbol. RadioGroup Item detail text appears as an accessible description. Immediate C supports decorative callbacks. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose an optional passive child subtree. Radio and RadioGroup option tooltips are available in immediate C, the C bridge, Python, JavaScript, TypeScript, Go and Rust. The bindings discover the optional tooltip setter with shared providers. Signed Radio and RadioGroup tab ordering is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. Rust configures the index after creating its builder node, so probe the provider before creation for an optional index. Native system reduced-motion observation depends on the host. Radio and RadioGroup custom paint callbacks are available in immediate C. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose copied paint layers and probe for the optional setter with shared providers. Custom synchronous paint callbacks remain immediate C only. Standalone typed select-only boolean requests are immediate C only. Retained adapters preserve their existing queued notifications."
+        "Standalone Radio and RadioGroup animation is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. All shared-provider bindings probe for the optional motion symbol. RadioGroup Item detail text appears as an accessible description. Immediate C supports decorative callbacks. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose an optional passive child subtree. Radio and RadioGroup option tooltips are available in immediate C, the C bridge, Python, JavaScript, TypeScript, Go and Rust. The bindings discover the optional tooltip setter with shared providers. Signed Radio and RadioGroup tab ordering is available in immediate C, the retained C bridge, Python, JavaScript, TypeScript, Go and Rust. Rust configures the index after creating its builder node, so probe the provider before creation for an optional index. Native system reduced-motion observation depends on the host. Radio and RadioGroup custom paint callbacks are available in immediate C. The retained C bridge, Python, JavaScript, TypeScript, Go and Rust expose copied paint layers and probe for the optional setter with shared providers. Custom synchronous paint callbacks remain immediate C only. Standalone typed select-only boolean requests are immediate C only. Retained adapters preserve their existing queued notifications.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -564,7 +566,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -587,7 +590,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C."
+        "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -708,7 +712,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+      ]
     },
     {
       "name": "Input",
@@ -725,7 +732,8 @@
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust builders do not expose the native C cui_input_scroll_x query. Built-in Settings fields use their own layout.",
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
-        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies."
+        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
+        "Retained C accepts the shared setter and the V1 layout size for one field. Configure and read the same size through the existing Input layout APIs. Settings-owned fields use the Settings owner size."
       ]
     },
     {
@@ -742,7 +750,8 @@
       ],
       "omissions": [
         "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
-        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies."
+        "Retained C and all five language bindings can opt into Submit with a copied value at each eligible Enter. Settings-owned fields, multiline editors and other composed or segmented fields use their existing keyboard policies.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -756,7 +765,8 @@
       },
       "omissions": [
         "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
-        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
+        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -767,7 +777,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
+      ]
     },
     {
       "name": "Questionnaire",
@@ -838,7 +851,8 @@
       ],
       "omissions": [
         "Python, JavaScript, TypeScript, Go and Rust expose width, height, row sizing, wrapping, read-only mode, Tab traversal and a placeholder through optional bridge support. Advanced immediate C text presentation and caller-owned edit state remain outside these builders.",
-        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies."
+        "Per-field overrides require a provider with the retained shortcut setter. Host-owned actions and shortcuts inside Settings, Command, ComboBox, TimeField and OtpInput follow their own policies.",
+        "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open."
       ]
     },
     {
@@ -986,7 +1000,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "Retained C sizes built-in fields through the Settings owner. Rust delegates to the same generic setter. Python, JS/TS and Go do not expose the added owner sizing."
+      ]
     },
     {
       "name": "Sheet",

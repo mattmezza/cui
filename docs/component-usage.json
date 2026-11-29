@@ -350,7 +350,8 @@
         "cui_checkbox_ex_with_parts",
         "cui_checkbox_source_with_parts",
         "cui_checkbox_with_parts",
-        "cui_checkbox_events_with_parts"
+        "cui_checkbox_events_with_parts",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_selection_indicator_parts"
@@ -363,13 +364,17 @@
         "docs/CONTROLS.md",
         "docs/CONTROL_EVENTS.md",
         "docs/NAMED_SELECTION_INDICATORS.md",
-        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md"
+        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
       "name": "Checkbox",
       "public_header": "include/cui/cui_components.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -898,7 +903,8 @@
         "cui_radio_group_present_styled",
         "cui_bridge_radio_set_tooltip_v1",
         "cui_bridge_radio_set_tab_index_v1",
-        "cui_bridge_radio_set_paint_v1"
+        "cui_bridge_radio_set_paint_v1",
+        "cui_bridge_set_design_size"
       ],
       "additional_public_headers": ["include/cui/cui_boolean_events.h", "include/cui/cui_bridge.h"],
       "state_types": [
@@ -924,7 +930,8 @@
         "docs/SELECTION_EVENTS.md",
         "docs/NAMED_SELECTION_INDICATORS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
-        "docs/BRIDGE_COMPONENTS.md"
+        "docs/BRIDGE_COMPONENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": ["cui_component_boolean_request_fn", "cui_radio_style_fn"],
       "scope": "styled frame component",
@@ -1158,7 +1165,8 @@
       "api_symbols": [
         "cui_switch",
         "cui_switch_ex",
-        "cui_switch_events"
+        "cui_switch_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_switch_state"
@@ -1171,7 +1179,8 @@
         "docs/CONTROLS.md",
         "docs/BOOLEAN_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
-        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md"
+        "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_boolean_change_fn"
@@ -1179,7 +1188,10 @@
       "scope": "styled frame component",
       "name": "Switch",
       "public_header": "include/cui/cui_components.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -1207,7 +1219,8 @@
         "cui_toggle",
         "cui_toggle_ex",
         "cui_toggle_events",
-        "cui_toggle_group_events"
+        "cui_toggle_group_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_toggle_options"
@@ -1218,7 +1231,8 @@
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
-        "docs/BOOLEAN_EVENTS.md"
+        "docs/BOOLEAN_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_boolean_change_fn"
@@ -1228,7 +1242,8 @@
       "public_header": "include/cui/cui_components.h",
       "composition": "immediate frame submission",
       "additional_public_headers": [
-        "include/cui/cui_list_events.h"
+        "include/cui/cui_list_events.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {
@@ -1510,7 +1525,8 @@
     },
     {
       "api_symbols": [
-        "cui_form"
+        "cui_form",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_form_field"
@@ -1519,7 +1535,8 @@
       "interaction": "cui_form_content_fn composes field controls; those controls supply action/change events.",
       "usage": "Describe associations and validation in fields; submit controls in content callbacks and handle their events there.",
       "docs": [
-        "docs/FORMS.md"
+        "docs/FORMS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_form_content_fn"
@@ -1527,7 +1544,10 @@
       "scope": "styled frame component",
       "name": "Form",
       "public_header": "include/cui/cui_form.h",
-      "composition": "immediate frame submission"
+      "composition": "immediate frame submission",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [
@@ -1536,7 +1556,8 @@
         "cui_input_events",
         "cui_input_scroll_x",
         "cui_bridge_set_suppressed_edit_keys_v1",
-        "cui_bridge_input_set_submit_notifications_v1"
+        "cui_bridge_input_set_submit_notifications_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_input_state"
@@ -1557,7 +1578,8 @@
         "docs/INPUT_NUMBER_FORMATTING.md",
         "docs/TEXT_INPUT_STYLED_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
-        "docs/INPUT_SUBMIT.md"
+        "docs/INPUT_SUBMIT.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_edit_accept_fn"
@@ -1576,7 +1598,8 @@
         "cui_base_input_group_events",
         "cui_input_group_events",
         "cui_bridge_set_suppressed_edit_keys_v1",
-        "cui_bridge_input_set_submit_notifications_v1"
+        "cui_bridge_input_set_submit_notifications_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_input_group_state"
@@ -1592,7 +1615,8 @@
         "docs/FORMS.md",
         "docs/INPUT_GROUP_EVENTS.md",
         "docs/INPUT.md",
-        "docs/INPUT_SUBMIT.md"
+        "docs/INPUT_SUBMIT.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_input_group_content_fn"
@@ -1613,7 +1637,8 @@
       "api_symbols": [
         "cui_number_input",
         "cui_number_input_events",
-        "cui_bridge_set_suppressed_edit_keys_v1"
+        "cui_bridge_set_suppressed_edit_keys_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_number_state"
@@ -1628,7 +1653,8 @@
         "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
         "docs/NUMERIC.md",
         "docs/NUMBER_EVENTS.md",
-        "docs/INPUT.md"
+        "docs/INPUT.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_number_step_fn"
@@ -1646,7 +1672,8 @@
       "api_symbols": [
         "cui_otp_init",
         "cui_otp",
-        "cui_otp_events"
+        "cui_otp_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_otp_state"
@@ -1656,7 +1683,8 @@
       "usage": "Initialize bounded storage once, submit cells each frame and consume the returned completion event. Schedule a frame at next_wake_seconds when nonzero. A focused empty cell blinks every half second by default and stays steady under reduced motion or IME preedit.",
       "docs": [
         "docs/OTP.md",
-        "docs/OTP_EVENTS.md"
+        "docs/OTP_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
@@ -1664,7 +1692,8 @@
       "public_header": "include/cui/cui_otp.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_otp_events.h"
+        "include/cui/cui_otp_events.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {
@@ -1908,7 +1937,8 @@
       "api_symbols": [
         "cui_textarea",
         "cui_textarea_events",
-        "cui_bridge_set_suppressed_edit_keys_v1"
+        "cui_bridge_set_suppressed_edit_keys_v1",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_textarea_state",
@@ -1924,7 +1954,8 @@
         "docs/BRIDGE_VALUE_NOTIFICATIONS_RUST.md",
         "docs/TEXTAREA.md",
         "docs/MULTILINE_EVENTS.md",
-        "docs/INPUT.md"
+        "docs/INPUT.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [],
       "scope": "styled frame component",
@@ -2367,7 +2398,8 @@
         "cui_settings_state_init",
         "cui_settings",
         "cui_settings_events",
-        "cui_settings_reset_page_events"
+        "cui_settings_reset_page_events",
+        "cui_bridge_set_design_size"
       ],
       "state_types": [
         "cui_settings_state",
@@ -2378,7 +2410,8 @@
       "usage": "Initialize page/query storage; submit descriptors and implement each setting through its render/dirty/reset functions.",
       "docs": [
         "docs/SETTINGS.md",
-        "docs/SETTINGS_EVENTS.md"
+        "docs/SETTINGS_EVENTS.md",
+        "docs/DESIGN_SIZES.md"
       ],
       "callback_symbols": [
         "cui_setting_render_fn",
@@ -2390,7 +2423,8 @@
       "public_header": "include/cui/cui_settings.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_settings_events.h"
+        "include/cui/cui_settings_events.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {

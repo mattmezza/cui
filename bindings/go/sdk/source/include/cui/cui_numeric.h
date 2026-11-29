@@ -28,7 +28,7 @@ typedef struct {
     cui_number_step_fn step_by;
     void *step_user;
     cui_str prefix, suffix;
-    float width;
+    float width; /* Zero chooses an automatic width that fits the named size. */
     cui_number_size size;
     float custom_size, density;
     bool no_appearance, hide_focus_ring;

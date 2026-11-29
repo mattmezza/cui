@@ -29,7 +29,7 @@ typedef struct {
     cui_number_step_fn step_by;
     void *step_user;
     cui_str prefix, suffix;
-    float width;
+    float width; /* Zero chooses an automatic width that fits the named size. */
     cui_number_size size;
     float custom_size, density;
     bool no_appearance, hide_focus_ring;
@@ -1128,6 +1128,11 @@ static cui_number_result cui_number_input_common(cui_context *ui, cui_id id, con
         return result;
     bool editable = !o.disabled && !o.readonly;
     float width = o.width ? o.width : 200, border = o.no_appearance ? 0 : 1;
+    if (!o.width && o.design_size != CUI_DESIGN_INHERIT)
+        width = fmaxf(width, 2 * (metrics.step_width + metrics.padding_x + border) +
+                                 4 * metrics.font_size +
+                                 cui_measure_text(ui, o.prefix, metrics.font_size).width +
+                                 cui_measure_text(ui, o.suffix, metrics.font_size).width);
     float inner = fmaxf(0, metrics.height - 2 * border);
     cui_color frame_border = t->input;
     if (o.disabled)

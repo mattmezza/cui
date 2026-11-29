@@ -554,6 +554,14 @@ Run each example from the repository root. Use the setup commands under
 to build the matching provider. Omit the font argument to run headlessly.
 The TypeScript example uses Node's TypeScript execution support.
 
+### Size a retained form in C
+
+Use `cui_bridge_set_design_size` on the Form for labels and spacing, and on
+its fields for their own size. InputGroup sizes the editor and its addons as
+one control. Set a Settings size on the owner to size its built-in fields.
+See the runnable preferences form and Input layout precedence in the
+[design sizes guide](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size).
+
 ### Configure a retained Attachment from C
 
 The bridge allocates each Attachment's presentation state at node creation

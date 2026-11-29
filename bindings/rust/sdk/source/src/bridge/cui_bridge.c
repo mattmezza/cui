@@ -4175,6 +4175,13 @@ _Static_assert(sizeof(cui_bridge_input_layout_v1) == 32 &&
                    offsetof(cui_bridge_input_layout_v1, width) == 8 &&
                    offsetof(cui_bridge_input_layout_v1, reserved) == 28,
                "Input layout V1 ABI");
+static bool bridge_inside_settings(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
+        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
+            return true;
+    return false;
+}
+
 static cui_bridge_status bridge_input_node(cui_bridge_app *app, cui_bridge_node handle,
                                            cui_bridge_node_record **out) {
     cui_bridge_status status = bridge_valid_node(app, handle, out);
@@ -4182,9 +4189,8 @@ static cui_bridge_status bridge_input_node(cui_bridge_app *app, cui_bridge_node 
         return status;
     if ((*out)->kind != CUI_BRIDGE_INPUT)
         return CUI_BRIDGE_INVALID_STATE;
-    for (uint32_t p = (*out)->parent; p; p = app->nodes[p].parent)
-        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
-            return CUI_BRIDGE_INVALID_STATE;
+    if (bridge_inside_settings(app, *out))
+        return CUI_BRIDGE_INVALID_STATE;
     return CUI_BRIDGE_OK;
 }
 
@@ -4214,9 +4220,8 @@ cui_bridge_status cui_bridge_set_suppressed_edit_keys_v1(cui_bridge_app *app,
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_INPUT_GROUP &&
         node->kind != CUI_BRIDGE_NUMBER_INPUT)
         return CUI_BRIDGE_INVALID_STATE;
-    for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
-        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
-            return CUI_BRIDGE_INVALID_STATE;
+    if (bridge_inside_settings(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
     if (count > CUI_BRIDGE_MAX_SUPPRESSED_EDIT_KEYS_V1 || (count && !keys))
         return CUI_BRIDGE_INVALID_ARGUMENT;
 
@@ -4250,9 +4255,8 @@ cui_bridge_status cui_bridge_input_set_submit_notifications_v1(cui_bridge_app *a
         return status;
     if (node->kind != CUI_BRIDGE_INPUT && node->kind != CUI_BRIDGE_INPUT_GROUP)
         return CUI_BRIDGE_INVALID_STATE;
-    for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
-        if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
-            return CUI_BRIDGE_INVALID_STATE;
+    if (bridge_inside_settings(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
     if (enabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->input_submit_notifications = enabled != 0;
@@ -4295,10 +4299,13 @@ cui_bridge_status cui_bridge_input_configure_layout_v1(cui_bridge_app *app, cui_
         if (!bridge_input_ensure_presentation(node))
             return CUI_BRIDGE_OUT_OF_MEMORY;
         node->input_presentation->layout = *layout;
+        /* Both public size setters use the node's shared scalar. */
+        node->input_presentation->layout.design_size = CUI_BRIDGE_SIZE_INHERIT;
     } else if (node->input_presentation) {
         node->input_presentation->layout = (cui_bridge_input_layout_v1){0};
         bridge_input_release_empty_presentation(node);
     }
+    node->size = layout ? (cui_bridge_design_size)layout->design_size : CUI_BRIDGE_SIZE_INHERIT;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -4316,6 +4323,7 @@ cui_bridge_status cui_bridge_input_get_layout_v1(cui_bridge_app *app, cui_bridge
                   ? presentation->layout
                   : (cui_bridge_input_layout_v1){.struct_size = sizeof *layout,
                                                  .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1};
+    layout->design_size = node->size;
     return CUI_BRIDGE_OK;
 }
 
@@ -4352,13 +4360,13 @@ cui_bridge_status cui_bridge_input_set_placeholder_v1(cui_bridge_app *app, cui_b
 }
 
 static cui_input_options bridge_input_options(const cui_bridge_node_record *node) {
-    cui_input_options options = {.disabled = node->disabled};
+    cui_input_options options = {.disabled = node->disabled,
+                                 .design_size = (cui_design_size)node->size};
     const bridge_input_presentation *presentation = node->input_presentation;
     if (presentation) {
         const cui_bridge_input_layout_v1 *layout = &presentation->layout;
         options.width = layout->width;
         options.height = layout->height;
-        options.design_size = (cui_design_size)layout->design_size;
         options.readonly = !!(layout->flags & CUI_BRIDGE_INPUT_READONLY_V1);
         options.text_align = (cui_align)layout->text_align;
         options.placeholder = cui_string(presentation->placeholder);
@@ -4424,6 +4432,7 @@ cui_bridge_status cui_bridge_textarea_get_layout_v1(cui_bridge_app *app, cui_bri
 }
 static cui_textarea_options bridge_textarea_options(const cui_bridge_node_record *node) {
     cui_textarea_options options = {.disabled = node->disabled,
+                                    .design_size = (cui_design_size)node->size,
                                     .rows = 3,
                                     .placeholder = cui_string(node->detail),
                                     .scrollbar_style = node->scrollbar_style};
@@ -6118,6 +6127,13 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     if (status != CUI_BRIDGE_OK)
         return status;
     switch (node->kind) {
+    case CUI_BRIDGE_CHECKBOX:
+    case CUI_BRIDGE_SWITCH:
+    case CUI_BRIDGE_INPUT:
+    case CUI_BRIDGE_NUMBER_INPUT:
+        if (bridge_inside_settings(app, node))
+            return CUI_BRIDGE_INVALID_STATE;
+        break;
     case CUI_BRIDGE_BUTTON:
     case CUI_BRIDGE_AVATAR:
     case CUI_BRIDGE_STEPPER:
@@ -6131,6 +6147,14 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_DROPDOWN_BUTTON:
     case CUI_BRIDGE_SELECT:
     case CUI_BRIDGE_COMBOBOX:
+    case CUI_BRIDGE_RADIO:
+    case CUI_BRIDGE_RADIO_GROUP:
+    case CUI_BRIDGE_TOGGLE:
+    case CUI_BRIDGE_TEXTAREA:
+    case CUI_BRIDGE_INPUT_GROUP:
+    case CUI_BRIDGE_OTP_INPUT:
+    case CUI_BRIDGE_FORM:
+    case CUI_BRIDGE_SETTINGS:
         break;
     default:
         return CUI_BRIDGE_INVALID_STATE;
@@ -6952,6 +6976,7 @@ static void bridge_render_form(cui_bridge_app *app, cui_bridge_node_record *node
     cui_form_options options = cui_form_options_default();
     options.width = node->visual_width > 0 ? node->visual_width : 480;
     options.name = cui_string(node->text);
+    options.design_size = (cui_design_size)node->size;
     if (cui_form(app->ui, node->id, &app->theme, scratch->fields, count, options) != CUI_FORM_OK)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     free(scratch);
@@ -7043,7 +7068,8 @@ static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
     cui_input_group_options options = {.width = node->visual_width > 0 ? node->visual_width : 280,
                                        .name = cui_string(node->key),
                                        .placeholder = cui_string(node->detail),
-                                       .input = {.disabled = node->disabled}};
+                                       .input = {.disabled = node->disabled},
+                                       .design_size = (cui_design_size)node->size};
     cui_id field = bridge_input_group_field_id(node->id);
     cui_input_group_result result =
         node->input_submit_notifications
@@ -7141,7 +7167,9 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             authored |= item->shadows.schema_version != 0;
         }
         has_content |= has_tooltip;
-        cui_radio_group_options options = {.vertical = true, .disabled = node->disabled};
+        cui_radio_group_options options = {.vertical = true,
+                                           .disabled = node->disabled,
+                                           .design_size = (cui_design_size)node->size};
         cui_radio_group_presentation presentation = {.motion = bridge_radio_motion(app, slot),
                                                      .parts = named ? parts : NULL,
                                                      .part_count = named ? count : 0,
@@ -9691,6 +9719,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
     options.width = node->visual_width > 0 ? node->visual_width : app->width - 32;
     options.height = node->visual_height > 0 ? node->visual_height : app->height - 32;
     options.query = cui_string(owned->query);
+    options.design_size = (cui_design_size)node->size;
     cui_settings_result result = cui_settings(app->ui, node->id, &app->theme, owned->pages,
                                               owned->page_count, &owned->state, options);
     if (result.invalid || result.edit_error != CUI_EDIT_OK) {
@@ -10545,6 +10574,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         options.name = cui_string(node->key);
         options.disabled = node->disabled;
         options.now_seconds = app->now_seconds;
+        options.design_size = (cui_design_size)node->size;
         cui_otp_result result = cui_otp(app->ui, node->id, &app->theme, &node->otp_state, options);
         bridge_schedule_presentation(app, result.next_wake_seconds);
         if (result.error != CUI_EDIT_OK)
@@ -10794,6 +10824,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         bridge_render_sidebar(app, node);
     } else if (node->kind == CUI_BRIDGE_NUMBER_INPUT) {
         cui_number_options options = {.disabled = node->disabled,
+                                      .design_size = (cui_design_size)node->size,
                                       .step = node->step,
                                       .minimum = node->minimum,
                                       .maximum = node->maximum,
@@ -10809,16 +10840,18 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         cui_progress(app->ui, node->id, &app->theme, (float)node->value, 160);
     } else if (node->kind == CUI_BRIDGE_CHECKBOX) {
-        bool value = node->checked;
+        cui_check_state value = node->checked ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
+        const cui_checkbox_options options = {.disabled = node->disabled,
+                                              .design_size = (cui_design_size)node->size};
         bool changed =
             bridge_target_style(node, CUI_BRIDGE_SHADOW_INDICATOR)
-                ? cui_checkbox_with_parts(
-                      app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                      node->disabled, (cui_selection_indicator_parts){bridge_indicator_id(node)})
-                : cui_checkbox(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                               node->disabled);
+                ? cui_checkbox_ex_with_parts(
+                      app->ui, node->id, &app->theme, cui_string(node->text), &value, options,
+                      (cui_selection_indicator_parts){bridge_indicator_id(node)})
+                : cui_checkbox_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
+                                  options);
         if (changed) {
-            node->checked = value;
+            node->checked = value == CUI_CHECK_CHECKED;
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_RADIO) {
@@ -10833,22 +10866,28 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             .instance = node->radio_paints ? bridge_radio_option_paint : NULL, .user = node};
         bool changed = cui_radio_present_styled(
             app->ui, node->id, &app->theme, cui_string(node->text), &value, 1,
-            (cui_radio_options){.disabled = node->disabled}, presentation, styles);
+            (cui_radio_options){.disabled = node->disabled,
+                                .design_size = (cui_design_size)node->size},
+            presentation, styles);
         if (changed) {
             node->checked = value == 1;
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_SWITCH) {
         bool value = node->checked;
+        const cui_switch_options options = {.disabled = node->disabled,
+                                            .design_size = (cui_design_size)node->size};
         if (cui_switch_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                          &node->switch_state, (cui_switch_options){.disabled = node->disabled})) {
+                          &node->switch_state, options)) {
             node->checked = value;
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_TOGGLE) {
         bool value = node->checked;
-        if (cui_toggle(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                       node->disabled)) {
+        const cui_toggle_options options = {.disabled = node->disabled,
+                                            .design_size = (cui_design_size)node->size};
+        if (cui_toggle_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value, NULL,
+                          options)) {
             node->checked = value;
             bridge_change(app, slot);
         }

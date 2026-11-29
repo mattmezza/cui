@@ -2607,10 +2607,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *a
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
                                                             cui_bridge_node node,
                                                             cui_bridge_button_size size);
-/* Button, Avatar, Stepper, Pagination, Attachment, Badge, configured Badge,
- * Tabs, List, Menu, DropdownButton, Select and ComboBox. INHERIT restores
- * legacy metrics; explicit Avatar sizes win over visual_size. A configured
- * Badge's size is written to its V1 config. Size changes do not queue events. */
+/* Button, Avatar, Stepper, Pagination, Attachment, both Badge kinds, Tabs, List,
+ * Menu, DropdownButton, Select, ComboBox, Checkbox, Switch, Toggle, Radio,
+ * RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form, Settings.
+ * INHERIT restores legacy metrics. Settings-owned fields take their owner's size.
+ * Explicit Avatar sizes win over visual_size. A configured Badge's size is written
+ * to its V1 config. Input layout V1 reads and writes the same scalar. Size changes
+ * do not queue events. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,
                                                             cui_bridge_design_size);
 /* Avatar only. Flags are 0/1; custom hue is 0..11. No other palette/ring API. */

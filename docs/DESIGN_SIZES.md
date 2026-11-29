@@ -61,18 +61,51 @@ cui_bridge_status export_status = cui_bridge_set_design_size(app, export_button,
 ```
 
 Use it with Button, Avatar, Stepper, Pagination, Attachment, Tabs, List, Menu,
-DropdownButton, Select, ComboBox, and plain or configured Badge. The setting
-applies to the next frame. It leaves the selected Item, search query and
-queued events intact. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
+DropdownButton, Select, ComboBox, both Badge kinds, Checkbox, Switch, Toggle,
+Radio, RadioGroup, Input, Textarea, NumberInput, OtpInput, InputGroup, Form and
+Settings. Size changes apply on the next frame and preserve values,
+selection, search queries and queued events. Set `CUI_BRIDGE_SIZE_INHERIT` to restore legacy metrics.
 For a configured Badge, the setter updates the indicator size in its copied
 configuration. The children and explicit Icon geometry keep their own sizes.
 Rust’s generic retained setter delegates to the same C function. Python,
-JavaScript, TypeScript and Go builder sizing for the added choice and plain
-Badge routes remains open. Configured Badge builders already accept a size
-in their own options.
+JavaScript, TypeScript and Go builders expose named sizes for their documented
+subset, including the configured Input and Badge options.
 
 The [Project Workspace](../bindings/bridge/examples/choice_workspace.c) uses
 small Tabs and a base-sized List. Follow its [build commands](CHOICE.md#bounded-tabs-and-list-in-retained-c).
+
+## Build a form with an adjustable size
+
+Set the Form's size for row labels and spacing. Size each retained child
+separately to change its control metrics. RadioGroup applies its
+size to each option. InputGroup sizes the input and its inline or block addons
+together. For Settings, set the size on the Settings node. It applies to the
+built-in fields, whose handles reject independent size overrides.
+
+The Input layout V1 record and the shared setter use the same size. The latest
+successful call determines the size, and the layout getter reports it. Changing
+only the size preserves width, height, alignment, read-only state and placeholder.
+Passing a null Input layout restores design size and other layout defaults.
+Textarea preserves explicit width, height and row constraints. With an automatic
+width, a sized NumberInput reserves room for both step buttons, affixes and an
+editable value. Callers using immediate C can provide an explicit width.
+
+The [Notification preferences example](../bindings/bridge/examples/form_sizes.c)
+updates the size of a Form, Input, Switch and Button from an ordinary click
+record. Edits survive the change. Build the example from the repository root
+with the C bridge enabled. Add `-DCUI_REQUIRE_NATIVE=ON` when configuring a
+native build. See the [native starter guide](NATIVE_APP_STARTER.md#prerequisites)
+for compiler and SDL requirements.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_form_sizes_example
+./build/bridge_form_sizes_example
+./build/bridge_form_sizes_example --native third_party/inter/Inter-Regular.otf
+```
+
+The first launch runs a headless interaction check. The `--native` command
+opens the example window on the user's display.
 
 ## Menus and split controls
 
@@ -108,7 +141,8 @@ checks all twelve newly exposed story families and both circular Progress varian
 every size and compact density. It also exercises sized menu rows and both
 overflow axes with centered SVGs and actual menu activation. The retained
 regressions verify size changes with open popups and selection through the
-existing queue.
+existing queue. Retained form tests cover the scale across text and selection
+controls, sizing through a Settings owner and Input layout V1 compatibility.
 
 Run the warning build and `python scripts/test_local.py --build-dir build`
 on Linux. Build the gallery with `python3 scripts/build_web.py`, then use

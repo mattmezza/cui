@@ -253,6 +253,8 @@ Rust offer the same copied phases through `button_paint`. Go uses
 
 API: `cui_checkbox`, `cui_checkbox_ex`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
 
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## Clipboard
 
 **Composition:** application model + frame composition. **Scope:** host adapter facility; no standalone styled clipboard widget.
@@ -490,6 +492,8 @@ API: `cui_progress_defaults`, `cui_progress`, `cui_progress_ex`, `cui_progress_c
 
 The primary calls are `cui_radio_group` and `cui_radio_events`. See the [group and standalone guide](RADIO_GROUP.md), [typed request contract](BOOLEAN_EVENTS.md#standalone-radio) and [retained tooltip guide](BRIDGE_COMPONENTS.md#add-tooltips-to-retained-radio-options).
 
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## Rating
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.
@@ -570,6 +574,8 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 API: `cui_switch`, `cui_switch_ex`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
 
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## Tag
 
 **Composition:** immediate frame submission. **Scope:** styled frame component.
@@ -597,6 +603,8 @@ API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/c
 API: `cui_toggle`, `cui_toggle_ex`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
 
 Additional event includes: `cui/cui_list_events.h`.
+
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Tooltip
 
@@ -702,6 +710,8 @@ Event API includes: `cui/cui_editor_events.h`.
 
 API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 
+In retained C, use `cui_bridge_set_design_size` for Form labels and spacing or for individual field sizes. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## Input
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
@@ -713,6 +723,8 @@ API: `cui_form`. [Public header](../include/cui/cui_form.h); [guide](FORMS.md).
 **Usage:** Retain the editor across frames. Default keys include Ctrl/Command+A, Ctrl/Alt+Left/Right for words, Home/End and Command+Arrow for value edges, and Shift selection. Immediate C can consume selected keys before submitting the field. Use width = -1 inside a sized parent so the caret follows live resize. Read the laid-out offset with cui_input_scroll_x after the frame. The insertion caret blinks only while focused and editable, and stays steady under reduced motion or IME preedit. The SDL3 host hides it while its window is inactive. Reserve individual keys with cui_bridge_set_suppressed_edit_keys_v1 in retained C, SuppressEditKeys in Go, or suppress_edit_keys in Python, JavaScript, TypeScript and Rust. Retained C and all five language bindings can opt into one copied Submit per eligible Enter. Use on_text_change in Python, JavaScript, TypeScript and Rust or OnTextChange in Go to handle applied text snapshots after step.
 
 API: `cui_input`, `cui_input_ex`, `cui_input_scroll_x`. [Public header](../include/cui/cui_components.h); [guide](INPUT.md).
+
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Input Group
 
@@ -730,6 +742,8 @@ cui_input_group_result reports edit behavior; cui_input_group_content_fn compose
 
 Additional event includes: `cui/cui_form_events.h`.
 
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## NumberInput
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
@@ -744,6 +758,8 @@ API: `cui_number_input`. [Public header](../include/cui/cui_numeric.h); [guide](
 
 Additional event includes: `cui/cui_number_events.h`.
 
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
+
 ## OtpInput
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
@@ -757,6 +773,8 @@ Additional event includes: `cui/cui_number_events.h`.
 API: `cui_otp_init`, `cui_otp`. [Public header](../include/cui/cui_otp.h); [guide](OTP.md).
 
 Additional event includes: `cui/cui_otp_events.h`.
+
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Questionnaire
 
@@ -858,6 +876,8 @@ API: `cui_speech_init`, `cui_speech_pump`, `cui_speech_button`, `cui_speech_disp
 API: `cui_textarea`. [Public header](../include/cui/cui_textarea.h); [guide](TEXTAREA.md).
 
 Additional event includes: `cui/cui_multiline_events.h`.
+
+In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## TimeField
 
@@ -1030,6 +1050,8 @@ API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_event
 API: `cui_settings_state_init`, `cui_settings`. [Public header](../include/cui/cui_settings.h); [guide](SETTINGS.md).
 
 Additional event includes: `cui/cui_settings_events.h`.
+
+In retained C, use `cui_bridge_set_design_size` on the Settings owner to size its built-in controls. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Sheet
 

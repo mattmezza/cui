@@ -31,7 +31,8 @@
 
 - Immediate C ColorPicker can open a palette and edit its hex value in
   a scoped popup. The WASM gallery shows optional selection, preview,
-  named sizes and copied commit results.
+  named sizes and copied commit results. The optional HSLA tab applies live
+  channel edits with continuous color ramps and typed batch notifications.
 
 - Immediate C DatePicker, date-only actions and DateTime support named trigger
   sizes, a minimal appearance, custom focus indicators and bounded localized

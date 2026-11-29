@@ -4988,7 +4988,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Inline HSV/RGBA picker, separate byte and float hex entries, and a Styled C palette and hex popup. The popup preserves float precision until explicit hex parsing. The HSLA channel tab, continuous gradients, retained popup and native screen sampling remain open. Browser screen picking belongs to the host. Language builders cover inline RGBA."
+        "Inline HSV/RGBA picker, separate byte and float hex entries, and a Styled C palette and hex popup. The popup preserves float precision until explicit hex parsing. Retained popup and native screen sampling remain open. Browser screen picking belongs to the host. Language builders cover inline RGBA."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -5072,7 +5072,17 @@
             "tests/distribution/color_picker_popup.c",
             "tests/web/test_color_entry_gallery.py"
           ],
-          "scope": "Immediate Styled C and the WASM gallery. Test cases cover focus return, edit and swatch ordering, pointer, keyboard, targeted accessibility, and mobile Chromium touch. The separate HSLA tab remains open."
+          "scope": "Immediate Styled C and the WASM gallery. Test cases cover focus return, edit and swatch ordering, pointer, keyboard, targeted accessibility, and mobile Chromium touch."
+        },
+        {
+          "name": "HSLA tab and live slider updates on continuous color tracks",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_color_picker_popup.c",
+            "tests/distribution/color_picker_popup.c",
+            "tests/web/test_color_entry_gallery.py"
+          ],
+          "scope": "Opt-in immediate Styled C and the WASM gallery. Native headless tests verify normalized channel edits, precision, numeric accessibility and copied batch evidence. Chromium exercises tab switching and track gestures."
         }
       ],
       "upstream_doc": {

@@ -67,7 +67,8 @@ def generate(name,sources):
         for dependency in ["cui_color_hsla", "cui_components"]:
             lines += [f'#ifndef {dependency.upper()}_IMPLEMENTATION', f'#define {dependency.upper()}_IMPLEMENTATION', '#endif', f'#include "{dependency}.h"']
     if name == "cui_color_picker_popup":
-        lines += ['#ifndef CUI_COLOR_HSLA_ENTRY_IMPLEMENTATION', '#define CUI_COLOR_HSLA_ENTRY_IMPLEMENTATION', '#endif', '#include "cui_color_hsla_entry.h"']
+        for dependency in ["cui_color_hsla_entry", "cui_base_slider_model"]:
+            lines += [f'#ifndef {dependency.upper()}_IMPLEMENTATION', f'#define {dependency.upper()}_IMPLEMENTATION', '#endif', f'#include "{dependency}.h"']
     if name == "cui_color_entry":
         lines += ['#ifndef CUI_COMPONENTS_IMPLEMENTATION', '#define CUI_COMPONENTS_IMPLEMENTATION', '#endif', '#include "cui_components.h"']
     if name == "cui_stepper_navigation":

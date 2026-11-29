@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_color_picker_popup.h"
 #include <assert.h>
+#include <math.h>
 #include <string.h>
 
 enum { TRIGGER = 1, NEIGHBOR = 2 };
@@ -12,7 +13,9 @@ typedef struct {
     cui_color_picker_popup_options options;
     cui_color_picker_popup_open_event lifecycle;
     cui_color_picker_popup_commit_event choice;
-    size_t opens, closes, commits;
+    cui_color_picker_channels_change channels;
+    size_t opens, closes, commits, channel_batches, ramps;
+    uint64_t hue_revision;
     cui_edit *edit_during_callback;
     bool omit, inert, layout;
 } fixture;
@@ -56,10 +59,18 @@ static void commit(void *user, const cui_color_picker_popup_commit_event *event)
     ++f->commits;
     f->choice = *event;
     assert(!f->state.overlay.open && f->edit_during_callback == f->state.entry.edit);
-    assert(f->lifecycle.cause == event->cause && f->closes == f->commits);
+    assert(f->lifecycle.cause == event->cause && !f->lifecycle.open);
     assert(event->event.kind == CUI_COMPONENT_EVENT_COMMIT);
     assert(event->value.present && f->state.entry.committed.present);
     assert(event->value.color.h == f->state.entry.committed.color.h);
+}
+
+static void channel_change(void *user, const cui_color_picker_channels_change *event) {
+    fixture *f = user;
+    assert(f->state.overlay.open && event->event.kind == CUI_COMPONENT_EVENT_CHANGE);
+    assert(f->state.entry.committed.color.a == event->value.color.a);
+    ++f->channel_batches;
+    f->channels = *event;
 }
 
 static void init(fixture *f) {
@@ -77,12 +88,30 @@ static cui_color_picker_popup_result frame(fixture *f) {
     cui_begin_box(f->ui, 3, (cui_box){.padding = 12, .inert = f->inert, .layout_only = f->layout});
     cui_color_picker_popup_result r = {0};
     if (!f->omit)
-        r = cui_color_picker_popup(f->ui, TRIGGER, &f->theme, cui_string("Accent"), &f->state,
-                                   f->options,
-                                   (cui_color_picker_popup_handler){open_change, commit, f});
+        r = cui_color_picker_popup(
+            f->ui, TRIGGER, &f->theme, cui_string("Accent"), &f->state, f->options,
+            (cui_color_picker_popup_handler){.on_open_change = open_change,
+                                             .on_commit = commit,
+                                             .user = f,
+                                             .on_channels_change = channel_change});
     cui_button(f->ui, NEIGHBOR, &f->theme, cui_string("Neighbor"), false);
     cui_end_box(f->ui);
-    (void)cui_end_frame(f->ui);
+    cui_draw_list draw = cui_end_frame(f->ui);
+    f->ramps = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *d = &draw.commands[i];
+        cui_bitmap b = d->bitmap.bitmap;
+        if (d->type != CUI_DRAW_IMAGE || b.width != 256 || b.height != 1)
+            continue;
+        if (f->ramps == 0) {
+            assert(b.pixels[0] == 255 && b.pixels[1] == 0 && b.pixels[2] == 0);
+            assert(!memcmp(b.pixels, b.pixels + 4 * 255, 4));
+            f->hue_revision = b.revision;
+        }
+        if (f->ramps == 3)
+            assert(b.pixels[3] == 0 && b.pixels[4 * 255 + 3] == 255);
+        ++f->ramps;
+    }
     assert(cui_last_error(f->ui) == CUI_OK);
     assert(r.edit_error == CUI_EDIT_OK && r.outcome == CUI_COLOR_HSLA_ENTRY_OK);
     if (!f->omit && !f->inert && !f->layout) {
@@ -256,7 +285,83 @@ static void preview_and_dismiss(void) {
     cui_destroy(f.ui);
 }
 
+static void live_channels(void) {
+    fixture f = {0};
+    init(&f);
+    cui_color_hsla initial = {.2f, .713456f, .345678f, .8f};
+    assert(cui_color_hsla_entry_sync(&f.state.entry, (cui_color_hsla_value){true, initial}, true) ==
+           CUI_COLOR_HSLA_ENTRY_OK);
+    frame(&f);
+    activate(&f, TRIGGER);
+    assert(frame(&f).open && !role(&f, CUI_ROLE_TAB, 0));
+    f.options.hsla_tab = true;
+    frame(&f);
+    cui_id palette_tab = role(&f, CUI_ROLE_TAB, 1);
+    cui_id hsla_tab = role(&f, CUI_ROLE_TAB, 2);
+    assert(palette_tab && hsla_tab && node(&f, palette_tab)->details.selected);
+    key(&f, CUI_KEY_TAB, CUI_MOD_SHIFT);
+    frame(&f);
+    assert(cui_focused(f.ui) == palette_tab);
+    key(&f, CUI_KEY_RIGHT, 0);
+    cui_color_picker_popup_result r = frame(&f);
+    assert(r.open && r.tab == CUI_COLOR_PICKER_HSLA && f.ramps == 4);
+    assert(node(&f, hsla_tab)->details.selected && !role(&f, CUI_ROLE_RADIO, 1));
+    uint64_t ramp_revision = f.hue_revision;
+
+    cui_id hue =
+        cui_base_slider_model_part_id_v1(f.state.channels[0].owner, CUI_SLIDER_MODEL_END_THUMB);
+    cui_id alpha =
+        cui_base_slider_model_part_id_v1(f.state.channels[3].owner, CUI_SLIDER_MODEL_END_THUMB);
+    assert(node(&f, hue)->role == CUI_ROLE_SLIDER && node(&f, alpha)->role == CUI_ROLE_SLIDER);
+    cui_focus(f.ui, hue);
+    key(&f, CUI_KEY_RIGHT, 0);
+    key(&f, CUI_KEY_RIGHT, 0);
+    cui_accessibility_set_value_v1 numeric = {1, 0, .42};
+    assert(cui_queue_accessibility_set_value_v1(f.ui, alpha, sizeof numeric, &numeric));
+    r = frame(&f);
+    assert(r.open && !r.commit.cause && !f.commits && f.channel_batches == 1);
+    assert(r.channels.applied_count == 3 &&
+           r.channels.channel_mask == (CUI_COLOR_PICKER_HUE | CUI_COLOR_PICKER_ALPHA) &&
+           r.channels.last_channel == CUI_COLOR_PICKER_ALPHA);
+    assert(r.channels.event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY &&
+           r.channels.event.event_index == 2 && r.channels.input.accessibility_value == .42);
+    assert(r.channels.previous.color.s == initial.s && r.value.color.s == initial.s &&
+           r.value.color.l == initial.l && fabsf(r.value.color.h - .22f) < .00001f &&
+           fabsf(r.value.color.a - .42f) < .00001f);
+    assert(f.channels.value.color.h == r.value.color.h);
+    assert(!frame(&f).channels.applied_count && f.channel_batches == 1 &&
+           f.hue_revision == ramp_revision);
+
+    pointer(&f, cui_base_slider_model_part_id_v1(f.state.channels[3].owner, CUI_SLIDER_MODEL_TRACK),
+            CUI_EVENT_POINTER_DOWN, CUI_POINTER_TOUCH);
+    r = frame(&f);
+    assert(r.open && r.channels.channel_mask == CUI_COLOR_PICKER_ALPHA &&
+           r.channels.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    pointer(&f, alpha, CUI_EVENT_POINTER_UP, CUI_POINTER_TOUCH);
+    frame(&f);
+    key(&f, CUI_KEY_ESCAPE, 0);
+    assert(!frame(&f).open && f.closes == 1 && cui_focused(f.ui) == TRIGGER);
+    activate(&f, TRIGGER);
+    assert(frame(&f).tab == CUI_COLOR_PICKER_PALETTE);
+    activate(&f, hsla_tab);
+    assert(frame(&f).tab == CUI_COLOR_PICKER_HSLA && f.hue_revision > ramp_revision);
+
+    /* A valid hex submit wins even over earlier channel input in this frame. */
+    size_t before = f.channel_batches;
+    cui_focus(f.ui, role(&f, CUI_ROLE_TEXTBOX, 0));
+    assert(cui_queue_accessibility_set_value_v1(f.ui, alpha, sizeof numeric, &numeric));
+    replace(&f, "#123456AA");
+    key(&f, CUI_KEY_ENTER, 0);
+    r = frame(&f);
+    assert(!r.open && r.commit.cause == CUI_COLOR_PICKER_POPUP_HEX && !r.channels.applied_count);
+    assert(f.channel_batches == before && f.closes == 2 && f.commits == 1);
+
+    cui_color_hsla_entry_destroy(&f.state.entry);
+    cui_destroy(f.ui);
+}
+
 int main(void) {
+    live_channels();
     mixed(false);
     mixed(true);
     preview_and_dismiss();

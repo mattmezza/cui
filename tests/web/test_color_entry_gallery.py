@@ -67,6 +67,12 @@ def main():
             assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
             click('Accent color')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            page.keyboard.press('Shift+Tab')
+            page.keyboard.press('ArrowRight')
+            painted('Saturation')
+            click('Lightness')
+            painted('Channel updates: 2')
+            assert page.evaluate('cuiGallery.exports.gallery_modal()') == 1
             page.keyboard.press('Escape')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
             compile_usage(page.locator('#snippet').inner_text())
@@ -105,6 +111,13 @@ def main():
             mobile.route('ColorPicker')
             mobile.tap(mobile.target('Accent color', 1))
             mobile.page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            mobile.tap(mobile.target('HSLA', 8))
+            alpha = mobile.target('Alpha', 5)
+            mobile.drag(alpha, -32, 0)
+            assert mobile.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+            assert any(t.startswith('Channel updates: ') and t != 'Channel updates: 0'
+                       for t in mobile.texts())
+            mobile.tap(mobile.target('Palette', 8))
             swatch = mobile.target(role=4, predicate=lambda n: n['name'].startswith('#'))
             mobile.tap(swatch)
             mobile.page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
@@ -112,7 +125,7 @@ def main():
             assert swatch['name'] in mobile.texts()
             assert not mobile.errors, mobile.errors
             browser.close()
-            print('PASS: color popup keyboard, mouse and touch, copyable C usage, inline hex previews and synchronization')
+            print('PASS: color popup tabs and live HSLA updates, keyboard and touch, C usage, and inline hex drafts')
     finally:
         server.shutdown()
         server.server_close()

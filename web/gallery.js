@@ -571,7 +571,7 @@ cui_color_picker_popup_result draw_accent(cui_context *ui, const cui_theme *them
     return cui_color_picker_popup(ui, cui_id_from(ui, "accent-picker"), theme,
         cui_string("Accent color"), &accent,
         (cui_color_picker_popup_options){.viewport = viewport, .width = 240,
-            .placeholder = cui_string("Choose an accent"),
+            .placeholder = cui_string("Choose an accent"), .hsla_tab = true,
             .disabled = disabled, .design_size = ${datePickerDesignSize()}},
         (cui_color_picker_popup_handler){0});
 }

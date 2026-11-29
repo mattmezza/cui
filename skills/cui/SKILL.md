@@ -733,8 +733,9 @@ SELECT reports a close request and owns no popup.
 
 For a palette popup in immediate C, use `cui_color_picker_popup` with a
 stable `cui_color_picker_popup_state` and a live viewport. Initialize and
-destroy its `.entry` with the HSLA entry functions. Follow either the copied
-commit result or the synchronous commit callback. The retained and language
+destroy its `.entry` with the HSLA entry functions. Set `.hsla_tab = true` for
+live normalized channel sliders. Use a copied result or synchronous callback
+per interaction. Channel changes leave the popup open. The retained and language
 builders cover the inline picker. See `docs/COLOR_PICKER_POPUP.md`.
 
 Questionnaire typed observation is an optional persistent C attachment, separate from pure snapshot copy-out. Consult `docs/QUESTIONNAIRE_OBSERVER.md` for matching-header/library rebuild, caller-owned observer/handler/frame arenas, BUSY detach pinning, frozen Completed/Submit payloads and capacity/depth failures. Typed handlers are observational; input metadata is UNKNOWN. Language builders do not expose this observer facade.

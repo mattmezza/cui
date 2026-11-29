@@ -1,4 +1,4 @@
-# Choose a color with a palette and hex field
+# Choose a color with a palette, HSLA controls and hex
 
 Use `cui_color_picker_popup` in an immediate C frame to open a palette from a
 Button. A swatch click or a complete hex value followed by Enter applies the
@@ -28,16 +28,22 @@ static void apply_accent(void *user, const cui_color_picker_popup_commit_event *
     prefs->accent = commit->value;
 }
 
+static void update_accent(void *user, const cui_color_picker_channels_change *change) {
+    preferences *prefs = user;
+    prefs->accent = change->value;
+}
+
 void preferences_draw(preferences *prefs, cui_context *ui, const cui_theme *theme,
                       cui_rect viewport, bool disabled) {
     const cui_color_hsla palette[] = {{.62f, .8f, .56f, 1}, {.42f, .7f, .35f, 1}};
     (void)cui_color_picker_popup(ui, cui_id_from(ui, "accent"), theme,
         cui_string("Accent color"), &prefs->picker,
         (cui_color_picker_popup_options){.viewport = viewport, .width = 240,
-            .design_size = CUI_DESIGN_BASE, .disabled = disabled,
+            .design_size = CUI_DESIGN_BASE, .disabled = disabled, .hsla_tab = true,
             .placeholder = cui_string("Choose an accent"),
             .palette = palette, .palette_count = sizeof palette / sizeof *palette},
-        (cui_color_picker_popup_handler){.on_commit = apply_accent, .user = prefs});
+        (cui_color_picker_popup_handler){.on_commit = apply_accent, .user = prefs,
+            .on_channels_change = update_accent});
 }
 
 void preferences_destroy(preferences *prefs) {
@@ -68,8 +74,21 @@ restores the draft from the committed value. For swatch allocation failure,
 the popup stays open and reports the outcome. Text queued after that swatch
 is skipped for the submission.
 
-The immediate C popup provides the palette and hex presentation. The HSLA
-channel tab and retained C composition are open. Existing inline HSV/RGBA
-controls and language builders remain available. The browser screen sampler
-is a separate host integration. See the [public header](../include/cui/cui_color_picker_popup.h)
-and [HSLA model guide](COLOR_HSLA_ENTRY.md).
+Set `.hsla_tab = true` to show Palette and HSLA tabs. Shift+Tab from the hex
+field reaches the selected tab. Use Left and Right to switch tabs. The HSLA
+tab shows Hue, Saturation, Lightness and Alpha on color ramps. Drag or tap a
+track, or focus its thumb and use Left, Right, Home and End. Each channel
+runs from 0 to 1 in steps of .01. Hosts that forward CUI numeric accessibility
+actions can adjust the named Slider directly.
+
+Channel edits apply while the popup stays open. Each submission reports one
+`channels` batch with the previous and final float values, the affected channel
+mask, the number of applied updates and the last update's input evidence. Use
+that result or `on_channels_change` to apply side effects once. A valid hex
+submission in the same frame takes precedence. Closing after a channel update
+leaves the latest applied value in place.
+
+The popup is available in immediate C. The retained C and language builders
+offer the inline HSV/RGBA picker. The browser screen sampler is a separate
+host integration. [Public header](../include/cui/cui_color_picker_popup.h) ·
+[HSLA model guide](COLOR_HSLA_ENTRY.md)

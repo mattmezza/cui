@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_COLOR_PICKER_POPUP_H
 #define CUI_COLOR_PICKER_POPUP_H
+#include "cui_base_slider_model.h"
 #include "cui_color_hsla_entry.h"
 #include "cui_overlay.h"
 #include "cui_scroll.h"
@@ -9,12 +10,21 @@ extern "C" {
 #endif
 
 #define CUI_COLOR_PICKER_POPUP_MAX_SWATCHES 24
+typedef enum { CUI_COLOR_PICKER_PALETTE, CUI_COLOR_PICKER_HSLA } cui_color_picker_tab;
+enum {
+    CUI_COLOR_PICKER_HUE = 1u,
+    CUI_COLOR_PICKER_SATURATION = 2u,
+    CUI_COLOR_PICKER_LIGHTNESS = 4u,
+    CUI_COLOR_PICKER_ALPHA = 8u
+};
 typedef struct {
     cui_color_hsla_entry_state entry;
     cui_overlay overlay;
     cui_scroll_state scroll;
     uint64_t last_frame;
     size_t hovered_slot;
+    cui_color_picker_tab tab;
+    cui_slider_model_state_v1 channels[4];
 } cui_color_picker_popup_state;
 
 typedef struct {
@@ -27,6 +37,7 @@ typedef struct {
     cui_design_size design_size;
     int16_t layer; /* Popup paint layer. Zero uses 101. */
     bool disabled;
+    bool hsla_tab; /* Show Palette and HSLA tabs. Zero keeps the palette-only layout. */
 } cui_color_picker_popup_options;
 
 typedef enum {
@@ -50,13 +61,22 @@ typedef struct {
     size_t swatch; /* Zero-based for SWATCH. SIZE_MAX for HEX. */
     cui_color_hsla_value previous, value;
 } cui_color_picker_popup_commit_event;
+typedef struct {
+    cui_component_event_metadata event; /* Evidence of the last accepted UPDATE. */
+    cui_slider_model_input_v1 input; /* Pointer, keyboard or numeric evidence from that update. */
+    unsigned channel_mask, last_channel; /* CUI_COLOR_PICKER_HUE/SATURATION/LIGHTNESS/ALPHA. */
+    size_t applied_count;                /* UPDATEs represented by this frame's transaction. */
+    cui_color_hsla_value previous, value;
+} cui_color_picker_channels_change;
 typedef void (*cui_color_picker_popup_open_fn)(void *, const cui_color_picker_popup_open_event *);
 typedef void (*cui_color_picker_popup_commit_fn)(void *,
                                                  const cui_color_picker_popup_commit_event *);
+typedef void (*cui_color_picker_channels_fn)(void *, const cui_color_picker_channels_change *);
 typedef struct {
     cui_color_picker_popup_open_fn on_open_change;
     cui_color_picker_popup_commit_fn on_commit;
     void *user;
+    cui_color_picker_channels_fn on_channels_change;
 } cui_color_picker_popup_handler;
 typedef struct {
     cui_color_hsla_entry_outcome outcome;
@@ -66,6 +86,8 @@ typedef struct {
     cui_color_hsla_value value, preview;
     cui_color_picker_popup_open_event transition; /* NONE when no user transition. */
     cui_color_picker_popup_commit_event commit;   /* NONE when no commit. */
+    cui_color_picker_tab tab;
+    cui_color_picker_channels_change channels; /* applied_count is zero when nothing was applied. */
 } cui_color_picker_popup_result;
 
 /* Zero-init then initialize .entry with cui_color_hsla_entry_init. Sync or
@@ -82,6 +104,12 @@ typedef struct {
  * The text editor skips queued input after that swatch for this submission.
  * Closing returns focus to the enabled trigger. Input consumption is scoped;
  * hosts remain responsible for platform defaults.
+ *
+ * When hsla_tab is enabled, view selection precedes child input. A valid
+ * hex submit is terminal and takes priority over channel updates. Channels
+ * are applied once per frame in normalized float space. The optional CHANGE
+ * observer runs after submission and leaves the popup open. Its evidence
+ * describes the last admitted channel update. Use commit for terminal selects.
  *
  * Handlers run synchronously after paint/withdrawal, open change before commit.
  * Results copy the same facts. Copy an event by value to defer work. Options,

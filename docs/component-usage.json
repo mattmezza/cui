@@ -1401,10 +1401,11 @@
         "cui_color_picker_popup_state",
         "cui_color_picker_popup_result",
         "cui_color_picker_popup_open_event",
-        "cui_color_picker_popup_commit_event"
+        "cui_color_picker_popup_commit_event",
+        "cui_color_picker_channels_change"
       ],
       "state_ownership": "Caller owns the inline HSV/RGBA state or the popup's address-stable HSLA entry, including optional selection and preview. Destroy the entry after consuming the last draw list.",
-      "interaction": "The popup separates preview, applied commit and open state. Swatches and valid Enter commit. Escape and an outside press dismiss and restore focus. Typed synchronous handlers and copied results describe the same interactions. Inline ColorEntry supports silent conflict-aware owner sync.",
+      "interaction": "The popup separates preview, applied commit and open state. Swatches and valid Enter commit. Optional HSLA sliders apply live channel batches while the popup stays open. Escape and an outside press dismiss and restore focus. Typed synchronous handlers and copied results describe the same interactions. Inline ColorEntry supports silent conflict-aware owner sync.",
       "usage": "Pass the viewport to the popup and use either its copied commit or its callback. Retained C polls inline RGBA changes with CUI_BRIDGE_VALUE_COLOR_RGBA_V1. Python, JavaScript, TypeScript and Rust use on_color_change for the inline picker. Go uses OnColorChange.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS.md",
@@ -1418,7 +1419,8 @@
         "cui_color_entry_commit_fn",
         "cui_color_hsla_entry_commit_fn",
         "cui_color_picker_popup_open_fn",
-        "cui_color_picker_popup_commit_fn"
+        "cui_color_picker_popup_commit_fn",
+        "cui_color_picker_channels_fn"
       ],
       "scope": "styled frame component",
       "name": "ColorPicker",

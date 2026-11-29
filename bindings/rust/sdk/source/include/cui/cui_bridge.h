@@ -2439,6 +2439,33 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_slot_create_v1(cui_bridge_app
  * after accepting its event. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_action_v1(cui_bridge_app *, cui_bridge_node,
                                                                  uint32_t action);
+typedef enum {
+    CUI_BRIDGE_SHEET_LEFT_V1 = 0,
+    CUI_BRIDGE_SHEET_RIGHT_V1,
+    CUI_BRIDGE_SHEET_TOP_V1,
+    CUI_BRIDGE_SHEET_BOTTOM_V1
+} cui_bridge_sheet_edge_v1;
+enum {
+    CUI_BRIDGE_SHEET_NO_RESIZE_V1 = 1u << 0,
+    CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 = 1u << 1,
+    CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 = 1u << 2,
+    CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 = 1u << 3,
+    CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 = 1u << 4
+};
+typedef struct {
+    uint32_t edge, flags;
+    float thickness;         /* Logical pixels, 0 uses the Surface default. */
+    float animation_seconds; /* [0, 10], with 0 disabling entry and exit motion. */
+} cui_bridge_sheet_config_v1;
+/* Closed Sheet only. Copies the record and clears any previous drag size.
+ * Thickness is finite in [0, 4096] and sets width for left/right, height for
+ * top/bottom. Pass (0, NULL) for the legacy left-edge, immediate Sheet.
+ * Invalid calls preserve the previous configuration. The ordinary queued
+ * CLOSE reports completion after any exit animation. get_open stays true
+ * during exit, and set_open(..., 1) can reverse it. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *, cui_bridge_node,
+                                                               uint32_t config_size,
+                                                               const cui_bridge_sheet_config_v1 *);
 /* Positions name the Popover's own anchor. Top opens below its trigger,
  * Bottom above, LeftCenter to the right, and RightCenter to the left. */
 typedef enum {

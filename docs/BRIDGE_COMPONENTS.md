@@ -37,7 +37,7 @@ TypeScript, Go and Rust.
 | DropdownButton | `cui_dropdown_button` | action click, selected menu Item, change, disabled. Retained C and all five bindings can opt into [Item activations](BRIDGE_VALUE_NOTIFICATIONS.md#menu-and-dropdownbutton-command-activations). | Up to 64 leaf menu actions |
 | Dialog | `cui_surface_begin`, `cui_dialog_compose_v1` | open, close result, child body, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
 | AlertDialog | `cui_alert_dialog`, `cui_dialog_compose_v1` | open, accept/cancel/close result, optional six-slot layout in C | [Retained C composition](DIALOG_COMPOSITION.md#compose-a-retained-c-dialog) |
-| Sheet | `cui_surface_begin` | open, close result, child body | Default right edge |
+| Sheet | `cui_surface_begin` | Open, queued close result and child body. Retained C can choose the edge, thickness, dismissal and entry/exit motion. | Defaults to an immediate left-edge Sheet. [C drawer example](SURFACES.md#configure-a-retained-sheet-in-c) |
 | Popover | `cui_surface_begin`, `cui_popover_begin_with_outside_focus` | open, close result, anchor, child body, optional placement and focus | Anchor must be a live node. [Account menu and options](POPOVER_ANCHORS.md#retained-account-menu) |
 | Tooltip | `cui_tooltip` | native hover lifecycle, open/close change, disabled | Anchor must be a live node |
 | HoverCard | `cui_begin_hover_card` | native hover lifecycle, open/close change, disabled, child body | Anchor must be a live node |

@@ -8751,6 +8751,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_surface.c",
+        "bindings/bridge/tests/test_bridge_sheet.c",
         "examples/native_starter/test_app.c",
         "tests/web/test_browser.py"
       ],
@@ -8764,6 +8765,18 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C edge, thickness and motion options",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "docs/SURFACES.md"
+          ],
+          "limitations": [
+            "Configure between closed lifetimes. Retained C reuses the existing Surface close result and shared event queue. Dedicated language-builder options, part styling and physical accessibility acceptance remain open."
+          ]
+        },
         {
           "name": "edge placement and transition",
           "status": "tested",

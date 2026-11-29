@@ -37,6 +37,48 @@ Set `options.sheet_animation_seconds = 0.22f` to slide a sheet in and out from i
 
 With animation enabled, closing keeps the modal mounted during its exit and consumes input events. Focus returns to the trigger, `on_close` fires, and a result becomes available only when the exit completes. `state.sheet_closing` exposes this phase to application composition. Calling open during exit reverses toward the open position. Pass `options.reduced_motion = true` to snap directly to the destination; changing it during exit completes the close in the next submitted frame. Duration is finite, positive and capped at ten seconds; invalid values disable animation. Dialog/AlertDialog/Popover behavior remains immediate.
 
+### Configure a retained Sheet in C
+
+Create a `CUI_BRIDGE_SHEET` with normal child controls. Configure it while
+closed, then call `cui_bridge_set_open(app, sheet, 1)` from the owner's action.
+
+```c
+const cui_bridge_sheet_config_v1 drawer = {
+    .edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+    .thickness = 300,
+    .animation_seconds = .2f,
+};
+cui_bridge_status status =
+    cui_bridge_sheet_configure_v1(app, sheet, sizeof drawer, &drawer);
+```
+
+Thickness is width on the left and right edges and height on the top and
+bottom edges. The viewport limits the actual thickness. Zero uses the default
+350-pixel width or 260-pixel height. Use the flags for a fixed-size drawer, a
+custom close control, separate Escape and outside-dismiss policies, or
+app-selected reduced motion. The bridge copies the options. Passing zero
+and `NULL` restores the default immediate left-edge Sheet. Successful
+configuration or reset discards the previous drag size.
+
+Use `cui_bridge_set_open(app, sheet, 0)` to request close. `get_open` remains
+true through any exit animation. Poll `CUI_BRIDGE_EVENT_CLOSE` with
+`cui_bridge_poll_event_ex` after a step to observe the completed close. The
+queued result has the usual `CUI_BRIDGE_SURFACE_*` value. The extended options
+are available in retained C. The five language builders support their
+existing default Sheet and queued Close result.
+
+The [workspace drawer](../bindings/bridge/examples/sheet_drawer.c) opens from
+a Button and saves a checkbox preference through an Apply action. Build and
+run its headless interaction check from the repository root.
+
+```sh
+cmake --build build --target bridge_sheet_drawer_example
+python scripts/test_local.py --build-dir build -R '^bridge_sheet_drawer_example$'
+```
+
+To use the interactive app, build with SDL bridge support and run
+`./build/bridge_sheet_drawer_example --native /path/to/font.ttf`.
+
 AlertDialog with unspecified/nonpositive finite height fits its measured title,
 wrapped description and action row plus theme padding. The first frame measures
 content; the next invalidated frame settles its height. Viewport margins still

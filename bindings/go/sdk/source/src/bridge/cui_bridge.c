@@ -1383,6 +1383,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->popover_style = NULL;
     free(node->dialog);
     node->dialog = NULL;
+    free(node->sheet);
+    node->sheet = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -2647,7 +2649,7 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
-    if (node->popover || node->dialog) {
+    if (node->popover || node->dialog || node->sheet) {
         const cui_overlay *overlay = &node->surface_state.overlay;
         if (overlay->open && cui_focus_within(app->ui, overlay->id)) {
             (void)cui_focus_restore(app->ui, overlay->trigger);
@@ -5194,6 +5196,10 @@ cui_bridge_status cui_bridge_set_open(cui_bridge_app *app, cui_bridge_node handl
                 return cui_dialog_open_v1(app->ui, &node->dialog->layout, 0)
                            ? CUI_BRIDGE_OK
                            : CUI_BRIDGE_CORE_ERROR;
+            if (node->sheet && !opening && !node->surface_state.sheet_closing) {
+                node->surface_state.pending_close = CUI_SURFACE_NONE;
+                return CUI_BRIDGE_OK;
+            }
             cui_surface_open(app->ui, &node->surface_state, node->popover ? anchor->id : 0);
             if (opening)
                 node->popover_focus_pending =
@@ -5442,6 +5448,49 @@ cui_bridge_status cui_bridge_dialog_set_action_v1(cui_bridge_app *app, cui_bridg
     if (action > CUI_BRIDGE_DIALOG_ACTION_CLOSE_V1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->dialog_action = (uint8_t)action;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_sheet_config_v1) == 16 &&
+                   offsetof(cui_bridge_sheet_config_v1, thickness) == 8,
+               "Sheet config V1 ABI");
+_Static_assert((int)CUI_BRIDGE_SHEET_LEFT_V1 == (int)CUI_SHEET_LEFT &&
+                   (int)CUI_BRIDGE_SHEET_RIGHT_V1 == (int)CUI_SHEET_RIGHT &&
+                   (int)CUI_BRIDGE_SHEET_TOP_V1 == (int)CUI_SHEET_TOP &&
+                   (int)CUI_BRIDGE_SHEET_BOTTOM_V1 == (int)CUI_SHEET_BOTTOM,
+               "Sheet edge mapping");
+
+cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                uint32_t size,
+                                                const cui_bridge_sheet_config_v1 *config) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SHEET || node->surface_state.overlay.open)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!config && size == 0) {
+        free(node->sheet);
+        node->sheet = NULL;
+    } else {
+        const uint32_t flags = CUI_BRIDGE_SHEET_NO_RESIZE_V1 | CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 |
+                               CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 |
+                               CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 |
+                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1;
+        if (!config || size != sizeof *config || (config->flags & ~flags) ||
+            config->edge > CUI_BRIDGE_SHEET_BOTTOM_V1 ||
+            !(config->thickness >= 0 && config->thickness <= 4096) ||
+            !(config->animation_seconds >= 0 && config->animation_seconds <= 10))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!node->sheet) {
+            node->sheet = malloc(sizeof *node->sheet);
+            if (!node->sheet)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *node->sheet = *config;
+    }
+    node->surface_state.sheet_size = 0;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -11204,6 +11253,18 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_surface_state *state = &node->surface_state;
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
                                    .scrollbar_style = node->scrollbar_style};
+    if (node->sheet) {
+        const cui_bridge_sheet_config_v1 *sheet = node->sheet;
+        options.edge = (cui_sheet_edge)sheet->edge;
+        options.width = sheet->thickness;
+        options.height = sheet->thickness;
+        options.sheet_animation_seconds = sheet->animation_seconds;
+        options.no_sheet_resize = (sheet->flags & CUI_BRIDGE_SHEET_NO_RESIZE_V1) != 0;
+        options.hide_close = (sheet->flags & CUI_BRIDGE_SHEET_HIDE_CLOSE_V1) != 0;
+        options.no_escape_dismiss = (sheet->flags & CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1) != 0;
+        options.no_outside_dismiss = (sheet->flags & CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1) != 0;
+        options.reduced_motion = (sheet->flags & CUI_BRIDGE_SHEET_REDUCED_MOTION_V1) != 0;
+    }
     cui_str title = cui_string(node->text), detail = cui_string(node->detail);
     cui_bridge_node_record *anchor = bridge_node(app, node->anchor);
     const cui_bridge_popover_config_v1 *config = node->popover ? &node->popover->config : NULL;

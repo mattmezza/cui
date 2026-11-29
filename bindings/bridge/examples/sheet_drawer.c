@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node trigger, sheet, setting, apply, feedback;
+    uint32_t compact;
+    bool saved;
+} workspace;
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key, const char *text) {
+    cui_bridge_node node;
+    require(cui_bridge_node_create(app, parent, kind, key, &node));
+    if (text)
+        require(cui_bridge_set_text(app, node, text));
+    return node;
+}
+
+static cui_bridge_status after_step(void *user) {
+    workspace *w = user;
+    cui_bridge_event_ex event;
+    char text[1];
+    uint32_t required;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_event_ex(w->app, &event, text, sizeof text, &required)) ==
+           CUI_BRIDGE_OK) {
+        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->trigger.slot) {
+            w->saved = false;
+            require(cui_bridge_set_checked(w->app, w->setting, w->compact));
+            require(cui_bridge_set_open(w->app, w->sheet, 1));
+        } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->apply.slot) {
+            require(cui_bridge_get_checked(w->app, w->setting, &w->compact));
+            w->saved = true;
+            require(cui_bridge_set_open(w->app, w->sheet, 0));
+        } else if (event.type == CUI_BRIDGE_EVENT_CLOSE && event.node.slot == w->sheet.slot) {
+            require(cui_bridge_set_text(w->app, w->feedback,
+                                        w->compact ? "Compact view enabled" : "Comfortable view"));
+        }
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static void click(workspace *w, cui_bridge_node node) {
+    cui_bridge_rect box;
+    require(cui_bridge_node_bounds(w->app, node, &box));
+    float x = box.x + box.width * .5f, y = box.y + box.height * .5f;
+    require(cui_bridge_queue_pointer(w->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    require(cui_bridge_queue_pointer(w->app, CUI_BRIDGE_POINTER_UP, x, y));
+    require(cui_bridge_step(w->app, .016f));
+    require(after_step(w));
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .backend =
+                                            font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                        .title_utf8 = "Workspace appearance",
+                                        .font_path_utf8 = font,
+                                        .width = 720,
+                                        .height = 460};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    require(status);
+    workspace w = {.app = app};
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
+    require(cui_bridge_set_root_padding(app, root, 24));
+    add(app, root, CUI_BRIDGE_LABEL, "title", "Activity workspace");
+    w.feedback = add(app, root, CUI_BRIDGE_LABEL, "feedback", "Comfortable view");
+    w.trigger = add(app, root, CUI_BRIDGE_BUTTON, "appearance", "Appearance");
+    w.sheet = add(app, root, CUI_BRIDGE_SHEET, "drawer", "View preferences");
+    const cui_bridge_sheet_config_v1 drawer = {
+        .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 300, .animation_seconds = .2f};
+    require(cui_bridge_sheet_configure_v1(app, w.sheet, sizeof drawer, &drawer));
+    w.setting = add(app, w.sheet, CUI_BRIDGE_CHECKBOX, "compact", "Use compact view");
+    w.apply = add(app, w.sheet, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
+
+    if (font) {
+        require(cui_bridge_run(app, after_step, &w));
+    } else {
+        require(cui_bridge_step(app, .016f));
+        click(&w, w.trigger);
+        require(cui_bridge_step(app, .25f));
+        click(&w, w.setting);
+        click(&w, w.apply);
+        require(cui_bridge_step(app, .016f));
+        require(cui_bridge_step(app, .25f));
+        require(after_step(&w));
+        uint32_t open;
+        require(cui_bridge_get_open(app, w.sheet, &open));
+        if (!w.saved || !w.compact || open) {
+            cui_bridge_destroy(app);
+            return EXIT_FAILURE;
+        }
+    }
+    cui_bridge_destroy(app);
+    return EXIT_SUCCESS;
+}

@@ -2525,18 +2525,20 @@
         "cui_surface_begin",
         "cui_surface_end",
         "cui_surface_take_result",
-        "cui_surface_begin_events"
+        "cui_surface_begin_events",
+        "cui_bridge_sheet_configure_v1"
       ],
       "state_types": [
         "cui_surface_state"
       ],
       "state_ownership": "Caller retains cui_surface_state and child form/application data.",
-      "interaction": "cui_surface_decision_fn may veto close; cui_surface_closed_fn observes close; take_result consumes the decision.",
-      "usage": "Initialize the appropriate surface kind, open from an action, and pair end only when begin succeeds. Consume result once.",
+      "interaction": "cui_surface_decision_fn may veto close; cui_surface_closed_fn and retained C's queued Close observe completion, including exit motion. take_result consumes the immediate result.",
+      "usage": "Initialize the Sheet state, open from an action, and pair end only when begin succeeds. In retained C, configure edge, thickness and motion with cui_bridge_sheet_configure_v1 while the Sheet is closed. Use normal retained children and poll the completed Close through the existing extended event queue.",
       "docs": [
         "docs/SURFACES.md",
         "docs/SURFACE_EVENTS.md",
-        "docs/NATIVE_APP_STARTER.md"
+        "docs/NATIVE_APP_STARTER.md",
+        "docs/BRIDGE_COMPONENTS.md"
       ],
       "callback_symbols": [
         "cui_surface_decision_fn",
@@ -2547,7 +2549,8 @@
       "public_header": "include/cui/cui_surface.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_surface_events.h"
+        "include/cui/cui_surface_events.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {

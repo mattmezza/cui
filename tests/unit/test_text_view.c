@@ -1558,6 +1558,170 @@ static void test_callback_contracts(void) {
     assert(cui_last_error(ui) == CUI_OK && c.links == 1 && c.opens == 1);
     cui_destroy(ui);
 }
+typedef struct {
+    cui_context *ui;
+    const callback_contract *legacy;
+    unsigned count;
+    cui_text_view_link_event events[8];
+    char uris[8][64];
+} link_observations;
+static void observe_link(const cui_text_view_link_event *event, void *user) {
+    link_observations *seen = user;
+    unsigned at = seen->count++;
+    assert(at < sizeof seen->events / sizeof *seen->events);
+    assert(event->metadata.kind == CUI_COMPONENT_EVENT_ACTIVATE && event->metadata.target == 77);
+    assert(event->metadata.frame_sequence == cui_frame_sequence(seen->ui));
+    assert((event->metadata.flags & (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                                     CUI_COMPONENT_EVENT_HAS_SOURCE)) ==
+           (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+            CUI_COMPONENT_EVENT_HAS_SOURCE));
+    if (seen->legacy) {
+        assert(seen->legacy->links == at + 1 && seen->legacy->index == event->metadata.event_index);
+        assert(cui_event_consumed(seen->ui, event->metadata.event_index));
+    } else {
+        assert(!cui_event_consumed(seen->ui, event->metadata.event_index));
+    }
+    seen->events[at] = *event;
+    assert(cui_component_event_copy_utf8(event->uri, CUI_TEXT_VIEW_BYTE_LIMIT - 1, seen->uris[at],
+                                         sizeof seen->uris[at],
+                                         &seen->events[at].uri) == CUI_COMPONENT_EVENT_COPY_OK);
+}
+static void link_frame(fixture *f, cui_text_view_options o, link_observations *seen,
+                       cui_box parent) {
+    cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(seen->ui, 400, 300, .016f));
+    cui_begin_box(seen->ui, 999, parent);
+    assert(cui_text_view_with_link_events(seen->ui, 77, &theme, &f->state, o,
+                                          (cui_text_view_link_handler){observe_link, seen}));
+    cui_end_box(seen->ui);
+    cui_end_frame(seen->ui);
+    assert(cui_last_error(seen->ui) == CUI_OK);
+}
+static void link_pointer(cui_context *ui, cui_rect bounds, cui_event_type type,
+                         cui_pointer_button button) {
+    assert(cui_queue_event(ui, (cui_event){.type = type,
+                                           .x = bounds.x + 2,
+                                           .y = bounds.y + 2,
+                                           .pointer_button = button,
+                                           .pointer_id = 12,
+                                           .pointer_device = 9,
+                                           .click_count = 1}));
+}
+static void test_link_events(void) {
+    static fixture f;
+    setup(&f, CUI_TEXT_VIEW_MARKDOWN);
+    const char *document = "[First](https://x.test?a=1&amp;b=2) [Second](https://y.test)";
+    assert(cui_text_view_set_text(&f.state, text(document)) == CUI_TEXT_VIEW_OK);
+    cui_context *ui = cui_create((cui_config){.max_elements = 512});
+    assert(ui);
+    callback_contract legacy = {.fixture = &f, .ui = ui};
+    link_observations seen = {.ui = ui, .legacy = &legacy};
+    cui_text_view_options o = cui_text_view_default();
+    o.width = 230;
+    o.on_link = contract_link;
+    o.link_user = &legacy;
+    const cui_box active = {0};
+    link_frame(&f, o, &seen, active);
+
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    cui_id links[2] = {0};
+    size_t n = 0;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].role == CUI_ROLE_LINK) {
+            assert(n < 2);
+            links[n++] = semantics[i].id;
+        }
+    assert(n == 2);
+    cui_rect first = cui_bounds(ui, links[0]), second = cui_bounds(ui, links[1]);
+    link_pointer(ui, first, CUI_EVENT_POINTER_DOWN, CUI_POINTER_PRIMARY);
+    link_pointer(ui, first, CUI_EVENT_POINTER_UP, CUI_POINTER_PRIMARY);
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 1 && legacy.links == 1);
+    cui_text_view_link_event primary = seen.events[0];
+    assert(primary.link == links[0] && primary.metadata.activation.target == links[0]);
+    assert(primary.metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER && !primary.secondary);
+    assert(primary.metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+    assert(primary.metadata.activation.has_press && primary.metadata.activation.has_release);
+    assert(primary.metadata.activation.release.device == 9 &&
+           primary.metadata.activation.release.click_count == 1);
+    assert(primary.source_uri.begin == 8 &&
+           !memcmp(document + primary.source_uri.begin, "https://", 8));
+
+    cui_focus(ui, links[0]);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ENTER}));
+    assert(cui_queue_accessibility_action(ui, links[0], CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(ui, links[0], CUI_ACCESSIBILITY_ACTIVATE));
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 4 && legacy.links == 4);
+    assert(seen.events[1].metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(seen.events[1].metadata.activation.key == CUI_KEY_ENTER);
+    for (unsigned i = 2; i < 4; ++i) {
+        assert(seen.events[i].metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+        assert(seen.events[i].metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+        assert(seen.events[i].metadata.activation.event_type == CUI_EVENT_ACCESSIBILITY_ACTION);
+        assert(seen.events[i].metadata.event_index == i - 1);
+    }
+
+    o.on_link = NULL;
+    seen.legacy = NULL;
+    assert(cui_queue_accessibility_action(ui, links[0], CUI_ACCESSIBILITY_ACTIVATE));
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 5 && !cui_event_consumed(ui, 0));
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 5);
+
+    /* Earlier press is displaced even when the newly pressed link paints later. */
+    link_pointer(ui, first, CUI_EVENT_POINTER_DOWN, CUI_POINTER_SECONDARY);
+    link_frame(&f, o, &seen, active);
+    assert(f.state.secondary_link == links[0]);
+    link_pointer(ui, second, CUI_EVENT_POINTER_DOWN, CUI_POINTER_SECONDARY);
+    link_pointer(ui, first, CUI_EVENT_POINTER_UP, CUI_POINTER_SECONDARY);
+    link_pointer(ui, second, CUI_EVENT_POINTER_UP, CUI_POINTER_SECONDARY);
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 5 && !f.state.secondary_link);
+    link_pointer(ui, second, CUI_EVENT_POINTER_DOWN, CUI_POINTER_SECONDARY);
+    link_pointer(ui, second, CUI_EVENT_POINTER_UP, CUI_POINTER_SECONDARY);
+    link_frame(&f, o, &seen, active);
+    assert(seen.count == 6 && !cui_event_consumed(ui, 1));
+    const cui_text_view_link_event secondary = seen.events[5];
+    assert(secondary.link == links[1] && secondary.secondary);
+    assert(secondary.metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(!(secondary.metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    assert(secondary.secondary_release.button == CUI_POINTER_SECONDARY &&
+           secondary.secondary_release.x == second.x + 2 &&
+           secondary.secondary_release.device == 9 && secondary.secondary_release.contact == 12);
+
+    for (unsigned off = 0; off < 6; ++off) {
+        link_pointer(ui, first, CUI_EVENT_POINTER_DOWN, CUI_POINTER_SECONDARY);
+        link_frame(&f, o, &seen, active);
+        assert(f.state.secondary_link == links[0]);
+        if (off == 0) {
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_CANCEL}));
+        } else if (off == 1) {
+            assert(cui_begin_frame(ui, 400, 300, .016f));
+            cui_end_frame(ui);
+        } else if (off == 2) {
+            assert(cui_text_view_set_text(&f.state, text("[First](https://z.test) [Second](x)")) ==
+                   CUI_TEXT_VIEW_OK);
+            assert(!f.state.secondary_link);
+            assert(cui_text_view_set_text(&f.state, text(document)) == CUI_TEXT_VIEW_OK);
+        } else {
+            o.disabled = off == 3;
+            link_frame(&f, o, &seen, (cui_box){.inert = off == 4, .layout_only = off == 5});
+            o.disabled = false;
+            assert(!f.state.secondary_link);
+        }
+        link_frame(&f, o, &seen, active);
+        link_pointer(ui, first, CUI_EVENT_POINTER_UP, CUI_POINTER_SECONDARY);
+        link_frame(&f, o, &seen, active);
+        assert(seen.count == 6 && !f.state.secondary_link);
+    }
+    assert(cui_text_view_set_text(&f.state, text("Removed")) == CUI_TEXT_VIEW_OK);
+    cui_destroy(ui);
+    assert(!strcmp(primary.uri.data, "https://x.test?a=1&b=2"));
+    assert(!strcmp(secondary.uri.data, "https://y.test"));
+}
 static void test_styled_stream_motion(void) {
     static fixture f;
     setup(&f, CUI_TEXT_VIEW_PLAIN);
@@ -3408,6 +3572,7 @@ int main(void) {
     test_reverse_inline_image_selection();
     test_image_metric_paint();
     test_callback_contracts();
+    test_link_events();
     test_links_and_images();
     test_theme_scroll_and_reveal();
     test_action_composition();

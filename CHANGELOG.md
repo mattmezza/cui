@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Immediate C TextView observes link activation by pointer, keyboard and
+  accessibility. Secondary release also has typed evidence. The gallery
+  displays the activation source. Cancelled or withdrawn links drop pending
+  secondary input.
+
 - C Notification reports built-in card, action and Close activations with
   available input evidence. Base can report recognized system responses.
   Base, Styled and Root distinguish explicit dismissal and timeout on

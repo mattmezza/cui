@@ -1259,11 +1259,11 @@ API: `cui_table_begin`, `cui_table_begin_row_ex`, `cui_table_begin_row_checked`,
 
 **State:** Caller retains state and all source/rendered/layout workspace buffers.
 
-**Interaction:** on_link/open_url handle link interaction; image resolves resources; other content/measurement hooks compose or paint.
+**Interaction:** cui_text_view_link_fn observes admitted link activations with input evidence. on_link/open_url keep their original navigation contracts. on_reveal requests host scrolling in Fit mode.
 
-**Usage:** Initialize bounded workspace, set text on changes, then submit each frame. Decoded link URLs are borrowed only during callbacks: copy for deferred use.
+**Usage:** Initialize bounded workspace, set text on changes, then submit each frame. Copy the callback-borrowed URI into bounded storage for deferred use.
 
-API: `cui_text_view_init`, `cui_text_view_set_text`, `cui_text_view`. [Public header](../include/cui/cui_text_view.h); [guide](TEXT_VIEW.md).
+API: `cui_text_view_init`, `cui_text_view_set_text`, `cui_text_view`, `cui_text_view_with_link_events`. [Public header](../include/cui/cui_text_view.h); [guide](TEXT_VIEW.md).
 
 ## Core layout constraints
 

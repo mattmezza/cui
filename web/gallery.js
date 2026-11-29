@@ -962,7 +962,34 @@ if (options.logical_height > 0)
     options.line_width = 2.0f * options.height / options.logical_height;
 cui_chart_render_animated(ui, &state, &options);
 cui_chart(ui, id, &state, &options, cui_string("Activity"));`,
- TextView:'cui_text_view_init(&state, workspace, CUI_TEXT_VIEW_MARKDOWN);\ncui_text_view_set_text(&state, markdown);\ncui_text_view(ui, id, &theme, &state, options);',
+ TextView:`#include "cui/cui_text_view.h"
+
+typedef struct {
+    char uri[256];
+    cui_component_event_metadata input;
+    bool pending, copy_failed;
+} link_action;
+
+static void save_link(const cui_text_view_link_event *event, void *user) {
+    link_action *action = user;
+    cui_str copy;
+    action->copy_failed = cui_component_event_copy_utf8(
+        event->uri, CUI_TEXT_VIEW_BYTE_LIMIT - 1,
+        action->uri, sizeof action->uri, &copy) != CUI_COMPONENT_EVENT_COPY_OK;
+    if (!action->copy_failed) {
+        action->pending = true;
+        action->input = event->metadata;
+    }
+}
+
+/* Call once per frame. Initialize state and bounded workspace at startup.
+   The host can validate and use the last saved URI after the frame. */
+bool show_notes(cui_context *ui, cui_id id, const cui_theme *theme,
+                cui_text_view_state *state, link_action *action) {
+    return cui_text_view_with_link_events(ui, id, theme, state,
+        cui_text_view_default(),
+        (cui_text_view_link_handler){.fn = save_link, .user = action});
+}`,
  Video:`/* The host owns decoding, playback and frame lifetime. */
 cui_video_surface_options surface = {
     .geometry = {.width = 320, .height = 180, .fit = CUI_IMAGE_CONTAIN},
@@ -1636,11 +1663,11 @@ function syncSemantics(){
   const orderedFocus=f(0)===timeInputRole||role==='spinbutton';
   const activeMirror=role==='spinbutton'&&secureInput.element?.dataset.cuiSemanticId===id;
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
-  const dropdownLink=selected.name==='DropdownButton'&&role==='link';
+  const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
   const treeControl=['Tree','Sidebar'].includes(selected.name)&&(role==='treeitem'||role==='button');
   const tableControl=(selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if((orderedFocus&&!activeMirror||choiceRow||dropdownLink||treeControl||tableControl)&&f(38)){
+  if((orderedFocus&&!activeMirror||choiceRow||componentLink||treeControl||tableControl)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
@@ -1659,7 +1686,7 @@ function syncSemantics(){
   }
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
-   if(choiceRow||dropdownLink||treeControl||tableControl||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
+   if(choiceRow||componentLink||treeControl||tableControl||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
     if(el.isConnected&&wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }

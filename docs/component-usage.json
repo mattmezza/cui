@@ -3044,19 +3044,21 @@
       "api_symbols": [
         "cui_text_view_init",
         "cui_text_view_set_text",
-        "cui_text_view"
+        "cui_text_view",
+        "cui_text_view_with_link_events"
       ],
       "state_types": [
         "cui_text_view_state",
         "cui_text_view_workspace"
       ],
       "state_ownership": "Caller retains state and all source/rendered/layout workspace buffers.",
-      "interaction": "on_link/open_url handle link interaction; image resolves resources; other content/measurement hooks compose or paint.",
-      "usage": "Initialize bounded workspace, set text on changes, then submit each frame. Decoded link URLs are borrowed only during callbacks: copy for deferred use.",
+      "interaction": "cui_text_view_link_fn observes admitted link activations with input evidence. on_link/open_url keep their original navigation contracts. on_reveal requests host scrolling in Fit mode.",
+      "usage": "Initialize bounded workspace, set text on changes, then submit each frame. Copy the callback-borrowed URI into bounded storage for deferred use.",
       "docs": [
         "docs/TEXT_VIEW.md"
       ],
       "callback_symbols": [
+        "cui_text_view_link_fn",
         "on_link",
         "open_url",
         "image",

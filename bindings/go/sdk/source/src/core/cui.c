@@ -927,6 +927,13 @@ static bool cui_core_previous_allowed(const cui_context *ui, size_t i) {
     return cui_core_scope_contains(ui->previous_focus_scopes, ui->previous_semantic_scopes[i],
                                    ui->previous_top_modal);
 }
+bool cui_core_previous_pointer_region(const cui_context *ui, cui_id id) {
+    for (size_t i = 0; i < ui->previous_count; ++i)
+        if (ui->previous[i].id == id)
+            return !ui->previous[i].disabled && cui_core_previous_allowed(ui, i) &&
+                   ui->previous_hits[i].w > 0 && ui->previous_hits[i].h > 0;
+    return false;
+}
 static cui_id cui_core_pointer_focus_target(cui_context *ui, size_t index) {
     const cui_semantic *s = &ui->previous[index];
     if (s->disabled || s->details.no_pointer_focus)

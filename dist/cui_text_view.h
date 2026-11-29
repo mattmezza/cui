@@ -3,6 +3,7 @@
 #ifndef CUI_TEXT_VIEW_H
 #define CUI_TEXT_VIEW_H
 #include "cui.h"
+#include "cui_component_events.h"
 #include "cui_platform.h"
 #include "cui_scroll.h"
 #include "cui_theme.h"
@@ -291,6 +292,25 @@ bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
  * touch handles and complete CommonMark/HTML5 parsing are tracked separately. */
 bool cui_text_view(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                    cui_text_view_options);
+typedef struct {
+    cui_component_event_metadata metadata; /* Target is the TextView mount ID. */
+    cui_id link; /* The submitted fragment, also the target of a Core snapshot. */
+    cui_text_view_range source_uri; /* Byte offsets in this revision of the document. */
+    cui_str uri;                    /* Decoded UTF-8, callback-borrowed. */
+    bool secondary;
+    cui_pointer_activation_sample secondary_release; /* Valid only when secondary is true. */
+} cui_text_view_link_event;
+typedef void (*cui_text_view_link_fn)(const cui_text_view_link_event *, void *user);
+typedef struct {
+    cui_text_view_link_fn fn;
+    void *user;
+} cui_text_view_link_handler;
+/* Synchronous activation observer after any legacy hook and its consumption.
+ * Handler/user are borrowed for submission. Copy the URI with the UTF-8 copy helper
+ * before returning for deferred use. With no legacy hook the observer does not
+ * consume input or open a URL. Selection and on_reveal use their existing APIs. */
+bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
+                                    cui_text_view_options, cui_text_view_link_handler);
 #ifdef __cplusplus
 }
 #endif
@@ -1917,6 +1937,7 @@ cui_text_view_error cui_text_view_set_text(cui_text_view_state *s, cui_str input
     s->span_count = actual.spans;
     s->block_count = actual.blocks;
     s->glyph_count = 0;
+    s->secondary_link = 0;
     s->selection_projected = s->selection_override = s->multi_click_release = false;
     s->workspace.rendered[s->text_length] = 0;
     cui_text_view_finish_fade(s);
@@ -3439,6 +3460,20 @@ cui_text_view_error cui_text_view_selection_copy(const cui_text_view_selection *
 /* src/components/cui_text_view.c */
 /* SPDX-License-Identifier: MIT */
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_LAYOUT_BOUNDS_INTERNAL_H
+#define CUI_LAYOUT_BOUNDS_INTERNAL_H
+
+/* Final named box from the latest successful layout only. The box need not
+ * have semantics. Missing, inert and layout-only boxes produce no bounds. */
+bool cui_core_completed_box_bounds(cui_context *, cui_id, cui_rect *);
+/* Opt the current clipped box's descendants into geometry-based omission.
+ * Stops at this box's clip so ancestor scroll reveal keeps its normal policy. */
+void cui_core_clip_semantic_descendants(cui_context *, cui_id);
+/* A live, enabled, clipped pointer region in the preceding input snapshot. */
+bool cui_core_previous_pointer_region(const cui_context *, cui_id);
+#endif
+
 
 #include <math.h>
 #include <string.h>
@@ -3894,26 +3929,81 @@ static void cui_text_view_quad(cui_context *ui, cui_id id, cui_rect r, cui_color
     cui_begin_absolute_box(ui, id, (cui_box){.background = color}, r);
     cui_end_box(ui);
 }
-static void cui_text_view_link(cui_context *ui, cui_id id, cui_text_view_state *s,
-                               cui_text_view_range uri, bool activated, cui_text_view_options o) {
+typedef struct {
+    cui_text_view_link_handler handler;
+    cui_id previous_secondary, next_secondary;
+} cui_text_view_link_dispatch;
+static bool cui_text_view_secondary(cui_id *captured, cui_id link, cui_id target,
+                                    const cui_event *e) {
+    if (e->type == CUI_EVENT_CANCEL) {
+        *captured = 0;
+    } else if (e->pointer_button == CUI_POINTER_SECONDARY) {
+        if (e->type == CUI_EVENT_POINTER_DOWN)
+            *captured = target;
+        else if (e->type == CUI_EVENT_POINTER_UP) {
+            bool same_link = *captured == link && target == link;
+            *captured = 0;
+            return same_link;
+        }
+    }
+    return false;
+}
+static bool cui_text_view_link_evidence(cui_context *ui, cui_id owner, cui_id link, size_t index,
+                                        const cui_event *e, bool secondary,
+                                        cui_text_view_link_event *out) {
+    if (secondary) {
+        if (!cui_component_event_init(&out->metadata, CUI_COMPONENT_EVENT_ACTIVATE, owner,
+                                      CUI_COMPONENT_EVENT_SOURCE_POINTER) ||
+            !cui_component_event_set_frame_index(&out->metadata, cui_frame_sequence(ui), index))
+            return false;
+        out->secondary = true;
+        out->secondary_release = (cui_pointer_activation_sample){.x = e->x,
+                                                                 .y = e->y,
+                                                                 .modifiers = e->modifiers,
+                                                                 .click_count = e->click_count,
+                                                                 .type = e->pointer_type,
+                                                                 .button = e->pointer_button,
+                                                                 .contact = e->pointer_id,
+                                                                 .device = e->pointer_device};
+        return true;
+    }
+    cui_activation_snapshot snapshot;
+    if (!cui_event_activation_snapshot(ui, index, &snapshot) || snapshot.target != link ||
+        !cui_component_event_from_activation(&out->metadata, CUI_COMPONENT_EVENT_ACTIVATE,
+                                             &snapshot))
+        return false;
+    out->metadata.target = owner;
+    return true;
+}
+static void cui_text_view_link(cui_context *ui, cui_id owner, cui_id id,
+                               const cui_text_view_state *s, cui_text_view_range uri,
+                               bool activated, cui_text_view_options o,
+                               cui_text_view_link_dispatch *dispatch) {
+    if (!dispatch || !cui_pointer_scope_allowed(ui, owner))
+        return;
     size_t count;
     const cui_event *events = cui_frame_events(ui, &count);
+    cui_id captured = dispatch->previous_secondary;
     char decoded[CUI_TEXT_VIEW_BYTE_LIMIT];
     cui_str url = {0};
     for (size_t i = 0; i < count; ++i) {
-        if (cui_event_consumed(ui, i))
-            continue;
         const cui_event *e = &events[i];
-        bool click = activated && cui_event_activation(ui, i) == id;
-        if (e->type == CUI_EVENT_POINTER_DOWN && e->pointer_button == CUI_POINTER_SECONDARY &&
-            cui_event_target(ui, i) == id)
-            s->secondary_link = id;
-        if (e->type == CUI_EVENT_POINTER_UP && e->pointer_button == CUI_POINTER_SECONDARY &&
-            s->secondary_link == id) {
-            s->secondary_link = 0;
-            click = cui_event_target(ui, i) == id;
-        }
-        if (!click)
+        bool consumed = cui_event_consumed(ui, i);
+        /* A down on another fragment replaces the capture. Even a consumed up
+         * or cancel ends it. Only the link currently being submitted can fire. */
+        cui_id target = 0;
+        if (!consumed && e->pointer_button == CUI_POINTER_SECONDARY &&
+            (e->type == CUI_EVENT_POINTER_DOWN || e->type == CUI_EVENT_POINTER_UP) &&
+            cui_event_target(ui, i) == id && cui_event_within_scope(ui, i, owner))
+            target = id;
+        bool secondary = cui_text_view_secondary(&captured, id, target, e);
+        if (consumed || (!secondary && (!activated || cui_event_activation(ui, i) != id)))
+            continue;
+        cui_text_view_link_event event = {.link = id, .source_uri = uri};
+        bool observe = dispatch->handler.fn &&
+                       cui_text_view_link_evidence(ui, owner, id, i, e, secondary, &event);
+        bool open = o.open_url && e->pointer_button == CUI_POINTER_PRIMARY;
+        if (!observe && !o.on_link && !open)
             continue;
         if (!url.data) {
             size_t length;
@@ -3925,11 +4015,17 @@ static void cui_text_view_link(cui_context *ui, cui_id id, cui_text_view_state *
         if (o.on_link) {
             o.on_link(url, e, o.link_user);
             (void)cui_consume_event(ui, i);
-        } else if (o.open_url && e->pointer_button == CUI_POINTER_PRIMARY) {
+        } else if (open) {
             (void)o.open_url(url, o.link_user);
             (void)cui_consume_event(ui, i);
         }
+        if (observe) {
+            event.uri = url;
+            dispatch->handler.fn(&event, dispatch->handler.user);
+        }
     }
+    if (captured == id)
+        dispatch->next_secondary = id;
 }
 static void cui_text_view_paint_list_prefix(cui_context *ui, cui_id part,
                                             const cui_text_view_block *b, cui_rect r,
@@ -3966,7 +4062,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
                                       cui_text_view_state *s, cui_text_view_style style,
                                       cui_text_view_options o, float viewport, size_t begin,
                                       size_t finish, float origin_x, float origin_y,
-                                      bool actions_only) {
+                                      bool actions_only, cui_text_view_link_dispatch *dispatch) {
     float scroll = o.scrollable ? s->scroll.y : 0;
     for (size_t i = begin; i < finish; ++i) {
         cui_text_view_block *b = &s->workspace.blocks[i];
@@ -4078,7 +4174,7 @@ static void cui_text_view_paint_range(cui_context *ui, cui_id id, const cui_them
         cui_set_semantic_details(ui, link_id, (cui_semantic_details){.cursor = CUI_CURSOR_POINTER});
         cui_begin_absolute_box(ui, link_id, (cui_box){0}, r);
         cui_end_box(ui);
-        cui_text_view_link(ui, link_id, s, span->link, interaction.activated, o);
+        cui_text_view_link(ui, id, link_id, s, span->link, interaction.activated, o, dispatch);
         if (cell)
             cui_end_box(ui);
         i = end;
@@ -4228,7 +4324,8 @@ static cui_id cui_text_view_table_scroll_id(cui_id id, size_t first) {
 }
 static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_text_view_state *s, cui_text_view_style style,
-                                cui_text_view_options o, float viewport) {
+                                cui_text_view_options o, float viewport,
+                                cui_text_view_link_dispatch *dispatch) {
     for (size_t i = 0; i < s->block_count; ++i) {
         const cui_text_view_block *block = &s->workspace.blocks[i];
         if (block->kind != CUI_TEXT_VIEW_TABLE_CELL || !block->list_item)
@@ -4240,7 +4337,7 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
     }
     if (o.table_mode == CUI_TEXT_VIEW_TABLE_WRAP) {
         cui_text_view_paint_range(ui, id, theme, s, style, o, viewport, 0, s->block_count, 0, 0,
-                                  false);
+                                  false, dispatch);
         return;
     }
     for (size_t first = 0; first < s->block_count;) {
@@ -4253,8 +4350,8 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
                       : s->workspace.blocks[end].kind != CUI_TEXT_VIEW_TABLE_CELL))
             ++end;
         if (!table) {
-            cui_text_view_paint_range(ui, id, theme, s, style, o, viewport, first, end, 0, 0,
-                                      false);
+            cui_text_view_paint_range(ui, id, theme, s, style, o, viewport, first, end, 0, 0, false,
+                                      dispatch);
         } else {
             cui_rect frame = block->table_frame;
             cui_id scroll_id = cui_text_view_table_scroll_id(id, first);
@@ -4293,7 +4390,7 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
                 cui_text_view_options body = o;
                 body.table_actions = NULL;
                 cui_text_view_paint_range(ui, id, theme, s, style, body, viewport, first, end,
-                                          frame.x + 1, frame.y + 1, false);
+                                          frame.x + 1, frame.y + 1, false, dispatch);
                 cui_base_scrollable_finish(ui, scroll_id, &block->table_scroll, scroll);
                 cui_set_box_scroll_offset(ui, scroll_id ^ UINT64_C(0x75b21b4d3cba0f89),
                                           -block->table_scroll.x, -block->table_scroll.y);
@@ -4304,13 +4401,19 @@ static void cui_text_view_paint(cui_context *ui, cui_id id, const cui_theme *the
                 cui_scrollable_end(ui, scroll_id, &scroll_theme, &block->table_scroll, scroll);
             }
             cui_end_box(ui);
-            cui_text_view_paint_range(ui, id, theme, s, style, o, viewport, first, end, 0, 0, true);
+            cui_text_view_paint_range(ui, id, theme, s, style, o, viewport, first, end, 0, 0, true,
+                                      dispatch);
         }
         first = end;
     }
 }
 bool cui_text_view(cui_context *ui, cui_id id, const cui_theme *theme, cui_text_view_state *s,
                    cui_text_view_options o) {
+    return cui_text_view_with_link_events(ui, id, theme, s, o, (cui_text_view_link_handler){0});
+}
+bool cui_text_view_with_link_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    cui_text_view_state *s, cui_text_view_options o,
+                                    cui_text_view_link_handler handler) {
     if (!ui || !id || !theme || !s || !isfinite(o.width) || !isfinite(o.height) ||
         !isfinite(o.dt) || o.dt < 0 || !isfinite(o.code_actions_height) ||
         o.code_actions_height < 0 || !isfinite(o.table_actions_height) ||
@@ -4468,6 +4571,12 @@ bool cui_text_view(cui_context *ui, cui_id id, const cui_theme *theme, cui_text_
                             .clip = true,
                             .inert = o.disabled});
     (void)cui_track_bounds(ui, id, &s->viewport);
+    cui_text_view_link_dispatch links = {.handler = handler};
+    bool admit_links = !o.disabled && cui_frame_sequence(ui) && cui_pointer_scope_allowed(ui, id);
+    if (admit_links && s->secondary_link && cui_core_previous_pointer_region(ui, s->secondary_link))
+        links.previous_secondary = s->secondary_link;
+    s->secondary_link = 0;
+    cui_text_view_link_dispatch *dispatch = admit_links ? &links : NULL;
     if (o.scrollable) {
         cui_theme scroll_theme = *theme;
         scroll_theme.surface = (cui_color){0};
@@ -4481,11 +4590,12 @@ bool cui_text_view(cui_context *ui, cui_id id, const cui_theme *theme, cui_text_
                                      .disabled = o.disabled,
                                      .scrollbar_style = &scroll_theme.scrollbar};
         if (cui_scrollable_begin(ui, scroll_id, &scroll_theme, &s->scroll, scroll)) {
-            cui_text_view_paint(ui, id, theme, s, style, o, viewport);
+            cui_text_view_paint(ui, id, theme, s, style, o, viewport, dispatch);
             cui_scrollable_end_ex(ui, scroll_id, &scroll_theme, &s->scroll, scroll);
         }
     } else
-        cui_text_view_paint(ui, id, theme, s, style, o, viewport);
+        cui_text_view_paint(ui, id, theme, s, style, o, viewport, dispatch);
+    s->secondary_link = links.next_secondary;
     cui_end_box(ui);
     cui_end_focus_scope(ui);
     if (cui_text_view_advance(s, o.dt))

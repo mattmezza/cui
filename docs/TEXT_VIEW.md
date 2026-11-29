@@ -560,3 +560,62 @@ coordinates, internal-scroll silence, disabled/programmatic parent scopes,
 link-over-opener precedence, false opener consumption, bounded decoded URI copy
 surviving reparse, and deferred omission. This is headless source/command coverage;
 it does not prove native URL opening or completion of host scrolling.
+
+## Observe link activations
+
+Pass a `cui_text_view_link_handler` to `cui_text_view_with_link_events`. The
+observer runs during submission after the legacy hook and its consumption.
+Without a legacy hook, it leaves input unconsumed. Use one handler for each
+application side effect. The observer reports activation independently of
+navigation and the view's boolean submission result.
+
+The record includes the TextView mount ID, the activated link fragment and
+the URI's byte range in the submitted source revision. A wrapped link can
+have more than one fragment. Accepted primary, keyboard and accessibility
+events include Core activation evidence. Raw secondary releases carry a
+separate pointer sample with the actual release data. Check
+`CUI_COMPONENT_EVENT_HAS_ACTIVATION` before reading the Core snapshot.
+An unmatched release, cancellation, omission or document replacement drops
+a pending secondary press. The callback runs once per qualifying event, in
+input order within each fragment. Fragments dispatch in submission order.
+
+Copy metadata by value and use the bounded UTF-8 helper for delayed work.
+This example keeps the last successfully copied URI for validation by the
+application after the frame. The handler pointer, the callback record and
+its URI are borrowed.
+
+```c
+#include "cui/cui_text_view.h"
+
+typedef struct {
+    char uri[256];
+    cui_component_event_metadata input;
+    bool pending, copy_failed;
+} link_action;
+
+static void save_link(const cui_text_view_link_event *event, void *user) {
+    link_action *action = user;
+    cui_str copy;
+    action->copy_failed = cui_component_event_copy_utf8(
+        event->uri, CUI_TEXT_VIEW_BYTE_LIMIT - 1,
+        action->uri, sizeof action->uri, &copy) != CUI_COMPONENT_EVENT_COPY_OK;
+    if (!action->copy_failed) {
+        action->pending = true;
+        action->input = event->metadata;
+    }
+}
+
+bool show_notes(cui_context *ui, cui_id id, const cui_theme *theme,
+                cui_text_view_state *state, link_action *action) {
+    return cui_text_view_with_link_events(ui, id, theme, state,
+        cui_text_view_default(),
+        (cui_text_view_link_handler){.fn = save_link, .user = action});
+}
+```
+
+Initialize the TextView state and its bounded workspace before the frame.
+For several pending activations use a bounded application queue. Validate
+URI schemes and destination policy before opening them. Preserve the document
+and context until composition and renderer consumption finish. Selection and
+Fit reveal keep their existing APIs. The retained bridge and the five
+language builders omit the link observer.

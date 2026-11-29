@@ -12,9 +12,42 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+def text_view_link_events(page):
+    page.evaluate('location.hash="TextView"')
+    page.wait_for_function('cuiGallery.renderedComponent==="TextView"')
+    link = page.locator('#accessible [role="link"][aria-label="CUI guide"]')
+    canvas = page.locator('canvas')
+    canvas.scroll_into_view_if_needed()
+    rect = canvas.bounding_box()
+    point = page.evaluate('''() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder();
+        for (let i = 0; i < e.gallery_semantic_count(); ++i) {
+            if (e.gallery_semantic(i, 0) !== 36) continue;
+            const name = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_semantic_name(i), e.gallery_semantic_length(i)));
+            if (name === "CUI guide") return [e.gallery_semantic(i, 1) + e.gallery_semantic(i, 3)/2,
+                                             e.gallery_semantic(i, 2) + e.gallery_semantic(i, 4)/2];
+        }
+        throw Error("Guide link missing");
+    }''')
+    x, y = rect['x'] + point[0], rect['y'] + point[1]
+    for name, perform in [
+        ('Link activated by pointer', lambda: page.mouse.click(x, y)),
+        ('Link activated by keyboard', lambda: page.keyboard.press('Enter')),
+        ('Secondary link activated', lambda: page.mouse.click(x, y, button='right')),
+        ('Link activated by accessibility', lambda: link.evaluate('(node) => node.click()')),
+    ]:
+        before = page.evaluate('cuiGallery.exports.gallery_text_view_stats(4)')
+        perform()
+        page.wait_for_function('(count) => cuiGallery.exports.gallery_text_view_stats(4) === count',
+                               arg=before + 1)
+        page.locator(f'#accessible [role="status"][aria-label="{name}"]').wait_for(state='attached')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--chromium')
+    parser.add_argument('--text-view-only', action='store_true')
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
@@ -32,6 +65,11 @@ def main():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/cui/')
             page.wait_for_function('window.cuiGallery?.catalog.components.length===78')
+            if args.text_view_only:
+                text_view_link_events(page)
+                assert not errors, errors
+                print('PASS: TextView link pointer, keyboard, secondary and accessibility routes')
+                return
             page.locator('#home-page a[href="#docs/native-app-starter"]').first.click()
             page.wait_for_function('document.querySelector("#docs-title").textContent==="Build your first native CUI app"')
             content=page.locator('#docs-content').inner_text()
@@ -68,7 +106,7 @@ def main():
             change('effect-blur',0)
             change('effect-angle',90)
             assert page.evaluate('cuiGallery.exports.gallery_effect_pixel(0,0,0)')==12
-            story('TextView')
+            text_view_link_events(page)
             change('motion-duration',.7)
             change('motion-stagger',.08)
             change('motion-easing',1)

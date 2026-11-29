@@ -178,6 +178,9 @@ subsets keep their compatibility checks and documented limitations.
    Styled and Root, plus exact completed-close IDs and causes. Base reports
    recognized system responses. OS delivery remains host-owned.
    [Notification events](docs/STATUS_COMPONENTS.md#observe-activations-in-c)
+   Immediate C TextView observes links with input evidence and clears cancelled
+   secondary presses. The gallery demonstrates all four activation routes.
+   [TextView events](docs/TEXT_VIEW.md#observe-link-activations)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for

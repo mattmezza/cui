@@ -873,6 +873,13 @@ through frame completion and ensure the container fits the panels' combined
 min/max range. A pane at its constraint cannot move farther in that direction.
 Group padding reduces the available extent; reserve each pane's inner room in
 its minimum size when supplying panel padding. The divider stays on the seam.
+
+In immediate C use `cui_text_view_with_link_events` for link activation. Copy
+the borrowed URI with `cui_component_event_copy_utf8` before returning. The
+observer runs after any legacy hook and its consumption. Selection and Fit
+reveal keep their own APIs. See `docs/TEXT_VIEW.md`. The bridge and language
+builders omit this observer.
+
 Use `cui_resizable_observe` in immediate C for copied divider changes and commits.
 The handler is borrowed for submission. Save pane sizes on commit with
 `cui_resizable_save`. Retained and foreign builders omit this observer.

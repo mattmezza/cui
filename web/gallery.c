@@ -453,6 +453,7 @@ static cui_text_view_highlight text_view_highlights[32];
 static int text_view_format, text_view_scrollable, text_view_fade;
 static cui_text_view_motion text_view_motion = {.duration = .35f};
 static int text_view_links;
+static const char *text_view_link_feedback = "Activate the guide link.";
 static cui_text_view_error text_view_error;
 static bool gallery_text_view_load(void);
 static unsigned char chart_pixels[1600 * 800 * 4];
@@ -3303,17 +3304,32 @@ int gallery_font_metrics(float size, int weight, int italic, int monospace, floa
     out[2] = metrics.line_height;
     return 1;
 }
-static void gallery_text_view_link(cui_str url, const cui_event *event, void *user) {
-    (void)url;
-    (void)event;
-    (void)user;
-    text_view_links++;
+static void gallery_text_view_link(const cui_text_view_link_event *event, void *user) {
+    cui_context *context = user;
+    switch (event->metadata.source) {
+    case CUI_COMPONENT_EVENT_SOURCE_POINTER:
+        text_view_link_feedback =
+            event->secondary ? "Secondary link activated" : "Link activated by pointer";
+        break;
+    case CUI_COMPONENT_EVENT_SOURCE_KEYBOARD:
+        text_view_link_feedback = "Link activated by keyboard";
+        break;
+    case CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY:
+        text_view_link_feedback = "Link activated by accessibility";
+        break;
+    default:
+        text_view_link_feedback = "Link activated";
+        break;
+    }
+    ++text_view_links;
+    cui_invalidate(context);
 }
 void gallery_text_view_options(int format, int scrollable, int fade) {
     if (format < 0 || format > 2)
         format = 0;
     if (format != text_view_format) {
         text_view_format = format;
+        text_view_link_feedback = "Activate a link.";
         gallery_text_view_load();
     }
     text_view_scrollable = scrollable != 0;
@@ -4874,6 +4890,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 76: {
+        cui_begin_box(ui, cui_id_from(ui, "text-view-actions"),
+                      (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER, .gap = 12});
         if (cui_button(ui, cui_id_from(ui, "text-view-append"), &t, cui_string("Append update"),
                        disabled)) {
             size_t length = strlen(text_view_document);
@@ -4887,6 +4905,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     cui_text_view_set_text(&text_view_state, cui_string(text_view_document));
             }
         }
+        cui_str feedback = cui_string(text_view_link_feedback);
+        cui_id status = cui_id_from(ui, "text-view-link-status");
+        (void)cui_interact(ui, status, CUI_ROLE_STATUS, feedback, false, false, 0);
+        cui_begin_box(ui, status, (cui_box){0});
+        cui_label(ui, &t, feedback);
+        cui_end_box(ui);
+        cui_end_box(ui);
         cui_text_view_options options = cui_text_view_default();
         options.width = width - 48;
         options.height = text_view_scrollable ? 320 : -1;
@@ -4899,9 +4924,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.disabled = disabled != 0;
         options.code_actions_height = 0;
         options.table_actions_height = 0;
-        options.on_link = gallery_text_view_link;
-        (void)cui_text_view(ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state,
-                            options);
+        (void)cui_text_view_with_link_events(
+            ui, cui_id_from(ui, "text-view-preview"), &t, &text_view_state, options,
+            (cui_text_view_link_handler){.fn = gallery_text_view_link, .user = ui});
         break;
     }
     case 77: {

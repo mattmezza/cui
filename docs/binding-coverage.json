@@ -1211,7 +1211,10 @@
         "typescript": "tested_subset",
         "go": "tested_subset",
         "rust": "tested_subset"
-      }
+      },
+      "omissions": [
+        "The immediate C TextView link observer and Fit reveal hook are unavailable in the retained bridge and all five language builders."
+      ]
     }
   ],
   "native_window_visibility": {

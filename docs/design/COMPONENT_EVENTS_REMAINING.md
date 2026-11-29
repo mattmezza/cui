@@ -111,20 +111,20 @@ full-family verification. Each family links its authoritative public header.
 | [DataTable](../../include/cui/cui_table.h) | A | [TABLE_EVENTS](../TABLE_EVENTS.md): Sort/selection/set snapshots/columns/actions/ROW requests; viewport/load-edge still result-only. |
 | [Plot](../../include/cui/cui_plot_view.h) | H | Prepaint appearance callback and hover/result. Deferred resolver/paint resources live through render completion. Direct C offers an optional vertical touch-yield policy that preserves the event target and uses Core contact evidence. [Gesture contract](../PLOT_INTERACTIONS.md#let-vertical-touch-pan-reach-the-page) |
 | [Table](../../include/cui/cui_table.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
-| [TextView](../../include/cui/cui_text_view.h) | T | Existing on_link borrows decoded URI/event, on_reveal requests viewport movement. No common selection/link metadata facade; copying struct does not own URI. |
+| [TextView](../../include/cui/cui_text_view.h) | A | [TextView link events](../TEXT_VIEW.md#observe-link-activations) report accepted primary, keyboard and accessibility evidence or raw secondary release. Selection readback and the Fit reveal host request keep their separate contracts. |
 
 ## Updated implementation disposition
 
-Command Base/Styled forwarding and Scrollable Base/Styled pairing are implemented. TitleBar remains an explicitly reviewed host-service exception: host dispatch success is not confirmed OS state, and existing host/close hooks already provide synchronous extension points. TextView keeps its typed link/reveal callbacks; focused contract tests and copying guidance were added without changing dispatch. The original coverage matrix remains a historical checkpoint, not a current absence claim.
+Command Base/Styled forwarding and Scrollable Base/Styled pairing are implemented. TitleBar remains an explicitly reviewed host-service exception: host dispatch success is not confirmed OS state, and existing host/close hooks already provide synchronous extension points. TextView observes link activation after the legacy hook and consumption. The Fit reveal host request keeps its original synchronous timing. The original coverage matrix remains a historical checkpoint, not a current absence claim.
 
 HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing and virtual-window completion are explicitly accepted primitive/result exceptions in the [lifecycle checkpoint](LIFECYCLE_RESULT_EVENTS_SLICE.md). VirtualList now exposes aggregate final-offset observers. MessageScroller now exposes exact double-offset/following-tail observers. Deferred window completion remains result-only and is not a claimed callback API. No universal lifecycle coverage is asserted. Foreign binding allowlists remain separately bounded. The follow-up list records the original review plan; the status above supersedes completed/in-flight descriptions in that historical plan.
 
 ## Remaining review boundaries
 
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
-HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar, Focus Trap and
-TextView retain the documented typed/host/composition exceptions. Current
-classification is A48, N18, H8, T4, G0 across exactly 78 families. This is a
+HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar and Focus Trap
+retain the documented host and composition exceptions. Current classification
+is A49, N18, H8, T3, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

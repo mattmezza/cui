@@ -2,6 +2,7 @@
 #ifndef CUI_TEXT_VIEW_H
 #define CUI_TEXT_VIEW_H
 #include "cui.h"
+#include "cui_component_events.h"
 #include "cui_platform.h"
 #include "cui_scroll.h"
 #include "cui_theme.h"
@@ -290,6 +291,25 @@ bool cui_text_view_selection_update(cui_context *, cui_text_view_selection *,
  * touch handles and complete CommonMark/HTML5 parsing are tracked separately. */
 bool cui_text_view(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
                    cui_text_view_options);
+typedef struct {
+    cui_component_event_metadata metadata; /* Target is the TextView mount ID. */
+    cui_id link; /* The submitted fragment, also the target of a Core snapshot. */
+    cui_text_view_range source_uri; /* Byte offsets in this revision of the document. */
+    cui_str uri;                    /* Decoded UTF-8, callback-borrowed. */
+    bool secondary;
+    cui_pointer_activation_sample secondary_release; /* Valid only when secondary is true. */
+} cui_text_view_link_event;
+typedef void (*cui_text_view_link_fn)(const cui_text_view_link_event *, void *user);
+typedef struct {
+    cui_text_view_link_fn fn;
+    void *user;
+} cui_text_view_link_handler;
+/* Synchronous activation observer after any legacy hook and its consumption.
+ * Handler/user are borrowed for submission. Copy the URI with the UTF-8 copy helper
+ * before returning for deferred use. With no legacy hook the observer does not
+ * consume input or open a URL. Selection and on_reveal use their existing APIs. */
+bool cui_text_view_with_link_events(cui_context *, cui_id, const cui_theme *, cui_text_view_state *,
+                                    cui_text_view_options, cui_text_view_link_handler);
 #ifdef __cplusplus
 }
 #endif

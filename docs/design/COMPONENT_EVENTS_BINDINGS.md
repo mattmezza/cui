@@ -446,7 +446,8 @@ representation. **No notification emission promise is inferred from membership.*
 | Form, OtpInput, Questionnaire, Speech, Carousel, DescriptionList, Dock, Resizable, Root View, Scrollable | No additional dedicated typed value allowlist. Existing producer-specific Legacy/common initial records only where implemented; native family observers/results/host services do not automatically cross this bridge. The bridge and all five language builders omit the direct C Resizable divider and Carousel selection observers. Retained Carousel keeps its existing queued selection event. |
 | Command | Retained C and all five language builders can distinguish query, selection and Item activation with optional input evidence. All five language builders offer distinct typed change and confirmation handlers. Retained C uses manual polling. Immediate cancellation requests remain a native C API. |
 | Tree | Retained C and all five language bindings distinguish net selection from branch expansion with historical handles and available input evidence. They can opt into typed Item activations and use their legacy Click projection. All five language bindings dispatch typed Tree-owner handlers after step. Retained C uses the shared typed poll. Immediate C has per-transition callbacks. |
-| Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, VirtualList, Chart, Plot, Table, TextView | Existing producer-specific Legacy/common initial records where implemented. |
+| Settings, Sidebar, StatusBar, Theme, TitleBar, Toolbar, VirtualList, Chart, Plot, Table | Existing producer-specific Legacy/common initial records where implemented. |
+| TextView | Existing retained authoring. The observer and Fit reveal hook are [immediate C](../TEXT_VIEW.md#observe-link-activations). |
 
 Toolbar, Sidebar, Scrollable, HoverCard and Tooltip in that remainder now have direct-C typed facades,
 as do numerous other families audited in their guides. That does not add foreign

@@ -11056,6 +11056,14 @@
           ]
         },
         {
+          "name": "admitted typed link activations and cancelled secondary capture",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_text_view.c",
+            "tests/web/test_site_extensions.py"
+          ]
+        },
+        {
           "name": "inline code/lists/tables",
           "status": "tested",
           "evidence": [

@@ -12,9 +12,9 @@ presentation value containing style and insets. The panel and its resize
 affordance use the inset viewport. The modal backdrop uses the original
 viewport. The legacy uniform margin still applies within the inset viewport.
 Motion enters and exits through the selected edge of that viewport using the
-existing Surface animation. The original modal scope, outside-press policy
-and existing event timing still apply. Insets are layout geometry rather than
-client hit exclusions. During motion, part of the panel can cross the inset.
+existing Surface animation. The original viewport remains the modal input
+scope, with the existing outside-press policy and event timing. During motion,
+part of the panel can cross the inset.
 
 Each requested inset is finite and between zero and 4096 logical pixels.
 When opposite insets would leave less than one logical pixel, reduce that axis's

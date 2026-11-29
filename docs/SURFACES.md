@@ -71,6 +71,32 @@ or inset shadows, target `sheet.overlay.id` with the ordinary
 `cui_element_set_box_shadows` API after a successful begin. Match the caster's
 corner radii to the panel radius. [Shadow guide](DROP_SHADOW.md)
 
+### Reserve space for window chrome
+
+Use logical insets when the panel needs to fit below a title bar or inside a
+padded workspace. Pass the full viewport as usual. The panel, resize handle and
+resize range use the inset area. Backdrop paint and modal dismissal continue
+to cover the original viewport.
+
+```c
+cui_sheet_presentation_v1 presentation = {
+    .insets = {.top = 48, .right = 12},
+};
+if (cui_sheet_present_v1(ui, &theme, &sheet, cui_string("Inspector"),
+                          (cui_str){0}, options, presentation)) {
+    cui_label(ui, &theme, cui_string("Workspace preferences"));
+    cui_surface_end(ui);
+}
+```
+
+The four distances default to zero. The existing uniform `options.margin`
+applies inside the inset area. If an opposing pair is too large for a resized
+viewport, both distances shrink proportionally to leave one logical pixel
+of space, or the entire extent for a subpixel viewport. Motion still enters
+and exits through the selected edge and can pass through the reserved space.
+When composing a Base-only Sheet, use `cui_sheet_inset_viewport_v1` to resolve
+the viewport before geometry, reduction and resize submission.
+
 ### Configure a retained Sheet in C
 
 Create a `CUI_BRIDGE_SHEET` with normal child controls. Configure it while
@@ -98,6 +124,9 @@ Use `cui_bridge_sheet_set_style_v1` to copy a `cui_bridge_sheet_style_v1`
 with RGBA colors in `0xRRGGBBAA` order. It can change between steps while the
 Sheet is open. `(0, NULL)` restores the theme defaults. Use the conditional
 `CUI_BRIDGE_SHADOW_POPUP` target to style the panel's shadow separately.
+Use `cui_bridge_sheet_set_insets_v1` to copy logical per-edge distances and
+`(0, NULL)` to reset them. Change them between steps, including while open.
+The previous drag size is preserved and clamped to the current resize range.
 
 Use `cui_bridge_set_open(app, sheet, 0)` to request close. `get_open` remains
 true through any exit animation. Poll `CUI_BRIDGE_EVENT_CLOSE` with
@@ -132,8 +161,9 @@ In immediate C, call `cui_surface_footer_begin` once after submitting the body,
 then submit actions and end the Surface.
 
 The [workspace drawer](../bindings/bridge/examples/sheet_drawer.c) opens from
-a Button and saves a checkbox preference through a fixed Apply action. Build and
-run its headless interaction check from the repository root.
+a Button, leaves room for window chrome, and saves a checkbox preference
+through a fixed Apply action. Build and run its headless interaction check
+from the repository root.
 
 ```sh
 cmake --build build --target bridge_sheet_drawer_example

@@ -2487,6 +2487,15 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *, cui_bridge_node,
                                                                uint32_t style_size,
                                                                const cui_bridge_sheet_style_v1 *);
+typedef struct {
+    float top, right, bottom, left;
+} cui_bridge_sheet_insets_v1;
+/* Copy inset distances in logical pixels [0, 4096] between steps. This may
+ * change while open. Pass (0, NULL) to clear the insets. The backdrop keeps
+ * covering the app viewport and the Sheet keeps its existing close policy. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_set_insets_v1(cui_bridge_app *, cui_bridge_node,
+                                                                uint32_t insets_size,
+                                                                const cui_bridge_sheet_insets_v1 *);
 /* Create the Sheet's one fixed-footer Row. Other direct children remain in
  * the scrolling body. The empty Row reserves no space. Use ordinary retained
  * children and removal. A footer Button queues Click and the app can request

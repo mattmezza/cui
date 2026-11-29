@@ -91,6 +91,8 @@ int main(int argc, char **argv) {
     const cui_bridge_sheet_config_v1 drawer = {
         .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 300, .animation_seconds = .2f};
     require(cui_bridge_sheet_configure_v1(app, w.sheet, sizeof drawer, &drawer));
+    const cui_bridge_sheet_insets_v1 insets = {.top = 48, .right = 12, .bottom = 12};
+    require(cui_bridge_sheet_set_insets_v1(app, w.sheet, sizeof insets, &insets));
     const cui_bridge_sheet_style_v1 style = {
         .fields = CUI_BRIDGE_SHEET_BACKGROUND_V1 | CUI_BRIDGE_SHEET_FOREGROUND_V1 |
                   CUI_BRIDGE_SHEET_BORDER_V1 | CUI_BRIDGE_SHEET_RADIUS_V1 |

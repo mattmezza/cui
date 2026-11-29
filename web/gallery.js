@@ -182,6 +182,12 @@ sheetAppearance.append(new Option('Theme surface','0'),new Option('Accent panel'
  new Option('Clear backdrop','2'));
 sheetAppearance.addEventListener('change',requestFrame);
 $('surface-variant').after(sheetAppearance);
+const sheetPlacement=document.createElement('select');
+sheetPlacement.id='sheet-placement';sheetPlacement.hidden=true;
+sheetPlacement.setAttribute('aria-label','Sheet panel insets');
+sheetPlacement.append(new Option('Flush to edge','0'),new Option('Inset for window chrome','1'));
+sheetPlacement.addEventListener('change',requestFrame);
+sheetAppearance.after(sheetPlacement);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
@@ -1429,8 +1435,9 @@ function render(){
  wasm.gallery_table_selection_mode(Number($('table-selection').value));
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
- wasm.gallery_surface_variant(sheetEdge,sheetStyle);
- if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle);
+ const sheetInset=sheetPlacement.value==='1';
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle,Number(sheetInset));
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle,sheetInset);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
@@ -1957,6 +1964,7 @@ function selectComponent(){
  $('table-striped-control').hidden=!['Table','DataTable'].includes(selected.name);$('table-striped').checked=true;
  $('surface-variant').hidden=selected.name!=='Sheet';$('surface-variant').value='0';
  sheetAppearance.hidden=selected.name!=='Sheet';sheetAppearance.value='0';
+ sheetPlacement.hidden=selected.name!=='Sheet';sheetPlacement.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;

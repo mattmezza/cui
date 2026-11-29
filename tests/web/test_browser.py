@@ -865,11 +865,21 @@ def verify_sheet_appearance(browser, url):
             }
             return null;
         }'''
-        setting_name = 'Show timestamps'
+        panel_name = 'Workspace settings'
+        flush_panel = page.evaluate(semantic_bounds, panel_name)
+        assert flush_panel and flush_panel[1] == 0
+        page.get_by_role('combobox', name='Sheet panel insets').select_option('1')
+        page.wait_for_function(f'(name)=>({semantic_bounds})(name)?.[1]===48', arg=panel_name)
+        inset_panel = page.evaluate(semantic_bounds, panel_name)
+        assert inset_panel == [flush_panel[0] - 12, 48, flush_panel[2], flush_panel[3] - 48]
+        assert 'cui_sheet_present_v1' in page.locator('#snippet').inner_text()
+        assert '.top = 48' in page.locator('#snippet').inner_text()
+        setting_name = 'Confirm before archiving'
         action_name = 'Apply changes'
         setting_before = page.evaluate(semantic_bounds, setting_name)
         action_before = page.evaluate(semantic_bounds, action_name)
-        assert setting_before and action_before and setting_before[1] < action_before[1]
+        assert setting_before and action_before and setting_before[1] < action_before[1], (
+            setting_before, action_before)
         box = canvas.bounding_box()
         page.mouse.move(box['x'] + setting_before[0] + 12, box['y'] + setting_before[1] + 10)
         page.mouse.wheel(0, 128)
@@ -884,7 +894,7 @@ def verify_sheet_appearance(browser, url):
             'element=>element.click()')
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===1')
         box = canvas.bounding_box()
-        page.mouse.click(box['x'] + 12, box['y'] + box['height'] / 2)
+        page.mouse.click(box['x'] + inset_panel[0] + inset_panel[2] / 2, box['y'] + 20)
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
         assert not errors, errors
     finally:

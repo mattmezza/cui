@@ -242,6 +242,30 @@ cui_surface_result cui_surface_take_result(cui_surface_state *s) {
 cui_id cui_surface_part_id(cui_id id, unsigned part) {
     return id ^ (UINT64_C(0x7e361f4b2da50813) + part * UINT64_C(0x9e3779b97f4a7c15));
 }
+bool cui_sheet_insets_valid_v1(cui_sheet_insets_v1 insets) {
+    return insets.top >= 0 && insets.top <= 4096 && insets.right >= 0 && insets.right <= 4096 &&
+           insets.bottom >= 0 && insets.bottom <= 4096 && insets.left >= 0 && insets.left <= 4096;
+}
+static void cui_sheet_inset_axis(float origin, float extent, float before, float after,
+                                 float *out_origin, float *out_extent) {
+    double total = (double)before + after;
+    double available = fmax(0, (double)extent - 1);
+    double reserved = fmin(total, available);
+    double offset = total > available ? (double)before * reserved / total : before;
+    *out_origin = (float)((double)origin + offset);
+    *out_extent = (float)((double)extent - reserved);
+}
+bool cui_sheet_inset_viewport_v1(cui_rect viewport, cui_sheet_insets_v1 insets, cui_rect *out) {
+    if (!out || !cui_popover_rect(viewport, true) || !cui_sheet_insets_valid_v1(insets))
+        return false;
+    cui_rect inset;
+    cui_sheet_inset_axis(viewport.x, viewport.w, insets.left, insets.right, &inset.x, &inset.w);
+    cui_sheet_inset_axis(viewport.y, viewport.h, insets.top, insets.bottom, &inset.y, &inset.h);
+    if (!cui_popover_rect(inset, true))
+        return false;
+    *out = inset;
+    return true;
+}
 cui_rect cui_surface_geometry(cui_surface_kind kind, cui_surface_options o) {
     cui_rect v = o.viewport;
     if (!isfinite(v.x) || !isfinite(v.y) || !isfinite(v.w) || !isfinite(v.h) || v.w <= 0 ||

@@ -262,6 +262,23 @@ int main(void) {
     assert(bounds(app, body).x == positions[1].x);
     assert(cui_bridge_reset_target_box_shadows_v1(app, sheet, sizeof panel, &panel) ==
            CUI_BRIDGE_OK);
+    cui_bridge_sheet_insets_v1 insets = {.top = 32, .right = 19, .bottom = 8, .left = 11};
+    assert(cui_bridge_sheet_set_insets_v1(app, background, sizeof insets, &insets) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_sheet_set_insets_v1(app, sheet, sizeof insets, &insets) == CUI_BRIDGE_OK);
+    insets.top = NAN;
+    assert(cui_bridge_sheet_set_insets_v1(app, sheet, sizeof insets - 1, &insets) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_sheet_set_insets_v1(app, sheet, sizeof insets, &insets) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    cui_bridge_rect adjusted = bounds(app, body);
+    assert(adjusted.x == positions[1].x - 19 && adjusted.y == positions[1].y + 32);
+    expect_open(app, sheet, 1);
+    expect_no_event(app);
+    assert(cui_bridge_sheet_set_insets_v1(app, sheet, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    assert(bounds(app, body).x == positions[1].x && bounds(app, body).y == positions[1].y);
     open_sheet(app, sheet, 0);
     assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
     expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);

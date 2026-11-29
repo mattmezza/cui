@@ -124,13 +124,12 @@ static void cui_surface_body_begin(cui_context *ui, cui_surface_state *s, bool c
     cui_begin_box(ui, cui_surface_part_id(s->overlay.id, 7),
                   (cui_box){.width = width, .fixed_width = true, .gap = gap});
 }
-static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_surface_state *s,
-                                       cui_str title, cui_str description, cui_surface_options o,
-                                       const cui_rect *positioned, const cui_popover_paint *arrow,
-                                       cui_popover_outside_focus outside_focus,
-                                       cui_dialog_close_evidence *out,
-                                       cui_popover_control_submission *control,
-                                       cui_sheet_style_v1 sheet) {
+static bool
+cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
+                           cui_str description, cui_surface_options o, const cui_rect *positioned,
+                           const cui_popover_paint *arrow, cui_popover_outside_focus outside_focus,
+                           cui_dialog_close_evidence *out, cui_popover_control_submission *control,
+                           cui_sheet_style_v1 sheet, const cui_rect *backdrop_viewport) {
     cui_rect bounds = positioned ? *positioned
                       : s        ? cui_surface_geometry(s->kind, o)
                                  : (cui_rect){0};
@@ -197,7 +196,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
     }
     if (s->overlay.modal && backdrop.a) {
         cui_begin_portal(ui, s->overlay.id ^ UINT64_C(0x86a3e3d76bc1d909),
-                         (cui_box){.background = backdrop}, o.viewport, layer);
+                         (cui_box){.background = backdrop},
+                         backdrop_viewport ? *backdrop_viewport : o.viewport, layer);
         cui_end_box(ui);
     }
     cui_begin_portal(ui, s->overlay.id,
@@ -266,14 +266,26 @@ bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface
                                 cui_dialog_close_evidence *out) {
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
                                       CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out, NULL,
-                                      (cui_sheet_style_v1){0});
+                                      (cui_sheet_style_v1){0}, NULL);
 }
 bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                         cui_str description, cui_surface_options o, cui_sheet_style_v1 style) {
     if (!s || s->kind != CUI_SURFACE_SHEET || !cui_sheet_style_valid_v1(style))
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL, style);
+                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL, style,
+                                      NULL);
+}
+bool cui_sheet_present_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
+                          cui_str description, cui_surface_options o,
+                          cui_sheet_presentation_v1 presentation) {
+    cui_rect viewport = o.viewport;
+    if (!s || s->kind != CUI_SURFACE_SHEET || !cui_sheet_style_valid_v1(presentation.style) ||
+        !cui_sheet_inset_viewport_v1(viewport, presentation.insets, &o.viewport))
+        return false;
+    return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
+                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
+                                      presentation.style, &viewport);
 }
 bool cui_popover_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                        cui_str description, cui_surface_options o, cui_popover_position p) {
@@ -289,7 +301,8 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
         return false;
     if (p.mode == CUI_POPOVER_POSITION_LEGACY)
         return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                          outside_focus, NULL, control, (cui_sheet_style_v1){0});
+                                          outside_focus, NULL, control, (cui_sheet_style_v1){0},
+                                          NULL);
     cui_rect bounds;
     cui_popover_style style;
     if (!t || !cui_popover_surface_geometry(o, p, &bounds) ||
@@ -300,7 +313,7 @@ static bool cui_popover_begin_routed(cui_context *ui, const cui_theme *t, cui_su
         return false;
     return cui_surface_begin_internal(ui, t, s, title, description, o, &bounds,
                                       p.arrow ? &paint : NULL, outside_focus, NULL, control,
-                                      (cui_sheet_style_v1){0});
+                                      (cui_sheet_style_v1){0}, NULL);
 }
 bool cui_popover_begin_with_outside_focus(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                           cui_str title, cui_str description, cui_surface_options o,

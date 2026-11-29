@@ -8760,11 +8760,24 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop. Nonmodal input handoff, per-edge insets, dedicated retained header composition, Root integration details, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop and reserve viewport insets. Nonmodal input handoff, dedicated retained header composition, Root integration details, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "C viewport insets with shared resize bounds",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "tests/web/test_browser.py"
+          ],
+          "limitations": [
+            "Four explicit C distances inset the panel with the existing modal input policy. Physical window chrome integration and dedicated language-builder setters remain open."
+          ]
+        },
         {
           "name": "fixed retained C footer actions",
           "status": "tested",

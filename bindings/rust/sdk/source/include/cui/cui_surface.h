@@ -211,6 +211,25 @@ bool cui_sheet_style_valid_v1(cui_sheet_style_v1);
  * Balance true with cui_surface_end. */
 bool cui_sheet_begin_v1(cui_context *, const cui_theme *, cui_surface_state *, cui_str title,
                         cui_str description, cui_surface_options, cui_sheet_style_v1);
+typedef struct {
+    float top, right, bottom, left;
+} cui_sheet_insets_v1;
+typedef struct {
+    cui_sheet_style_v1 style;
+    cui_sheet_insets_v1 insets;
+} cui_sheet_presentation_v1;
+/* Insets are finite logical pixels in [0, 4096]. The resolver scales each
+ * opposing pair proportionally when needed to leave at least one logical
+ * pixel or, for a subpixel viewport, the entire extent. Failure leaves out
+ * untouched. Base-only hosts can pass the result as the options viewport. */
+bool cui_sheet_insets_valid_v1(cui_sheet_insets_v1);
+bool cui_sheet_inset_viewport_v1(cui_rect viewport, cui_sheet_insets_v1, cui_rect *out);
+/* Insets affect the panel, resize range and motion. The backdrop covers the
+ * original viewport. Zero insets keep normal placement, including the uniform
+ * margin. The modal input/dismissal policy is the same as cui_sheet_begin_v1.
+ * Balance true with cui_surface_end. Invalid inputs fail before reduction. */
+bool cui_sheet_present_v1(cui_context *, const cui_theme *, cui_surface_state *, cui_str title,
+                          cui_str description, cui_surface_options, cui_sheet_presentation_v1);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.

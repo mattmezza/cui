@@ -1388,6 +1388,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->sheet = NULL;
     free(node->sheet_style);
     node->sheet_style = NULL;
+    free(node->sheet_insets);
+    node->sheet_insets = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -2661,7 +2663,7 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
         cui_invalidate(app->ui);
     if (node->popover || node->dialog ||
         (node->kind == CUI_BRIDGE_SHEET &&
-         (node->sheet || node->sheet_style || node->part_shadows))) {
+         (node->sheet || node->sheet_style || node->sheet_insets || node->part_shadows))) {
         const cui_overlay *overlay = &node->surface_state.overlay;
         if (overlay->open && cui_focus_within(app->ui, overlay->id)) {
             (void)cui_focus_restore(app->ui, overlay->trigger);
@@ -5555,6 +5557,39 @@ cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *app, cui_bridge_
                 return CUI_BRIDGE_OUT_OF_MEMORY;
         }
         *node->sheet_style = native;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_sheet_insets_v1) == 16, "Sheet insets v1 wire layout");
+cui_bridge_status cui_bridge_sheet_set_insets_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint32_t size,
+                                                 const cui_bridge_sheet_insets_v1 *insets) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SHEET)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!insets && size == 0) {
+        free(node->sheet_insets);
+        node->sheet_insets = NULL;
+    } else {
+        if (!insets || size != sizeof *insets)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        const cui_sheet_insets_v1 next = {.top = insets->top,
+                                          .right = insets->right,
+                                          .bottom = insets->bottom,
+                                          .left = insets->left};
+        if (!cui_sheet_insets_valid_v1(next))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!node->sheet_insets) {
+            node->sheet_insets = malloc(sizeof *node->sheet_insets);
+            if (!node->sheet_insets)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *node->sheet_insets = next;
     }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
@@ -11397,6 +11432,12 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
+    } else if (node->sheet_insets) {
+        cui_sheet_presentation_v1 presentation = {.insets = *node->sheet_insets};
+        if (node->sheet_style)
+            presentation.style = *node->sheet_style;
+        admitted =
+            cui_sheet_present_v1(ui, &app->theme, state, title, detail, options, presentation);
     } else if (node->sheet_style) {
         admitted =
             cui_sheet_begin_v1(ui, &app->theme, state, title, detail, options, *node->sheet_style);

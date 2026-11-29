@@ -111,6 +111,118 @@ static void pointer(cui_context *ui, float x, float y) {
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = y}));
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
 }
+static cui_draw_list inset_sheet_scene(cui_context *ui, const cui_theme *theme,
+                                       cui_surface_state *state, cui_surface_options options,
+                                       cui_sheet_insets_v1 insets) {
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    button(ui, 1, theme, cui_string("Open"), false);
+#ifdef CUI_SURFACE_BASE_ONLY
+    cui_rect viewport;
+    bool shown = cui_sheet_inset_viewport_v1(options.viewport, insets, &viewport);
+    if (shown) {
+        options.viewport = viewport;
+        shown = begin(ui, theme, state, options);
+    }
+#else
+    const cui_sheet_presentation_v1 presentation = {
+        .insets = insets,
+        .style = {.fields = CUI_SHEET_STYLE_BACKDROP_V1, .backdrop = {21, 31, 61, 99}}};
+    bool shown = cui_sheet_present_v1(ui, theme, state, cui_string("Inspector"), (cui_str){0},
+                                      options, presentation);
+#endif
+    if (shown)
+        end(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+static void inset_sheets(void) {
+    const cui_rect viewport = {10, 12, 560, 360};
+    const cui_sheet_insets_v1 insets = {.top = 28, .right = 16, .bottom = 20, .left = 24};
+    cui_rect area;
+    assert(cui_sheet_inset_viewport_v1(viewport, insets, &area));
+    assert(area.x == 34 && area.y == 40 && area.w == 520 && area.h == 312);
+    assert(cui_sheet_inset_viewport_v1((cui_rect){7.25f, 11.5f, 21, .5f},
+                                       (cui_sheet_insets_v1){10, 30, 20, 10}, &area));
+    assert(area.x == 12.25f && area.y == 11.5f && area.w == 1 && area.h == .5f);
+    assert(!cui_sheet_inset_viewport_v1(viewport, (cui_sheet_insets_v1){.left = -1}, &area));
+    assert(!cui_sheet_inset_viewport_v1(viewport, (cui_sheet_insets_v1){.right = INFINITY}, &area));
+    assert(!cui_sheet_inset_viewport_v1((cui_rect){0}, insets, &area));
+    assert(area.x == 12.25f && area.y == 11.5f && area.w == 1 && area.h == .5f);
+
+#ifdef CUI_SURFACE_BASE_ONLY
+    const cui_theme theme = {0};
+#else
+    const cui_theme theme = cui_theme_light();
+#endif
+    const cui_rect expected[] = {
+        {36, 42, 200, 308}, {352, 42, 200, 308}, {36, 42, 516, 185}, {36, 165, 516, 185}};
+    for (unsigned edge = 0; edge < 4; ++edge) {
+        cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+        assert(ui);
+        cui_surface_state state;
+        cui_surface_init(&state, 100, CUI_SURFACE_SHEET);
+        cui_surface_open(ui, &state, 1);
+        const cui_surface_options o = {
+            .viewport = viewport, .width = 200, .height = 185, .margin = 2, .edge = edge};
+        cui_draw_list draw = inset_sheet_scene(ui, &theme, &state, o, insets);
+        cui_rect panel = cui_bounds(ui, 100), target = expected[edge];
+        assert(panel.x == target.x && panel.y == target.y && panel.w == target.w &&
+               panel.h == target.h);
+#ifdef CUI_SURFACE_BASE_ONLY
+        (void)draw;
+#else
+        bool backdrop = false;
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *cmd = &draw.commands[i];
+            if (cmd->type == CUI_DRAW_RECT && cmd->color.r == 21 && cmd->color.g == 31 &&
+                cmd->color.b == 61 && cmd->color.a == 99) {
+                backdrop = true;
+                assert(cmd->bounds.x == viewport.x && cmd->bounds.y == viewport.y &&
+                       cmd->bounds.w == viewport.w && cmd->bounds.h == viewport.h);
+            }
+        }
+        assert(backdrop);
+#endif
+        cui_id resize = cui_surface_part_id(100, 5);
+        cui_rect handle = cui_bounds(ui, resize);
+        pointer(ui, handle.x + handle.w / 2, handle.y + handle.h / 2);
+        key(ui, CUI_KEY_END);
+        inset_sheet_scene(ui, &theme, &state, o, insets);
+        panel = cui_bounds(ui, 100);
+        assert(state.sheet_size == (edge < CUI_SHEET_TOP ? 516 : 308));
+        assert(panel.x == 36 && panel.y == 42 && panel.w == 516 && panel.h == 308);
+        assert(cui_focused(ui) == resize);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        bool range = false;
+        for (size_t i = 0; i < count; ++i)
+            if (nodes[i].id == resize)
+                range = nodes[i].value == state.sheet_size &&
+                        nodes[i].details.maximum == state.sheet_size;
+        assert(range);
+        const cui_sheet_insets_v1 narrow = {.top = 128, .right = 116, .bottom = 20, .left = 124};
+        inset_sheet_scene(ui, &theme, &state, o, narrow);
+        panel = cui_bounds(ui, 100);
+        assert(panel.x == 136 && panel.y == 142 && panel.w == 316 && panel.h == 208);
+        assert(state.sheet_size == (edge < CUI_SHEET_TOP ? 516 : 308));
+        inset_sheet_scene(ui, &theme, &state, o, insets);
+        panel = cui_bounds(ui, 100);
+        assert(panel.w == 516 && panel.h == 308);
+        pointer(ui, 50, 15); /* Inside the original viewport, above the panel. */
+        inset_sheet_scene(ui, &theme, &state, o, insets);
+        assert(!state.overlay.open && cui_focused(ui) == 1 &&
+               cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
+
+        cui_surface_open(ui, &state, 1);
+        cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+        inset_sheet_scene(ui, &theme, &state, o, (cui_sheet_insets_v1){.right = NAN});
+        assert(state.overlay.open && state.pending_close == CUI_SURFACE_CLOSED);
+        inset_sheet_scene(ui, &theme, &state, o, insets);
+        assert(!state.overlay.open && cui_surface_take_result(&state) == CUI_SURFACE_CLOSED);
+        cui_destroy(ui);
+    }
+}
 static void dialog_events(void) {
 #ifdef CUI_SURFACE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -1525,6 +1637,7 @@ int main(void) {
     alert_wrapped_confirmation();
 #endif
     geometry();
+    inset_sheets();
     dialog_events();
     confirmation_and_popover();
     popover_outside_focus();

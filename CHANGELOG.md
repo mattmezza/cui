@@ -10,6 +10,8 @@
   tinted and clear backdrops.
 - Retained C Sheets can keep actions in a fixed Footer Row while form fields
   scroll. The workspace drawer example and the WASM gallery show Apply actions.
+- C Sheets can fit inside per-edge viewport insets for window chrome. Resize
+  limits use the inset panel area, and the modal backdrop covers the viewport.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

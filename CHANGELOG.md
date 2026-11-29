@@ -1,46 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Retained C Table heading and body cells can hold passive content such as
-  a Badge beside a Label. The original cell name stays available to assistive
-  technology. The browser preview shows the corresponding immediate C layout.
-- Retained C Tables support Header, Body and Footer groups with a shared
-  column grid. An optional caption appears below the table without changing
-  its accessible name. The review queue and WASM gallery show a merged
-  summary row in the Footer.
-
-- Immediate and retained C can style a static Table's root, groups, rows and
-  caption. Retained text colors inherit within the table. The C review queue
-  and gallery show section paint and per-cell styling in the same grid.
-
-- Retained C Table cells can mount live in-flow controls with standard events.
-  The review queue and gallery show a Button inside a merged Footer cell.
-
-- Static Table has an opt-in proportional column grid for immediate and
-  retained C. It can fit a narrow viewport or preserve column minima for
-  horizontal scrolling. Retained C Scrollable supports horizontal and
-  two-axis viewports.
-
-- Retained C can style a Popover's panel and apply copied drop or inset
-  shadows through the shared popup target. The gallery shows themed, bare
-  and custom panels with copyable C usage.
-
-- Immediate C Popover supports model-owned open state and typed synchronous
-  dismissal requests. The gallery demonstrates acceptance, veto and silent
-  owner close with copyable C.
-
-- Immediate C HoverCard supports themed, bare and refined panels, with
-  fit-aware padding, scoped foreground and copied drop or inset shadows.
-  It also supports eight panel anchors with viewport clamping and follow-up
-  redraw when the trigger moves.
-
-- Immediate C Tooltip supports fit-aware text, a visual shortcut or passive
-  custom content. The gallery shows each option with copyable C.
-- Adjacent controls can share one managed C Tooltip with scheduled reveal,
-  immediate handoff, reduced-motion support and optional lifecycle callbacks.
-  The gallery includes a copyable example.
-
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and
@@ -56,10 +15,24 @@
 - Retained C applies the fourteen named design sizes to more choice controls,
   badges, form fields, Form, Settings, Toolbar, Tag, DescriptionList and linear
   Progress. The C examples demonstrate layouts and resizing.
-- Static Table supports named row sizes, independent row fills, fixed and
-  flexible columns, cell alignment, merged cells and per-cell paint in C. The
-  WASM gallery exposes column spans to its accessibility mirror. The C review
-  queue includes a styled summary cell across the entire table.
+- Static Table supports named row sizes, independent section and cell paint,
+  text alignment, merged cells and fixed, flexible or proportional columns
+  in C. Retained Table supports Header, Body and Footer groups, a caption,
+  passive heading content and interactive controls in body cells. The C
+  review queue and WASM gallery demonstrate grouped rows and a merged summary
+  cell. The gallery exposes column spans to the browser accessibility tree.
+- Retained Scrollable supports horizontal and two-axis viewports. Wide
+  static Tables can preserve column minima inside a scrolling viewport.
+- Retained C can style a Popover panel and apply drop or inset shadows.
+  Immediate C supports model-owned open state and typed synchronous dismissal
+  requests. The gallery demonstrates acceptance, veto and programmatic close.
+- Immediate C HoverCard supports themed, bare and refined panels with scoped
+  text color, fit-aware padding, shadows and eight viewport-clamped anchors.
+  The panel updates its placement when the trigger moves.
+- Immediate C Tooltip supports fitted text, a shortcut hint and passive custom
+  content. Adjacent controls can share one managed Tooltip with scheduled
+  reveal, immediate handoff, reduced-motion support and optional lifecycle
+  callbacks. The gallery has copyable C examples for each option.
 - The WebAssembly gallery keeps large NumberInput and grouped OtpInput controls
   reachable with horizontal touch scrolling on narrow screens.
 

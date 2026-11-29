@@ -218,6 +218,50 @@ function popoverValues(){return [Number($('popover-mode').value),Number($('popov
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
  Number($('popover-inert').checked),Number($('popover-modal').checked),Number($('popover-trigger').value),
  Number($('popover-appearance').value),Number($('popover-dismissal').value)];}
+const tabsReorderUsage = `#include <cui/cui_choice.h>
+#include <string.h>
+
+/* Keep this state across frames. Give each item a unique, stable ID. */
+typedef struct {
+    cui_id selected;
+    cui_tab_drag_state drag;
+} workspace_tabs;
+
+void draw_workspace_tabs(cui_context *ui, cui_id id, const cui_theme *theme,
+                         workspace_tabs *tabs, const cui_choice_item *items,
+                         size_t count, cui_tabs_options options,
+                         cui_tab_panel_fn draw_panel, void *user) {
+    options.drag = &tabs->drag;
+    cui_tabs(ui, id, theme, items, count, &tabs->selected,
+             options, draw_panel, user);
+}
+
+/* After the frame, apply the drop to the application's item array.
+   The panel callback uses the current array to map its index to a tab ID. */
+void apply_workspace_tab_drop(const workspace_tabs *tabs,
+                              cui_choice_item *items, size_t count) {
+    if (!tabs->drag.requested)
+        return;
+    size_t from = count, to = count;
+    for (size_t i = 0; i < count; ++i) {
+        if (items[i].id == tabs->drag.moved)
+            from = i;
+        if (items[i].id == tabs->drag.before)
+            to = i;
+    }
+    if (from == count || (tabs->drag.before && to == count))
+        return;
+
+    cui_choice_item moved = items[from];
+    if (from < to) {
+        --to;
+        memmove(&items[from], &items[from + 1], (to - from) * sizeof *items);
+    } else {
+        memmove(&items[to + 1], &items[to], (from - to) * sizeof *items);
+    }
+    items[to] = moved;
+}`;
+
 function popoverUsage(){
  const [mode,anchor,custom,offset,arrow,rem,edge,opacity,inert,modal,secondary,appearance,dismissal]=popoverValues();
  const trigger=secondary?`    bool activated = false;
@@ -1535,7 +1579,7 @@ function render(){
  wasm.gallery_dropdown_metadata_options(...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
  wasm.gallery_dropdown_style_options(Number($('dropdown-paint').value),Number($('dropdown-shadow').checked));
  wasm.gallery_dropdown_options(...['variant','size','halves','action','anchor'].map(k=>Number($('dropdown-'+k).value)),Number($('dropdown-outline').checked),Number($('dropdown-selected').checked));
- wasm.gallery_tabs_options(Number($('tabs-mode').value),Number($('tabs-size').value),Number($('tabs-variant').value),Number($('tabs-manual').checked));
+ wasm.gallery_tabs_options(Number($('tabs-mode').value),Number($('tabs-size').value),Number($('tabs-variant').value),Number($('tabs-manual').checked),Number($('tabs-reorder').checked));
  wasm.gallery_progress_mode(Number($('progress-mode').value));
  wasm.gallery_progress_shape(Number($('progress-shape').value));
  if(selected.name==='Skeleton'){
@@ -1656,6 +1700,7 @@ function render(){
  if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
   controlShadowsEnabled()?controlShadowUsage('Radio',Number($('control-size').value),designScale):snippets.Radio;
  if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
+ if(selected.name==='Tabs')$('snippet').textContent=$('tabs-reorder').checked?tabsReorderUsage:snippets.Tabs;
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
  if(selected.name==='Tooltip')$('snippet').textContent=tooltipUsage(Number($('tooltip-preview').value));
@@ -2105,8 +2150,8 @@ function selectComponent(){
  for(const k of ['names','order','skip','toggle'])$('dropdown-'+k).value='0';
  $('dropdown-paint').value='1';$('dropdown-shadow').checked=false;
  for(const k of ['variant','size','halves','action','anchor'])$('dropdown-'+k).value='0';$('dropdown-outline').checked=false;$('dropdown-selected').checked=false;
- for(const id of ['tabs-mode','tabs-size','tabs-variant','tabs-manual-control'])$(id).hidden=selected.name!=='Tabs';
- $('tabs-mode').value='0';$('tabs-size').value='0';$('tabs-variant').value='1';$('tabs-manual').checked=false;
+ for(const id of ['tabs-mode','tabs-size','tabs-variant','tabs-manual-control','tabs-reorder-control'])$(id).hidden=selected.name!=='Tabs';
+ $('tabs-mode').value='0';$('tabs-size').value='0';$('tabs-variant').value='1';$('tabs-manual').checked=false;$('tabs-reorder').checked=false;
  for(const id of ['settings-size','tabs-size','description-size','icon-size','toolbar-size','questionnaire-size','speech-size','dropdown-size'])$(id).hidden=true;
  cancelScreenColor();
  for(const id of ['progress-mode','progress-shape']){$(id).hidden=selected.name!=='Progress';$(id).value='0';}
@@ -2449,7 +2494,7 @@ $('selection-mode').addEventListener('change',requestFrame);
 $('menu-kind').addEventListener('change',requestFrame);
 $('input-mode').addEventListener('change',requestFrame);
 for(const id of ['time-field-tab-mode','pagination-mode','pagination-visible-pages','pagination-language','rating-shape','rating-half','rating-preview'])$(id).addEventListener('change',requestFrame);
-for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
+for(const id of ['avatar-source','avatar-palette','avatar-hue','avatar-placeholder','avatar-rem','message-alignment','message-variant','message-inset','message-avatar','message-scrollbar','dropdown-names','dropdown-order','dropdown-skip','dropdown-toggle','dropdown-paint','dropdown-shadow','dropdown-variant','dropdown-size','dropdown-halves','dropdown-action','dropdown-anchor','dropdown-outline','dropdown-selected','tabs-mode','tabs-size','tabs-variant','tabs-manual','tabs-reorder','progress-shape','progress-mode','shimmer-mode','disclosure-mode','disclosure-multiple','notification-anchor','notification-kind','notification-autohide','tag-variant','tag-color','tag-outline','tag-pill','marker-variant','marker-loading','marker-alignment','marker-icon'])$(id).addEventListener('change',requestFrame);
 $('otp-groups').addEventListener('change',requestFrame);
 $('otp-mask').addEventListener('change',requestFrame);
 $('group-mode').addEventListener('change',requestFrame);

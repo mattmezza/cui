@@ -551,6 +551,12 @@ Tests cover both axes, insertion painting, append requests, application-applied
 reorder/panel stability, Escape, disabled tabs and ordinary pointer activation.
 Cross-strip drag/drop, autoscroll and keyboard reordering remain unimplemented.
 
+In the Tabs gallery, enable **Drag to reorder** and drag a tab past the
+midpoint of an adjacent tab. The standard, bounded horizontal and bounded
+vertical previews all apply the drop while keeping the selected panel. Copy
+**Usage** for the immediate C example. It keeps drag state across frames and
+moves the application-owned descriptors using the requested IDs after the frame.
+
 DropdownButton rounds the action's left corners and trigger's right corners,
 leaving their joining corners square. The action owns the shared seam border;
 the trigger omits its left border, avoiding a doubled seam. Focus border widths

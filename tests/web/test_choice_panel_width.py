@@ -2,7 +2,7 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Verify choice geometry and targeted accessibility actions in the WASM gallery."""
+"""Verify choice geometry, input and targeted accessibility in the WASM gallery."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -10,7 +10,8 @@ from pathlib import Path
 import threading
 
 from playwright.sync_api import sync_playwright
-from test_touch_components import Audit
+from test_questionnaire_progress_gallery import compile_usage
+from test_touch_components import Audit, SNAPSHOT
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -237,6 +238,45 @@ def tabs_accessibility(audit):
     assert target['f'][2] + target['f'][4] <= viewport['f'][2] + viewport['f'][4] + .5
 
 
+def tabs_pointer_reordering(audit):
+    page = audit.page
+    reorder = page.get_by_role('checkbox', name='Drag to reorder')
+    assert reorder.is_visible() and not reorder.is_checked()
+    reorder.check()
+    page.wait_for_function('document.querySelector("#snippet").textContent.includes("apply_workspace_tab_drop")')
+    compile_usage(page.locator('#snippet').inner_text())
+
+    for mode in (0, 1, 2):
+        audit.configure('tabs-mode', mode)
+        activity = audit.target('Activity', 8)
+        settings = audit.target('Settings', 8)
+        axis = 2 if mode == 2 else 1
+        assert activity['f'][axis] < settings['f'][axis]
+        start = audit.point(activity)
+        end = audit.point(settings, rx=.5 if mode == 2 else .75,
+                          ry=.75 if mode == 2 else .5)
+        page.mouse.click(start['x'], start['y'])
+        page.wait_for_function('''() => document.querySelector(
+            '#accessible [role="tab"][aria-label="Activity"]'
+        )?.getAttribute('aria-selected') === 'true' ''')
+        page.mouse.move(start['x'], start['y'])
+        page.mouse.down()
+        page.mouse.move(end['x'], end['y'], steps=5)
+        page.mouse.up()
+        page.wait_for_function(f'''([activity, settings, axis]) => {{
+            const tabs = ({SNAPSHOT})();
+            const from = tabs.find(tab => tab.id === activity && tab.f[0] === 8);
+            const to = tabs.find(tab => tab.id === settings && tab.f[0] === 8);
+            return from?.f[axis] > to?.f[axis] && from.f[11] === 1;
+        }}''', arg=[activity['id'], settings['id'], axis])
+        assert 'Content for item 2' in audit.texts()
+        assert audit.target('Activity', 11)
+        assert page.locator('#accessible').get_by_role('tab', name='Activity', exact=True).get_attribute('aria-selected') == 'true'
+
+    reorder.uncheck()
+    page.wait_for_function('!document.querySelector("#snippet").textContent.includes("apply_workspace_tab_drop")')
+
+
 def tree_accessibility(audit):
     audit.route('Tree')
     page = audit.page
@@ -342,6 +382,9 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tabs accessibility and bounded reveal touch={touch}', flush=True)
+                    if not touch:
+                        tabs_pointer_reordering(audit)
+                        print('PASS Tabs drag-to-reorder, stable selection and copyable C', flush=True)
                     tree_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

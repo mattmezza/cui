@@ -1837,7 +1837,9 @@ static int dropdown_names, dropdown_order, dropdown_skip, dropdown_toggle;
 static bool dropdown_outline, dropdown_selected;
 static cui_id selected_tab;
 static int tabs_mode, tabs_size, tabs_variant = CUI_TAB_UNDERLINE;
-static bool tabs_manual;
+static bool tabs_manual, tabs_reorder;
+static size_t tabs_order[12];
+static cui_tab_drag_state tabs_drag;
 static cui_tab_scroll_state tabs_scroll;
 static cui_tab_overflow tabs_overflow;
 static cui_menu_entry tabs_entries[12];
@@ -2617,6 +2619,34 @@ static void panel(cui_context *context, size_t index, void *user) {
     snprintf(text, sizeof(text), "Content for item %zu", index + 1);
     cui_label(context, &current_theme, cui_string(text));
 }
+static void tabs_panel(cui_context *context, size_t index, void *user) {
+    panel(context, tabs_order[index], user);
+}
+
+static void apply_tabs_drop(const cui_choice_item *items, size_t count) {
+    size_t source = count, destination = count;
+    for (size_t i = 0; i < count; ++i) {
+        if (items[i].id == tabs_drag.moved)
+            source = i;
+        if (items[i].id == tabs_drag.before)
+            destination = i;
+    }
+    if (source == count || (tabs_drag.before && destination == count))
+        return;
+
+    size_t moved = tabs_order[source];
+    if (source < destination) {
+        --destination;
+        memmove(&tabs_order[source], &tabs_order[source + 1],
+                (destination - source) * sizeof(tabs_order[0]));
+    } else {
+        memmove(&tabs_order[destination + 1], &tabs_order[destination],
+                (source - destination) * sizeof(tabs_order[0]));
+    }
+    tabs_order[destination] = moved;
+    cui_invalidate(ui);
+}
+
 static void disclosure_panel(cui_context *context, size_t index, void *user) {
     (void)user;
     cui_checkbox(context, cui_id_from(context, "panel-updates") ^ (index + 1), &current_theme,
@@ -6608,11 +6638,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                  "Team members",  "Deployments",     "Build history",
                                  "Permissions",   "Integrations",    "Notifications",
                                  "Usage reports", "Billing details", "Audit history"};
+        const size_t count = tabs_mode ? 12 : 3;
+        if (!selected_tab) {
+            for (size_t i = 0; i < sizeof tabs_order / sizeof tabs_order[0]; ++i)
+                tabs_order[i] = i;
+        }
         cui_choice_item items[12];
-        for (size_t i = 0; i < 12; i++) {
+        for (size_t i = 0; i < count; ++i) {
             char id[24];
-            snprintf(id, sizeof(id), "tab%zu", i + 1);
-            items[i] = (cui_choice_item){cui_id_from(ui, id), cui_string(names[i]), false};
+            size_t original = tabs_order[i];
+            snprintf(id, sizeof(id), "tab%zu", original + 1);
+            items[i] = (cui_choice_item){cui_id_from(ui, id), cui_string(names[original]), false};
         }
         if (!selected_tab)
             selected_tab = items[0].id;
@@ -6628,20 +6664,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             selected_tab = items[11].id;
             tabs_scroll.reveal_id = selected_tab;
         }
-        cui_tabs(ui, cui_id_from(ui, "tabs"), &t, items, tabs_mode ? 12 : 3, &selected_tab,
+        cui_tabs(ui, cui_id_from(ui, "tabs"), &t, items, count, &selected_tab,
                  (cui_tabs_options){.disabled = disabled,
                                     .variant = (cui_tab_variant)tabs_variant,
                                     .size = (cui_tab_size)tabs_size,
                                     .design_size = design_size,
                                     .vertical = tabs_mode == 2,
                                     .manual_activation = tabs_manual,
+                                    .drag = tabs_reorder ? &tabs_drag : NULL,
                                     .scroll = tabs_mode ? &tabs_scroll : NULL,
                                     .bar_extent = tabs_mode == 2 ? 140 : width - 100,
                                     .max_width = tabs_mode == 2 ? 140 : 0,
                                     .overflow = tabs_mode ? &tabs_overflow : NULL,
                                     .reveal_selected = true,
                                     .scrollbar = true},
-                 panel, NULL);
+                 tabs_panel, NULL);
+        if (tabs_reorder && tabs_drag.requested)
+            apply_tabs_drop(items, count);
         break;
     }
     case 23:
@@ -9247,7 +9286,10 @@ float gallery_shimmer_phase(void) {
     return shimmer_state.last_phase;
 }
 
-void gallery_tabs_options(int mode, int size, int variant, int manual) {
+void gallery_tabs_options(int mode, int size, int variant, int manual, int reorder) {
+    if (mode != tabs_mode || size != tabs_size || variant != tabs_variant ||
+        (reorder != 0) != tabs_reorder)
+        tabs_drag = (cui_tab_drag_state){0};
     if (mode != tabs_mode) {
         tabs_mode = mode;
         memset(&tabs_scroll, 0, sizeof(tabs_scroll));
@@ -9257,6 +9299,7 @@ void gallery_tabs_options(int mode, int size, int variant, int manual) {
     tabs_size = size;
     tabs_variant = variant;
     tabs_manual = manual != 0;
+    tabs_reorder = reorder != 0;
 }
 float gallery_tabs_scroll(unsigned field) {
     switch (field) {

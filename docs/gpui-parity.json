@@ -9453,6 +9453,16 @@
           ]
         },
         {
+          "name": "interactive pointer reordering and copyable immediate C usage in the WASM gallery",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_choice_panel_width.py",
+            "web/gallery.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless Chromium drags tabs in the standard and both bounded modes, checks stable selection and panel content and compiles the copied C11 usage. Keyboard reorder, cross-strip moves and drag autoscroll remain open."
+        },
+        {
           "name": "Stable-ID reveal requests and accessible pointer/keyboard scrollbars",
           "status": "tested",
           "evidence": [

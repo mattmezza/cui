@@ -282,8 +282,11 @@ subsets keep their compatibility checks and documented limitations.
    controls. Tabs supports exact activation and focus-only navigation. Headless
    Chromium verifies offscreen reveal, and Linux AT-SPI verifies manual
    activation. Retained C adds opt-in typed reorder requests with pointer
-   evidence and a separate move operation that preserves Item identity.
-   [Tabs events](docs/TABS_EVENTS.md) · [Retained workspace example](docs/CHOICE.md#reorder-retained-tabs-from-a-workspace)
+   evidence and a separate move operation that preserves Item identity. The Tabs
+   gallery demonstrates a mouse drop in the standard and both bounded modes
+   and provides copyable immediate C. Keyboard reordering, cross-strip moves
+   and drag autoscroll remain open.
+   [Tabs events](docs/TABS_EVENTS.md) · [Immediate gallery example](docs/CHOICE.md#tab-drag-reorder-requests) · [Retained workspace example](docs/CHOICE.md#reorder-retained-tabs-from-a-workspace)
    The opt-in Linux SDL shared provider now exposes retained apps to AT-SPI.
    A private X11 client verifies Checkbox notifications, controlled Slider
    value requests, hidden-window withdrawal and wake from idle. Wayland,

@@ -551,25 +551,39 @@ function datePickerLocale(){
  return locale<0?'NULL':`cui_date_locale_builtin(CUI_DATE_LOCALE_${names[locale]})`;
 }
 function datePickerPattern(){return ['', '%d %b %Y', '%B %d, %Y'][Number($('date-display-pattern').value)];}
-function datePickerPresentation(pattern){
+function datePickerDesignSize(){
  const sizes=['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'];
+ return 'CUI_DESIGN_'+sizes[Number($('design-size').value)];
+}
+function datePickerPresentation(pattern){
  return `(cui_date_picker_presentation_v1){${pattern?`.pattern = cui_string("${pattern}"), `:''}
-            .design_size = CUI_DESIGN_${sizes[Number($('design-size').value)]}, .minimal = ${$('date-appearance').value==='1'}}`;
+            .design_size = ${datePickerDesignSize()}, .minimal = ${$('date-appearance').value==='1'}}`;
 }
 function datePickerWidth(width){
  const preferred=$('date-display-pattern').value==='2'?320:280;
  const available=`(${width} - (${width} < 400 ? 24 : 48))`;
  return `${available} > ${preferred} ? ${preferred} : ${available}`;
 }
-function datePickerSnippet(){
+function datePickerSnippet(entry){
+ const calendar=`{.first_weekday = 1, .cell_size = 28, .locale = ${datePickerLocale()}}`;
+ const dateEntry=entry?`
+    const cui_calendar_options calendar = ${calendar};
+    cui_date_entry_options input = {.calendar = calendar,
+        .width = ${datePickerWidth("viewport.w")}, .design_size = ${datePickerDesignSize()}};
+    input.calendar.disabled = disabled;
+    cui_date_entry_result edit = cui_date_entry(ui, cui_id_from(ui, "date-entry"), theme,
+        cui_string("Date text"), &selection->start, input, (cui_date_selection_handler){0});
+    if (edit.changed)
+        cui_calendar_init(&state->calendar, selection->start);
+`:'';
  return `#include "cui/cui_picker_events.h"
 
 /* Initialize state with cui_date_picker_init and retain it across frames. */
 void render_date(cui_context *ui, const cui_theme *theme, cui_date_picker_state *state,
-                 cui_date_selection *selection, cui_rect viewport, bool disabled) {
+                 cui_date_selection *selection, cui_rect viewport, bool disabled) {${dateEntry}
     cui_date_picker_present_v1(ui, cui_id_from(ui, "date"), theme, cui_string("Date"),
         state, selection, (cui_date_picker_options){
-            .calendar = {.first_weekday = 1, .cell_size = 28, .locale = ${datePickerLocale()}},
+            .calendar = ${entry?'calendar':calendar},
             .viewport = viewport, .disabled = disabled,
             .width = ${datePickerWidth("viewport.w")}},
         (cui_date_picker_calendar_options){.presentation = {
@@ -1599,7 +1613,7 @@ function render(){
   $('snippet').textContent=stepperUsage(...stepperValues(),$('disabled').checked);
  }
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
- if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet();
+ if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)));
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;

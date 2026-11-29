@@ -2217,7 +2217,7 @@ static cui_str gallery_date_pattern(void) {
 }
 static cui_date_selection date_selection = {{2026, 10, 12}, {0}};
 static cui_date_picker_state date_picker;
-static bool date_actions_enabled, date_actions_clear;
+static bool date_actions_enabled, date_actions_clear, date_entry_enabled;
 static bool date_time_enabled, date_time_seconds, date_time_twelve, date_time_clear;
 static cui_date_time_picker_state date_time_picker;
 static cui_date_time_value date_time_value = {{2026, 10, 12}, {9, 30, 45}};
@@ -8002,16 +8002,32 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             date_selection = date_actions_value.dates;
             break;
         }
+        const cui_calendar_options calendar = {
+            .first_weekday = 1,
+            .cell_size = 28,
+            .locale = cui_date_locale_builtin((cui_date_locale_kind)date_locale),
+        };
+        cui_checkbox(ui, cui_id_from(ui, "date-entry-mode"), &t, cui_string("Type a date"),
+                     &date_entry_enabled, disabled);
+        if (date_entry_enabled) {
+            cui_date_entry_options entry = {.calendar = calendar,
+                                            .width = trigger_width,
+                                            .design_size = design_size,
+                                            .clipboard = &gallery_edit_clipboard};
+            entry.calendar.disabled = disabled;
+            cui_date_entry_result result =
+                cui_date_entry(ui, cui_id_from(ui, "date-entry"), &t, cui_string("Date text"),
+                               &date_selection.start, entry, (cui_date_selection_handler){0});
+            if (result.changed)
+                cui_calendar_init(&date_picker.calendar, date_selection.start);
+        }
         cui_date_picker_present_v1(
             ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_picker,
             &date_selection,
-            (cui_date_picker_options){
-                .calendar = {.first_weekday = 1,
-                             .cell_size = 28,
-                             .locale = cui_date_locale_builtin((cui_date_locale_kind)date_locale)},
-                .viewport = {0, 0, width, height},
-                .disabled = disabled,
-                .width = trigger_width},
+            (cui_date_picker_options){.calendar = calendar,
+                                      .viewport = {0, 0, width, height},
+                                      .disabled = disabled,
+                                      .width = trigger_width},
             (cui_date_picker_calendar_options){.presentation = {.month_toggle = true,
                                                                 .neighboring_days = true,
                                                                 .today = calendar_today}},
@@ -9189,6 +9205,8 @@ double gallery_control_stats(unsigned field) {
         return time_field_state.digit_count;
     case 23:
         return time_field_state.pending_length;
+    case 24:
+        return date_entry_enabled;
     default:
         return 0;
     }

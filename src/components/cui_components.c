@@ -3367,13 +3367,13 @@ cui_input_event_result cui_input_events(cui_context *ui, cui_id id, const cui_th
 cui_input_event_result
 cui_input_private_reduce(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                          cui_edit *edit, cui_input_state *state, cui_input_behavior_state *behavior,
-                         cui_input_options *options, cui_base_input_options overrides,
+                         cui_input_options *options, const cui_base_input_options *overrides,
                          cui_rect viewport, bool synthetic_hit,
                          cui_component_text_handler handler) {
     cui_input_event_result result = {0};
     result.control = cui_input_common(ui, id, theme, name, edit, state, *options, handler,
-                                      handler.callback ? &result : NULL, false, &overrides,
-                                      behavior, viewport, synthetic_hit, options, false);
+                                      handler.callback ? &result : NULL, false, overrides, behavior,
+                                      viewport, synthetic_hit, options, false);
     return result;
 }
 

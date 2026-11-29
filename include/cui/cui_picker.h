@@ -40,6 +40,11 @@ typedef enum {
 } cui_date_locale_kind;
 const cui_date_locale *cui_date_locale_builtin(cui_date_locale_kind);
 size_t cui_date_format_locale(cui_date, const cui_date_locale *, char *, size_t capacity);
+/* Parse the locale's numeric order and literal separator. Four ASCII year
+ * digits, one or two ASCII month/day digits, no surrounding whitespace. A NULL
+ * locale uses ISO. Separators can contain up to 16 UTF-8 bytes and no ASCII
+ * digits or control characters. On rejection *out is unchanged. */
+bool cui_date_parse_locale(cui_str, const cui_date_locale *, cui_date *out);
 /* Single-line UTF-8 patterns. Date tokens: %Y %y %m %d %e %b %B %F %%.
  * DateTime also accepts %H %I %M %S %p %R %T. A NULL locale uses English
  * month names. See docs/DATE_LOCALE_YEAR.md for the exact tokens.

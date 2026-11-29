@@ -128,6 +128,59 @@ static bool cui_picker_pattern_scalar(const char *bytes, size_t size, size_t *wi
     return cui_utf8_decode((const unsigned char *)bytes, size, width, &scalar) && scalar >= 0x20 &&
            (scalar < 0x7f || scalar > 0x9f) && scalar != 0x2028 && scalar != 0x2029;
 }
+bool cui_picker_date_numeric(cui_str *separator, const cui_date_locale *locale) {
+    cui_date_order order = locale ? locale->order : CUI_DATE_ISO;
+    if (order < CUI_DATE_ISO || order > CUI_DATE_YEAR_MONTH_DAY)
+        return false;
+    const char *literal = order == CUI_DATE_ISO ? "-" : locale->separator ? locale->separator : "/";
+    size_t length = 0;
+    while (length <= CUI_DATE_NUMERIC_SEPARATOR_LIMIT && literal[length])
+        ++length;
+    if (!length || length > CUI_DATE_NUMERIC_SEPARATOR_LIMIT)
+        return false;
+    for (size_t i = 0, width; i < length; i += width)
+        if ((literal[i] >= '0' && literal[i] <= '9') ||
+            !cui_picker_pattern_scalar(literal + i, length - i, &width))
+            return false;
+    *separator = (cui_str){literal, length};
+    return true;
+}
+
+bool cui_date_parse_locale(cui_str text, const cui_date_locale *locale, cui_date *out) {
+    cui_str separator;
+    if (!out || !text.data || text.length >= CUI_DATE_NUMERIC_CAPACITY ||
+        !cui_picker_date_numeric(&separator, locale))
+        return false;
+    cui_date_order order = locale ? locale->order : CUI_DATE_ISO;
+    bool year_last = order == CUI_DATE_MONTH_DAY_YEAR || order == CUI_DATE_DAY_MONTH_YEAR;
+    unsigned year = year_last ? 2 : 0;
+    unsigned month = order == CUI_DATE_MONTH_DAY_YEAR ? 0 : 1;
+    unsigned day = order == CUI_DATE_DAY_MONTH_YEAR ? 0 : year_last ? 1 : 2;
+    int values[3] = {0};
+    size_t at = 0;
+    for (unsigned field = 0; field < 3; ++field) {
+        size_t first = at, limit = field == year ? 4 : 2;
+        while (at < text.length && at - first < limit && text.data[at] >= '0' &&
+               text.data[at] <= '9') {
+            values[field] = 10 * values[field] + (text.data[at] - '0');
+            at++;
+        }
+        if (at - first < (field == year ? 4u : 1u))
+            return false;
+        if (field == 2)
+            break;
+        if (separator.length > text.length - at ||
+            memcmp(text.data + at, separator.data, separator.length))
+            return false;
+        at += separator.length;
+    }
+    cui_date parsed = {values[year], values[month], values[day]};
+    if (at != text.length || !cui_date_valid(parsed))
+        return false;
+    *out = parsed;
+    return true;
+}
+
 static cui_str cui_picker_pattern_month(const cui_date_locale *locale, int month,
                                         bool abbreviated) {
     size_t index = (size_t)(month - 1);

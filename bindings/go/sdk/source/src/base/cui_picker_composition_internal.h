@@ -9,6 +9,11 @@ typedef struct {
     char text[2 * CUI_DATE_PATTERN_OUTPUT_LIMIT + sizeof(" / ")];
     size_t length;
 } cui_picker_trigger_format;
+enum {
+    CUI_DATE_NUMERIC_SEPARATOR_LIMIT = 16,
+    CUI_DATE_NUMERIC_CAPACITY = 8 + 2 * CUI_DATE_NUMERIC_SEPARATOR_LIMIT + 1
+};
+bool cui_picker_date_numeric(cui_str *separator, const cui_date_locale *);
 void cui_picker_format_dates(cui_picker_trigger_format *, cui_date first, cui_date last,
                              const cui_date_locale *);
 static inline cui_str cui_picker_trigger_text(const cui_picker_trigger_format *format) {

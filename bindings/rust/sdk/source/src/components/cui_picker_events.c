@@ -1,7 +1,174 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_picker_events.h"
 #include "../base/cui_picker_composition_internal.h"
+#include "cui_input_private.h"
 #include "cui_picker_paint_internal.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    char draft[CUI_DATE_NUMERIC_CAPACITY], format[CUI_DATE_NUMERIC_CAPACITY];
+    cui_edit *edit;
+    cui_input_state input;
+    cui_date last_value;
+    uint64_t last_frame;
+    cui_date_entry_submission validation;
+} cui_date_entry_draft;
+
+typedef struct {
+    cui_calendar_options calendar;
+    cui_date value;
+    cui_date_entry_result *result;
+    cui_date_entry_submission validation;
+    cui_component_event_metadata metadata;
+} cui_date_entry_observation;
+
+static void cui_date_entry_destroy(void *user) {
+    cui_date_entry_draft *draft = user;
+    cui_edit_destroy(draft->edit);
+}
+
+static bool cui_date_entry_date_or_empty(cui_date value) {
+    return (!value.year && !value.month && !value.day) || cui_date_valid(value);
+}
+
+static bool cui_date_entry_message_valid(cui_str message) {
+    return !message.length ||
+           (message.length <= CUI_DATE_PATTERN_OUTPUT_LIMIT && message.data &&
+            !memchr(message.data, 0, message.length) && cui_edit_valid_utf8(message));
+}
+
+static void cui_date_entry_observe(void *user, const cui_component_text_event *event) {
+    cui_date_entry_observation *observation = user;
+    if (event->event.kind == CUI_COMPONENT_EVENT_CHANGE) {
+        observation->validation = CUI_DATE_ENTRY_NONE;
+        return;
+    }
+    if (event->event.kind != CUI_COMPONENT_EVENT_SUBMIT || !event->has_text)
+        return;
+    cui_date_entry_result *result = observation->result;
+    cui_date candidate;
+    if (!cui_date_parse_locale(event->text, observation->calendar.locale, &candidate)) {
+        result->submission = CUI_DATE_ENTRY_INVALID;
+    } else if (!cui_calendar_date_enabled(candidate, observation->calendar)) {
+        result->submission = CUI_DATE_ENTRY_UNAVAILABLE;
+    } else {
+        result->submission = CUI_DATE_ENTRY_ACCEPTED;
+        if (cui_date_compare(candidate, observation->value)) {
+            observation->value = candidate;
+            observation->metadata = event->event;
+            observation->metadata.kind = CUI_COMPONENT_EVENT_CHANGE;
+        }
+    }
+    if (result->submission == CUI_DATE_ENTRY_ACCEPTED) {
+        ++result->accepted_count;
+        observation->validation = CUI_DATE_ENTRY_NONE;
+    } else {
+        ++result->rejected_count;
+        observation->validation = result->submission;
+    }
+}
+
+cui_date_entry_result cui_date_entry(cui_context *ui, cui_id id, const cui_theme *theme,
+                                     cui_str name, cui_date *value, cui_date_entry_options options,
+                                     cui_date_selection_handler handler) {
+    cui_calendar_options calendar = options.calendar;
+    cui_str separator;
+    cui_input_metrics metrics;
+    cui_input_options input = {.width = options.width,
+                               .design_size = options.design_size,
+                               .disabled = calendar.disabled,
+                               .clipboard = options.clipboard};
+    if (!cui_frame_is_submitting(ui) || !id || !theme || !value || !name.data || !name.length ||
+        !isfinite(options.width) || !isfinite(theme->gap) || theme->gap < 0 ||
+        !cui_input_measure(input, theme->font_size, &metrics) ||
+        !cui_date_entry_date_or_empty(*value) || !cui_date_entry_date_or_empty(calendar.minimum) ||
+        !cui_date_entry_date_or_empty(calendar.maximum) ||
+        (cui_date_valid(calendar.minimum) && cui_date_valid(calendar.maximum) &&
+         cui_date_compare(calendar.minimum, calendar.maximum) > 0) ||
+        !cui_picker_date_numeric(&separator, calendar.locale) ||
+        !cui_date_entry_message_valid(options.invalid_message) ||
+        !cui_date_entry_message_valid(options.unavailable_message))
+        return (cui_date_entry_result){.error = CUI_EDIT_INVALID_ARGUMENT};
+    char format[CUI_DATE_NUMERIC_CAPACITY];
+    cui_date_format_locale((cui_date){2000, 12, 31}, calendar.locale, format, sizeof format);
+    cui_date_entry_draft *draft = cui_resource_get(ui, id, UINT64_C(0x57607909202bc8ee),
+                                                   sizeof(*draft), NULL, cui_date_entry_destroy);
+    uint64_t frame = cui_frame_sequence(ui);
+    if (!draft)
+        return (cui_date_entry_result){.error = CUI_EDIT_CAPACITY};
+    if (frame && frame == draft->last_frame)
+        return (cui_date_entry_result){.error = CUI_EDIT_INVALID_ARGUMENT};
+    if (!draft->edit || cui_date_compare(draft->last_value, *value) ||
+        strcmp(draft->format, format) || (frame && frame - 1 != draft->last_frame)) {
+        cui_date_entry_destroy(draft);
+        *draft = (cui_date_entry_draft){.last_value = *value};
+        strcpy(draft->format, format);
+        cui_date_format_locale(*value, calendar.locale, draft->draft, sizeof draft->draft);
+        draft->edit = cui_edit_create((cui_edit_config){.buffer = draft->draft,
+                                                        .capacity = sizeof draft->draft,
+                                                        .history_bytes = 1024,
+                                                        .max_history_steps = 8});
+        if (!draft->edit)
+            return (cui_date_entry_result){.error = CUI_EDIT_CAPACITY};
+    }
+    if (frame)
+        draft->last_frame = frame;
+
+    cui_date_entry_result result = {0};
+    cui_date_entry_observation observation = {
+        .calendar = calendar, .value = *value, .result = &result, .validation = draft->validation};
+    input.placeholder = cui_string(format);
+    float width = options.width < 0 ? -1 : options.width > 0 ? options.width : 280;
+    cui_begin_box(ui, 0, (cui_box){.width = width, .gap = theme->gap});
+    result.error =
+        cui_input_private_reduce(
+            ui, id, theme, name, draft->edit, &draft->input, NULL, &input, NULL, (cui_rect){0},
+            false,
+            (cui_component_text_handler){.callback = cui_date_entry_observe, .user = &observation})
+            .control.error;
+    draft->validation = observation.validation;
+    char error[CUI_DATE_NUMERIC_CAPACITY + sizeof("Enter a date like ")];
+    cui_str message = {0};
+    if (draft->validation != CUI_DATE_ENTRY_NONE) {
+        message = options.unavailable_message;
+        if (draft->validation == CUI_DATE_ENTRY_INVALID) {
+            message = options.invalid_message;
+            if (!message.length) {
+                snprintf(error, sizeof error, "Enter a date like %s", format);
+                message = cui_string(error);
+            }
+        } else if (!message.length)
+            message = cui_string("This date is unavailable");
+        input.invalid = true;
+        /* This is an ordinary single-line textbox with no password or readonly policy. */
+        cui_set_semantic_details(ui, id,
+                                 (cui_semantic_details){.invalid = true, .description = message});
+    }
+    (void)cui_set_semantic_text_value_v1(ui, id, cui_edit_get_text(draft->edit));
+    cui_input_paint(ui, id, theme, name, draft->edit, &draft->input, input);
+    if (message.length)
+        (void)cui_text_paragraph_colored(ui, message, theme->font_size, theme->danger, 0,
+                                         (cui_text_style){0}, true, NULL, 0);
+    cui_end_box(ui);
+
+    cui_date previous = *value;
+    result.changed = cui_date_compare(previous, observation.value) != 0;
+    if (result.changed) {
+        *value = observation.value;
+        draft->last_value = *value;
+        if (handler.on_change) {
+            const cui_date_selection_change event = {.event = observation.metadata,
+                                                     .previous = {.start = previous},
+                                                     .value = {.start = *value}};
+            result.change_count = 1;
+            handler.on_change(handler.user, &event);
+        }
+    }
+    return result;
+}
+
 cui_calendar_event_result cui_calendar_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               cui_calendar_state *state,
                                               cui_date_selection *selection,

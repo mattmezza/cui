@@ -483,7 +483,7 @@ cui_input_result cui_input_list_query(cui_context *, cui_id, const cui_theme *, 
 cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui_theme *, cui_str,
                                                 cui_edit *, cui_input_state *,
                                                 cui_input_behavior_state *, cui_input_options *,
-                                                cui_base_input_options, cui_rect viewport,
+                                                const cui_base_input_options *, cui_rect viewport,
                                                 bool synthetic_hit, cui_component_text_handler);
 #endif
 
@@ -682,7 +682,7 @@ cui_form_private_secure_input(void *user, cui_context *ui, cui_id id, cui_str na
     cui_form_private_secure *secure = user;
     cui_input_state temporary = {.behavior = *behavior, .scroll_x = secure->state->scroll_x};
     cui_input_event_result result = cui_input_private_reduce(
-        ui, id, secure->theme, name, edit, &temporary, behavior, secure->paint, options,
+        ui, id, secure->theme, name, edit, &temporary, behavior, secure->paint, &options,
         secure->state->viewport, synthetic_hit, handler);
     secure->state->scroll_x = temporary.scroll_x;
     return result;

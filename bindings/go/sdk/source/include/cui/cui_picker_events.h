@@ -6,8 +6,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Applied date selection only, not presentation navigation or a rejectable request.
- * Pointer-free/copyable. UNKNOWN source, proven active frame only, no index/cause. */
+/* Pointer-free applied date selection. Calendar and DatePicker observers report
+ * the target and active frame. Date entry can also report the originating Enter. */
 typedef struct {
     cui_component_event_metadata event;
     cui_date_selection previous, value;
@@ -17,6 +17,42 @@ typedef struct {
     cui_date_selection_change_fn on_change;
     void *user;
 } cui_date_selection_handler;
+
+typedef enum {
+    CUI_DATE_ENTRY_NONE = 0,
+    CUI_DATE_ENTRY_ACCEPTED,
+    CUI_DATE_ENTRY_INVALID,
+    CUI_DATE_ENTRY_UNAVAILABLE
+} cui_date_entry_submission;
+typedef struct {
+    /* Only locale, minimum, maximum, is_disabled/disabled_user and disabled
+     * apply. The same options can be supplied to a separate Calendar picker. */
+    cui_calendar_options calendar;
+    float width; /* Standard Input width policy. */
+    cui_design_size design_size;
+    const cui_platform *clipboard;
+    /* Optional localized feedback. Empty messages use the default English
+     * text. UTF-8, at most CUI_DATE_PATTERN_OUTPUT_LIMIT bytes each. */
+    cui_str invalid_message, unavailable_message;
+} cui_date_entry_options;
+typedef struct {
+    cui_edit_result error;
+    cui_date_entry_submission submission; /* Outcome of the last Enter this frame. */
+    size_t accepted_count, rejected_count;
+    bool changed;        /* Net change of the caller's date. */
+    size_t change_count; /* Actual optional CHANGE calls. */
+} cui_date_entry_result;
+/* Single Gregorian date or zero for empty. Standard Input editing, then each
+ * admitted Enter validates the draft in order. A failed submission keeps both
+ * the draft and the committed date. The context owns draft/history by stable id.
+ * External date/format changes and omission discard the draft. The observer runs
+ * synchronously after paint, once for a net change, with the last transition's
+ * input evidence. Both endpoints in the payload have a zero end. Borrowed
+ * options/handler follow the normal date observer mutation/lifetime contract. */
+cui_date_entry_result cui_date_entry(cui_context *, cui_id, const cui_theme *, cui_str name,
+                                     cui_date *, cui_date_entry_options,
+                                     cui_date_selection_handler);
+
 typedef struct {
     cui_calendar_result control; /* Exact legacy aggregate result. */
     size_t change_count;         /* Zero or one actual observer invocation. */

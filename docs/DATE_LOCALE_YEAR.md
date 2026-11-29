@@ -56,9 +56,68 @@ Keep them alive while options reference them. Supply UTF-8 `months[12]` and
 `separator`. Missing labels fall back to English. Calendar, year/month choice
 and four navigation labels can also be customized. A zero order is ISO; supported
 other orders are month/day/year, day/month/year and year/month/day. The separator
-is literal text, not a strftime/ICU pattern. This API does not parse localized
-input, discover OS locales, handle alternative calendar systems or guarantee
-fonts covering every label. Supply suitable fonts for Japanese/custom scripts.
+is literal text. Supply suitable fonts for Japanese or custom labels. Locale
+selection is explicit and uses Gregorian dates.
+
+## Let users type a date
+
+Use `cui_date_entry` alongside a single-date picker. They share the caller's
+committed date. The entry has its own focus, editing history and stable ID. The
+gallery's **Type a date** checkbox shows this composition. Pick German, enter
+`29.2.1980` and press Enter to select February 29, 1980.
+
+```c
+#include "cui/cui_picker_events.h"
+
+/* Initialize picker with cui_date_picker_init once for this UI context. */
+void render_birth_date(cui_context *ui, const cui_theme *theme,
+                       cui_date_picker_state *picker, cui_date_selection *date,
+                       cui_rect viewport, const cui_platform *clipboard) {
+    const cui_calendar_options calendar = {
+        .locale = cui_date_locale_builtin(CUI_DATE_LOCALE_DE),
+        .minimum = {1900, 1, 1}, .maximum = {2026, 12, 31}
+    };
+    cui_date_entry_result edit = cui_date_entry(
+        ui, cui_id_from(ui, "date-text"), theme, cui_string("Birth date text"),
+        &date->start, (cui_date_entry_options){.calendar = calendar, .clipboard = clipboard},
+        (cui_date_selection_handler){0});
+    if (edit.changed)
+        cui_calendar_init(&picker->calendar, date->start);
+    cui_date_picker(ui, cui_id_from(ui, "date-picker"), theme, cui_string("Choose birth date"),
+        picker, date, (cui_date_picker_options){.calendar = calendar, .viewport = viewport});
+}
+```
+
+The field accepts four ASCII year digits and one or two month/day digits in the
+locale's numeric order. The literal separator must match. A NULL locale uses
+ISO, such as `1980-02-29`. The custom locale separator can occupy up to 16 UTF-8
+bytes, with no ASCII digits or control characters. Use `cui_date_parse_locale`
+to parse the same syntax without submitting UI. A failed parse leaves its date
+output unchanged.
+
+Enter checks the full draft, Gregorian calendar, bounds and the optional
+disabled-date predicate. On rejection the draft stays editable, the committed
+date stays in place, and the field exposes a visible and semantic explanation.
+Set `invalid_message` or `unavailable_message` in the entry options to localize
+this feedback. The option strings are borrowed during submission. Set
+`design_size` to use the same named scale as Input and the Calendar trigger.
+The next edit clears the explanation. A changed caller value, changed numeric
+locale or omitted frame resets the draft and history. Pass the host clipboard
+to enable the normal Input copy and paste path. The context releases the draft
+when it collects the field after omission or destruction.
+
+`submission` describes the last Enter and the two counts include all accepted
+and rejected attempts in that frame. A same-date submission counts as accepted.
+An optional `cui_date_selection_handler` runs after field submission and after
+the caller's date is updated. It runs at most once for a net change and carries
+the last value transition's Enter metadata. The payload is copyable and its end
+date is zero. Handler and userdata are borrowed during submission. Use either
+the handler or `changed` for each application side effect. The general [date
+observer lifetime rules](PICKER_EVENTS.md) apply.
+
+The entry takes one date. The picker keeps its separate range and DateTime
+interfaces. Named months, alternative digit scripts, arbitrary date patterns
+and retained binding entry methods remain open.
 
 ## Choose a display pattern for one picker
 

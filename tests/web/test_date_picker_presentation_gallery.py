@@ -2,7 +2,7 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Actual DatePicker month menu, neighboring dates and popup dismissal."""
+"""Actual DatePicker month menu, neighboring dates and localized text entry."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -42,8 +42,8 @@ def main():
                 assert '.design_size = CUI_DESIGN_XS' in usage and '.minimal = true' in usage
                 compile_usage(usage)
 
-                def click(name):
-                    target = a.target(name, 1)
+                def click(name, role=1):
+                    target = a.target(name, role)
                     if mobile:
                         a.tap(target)
                     else:
@@ -75,10 +75,50 @@ def main():
                 a.page.locator('#disabled').check()
                 click('03/01/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+
+                a.page.locator('#disabled').uncheck()
+                a.configure('date-locale', 4)
+                click('Type a date', 2)
+                a.page.wait_for_function('cuiGallery.exports.gallery_control_stats(24)===1')
+                assert 'cui_date_entry(' in a.page.locator('#snippet').inner_text()
+                large_height = a.target('Date text', 6)['f'][4]
+                a.configure('design-size', 1)
+                assert 0 < a.target('Date text', 6)['f'][4] < large_height
+                assert a.page.locator('#snippet').inner_text().count('CUI_DESIGN_XS') == 2
+                compile_usage(a.page.locator('#snippet').inner_text())
+                click('Date text', 6)
+
+                def type_date(value):
+                    a.page.keyboard.press('Control+a')
+                    a.page.keyboard.insert_text(value)
+                    a.page.keyboard.press('Enter')
+                    a.page.wait_for_timeout(80)
+
+                type_date('30.02.1980')
+                assert a.target('Date text', 6)['f'][28] == 1
+                assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20260301
+                type_date('29.02.1980')
+                a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===19800229')
+                assert a.target('Date text', 6)['f'][28] == 0
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+                click('29.02.1980')
+                assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
+                click('28.02.1980')
+                a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===19800228')
+                a.page.wait_for_function('''() => {
+                    const e=cuiGallery.exports, d=new TextDecoder();
+                    for(let i=0;i<e.gallery_semantic_count();i++){
+                        if(e.gallery_semantic(i,0)!==6)continue;
+                        const name=d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)));
+                        if(name==='Date text')return '28.02.1980'===d.decode(new Uint8Array(e.memory.buffer,
+                            e.gallery_semantic_text_value(i),e.gallery_semantic_text_value_length(i)));
+                    }
+                    return false;
+                }''')
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()
-                print(f'PASS: DatePicker month menu, adjacent-date commit, Escape and disabled trigger; touch={mobile}', flush=True)
+                print(f'PASS: DatePicker month/day selection, dismissal, typed dates and Calendar sync; touch={mobile}', flush=True)
             browser.close()
     finally:
         server.shutdown()

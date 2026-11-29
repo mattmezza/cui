@@ -195,6 +195,10 @@ subsets keep their compatibility checks and documented limitations.
    existing CLOSE records. All five language bindings dispatch both typed
    events to optional builder handlers.
    [Dialog callbacks](docs/DIALOG_COMPOSITION.md#use-typed-callbacks-in-python)
+   Retained C Dialog and AlertDialog now copy panel and slot refinements and
+   expose a conditional POPUP shadow target. The runnable settings example
+   exercises open, save and the queued close outcome.
+   [Modal appearance](docs/DIALOG_COMPOSITION.md#style-the-panel-and-slots-in-retained-c)
    Retained C and all five bindings can poll for Menu and DropdownButton Item
    activations on the existing queue. All five builders also offer typed
    callbacks with legacy Change fallback.

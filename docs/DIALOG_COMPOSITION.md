@@ -372,6 +372,57 @@ ordinary Button and call `cui_bridge_set_open(app, dialog, 0)` after validation.
 A programmatic close reports `CUI_BRIDGE_SURFACE_CLOSED` on the next submitted
 step. Use the immediate C API when a synchronous decision callback is required.
 
+### Style the panel and slots in retained C
+
+After configuring a Dialog or AlertDialog, call
+`cui_bridge_dialog_set_style_v1` with a copied `cui_bridge_dialog_style_v1`.
+Use the `panel_fields` mask for fill, border, border width, corner radius,
+padding and gap. Index the six slot records with the creation role minus
+one. Each slot has its own mask for padding, gap and alignment. Title and
+Description also apply font size and foreground to their built-in fallback
+text. Use the child's own style for authored controls. A named Footer's
+positive container gap takes precedence over the slot gap. When the
+container gap is zero, the slot gap applies. AlertDialog centers its
+Footer unless you choose another horizontal alignment.
+
+```c
+cui_bridge_dialog_style_v1 paint = {
+    .panel_fields = CUI_BRIDGE_DIALOG_PANEL_BACKGROUND_V1 |
+                    CUI_BRIDGE_DIALOG_PANEL_RADIUS_V1 |
+                    CUI_BRIDGE_DIALOG_PANEL_PADDING_V1,
+    .background_rgba = 0xf4f7ffff,
+    .radius = 20,
+    .padding = 24,
+    .slots = {[CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] =
+        {.fields = CUI_BRIDGE_DIALOG_SLOT_GAP_V1, .gap = 12}}
+};
+require(cui_bridge_dialog_set_style_v1(app, dialog, sizeof paint, &paint));
+```
+
+Set shadows independently with the existing `CUI_BRIDGE_SHADOW_POPUP`
+target. The query reports conditional support on either composed modal,
+including while closed. The shadow follows the panel box. The backdrop
+and Footer Buttons have separate paint. Set the desired caster radii in
+the shadow record as well as the panel radius in the style. Call the
+style setter with size zero and NULL to restore theme layout and paint.
+Reset the POPUP target separately. Both settings survive ordinary close
+and reopen. Clearing composition discards both settings.
+
+The complete retained C example opens an editable settings modal and
+handles the queued outcome. Build and exercise it from a matching checkout
+with the following commands. [Example source](../bindings/bridge/examples/dialog_panel.c)
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build --target bridge_dialog_panel_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_dialog_panel_example$'
+```
+
+On an SDL-enabled build, launch `build/bridge_dialog_panel_example --native FONT_PATH`
+for the interactive window. The panel/slot setter is a retained C API.
+Python, JavaScript, TypeScript, Go and Rust currently omit a dedicated
+builder for this record.
+
 ### Observe a named Footer action from retained C
 
 Check `cui_bridge_notification_value_payloads_v1()` for

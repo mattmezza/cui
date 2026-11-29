@@ -43,6 +43,7 @@ struct bridge_tabs_owned {
 struct bridge_dialog_owned {
     cui_bridge_dialog_config_v1 config;
     cui_dialog_layout_v1 layout;
+    cui_dialog_refinement_v1 style;
 };
 struct bridge_text_view_owned {
     cui_text_view_state state;
@@ -1072,6 +1073,8 @@ static bool bridge_target_tree(cui_bridge_app *app, const cui_bridge_node_record
 }
 static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_record *node,
                                    uint32_t role) {
+    if (node->dialog)
+        return role == CUI_BRIDGE_SHADOW_POPUP ? role : UINT32_MAX;
     if (!bridge_target_tree(app, node))
         return UINT32_MAX;
     if (node->kind == CUI_BRIDGE_NOTIFICATION)
@@ -2408,7 +2411,6 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .table_content = table_content ? table_content
                          : p           ? p->table_content
                                        : 0,
-        .gap = dialog_role == CUI_BRIDGE_DIALOG_FOOTER_V1 ? 8 : 0,
         .owner = app,
         .own_slot = slot,
         .parent = root ? 0 : parent.slot,
@@ -5298,6 +5300,8 @@ cui_bridge_status cui_bridge_dialog_configure_v1(cui_bridge_app *app, cui_bridge
                 return CUI_BRIDGE_INVALID_STATE;
         free(node->dialog);
         node->dialog = NULL;
+        free(node->part_shadows);
+        node->part_shadows = NULL;
     } else {
         uint32_t allowed = CUI_BRIDGE_DIALOG_CENTERED_V1 | CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1 |
                            CUI_BRIDGE_DIALOG_NO_OUTSIDE_DISMISS_V1 |
@@ -5313,7 +5317,7 @@ cui_bridge_status cui_bridge_dialog_configure_v1(cui_bridge_app *app, cui_bridge
         if (!node->dialog) {
             if (node->surface_state.overlay.open)
                 return CUI_BRIDGE_INVALID_STATE;
-            bridge_dialog_owned *owned = malloc(sizeof *owned);
+            bridge_dialog_owned *owned = calloc(1, sizeof *owned);
             if (!owned)
                 return CUI_BRIDGE_OUT_OF_MEMORY;
             if (!cui_dialog_layout_init_v1(&owned->layout, &node->surface_state)) {
@@ -5324,6 +5328,83 @@ cui_bridge_status cui_bridge_dialog_configure_v1(cui_bridge_app *app, cui_bridge
         }
         node->dialog->config = *config;
     }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_dialog_slot_style_v1) == 32 &&
+                   sizeof(cui_bridge_dialog_style_v1) == 224 &&
+                   offsetof(cui_bridge_dialog_style_v1, slots) == 32,
+               "Dialog style v1 wire layout");
+_Static_assert((int)CUI_BRIDGE_DIALOG_PANEL_BACKGROUND_V1 == (int)CUI_DIALOG_PANEL_BACKGROUND &&
+                   (int)CUI_BRIDGE_DIALOG_PANEL_BORDER_V1 == (int)CUI_DIALOG_PANEL_BORDER &&
+                   (int)CUI_BRIDGE_DIALOG_PANEL_RADIUS_V1 == (int)CUI_DIALOG_PANEL_RADIUS &&
+                   (int)CUI_BRIDGE_DIALOG_PANEL_PADDING_V1 == (int)CUI_DIALOG_PANEL_PADDING &&
+                   (int)CUI_BRIDGE_DIALOG_PANEL_GAP_V1 == (int)CUI_DIALOG_PANEL_GAP &&
+                   (int)CUI_BRIDGE_DIALOG_PANEL_BORDER_WIDTH_V1 ==
+                       (int)CUI_DIALOG_PANEL_BORDER_WIDTH,
+               "Dialog panel style field mapping");
+_Static_assert((int)CUI_BRIDGE_DIALOG_SLOT_FOREGROUND_V1 == (int)CUI_DIALOG_STYLE_FOREGROUND &&
+                   (int)CUI_BRIDGE_DIALOG_SLOT_FONT_SIZE_V1 == (int)CUI_DIALOG_STYLE_FONT_SIZE &&
+                   (int)CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 == (int)CUI_DIALOG_STYLE_PADDING &&
+                   (int)CUI_BRIDGE_DIALOG_SLOT_GAP_V1 == (int)CUI_DIALOG_STYLE_GAP &&
+                   (int)CUI_BRIDGE_DIALOG_SLOT_ALIGN_X_V1 == (int)CUI_DIALOG_STYLE_ALIGN_X &&
+                   (int)CUI_BRIDGE_DIALOG_SLOT_ALIGN_Y_V1 == (int)CUI_DIALOG_STYLE_ALIGN_Y &&
+                   (int)CUI_BRIDGE_DIALOG_ALIGN_START_V1 == (int)CUI_ALIGN_START &&
+                   (int)CUI_BRIDGE_DIALOG_ALIGN_CENTER_V1 == (int)CUI_ALIGN_CENTER &&
+                   (int)CUI_BRIDGE_DIALOG_ALIGN_END_V1 == (int)CUI_ALIGN_END,
+               "Dialog slot style field mapping");
+cui_bridge_status cui_bridge_dialog_set_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint32_t size,
+                                                 const cui_bridge_dialog_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->dialog)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!style && !size) {
+        node->dialog->style = (cui_dialog_refinement_v1){0};
+        cui_invalidate(app->ui);
+        return CUI_BRIDGE_OK;
+    }
+    if (!style || size != sizeof(*style) || style->reserved ||
+        ((style->panel_fields & CUI_DIALOG_PANEL_RADIUS) && style->radius > 4096) ||
+        ((style->panel_fields & CUI_DIALOG_PANEL_PADDING) && style->padding > 4096) ||
+        ((style->panel_fields & CUI_DIALOG_PANEL_GAP) && style->gap > 4096) ||
+        ((style->panel_fields & CUI_DIALOG_PANEL_BORDER_WIDTH) && style->border_width > 4096))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_dialog_refinement_v1 refinement = {.struct_size = sizeof refinement,
+                                           .version = CUI_DIALOG_COMPOSITION_VERSION_1,
+                                           .panel_fields = style->panel_fields,
+                                           .background = bridge_rgba_color(style->background_rgba),
+                                           .border = bridge_rgba_color(style->border_rgba),
+                                           .radius = style->radius,
+                                           .padding = style->padding,
+                                           .gap = style->gap,
+                                           .border_width = style->border_width};
+    for (unsigned i = 0; i < CUI_DIALOG_SLOT_COUNT; ++i) {
+        const cui_bridge_dialog_slot_style_v1 *slot = &style->slots[i];
+        if (((slot->fields & CUI_DIALOG_STYLE_FONT_SIZE) && slot->font_size > 4096) ||
+            ((slot->fields & CUI_DIALOG_STYLE_PADDING) && slot->padding > 4096) ||
+            ((slot->fields & CUI_DIALOG_STYLE_GAP) && slot->gap > 4096))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        refinement.slots[i] =
+            (cui_dialog_slot_style_v1){.fields = slot->fields,
+                                       .foreground = bridge_rgba_color(slot->foreground_rgba),
+                                       .font_size = slot->font_size,
+                                       .padding = slot->padding,
+                                       .gap = slot->gap,
+                                       .align_x = slot->align_x,
+                                       .align_y = slot->align_y,
+                                       .reserved = slot->reserved};
+    }
+    const cui_dialog_composition_v1 composition = {.struct_size = sizeof composition,
+                                                   .version = CUI_DIALOG_COMPOSITION_VERSION_1,
+                                                   .refinement = &refinement};
+    if (!cui_dialog_composition_valid_v1(&composition))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->dialog->style = refinement;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -11083,14 +11164,19 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
                                          .version = CUI_DIALOG_COMPOSITION_VERSION_1,
                                          .name = title,
                                          .description = detail};
-    cui_dialog_refinement_v1 alert_style = {.struct_size = sizeof alert_style,
-                                            .version = CUI_DIALOG_COMPOSITION_VERSION_1};
+    cui_dialog_refinement_v1 refinement = node->dialog->style;
     if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         content.present |= 1u << CUI_DIALOG_FOOTER;
-        alert_style.slots[CUI_DIALOG_FOOTER] = (cui_dialog_slot_style_v1){
-            .fields = CUI_DIALOG_STYLE_ALIGN_X, .align_x = CUI_ALIGN_CENTER};
-        content.refinement = &alert_style;
+        refinement.struct_size = sizeof refinement;
+        refinement.version = CUI_DIALOG_COMPOSITION_VERSION_1;
+        cui_dialog_slot_style_v1 *footer = &refinement.slots[CUI_DIALOG_FOOTER];
+        if (!(footer->fields & CUI_DIALOG_STYLE_ALIGN_X)) {
+            footer->fields |= CUI_DIALOG_STYLE_ALIGN_X;
+            footer->align_x = CUI_ALIGN_CENTER;
+        }
     }
+    if (refinement.version)
+        content.refinement = &refinement;
     bridge_dialog_slot slots[CUI_DIALOG_SLOT_COUNT] = {0};
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
         uint32_t role = app->nodes[child].dialog_slot_role;
@@ -11108,6 +11194,9 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
         app->ui, &app->theme, &node->dialog->layout, options, &sizing, &content, out);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
+    else if (result.submitted)
+        bridge_apply_target(app, node->surface_state.overlay.id,
+                            bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
 }
 static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                   cui_bridge_node_record *node) {

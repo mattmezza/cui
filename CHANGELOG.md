@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Dialog and AlertDialog support copied panel and slot styling and
+  conditional POPUP shadow layers. The workspace settings example builds and
+  exercises an authored modal with Save and Cancel actions.
+
 - Immediate C TextView observes link activation by pointer, keyboard and
   accessibility. Secondary release also has typed evidence. The gallery
   displays the activation source. Cancelled or withdrawn links drop pending

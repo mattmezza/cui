@@ -45,7 +45,7 @@ typedef struct {
 } cui_bridge_box_shadows_v1;
 /* Additive semantic targets. Query reports declared capability, never presence.
  * Record sizes16, schema1, reserved0. MAIN aliases one documented physical role.
- * New operations require the reviewed Row/Column ancestry (RadioGroup owns ITEM).
+ * Core control parts use the reviewed Row/Column ancestry (RadioGroup owns ITEM).
  * Old six-root setters and allowlist are unchanged. */
 enum {
     CUI_BRIDGE_SHADOW_ROOT = 0,
@@ -2015,9 +2015,9 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * targets in actual paint remain frame errors; frame failure does not undo input.
  * Slider has TRACK only, no THUMB. Notification MAIN aliases CARD, which
  * replaces the default in-app card shadow and follows its transition opacity.
- * Popover exposes an explicit POPUP role for shadows on the panel portal.
- * Neither has a ROOT target. CARD and POPUP are conditional and may be
- * authored while closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
+ * Popover and composed Dialog/AlertDialog expose POPUP for the panel portal.
+ * These owners have no ROOT target. CARD and POPUP are conditional and may
+ * be authored while closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_target_query_v1(
@@ -2380,6 +2380,48 @@ typedef enum {
  * can still request closure. Removing an open owner retires it without CLOSE. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_configure_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t config_size, const cui_bridge_dialog_config_v1 *);
+enum {
+    CUI_BRIDGE_DIALOG_PANEL_BACKGROUND_V1 = 1u << 0,
+    CUI_BRIDGE_DIALOG_PANEL_BORDER_V1 = 1u << 1,
+    CUI_BRIDGE_DIALOG_PANEL_RADIUS_V1 = 1u << 2,
+    CUI_BRIDGE_DIALOG_PANEL_PADDING_V1 = 1u << 3,
+    CUI_BRIDGE_DIALOG_PANEL_GAP_V1 = 1u << 4,
+    CUI_BRIDGE_DIALOG_PANEL_BORDER_WIDTH_V1 = 1u << 5
+};
+enum {
+    CUI_BRIDGE_DIALOG_SLOT_FOREGROUND_V1 = 1u << 0,
+    CUI_BRIDGE_DIALOG_SLOT_FONT_SIZE_V1 = 1u << 1,
+    CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 = 1u << 2,
+    CUI_BRIDGE_DIALOG_SLOT_GAP_V1 = 1u << 3,
+    CUI_BRIDGE_DIALOG_SLOT_ALIGN_X_V1 = 1u << 4,
+    CUI_BRIDGE_DIALOG_SLOT_ALIGN_Y_V1 = 1u << 5
+};
+typedef enum {
+    CUI_BRIDGE_DIALOG_ALIGN_START_V1,
+    CUI_BRIDGE_DIALOG_ALIGN_CENTER_V1,
+    CUI_BRIDGE_DIALOG_ALIGN_END_V1
+} cui_bridge_dialog_align_v1;
+typedef struct {
+    uint32_t fields, foreground_rgba;
+    float font_size, padding, gap;
+    uint32_t align_x, align_y, reserved;
+} cui_bridge_dialog_slot_style_v1;
+typedef struct {
+    uint32_t panel_fields, background_rgba, border_rgba, reserved;
+    float radius, padding, gap, border_width;
+    cui_bridge_dialog_slot_style_v1 slots[CUI_BRIDGE_DIALOG_FOOTER_V1]; /* role minus one */
+} cui_bridge_dialog_style_v1;
+/* Copy a 224-byte refinement on a configured Dialog or AlertDialog, open
+ * or closed, between steps. NULL and size 0 restore defaults. Active lengths
+ * are finite in [0,4096], with positive font size. Reserved fields must be
+ * zero. Numeric colors are 0xRRGGBBAA. Slot text paint affects the built-in
+ * Title and Description; authored children keep their own styles. AlertDialog
+ * centers its Footer by default unless its X alignment is explicitly set.
+ * Failed updates preserve existing style. POPUP shadows are authored separately.
+ * Clearing composition discards both style and POPUP shadows. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dialog_set_style_v1(cui_bridge_app *, cui_bridge_node,
+                                                                uint32_t style_size,
+                                                                const cui_bridge_dialog_style_v1 *);
 /* Create one container per role on a configured owner. Header, Title,
  * Description and Content precede the scrolling Body. Footer stays below
  * it. Ordinary direct Dialog children share Body in insertion order.

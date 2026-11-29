@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
 #include <assert.h>
+
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 static cui_bridge_node make_node(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                                  const char *key) {
@@ -557,6 +566,198 @@ static cui_bridge_app *create_app(uint32_t max_events) {
     return app;
 }
 
+static void expect_panel_style(cui_bridge_rect panel, cui_color fill, cui_color border,
+                               float radius, float stroke, size_t shadows) {
+    bool painted = false, edged = false;
+    size_t casts = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *d = &submitted.commands[i];
+        bool shadow = d->type == CUI_DRAW_DROP_SHADOW || d->type == CUI_DRAW_INSET_SHADOW;
+        cui_rect rect = shadow ? d->shadow.caster : d->bounds;
+        if (rect.x != panel.x || rect.y != panel.y || rect.w != panel.width ||
+            rect.h != panel.height)
+            continue;
+        if (d->type == CUI_DRAW_RECT) {
+            float top_left = d->custom_corners ? d->corner_radii.top_left : d->radius;
+            painted |= top_left == radius && !memcmp(&d->color, &fill, sizeof fill);
+        }
+        if (d->type == CUI_DRAW_BORDER)
+            edged |= d->stroke == stroke && !memcmp(&d->color, &border, sizeof border);
+        if (shadow) {
+            assert(casts < shadows);
+            assert(d->type == (casts ? CUI_DRAW_INSET_SHADOW : CUI_DRAW_DROP_SHADOW));
+            assert(d->shadow.radii.top_left == 18 && d->shadow.radii.bottom_right == 18);
+            assert(d->shadow.layer.sigma == (casts ? 2 : 6));
+            ++casts;
+        }
+    }
+    assert(painted && edged && casts == shadows);
+}
+
+static void expect_title_style(cui_color color, float size) {
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *d = &submitted.commands[i];
+        if (d->type == CUI_DRAW_TEXT && d->text.length == 11 &&
+            !memcmp(d->text.data, "Preferences", 11)) {
+            assert(!memcmp(&d->color, &color, sizeof color) && d->font_size == size);
+            return;
+        }
+    }
+    assert(false);
+}
+
+static void test_modal_style(cui_bridge_kind kind) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "Workspace");
+    cui_bridge_node dialog = make_node(app, root, kind, "Preferences");
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, dialog, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK &&
+           !info.flags);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, 0, NULL) == CUI_BRIDGE_INVALID_STATE);
+    const cui_bridge_dialog_config_v1 config = {.width = 380,
+                                                .flags = CUI_BRIDGE_DIALOG_CENTERED_V1};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_shadow_target_query_v1(app, dialog, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == CUI_BRIDGE_SHADOW_POPUP &&
+           info.flags == (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    cui_bridge_node footer = make_slot(app, dialog, CUI_BRIDGE_DIALOG_FOOTER_V1, "footer");
+    cui_bridge_node details = make_node(app, footer, CUI_BRIDGE_BUTTON, "Details");
+    cui_bridge_node confirm = make_node(app, footer, CUI_BRIDGE_BUTTON, "Apply");
+    assert(cui_bridge_dialog_set_action_v1(app, confirm, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1) ==
+           CUI_BRIDGE_OK);
+
+    set_open(app, dialog, true);
+    const cui_bridge_rect original_panel = bounds(app, dialog);
+    const cui_bridge_rect original_details = bounds(app, details);
+    const cui_theme theme = app->theme;
+    expect_panel_style(original_panel, theme.surface, theme.border, theme.radius, 1, 0);
+    expect_title_style(theme.text, theme.font_size);
+    if (kind == CUI_BRIDGE_ALERT_DIALOG) {
+        const cui_bridge_rect last = bounds(app, confirm);
+        assert(fabsf((original_details.x + last.x + last.width) -
+                     (2 * original_panel.x + original_panel.width)) < 2);
+    }
+
+    const cui_bridge_dialog_style_v1 style = {
+        .panel_fields = CUI_BRIDGE_DIALOG_PANEL_BACKGROUND_V1 | CUI_BRIDGE_DIALOG_PANEL_BORDER_V1 |
+                        CUI_BRIDGE_DIALOG_PANEL_RADIUS_V1 | CUI_BRIDGE_DIALOG_PANEL_PADDING_V1 |
+                        CUI_BRIDGE_DIALOG_PANEL_BORDER_WIDTH_V1,
+        .background_rgba = 0xf0f4ffff,
+        .border_rgba = 0x4e5aaaff,
+        .radius = 18,
+        .padding = 22,
+        .border_width = 3,
+        .slots = {
+            [CUI_BRIDGE_DIALOG_TITLE_V1 - 1] = {.fields = CUI_BRIDGE_DIALOG_SLOT_FOREGROUND_V1 |
+                                                          CUI_BRIDGE_DIALOG_SLOT_FONT_SIZE_V1,
+                                                .foreground_rgba = 0x153058ff,
+                                                .font_size = 19},
+            [CUI_BRIDGE_DIALOG_FOOTER_V1 - 1] = {.fields = CUI_BRIDGE_DIALOG_SLOT_ALIGN_X_V1 |
+                                                           CUI_BRIDGE_DIALOG_SLOT_PADDING_V1 |
+                                                           CUI_BRIDGE_DIALOG_SLOT_GAP_V1,
+                                                 .align_x = CUI_BRIDGE_DIALOG_ALIGN_START_V1,
+                                                 .padding = 12,
+                                                 .gap = 11}}};
+    cui_bridge_dialog_style_v1 input = style;
+    assert(cui_bridge_dialog_set_style_v1(app, footer, sizeof input, &input) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof input - 1, &input) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof input, &input) == CUI_BRIDGE_OK);
+    input.radius = NAN;
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof input, &input) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    input = style;
+    input.slots[CUI_BRIDGE_DIALOG_FOOTER_V1 - 1].padding = 4097;
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof input, &input) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+
+    cui_bridge_box_shadows_v1 shadows = {
+        .struct_size = sizeof shadows,
+        .schema_version = 1,
+        .count = 2,
+        .top_left = 18,
+        .top_right = 18,
+        .bottom_left = 18,
+        .bottom_right = 18,
+        .layers = {{.offset_y = 8, .sigma = 6, .rgba = 0x15305890},
+                   {.sigma = 2, .kind = CUI_BOX_SHADOW_INSET, .rgba = 0x4e5aaa70}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, dialog, sizeof target, &target, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_OK);
+    shadows.layers[0].sigma = NAN;
+    assert(cui_bridge_set_target_box_shadows_v1(app, dialog, sizeof target, &target, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+    cui_bridge_rect panel = bounds(app, dialog);
+    cui_bridge_rect first = bounds(app, details), second = bounds(app, confirm);
+    assert(first.x < original_details.x && first.x >= panel.x + 22 + 12);
+    assert(fabsf(second.x - first.x - first.width - 11) < .01f);
+    assert(panel.width == original_panel.width);
+    const cui_color fill = {0xf0, 0xf4, 0xff, 0xff}, border = {0x4e, 0x5a, 0xaa, 0xff};
+    expect_panel_style(panel, fill, border, 18, 3, 2);
+    expect_title_style((cui_color){0x15, 0x30, 0x58, 0xff}, 19);
+    assert(cui_bridge_set_gap(app, footer, 5) == CUI_BRIDGE_OK);
+    step(app);
+    first = bounds(app, details);
+    second = bounds(app, confirm);
+    assert(fabsf(second.x - first.x - first.width - 5) < .01f);
+    assert(cui_bridge_set_gap(app, footer, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+
+    click(app, confirm);
+    cui_bridge_notification_v1 activation =
+        action_notice(app, confirm, dialog, CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1,
+                      CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(activation.frame_sequence ==
+           expect_close(app, dialog, CUI_BRIDGE_SURFACE_ACCEPTED).frame_sequence);
+    step(app);
+    assert(cui_bridge_node_bounds(app, dialog, &panel) == CUI_BRIDGE_INVALID_STATE);
+    for (size_t i = 0; i < submitted.count; ++i)
+        assert(submitted.commands[i].type != CUI_DRAW_DROP_SHADOW &&
+               submitted.commands[i].type != CUI_DRAW_INSET_SHADOW);
+
+    set_open(app, dialog, true);
+    expect_panel_style(bounds(app, dialog), fill, border, 18, 3, 2);
+    shadows.count = 0;
+    assert(cui_bridge_set_target_box_shadows_v1(app, dialog, sizeof target, &target, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_OK);
+    step(app);
+    expect_panel_style(bounds(app, dialog), fill, border, 18, 3, 0);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_reset_target_box_shadows_v1(app, dialog, sizeof target, &target) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    expect_panel_style(bounds(app, dialog), theme.surface, theme.border, theme.radius, 1, 0);
+    assert(bounds(app, details).x == original_details.x);
+    expect_title_style(theme.text, theme.font_size);
+
+    set_open(app, dialog, false);
+    expect_close(app, dialog, CUI_BRIDGE_SURFACE_CLOSED);
+    shadows.layers[0].sigma = 6;
+    shadows.count = 2;
+    assert(cui_bridge_set_target_box_shadows_v1(app, dialog, sizeof target, &target, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof style, &style) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_configure_v1(app, dialog, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_shadow_target_query_v1(app, dialog, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK &&
+           !info.flags);
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    set_open(app, dialog, true);
+    expect_panel_style(bounds(app, dialog), theme.surface, theme.border, theme.radius, 1, 0);
+    assert(cui_bridge_node_remove(app, dialog) == CUI_BRIDGE_OK);
+    step(app);
+    expect_empty(app);
+    assert(cui_bridge_dialog_set_style_v1(app, dialog, sizeof style, &style) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 static void test_action_capacity(void) {
     cui_bridge_app *app = create_app(1);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -614,4 +815,6 @@ int main(void) {
     expect_empty(app);
     cui_bridge_destroy(app);
     test_action_capacity();
+    test_modal_style(CUI_BRIDGE_DIALOG);
+    test_modal_style(CUI_BRIDGE_ALERT_DIALOG);
 }

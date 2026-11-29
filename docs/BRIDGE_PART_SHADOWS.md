@@ -18,6 +18,7 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | ITEM immediately owned by RadioGroup | Item label row | INDICATOR | INDICATOR |
 | Notification | Unsupported | CARD | CARD, conditional |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
+| Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
 
 The target API accepts ordinary Row/Column ancestor paths. Notification and
 Popover may also live under the app's Root View. A RadioGroup ITEM permits its immediate
@@ -65,6 +66,19 @@ record. An empty list clears the appearance's default shadows. Reset
 restores those defaults. Neither the trigger nor the arrow casts a
 shadow from this target. Older providers may reject POPUP. See the
 [styled account panel](POPOVER_ANCHORS.md#style-the-retained-panel-in-c).
+
+## Dialog and AlertDialog panels
+
+A Dialog or AlertDialog configured for composed layout supports the same
+POPUP role on its painted modal panel across its retained mount paths.
+The query uses configuration and remains supported while closed. The
+backdrop is independent of this target. Shadow radii describe the caster.
+Separate panel corners and slot appearance belong to
+`cui_bridge_dialog_set_style_v1`. Assigned layers survive close and reopen.
+An empty list suppresses panel shadows. Reset restores the current default
+of zero layers. Clearing the composition discards the authored layers.
+Older providers and implicit modals report the role unsupported.
+[Retained modal styling](DIALOG_COMPOSITION.md#style-the-panel-and-slots-in-retained-c)
 
 ## Notification card
 

@@ -205,6 +205,14 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained C panel and slot styling with conditional modal shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c"
+          ]
+        },
+        {
           "name": "modal focus trap and restore",
           "status": "tested",
           "evidence": [
@@ -7547,6 +7555,14 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained C panel and slot styling with conditional modal shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "bindings/bridge/examples/dialog_panel.c"
+          ]
+        },
         {
           "name": "modal overlay/dismissal",
           "status": "tested",

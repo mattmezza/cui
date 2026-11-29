@@ -19,8 +19,8 @@ use the checklists below to track acceptance and delivery.
 | --- | --- |
 | Public release | **v0.1.0-alpha.18**, with native starter and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.18) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.18. The Pages deployment from `156b83ee` serves the release starter. [Pages verification](https://github.com/mattmezza/cui/actions/runs/46190910313) |
-| Candidate | **v0.1.0-alpha.19** includes retained C controls and layouts, Sidebar accessibility, static Table composition, C overlay APIs and gallery fixes. The release still needs full candidate qualification and publication. [Changes](CHANGELOG.md#010-alpha19) |
+| Public website | Interactive WASM gallery and docs at alpha.18. The live build reports source `86057823`. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
+| Candidate | **v0.1.0-alpha.19** includes retained C controls and layouts, Sidebar accessibility, static Table composition, C overlay APIs and gallery fixes. Local Linux and browser preflight passed. Final release packaging, hosted checks and publication remain open. [Changes](CHANGELOG.md#010-alpha19) · [Preflight](docs/validation/alpha19-preflight.json) |
 | Working integration | Alpha.18 ships standard editing shortcuts and focus-aware caret behavior. Retained C adds grouped DataTable headings and custom row-heading, group-heading, loading and empty content. Shared sizing now covers retained choice and form controls, Form, Settings and both Badge kinds. The working gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. |
 | Packages | Alpha.18 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
 

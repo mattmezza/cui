@@ -1,0 +1,78 @@
+{
+  "tag": "v0.1.0-alpha.19",
+  "source_revision": "4f6c90fb5cc29c3838647e22626d4bc9a375a811",
+  "status": "local preflight",
+  "published": false,
+  "component_manifest": {
+    "families": 78,
+    "families_with_tested_subsets": 78,
+    "fully_verified_families": 0
+  },
+  "linux": {
+    "architecture": "x86_64",
+    "build": "warnings enabled, native SDL and accessibility enabled",
+    "command": "python scripts/test_local.py --build-dir build",
+    "ctest": {
+      "passed": 797,
+      "skipped": 3,
+      "failed": 0,
+      "elapsed_seconds": 476.45
+    },
+    "separate_fixture_passes": [
+      "text_density",
+      "typography_example_native",
+      "theme_registry_source"
+    ],
+    "starter": "486 payload files verified; extracted native application built and rendered under private Xvfb",
+    "static_consumer": "Extracted library and headers passed the managed Tooltip and legacy runtime checks in an independent CMake project."
+  },
+  "browser": {
+    "build_profile": "web-default-icons",
+    "toolchain": "Zig 0.16.0",
+    "test_runtime_revision": "0467d358456c61745c62a67edb2595918dfb24d5",
+    "headless_chromium": "full default-profile suite passed with final candidate fixtures",
+    "gallery_stories": 80,
+    "displayed_c_excerpts_compiled": 117,
+    "focused_passes": [
+      "static Table and DataTable interactions",
+      "Popover anchors at DPR 1 and 2 and with mobile input",
+      "HoverCard policies and managed Tooltip transitions after route navigation",
+      "developer documentation and extension header links"
+    ],
+    "matching_runtime_sha256": {
+      "gallery.wasm": "74c0b308cade1bfc196fbae8c8550f2dabb59f3aae6f2a143ae303bb604b0fd7",
+      "gallery.js": "125df16160862eae6b17706ca437a995f14a444d12f8306e57b68754f1d7724e",
+      "gallery.css": "6548cd3d5d8f9166fd806a9ddc024abd614aaa4ddadedc81e564f02bf3d0d0cc"
+    }
+  },
+  "candidate_artifact_sha256": {
+    "cui-0.1.0-alpha.19-source.tar.gz": "ec8598f19d3043964b9c86658912a18780cbb6a948d3bb49ee2ba95ff77c9a3b",
+    "cui-0.1.0-alpha.19-linux-x86_64-static.tar.gz": "a8e013e408570f322c7329339357b8e8070cd6fb1cccabf454c9a76114547e72",
+    "cui-0.1.0-alpha.19-native-starter.tar.gz": "589c3c82a9de7d11d69ec9264afc814d5b913cf2c19abb07d8b5fdb59f3459de",
+    "cui-0.1.0-alpha.19-go-source-proxy.tar.gz": "1378f5645eafa9ae6b0786451555c643f91cdf5719634f6f6e54d26ea448f4da",
+    "cui-builders-0.1.0-alpha.19.crate": "725e136b35cb16f881781561c733c2fdd04d36c2f29cdb2c702d1affadd6e29b"
+  },
+  "installed_consumers": {
+    "interpreted_source_revision": "0467d358456c61745c62a67edb2595918dfb24d5",
+    "interpreted": "Prebuilt Python and Node packages passed independent native install checks. Only browser test files differ from the candidate source.",
+    "compiled": "The candidate Go source proxy and Rust crate passed independent native Linux consumer builds, installed examples and runtime checks under private Xvfb.",
+    "compiled_fixture_correction": "The initial Go run used an explicit font without U+2713, which is required by its Save button fixture. The rerun used the test runner's Fontconfig selection for that character and passed without a runtime change.",
+    "archived_source_members_verified": {
+      "python_wheel": 3479,
+      "node_tarball": 3475,
+      "go_proxy_zip": 809,
+      "rust_crate": 656
+    }
+  },
+  "agent_skill_tests_passed": 19,
+  "remaining_before_publication": [
+    "Freeze the integrated source on main and pass its hosted CI, native binding and Pages gates, including the published regex-enabled gallery profile.",
+    "Stage matching final artifacts, including the Python wheel and npm tarball, then verify the release draft and public deployment."
+  ],
+  "deferred_acceptance": [
+    "Native GPU hardware under unsupported virtual-display configurations",
+    "Physical assistive technology, touch and input method acceptance",
+    "Full macOS and Windows acceptance",
+    "Broader language binding coverage and package-registry publication"
+  ]
+}

@@ -3971,20 +3971,52 @@ void gallery_video_drain(void) {
     video_request_overflow = false;
 }
 
-int gallery_frame(int story, int theme, int disabled, float width, float height) {
-    if (!ui || width < 1 || height < 1)
-        return 0;
+static cui_theme gallery_selected_theme(int theme, bool compact) {
     cui_theme t = theme == 1   ? cui_theme_dark()
                   : theme == 2 ? cui_theme_high_contrast()
                                : cui_theme_light();
     if (gallery_preset_index >= 0)
         cui_theme_preset_get((size_t)gallery_preset_index, &t);
-    if (compact_density) {
+    if (compact) {
         t.font_size *= .875f;
         t.control_height *= .8f;
         t.padding *= .7f;
         t.gap *= .75f;
     }
+    return t;
+}
+
+static float gallery_number_width(cui_design_size size, float root_font_size) {
+    cui_number_metrics metrics;
+    if (size == CUI_DESIGN_INHERIT ||
+        !cui_number_measure((cui_number_options){.design_size = size}, root_font_size, &metrics))
+        return 0;
+    /* Leave four font units in the middle for this example's editable quantity. */
+    return 2 * (metrics.step_width + metrics.padding_x + 1) + 4 * metrics.font_size;
+}
+
+float gallery_field_width(int story, int theme, int compact, int size, int groups) {
+    if (size == CUI_DESIGN_INHERIT)
+        return 0;
+    cui_theme t = gallery_selected_theme(theme, compact != 0);
+    if (story == 33)
+        return gallery_number_width((cui_design_size)size, t.font_size);
+    cui_design_metrics metrics;
+    if (story != 55 || !cui_design_measure((cui_design_size)size, t.font_size / 16, &metrics))
+        return 0;
+    /* The gallery offers one, two or three equal groups for its six cells. */
+    size_t length = otp_state.length;
+    if (!length)
+        return 0;
+    size_t count = cui_otp_groups(length, groups >= 1 && groups <= 3 ? (size_t)groups : 2);
+    return length * metrics.control_height + (length - count) * metrics.gap +
+           (count - 1) * metrics.gap * 3;
+}
+
+int gallery_frame(int story, int theme, int disabled, float width, float height) {
+    if (!ui || width < 1 || height < 1)
+        return 0;
+    cui_theme t = gallery_selected_theme(theme, compact_density);
     if (design_radius >= CUI_RADIUS_NONE && design_radius <= CUI_RADIUS_FULL)
         t.radius = t.radius_lg = cui_radius((cui_radius_size)design_radius, 1);
     if (design_spacing >= 0)
@@ -7243,17 +7275,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 33: {
-        cui_number_input(ui, cui_id_from(ui, "number"), &t, cui_string("Quantity"), &number_state,
-                         &number,
-                         (cui_number_options){.minimum = 0,
-                                              .maximum = 100,
-                                              .step = 1,
-                                              .has_minimum = true,
-                                              .has_maximum = true,
-                                              .disabled = disabled,
-                                              .size = (cui_number_size)control_size,
-                                              .design_size = design_size,
-                                              .width = width > 360 ? 280 : width - 48});
+        cui_number_input(
+            ui, cui_id_from(ui, "number"), &t, cui_string("Quantity"), &number_state, &number,
+            (cui_number_options){.minimum = 0,
+                                 .maximum = 100,
+                                 .step = 1,
+                                 .has_minimum = true,
+                                 .has_maximum = true,
+                                 .disabled = disabled,
+                                 .size = (cui_number_size)control_size,
+                                 .design_size = design_size,
+                                 .width = fmaxf(width > 360 ? 280 : width - 48,
+                                                gallery_number_width(design_size, t.font_size))});
         char text[64];
         snprintf(text, sizeof(text), "Controlled value: %.2f", number);
         cui_label(ui, &t, cui_string(text));

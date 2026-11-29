@@ -519,7 +519,8 @@ goes to the value or document edges in plain text fields. Add Shift to extend
 selection. See `docs/INPUT.md` for the shared policy and compound-control keys.
 OtpInput also keeps its editable cell caret steady during reduced motion or
 IME preedit. Immediate-mode hosts schedule its nonzero `next_wake_seconds`
-on the supplied clock. See `docs/OTP.md`.
+on the supplied clock. Large NumberInput and OtpInput fields can need a wider
+container or horizontal scrolling. See `docs/DESIGN_SIZES.md` and `docs/OTP.md`.
 For retained C Input, `cui_bridge_input_configure_layout_v1` sets width,
 height, design size, read-only and alignment. Use
 `cui_bridge_input_set_placeholder_v1` for the copied hint. The Settings

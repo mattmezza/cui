@@ -1118,13 +1118,19 @@ function render(){
  const paginationItemWidth=paginationWidthFactor*paginationHeight;
  const paginationMinWidth=paginationItemWidth+48;
  const avatarDiameter=selected.name==='Avatar'?wasm.gallery_avatar_metric(designScale,Number($('avatar-rem').value),0):0;
+ const theme=effectiveTheme(),density=Number($('density').value),otpGroups=Number($('otp-groups').value);
+ wasm.gallery_theme_preset(themeChoice==='high-contrast'?-1:selectedPreset());
+ const sizedField=selected.name==='NumberInput'||selected.name==='OtpInput';
+ const fieldWidth=sizedField?wasm.gallery_field_width(stories[selected.name],theme,density,designScale,otpGroups):0;
  const canvasWrap=canvas.parentElement;
- canvasWrap.style.overflowX=selected.name==='Avatar'||wideTimeField||pagination||largeDisclosureHeadings?'auto':'';
- canvas.style.minWidth=selected.name==='Avatar'?`${avatarDiameter+48}px`:wideTimeField?`${Math.ceil(4*timeFieldHeight)+48}px`:pagination?`${paginationMinWidth}px`:largeDisclosureHeadings?`${4*designHeights[designScale]+48}px`:selected.name==='OtpInput'&&designScale>0?`${6*designHeights[designScale]+7*gaps[designScale]+48}px`:'0';
+ canvasWrap.style.overflowX=selected.name==='Avatar'||wideTimeField||pagination||largeDisclosureHeadings||fieldWidth>0?'auto':'';
+ canvas.style.minWidth=selected.name==='Avatar'?`${avatarDiameter+48}px`:wideTimeField?`${Math.ceil(4*timeFieldHeight)+48}px`:pagination?`${paginationMinWidth}px`:largeDisclosureHeadings?`${4*designHeights[designScale]+48}px`:fieldWidth>0?`${Math.ceil(fieldWidth)+48}px`:'0';
  const widePagination=pagination&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
- canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure?'pan-x':'none';
+ const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
+ canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
  const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?680:520):selected.name==='ColorPicker'?820:selected.name==='DataTable'?420:selected.name==='Table'?Math.max(260,designScale>0?4*designHeights[designScale]*($('density').value==='1'?.875:1)+72:260):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='Badge'&&badgeLayout.value==='0')
   height=width-48<220?430:340;
  if(selected.name==='Skeleton'&&skeletonLayout.value!=='0')
@@ -1237,19 +1243,18 @@ function render(){
  wasm.gallery_notification_options(Number($('notification-anchor').value),Number($('notification-kind').value),Number($('notification-autohide').checked));
  wasm.gallery_tag_options(Number($('tag-variant').value),Number($('tag-color').value),Number($('tag-outline').checked),Number($('tag-pill').checked));
  wasm.gallery_marker_options(Number($('marker-variant').value),Number($('marker-loading').value),Number($('marker-alignment').value),Number($('marker-icon').checked));
- wasm.gallery_otp_options(Number($('otp-groups').value),Number($('otp-mask').checked));
+ wasm.gallery_otp_options(otpGroups,Number($('otp-mask').checked));
  wasm.gallery_group_mode(Number($('group-mode').value));
  wasm.gallery_form_mode(Number($('form-mode').value));
  wasm.gallery_date_locale(Number($('date-locale').value));
  const today=new Date();wasm.gallery_calendar_today(today.getFullYear(),today.getMonth()+1,today.getDate());
- wasm.gallery_density(Number($('density').value));
+ wasm.gallery_density(density);
  wasm.gallery_selection_mode(Number($('selection-mode').value));
  const frameReducedMotion=reducedMotion.matches;
  const now=performance.now();wasm.gallery_time(now/1000,Math.min((now-lastTime)/1000,.1),Number(frameReducedMotion));lastTime=now;
- wasm.gallery_theme_preset(themeChoice==='high-contrast'?-1:selectedPreset());
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
- if(!wasm.gallery_frame(story,effectiveTheme(),Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
+ if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
  applyTouchPageFallback();
  const commandCount=wasm.gallery_count();let meshVertices=0;
  if(commandCount>131072)throw Error('CUI mesh command capacity');
@@ -2005,7 +2010,7 @@ canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')pointerPre
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('click',()=>{suppressCompatibilityMouse=false;});
 canvas.parentElement.addEventListener('scroll',()=>{
- if(selected?.name==='TimeField')syncImeTarget();
+ if(['TimeField','NumberInput','OtpInput'].includes(selected?.name))syncImeTarget();
 },{passive:true});
 function cancelPageTouches(){for(const [id,t] of pageTouches)if(!t.owned)wasm?.gallery_touch(7,0,0,id,1);pageTouches.clear();requestFrame();}
 window.addEventListener('blur',()=>{cancelPageTouches();pointerFocusLoss();secureInput.reset();composing=false;wasm?.gallery_focus(0xffffffff);requestFrame();});window.addEventListener('hashchange',cancelPageTouches);

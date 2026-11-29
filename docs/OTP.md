@@ -35,6 +35,10 @@ replaces every displayed scalar with `*`; draw commands and semantics do not
 include the raw masked value. The focused cell is the next empty cell, or the
 last cell for a full code. Focus-ring suppression is explicit.
 
+Set `design_size` to use the shared named sizes. Explicit cell dimensions and
+gaps remain authoritative. In the gallery, you can swipe horizontally to reach
+all six cells when they exceed the available preview width.
+
 Pass host monotonic `now_seconds` for cursor blink. The interval defaults to half
 a second. Focus and accepted editing start a fresh visible phase. Reduced motion
 and active IME preedit keep the caret steady. An unfocused, disabled or filled

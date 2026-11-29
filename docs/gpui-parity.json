@@ -6015,6 +6015,7 @@
       "public_header": "include/cui/cui_numeric.h",
       "sample": "web/gallery.c",
       "tests": [
+        "tests/web/test_design_sizes.py",
         "tests/unit/test_numeric.c",
         "tests/web/test_browser.py",
         "tests/unit/test_bridge_edit_shortcuts.c",
@@ -6102,6 +6103,14 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "9xl gallery quantity and step buttons fit a horizontally pannable preview",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_design_sizes.py",
+            "docs/DESIGN_SIZES.md"
+          ]
         }
       ],
       "upstream_doc": {
@@ -6144,15 +6153,18 @@
       "category": "forms",
       "base_behavior": [],
       "public_header": "include/cui/cui_otp.h",
-      "sample": null,
+      "sample": "web/gallery.c",
       "tests": [
+        "tests/web/test_design_sizes.py",
         "tests/unit/test_otp.c",
         "tests/unit/test_bridge_input_layout.c"
       ],
       "status": "tested",
-      "platforms": {},
+      "platforms": {
+        "headless": "tested_partial",
+        "wasm_browser": "tested_partial"
+      },
       "limitations": [
-        "Actual gallery integration and feature-level audit remain in progress.",
         "Immediate-mode hosts schedule caret blink deadlines. OTP supports IME preedit and commit. OS OTP autofill, bulk paste and caret-arrow editing are unavailable."
       ],
       "owner": "forms",
@@ -6187,6 +6199,14 @@
           "status": "tested",
           "evidence": [
             "tests/unit/test_bridge_input_layout.c",
+            "docs/DESIGN_SIZES.md"
+          ]
+        },
+        {
+          "name": "9xl grouped gallery cells fit a density-aware horizontally pannable preview",
+          "status": "tested",
+          "evidence": [
+            "tests/web/test_design_sizes.py",
             "docs/DESIGN_SIZES.md"
           ]
         }

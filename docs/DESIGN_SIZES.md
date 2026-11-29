@@ -122,8 +122,11 @@ enough popup, and bounded popups may show fewer rows at larger sizes.
 
 The gallery exposes the shared fourteen-size selector for these families and hides
 their old four-size selectors. A named size changes submitted canvas geometry and
-text; it is not a label translation. Supersized controls can require scrolling or
-more application layout space.
+text. Supersized controls can require scrolling or more application layout
+space. The NumberInput preview reserves room for both step buttons and the
+editable quantity. OtpInput accounts for the chosen grouping and density.
+When either preview is wider than the available space, swipe or scroll
+horizontally inside the preview to reach the remaining controls.
 
 The Tabs overflow trigger has square geometry, a centered SVG chevron and a minimum
 32-pixel hit area even at compact xs. Its semantic Button is named “All tabs”.
@@ -139,7 +142,9 @@ actual submitted dimensions, text fonts, invalid-input atomicity and compound
 propagation. `tests/web/test_design_sizes.py` runs a built gallery in real Chromium,
 checks all twelve newly exposed story families and both circular Progress variants at
 every size and compact density. It also exercises sized menu rows and both
-overflow axes with centered SVGs and actual menu activation. The retained
+overflow axes with centered SVGs and actual menu activation. On a narrow touch
+viewport, it checks 9xl NumberInput stepping and grouped OTP editing after
+horizontal panning. The retained
 regressions verify size changes with open popups and selection through the
 existing queue. Retained form tests cover the scale across text and selection
 controls, sizing through a Settings owner and Input layout V1 compatibility.

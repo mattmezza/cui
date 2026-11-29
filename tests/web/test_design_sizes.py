@@ -201,8 +201,80 @@ def main():
                 assert page.locator('#accessible').get_by_role('menuitem', name='Overview', exact=True).count() == 1
                 page.keyboard.press('Escape')
                 page.wait_for_timeout(100)
+            # Large fields fit their full bounds in the canvas while the browser
+            # owns horizontal touch panning inside the preview.
+            page = browser.new_page(viewport={'width': 390, 'height': 900},
+                                    is_mobile=True, has_touch=True)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            session = page.context.new_cdp_session(page)
+            wrap = page.locator('.canvas-wrap')
+            canvas_locator = page.locator('canvas')
+
+            def fit_field(names):
+                canvas = canvas_locator.bounding_box()
+                for name in names:
+                    rect = semantic_rect(name)
+                    assert rect and rect['w'] > 0 and rect['h'] > 0, (name, rect)
+                    assert rect['x'] + rect['w'] <= canvas['width'], (name, rect, canvas)
+                    assert rect['y'] + rect['h'] <= canvas['height'], (name, rect, canvas)
+
+            def swipe_field():
+                wrap.scroll_into_view_if_needed()
+                rect = wrap.bounding_box()
+                x = round(rect['x'] + rect['width'] * .8)
+                y = round(rect['y'] + 130)
+                session.send('Input.dispatchTouchEvent', {
+                    'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+                for offset in (50, 110, 200):
+                    session.send('Input.dispatchTouchEvent', {
+                        'type': 'touchMove', 'touchPoints': [{'x': x - offset, 'y': y}]})
+                session.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+                page.wait_for_function("document.querySelector('.canvas-wrap').scrollLeft > 0")
+
+            def tap_end(name):
+                wrap.evaluate('(el) => {el.scrollLeft = el.scrollWidth;}')
+                canvas = canvas_locator.bounding_box()
+                field = semantic_rect(name)
+                x = canvas['x'] + field['x'] + field['w'] - min(field['w'] / 2, 38)
+                y = canvas['y'] + field['y'] + field['h'] / 2
+                assert 0 < x < 390 and 0 < y < 900, (name, x, y)
+                page.touchscreen.tap(x, y)
+
+            for name in ['NumberInput', 'OtpInput']:
+                page.goto(f'http://127.0.0.1:{server.server_port}/#{name}')
+                page.wait_for_function('(s)=>window.cuiGallery?.renderedComponent===s', arg=name)
+                assert canvas_locator.evaluate('(el) => getComputedStyle(el).touchAction') == 'none'
+                choose('#design-size', '14')
+                assert canvas_locator.evaluate('(el) => getComputedStyle(el).touchAction') == 'pan-x'
+                assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
+                if name == 'NumberInput':
+                    fit_field(['Quantity', 'Decrement', 'Increment'])
+                    assert semantic_rect('Quantity')['w'] >= 4 * 128, semantic_rect('Quantity')
+                    swipe_field()
+                    tap_end('Increment')
+                    page.wait_for_function("""()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                        return Array.from({length:e.gallery_count()},(_,i)=>i).some(i=>
+                            d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                e.gallery_command_length(i)))==='Controlled value: 43.00');}""")
+                else:
+                    fit_field(['Verification code', 'Clear code'])
+                    initial = semantic_rect('Verification code')['w']
+                    choose('#otp-groups', '3')
+                    three_groups = semantic_rect('Verification code')
+                    assert three_groups['w'] == initial + 2 * 40, (initial, three_groups)
+                    choose('#density', '1')
+                    fit_field(['Verification code', 'Clear code'])
+                    assert semantic_rect('Verification code')['w'] == three_groups['w'] * .875
+                    swipe_field()
+                    tap_end('Verification code')
+                    page.wait_for_function('cuiGallery.exports.gallery_otp_cursor() === 1')
+                    page.keyboard.press('1')
+                    page.locator('#accessible').get_by_role(
+                        'status', name='1 of 6 digits; completions: 0').wait_for(state='attached')
+
             assert not errors, errors
-            print(json.dumps({"families":list(observations),"sizes":14,"tabs_overflow_axes":2,"status":"PASS"}))
+            print(json.dumps({"families":list(observations),"sizes":14,
+                              "tabs_overflow_axes":2,"touch_fields":2,"status":"PASS"}))
             browser.close()
     finally: server.shutdown()
 if __name__ == '__main__': main()

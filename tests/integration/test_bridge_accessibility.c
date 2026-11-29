@@ -18,6 +18,7 @@ static const char volume_thumb_label[] = "Volume end";
 static const char tree_leaf_label[] = "Retained notes row";
 static const char table_header_label[] = "Retained file status";
 static const char table_cell_label[] = "Ready to publish";
+static const char table_control_label[] = "Watch the guide";
 static const char sidebar_home_label[] = "Sidebar overview";
 static const char sidebar_branch_label[] = "Sidebar projects";
 static const char sidebar_item_label[] = "Sidebar activity";
@@ -280,6 +281,10 @@ static int provider(int command, int output) {
     const uint32_t keys[] = {170, 205};
     assert(cui_bridge_data_table_set_keyed(app, table, headers, 2, cells, keys, 2) ==
            CUI_BRIDGE_OK);
+    cui_bridge_node watch;
+    assert(cui_bridge_data_table_cell_boolean_create_v1(app, table, keys[0], 0, CUI_BRIDGE_CHECKBOX,
+                                                        "watch-guide", &watch) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, watch, table_control_label) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_selection_mode(app, table, 2) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_set_interactions_v1(app, table, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_configure_row_headers_v1(app, table, 1, 0) == CUI_BRIDGE_OK);
@@ -383,6 +388,19 @@ static int provider(int command, int output) {
     assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
            CUI_BRIDGE_OK);
     assert(row == keys[1] && column == 2);
+    send_byte(output, 'w');
+    expect_byte(command, 'w');
+    changed = await_notification(app, table_mask);
+    assert(changed.node.slot == watch.slot && changed.node.generation == watch.generation &&
+           changed.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           changed.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN && changed.payload.boolean_value);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_notification_v1(app, sizeof changed, &changed, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
+               CUI_BRIDGE_OK &&
+           row == keys[1] && column == 2);
+    send_byte(output, 'w');
     assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
     check_native_sidebar(app, root, command, output);
     SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
@@ -647,6 +665,17 @@ int main(int argc, char **argv) {
     click(row_header);
     g_object_unref(row_header);
     send_byte(command[1], 'b');
+    expect_byte(output[0], 'w');
+    AtspiAccessible *guide = find_named_role(table, "Guide", 0, ATSPI_ROLE_TABLE_CELL);
+    assert(guide);
+    AtspiAccessible *watch = find_named_role(guide, table_control_label, 0, ATSPI_ROLE_CHECK_BOX);
+    assert(watch && !has_state(watch, ATSPI_STATE_CHECKED));
+    click(watch);
+    send_byte(command[1], 'w');
+    expect_byte(output[0], 'w');
+    assert(has_state(watch, ATSPI_STATE_CHECKED));
+    g_object_unref(watch);
+    g_object_unref(guide);
     check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'p');
     atspi_accessible_clear_cache_single(cell);

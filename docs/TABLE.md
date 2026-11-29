@@ -473,6 +473,14 @@ extent intact. Column groups, row headings and trailing cells have separate
 layout. Retained C offers the same insets by source column. Language builder
 wrappers remain open. [Retained C padding](BRIDGE_COMPONENTS.md#set-padding-on-a-retained-datatable-column)
 
+### Compose a keyed DataTable body cell
+
+Immediate C composes a visible cell using the `cui_table_cell_fn` supplied
+to `cui_data_table`. Retained C supports a passive slot or a live Button,
+Checkbox, Switch or Toggle at a keyed body address. The child keeps its own
+focus and notifications through sorting and display-column reorder.
+See the [retained inbox and Boolean controls](BRIDGE_COMPONENTS.md#put-a-boolean-control-in-a-keyed-datatable-cell).
+
 ### Keep the visible row during a live update
 
 Capture the first visible row before mutating or replacing the current borrowed

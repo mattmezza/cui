@@ -1818,6 +1818,54 @@ content and column reordering in the same view. Build
 The cell Button factory and typed address are currently C APIs.
 [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 
+### Put a Boolean control in a keyed DataTable cell
+
+Build a Checkbox, Switch or Toggle in a body cell after binding keyed rows.
+The Switch below watches one inbox item. An initial checked value can come
+from the application model via `cui_bridge_set_checked`.
+
+```c
+cui_bridge_node watch;
+cui_bridge_status status = cui_bridge_data_table_cell_boolean_create_v1(
+    app, inbox, incident_review_key, 1, CUI_BRIDGE_SWITCH, "watch-incident", &watch);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, watch, "Watch changes");
+```
+
+Give the control a label for its own accessible name. The matrix text stays
+the name of the parent cell and returns as visible content when you remove
+the slot. Body factories share one slot per address and the table's 64-slot
+limit. The control starts at XS. Its content centers in the padded cell and
+clips to that cell. A row scrolled beyond the center of the control, a
+horizontally clipped slot, a missing key or column, loading and positional
+snapshots can suspend the control. A suspended slot keeps its checked value.
+
+The regular notification poll yields `CUI_BRIDGE_NOTIFY_CHANGE` with
+`CUI_BRIDGE_PAYLOAD_BOOLEAN` and the applied value in
+`event.payload.boolean_value`. Resolve a live `event.node` to the table,
+original row key and zero-based source column with
+`cui_bridge_data_table_cell_control_address_v1`. This also works on keyed
+cell Buttons and while a slot is suspended. Programmatic writes do not
+raise a change. Use one notification drain to apply any side effects.
+The Boolean record contains the final value for that submission.
+The legacy extended poll reports an ordinary Change and checked value.
+The existing Button notification retains its one-based column and copied
+activation evidence.
+
+The C inbox demonstrates **Watch changes** next to passive slots,
+**Review draft**, and column reordering. Build and run it from the repo root.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+./build/bridge_data_table_interactions_example --content
+```
+
+The default run exercises the C example headlessly. Add
+`--native /path/to/font.ttf` to launch the inbox with an SDL-enabled build.
+The Boolean factory and live address query are currently retained C APIs.
+[C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call

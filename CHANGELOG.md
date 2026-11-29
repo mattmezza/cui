@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Retained C DataTable can mount a Checkbox, Switch or Toggle at a keyed
+  body cell. Each control has its own focus, checked value and Boolean
+  notification. The C inbox demonstrates a watch switch and an address
+  query that follows the row key and source column through reordering.
+
 - Retained C Sheets can slide in from any window edge, set a thickness and
   configure dismissal, resizing and reduced motion. Their queued Close event
   reports exit completion. A runnable C workspace drawer demonstrates the API.

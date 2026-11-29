@@ -931,6 +931,22 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_content_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_button_create_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_button);
+/* Place a retained Checkbox, Switch or Toggle in an existing keyed body cell.
+ * source_column is zero-based in source order. The control starts at size XS.
+ * Ordinary Boolean setters and change notifications apply. The child shares
+ * the address and capacity with Buttons and passive slots. It is suspended
+ * while loading, absent or outside its visible cell region. The output is
+ * unchanged on failure. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    cui_bridge_kind kind, const char *key_utf8, cui_bridge_node *out_control);
+/* Resolve a live keyed Button, Checkbox, Switch or Toggle to its original
+ * table, row key and zero-based source column, including while suspended.
+ * All three outputs are required and stay unchanged on failure. Call on the
+ * owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_control_address_v1(
+    cui_bridge_app *, cui_bridge_node control, cui_bridge_node *out_table, uint32_t *out_row_key,
+    uint32_t *out_source_column);
 /* Group levels are zero-based, consecutive and sorted. Within each level the
  * spans partition all columns in display order and cannot cross the pinned
  * boundary. A label is copied (up to 128 UTF-8 bytes). At most 16 levels and

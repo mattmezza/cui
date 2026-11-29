@@ -509,6 +509,16 @@ static void cell_button_touch(fixture f, cui_event_type type, float x, float y) 
                                                   .y = y}));
 }
 
+static void check_control_address(fixture f, cui_bridge_node control, uint32_t key,
+                                  uint32_t source) {
+    cui_bridge_node table;
+    uint32_t row, column;
+    assert(cui_bridge_data_table_cell_control_address_v1(f.app, control, &table, &row, &column) ==
+           CUI_BRIDGE_OK);
+    assert(table.slot == f.table.slot && table.generation == f.table.generation);
+    assert(row == key && column == source);
+}
+
 static void cell_button_actions(void) {
     fixture f = create(8);
     cui_bridge_node untouched = {99, 98};
@@ -521,6 +531,7 @@ static void cell_button_actions(void) {
     assert(cui_bridge_data_table_content_create_v1(f.app, f.table, keys[0], 0, "dup", &untouched) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_set_text(f.app, button, "Archive report") == CUI_BRIDGE_OK);
+    check_control_address(f, button, keys[0], 0);
     assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
     cui_id id = bridge_node(f.app, button)->id, cell = cui_table_cell_id(f.id, keys[0], 1);
     step(f);
@@ -624,6 +635,174 @@ static void cell_button_actions(void) {
     assert(cui_bridge_node_remove(f.app, button) == CUI_BRIDGE_OK);
     assert(cui_bridge_node_bounds(f.app, button, &rect) == CUI_BRIDGE_STALE_HANDLE);
     assert(text_paint(draw(f), "Report"));
+    cui_bridge_destroy(f.app);
+}
+
+static void check_cell_boolean(fixture f, cui_bridge_node control, uint32_t value) {
+    uint32_t checked;
+    assert(cui_bridge_get_checked(f.app, control, &checked) == CUI_BRIDGE_OK && checked == value);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    assert(notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN &&
+           notice.payload.boolean_value == value && notice.node.slot == control.slot &&
+           notice.node.generation == control.generation && notice.frame_sequence != 0);
+    assert(notice.node_kind == bridge_node(f.app, control)->kind &&
+           notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE);
+    empty(f);
+    selected(f, 0, 0);
+}
+
+static void cell_boolean_actions(void) {
+    fixture f = create(8);
+    cui_bridge_node control[3], untouched = {99, 98};
+    assert(cui_bridge_data_table_cell_boolean_create_v1(f.app, f.table, keys[0], 0,
+                                                        CUI_BRIDGE_RADIO, "radio",
+                                                        &untouched) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_cell_boolean_create_v1(f.app, f.table, 0, 0, CUI_BRIDGE_CHECKBOX,
+                                                        "heading",
+                                                        &untouched) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(untouched.slot == 99 && untouched.generation == 98);
+    const cui_bridge_kind kinds[] = {CUI_BRIDGE_CHECKBOX, CUI_BRIDGE_SWITCH, CUI_BRIDGE_TOGGLE};
+    const cui_role roles[] = {CUI_ROLE_CHECKBOX, CUI_ROLE_SWITCH, CUI_ROLE_BUTTON};
+    const char *labels[] = {"Read", "Watch", "Star"};
+    const cui_bridge_data_table_column_layout_v1 layout[] = {
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+    };
+    assert(cui_bridge_set_visual_size(f.app, f.table, 310, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, layout, 3,
+                                                      sizeof layout[0]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    for (uint32_t column = 0; column < 3; ++column) {
+        assert(cui_bridge_data_table_cell_boolean_create_v1(f.app, f.table, keys[0], column,
+                                                            kinds[column], labels[column],
+                                                            &control[column]) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(f.app, control[column], labels[column]) == CUI_BRIDGE_OK);
+        check_control_address(f, control[column], keys[0], column);
+    }
+    assert(cui_bridge_data_table_cell_button_create_v1(f.app, f.table, keys[0], 0, "dup",
+                                                       &untouched) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, keys[0], 1, "dup", &untouched) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_checked(f.app, control[2], 1) == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+    cui_bridge_rect rect[3];
+    cui_id id[3];
+    for (uint32_t column = 0; column < 3; ++column) {
+        id[column] = bridge_node(f.app, control[column])->id;
+        const cui_semantic *item = semantic(f, id[column]);
+        assert(item && item->role == roles[column] && item->name.length == strlen(labels[column]));
+        assert(cui_semantic_parent(f.app->ui, id[column]) ==
+               cui_table_cell_id(f.id, keys[0], column + 1));
+        assert(
+            cui_accessibility_action_supported(f.app->ui, id[column], CUI_ACCESSIBILITY_ACTIVATE));
+        assert(cui_bridge_node_bounds(f.app, control[column], &rect[column]) == CUI_BRIDGE_OK);
+        assert(rect[column].width > 0 && rect[column].height > 0);
+    }
+    assert(cui_queue_accessibility_action(f.app->ui, cui_table_cell_id(f.id, keys[0], 1),
+                                          CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    key(f, CUI_BRIDGE_KEY_TAB);
+    step(f);
+    assert(cui_focused(f.app->ui) == id[0]);
+    key(f, CUI_BRIDGE_KEY_SPACE);
+    step(f);
+    check_cell_boolean(f, control[0], 1);
+
+    click(f, rect[1], CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    check_cell_boolean(f, control[1], 1);
+    float x = rect[2].x + rect[2].width * .5f, y = rect[2].y + rect[2].height * .5f;
+    cell_button_touch(f, CUI_EVENT_POINTER_DOWN, x, y);
+    cell_button_touch(f, CUI_EVENT_POINTER_UP, x, y);
+    step(f);
+    check_cell_boolean(f, control[2], 0);
+
+    assert(cui_queue_accessibility_action(f.app->ui, id[2], CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    cui_bridge_event_ex legacy;
+    char legacy_text[8];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(f.app, &legacy, legacy_text, sizeof legacy_text, &required) ==
+               CUI_BRIDGE_OK &&
+           legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.node.slot == control[2].slot &&
+           legacy.checked == 1);
+    empty(f);
+
+    assert(cui_queue_accessibility_action(f.app->ui, id[0], CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(f.app, control[0], 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, id[0])->disabled);
+    empty(f);
+    click(f, rect[0], CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    empty(f);
+    selected(f, 0, 0);
+    assert(cui_bridge_set_disabled(f.app, control[0], 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_queue_accessibility_action(f.app->ui, id[1], CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id[1]));
+    check_control_address(f, control[1], keys[0], 1);
+    empty(f);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys + 1, 1) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id[0]) && !semantic(f, id[1]) && !semantic(f, id[2]));
+    empty(f);
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, keys, 12) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    bridge_data_table_owned *table = bridge_node(f.app, f.table)->data_table;
+    assert(cui_table_move_column(table->model, 2, 2));
+    table->state.scroll_y = 0;
+    step(f);
+    check_control_address(f, control[1], keys[0], 1);
+    cui_bridge_rect moved;
+    assert(cui_bridge_node_bounds(f.app, control[1], &moved) == CUI_BRIDGE_OK &&
+           moved.x > rect[1].x);
+    assert(cui_queue_accessibility_action(f.app->ui, id[1], CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    check_cell_boolean(f, control[1], 0);
+
+    assert(cui_queue_accessibility_action(f.app->ui, id[2], CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_visual_size(f.app, f.table, 172, 96) == CUI_BRIDGE_OK);
+    table->state.scroll_x = 98;
+    step(f);
+    assert(semantic(f, id[0]) && semantic(f, id[1]) && !semantic(f, id[2]));
+    assert(!cui_accessibility_action_supported(f.app->ui, id[2], CUI_ACCESSIBILITY_ACTIVATE));
+    empty(f);
+    assert(cui_bridge_set_visual_size(f.app, f.table, 310, 96) == CUI_BRIDGE_OK);
+    table->state.scroll_x = 0;
+    step(f);
+
+    assert(cui_queue_accessibility_action(f.app->ui, id[1], CUI_ACCESSIBILITY_ACTIVATE));
+    table->state.scroll_y = 31;
+    step(f);
+    assert(!semantic(f, id[1]));
+    assert(!cui_accessibility_action_supported(f.app->ui, id[1], CUI_ACCESSIBILITY_ACTIVATE));
+    empty(f);
+    table->state.scroll_y = 0;
+    step(f);
+    assert(semantic(f, id[2]));
+    x = moved.x + 10;
+    y = moved.y + 8;
+    cell_button_touch(f, CUI_EVENT_POINTER_DOWN, x, y);
+    cell_button_touch(f, CUI_EVENT_POINTER_MOVE, x, y - 40);
+    cell_button_touch(f, CUI_EVENT_POINTER_UP, x, y - 40);
+    step(f);
+    assert(table->state.scroll_y > 0);
+    empty(f);
+    assert(cui_bridge_node_remove(f.app, control[1]) == CUI_BRIDGE_OK);
+    uint32_t row = 42, source = 43;
+    assert(cui_bridge_data_table_cell_control_address_v1(f.app, control[1], &untouched, &row,
+                                                         &source) == CUI_BRIDGE_STALE_HANDLE);
+    assert(untouched.slot == 99 && untouched.generation == 98 && row == 42 && source == 43);
     cui_bridge_destroy(f.app);
 }
 
@@ -1010,6 +1189,7 @@ int main(void) {
     stable_passive_content();
     cell_button_actions();
     cell_button_clipping();
+    cell_boolean_actions();
     column_padding();
     sparse_content_limit();
     grouped_and_status_regions();

@@ -3589,24 +3589,67 @@ cui_bridge_status cui_bridge_data_table_content_create_v1(cui_bridge_app *app,
                                             CUI_BRIDGE_ROW, key_utf8, out_slot);
 }
 
-cui_bridge_status
-cui_bridge_data_table_cell_button_create_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                            uint32_t row_key, uint32_t source_column,
-                                            const char *key_utf8, cui_bridge_node *out_button) {
+static bool bridge_binary_control_kind(cui_bridge_kind kind) {
+    return kind == CUI_BRIDGE_CHECKBOX || kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE;
+}
+
+static cui_bridge_status
+bridge_data_table_cell_control_create(cui_bridge_app *app, cui_bridge_node handle, uint32_t row_key,
+                                      uint32_t source_column, cui_bridge_kind kind,
+                                      const char *key_utf8, cui_bridge_node *out_control) {
     bridge_data_table_owned *table;
     cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!row_key || !out_button || source_column >= table->column_count)
+    if (!row_key || !out_control || source_column >= table->column_count)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     status = bridge_data_table_validate_content_row(table, row_key);
     if (status != CUI_BRIDGE_OK)
         return status;
     status = bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1),
-                                              CUI_BRIDGE_BUTTON, key_utf8, out_button);
+                                              kind, key_utf8, out_control);
     if (status == CUI_BRIDGE_OK)
-        app->nodes[out_button->slot].size = CUI_BRIDGE_SIZE_XS;
+        app->nodes[out_control->slot].size = CUI_BRIDGE_SIZE_XS;
     return status;
+}
+
+cui_bridge_status
+cui_bridge_data_table_cell_button_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                            uint32_t row_key, uint32_t source_column,
+                                            const char *key_utf8, cui_bridge_node *out_button) {
+    return bridge_data_table_cell_control_create(app, handle, row_key, source_column,
+                                                 CUI_BRIDGE_BUTTON, key_utf8, out_button);
+}
+
+cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint32_t row_key, uint32_t source_column,
+    cui_bridge_kind kind, const char *key_utf8, cui_bridge_node *out_control) {
+    if (!bridge_binary_control_kind(kind))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_data_table_cell_control_create(app, handle, row_key, source_column, kind,
+                                                 key_utf8, out_control);
+}
+
+cui_bridge_status cui_bridge_data_table_cell_control_address_v1(cui_bridge_app *app,
+                                                                cui_bridge_node handle,
+                                                                cui_bridge_node *out_table,
+                                                                uint32_t *out_row_key,
+                                                                uint32_t *out_source_column) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out_table || !out_row_key || !out_source_column)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->data_table_row_key || !node->data_table_region ||
+        node->data_table_region > BRIDGE_DATA_TABLE_MAX_COLUMNS ||
+        (node->kind != CUI_BRIDGE_BUTTON && !bridge_binary_control_kind(node->kind)))
+        return CUI_BRIDGE_INVALID_STATE;
+    const cui_bridge_node_record *table = &app->nodes[node->parent];
+    *out_table = (cui_bridge_node){table->own_slot, table->generation};
+    *out_row_key = node->data_table_row_key;
+    *out_source_column = node->data_table_region - 1u;
+    return CUI_BRIDGE_OK;
 }
 
 static uint16_t bridge_data_table_group_region(size_t level, size_t group) {
@@ -10116,6 +10159,42 @@ static void bridge_render_table(cui_bridge_app *app, const cui_bridge_node_recor
     }
     cui_table_end(app->ui);
 }
+static void bridge_render_boolean(cui_bridge_app *app, cui_bridge_node_record *node,
+                                  const cui_theme *theme, bool disabled, float cell_width) {
+    cui_str label = cui_string(node->text);
+    cui_design_size size = (cui_design_size)node->size;
+    bool value = node->checked;
+    bool changed;
+    if (node->kind == CUI_BRIDGE_CHECKBOX) {
+        cui_check_state check = value ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
+        const cui_checkbox_options options = {
+            .disabled = disabled, .design_size = size, .width = cell_width};
+        changed = bridge_target_style(node, CUI_BRIDGE_SHADOW_INDICATOR)
+                      ? cui_checkbox_ex_with_parts(
+                            app->ui, node->id, theme, label, &check, options,
+                            (cui_selection_indicator_parts){bridge_indicator_id(node)})
+                      : cui_checkbox_ex(app->ui, node->id, theme, label, &check, options);
+        value = check == CUI_CHECK_CHECKED;
+    } else if (node->kind == CUI_BRIDGE_SWITCH) {
+        const cui_switch_options options = {.disabled = disabled,
+                                            .design_size = size,
+                                            .width = cell_width,
+                                            .hide_focus_ring = cell_width > 0};
+        changed =
+            cui_switch_ex(app->ui, node->id, theme, label, &value, &node->switch_state, options);
+    } else {
+        const cui_toggle_options options = {.disabled = disabled,
+                                            .design_size = size,
+                                            .width = cell_width,
+                                            .focus_ring = cell_width > 0};
+        changed = cui_toggle_ex(app->ui, node->id, theme, label, &value, NULL, options);
+    }
+    if (changed) {
+        node->checked = value;
+        bridge_change(app, node->own_slot);
+    }
+}
+
 typedef struct {
     uint64_t address;
     uint32_t slot;
@@ -10151,7 +10230,7 @@ static void bridge_data_table_collect_content(bridge_data_table_presentation *pr
         const cui_bridge_node_record *slot = &app->nodes[i];
         uint32_t row = slot->data_table_row_key;
         uint16_t region = slot->data_table_region;
-        if ((!slot->first_child && slot->kind != CUI_BRIDGE_BUTTON) ||
+        if ((!slot->first_child && slot->kind == CUI_BRIDGE_ROW) ||
             (row && (!table->keyed || table->loading)))
             continue;
         if (region == BRIDGE_DATA_TABLE_ROW_HEADING) {
@@ -10199,23 +10278,22 @@ static const cui_table_column *bridge_data_table_column(const bridge_data_table_
     return NULL;
 }
 
-/* Use the rendered Button's own footprint. Cell padding can intersect the
- * viewport while its action is still out of sight. */
-static cui_size bridge_data_table_button_size(const bridge_data_table_presentation *presentation,
-                                              const cui_bridge_node_record *button) {
+/* Suppress stale input when a control has just scrolled out of its pane. */
+static cui_size bridge_data_table_control_size(const bridge_data_table_presentation *presentation,
+                                               const cui_bridge_node_record *control) {
     const bridge_data_table_owned *table = presentation->table;
     cui_table_options options = presentation->options;
     cui_scroll_geometry geometry = cui_table_scroll_layout(table->model, options);
     cui_table_view rows = cui_table_viewport(table->model, table->state.scroll_y,
                                              geometry.viewport.height, options.row_height, 0);
     size_t row;
-    if (!cui_table_row_index(table->model, button->data_table_row_key, &row) || row < rows.begin ||
+    if (!cui_table_row_index(table->model, control->data_table_row_key, &row) || row < rows.begin ||
         row >= rows.end)
         return (cui_size){0};
     float font_size = presentation->app->theme.font_size;
     float density = isfinite(font_size) && font_size > 0 ? font_size / 16 : 1;
     cui_design_metrics design;
-    float height = cui_design_measure((cui_design_size)button->size, density, &design)
+    float height = cui_design_measure((cui_design_size)control->size, density, &design)
                        ? design.control_height
                        : 32 * density;
     size_t pinned = cui_table_fixed_columns(table->model);
@@ -10227,7 +10305,7 @@ static cui_size bridge_data_table_button_size(const bridge_data_table_presentati
             break;
         if (column == pinned)
             x -= table->state.scroll_x;
-        if (current.key == button->data_table_region) {
+        if (current.key == control->data_table_region) {
             float left = column < pinned ? heading : scrolling_start;
             cui_border_edges padding;
             cui_table_body_padding_internal(table->model, column, current.width, options.row_height,
@@ -10238,7 +10316,12 @@ static cui_size bridge_data_table_button_size(const bridge_data_table_presentati
                       (inner_height - height) * .5f;
             float width = current.width - padding.left - padding.right;
             x += padding.left;
-            if (height > 0 && y < geometry.viewport.height && y + height > 0 &&
+            float center = y + height * .5f;
+            /* The Boolean content has its own intrinsic height within this box. */
+            bool visible_y = control->kind == CUI_BRIDGE_BUTTON
+                                 ? y < geometry.viewport.height && y + height > 0
+                                 : center >= 0 && center < geometry.viewport.height;
+            if (height > 0 && visible_y &&
                 fmaxf(left, x) < fminf(geometry.viewport.width, x + width))
                 return (cui_size){width, height};
             break;
@@ -10263,10 +10346,40 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
     cui_bridge_app *app = presentation->app;
     cui_bridge_node_record *slot = &app->nodes[custom->slot];
     if (slot->kind == CUI_BRIDGE_BUTTON) {
-        cui_size size = bridge_data_table_button_size(presentation, slot);
+        cui_size size = bridge_data_table_control_size(presentation, slot);
         if (size.width > 0) {
             bridge_render_button(app, custom->slot, slot, size, disabled || slot->disabled, NULL);
             bridge_apply_shadows(app, slot);
+        }
+        return;
+    }
+    if (bridge_binary_control_kind(slot->kind)) {
+        cui_size size = bridge_data_table_control_size(presentation, slot);
+        if (size.width > 0) {
+            cui_id cell = cui_table_cell_id(app->nodes[slot->parent].id, slot->data_table_row_key,
+                                            slot->data_table_region);
+            cui_core_clip_semantic_descendants(ui, cell);
+            disabled |= slot->disabled;
+            bool focused =
+                !disabled && slot->kind == CUI_BRIDGE_SWITCH && cui_focused(ui) == slot->id;
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = size.width,
+                                    .height = size.height,
+                                    .clip = true,
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .radius = theme->radius,
+                                    .border = theme->focus,
+                                    .border_width = focused ? 2 : 0});
+            cui_theme cell_theme = *theme;
+            cell_theme.text = disabled ? theme->muted : tint;
+            bridge_render_boolean(app, slot, &cell_theme, disabled, size.width);
+            if (disabled)
+                cui_set_semantic_details(ui, slot->id,
+                                         (cui_semantic_details){.blocks_pointer_activation = true});
+            bridge_apply_shadows(app, slot);
+            if (slot->kind != CUI_BRIDGE_TOGGLE)
+                bridge_apply_parts(app, slot);
+            cui_end_box(ui);
         }
         return;
     }
@@ -12792,21 +12905,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         cui_progress_options options = {.design_size = (cui_design_size)node->size};
         (void)cui_progress_ex(app->ui, node->id, &app->theme, (float)node->value, 160, options);
-    } else if (node->kind == CUI_BRIDGE_CHECKBOX) {
-        cui_check_state value = node->checked ? CUI_CHECK_CHECKED : CUI_CHECK_UNCHECKED;
-        const cui_checkbox_options options = {.disabled = node->disabled,
-                                              .design_size = (cui_design_size)node->size};
-        bool changed =
-            bridge_target_style(node, CUI_BRIDGE_SHADOW_INDICATOR)
-                ? cui_checkbox_ex_with_parts(
-                      app->ui, node->id, &app->theme, cui_string(node->text), &value, options,
-                      (cui_selection_indicator_parts){bridge_indicator_id(node)})
-                : cui_checkbox_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                                  options);
-        if (changed) {
-            node->checked = value == CUI_CHECK_CHECKED;
-            bridge_change(app, slot);
-        }
+    } else if (bridge_binary_control_kind(node->kind)) {
+        bridge_render_boolean(app, node, &app->theme, node->disabled, 0);
     } else if (node->kind == CUI_BRIDGE_RADIO) {
         int value = node->checked ? 1 : 0;
         cui_radio_presentation presentation = {.motion = bridge_radio_motion(app, slot),
@@ -12824,24 +12924,6 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             presentation, styles);
         if (changed) {
             node->checked = value == 1;
-            bridge_change(app, slot);
-        }
-    } else if (node->kind == CUI_BRIDGE_SWITCH) {
-        bool value = node->checked;
-        const cui_switch_options options = {.disabled = node->disabled,
-                                            .design_size = (cui_design_size)node->size};
-        if (cui_switch_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value,
-                          &node->switch_state, options)) {
-            node->checked = value;
-            bridge_change(app, slot);
-        }
-    } else if (node->kind == CUI_BRIDGE_TOGGLE) {
-        bool value = node->checked;
-        const cui_toggle_options options = {.disabled = node->disabled,
-                                            .design_size = (cui_design_size)node->size};
-        if (cui_toggle_ex(app->ui, node->id, &app->theme, cui_string(node->text), &value, NULL,
-                          options)) {
-            node->checked = value;
             bridge_change(app, slot);
         }
     } else if (node->kind == CUI_BRIDGE_SLIDER_MODEL) {

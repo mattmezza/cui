@@ -1355,6 +1355,12 @@ fully clipped Buttons leave focus and accessibility order. Poll
 `CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` for the copied address and input
 evidence, or use the existing Button Click drain. See
 `docs/BRIDGE_COMPONENTS.md#add-a-button-to-a-keyed-datatable-cell-in-c`.
+In retained C, use `cui_bridge_data_table_cell_boolean_create_v1` to mount
+a Checkbox, Switch or Toggle at a keyed body cell. Poll its regular Boolean
+change and use `cui_bridge_data_table_cell_control_address_v1` to resolve the
+live control to its table, row key and zero-based source column. The same
+query supports cell Buttons. The new factory and query are C APIs. See
+`docs/BRIDGE_COMPONENTS.md#put-a-boolean-control-in-a-keyed-datatable-cell`.
 Retained C can configure display-span groups with
 `cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
 without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`

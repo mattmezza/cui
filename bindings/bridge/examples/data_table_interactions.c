@@ -15,8 +15,9 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node table, status, archive, subject_label, status_heading, review;
-    unsigned count, geometry_count, row_header_count, set_count, archived, review_count;
+    cui_bridge_node table, status, archive, subject_label, status_heading, review, watch;
+    unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
+        watch_count;
     uint32_t sort_column, sort_direction;
     bool multiple, pinned, custom_content;
 } inbox;
@@ -96,6 +97,25 @@ static cui_bridge_status after_frame(void *user) {
                 if (status != CUI_BRIDGE_OK)
                     return status;
                 ++view->review_count;
+            }
+            continue;
+        }
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN) {
+            cui_bridge_node table;
+            uint32_t row, column;
+            status = cui_bridge_data_table_cell_control_address_v1(view->app, event.node, &table,
+                                                                   &row, &column);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            if (table.slot == view->table.slot && table.generation == view->table.generation &&
+                row == keys[1] && column == 1) {
+                status = cui_bridge_set_text(view->app, view->status,
+                                             event.payload.boolean_value
+                                                 ? "Watching Incident review"
+                                                 : "Stopped watching Incident review");
+                if (status != CUI_BRIDGE_OK)
+                    return status;
+                ++view->watch_count;
             }
             continue;
         }
@@ -201,9 +221,13 @@ static cui_bridge_status build_content(inbox *view) {
                                          &view->status_heading)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, view->status_heading, "Workflow")) != CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_cell_button_create_v1(
-             app, view->table, keys[0], 1, "review", &view->review)) != CUI_BRIDGE_OK)
+             app, view->table, keys[0], 1, "review", &view->review)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->review, "Review draft")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_cell_boolean_create_v1(app, view->table, keys[1], 1,
+                                                               CUI_BRIDGE_SWITCH, "watch",
+                                                               &view->watch)) != CUI_BRIDGE_OK)
         return status;
-    return cui_bridge_set_text(app, view->review, "Review draft");
+    return cui_bridge_set_text(app, view->watch, "Watch changes");
 }
 
 static cui_bridge_status build_inbox(inbox *view) {
@@ -323,6 +347,15 @@ static cui_bridge_status headless(inbox *view) {
             (result = after_frame(view)) != CUI_BRIDGE_OK)
             return result;
         if (view->review_count != 1 || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
+        uint32_t checked;
+        if ((result = cui_bridge_node_bounds(app, view->watch, &bounds)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_get_checked(app, view->watch, &checked)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->watch_count != 1 || checked != 1 || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);

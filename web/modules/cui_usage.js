@@ -107,6 +107,33 @@ bool draw_rating(cui_context *ui, cui_id id, const cui_theme *theme, float *rati
 }`;
 }
 
+export function colorPickerPopupUsage(designSize = 'CUI_DESIGN_BASE'){
+ return `#include "cui/cui_color_picker_popup.h"
+
+/* Keep this address stable for the life of the UI. */
+cui_color_picker_popup_state accent;
+
+bool init_accent(void) {
+    return cui_color_hsla_entry_init(&accent.entry, (cui_color_hsla_value){0})
+        == CUI_COLOR_HSLA_ENTRY_OK;
+}
+
+cui_color_picker_popup_result draw_accent(cui_context *ui, const cui_theme *theme,
+                                         cui_rect viewport, bool disabled) {
+    return cui_color_picker_popup(ui, cui_id_from(ui, "accent-picker"), theme,
+        cui_string("Accent color"), &accent,
+        (cui_color_picker_popup_options){.viewport = viewport, .width = 240,
+            .placeholder = cui_string("Choose an accent"), .hsla_tab = true,
+            .disabled = disabled, .design_size = ${designSize}},
+        (cui_color_picker_popup_handler){0});
+}
+
+/* Call after consuming the last draw list. */
+void destroy_accent(void) {
+    cui_color_hsla_entry_destroy(&accent.entry);
+}`;
+}
+
 export function timeFieldUsage(size, ordered = false) {
  if(ordered)return `#include <cui/cui_components.h>
 #include <cui/cui_time_field_v1.h>

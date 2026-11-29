@@ -3,7 +3,7 @@ import {createSecureInputBridge} from "./secure_input.js";
 import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_shadow.js";
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -555,32 +555,6 @@ function datePickerDesignSize(){
  const sizes=['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'];
  return 'CUI_DESIGN_'+sizes[Number($('design-size').value)];
 }
-function colorPickerPopupSnippet(){
- return `#include "cui/cui_color_picker_popup.h"
-
-/* Keep this address stable for the life of the UI. */
-cui_color_picker_popup_state accent;
-
-bool init_accent(void) {
-    return cui_color_hsla_entry_init(&accent.entry, (cui_color_hsla_value){0})
-        == CUI_COLOR_HSLA_ENTRY_OK;
-}
-
-cui_color_picker_popup_result draw_accent(cui_context *ui, const cui_theme *theme,
-                                         cui_rect viewport, bool disabled) {
-    return cui_color_picker_popup(ui, cui_id_from(ui, "accent-picker"), theme,
-        cui_string("Accent color"), &accent,
-        (cui_color_picker_popup_options){.viewport = viewport, .width = 240,
-            .placeholder = cui_string("Choose an accent"), .hsla_tab = true,
-            .disabled = disabled, .design_size = ${datePickerDesignSize()}},
-        (cui_color_picker_popup_handler){0});
-}
-
-/* Call after consuming the last draw list. */
-void destroy_accent(void) {
-    cui_color_hsla_entry_destroy(&accent.entry);
-}`;
-}
 function datePickerPresentation(pattern){
  return `(cui_date_picker_presentation_v1){${pattern?`.pattern = cui_string("${pattern}"), `:''}
             .design_size = ${datePickerDesignSize()}, .minimal = ${$('date-appearance').value==='1'}}`;
@@ -938,7 +912,7 @@ cui_plot_view(ui, id, &theme,
 cui_plot_viewport_bind(ui, id, &viewport, navigation);`,
  Calendar:'/* Supply today as a host-local civil date when desired. */\ncui_calendar_ex(ui, id, &theme, &state, &selection, options,\n    (cui_calendar_presentation_options){\n        .month_toggle = true, .neighboring_days = true});',
  DatePicker:'cui_date_picker_ex(ui, id, &theme, label, &state, &selection, options,\n    (cui_date_picker_calendar_options){.presentation = {\n        .month_toggle = true, .neighboring_days = true}});',
- ColorPicker:colorPickerPopupSnippet(),
+ ColorPicker:colorPickerPopupUsage(),
  TimeField:timeFieldUsage(3),
  Combobox:'cui_combobox(ui, id, &theme, label, query,\n    items, 4, scratch, 4, &selection,\n    &popup, options);',
  NumberInput:'cui_number_input(ui, id, &theme, label,\n    &state, &value, (cui_number_options){\n        .size = CUI_NUMBER_SMALL, .step = 1});',
@@ -1640,7 +1614,7 @@ function render(){
  }
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)));
- if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupSnippet();
+ if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupUsage(datePickerDesignSize());
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;

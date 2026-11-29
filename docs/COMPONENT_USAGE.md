@@ -642,19 +642,21 @@ Behavior extension: `cui/cui_calendar_behavior.h`; [independent selection and na
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
 
-**State:** Caller retains cui_color_state and cui_color value. ColorEntry owns an address-stable, noncopyable bounded draft/editor; destroy after render consumption. Float-HSLA entry separately retains normalized full-precision selection/preview and an address-stable owned editor.
+**State:** Caller owns the inline HSV/RGBA state or the popup's address-stable HSLA entry, including optional selection and preview. Destroy the entry after consuming the last draw list.
 
-**Interaction:** Returns true when color changes. Additive ColorEntry separates draft/preview/commit and summarizes accepted Enter commits after submission; owner sync is silent and conflict-aware. Float-HSLA entry preserves owner floats until explicit hex parsing; SELECT requests close without owning a popup.
+**Interaction:** The popup separates preview, applied commit and open state. Swatches and valid Enter commit. Optional HSLA sliders apply live channel batches while the popup stays open. Escape and an outside press dismiss and restore focus. Typed synchronous handlers and copied results describe the same interactions. Inline ColorEntry supports silent conflict-aware owner sync.
 
-**Usage:** Submit persistent channel/editor state; use the accepted color in the next frame theme or preview. Retained C can poll for the copied packed RGBA change using CUI_BRIDGE_VALUE_COLOR_RGBA_V1. Python, JavaScript, TypeScript and Rust use on_color_change. Go uses OnColorChange.
+**Usage:** Pass the viewport to the popup and use either its copied commit or its callback. Retained C polls inline RGBA changes with CUI_BRIDGE_VALUE_COLOR_RGBA_V1. Python, JavaScript, TypeScript and Rust use on_color_change for the inline picker. Go uses OnColorChange.
 
-API: `cui_color_picker`, `cui_color_picker_events`; additive `cui_color_entry`, `cui_base_color_entry` and the ColorEntry model operations. [Picker public header](../include/cui/cui_picker.h); [ColorEntry public header](../include/cui/cui_color_entry.h); [picker guide](PICKERS.md); [entry guide](COLOR_ENTRY.md).
+The inline picker exposes `cui_color_picker` and `cui_color_picker_events`. Use
+`cui_color_entry` or `cui_base_color_entry` for an independent byte-color draft
+and `cui_color_hsla_entry` or `cui_base_color_hsla_entry` for a float-color draft.
+A complete hex submit reparses the displayed bytes. [Picker guide](PICKERS.md) ·
+[Entry guide](COLOR_ENTRY.md) · [HSLA entry guide](COLOR_HSLA_ENTRY.md)
 
-Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEntry keeps optional committed and preview values separate from its bounded draft. Float-HSLA primitives and entry include `cui_color_hsla_entry`, `cui_base_color_hsla_entry` and model/conversion operations. Display preserves owner floats. Hex commit reparses the color, so it can quantize those floats. [Primitive header](../include/cui/cui_color_hsla.h) · [Entry header](../include/cui/cui_color_hsla_entry.h) · [Float entry guide](COLOR_HSLA_ENTRY.md)
-
-Immediate C `cui_color_picker_popup` provides a Button trigger, scoped focus,
-palette previews and copied commit and lifecycle evidence. Retained and
-foreign-language builders still expose the inline picker subset. [Popup guide](COLOR_PICKER_POPUP.md)
+Use `cui_color_picker_popup` for the immediate C trigger and channel controls.
+Its typed events track opening, terminal commits and live HSLA batches.
+[Public header](../include/cui/cui_color_picker_popup.h) · [Popup guide](COLOR_PICKER_POPUP.md)
 
 ## Combobox
 

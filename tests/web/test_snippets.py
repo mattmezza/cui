@@ -19,13 +19,13 @@ const load = name => import(pathToFileURL(join(process.argv[2], name)).href);
 const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composedDataTableUsage,
        liveDataTableUsage, pagedDataTableUsage,
        radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
-       iconTextDefaultsUsage} =
+       iconTextDefaultsUsage, colorPickerPopupUsage} =
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
-const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage};
+const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage};
 runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={stories,snippets};',context);
 const {stories, snippets} = context.data;
 const inline = {
@@ -35,6 +35,7 @@ const inline = {
 const standalone = {
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],
+    ColorPicker: [snippets.ColorPicker, colorPickerPopupUsage('CUI_DESIGN_2XL')],
     Notification: [snippets.Notification],
     TextView: [snippets.TextView],
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
@@ -53,6 +54,7 @@ const standalone = {
 delete snippets.TimeField; // Compile complete sources as separate translation units.
 delete snippets.Rating;
 delete snippets.Carousel;
+delete snippets.ColorPicker;
 delete snippets.Notification;
 delete snippets.TextView;
 delete snippets.Pagination;
@@ -159,7 +161,6 @@ def main():
         'Plot': 'cui_bitmap bitmap = {0}; cui_plot_axis_options axis = {0}; cui_plot_viewport viewport = {0};',
         'Calendar': 'cui_calendar_state state = {0}; cui_date_selection selection = {0}; cui_calendar_options options = {0};',
         'DatePicker': 'cui_str label = {0}; cui_date_picker_state state = {0}; cui_date_selection selection = {0}; cui_date_picker_options options = {0};',
-        'ColorPicker': 'cui_color_state state = {0}; cui_color color = {0}; cui_color_picker_options options = {0};',
         'Combobox': 'cui_str label = {0}; cui_edit *query = 0; cui_choice_item items[4] = {0}, scratch[4] = {0}; cui_id selection = 0; cui_choice_popup popup = {0}; cui_choice_popup_options options = {0};',
         'Stepper': 'cui_step steps[3] = {0}; size_t current_step = 0;',
         'List': 'cui_choice_item items[3] = {0}; cui_id selection = 0; cui_list_state state = {0}; cui_list_options options = {0};',

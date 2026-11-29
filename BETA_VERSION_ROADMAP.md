@@ -287,6 +287,8 @@ subsets keep their compatibility checks and documented limitations.
    [Native font policy](docs/TEXT.md#keep-rendering-when-a-glyph-is-missing)
 3. **Accessibility and input.** Close semantic adapter gaps and verify support
    with real screen readers, touch hardware and input methods.
+   A Core regression test checks that closing a popup preserves the accessibility
+   text values of surviving controls.
    Text fields have standard selection and navigation keys by default.
    Immediate C, retained C, Python, JavaScript, TypeScript, Go and Rust can
    override individual shortcuts. The retained APIs cover Input, Textarea,

@@ -90,6 +90,8 @@ PYTHONPATH=bindings/python CUI_BRIDGE_LIBRARY="$PWD/build/libcui_bridge.so" \
 
 The bridge drains requests before frame submission and copies each successfully
 rendered frame's semantics. It enables numeric actions for eligible controls.
+When a focus scope closes during submission, Core drops its semantic nodes and
+preserves the text values of nodes that remain.
 Hiding withdraws the tree and drops any pending native requests. Showing
 publishes a fresh tree after the next rendered frame. The host closes the
 adapter before destroying its SDL window. A thread-safe, pointer-free SDL

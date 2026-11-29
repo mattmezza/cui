@@ -889,6 +889,33 @@ static void test_scope_dismissal(void) {
     cui_destroy(ui);
 }
 
+static void test_scope_dismissal_text_values(void) {
+    cui_context *ui = make();
+    begin(ui);
+    control(ui, 1, false);
+    assert(cui_set_semantic_text_value_v1(ui, 1, cui_string("Before")));
+    assert(cui_begin_focus_scope(ui, 100, true));
+    control(ui, 2, false);
+    assert(cui_set_semantic_text_value_v1(ui, 2, cui_string("Closed")));
+    cui_end_focus_scope(ui);
+    control(ui, 3, false);
+    assert(cui_set_semantic_text_value_v1(ui, 3, cui_string("Kept")));
+    control(ui, 4, false);
+    assert(cui_dismiss_focus_scope(ui, 100, 0));
+    cui_end_frame(ui);
+
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count == 3 && nodes[0].id == 1 && nodes[1].id == 3 && nodes[2].id == 4);
+    cui_str first = cui_semantic_text_value_v1(ui, 0);
+    cui_str kept = cui_semantic_text_value_v1(ui, 1);
+    assert(first.length == 6 && !memcmp(first.data, "Before", 6));
+    assert(kept.length == 4 && !memcmp(kept.data, "Kept", 4));
+    assert(!cui_semantic_text_value_v1(ui, 2).length);
+    assert(cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
+
 static void test_invalid_portal_at_depth_limit(void) {
     cui_context *ui = cui_create(
         (cui_config){.width = 200, .height = 200, .max_elements = 512, .max_commands = 1024});
@@ -3749,6 +3776,7 @@ int main(void) {
     test_child_alignment();
     test_invalid_portal_at_depth_limit();
     test_scope_dismissal();
+    test_scope_dismissal_text_values();
     test_semantic_details_and_roving();
     puts("core tests passed");
     return 0;

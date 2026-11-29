@@ -16358,6 +16358,8 @@ bool cui_dismiss_focus_scope(cui_context *ui, cui_id scope, cui_id trigger) {
             continue;
         if (ui->numeric)
             ui->numeric->masks[retained] = ui->numeric->masks[i];
+        if (ui->semantic_text_values)
+            ui->semantic_text_values[retained] = ui->semantic_text_values[i];
         if (ui->semantic_column_spans)
             ui->semantic_column_spans[retained] = ui->semantic_column_spans[i];
         ui->semantics[retained] = ui->semantics[i];

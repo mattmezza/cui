@@ -14,6 +14,8 @@
   heading and cell alignment. The gallery shows how the columns resize.
 - Immediate and retained C Table support merged header and body cells.
   The WASM gallery exposes column spans to its accessibility mirror.
+- Table cells in both C APIs accept independent padding, fills, borders and
+  corners. Retained C also supports a custom label color on each cell.
 - Sidebar rows accept targeted accessibility activation in immediate C,
   retained C, and the browser gallery. Row selection, keyboard focus, and
   caret expansion remain independent.

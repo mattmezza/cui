@@ -377,6 +377,53 @@ static void metadata_and_design(void) {
     cui_destroy(ui);
 }
 
+static void static_cell_style(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    const cui_theme theme = cui_theme_light();
+    cui_table_cell_options options = {
+        .width = 120, .height = 32, .column_index = 1, .name = cui_string("Content")};
+    cui_table_cell_style_v1 paint = {
+        .fields = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                  CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1,
+        .padding = {18, 3, 0, 6},
+        .border_widths = {3, 0, 0, 1},
+        .background = {11, 49, 83, 255},
+        .border = {203, 90, 57, 255},
+        .corners = {8, 0, 3, 0}};
+    assert(ui && cui_begin_frame(ui, 260, 220, 0));
+    assert(cui_table_cell_style_valid_v1(&paint));
+    cui_table_cell_style_v1 invalid = paint;
+    invalid.padding.right = NAN;
+    assert(!cui_table_begin_cell_styled_v1(ui, 20, &theme, options, 2, &invalid));
+    invalid.fields |= UINT32_C(0x80000000);
+    assert(!cui_table_cell_style_valid_v1(&invalid));
+    assert(cui_table_begin_cell_styled_v1(ui, 20, &theme, options, 2, &paint));
+    cui_text(ui, cui_string("Content"), theme.font_size, theme.text);
+    cui_table_end(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    cui_rect cell = cui_bounds(ui, 20);
+    assert(cell.w == 120 && cell.h == 32 && cui_semantic_column_span_v1(ui, 0) == 2);
+    bool background = false, border = false, text = false;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *d = &draw.commands[i];
+        if (d->type == CUI_DRAW_RECT && d->color.r == paint.background.r) {
+            assert(d->bounds.w == cell.w && d->bounds.h == cell.h && d->custom_corners);
+            assert(d->corner_radii.top_left == 8 && d->corner_radii.top_right == 0);
+            background = true;
+        } else if (d->type == CUI_DRAW_BORDER && d->color.r == paint.border.r) {
+            assert(d->border_edges.left == 3 && d->border_edges.right == 0);
+            assert(d->border_edges.top == 0 && d->border_edges.bottom == 1);
+            border = true;
+        } else if (d->type == CUI_DRAW_TEXT) {
+            assert(d->bounds.x == cell.x + 18);
+            text = true;
+        }
+    }
+    assert(background && border && text);
+    cui_destroy(ui);
+}
+
 static void assert_cell_fill(cui_context *ui, cui_draw_list draw, cui_id cell, cui_color color) {
     cui_rect bounds = cui_bounds(ui, cell);
     assert(bounds.w > 0 && bounds.h > 0);
@@ -434,6 +481,7 @@ int main(void) {
     selection_and_sort();
     metadata_and_design();
     static_column_spans();
+    static_cell_style();
     selection_mode_policies();
     striped_cell_fill();
     return 0;

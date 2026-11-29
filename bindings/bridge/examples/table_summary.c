@@ -88,6 +88,21 @@ int main(int argc, char **argv) {
     cui_bridge_node message =
         child(app, summary, CUI_BRIDGE_ITEM, "summary-cell", "1 of 3 files approved");
     require(cui_bridge_table_set_cell_span_v1(app, message, 3));
+    const cui_bridge_table_cell_style_v1 summary_style = {
+        .struct_size = sizeof summary_style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 |
+                  CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                  CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1 | CUI_BRIDGE_TABLE_CELL_STYLE_CORNERS_V1 |
+                  CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1,
+        .padding = {16, 4, 2, 2},
+        .border_widths = {3, 0, 0, 0},
+        .corners = {0, 8, 0, 8},
+        .background_rgba = UINT32_C(0x18426aff),
+        .border_rgba = UINT32_C(0x74b9eeff),
+        .text_rgba = UINT32_C(0xffffffff),
+    };
+    require(cui_bridge_table_set_cell_style_v1(app, message, &summary_style));
 
     if (font)
         status = cui_bridge_run(app, NULL, NULL);

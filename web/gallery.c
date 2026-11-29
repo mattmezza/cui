@@ -2814,7 +2814,7 @@ static cui_table_state table_state;
 static cui_table_selection table_selection[64];
 static bool table_pinned, table_actions, table_selection_locked, table_source_sort = true;
 static bool table_story_disabled;
-static bool table_custom_header = true, table_striped = true, table_merged_cells;
+static bool table_custom_header = true, table_striped = true, table_merged_cells, table_cell_styles;
 typedef enum {
     TABLE_BASIC,
     TABLE_COMPOSED,
@@ -6952,7 +6952,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 float cell_width;
                 if (!cui_table_span_width(cell_widths, 3, c, span, &cell_width))
                     break;
-                if (cui_table_begin_cell_spanning_v1(
+                bool styled = table_cell_styles && r == 1 && c == 1;
+                cui_table_cell_style_v1 cell_style = {
+                    .fields = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                              CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1,
+                    .padding = {12, 4, 2, 2},
+                    .border_widths = {3, 0, 0, 0},
+                    .background = t.primary,
+                    .border = t.focus,
+                    .corners = {0, 6, 0, 6}};
+                cui_color cell_foreground = styled ? t.on_primary : foreground;
+                if (cui_table_begin_cell_styled_v1(
                         ui, cell_id, &t,
                         (cui_table_cell_options){.width = cell_width,
                                                  .height = cell_height,
@@ -6963,12 +6973,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                  .column_index = (unsigned)c + 1,
                                                  .header = header,
                                                  .design_size = design_size},
-                        span)) {
+                        span, styled ? &cell_style : NULL)) {
                     if (scaled)
-                        cui_text_with_line_height(ui, label, metrics.font_size, foreground,
+                        cui_text_with_line_height(ui, label, metrics.font_size, cell_foreground,
                                                   metrics.line_height);
                     else
-                        cui_text(ui, label, t.font_size, foreground);
+                        cui_text(ui, label, t.font_size, cell_foreground);
                     cui_table_end(ui);
                 }
                 c += span;
@@ -8331,10 +8341,11 @@ int gallery_table_selection_mode(int mode) {
         table_selection_mode = (cui_table_selection_mode)mode;
     return table_selection_mode;
 }
-void gallery_table_appearance(int custom_header, int striped, int merged_cells) {
+void gallery_table_appearance(int custom_header, int striped, int merged_cells, int cell_styles) {
     table_custom_header = custom_header != 0;
     table_striped = striped != 0;
     table_merged_cells = merged_cells != 0;
+    table_cell_styles = cell_styles != 0;
 }
 void gallery_disclosure_options(int mode, int multiple) {
     if (mode >= 0 && mode <= 6 && mode != disclosure_mode) {

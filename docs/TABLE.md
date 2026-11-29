@@ -79,6 +79,34 @@ Use the total logical column count on the Table even when a row has fewer
 cells. The browser gallery's **Merged cells** option shows spans in a header
 and a body row. The canvas accessibility mirror exposes each span as one cell.
 
+## Style one cell
+
+Use `cui_table_begin_cell_styled_v1` with the same cell options and column span.
+Choose individual fields to override padding, fill, border and corners. Padding
+and border order is left, right, top, bottom. Corners are top left, top right,
+bottom left, bottom right. Colors for immediate cell contents remain under the
+caller's control.
+
+```c
+const cui_table_cell_style_v1 paint = {
+    .fields = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
+              CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1,
+    .padding = {12, 4, 2, 2},
+    .background = theme->primary,
+    .border_widths = {3, 0, 0, 0},
+    .border = theme->focus,
+    .corners = {0, 6, 0, 6},
+};
+if (cui_table_begin_cell_styled_v1(ui, cell_id, theme, cell, 1, &paint)) {
+    cui_text(ui, cell.name, theme->font_size, theme->on_primary);
+    cui_table_end(ui);
+}
+```
+
+Present fields honor zero values, including transparent fills. On narrow cells,
+positive assigned dimensions constrain the physical insets. Cell widths,
+spans and semantics stay the same. Try **Cell styles** in the gallery.
+
 ## Style a retained Table in C
 
 Create a `CUI_BRIDGE_TABLE` with an Item for each row and Item children for
@@ -152,6 +180,13 @@ Set the span back to one before adding a cell that would exceed the limit.
 `cui_bridge_table_get_cell_span_v1` reads the authored value or one for an
 ordinary cell. The setter applies to headings and body cells and emits no events.
 
+Use `cui_bridge_table_set_cell_style_v1` on that same Item for copied style.
+Initialize the record with `.struct_size = sizeof style` and
+`.schema_version = 1`. Use `CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1` with
+`text_rgba` for the built-in label color. Colors are 0xRRGGBBAA. The getter
+copies the authored record or returns EMPTY. Pass NULL to reset. The C review
+queue styles its full-width summary cell this way.
+
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_table_summary_example
@@ -161,7 +196,7 @@ cmake --build build --target bridge_table_summary_example
 
 The first run checks geometry headlessly. The native command opens a review
 queue with mixed column widths, a custom header, alternating rows and a
-summary cell spanning the full width.
+styled summary cell spanning the full width.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 
 ## Virtual DataTable

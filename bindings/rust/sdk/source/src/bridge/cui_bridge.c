@@ -1383,6 +1383,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->notification_card_style);
     free(node->notification_close_style);
     free(node->table_row_style);
+    free(node->table_cell_style);
     free(node->table_columns);
     free(node->key);
     free(node->text);
@@ -1451,6 +1452,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->notification_card_style = NULL;
     node->notification_close_style = NULL;
     node->table_row_style = NULL;
+    node->table_cell_style = NULL;
     node->table_columns = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
@@ -8434,6 +8436,15 @@ _Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&
 _Static_assert(sizeof(cui_bridge_table_column_style_v1) == 16 &&
                    offsetof(cui_bridge_table_column_style_v1, cell_align) == 12,
                "Table column style V1 ABI");
+_Static_assert(sizeof(cui_bridge_table_cell_style_v1) == 76 &&
+                   offsetof(cui_bridge_table_cell_style_v1, background_rgba) == 64,
+               "Table cell style V1 ABI");
+_Static_assert(
+    (int)CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 == (int)CUI_TABLE_CELL_STYLE_PADDING_V1 &&
+        (int)CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1 == (int)CUI_TABLE_CELL_STYLE_BACKGROUND_V1 &&
+        (int)CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1 == (int)CUI_TABLE_CELL_STYLE_BORDER_V1 &&
+        (int)CUI_BRIDGE_TABLE_CELL_STYLE_CORNERS_V1 == (int)CUI_TABLE_CELL_STYLE_CORNERS_V1,
+    "Table cell style fields");
 _Static_assert((int)CUI_BRIDGE_TABLE_ALIGN_LEFT_V1 == (int)CUI_TABLE_ALIGN_LEFT &&
                    (int)CUI_BRIDGE_TABLE_ALIGN_CENTER_V1 == (int)CUI_TABLE_ALIGN_CENTER &&
                    (int)CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1 == (int)CUI_TABLE_ALIGN_RIGHT,
@@ -8590,6 +8601,72 @@ cui_bridge_status cui_bridge_table_get_cell_span_v1(cui_bridge_app *app, cui_bri
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_cell_style_header(const cui_bridge_table_cell_style_v1 *style) {
+    return style && style->struct_size == sizeof *style && style->schema_version == 1 &&
+           !style->reserved;
+}
+
+static cui_table_cell_style_v1 bridge_core_cell_style(const cui_bridge_table_cell_style_v1 *style) {
+    cui_table_cell_style_v1 paint = {.fields =
+                                         style->fields & ~CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1};
+    if (paint.fields & CUI_TABLE_CELL_STYLE_PADDING_V1)
+        paint.padding = (cui_border_edges){style->padding[0], style->padding[1], style->padding[2],
+                                           style->padding[3]};
+    if (paint.fields & CUI_TABLE_CELL_STYLE_BACKGROUND_V1)
+        paint.background = bridge_rgba_color(style->background_rgba);
+    if (paint.fields & CUI_TABLE_CELL_STYLE_BORDER_V1) {
+        paint.border_widths = (cui_border_edges){style->border_widths[0], style->border_widths[1],
+                                                 style->border_widths[2], style->border_widths[3]};
+        paint.border = bridge_rgba_color(style->border_rgba);
+    }
+    if (paint.fields & CUI_TABLE_CELL_STYLE_CORNERS_V1)
+        paint.corners = (cui_corner_radii){style->corners[0], style->corners[1], style->corners[2],
+                                           style->corners[3]};
+    return paint;
+}
+
+cui_bridge_status cui_bridge_table_set_cell_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     const cui_bridge_table_cell_style_v1 *style) {
+    cui_bridge_node_record *cell;
+    cui_bridge_status status = bridge_static_table_cell(app, handle, &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (style) {
+        if (!bridge_cell_style_header(style))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        cui_table_cell_style_v1 paint = bridge_core_cell_style(style);
+        if (!cui_table_cell_style_valid_v1(&paint))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    }
+    if (!style || !style->fields) {
+        free(cell->table_cell_style);
+        cell->table_cell_style = NULL;
+    } else {
+        if (!cell->table_cell_style) {
+            cell->table_cell_style = malloc(sizeof *style);
+            if (!cell->table_cell_style)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *cell->table_cell_style = *style;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_table_get_cell_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     cui_bridge_table_cell_style_v1 *out) {
+    cui_bridge_node_record *cell;
+    cui_bridge_status status = bridge_static_table_cell(app, handle, &cell);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_cell_style_header(out))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!cell->table_cell_style)
+        return CUI_BRIDGE_EMPTY;
+    *out = *cell->table_cell_style;
+    return CUI_BRIDGE_OK;
+}
+
 static void bridge_table_column_widths(const bridge_table_columns *config, float width,
                                        unsigned columns, float *widths) {
     cui_responsive_column specs[CUI_BRIDGE_TABLE_MAX_COLUMNS_V1];
@@ -8689,7 +8766,15 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                 const cui_bridge_table_column_style_v1 *style = &column_style->styles[column_index];
                 align = (cui_table_align)(header ? style->header_align : style->cell_align);
             }
-            if (!cui_table_begin_cell_spanning_v1(
+            const cui_bridge_table_cell_style_v1 *style = cell_node->table_cell_style;
+            cui_table_cell_style_v1 cell_paint;
+            cui_color foreground = app->theme.text;
+            if (style) {
+                cell_paint = bridge_core_cell_style(style);
+                if (style->fields & CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1)
+                    foreground = bridge_rgba_color(style->text_rgba);
+            }
+            if (!cui_table_begin_cell_styled_v1(
                     app->ui, cell_node->id, &app->theme,
                     (cui_table_cell_options){.width = current_width,
                                              .height = metrics.control_height,
@@ -8701,15 +8786,15 @@ static void bridge_render_table(cui_bridge_app *app, cui_bridge_node_record *nod
                                              .parent = row_node->id,
                                              .row_index = row_index + 1,
                                              .column_index = column_index + 1},
-                    span)) {
+                    span, style ? &cell_paint : NULL)) {
                 app->frame_error = CUI_BRIDGE_CORE_ERROR;
                 break;
             }
             if (node->size)
                 cui_text_with_line_height(app->ui, cui_string(cell_node->text), metrics.font_size,
-                                          app->theme.text, metrics.line_height);
+                                          foreground, metrics.line_height);
             else
-                cui_text(app->ui, cui_string(cell_node->text), metrics.font_size, app->theme.text);
+                cui_text(app->ui, cui_string(cell_node->text), metrics.font_size, foreground);
             cui_table_end(app->ui);
             used_width += current_width;
             column_index += span;

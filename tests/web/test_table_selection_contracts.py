@@ -105,6 +105,24 @@ def check_table_spans(audit):
     assert table.get_by_role('columnheader', name='Status', exact=True).get_attribute('aria-colindex') == '2'
 
 
+def check_table_cell_style(audit):
+    audit.route('Table')
+    ready = audit.target('Ready', 28, lambda target: target['f'][22:24] == [2, 2])
+    initial = cell_pixel(audit, ready)
+    left_neighbor = first_column(audit, 28, 2)
+    neighbor_color = cell_pixel(audit, left_neighbor)
+    audit.configure('table-cell-styles', True)
+    primary = audit.page.evaluate('''() => [0,1,2,3].map(
+        channel => cuiGallery.exports.gallery_theme_channel(2, channel))''')
+    assert initial != primary and cell_pixel(audit, ready) == primary
+    assert cell_pixel(audit, left_neighbor) == neighbor_color
+    styled = audit.target('Ready', 28, lambda target: target['f'][22:24] == [2, 2])
+    assert styled['id'] == ready['id'] and styled['f'][1:5] == ready['f'][1:5]
+    assert 'cui_table_begin_cell_styled_v1' in audit.page.locator('#snippet').text_content()
+    audit.configure('table-cell-styles', False)
+    assert cell_pixel(audit, ready) == initial
+
+
 def check_data_table_appearance(audit):
     audit.route('DataTable')
     assert not audit.page.locator('#table-custom-header').is_visible()
@@ -439,6 +457,7 @@ def main():
    check_table_appearance(appearance)
    check_table_columns(appearance)
    check_table_spans(appearance)
+   check_table_cell_style(appearance)
    check_data_table_appearance(appearance)
    check_data_table_padding(appearance)
    check_pinned_data_table(appearance)

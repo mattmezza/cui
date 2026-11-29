@@ -10687,9 +10687,9 @@
       },
       "limitations": [
         "Real themed rows/cells, static header/body/footer sections, captions and validated spans plus associated data-table behavior tested. Exhaustive alignment/sizing/style composition and complete upstream scope remain pending.",
-        "Named and indexed checked Table parts, semantic column spans and all14 design row/cell sizes are tested. Child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved. Selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Exact edge padding, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md.",
+        "Named and indexed Table parts, semantic column spans, cell-level paint and physical insets, and all 14 design row/cell sizes are tested. Immediate child typography remains host-owned. Dedicated Table palette tokens, exact flex behavior and expanded retained composition remain open. See TABLE_BEHAVIOR.md.",
         "Static Table is passive in the frozen scope. Interactive selection, sorting, column management and intrinsic keyboard navigation belong to DataTable.",
-        "Retained C supports fixed widths, weighted growth and bounded column spans. Exact reference flex and overflow, independent cell edge styles and assistive-technology acceptance remain open."
+        "Retained C supports fixed widths, weighted growth, bounded column spans, and copied paints and insets on cell Items. Retained arbitrary cell children and assistive-technology acceptance remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10717,8 +10717,14 @@
         },
         {
           "name": "independent cell edge styles",
-          "status": "not_started",
-          "evidence": []
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_table_selection_contracts.c",
+            "tests/unit/test_bridge_table_row_style.c",
+            "tests/web/test_table_selection_contracts.py",
+            "bindings/bridge/examples/table_summary.c"
+          ],
+          "scope": "Immediate and retained C apply physical padding, fill, physical border widths and individual corners to the assigned cell, including spans. Retained C applies a copied label color. Headless tests check pixel and geometry effects, clipping-compatible insets, resets and stable semantics."
         },
         {
           "name": "column spans in immediate and retained C",

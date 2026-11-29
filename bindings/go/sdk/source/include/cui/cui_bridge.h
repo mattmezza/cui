@@ -762,6 +762,30 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_cell_span_v1(cui_bridge_ap
 CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_cell_span_v1(cui_bridge_app *,
                                                                    cui_bridge_node cell,
                                                                    uint32_t *out);
+enum {
+    CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 = 1u << 0,
+    CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1 = 1u << 1,
+    CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1 = 1u << 2,
+    CUI_BRIDGE_TABLE_CELL_STYLE_CORNERS_V1 = 1u << 3,
+    CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1 = 1u << 4
+};
+typedef struct {
+    uint32_t struct_size, schema_version, fields, reserved;
+    float padding[4], border_widths[4];               /* L,R,T,B */
+    float corners[4];                                 /* TL,TR,BL,BR */
+    uint32_t background_rgba, border_rgba, text_rgba; /* 0xRRGGBBAA */
+} cui_bridge_table_cell_style_v1;
+/* Copy a retained Table cell Item's paint/style. Initialize the exact V1
+ * size, schema_version=1 and reserved=0. Active lengths are finite [0,4096].
+ * Set a field to use its value including explicit zero. NULL or zero fields
+ * restores defaults. Owner thread between steps. Errors preserve the copy.
+ * Grid, span and events stay unchanged. TEXT sets the built-in label color. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_cell_style_v1(
+    cui_bridge_app *, cui_bridge_node cell, const cui_bridge_table_cell_style_v1 *);
+/* Initialize the V1 size, schema and reserved field before querying.
+ * EMPTY means no override. Errors and EMPTY leave the output unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_cell_style_v1(
+    cui_bridge_app *, cui_bridge_node cell, cui_bridge_table_cell_style_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,

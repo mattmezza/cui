@@ -43,12 +43,60 @@ bool cui_table_begin_cell_ex(cui_context *ui, cui_id id, const cui_theme *t,
 }
 bool cui_table_begin_cell_spanning_v1(cui_context *ui, cui_id id, const cui_theme *t,
                                       cui_table_cell_options o, unsigned column_span) {
+    return cui_table_begin_cell_styled_v1(ui, id, t, o, column_span, NULL);
+}
+
+bool cui_table_cell_style_valid_v1(const cui_table_cell_style_v1 *style) {
+    if (!style)
+        return true;
+    const uint32_t known = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                           CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1;
+    return !(style->fields & ~known) &&
+           (!(style->fields & CUI_TABLE_CELL_STYLE_PADDING_V1) ||
+            cui_table_column_padding_valid_internal(style->padding)) &&
+           (!(style->fields & CUI_TABLE_CELL_STYLE_BORDER_V1) ||
+            cui_table_column_padding_valid_internal(style->border_widths)) &&
+           (!(style->fields & CUI_TABLE_CELL_STYLE_CORNERS_V1) ||
+            cui_table_column_padding_valid_internal(
+                (cui_border_edges){style->corners.top_left, style->corners.top_right,
+                                   style->corners.bottom_left, style->corners.bottom_right}));
+}
+
+static void table_style_cell(cui_box *box, const cui_table_cell_style_v1 *style) {
+    if (!style || !style->fields)
+        return;
+    /* Zero dimensions use FIT. Leave room for both maximum edges on that axis. */
+    const float fit_limit = 2 * 4096.0f + 1;
+    float width = box->width > 0 ? box->width : fit_limit;
+    float height = box->height > 0 ? box->height : fit_limit;
+    if (style->fields & CUI_TABLE_CELL_STYLE_PADDING_V1) {
+        box->custom_padding = true;
+        box->padding_edges = cui_table_fit_padding_internal(style->padding, fmaxf(0, width - 1),
+                                                            fmaxf(0, height - 1));
+    }
+    if (style->fields & CUI_TABLE_CELL_STYLE_BACKGROUND_V1)
+        box->background = style->background;
+    if (style->fields & CUI_TABLE_CELL_STYLE_BORDER_V1) {
+        box->custom_border_edges = true;
+        box->border_edges = cui_table_fit_padding_internal(style->border_widths, width, height);
+        box->border = style->border;
+    }
+    if (style->fields & CUI_TABLE_CELL_STYLE_CORNERS_V1) {
+        box->custom_corners = true;
+        box->corner_radii = style->corners;
+    }
+}
+
+bool cui_table_begin_cell_styled_v1(cui_context *ui, cui_id id, const cui_theme *t,
+                                    cui_table_cell_options o, unsigned column_span,
+                                    const cui_table_cell_style_v1 *style) {
     if (!ui || !t || !id || !table_dimension_valid(o.width) || !table_dimension_valid(o.height) ||
         !isfinite(o.padding) || o.padding < 0 || o.padding > 4096 || !table_name_valid(o.name) ||
         o.align < CUI_TABLE_ALIGN_LEFT || o.align > CUI_TABLE_ALIGN_RIGHT ||
         o.design_size < CUI_DESIGN_INHERIT || o.design_size > CUI_DESIGN_9XL ||
         o.row_index > INT_MAX || o.column_index > INT_MAX || o.parent == id || !column_span ||
-        (column_span > 1 && (!o.column_index || column_span - 1 > INT_MAX - o.column_index)))
+        (column_span > 1 && (!o.column_index || column_span - 1 > INT_MAX - o.column_index)) ||
+        !cui_table_cell_style_valid_v1(style))
         return false;
     float padding = o.custom_padding ? o.padding : 4;
     if (o.design_size != CUI_DESIGN_INHERIT) {
@@ -71,13 +119,14 @@ bool cui_table_begin_cell_spanning_v1(cui_context *ui, cui_id id, const cui_them
                                                     .readonly = o.header});
     if (column_span > 1)
         (void)cui_set_semantic_column_span_v1(ui, id, column_span);
-    cui_begin_box(ui, id,
-                  (cui_box){.width = o.width,
-                            .height = o.height,
-                            .padding = padding,
-                            .clip = true,
-                            .align_x = align(o.align),
-                            .align_y = CUI_ALIGN_CENTER});
+    cui_box box = {.width = o.width,
+                   .height = o.height,
+                   .padding = padding,
+                   .clip = true,
+                   .align_x = align(o.align),
+                   .align_y = CUI_ALIGN_CENTER};
+    table_style_cell(&box, style);
+    cui_begin_box(ui, id, box);
     return true;
 }
 void cui_table_begin(cui_context *ui, cui_id id, const cui_theme *t, float width) {

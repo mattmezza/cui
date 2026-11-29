@@ -21,11 +21,13 @@ static void *test_malloc(size_t size) {
 
 static float header_font;
 static cui_rect file_label, docs_label;
+static cui_color docs_color;
 static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_color clear) {
     cui_draw_command boxes[192];
     size_t count = 0;
     header_font = 0;
     file_label = docs_label = (cui_rect){0};
+    docs_color = (cui_color){0};
     for (size_t i = 0; i < draw->count; ++i) {
         const cui_draw_command *command = &draw->commands[i];
         if (command->type == CUI_DRAW_TEXT) {
@@ -34,8 +36,10 @@ static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_c
                 header_font = command->font_size;
                 file_label = command->bounds;
             }
-            if (command->text.length == 4 && !memcmp(command->text.data, "Docs", 4))
+            if (command->text.length == 4 && !memcmp(command->text.data, "Docs", 4)) {
                 docs_label = command->bounds;
+                docs_color = command->color;
+            }
         } else {
             assert(count < sizeof boxes / sizeof *boxes);
             boxes[count++] = *command;
@@ -241,6 +245,53 @@ static void check_columns(cui_bridge_app *app, cui_bridge_node table, cui_bridge
     assert(got.minimum == 44);
 }
 
+static void check_cell_style(cui_bridge_app *app, cui_bridge_node table, cui_bridge_node docs,
+                             cui_color stripe) {
+    const cui_bridge_table_cell_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_TABLE_CELL_STYLE_PADDING_V1 |
+                  CUI_BRIDGE_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                  CUI_BRIDGE_TABLE_CELL_STYLE_BORDER_V1 | CUI_BRIDGE_TABLE_CELL_STYLE_TEXT_V1,
+        .padding = {18, 0, 0, 4},
+        .border_widths = {3, 0, 0, 1},
+        .background_rgba = UINT32_C(0x194873ff),
+        .border_rgba = UINT32_C(0x37988aff),
+        .text_rgba = UINT32_C(0xfdc428ff),
+    };
+    cui_bridge_table_cell_style_v1 out = {.struct_size = sizeof out, .schema_version = 1};
+    fail_allocation = true;
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, &style) == CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    assert(cui_bridge_table_get_cell_style_v1(app, docs, &out) == CUI_BRIDGE_EMPTY && !out.fields);
+    assert(cui_bridge_table_set_cell_style_v1(app, table, &style) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_table_cell_style_v1 source = style;
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, &source) == CUI_BRIDGE_OK);
+    source.border_widths[0] = -1;
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, &source) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_get_cell_style_v1(app, docs, &out) == CUI_BRIDGE_OK);
+    assert(out.border_widths[0] == 3 && out.fields == style.fields);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 2) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect merged = bounds(app, docs);
+    assert(merged.width == 400 && semantic_span(app, docs) == 2);
+    assert(docs_label.x == merged.x + 18 && docs_color.r == 0xfd && docs_color.g == 0xc4);
+    unsigned x = (unsigned)merged.x, y = (unsigned)(merged.y + merged.height * .5f);
+    check_pixel(x + 24, y, bridge_rgba_color(style.background_rgba));
+    check_pixel(x + 1, y, bridge_rgba_color(style.border_rgba));
+    assert(cui_bridge_set_visual_size(app, table, 12, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, docs).width == 12 && docs_label.x <= merged.x + 11);
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_span_v1(app, docs, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_set_cell_style_v1(app, docs, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, docs).width == 200 && docs_label.x == merged.x + 4);
+    check_pixel(x + 24, y, stripe);
+    assert(cui_bridge_table_get_cell_style_v1(app, docs, &out) == CUI_BRIDGE_EMPTY);
+    assert(out.border_widths[0] == 3 && out.fields == style.fields);
+}
+
 int main(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -318,6 +369,7 @@ int main(void) {
     check_columns(app, table, heading, name, type, ragged, entry,
                   bridge_rgba_color(style.alternate_rgba));
     check_cell_spans(app, table, heading, name, type, entry);
+    check_cell_style(app, table, entry, bridge_rgba_color(style.alternate_rgba));
 
     for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
         cui_design_metrics metrics;

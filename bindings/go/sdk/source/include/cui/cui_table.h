@@ -266,6 +266,28 @@ bool cui_table_begin_cell_ex(cui_context *, cui_id, const cui_theme *, cui_table
  * capacity error invalidates the frame and still requires a matching end. */
 bool cui_table_begin_cell_spanning_v1(cui_context *, cui_id, const cui_theme *,
                                       cui_table_cell_options, unsigned column_span);
+enum {
+    CUI_TABLE_CELL_STYLE_PADDING_V1 = 1u << 0,
+    CUI_TABLE_CELL_STYLE_BACKGROUND_V1 = 1u << 1,
+    CUI_TABLE_CELL_STYLE_BORDER_V1 = 1u << 2,
+    CUI_TABLE_CELL_STYLE_CORNERS_V1 = 1u << 3
+};
+typedef struct {
+    uint32_t fields;
+    cui_border_edges padding, border_widths;
+    cui_color background, border;
+    cui_corner_radii corners;
+} cui_table_cell_style_v1;
+/* NULL and zero fields preserve defaults. Unknown fields and active dimensions
+ * outside finite [0,4096] are invalid. Inactive fields are ignored. */
+bool cui_table_cell_style_valid_v1(const cui_table_cell_style_v1 *);
+/* Apply optional paint and physical insets to the named cell, including a span.
+ * Insets fit the positive assigned dimensions. Keep the same grid dimensions,
+ * alignment, semantics and clipping. Child text/paint stays caller-owned.
+ * Style is borrowed only during the call. End only after a true return. */
+bool cui_table_begin_cell_styled_v1(cui_context *, cui_id, const cui_theme *,
+                                    cui_table_cell_options, unsigned column_span,
+                                    const cui_table_cell_style_v1 *);
 /* Checked row submission; legacy void row_ex retains its normalization contract. */
 bool cui_table_begin_row_checked(cui_context *, cui_id, const cui_theme *, cui_table_row_options);
 void cui_table_end(cui_context *);

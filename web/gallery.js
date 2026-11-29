@@ -649,13 +649,20 @@ for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
             .custom_background = row % 2 != 0, .background = theme.muted_background});
     const cui_str labels[] = {cui_string(files[row]), cui_string(sizes[row])};
     const char *keys[] = {"name", "size"};
+    const cui_table_cell_style_v1 style = {
+        .fields = CUI_TABLE_CELL_STYLE_PADDING_V1 | CUI_TABLE_CELL_STYLE_BACKGROUND_V1 |
+                  CUI_TABLE_CELL_STYLE_BORDER_V1 | CUI_TABLE_CELL_STYLE_CORNERS_V1,
+        .padding = {12, 4, 2, 2}, .background = theme.primary,
+        .border_widths = {3, 0, 0, 0}, .border = theme.focus,
+        .corners = {0, 6, 0, 6}};
     for (unsigned col = 0; col < 2; ++col) {
-        if (cui_table_begin_cell_ex(ui, cui_id_from(ui, keys[col]), &theme,
+        bool highlight = row == 0 && col == 1;
+        if (cui_table_begin_cell_styled_v1(ui, cui_id_from(ui, keys[col]), &theme,
                 (cui_table_cell_options){.width = cell_widths[col], .height = 32,
                     .align = col ? CUI_TABLE_ALIGN_RIGHT : CUI_TABLE_ALIGN_LEFT,
                     .name = labels[col], .parent = row_id, .row_index = row_index,
-                    .column_index = col + 1})) {
-            cui_label(ui, &theme, labels[col]);
+                    .column_index = col + 1}, 1, highlight ? &style : NULL)) {
+            cui_text(ui, labels[col], theme.font_size, highlight ? theme.on_primary : theme.text);
             cui_table_end(ui);
         }
     }
@@ -1199,7 +1206,7 @@ function render(){
  wasm.gallery_table_pin(Number($('table-pin').value));
  wasm.gallery_table_mode(Number($('table-mode').value));
  wasm.gallery_table_selection_mode(Number($('table-selection').value));
- wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked);
+ wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
  wasm.gallery_surface_variant(Number($('surface-variant').value));
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
@@ -1696,6 +1703,7 @@ function selectComponent(){
  $('table-selection').hidden=selected.name!=='DataTable';$('table-selection').value='2';
  $('table-custom-header-control').hidden=selected.name!=='Table';$('table-custom-header').checked=true;
  $('table-merged-cells-control').hidden=selected.name!=='Table';$('table-merged-cells').checked=false;
+ $('table-cell-styles-control').hidden=selected.name!=='Table';$('table-cell-styles').checked=false;
  $('table-striped-control').hidden=!['Table','DataTable'].includes(selected.name);$('table-striped').checked=true;
  $('surface-variant').hidden=selected.name!=='Sheet';$('surface-variant').value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
@@ -2127,6 +2135,7 @@ $('table-pin').addEventListener('change',requestFrame);
  $('table-selection').addEventListener('change',requestFrame);
  $('table-custom-header').addEventListener('change',requestFrame);
  $('table-merged-cells').addEventListener('change',requestFrame);
+ $('table-cell-styles').addEventListener('change',requestFrame);
  $('table-striped').addEventListener('change',requestFrame);
 $('surface-variant').addEventListener('change',requestFrame);
 $('date-locale').addEventListener('change',requestFrame);$('density').addEventListener('change',requestFrame);

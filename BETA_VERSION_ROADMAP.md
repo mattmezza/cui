@@ -176,6 +176,9 @@ subsets keep their compatibility checks and documented limitations.
    scrolls independently, and Apply queues its own Click. Exit motion blocks
    further activation before the completed Close.
    [Fixed Sheet actions](docs/SURFACES.md#keep-sheet-actions-visible-while-the-body-scrolls)
+   Retained C can intercept built-in Sheet dismissal with typed proposals and
+   schedule an explicit close result. The drawer demonstrates guarded drafts.
+   [Sheet dismissal](docs/SURFACES.md#keep-a-draft-open-on-a-dismissal-request)
    C Sheets can reserve per-edge viewport space for custom window chrome.
    Resize limits follow the inset area and the backdrop still covers the
    viewport. [Viewport insets](docs/SURFACES.md#reserve-space-for-window-chrome)

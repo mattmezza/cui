@@ -7,9 +7,9 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node trigger, sheet, setting, reset, apply, feedback;
+    cui_bridge_node trigger, sheet, setting, reset, apply, discard, feedback, prompt;
     uint32_t compact;
-    bool saved;
+    bool saved, needs_decision;
 } workspace;
 
 static void require(cui_bridge_status status) {
@@ -30,23 +30,46 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
 
 static cui_bridge_status after_step(void *user) {
     workspace *w = user;
-    cui_bridge_event_ex event;
+    cui_bridge_collection_notification_v1 record;
     char text[1];
-    uint32_t required;
+    uint32_t required, selected;
     cui_bridge_status status;
-    while ((status = cui_bridge_poll_event_ex(w->app, &event, text, sizeof text, &required)) ==
-           CUI_BRIDGE_OK) {
-        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->trigger.slot) {
-            w->saved = false;
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                w->app, sizeof record, CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2, &record, text,
+                sizeof text, &required, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 *event = &record.notification;
+        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS &&
+            event->node.slot == w->sheet.slot) {
+            uint32_t draft;
+            require(cui_bridge_get_checked(w->app, w->setting, &draft));
+            if (draft == w->compact) {
+                require(cui_bridge_sheet_close_v1(w->app, w->sheet,
+                                                  event->payload.sheet_dismiss.result));
+            } else {
+                w->needs_decision = true;
+                require(cui_bridge_set_text(w->app, w->prompt, "Apply or discard your changes."));
+            }
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   event->node.slot == w->trigger.slot) {
+            w->saved = w->needs_decision = false;
+            require(
+                cui_bridge_set_text(w->app, w->prompt, "Choose how the workspace is displayed."));
             require(cui_bridge_set_checked(w->app, w->setting, w->compact));
             require(cui_bridge_set_open(w->app, w->sheet, 1));
-        } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->reset.slot) {
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event->node.slot == w->reset.slot) {
+            w->needs_decision = false;
             require(cui_bridge_set_checked(w->app, w->setting, w->compact));
-        } else if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == w->apply.slot) {
+            require(cui_bridge_set_text(w->app, w->prompt, "Restored the current preference."));
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event->node.slot == w->apply.slot) {
             require(cui_bridge_get_checked(w->app, w->setting, &w->compact));
             w->saved = true;
-            require(cui_bridge_set_open(w->app, w->sheet, 0));
-        } else if (event.type == CUI_BRIDGE_EVENT_CLOSE && event.node.slot == w->sheet.slot) {
+            require(cui_bridge_sheet_close_v1(w->app, w->sheet, CUI_BRIDGE_SURFACE_ACCEPTED));
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   event->node.slot == w->discard.slot) {
+            require(cui_bridge_set_checked(w->app, w->setting, w->compact));
+            require(cui_bridge_sheet_close_v1(w->app, w->sheet, CUI_BRIDGE_SURFACE_CANCELLED));
+        } else if (event->legacy.type == CUI_BRIDGE_EVENT_CLOSE &&
+                   event->node.slot == w->sheet.slot) {
             require(cui_bridge_set_text(w->app, w->feedback,
                                         w->compact ? "Compact view enabled" : "Comfortable view"));
         }
@@ -83,6 +106,11 @@ int main(int argc, char **argv) {
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     require(status);
+    if (!(cui_bridge_collection_notification_payloads_v2() &
+          CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2)) {
+        cui_bridge_destroy(app);
+        return EXIT_FAILURE;
+    }
     workspace w = {.app = app};
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
     require(cui_bridge_set_root_padding(app, root, 24));
@@ -90,8 +118,10 @@ int main(int argc, char **argv) {
     w.feedback = add(app, root, CUI_BRIDGE_LABEL, "feedback", "Comfortable view");
     w.trigger = add(app, root, CUI_BRIDGE_BUTTON, "appearance", "Appearance");
     w.sheet = add(app, root, CUI_BRIDGE_SHEET, "drawer", "View preferences");
-    const cui_bridge_sheet_config_v1 drawer = {
-        .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 300, .animation_seconds = .2f};
+    const cui_bridge_sheet_config_v1 drawer = {.edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+                                               .flags = CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1,
+                                               .thickness = 300,
+                                               .animation_seconds = .2f};
     require(cui_bridge_sheet_configure_v1(app, w.sheet, sizeof drawer, &drawer));
     const cui_bridge_sheet_insets_v1 insets = {.top = 48, .right = 12, .bottom = 12};
     require(cui_bridge_sheet_set_insets_v1(app, w.sheet, sizeof insets, &insets));
@@ -120,6 +150,7 @@ int main(int argc, char **argv) {
     const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
     require(cui_bridge_set_target_box_shadows_v1(app, w.sheet, sizeof panel, &panel, sizeof shadow,
                                                  &shadow));
+    w.prompt = add(app, w.sheet, CUI_BRIDGE_LABEL, "prompt", NULL);
     w.setting = add(app, w.sheet, CUI_BRIDGE_CHECKBOX, "compact", "Use compact view");
     cui_bridge_node header, footer;
     require(cui_bridge_sheet_header_create_v1(app, w.sheet, "heading", &header));
@@ -127,11 +158,34 @@ int main(int argc, char **argv) {
     w.reset = add(app, header, CUI_BRIDGE_BUTTON, "reset", "Reset");
     require(cui_bridge_sheet_footer_create_v1(app, w.sheet, "actions", &footer));
     w.apply = add(app, footer, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
+    w.discard = add(app, footer, CUI_BRIDGE_BUTTON, "discard", "Discard");
 
     if (font) {
         require(cui_bridge_run(app, after_step, &w));
     } else {
         require(cui_bridge_step(app, .016f));
+        click(&w, w.trigger);
+        require(cui_bridge_step(app, .25f));
+        click(&w, w.setting);
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0));
+        require(cui_bridge_step(app, .016f));
+        require(after_step(&w));
+        uint32_t open;
+        require(cui_bridge_get_open(app, w.sheet, &open));
+        if (!open || !w.needs_decision) {
+            cui_bridge_destroy(app);
+            return EXIT_FAILURE;
+        }
+        click(&w, w.discard);
+        require(cui_bridge_step(app, .016f));
+        require(cui_bridge_step(app, .25f));
+        require(after_step(&w));
+        require(cui_bridge_get_open(app, w.sheet, &open));
+        if (open || w.compact) {
+            cui_bridge_destroy(app);
+            return EXIT_FAILURE;
+        }
+
         click(&w, w.trigger);
         require(cui_bridge_step(app, .25f));
         click(&w, w.setting);
@@ -147,7 +201,6 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(app, .016f));
         require(cui_bridge_step(app, .25f));
         require(after_step(&w));
-        uint32_t open;
         require(cui_bridge_get_open(app, w.sheet, &open));
         if (!w.saved || !w.compact || open) {
             cui_bridge_destroy(app);

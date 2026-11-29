@@ -1411,6 +1411,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION 33u
 #define CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE 34u
 #define CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE 35u /* redacted Input or InputGroup change */
+#define CUI_BRIDGE_PAYLOAD_SHEET_DISMISS 36u
+#define CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_SHEET_DISMISS)
 #define CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE)
 #define CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2                                           \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION)
@@ -1476,6 +1478,14 @@ enum {
 typedef struct {
     uint32_t result, cause, source, flags, event_index;
 } cui_bridge_dialog_close_notice_v1;
+enum {
+    CUI_BRIDGE_SHEET_DISMISS_CLOSE_V1 = 1,
+    CUI_BRIDGE_SHEET_DISMISS_ESCAPE_V1,
+    CUI_BRIDGE_SHEET_DISMISS_OUTSIDE_PRESS_V1
+};
+/* Admitted built-in Sheet dismissal before mutation. Uses the same result,
+ * cause, source, flags and index fields with the Sheet-specific causes above. */
+typedef cui_bridge_dialog_close_notice_v1 cui_bridge_sheet_dismiss_notice_v1;
 enum { CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1 };
 /* Copied ACTIVATE on the Notification itself. Count covers accepted inputs
  * for this control in the frame. Test CUI_BRIDGE_ACTIVATION_HAS_* for optional
@@ -1718,6 +1728,7 @@ typedef union {
     cui_bridge_dialog_action_notice_v1 dialog_action;
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_dialog_close_notice_v1 dialog_dismiss; /* Proposed result, wide poll only. */
+    cui_bridge_sheet_dismiss_notice_v1 sheet_dismiss;
     cui_bridge_notification_activation_notice_v1 notification_activation;
     cui_bridge_notification_close_notice_v1 notification_close;
     cui_bridge_combobox_notice_v1 combobox;
@@ -2192,7 +2203,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
     uint32_t *required_selection_count, cui_bridge_data_table_set_buffers_v1 *table_sets);
 /* Same FIFO, V1 record layout and buffer rules with a 64-bit capability mask.
  * The capability query includes DATA_TABLE_SET, which requires table_sets when
- * enabled. DIALOG_DISMISS yields REQUEST. NOTIFICATION_ACTIVATION and
+ * enabled. DIALOG_DISMISS and SHEET_DISMISS yield REQUEST. NOTIFICATION_ACTIVATION and
  * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
@@ -2683,7 +2694,8 @@ enum {
     CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 = 1u << 2,
     CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 = 1u << 3,
     CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 = 1u << 4,
-    CUI_BRIDGE_SHEET_NONMODAL_V1 = 1u << 5
+    CUI_BRIDGE_SHEET_NONMODAL_V1 = 1u << 5,
+    CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 = 1u << 6
 };
 typedef struct {
     uint32_t edge, flags;
@@ -2696,10 +2708,17 @@ typedef struct {
  * Invalid calls preserve the previous configuration. The ordinary queued
  * CLOSE reports completion after any exit animation. get_open stays true
  * during exit, and set_open(..., 1) can reverse it. NONMODAL keeps the app
- * interactive outside the Sheet and omits the backdrop and outside dismissal. */
+ * interactive outside the Sheet and omits the backdrop and outside dismissal.
+ * DISMISS_REQUESTS keeps the Sheet open and queues typed-only proposals for
+ * eligible built-in dismissal inputs. Use the wide collection poll. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *, cui_bridge_node,
                                                                uint32_t config_size,
                                                                const cui_bridge_sheet_config_v1 *);
+/* Schedule an explicit result on an open Sheet between steps. The last
+ * pending result wins. The owner close bypasses dismissal requests and
+ * reports ordinary Close on completion. A closed or exiting Sheet fails. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_close_v1(cui_bridge_app *, cui_bridge_node,
+                                                           uint32_t result);
 enum {
     CUI_BRIDGE_SHEET_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_SHEET_FOREGROUND_V1 = 1u << 1,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Sheet can keep an unsaved draft open while built-in dismissal
+  queues typed requests. The drawer example demonstrates Apply, Discard,
+  and a separate completed Close after exit motion.
+
 - Retained C Input and InputGroup can opt into password masking. Change
   and Submit omit the value, and apps can deliberately copy the live value.
   The C password entry example shows setup and clearing after submission.

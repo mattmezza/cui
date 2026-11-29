@@ -1075,11 +1075,13 @@ In retained C, use `cui_bridge_set_design_size` on the Settings owner to size it
 
 **Interaction:** cui_surface_decision_fn may veto close; cui_surface_closed_fn and retained C's queued Close observe completion, including exit motion. take_result consumes the immediate result.
 
-**Usage:** Initialize the Sheet state, open from an action and pair end with a successful begin. Use cui_sheet_begin_composed_v1 for an optional fixed header, panel styling, viewport insets and persistent nonmodal input. Use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and input while closed. Use cui_bridge_sheet_header_create_v1 or cui_bridge_sheet_footer_create_v1 for fixed rows. Handle child activations separately from the completed Close in the existing extended event queue.
+**Usage:** Initialize the Sheet state, open from an action and pair end with a successful begin. Use cui_sheet_begin_composed_v1 for an optional fixed header, panel styling, viewport insets and persistent nonmodal input. Use cui_surface_footer_begin for fixed actions. In retained C, configure placement, motion and input while closed. Use cui_bridge_sheet_header_create_v1 or cui_bridge_sheet_footer_create_v1 for fixed rows. Handle child activations separately from the completed Close in the existing extended event queue. Guard retained drafts with CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1 and apply an explicit result with cui_bridge_sheet_close_v1.
 
 API: `cui_surface_init`, `cui_surface_begin`, `cui_surface_end`, `cui_surface_take_result`, `cui_sheet_begin_v1`, `cui_sheet_present_v1`, `cui_sheet_present_nonmodal_v1`, `cui_sheet_begin_composed_v1`, `cui_base_sheet_begin_nonmodal_v1`, `cui_sheet_inset_viewport_v1`, `cui_bridge_sheet_configure_v1`, `cui_bridge_sheet_set_style_v1`, `cui_bridge_sheet_set_insets_v1`, `cui_surface_footer_begin`, `cui_bridge_sheet_footer_create_v1`, `cui_bridge_sheet_header_create_v1`. [Public header](../include/cui/cui_surface.h) · [guide](SURFACES.md#compose-a-fixed-sheet-header).
 
 Additional includes: `cui/cui_surface_events.h` and `cui/cui_bridge.h`.
+
+[Guard a retained draft](SURFACES.md#keep-a-draft-open-on-a-dismissal-request)
 
 ## Sidebar
 

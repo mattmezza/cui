@@ -2711,6 +2711,10 @@ add_executable(test_bridge_dialog_composition tests/unit/test_bridge_dialog_comp
 target_link_libraries(test_bridge_dialog_composition PRIVATE cui)
 cui_warnings(test_bridge_dialog_composition)
 add_test(NAME bridge_dialog_composition COMMAND test_bridge_dialog_composition)
+add_executable(test_bridge_sheet_dismiss tests/unit/test_bridge_sheet_dismiss.c)
+target_link_libraries(test_bridge_sheet_dismiss PRIVATE cui)
+cui_warnings(test_bridge_sheet_dismiss)
+add_test(NAME bridge_sheet_dismiss COMMAND test_bridge_sheet_dismiss)
 
 add_executable(test_bridge_rating tests/unit/test_bridge_rating.c)
 target_link_libraries(test_bridge_rating PRIVATE cui)

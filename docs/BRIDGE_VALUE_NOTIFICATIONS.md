@@ -1881,6 +1881,25 @@ exact buffer retry and queue overflow for the new retained ComboBox view.
 
 Native automated tests use the invisible wrapper; no desktop display is required. Build registration, generated SDK source snapshots and human/LLM indexes include this C API. Python, JS/TypeScript, Go and Rust have owning value wrappers. The [design checkpoint](design/BRIDGE_VALUE_NOTIFICATIONS_SLICE.md) describes deferred categories and compatibility decisions; it is not evidence those categories ship.
 
+## Retained Sheet dismissal proposals
+
+A guarded Sheet queues `CUI_BRIDGE_NOTIFY_REQUEST` with
+`CUI_BRIDGE_PAYLOAD_SHEET_DISMISS` and the Sheet handle. Read
+`payload.sheet_dismiss` with the wide collection poll and
+`CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2`. The cause is built-in Close,
+Escape or modal outside press. An admitted input supplies the keyboard,
+pointer or accessibility source and its frame-local input index when
+available. Copy-out uses one byte for NUL. The original queue capacity and
+stale-owner rules apply. A full queue keeps its prefix and the Sheet
+stays open. Legacy and unnegotiated polls skip proposals.
+
+The owner can ignore a proposal or schedule an explicit close result
+between steps. The ordinary `CUI_BRIDGE_PAYLOAD_SURFACE` Close separately
+reports completion after any exit motion. It has no inferred input source.
+Named Header and Footer child controls keep their own events. Polling
+never applies a request or repeats a change.
+[Guard a draft in C](SURFACES.md#keep-a-draft-open-on-a-dismissal-request)
+
 ## Collection poll with a 64-bit capability mask
 
 `cui_bridge_poll_collection_notification_v2` drains the same FIFO using
@@ -1891,7 +1910,8 @@ configuring a producer that depends on the wide poll. Enable only categories
 your application understands. `CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1`
 requires its existing paired buffers. The wide-only bit
 `CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2` enables copied Dialog or AlertDialog
-proposals. Narrow polls and wide polls without that choice skip proposals.
+proposals. The Sheet uses its own wide-only `CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2`
+bit. Narrow polls and wide polls without the relevant bit skip proposals.
 Use one poll to receive proposals alongside the ordinary queue records.
 For retained Notification, the `NOTIFICATION_ACTIVATION` and
 `NOTIFICATION_CLOSE` bits project copied built-in activation and completed

@@ -5830,7 +5830,8 @@ cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_
         const uint32_t flags = CUI_BRIDGE_SHEET_NO_RESIZE_V1 | CUI_BRIDGE_SHEET_HIDE_CLOSE_V1 |
                                CUI_BRIDGE_SHEET_NO_ESCAPE_DISMISS_V1 |
                                CUI_BRIDGE_SHEET_NO_OUTSIDE_DISMISS_V1 |
-                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 | CUI_BRIDGE_SHEET_NONMODAL_V1;
+                               CUI_BRIDGE_SHEET_REDUCED_MOTION_V1 | CUI_BRIDGE_SHEET_NONMODAL_V1 |
+                               CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1;
         if (!config || size != sizeof *config || (config->flags & ~flags) ||
             config->edge > CUI_BRIDGE_SHEET_BOTTOM_V1 ||
             !(config->thickness >= 0 && config->thickness <= 4096) ||
@@ -5845,6 +5846,21 @@ cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_
     }
     node->surface_state.sheet_size = 0;
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_sheet_close_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                            uint32_t result) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    cui_surface_state *state = &node->surface_state;
+    if (node->kind != CUI_BRIDGE_SHEET || !state->overlay.open || state->sheet_closing)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (result < CUI_BRIDGE_SURFACE_ACCEPTED || result > CUI_BRIDGE_SURFACE_CLOSED)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_surface_request_close(app->ui, state, (cui_surface_result)result);
     return CUI_BRIDGE_OK;
 }
 
@@ -12821,6 +12837,35 @@ static void bridge_render_composed_dialog(cui_bridge_app *app, cui_bridge_node_r
         bridge_apply_target(app, node->surface_state.overlay.id,
                             bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
 }
+static bool bridge_sheet_decide(void *user, const cui_dialog_close_evidence *evidence) {
+    const cui_bridge_node_record *node = user;
+    if (evidence->cause == CUI_DIALOG_CLOSE_CAUSE_REQUEST)
+        return true;
+    if (node->disabled)
+        return false;
+    uint32_t cause;
+    switch (evidence->cause) {
+    case CUI_DIALOG_CLOSE_CAUSE_ICON:
+        cause = CUI_BRIDGE_SHEET_DISMISS_CLOSE_V1;
+        break;
+    case CUI_DIALOG_CLOSE_CAUSE_ESCAPE:
+        cause = CUI_BRIDGE_SHEET_DISMISS_ESCAPE_V1;
+        break;
+    case CUI_DIALOG_CLOSE_CAUSE_OUTSIDE_PRESS:
+        cause = CUI_BRIDGE_SHEET_DISMISS_OUTSIDE_PRESS_V1;
+        break;
+    default:
+        return false;
+    }
+    cui_bridge_app *app = node->owner;
+    bridge_enqueue_event(
+        app, node->own_slot, cui_frame_sequence(app->ui), CUI_BRIDGE_EVENT_REQUEST,
+        (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_SHEET_DISMISS,
+                                   .notification.sheet_dismiss =
+                                       bridge_dialog_close_notice(evidence, cause)});
+    return false;
+}
+
 static void bridge_render_sheet_header(cui_context *ui, const cui_theme *theme, void *user) {
     (void)ui;
     (void)theme;
@@ -12893,6 +12938,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     cui_surface_options options = {.viewport = {0, 0, app->width, app->height},
                                    .scrollbar_style = node->scrollbar_style};
     bool nonmodal_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_NONMODAL_V1);
+    bool guarded_sheet = node->sheet && (node->sheet->flags & CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1);
     bridge_panel_binding header = {app, 0};
     uint32_t footer = 0;
     if (node->kind == CUI_BRIDGE_SHEET)
@@ -12979,7 +13025,8 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
-    } else if (header.slot || nonmodal_sheet || node->sheet_insets || node->sheet_style) {
+    } else if (header.slot || nonmodal_sheet || guarded_sheet || node->sheet_insets ||
+               node->sheet_style) {
         cui_sheet_composition_v1 composition = {
             .nonmodal = nonmodal_sheet,
             .header = header.slot ? bridge_render_sheet_header : NULL,
@@ -12989,8 +13036,9 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
             composition.presentation.insets = *node->sheet_insets;
         if (node->sheet_style)
             composition.presentation.style = *node->sheet_style;
-        admitted = cui_sheet_begin_composed_v1(ui, &app->theme, state, title, detail, options,
-                                               composition);
+        const cui_dialog_close_observer observer = {.decide = bridge_sheet_decide, .user = node};
+        admitted = cui_sheet_begin_observed(ui, &app->theme, state, title, detail, options,
+                                            composition, guarded_sheet ? &observer : NULL);
     } else {
         if (anchor)
             options.anchor = cui_bounds(ui, anchor->id);
@@ -14018,7 +14066,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_COLOR_PICKER_POPUP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS;
+           payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -14244,7 +14293,8 @@ static const uint32_t bridge_supported_value_payloads =
 
 static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
-    CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2;
+    CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
+    CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

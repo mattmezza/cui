@@ -663,14 +663,15 @@ void cui_base_popover_sync_open(cui_context *ui, cui_surface_state *s,
 bool cui_base_surface_begin_routed(cui_context *ui, cui_surface_state *s, cui_str title,
                                    cui_str description, cui_surface_options o,
                                    cui_popover_outside_focus outside_focus,
-                                   cui_dialog_close_evidence *out,
+                                   const cui_dialog_close_observer *observer,
                                    cui_popover_control_submission *control, bool nonmodal_sheet,
                                    bool custom_header) {
     if (!ui || !s || !cui_surface_popover_valid(s, o) ||
         (outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER &&
          outside_focus != CUI_POPOVER_OUTSIDE_FOCUS_KEEP_POINTER))
         return false;
-    cui_surface_update_route(ui, s, o, false, outside_focus, out, control, NULL, nonmodal_sheet);
+    cui_surface_update_route(ui, s, o, false, outside_focus, observer ? observer->completed : NULL,
+                             control, observer, nonmodal_sheet);
     if (!s->overlay.open || !cui_overlay_begin(ui, &s->overlay))
         return false;
     if (nonmodal_sheet && s->sheet_closing)

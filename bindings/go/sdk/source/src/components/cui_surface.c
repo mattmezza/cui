@@ -128,7 +128,7 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
                                        cui_str title, cui_str description, cui_surface_options o,
                                        const cui_rect *positioned, const cui_popover_paint *arrow,
                                        cui_popover_outside_focus outside_focus,
-                                       cui_dialog_close_evidence *out,
+                                       const cui_dialog_close_observer *observer,
                                        cui_popover_control_submission *control,
                                        cui_sheet_composition_v1 composition,
                                        const cui_rect *backdrop_viewport) {
@@ -178,8 +178,8 @@ static bool cui_surface_begin_internal(cui_context *ui, const cui_theme *t, cui_
         stack = cui_resource_get(ui, CUI_SURFACE_SKIN_OWNER, CUI_SURFACE_SKIN_NAMESPACE,
                                  sizeof(*stack), cui_surface_skin_collect, NULL);
     if ((active && !stack) || (stack && stack->depth == 64) ||
-        !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, out, control,
-                                       composition.nonmodal, composition.header != NULL))
+        !cui_base_surface_begin_routed(ui, s, title, description, o, outside_focus, observer,
+                                       control, composition.nonmodal, composition.header != NULL))
         return false;
     if (stack) {
         cui_surface_skin_entry *entry = &stack->entries[stack->depth++];
@@ -272,9 +272,10 @@ bool cui_surface_begin(cui_context *ui, const cui_theme *t, cui_surface_state *s
 bool cui_surface_begin_observed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                 cui_str title, cui_str description, cui_surface_options o,
                                 cui_dialog_close_evidence *out) {
-    return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, out, NULL,
-                                      (cui_sheet_composition_v1){0}, NULL);
+    const cui_dialog_close_observer observer = {.completed = out};
+    return cui_surface_begin_internal(
+        ui, t, s, title, description, o, NULL, NULL, CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER,
+        out ? &observer : NULL, NULL, (cui_sheet_composition_v1){0}, NULL);
 }
 bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,
                         cui_str description, cui_surface_options o, cui_sheet_style_v1 style) {
@@ -287,6 +288,12 @@ bool cui_sheet_begin_v1(cui_context *ui, const cui_theme *t, cui_surface_state *
 bool cui_sheet_begin_composed_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s,
                                  cui_str title, cui_str description, cui_surface_options o,
                                  cui_sheet_composition_v1 composition) {
+    return cui_sheet_begin_observed(ui, t, s, title, description, o, composition, NULL);
+}
+bool cui_sheet_begin_observed(cui_context *ui, const cui_theme *t, cui_surface_state *s,
+                              cui_str title, cui_str description, cui_surface_options o,
+                              cui_sheet_composition_v1 composition,
+                              const cui_dialog_close_observer *observer) {
     cui_rect viewport = o.viewport;
     if (!s || s->kind != CUI_SURFACE_SHEET ||
         !cui_sheet_style_valid_v1(composition.presentation.style) ||
@@ -296,7 +303,7 @@ bool cui_sheet_begin_composed_v1(cui_context *ui, const cui_theme *t, cui_surfac
     if (composition.header && !title.length)
         title = cui_string("Sheet");
     return cui_surface_begin_internal(ui, t, s, title, description, o, NULL, NULL,
-                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, NULL, NULL,
+                                      CUI_POPOVER_OUTSIDE_FOCUS_RESTORE_TRIGGER, observer, NULL,
                                       composition, &viewport);
 }
 bool cui_sheet_present_v1(cui_context *ui, const cui_theme *t, cui_surface_state *s, cui_str title,

@@ -9178,6 +9178,16 @@
             "tests/unit/test_surface.c",
             "docs/validation/gcc-sheet-resize.txt"
           ]
+        },
+        {
+          "name": "retained C guarded Sheet dismissal",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_sheet_dismiss.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "docs/SURFACES.md"
+          ],
+          "scope": "Copied dismissal proposals precede explicit owner close. Modal and nonmodal input, proposal order, overflow, and animated completion pass headless C checks."
         }
       ],
       "upstream_doc": {

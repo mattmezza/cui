@@ -296,6 +296,12 @@ Read these with `read PATH --source CUI_SOURCE`:
 | Package/release provenance | `docs/PACKAGING.md`, `docs/RELEASING.md` |
 | Platform prerequisites and evidence | `docs/DEPENDENCIES.md`, `docs/PLATFORM_MATRIX.md`, `docs/V1_READINESS.md` |
 
+Retained C Sheets can guard an unsaved draft. Configure
+`CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1` while closed and poll
+`CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2`. Use `cui_bridge_sheet_close_v1` for an
+explicit result and wait for the ordinary Close after exit motion.
+See `docs/SURFACES.md#keep-a-draft-open-on-a-dismissal-request`.
+
 For matching Rust source builds, Cargo's positive `NUM_JOBS` controls the child
 CMake `-j` count; use `CARGO_BUILD_JOBS=1` or Cargo `-j1` for serial builds. A
 missing/invalid standalone value falls back to1. `CUI_BRIDGE_LIB_DIR` uses an

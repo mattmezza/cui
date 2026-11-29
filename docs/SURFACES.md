@@ -274,6 +274,43 @@ python scripts/test_local.py --build-dir build -R '^bridge_sheet_drawer_example$
 To use the interactive app, build with SDL bridge support and run
 `./build/bridge_sheet_drawer_example --native /path/to/font.ttf`.
 
+#### Keep a draft open on a dismissal request
+
+Set `CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1` in the Sheet config before
+opening. Close, Escape and a modal backdrop press can now queue a request
+while the Sheet stays open. A nonmodal inspector still lets the workspace
+receive pointer input outside the panel.
+
+```c
+const cui_bridge_sheet_config_v1 config = {
+    .edge = CUI_BRIDGE_SHEET_RIGHT_V1,
+    .flags = CUI_BRIDGE_SHEET_DISMISS_REQUESTS_V1,
+    .thickness = 320,
+    .animation_seconds = 0.2f,
+};
+cui_bridge_status status = cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config);
+```
+
+Drain `cui_bridge_poll_collection_notification_v2` after each step and
+include the `CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2` capability. Find
+`CUI_BRIDGE_PAYLOAD_SHEET_DISMISS` in the notification and read
+`payload.sheet_dismiss` for the proposed result and cause. A request can
+include the input source and frame-local index. The app can leave an
+unsaved draft open, or use `cui_bridge_sheet_close_v1` to schedule its
+chosen result.
+
+Footer Buttons still send ordinary Click. When Apply saves a valid draft,
+call `cui_bridge_sheet_close_v1(app, sheet, CUI_BRIDGE_SURFACE_ACCEPTED)`.
+For Discard, restore the draft and schedule `CUI_BRIDGE_SURFACE_CANCELLED`.
+Read the completed Close separately, once motion finishes. Reopening
+during exit cancels that completion.
+
+The workspace drawer above exercises Escape with an unsaved draft,
+Discard, and Apply. This C API can be combined with the existing Header,
+Footer, insets and style. Python, JavaScript, TypeScript, Go and Rust keep
+their existing Sheet helpers and completed Close.
+[Wire contract](BRIDGE_VALUE_NOTIFICATIONS.md#retained-sheet-dismissal-proposals)
+
 AlertDialog with unspecified/nonpositive finite height fits its measured title,
 wrapped description and action row plus theme padding. The first frame measures
 content; the next invalidated frame settles its height. Viewport margins still

@@ -451,6 +451,12 @@ that every listed defect still reproduces.
 - [ ] **Alignment and sizing:** button/control text, Accordion caret, Avatar initials,
   Pagination counter, Select label, Tooltip, DatePicker, AlertDialog and HoverCard
   content sizing; all applicable size tokens, including Attachment layout.
+- [ ] **DatePicker gallery acceptance:** the current headless Chromium build passes
+  standard date and range input on desktop and touch. Rerun the preset and
+  DateTime checks against an unchanged build. The preset check stopped during
+  the largest Clear button size and the DateTime check timed out after choosing
+  Timed review. [Preset check](tests/web/test_date_picker_actions_gallery.py)
+  · [DateTime check](tests/web/test_date_time_picker_gallery.py)
 - [ ] **Images and presentation:** real Attachment/Image previews, avatar stack,
   semantic Alert/Bubble variants, reusable Message demo, Notification action/close
   spacing and Markdown code blocks.

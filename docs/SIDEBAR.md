@@ -254,8 +254,10 @@ together. Keep branches within the frame budget of the rest of your UI.
 Pinned regions, nested Items and Item artwork are available in retained C.
 The language builders offer flat Items. Accessibility Activate on an Item
 queues its ordinary navigation records in both rail modes. The independent
-caret still queues a disclosure record. Physical screen-reader acceptance
-remains open.
+caret still queues a disclosure record. The Linux X11 AT-SPI fixture verifies
+these actions in the expanded retained rail, including selection without a
+focus change. See [native Sidebar coverage](NATIVE_ACCESSIBILITY.md#sidebar-actions)
+for adapter limitations and remaining screen-reader checks.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
 opens Activity under Projects and the account view from either footer. Its Sidebar

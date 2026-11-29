@@ -106,6 +106,20 @@ and Rust linked to a shared provider can select the root build through their
 [binding setup](BINDING_BUILDERS.md). Their native screen-reader acceptance is
 still open.
 
+### Sidebar actions
+
+The retained SDL fixture uses an independent libAT-SPI client on private X11
+and D-Bus. Clicking the disclosure button reveals nested Items and queues a
+typed Disclosure with accessibility as its source. Clicking an enabled
+descendant queues Sidebar Change followed by Item Click in the same frame,
+while focus stays on the previously focused row. The disabled descendant
+exposes neither Click nor Selectable.
+
+The pinned AccessKit AT-SPI adapter still reports Enabled and Sensitive for
+disabled tree items. It also omits an Expanded state for tree items, even
+when the descendants are visible. Those state mappings, Wayland and actual
+screen-reader announcements need separate acceptance.
+
 ## Ownership, generations and actions
 
 Defaults allocate two banks of up to 2048 semantic records and 65536 string bytes

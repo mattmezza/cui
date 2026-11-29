@@ -18,6 +18,10 @@ static const char volume_thumb_label[] = "Volume end";
 static const char tree_leaf_label[] = "Retained notes row";
 static const char table_header_label[] = "Retained file status";
 static const char table_cell_label[] = "Ready to publish";
+static const char sidebar_home_label[] = "Sidebar overview";
+static const char sidebar_branch_label[] = "Sidebar projects";
+static const char sidebar_item_label[] = "Sidebar activity";
+static const char sidebar_disabled_label[] = "Sidebar archived";
 typedef struct {
     const char *heading, *description, *announcement;
     uint32_t column, direction;
@@ -161,6 +165,67 @@ static void check_native_table_selection_set(cui_bridge_app *app, cui_bridge_nod
            changed.payload.table.row == row && changed.payload.table.column == 2);
 }
 
+static void check_native_sidebar(cui_bridge_app *app, cui_bridge_node root, int command,
+                                 int output) {
+    cui_bridge_node sidebar, home, branch, item, disabled;
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SIDEBAR, "Sidebar", &sidebar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, sidebar, 260, 180) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_ITEM, "home", &home) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, sidebar, CUI_BRIDGE_ITEM, "projects", &branch) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, branch, CUI_BRIDGE_ITEM, "activity", &item) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, branch, CUI_BRIDGE_ITEM, "archived", &disabled) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, home, sidebar_home_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, branch, sidebar_branch_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, item, sidebar_item_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, disabled, sidebar_disabled_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, disabled, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, sidebar, home) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+
+    send_byte(output, 'n');
+    expect_byte(command, 'n');
+    const cui_bridge_notification_v1 opened =
+        await_notification(app, CUI_BRIDGE_VALUE_DISCLOSURE_V1);
+    const cui_bridge_disclosure_notice_v1 notice = opened.payload.disclosure;
+    assert(opened.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           opened.payload_kind == CUI_BRIDGE_PAYLOAD_DISCLOSURE &&
+           opened.node.slot == branch.slot && opened.node.generation == branch.generation &&
+           notice.owner.slot == sidebar.slot && notice.owner.generation == sidebar.generation &&
+           !notice.previous && notice.expanded &&
+           (notice.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1) &&
+           notice.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, sidebar, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == home.slot && selected.generation == home.generation);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'n');
+
+    expect_byte(command, 'n');
+    const cui_bridge_notification_v1 changed = await_notification(app, 0);
+    assert(changed.kind == CUI_BRIDGE_NOTIFY_CHANGE && changed.node.slot == sidebar.slot &&
+           changed.node.generation == sidebar.generation &&
+           changed.legacy.selected.slot == item.slot &&
+           changed.legacy.selected.generation == item.generation);
+    const cui_bridge_notification_v1 clicked = await_notification(app, 0);
+    assert(clicked.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && clicked.node.slot == item.slot &&
+           clicked.node.generation == item.generation &&
+           clicked.frame_sequence == changed.frame_sequence);
+    uint32_t open;
+    assert(cui_bridge_get_open(app, branch, &open) == CUI_BRIDGE_OK && open == 1);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 extra;
+    char text[128];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof extra, &extra, text, sizeof text,
+                                           &required) == CUI_BRIDGE_EMPTY);
+    send_byte(output, 'n');
+}
+
 static int provider(int command, int output) {
     assert(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
     assert(SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software"));
@@ -170,7 +235,7 @@ static int provider(int command, int output) {
                                         .title_utf8 = "Retained accessibility fixture",
                                         .font_path_utf8 = CUI_TEST_FONT,
                                         .width = 320,
-                                        .height = 360};
+                                        .height = 420};
     const cui_bridge_window_options window = {
         .struct_size = sizeof window, .version = 1, .initially_hidden = 1};
     cui_bridge_status status;
@@ -318,6 +383,8 @@ static int provider(int command, int output) {
     assert(cui_bridge_data_table_get_state(app, table, &row, &column, &sort, &direction) ==
            CUI_BRIDGE_OK);
     assert(row == keys[1] && column == 2);
+    assert(cui_bridge_node_remove(app, tree) == CUI_BRIDGE_OK);
+    check_native_sidebar(app, root, command, output);
     SDL_FlushEvents(SDL_EVENT_USER, SDL_EVENT_LAST);
     send_byte(output, 'p');
     expect_byte(command, 'h');
@@ -369,10 +436,11 @@ static AtspiAccessible *find_named(AtspiAccessible *root, const char *name, unsi
     return find_named_role(root, name, depth, ATSPI_ROLE_INVALID);
 }
 
-static bool checked(AtspiAccessible *node) {
+static bool has_state(AtspiAccessible *node, AtspiStateType state) {
+    atspi_accessible_clear_cache_single(node);
     AtspiStateSet *states = atspi_accessible_get_state_set(node);
     assert(states);
-    bool result = atspi_state_set_contains(states, ATSPI_STATE_CHECKED);
+    bool result = atspi_state_set_contains(states, state);
     g_object_unref(states);
     return result;
 }
@@ -385,7 +453,7 @@ static AtspiAccessible *await_checkbox(AtspiAccessible *desktop, int expected) {
         atspi_accessible_clear_cache(desktop);
         AtspiAccessible *node = find_named(desktop, checkbox_label, 0);
         if (node) {
-            if (expected >= 0 && checked(node) == (expected != 0))
+            if (expected >= 0 && has_state(node, ATSPI_STATE_CHECKED) == (expected != 0))
                 return node;
             g_object_unref(node);
         } else if (expected < 0)
@@ -405,6 +473,49 @@ static void click(AtspiAccessible *node) {
     g_free(name);
     assert(atspi_action_do_action(action, 0, &error) && !error);
     g_object_unref(action);
+}
+
+static void check_sidebar_actions(AtspiAccessible *desktop, int command, int output) {
+    expect_byte(output, 'n');
+    AtspiAccessible *sidebar = find_named(desktop, "Sidebar", 0);
+    assert(sidebar);
+    AtspiAccessible *home = find_named_role(sidebar, sidebar_home_label, 0, ATSPI_ROLE_TREE_ITEM);
+    AtspiAccessible *branch =
+        find_named_role(sidebar, sidebar_branch_label, 0, ATSPI_ROLE_TREE_ITEM);
+    AtspiAccessible *caret = find_named_role(sidebar, "Toggle submenu", 0, ATSPI_ROLE_PUSH_BUTTON);
+    assert(home && branch && caret);
+    assert(has_state(home, ATSPI_STATE_SELECTED));
+    assert(!find_named(sidebar, sidebar_item_label, 0));
+    click(caret);
+    g_object_unref(caret);
+    send_byte(command, 'n');
+    expect_byte(output, 'n');
+
+    AtspiAccessible *item = find_named_role(sidebar, sidebar_item_label, 0, ATSPI_ROLE_TREE_ITEM);
+    AtspiAccessible *disabled =
+        find_named_role(sidebar, sidebar_disabled_label, 0, ATSPI_ROLE_TREE_ITEM);
+    assert(item);
+    assert(disabled);
+    assert(!has_state(disabled, ATSPI_STATE_SELECTABLE));
+    AtspiAction *action = atspi_accessible_get_action_iface(disabled);
+    if (action) {
+        assert(atspi_action_get_n_actions(action, NULL) == 0);
+        g_object_unref(action);
+    }
+    g_object_unref(disabled);
+    assert(has_state(home, ATSPI_STATE_SELECTED));
+    AtspiComponent *component = atspi_accessible_get_component_iface(home);
+    assert(component && atspi_component_grab_focus(component, NULL));
+    g_object_unref(component);
+    click(item);
+    send_byte(command, 'n');
+    expect_byte(output, 'n');
+    assert(has_state(home, ATSPI_STATE_FOCUSED) && !has_state(home, ATSPI_STATE_SELECTED));
+    assert(has_state(item, ATSPI_STATE_SELECTED) && !has_state(item, ATSPI_STATE_FOCUSED));
+    g_object_unref(item);
+    g_object_unref(home);
+    g_object_unref(branch);
+    g_object_unref(sidebar);
 }
 
 static void record_sort_announcement(AtspiEvent *event, void *user) {
@@ -536,6 +647,7 @@ int main(int argc, char **argv) {
     click(row_header);
     g_object_unref(row_header);
     send_byte(command[1], 'b');
+    check_sidebar_actions(desktop, command[1], output[0]);
     expect_byte(output[0], 'p');
     atspi_accessible_clear_cache_single(cell);
     states = atspi_accessible_get_state_set(cell);

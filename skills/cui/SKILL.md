@@ -1050,7 +1050,8 @@ focus and virtualization behavior. In retained C, create pinned Columns with
 Button Click records after stepping to handle workspace or account actions.
 Icon collapse omits the slots and retains their handles. See the
 `bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands
-in `docs/SIDEBAR.md`.
+in `docs/SIDEBAR.md`. For the verified Linux AT-SPI actions and limits of the
+pinned adapter, see `docs/NATIVE_ACCESSIBILITY.md#sidebar-actions`.
 
 In retained C, use `cui_bridge_tabs_set_layout_v1` for a bounded horizontal
 or vertical strip. Set flags for manual activation and the All tabs menu.

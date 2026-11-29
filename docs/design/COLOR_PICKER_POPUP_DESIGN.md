@@ -110,3 +110,47 @@ no replacement.
    currently expose inline byte-color behavior. Their generated headers
    are independent of any new popup builder support. Extend those bindings
    after the C, accessibility and Linux gates.
+
+## Channel tab contract
+
+The palette-only submission just shipped provides the compatibility baseline.
+Enable the second tab explicitly in options. The same caller-owned popup
+keeps a Palette or HSLA view and four bounded Slider models. A fresh opening
+starts at Palette and focuses the shared hex field. Replacing the visible tab
+resets its scroll and gesture state. Base Tabs provides the two keyboard and
+accessibility targets. Typed Slider models provide pointer and touch capture,
+keyboard steps and targeted numeric accessibility actions.
+
+Dismissal remains first. Resolve tab selection before reducing the visible
+body. Existing hex submissions and swatch commits keep their terminal rules.
+A successful hex submission closes before any channel edit is applied in
+that frame. A tab switch withdraws the previous controls. A resumed HSLA
+tab starts with fresh Slider state. This uses submission order and the
+existing routed target checks. It adds no global dispatch or event phases.
+
+The HSLA tracks use normalized values and .01 steps. Their base color is the
+last valid preview, including a valid hex draft, or opaque red when empty.
+An admitted Slider UPDATE sets only the named channel. Different channels
+compose, and each Slider reduces its own events in queue order. Apply the
+result once after reducing the visible channels, with an exact float owner
+transaction. Update the preview and displayed hex without reparsing the
+editor. Pointer cancellation ends the gesture and retains already applied
+values. A failed replacement preserves the owner and produces no change
+notification. The Slider still owns consumption of the admitted input.
+
+Channel application leaves the popup open and has an optional typed
+synchronous CHANGE notification after submission. It reports the previous
+and resulting values, channel mask, applied UPDATE count and the latest real
+input from the batch. The last input describes only that update. Same-value
+updates remain observable. Results carry the same copied facts without
+dispatching. The existing terminal COMMIT and lifecycle notifications keep
+their ordering and lifetimes. Switching tabs is visible in the result.
+
+Use four small context-owned RGBA ramps as renderer-neutral track artwork.
+Sample each ramp from the same HSLA conversion used for the selected color.
+Keep storage valid until rendering, and change bitmap revision when the
+sampled bytes change. The artwork does not handle input, and the thumb and
+gradient share track endpoints. Validate hue endpoints, alpha, model
+precision, multiple changes, legacy terminal order, tab focus/semantics,
+numeric accessibility, captured touch, and the actual WASM story. The
+retained and handwritten language builders still expose inline RGBA.

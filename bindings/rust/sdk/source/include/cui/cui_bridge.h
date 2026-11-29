@@ -614,6 +614,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_speech_transcript(cui_bridge_app *, 
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_root_padding(cui_bridge_app *,
                                                              cui_bridge_node root_view,
                                                              float padding);
+/* Command accepts direct action Items and one level of named groups. A group
+ * is a passive Item that accepts action Items. Set its heading with set_text.
+ * Each group and action uses one of the palette's 64 row slots. Owner thread,
+ * between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_app *,
+                                                                    cui_bridge_node command,
+                                                                    const char *key_utf8,
+                                                                    cui_bridge_node *out_group);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *,
                                                                 cui_bridge_node command,
                                                                 cui_bridge_node item,
@@ -2849,6 +2857,7 @@ typedef struct {
  * thread. Errors preserve the previous style. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_set_style_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t style_size, const cui_bridge_popover_style_v1 *);
+/* A Command width of -1 fills its parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.

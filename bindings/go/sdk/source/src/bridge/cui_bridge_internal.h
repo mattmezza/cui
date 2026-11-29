@@ -55,6 +55,7 @@ typedef struct bridge_date_availability bridge_date_availability;
 typedef struct bridge_color_popup bridge_color_popup;
 typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
+typedef struct bridge_command_groups bridge_command_groups;
 typedef enum {
     BRIDGE_STEPPER_BUTTONS,
     BRIDGE_STEPPER_FIXED,
@@ -207,6 +208,8 @@ typedef struct {
     cui_command_entry *command_entries;
     cui_str *command_keywords;
     uint32_t *command_slots;
+    bridge_command_groups *command_groups;
+    bool command_group;
     cui_virtual_list *virtual_list;
     cui_virtual_widget_state virtual_state;
     float virtual_extent;

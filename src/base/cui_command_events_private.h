@@ -18,4 +18,10 @@ bool cui_command_events_private_move(cui_command_state *, bool, cui_command_opti
                                      cui_command_events_private_observer *);
 bool cui_command_events_private_confirm(cui_command_state *, cui_command_options,
                                         cui_command_events_private_observer *);
+/* Optional bridge identity for a styled action row. The model's public
+ * indices and callback payloads keep their existing meaning. */
+typedef cui_id (*cui_command_row_identity_fn)(const cui_command_item *);
+cui_command_event_result cui_command_events_private_stable_rows(
+    cui_context *, cui_id, const cui_theme *, cui_command_state *, const cui_command_entry *,
+    size_t, cui_command_options, cui_command_event_handler, cui_command_row_identity_fn);
 #endif

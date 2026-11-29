@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Command can mix flat actions and named groups and fill its parent.
+  The Reports workspace example filters grouped actions and reports which
+  action was confirmed through the existing typed notifications.
+
 - Tabs can request reordering with Alt+Shift+Arrow in Base, Styled and retained
   C. The workspace example and WASM gallery exercise the shortcut and preserve
   the focused tab and selected panel.

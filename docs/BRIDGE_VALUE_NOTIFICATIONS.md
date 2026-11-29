@@ -676,7 +676,9 @@ Retained C can request `CUI_BRIDGE_VALUE_COMMAND_V1`. Probe that bit in
 `cui_bridge_notification_value_payloads_v1()` after checking the V1 version
 and size. The query and selection records belong to the Command. The
 activation record belongs to the confirmed Item, including repeated
-confirmation of the same Item.
+confirmation of the same Item. A [retained C group](COMMAND.md#group-a-retained-c-command-palette)
+uses the same queue. The record carries the nested action handle and the owning
+Command. Headings do not enqueue interaction records.
 
 | `payload.command.reason` | Notification and origin | `payload.command.related` | Separate text |
 | --- | --- | --- | --- |

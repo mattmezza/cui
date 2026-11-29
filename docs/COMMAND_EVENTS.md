@@ -110,5 +110,6 @@ callbacks remain separate APIs.
 The retained C bridge separately exposes opt-in notifications for edits,
 selection and Item confirmation after submission. The C bridge drains its
 existing queue with the same legacy ordering. The immediate callbacks above
-remain synchronous and include the empty-query cancel request. See
+remain synchronous and include the empty-query cancel request. Retained C groups
+reuse the same records and report the actual nested action handle. See
 [retained Command notifications](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation).

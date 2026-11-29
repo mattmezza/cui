@@ -10569,6 +10569,12 @@
           "scope": "Python, JavaScript, TypeScript, Go and Rust palettes can dispatch typed changes and Item confirmations after step. Headless checks cover ordering, independent legacy fallbacks, recorded input evidence, removal and a shared provider without the typed category. Retained C uses manual polling."
         },
         {
+          "name": "grouped and fill-width palettes in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md"],
+          "scope": "Retained C mixes grouped and flat actions, filters by label and keyword, inherits group disabled state, and fills the current parent width. The existing queue preserves action handles through section changes and exercises pointer, keyboard and accessibility confirmation."
+        },
+        {
           "name": "independent layout and pointer activation for multiple palettes in one view",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "docs/COMMAND.md"],

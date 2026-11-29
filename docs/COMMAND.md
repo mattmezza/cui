@@ -156,3 +156,45 @@ Link the base and component sources into normal CUI. Styled implementation
 uses Components/Input, Edit, Scroll, Icon and Content/Kbd. Tests additionally
 use Surface/Overlay for modal composition. A base-only test defines
 `CUI_COMMAND_BASE_ONLY` and links `src/base/cui_command.c` plus math only.
+
+## Group a retained C command palette
+
+Create a Command under a sized parent such as a window column. Add top-level
+actions directly to the Command. To display a heading, put the actions under a
+group. The group key is its initial heading. Use `cui_bridge_set_text` on the
+group to set a different heading.
+
+```c
+cui_bridge_node reports, export;
+cui_bridge_command_group_create_v1(app, command, "Reports", &reports);
+cui_bridge_node_create(app, reports, CUI_BRIDGE_ITEM, "export", &export);
+cui_bridge_set_text(app, export, "Export monthly report");
+cui_bridge_set_detail_text(app, export, "CSV spreadsheet");
+cui_bridge_set_visual_size(app, command, -1, 300);
+```
+
+A width of `-1` fills the available parent width for the search field and
+results. Zero keeps the default width. The height limits the list viewport.
+This example allows users to find the action by typing “monthly” or “csv”.
+Filtering shows a heading only when it has a visible action. Disabling a
+group disables its actions. The Command accepts one level of groups, with
+64 slots shared by headings and actions.
+
+Poll [typed Command records](BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation)
+after step. An activation carries the actual action handle, including after
+other groups are added or removed. Headings are passive. Grouping and
+fill-width authoring are exposed in retained C. The five language builders
+continue to support flat actions and typed records.
+
+The [workspace example](../bindings/bridge/examples/command_workspace.c)
+opens a Reports workspace, filters a grouped action, and displays the
+last action after confirmation. Run the default headless mode with:
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_command_workspace_example
+./build/bridge_command_workspace_example
+```
+
+With the SDL backend enabled, run the same binary with
+`--native /path/to/font.ttf` to interact with the window.

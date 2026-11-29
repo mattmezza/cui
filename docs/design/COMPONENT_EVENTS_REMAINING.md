@@ -200,6 +200,8 @@ in retained C and all five language builders. Each language builder also has
 separate post-step handlers for changes and confirmations, with ordinary
 Change and Item Click as fallbacks.
 [Command callbacks](RETAINED_COMMAND_CALLBACKS.md)
+[Grouped retained C palettes](../COMMAND.md#group-a-retained-c-command-palette)
+reuse this queue with stable action handles and passive headings.
 The same runtimes expose
 [Tree selection and expansion](../BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion).
 Retained C and all five language bindings also expose

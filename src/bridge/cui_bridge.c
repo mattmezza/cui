@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_color_hsla_entry_internal.h"
+#include "../base/cui_command_events_private.h"
 #include "../base/cui_dialog_internal.h"
 #include "../base/cui_kbd_internal.h"
 #include "../base/cui_picker_composition_internal.h"
@@ -118,6 +119,11 @@ struct bridge_popover_owned {
     bool secondary_pressed;
 };
 enum { BRIDGE_GROUP_MAX_ITEMS = 64, BRIDGE_EDIT_TEXT_CAPACITY = 4097 };
+struct bridge_command_groups {
+    cui_command_item items[BRIDGE_GROUP_MAX_ITEMS];
+    cui_command_index paths[BRIDGE_GROUP_MAX_ITEMS];
+    size_t action_count;
+};
 struct bridge_tabs_owned {
     cui_bridge_tabs_layout_v1 layout;
     cui_tab_scroll_state scroll;
@@ -835,6 +841,36 @@ static cui_bridge_node_record *bridge_sidebar_item_owner(const cui_bridge_app *a
     return parent && app->nodes[parent].kind == CUI_BRIDGE_SIDEBAR ? &app->nodes[parent] : NULL;
 }
 
+static cui_bridge_node_record *bridge_command_owner(const cui_bridge_app *app,
+                                                    const cui_bridge_node_record *item) {
+    if (item->kind != CUI_BRIDGE_ITEM || !item->parent)
+        return NULL;
+    cui_bridge_node_record *parent = &app->nodes[item->parent];
+    if (parent->command_group)
+        parent = &app->nodes[parent->parent];
+    return parent->kind == CUI_BRIDGE_COMMAND ? parent : NULL;
+}
+
+static size_t bridge_command_model_size(const cui_bridge_app *app,
+                                        const cui_bridge_node_record *command) {
+    size_t count = 0;
+    for (uint32_t child = command->first_child; child; child = app->nodes[child].next_sibling) {
+        count++;
+        if (app->nodes[child].command_group)
+            for (uint32_t item = app->nodes[child].first_child; item;
+                 item = app->nodes[item].next_sibling)
+                count++;
+    }
+    return count;
+}
+
+static void bridge_command_invalidate_grouped(cui_bridge_app *app, cui_bridge_node_record *node) {
+    cui_bridge_node_record *command =
+        node->kind == CUI_BRIDGE_COMMAND ? node : bridge_command_owner(app, node);
+    if (command && command->command_groups)
+        cui_invalidate(app->ui);
+}
+
 static bool bridge_is_selected_item(const cui_bridge_app *app, const cui_bridge_node_record *group,
                                     uint32_t slot) {
     if (!slot || slot > app->max_nodes || !app->nodes[slot].live)
@@ -842,6 +878,8 @@ static bool bridge_is_selected_item(const cui_bridge_app *app, const cui_bridge_
     const cui_bridge_node_record *item = &app->nodes[slot];
     if (group->kind == CUI_BRIDGE_SIDEBAR)
         return bridge_sidebar_item_owner(app, item) == group;
+    if (group->kind == CUI_BRIDGE_COMMAND)
+        return !item->command_group && bridge_command_owner(app, item) == group;
     return item->parent == group->own_slot;
 }
 
@@ -1561,6 +1599,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->command_entries);
     free(node->command_keywords);
     free(node->command_slots);
+    free(node->command_groups);
     cui_virtual_destroy(node->virtual_list);
     if (node->sidebar) {
         free(node->sidebar->menu);
@@ -1632,6 +1671,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->command_entries = NULL;
     node->command_keywords = NULL;
     node->command_slots = NULL;
+    node->command_groups = NULL;
     node->virtual_list = NULL;
     node->sidebar = NULL;
     node->scrollbar_style = NULL;
@@ -2391,7 +2431,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
              p->kind == CUI_BRIDGE_MESSAGE_SCROLLER ||
              (p->kind == CUI_BRIDGE_CAROUSEL && !carousel_role) ||
              p->kind == CUI_BRIDGE_RESIZABLE || p->kind == CUI_BRIDGE_TABLE ||
-             p->kind == CUI_BRIDGE_COMMAND || p->kind == CUI_BRIDGE_VIRTUAL_LIST ||
+             p->kind == CUI_BRIDGE_COMMAND || p->command_group ||
+             p->kind == CUI_BRIDGE_VIRTUAL_LIST ||
              (p->kind == CUI_BRIDGE_SIDEBAR && !sidebar_role) ||
              (sidebar_item_parent && kind == CUI_BRIDGE_ITEM) ||
              p->kind == CUI_BRIDGE_QUESTIONNAIRE || p->kind == CUI_BRIDGE_DOCK ||
@@ -2417,6 +2458,10 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         if (kind == CUI_BRIDGE_ITEM) {
             if (bridge_static_table_row(app, p) &&
                 bridge_table_row_columns(app, p, 0) >= CUI_BRIDGE_TABLE_MAX_COLUMNS_V1)
+                return CUI_BRIDGE_CAPACITY;
+            const cui_bridge_node_record *command = p->command_group ? &app->nodes[p->parent] : p;
+            if (command->command_groups &&
+                bridge_command_model_size(app, command) >= BRIDGE_GROUP_MAX_ITEMS)
                 return CUI_BRIDGE_CAPACITY;
             uint32_t count = 0;
             for (uint32_t sibling = p->first_child; sibling;
@@ -2705,6 +2750,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         p->first_child = slot;
     if (p)
         p->last_child = slot;
+    bridge_command_invalidate_grouped(app, node);
     if (notification_descendant || node->table_content || sidebar_role || sidebar_descendant ||
         table_part || node->sheet_slot || sheet_slot_descendant ||
         bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node))
@@ -2716,6 +2762,35 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
                                          cui_bridge_kind kind, const char *key_utf8,
                                          cui_bridge_node *out_node) {
     return bridge_node_create(app, parent, kind, key_utf8, 0, out_node);
+}
+
+cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     const char *key_utf8,
+                                                     cui_bridge_node *out_group) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_COMMAND)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!out_group || !key_utf8 || !key_utf8[0])
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_command_groups *groups = node->command_groups;
+    if (!groups) {
+        groups = calloc(1, sizeof *groups);
+        if (!groups)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    status = cui_bridge_node_create(app, handle, CUI_BRIDGE_ITEM, key_utf8, out_group);
+    if (status != CUI_BRIDGE_OK) {
+        if (!node->command_groups)
+            free(groups);
+        return status;
+    }
+    node->command_groups = groups;
+    bridge_node(app, *out_group)->command_group = true;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
 }
 
 cui_bridge_status cui_bridge_sidebar_slot_create_v1(cui_bridge_app *app, cui_bridge_node sidebar,
@@ -2871,6 +2946,16 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
                 break;
             }
         }
+    }
+    cui_bridge_node_record *command = bridge_command_owner(app, node);
+    if (command && command->command_groups) {
+        uint32_t selected = (uint32_t)command->value;
+        if (selected == handle.slot ||
+            (node->command_group && selected && app->nodes[selected].parent == handle.slot)) {
+            command->value = 0;
+            command->command_state.selected = SIZE_MAX;
+        }
+        cui_invalidate(app->ui);
     }
     if (node->parent) {
         cui_bridge_node_record *parent = &app->nodes[node->parent];
@@ -3107,6 +3192,7 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
             node->input_used = true;
         if (node->input_password_purpose)
             cui_invalidate(app->ui);
+        bridge_command_invalidate_grouped(app, node);
         return CUI_BRIDGE_OK;
     }
     char *copy = NULL;
@@ -3115,6 +3201,7 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         return status;
     free(node->text);
     node->text = copy;
+    bridge_command_invalidate_grouped(app, node);
     if (node->carousel_slot_role || node->table_content ||
         node->table_part == BRIDGE_TABLE_CAPTION || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node))
@@ -4294,8 +4381,15 @@ cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *app, cui_bridge
     status = bridge_valid_node(app, item, &child);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!out_bounds || child->parent != command.slot)
+    if (!out_bounds || !bridge_is_selected_item(app, node, item.slot))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->command_groups) {
+        cui_rect rect;
+        if (!cui_core_completed_box_bounds(app->ui, child->id, &rect) || rect.w <= 0 || rect.h <= 0)
+            return CUI_BRIDGE_INVALID_STATE;
+        *out_bounds = (cui_bridge_rect){rect.x, rect.y, rect.w, rect.h};
+        return CUI_BRIDGE_OK;
+    }
     uint32_t index = 0;
     for (uint32_t current = node->first_child; current;
          current = app->nodes[current].next_sibling, index++)
@@ -4514,6 +4608,7 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
         return status;
     free(node->detail);
     node->detail = copy;
+    bridge_command_invalidate_grouped(app, node);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_node handle,
@@ -4539,8 +4634,10 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
         node->kind != CUI_BRIDGE_SETTINGS)
         return CUI_BRIDGE_INVALID_STATE;
-    if (!isfinite(width) || !isfinite(height) || width < 0 || height < 0 || width > 4096 ||
-        height > 4096 || (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
+    bool fill_command = node->kind == CUI_BRIDGE_COMMAND && width == -1;
+    if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_command) || height < 0 ||
+        width > 4096 || height > 4096 ||
+        (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (node->kind == CUI_BRIDGE_SKELETON && bridge_skeleton_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
@@ -4548,6 +4645,9 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
+    if (node->kind == CUI_BRIDGE_COMMAND &&
+        (node->visual_width != width || node->visual_height != height))
+        cui_invalidate(app->ui);
     node->visual_width = width;
     node->visual_height = height;
     return CUI_BRIDGE_OK;
@@ -6258,6 +6358,7 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
     if (disabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->disabled = disabled != 0;
+    bridge_command_invalidate_grouped(app, node);
     if (node->kind == CUI_BRIDGE_ATTACHMENT || node->attachment_role || node->dialog_slot_role ||
         node->notification_slot_role || node->sidebar_slot_role ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog ||
@@ -11571,10 +11672,18 @@ static cui_bridge_event_payload *bridge_command_change(cui_bridge_node_record *n
 }
 static cui_bridge_node bridge_command_item(const cui_bridge_node_record *node,
                                            cui_command_index index) {
-    if (index.section || index.row >= 64)
+    size_t action = index.row;
+    if (node->command_groups) {
+        const bridge_command_groups *groups = node->command_groups;
+        for (action = 0; action < groups->action_count; action++)
+            if (cui_command_index_equal(groups->paths[action], index))
+                break;
+        if (action == groups->action_count)
+            return (cui_bridge_node){0};
+    } else if (index.section || action >= BRIDGE_GROUP_MAX_ITEMS)
         return (cui_bridge_node){0};
-    uint32_t slot = node->command_slots[index.row];
-    if (!slot || !node->owner->nodes[slot].live)
+    uint32_t slot = node->command_slots[action];
+    if (!bridge_is_selected_item(node->owner, node, slot))
         return (cui_bridge_node){0};
     return (cui_bridge_node){slot, node->owner->nodes[slot].generation};
 }
@@ -11640,22 +11749,81 @@ static void bridge_command_observe_selection(void *user,
 static void bridge_command_observe_activation(void *user, const cui_command_activation *action) {
     bridge_command_annotate(user, &action->event);
 }
-static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
-    size_t count = 0;
+
+static cui_command_item bridge_command_describe(cui_bridge_node_record *node, uint32_t slot,
+                                                size_t action, cui_command_index path,
+                                                bool group_disabled) {
+    cui_bridge_node_record *item = &node->owner->nodes[slot];
+    node->command_slots[action] = slot;
+    node->command_keywords[action] = cui_string(item->detail);
+    if (node->command_groups)
+        node->command_groups->paths[action] = path;
+    return (cui_command_item){.label = cui_string(item->text),
+                              .disabled = group_disabled || item->disabled,
+                              .keywords = &node->command_keywords[action],
+                              .keyword_count = item->detail[0] ? 1 : 0,
+                              .action_user = item};
+}
+
+static size_t bridge_command_entries(cui_bridge_app *app, cui_bridge_node_record *node) {
+    bridge_command_groups *groups = node->command_groups;
+    size_t section = 0;
+    if (groups)
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+            if (!app->nodes[child].command_group) {
+                section = 1;
+                break;
+            }
+    size_t count = 0, direct = 0, action = 0;
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
-        cui_bridge_node_record *item = &app->nodes[child];
-        node->command_slots[count] = child;
-        node->command_keywords[count] = cui_string(item->detail);
-        node->command_entries[count] =
-            (cui_command_entry){.kind = CUI_COMMAND_ITEM,
-                                .item = {.label = cui_string(item->text),
-                                         .disabled = item->disabled,
-                                         .keywords = &node->command_keywords[count],
-                                         .keyword_count = item->detail[0] ? 1 : 0}};
-        count++;
+        const cui_bridge_node_record *item = &app->nodes[child];
+        cui_command_entry *entry = &node->command_entries[count++];
+        if (item->command_group) {
+            size_t used = 0;
+            cui_command_item *children = groups->items + action;
+            for (uint32_t slot = item->first_child; slot; slot = app->nodes[slot].next_sibling) {
+                children[used] = bridge_command_describe(
+                    node, slot, action++, (cui_command_index){section, used}, item->disabled);
+                used++;
+            }
+            *entry =
+                (cui_command_entry){.kind = CUI_COMMAND_GROUP,
+                                    .heading = cui_string(item->text[0] ? item->text : item->key),
+                                    .items = children,
+                                    .item_count = used};
+            section++;
+        } else
+            *entry = (cui_command_entry){
+                .kind = CUI_COMMAND_ITEM,
+                .item = bridge_command_describe(node, child, action++,
+                                                (cui_command_index){0, direct++}, false)};
     }
+    if (groups) {
+        groups->action_count = action;
+        cui_command_state *state = &node->command_state;
+        if (cui_command_selected(state, NULL)) {
+            /* Preserve the old model's highlight by handle as the rebuilt
+             * model's paths shift. Other old rows are replaced by rebuild. */
+            for (size_t i = 0; i < action; ++i)
+                if ((uint32_t)node->value == node->command_slots[i]) {
+                    state->rows[state->selected].index = groups->paths[i];
+                    return count;
+                }
+            state->selected = SIZE_MAX;
+        }
+    }
+    return count;
+}
+
+static cui_id bridge_command_row_identity(const cui_command_item *item) {
+    const cui_bridge_node_record *action = item->action_user;
+    return action->id;
+}
+
+static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *node) {
+    size_t count = bridge_command_entries(app, node);
     cui_command_options options = cui_command_default();
-    options.width = node->visual_width > 0 ? node->visual_width : 380;
+    options.width = node->visual_width != 0 ? node->visual_width : 380;
     options.max_height = node->visual_height > 0 ? node->visual_height : 300;
     options.disabled = node->disabled;
     options.label = cui_string(node->key);
@@ -11675,14 +11843,14 @@ static void bridge_render_command(cui_bridge_app *app, cui_bridge_node_record *n
         scoped.scrollbar = *node->scrollbar_style;
         theme = &scoped;
     }
-    if (!cui_command_events(app->ui, node->id, theme, &node->command_state, node->command_entries,
-                            count, options, handler)
+    if (!cui_command_events_private_stable_rows(
+             app->ui, node->id, theme, &node->command_state, node->command_entries, count, options,
+             handler, node->command_groups ? bridge_command_row_identity : NULL)
              .control)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
     cui_command_index selected;
-    if (cui_command_selected(&node->command_state, &selected) && !selected.section &&
-        selected.row < count)
-        node->value = node->command_slots[selected.row];
+    if (cui_command_selected(&node->command_state, &selected))
+        node->value = bridge_command_item(node, selected).slot;
     else
         node->value = 0;
 }

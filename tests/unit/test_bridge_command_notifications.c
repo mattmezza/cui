@@ -263,6 +263,147 @@ static void two_palettes_keep_independent_layout_and_events(void) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_node command_group(const palette *p, const char *title) {
+    cui_bridge_node group;
+    assert(cui_bridge_command_group_create_v1(p->app, p->command, title, &group) == CUI_BRIDGE_OK);
+    return group;
+}
+
+static cui_bridge_node action(const palette *p, cui_bridge_node group, const char *title) {
+    cui_bridge_node item;
+    assert(cui_bridge_node_create(p->app, group, CUI_BRIDGE_ITEM, title, &item) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p->app, item, title) == CUI_BRIDGE_OK);
+    return item;
+}
+
+static void click_item(const palette *p, cui_bridge_node item) {
+    cui_bridge_rect rect;
+    assert(cui_bridge_command_item_bounds(p->app, p->command, item, &rect) == CUI_BRIDGE_OK);
+    float x = rect.x + rect.width * .92f, y = rect.y + rect.height * .5f;
+    assert(cui_bridge_queue_pointer(p->app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(p->app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+}
+
+static void selected_item(const palette *p, cui_bridge_node item) {
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(p->app, p->command, &selected) == CUI_BRIDGE_OK);
+    if (!same(selected, item))
+        fprintf(stderr, "frame %llu selected %u:%u, expected %u:%u\n",
+                (unsigned long long)p->app->last_core_frame, selected.slot, selected.generation,
+                item.slot, item.generation);
+    assert(same(selected, item));
+}
+
+static void grouped_user_events_and_layout(void) {
+    palette p = create(16);
+    click_item(&p, p.second);
+    cui_bridge_node report = command_group(&p, "Report actions");
+    cui_bridge_node locked = command_group(&p, "Locked actions");
+    cui_bridge_node export = action(&p, report, "Export report");
+    cui_bridge_node publish = action(&p, locked, "Publish report");
+    cui_bridge_node bad;
+    cui_bridge_rect rect;
+    assert(cui_bridge_command_group_create_v1(p.app, report, "Nested", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(p.app, report, CUI_BRIDGE_LABEL, "Not an action", &bad) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_detail_text(p.app, export, "Output") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(p.app, locked, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(p.app, p.command, -2, 200) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(p.app, p.command, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p); /* The click queued for the legacy flat model did not retarget. */
+    selected_item(&p, p.first);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, report, &rect) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, export, &rect) == CUI_BRIDGE_OK);
+    const float wide_row = rect.width;
+    assert(wide_row > 440);
+    assert(cui_bridge_queue_pointer(p.app, CUI_BRIDGE_POINTER_MOVE, 487, 479) == CUI_BRIDGE_OK);
+    p.app->width = 488;
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, export, &rect) == CUI_BRIDGE_OK);
+    assert(rect.width < wide_row && rect.width > 420);
+    assert(!cui_accessibility_action_supported(p.app->ui, bridge_node(p.app, publish)->id,
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+    click_item(&p, publish);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    selected_item(&p, p.first);
+    empty(&p);
+
+    click_item(&p, export);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            export, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, export,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+
+    assert(cui_bridge_set_text(p.app, p.command, "output") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "output"), CUI_BRIDGE_COMMAND_QUERY_V1, p.command,
+            export, CUI_BRIDGE_COMMAND_SOURCE_PROGRAMMATIC_V1, UINT32_MAX);
+    empty(&p);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, publish, &rect) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_command_state *model = &bridge_node(p.app, p.command)->command_state;
+    assert(model->row_count == 2 && model->rows[0].kind == CUI_COMMAND_ROW_HEADING);
+    assert(model->rows[0].heading.length == strlen("Report actions"));
+    assert(!memcmp(model->rows[0].heading.data, "Report actions", model->rows[0].heading.length));
+
+    assert(cui_bridge_node_remove(p.app, p.first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(p.app, p.second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    selected_item(&p, export); /* Its group moved from section one to zero. */
+    empty(&p);
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, export,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    empty(&p);
+
+    assert(cui_queue_accessibility_action(p.app->ui, bridge_node(p.app, export)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, export,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    empty(&p);
+
+    click_item(&p, export);
+    assert(cui_bridge_node_remove(p.app, report) == CUI_BRIDGE_OK);
+    selected_item(&p, (cui_bridge_node){0});
+    assert(cui_bridge_command_item_bounds(p.app, p.command, export, &rect) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_node replacement_group = command_group(&p, "Replacement actions");
+    cui_bridge_node replacement = action(&p, replacement_group, "Output");
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    selected_item(&p, replacement);
+    empty(&p); /* The stale click did not confirm a replacement at the same position. */
+    cui_bridge_destroy(p.app);
+}
+
+static void grouped_capacity(void) {
+    palette p = create(8);
+    cui_bridge_node group = command_group(&p, "Tools");
+    for (size_t i = 0; i < BRIDGE_GROUP_MAX_ITEMS - 3; i++) {
+        char label[32];
+        snprintf(label, sizeof label, "Tool %zu", i);
+        (void)action(&p, group, label);
+    }
+    cui_bridge_node out = {12, 3};
+    assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "Too many", &out) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_node_create(p.app, group, CUI_BRIDGE_ITEM, "Too many", &out) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_command_group_create_v1(p.app, p.command, "Too many headings", &out) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(same(out, (cui_bridge_node){12, 3}));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(bridge_node(p.app, p.command)->command_state.row_count == BRIDGE_GROUP_MAX_ITEMS);
+    cui_bridge_destroy(p.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -271,4 +412,6 @@ int main(void) {
     pointer_and_accessibility();
     full_queue_and_stale_origin();
     two_palettes_keep_independent_layout_and_events();
+    grouped_user_events_and_layout();
+    grouped_capacity();
 }

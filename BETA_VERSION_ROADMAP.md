@@ -268,7 +268,10 @@ subsets keep their compatibility checks and documented limitations.
    through separate optional handlers. Retained C uses manual polling.
    [Command callbacks](docs/design/RETAINED_COMMAND_CALLBACKS.md)
    A retained C regression verifies independent row bounds and pointer
-   confirmation for two Command palettes in one view.
+   confirmation for two Command palettes in one view. Working source adds
+   [grouped, fill-width Command palettes](docs/COMMAND.md#group-a-retained-c-command-palette)
+   in retained C, with a runnable workspace example. Foreign builders still
+   author flat palettes.
    Retained C and all five language bindings expose typed Tree selection
    and expansion and can opt into typed Tree row invocation. Existing Item
    Click delivery uses the same queue.

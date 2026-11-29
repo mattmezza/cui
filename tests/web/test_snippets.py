@@ -40,7 +40,7 @@ const standalone = {
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],
     Tooltip: [0, 1, 2, 3].map(tooltipUsage),
-    HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2].map(preview => hoverCardUsage(mode, preview))),
+    HoverCard: [0, 1, 2].flatMap(mode => [0, 1, 2, 3].map(preview => hoverCardUsage(mode, preview))),
     Icon: [iconTextDefaultsUsage('bell', false, false), iconTextDefaultsUsage('check', true, true)],
     Rating: [snippets.Rating, ratingUsage(14, false, true, true, false)],
     TimeField: [snippets.TimeField, timeFieldUsage(3, true)],

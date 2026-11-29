@@ -86,17 +86,31 @@ static bool cui_hover_card_ext_relationship(cui_context *ui, cui_id trigger, cui
     }
     return false;
 }
-static cui_hover_card_extended_result cui_hover_card_ext_begin(
-    cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state, cui_str name,
-    cui_hover_options options, const cui_hover_card_policy *policy, cui_hover_card_contact *contact,
-    cui_hover_card_release_policy release, cui_hover_handler handler,
-    const cui_popover_style *panel, bool text_override, const cui_hover_card_placement *placement) {
+static void cui_hover_card_restore_trigger(cui_context *ui, cui_id trigger) {
+    size_t count;
+    const cui_semantic *sem = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (sem[i].id == trigger && !sem[i].disabled && !sem[i].details.no_focus) {
+            (void)cui_focus_restore(ui, trigger);
+            return;
+        }
+    (void)cui_focus_restore(ui, 0);
+}
+static cui_hover_card_extended_result
+cui_hover_card_ext_begin(cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state,
+                         cui_str name, cui_hover_options options,
+                         const cui_hover_card_policy *policy, cui_hover_card_contact *contact,
+                         cui_hover_card_release_policy release, cui_hover_handler handler,
+                         const cui_popover_style *panel, bool text_override,
+                         const cui_hover_card_placement *placement, bool focus_scope) {
     cui_hover_card_extended_result result;
     memset(&result, 0, sizeof(result));
     cui_hover_card_policy p = {0};
     if (policy)
         p = *policy;
     if (!ui || !id || !theme || !state || (name.length && !name.data) ||
+        (focus_scope &&
+         (!options.trigger || options.trigger == id || !cui_frame_is_submitting(ui))) ||
         p.mode < CUI_HOVER_CARD_DESKTOP_HOVER || p.mode > CUI_HOVER_CARD_TAP_TOGGLE ||
         (release != CUI_HOVER_CARD_RELEASE_LEGACY &&
          release != CUI_HOVER_CARD_RELEASE_RAW_PRIMARY) ||
@@ -109,12 +123,14 @@ static cui_hover_card_extended_result cui_hover_card_ext_begin(
     const cui_hover_handler observer = handler;
     const uint64_t frame = cui_frame_sequence(ui);
     const bool previous = state->open;
+    const bool focused_inside = focus_scope && frame && previous && cui_focus_within(ui, id);
     result.lifecycle.valid = true;
     if (p.mode == CUI_HOVER_CARD_DESKTOP_HOVER) {
         if (contact)
             memset(contact, 0, sizeof(*contact));
-        result.lifecycle.control_result = cui_content_begin_hover_card_model(
-            ui, id, theme, state, name, options, true, panel, text_override, placement);
+        result.lifecycle.control_result =
+            cui_content_begin_hover_card_model(ui, id, theme, state, name, options, true, panel,
+                                               text_override, placement, focus_scope);
     } else {
         if (contact && (!frame || contact->context != ui || contact->card != id ||
                         contact->frame == UINT64_MAX || contact->frame + 1 != frame || !previous))
@@ -163,11 +179,14 @@ static cui_hover_card_extended_result cui_hover_card_ext_begin(
         }
         if (previous != open)
             cui_invalidate(ui);
-        result.lifecycle.control_result = cui_content_begin_hover_card_model(
-            ui, id, theme, state, name, options, false, panel, text_override, placement);
+        result.lifecycle.control_result =
+            cui_content_begin_hover_card_model(ui, id, theme, state, name, options, false, panel,
+                                               text_override, placement, focus_scope);
         if (contact && !state->open)
             memset(contact, 0, sizeof(*contact));
     }
+    if (focused_inside && !state->open)
+        cui_hover_card_restore_trigger(ui, options.trigger);
     if (p.relationship && frame && frame == cui_frame_sequence(ui))
         result.relationship_applied = cui_hover_card_ext_relationship(
             ui, options.trigger, id, result.lifecycle.control_result);
@@ -193,7 +212,7 @@ cui_hover_card_extended_result cui_begin_hover_card_with_release(
     cui_hover_options options, const cui_hover_card_policy *policy, cui_hover_card_contact *contact,
     cui_hover_card_release_policy release, cui_hover_handler handler) {
     return cui_hover_card_ext_begin(ui, id, theme, state, name, options, policy, contact, release,
-                                    handler, NULL, false, NULL);
+                                    handler, NULL, false, NULL, false);
 }
 
 cui_hover_card_extended_result
@@ -205,11 +224,10 @@ cui_begin_hover_card_extended(cui_context *ui, cui_id id, const cui_theme *theme
                                              CUI_HOVER_CARD_RELEASE_LEGACY, handler);
 }
 
-cui_hover_card_extended_result
-cui_begin_hover_card_present_v1(cui_context *ui, cui_id id, const cui_theme *theme,
-                                cui_hover_state *state, cui_str name, cui_hover_options options,
-                                const cui_hover_card_presentation_v1 *presentation,
-                                cui_hover_card_contact *contact, cui_hover_handler handler) {
+static cui_hover_card_extended_result cui_hover_card_present(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_hover_state *state, cui_str name,
+    cui_hover_options options, const cui_hover_card_presentation_v1 *presentation,
+    cui_hover_card_contact *contact, cui_hover_handler handler, bool focus_scope) {
     cui_hover_card_placement placement;
     const cui_hover_card_placement *placement_override = NULL;
     if (presentation && presentation->anchored) {
@@ -240,5 +258,25 @@ cui_begin_hover_card_present_v1(cui_context *ui, cui_id id, const cui_theme *the
     return cui_hover_card_ext_begin(
         ui, id, theme, state, name, options, presentation ? &presentation->input : NULL, contact,
         presentation ? presentation->release : CUI_HOVER_CARD_RELEASE_LEGACY, handler, panel,
-        text_override, placement_override);
+        text_override, placement_override, focus_scope);
+}
+cui_hover_card_extended_result
+cui_begin_hover_card_present_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                cui_hover_state *state, cui_str name, cui_hover_options options,
+                                const cui_hover_card_presentation_v1 *presentation,
+                                cui_hover_card_contact *contact, cui_hover_handler handler) {
+    return cui_hover_card_present(ui, id, theme, state, name, options, presentation, contact,
+                                  handler, false);
+}
+cui_hover_card_extended_result
+cui_begin_hover_card_focus_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                              cui_hover_state *state, cui_str name, cui_hover_options options,
+                              const cui_hover_card_presentation_v1 *presentation,
+                              cui_hover_card_contact *contact, cui_hover_handler handler) {
+    return cui_hover_card_present(ui, id, theme, state, name, options, presentation, contact,
+                                  handler, true);
+}
+void cui_end_hover_card_focus_v1(cui_context *ui) {
+    cui_end_hover_card(ui);
+    cui_end_focus_scope(ui);
 }

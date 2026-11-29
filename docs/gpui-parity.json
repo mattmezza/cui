@@ -2016,7 +2016,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Advanced focus ownership and complete native accessibility bridge remain pending.",
+        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Non-modal focus ownership is opt-in in immediate C. Escape arbitration between overlays and complete native accessibility remain pending.",
         "Opt-in tap policy supports conservative outside taps and raw primary releases outside prior content bounds with CUI consumption/modal routing. Immediate C supports shared popup appearance, panel overrides and eight viewport-clamped panel anchors. Anchored trigger movement and omission settle on a follow-up frame. Exclusive overlay ownership, explicit collapsed AccessKit state, live AT and foreign wrappers remain open. See docs/HOVER_CARD_EXTENDED.md."
       ],
       "owner": "integrator",
@@ -2081,6 +2081,17 @@
             "docs/HOVER_CARD_EXTENDED.md"
           ],
           "scope": "Opt-in immediate C placement with signed logical gap, inside margins, fit and intrinsic caps. Trigger movement and omission schedule a measured follow-up. Legacy auto-flip remains available. The WASM gallery covers all eight anchors and wrapped content after touch activation."
+        },
+        {
+          "name": "non-modal keyboard focus for interactive content",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_hover_card_extended.c",
+            "tests/unit/test_hover_card_extended_header.cpp",
+            "tests/web/test_hover_card_release.py",
+            "docs/HOVER_CARD_EXTENDED.md"
+          ],
+          "scope": "Opt-in immediate C and WASM preview. Retention follows logical focus scope membership, including nested portals. Tab and Shift+Tab can leave. Closing with focus inside restores an eligible trigger before lifecycle observation. Existing global Escape behavior applies. Retained builders and live native assistive technology remain open."
         },
         {
           "name": "explicit collapsed native accessibility state",

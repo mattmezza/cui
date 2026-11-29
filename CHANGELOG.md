@@ -40,7 +40,9 @@
   requests. The gallery demonstrates acceptance, veto and programmatic close.
 - Immediate C HoverCard supports themed, bare and refined panels with scoped
   text color, fit-aware padding, shadows and eight viewport-clamped anchors.
-  The panel updates its placement when the trigger moves.
+  The panel updates its placement when the trigger moves. Interactive cards
+  can opt into non-modal focus ownership with ordinary Tab order and focus
+  return on close. The WASM gallery demonstrates it with a profile action.
 - Immediate C Tooltip supports fitted text, a shortcut hint and passive custom
   content. Adjacent controls can share one managed Tooltip with scheduled
   reveal, immediate handoff, reduced-motion support and optional lifecycle

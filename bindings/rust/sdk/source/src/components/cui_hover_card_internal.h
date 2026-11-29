@@ -13,5 +13,5 @@ typedef struct {
 
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
-                                        bool, const cui_hover_card_placement *);
+                                        bool, const cui_hover_card_placement *, bool focus_scope);
 #endif

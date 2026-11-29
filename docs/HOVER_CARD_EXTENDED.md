@@ -71,6 +71,56 @@ a follow-up if needed. For one frame the panel can still use the previous
 position. Painting and interaction use the same submitted geometry. Anchors
 and panel styling can be combined independently. The API is immediate C.
 
+## Put interactive content in the card
+
+Use `cui_begin_hover_card_focus_v1` with real controls inside the panel.
+This variant keeps the desktop card open while focus belongs to a child,
+including children in nested portals. It follows ordinary Tab order in both
+directions. Once the open card's children have been laid out, Tab can reach
+them in submission order and then continue to the rest of the app.
+
+```c
+#include <cui/cui_components.h>
+#include <cui/cui_hover_card_extended.h>
+
+/* Retain a zero-initialized state per card. Call inside a viewport-sized box. */
+bool draw_profile_actions(cui_context *ui, const cui_theme *theme, cui_hover_state *state,
+                          cui_rect viewport, float elapsed) {
+    cui_id trigger = cui_id_from(ui, "profile-trigger");
+    cui_button(ui, trigger, theme, cui_string("Team profile"), false);
+    const cui_hover_card_presentation_v1 presentation = {
+        .input = {.relationship = true},
+        .appearance = CUI_POPOVER_APPEARANCE_SOURCE};
+    cui_hover_card_extended_result result = cui_begin_hover_card_focus_v1(
+        ui, cui_id_from(ui, "profile-card"), theme, state, cui_string("Profile actions"),
+        (cui_hover_options){.trigger = trigger, .viewport = viewport, .width = 240,
+                            .gap = 8, .dt = elapsed, .open_delay = .25f, .close_delay = .15f},
+        &presentation, NULL, (cui_hover_handler){0});
+    bool view_profile = false;
+    if (result.lifecycle.control_result) {
+        cui_label(ui, theme, cui_string("Alex Morgan"));
+        view_profile = cui_button(ui, cui_id_from(ui, "view-profile"), theme,
+                                  cui_string("View profile"), false);
+        cui_end_hover_card_focus_v1(ui);
+    }
+    return view_profile;
+}
+```
+
+Submit the trigger first with its own ID. End this variant with
+`cui_end_hover_card_focus_v1` exactly once for a true
+`result.lifecycle.control_result`. It uses Core's bounded focus scopes.
+When the model closes with a focused child, focus returns to the submitted,
+enabled trigger if it is eligible, or clears. This happens before the lifecycle
+observer runs. External focus stays where it is. If you omit the entire card,
+Core performs its normal focus cleanup and no observer runs.
+
+The existing delay, tap policies and global Escape behavior also apply here.
+In the gallery, choose **Profile action** to try Tab entry, Escape return
+and Tab exit to **View directory**. The API is available in immediate C.
+Retained builders, Escape arbitration between overlays and native
+assistive-technology acceptance remain open.
+
 ## Input and lifecycle
 
 Include `cui/cui_hover_card_extended.h`. This additive C API combines explicit
@@ -142,7 +192,7 @@ The card retains its GROUP role, explicit name and parent=trigger. Tooltip
 description behavior stays unchanged. Omission does not patch caller semantics.
 
 Only `result.lifecycle.control_result` determines whether to compose children
-and call the existing `cui_end_hover_card`, exactly once. The lifecycle result
+and call the matching end function, exactly once. The lifecycle result
 uses existing observer meaning: changed is a final model transition independent
 of handler; change_count counts actual callbacks. Callback runs after final
 relationship work and before arbitrary children, with UNKNOWN source and genuine

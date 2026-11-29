@@ -562,7 +562,7 @@ typedef struct {
 
 bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
                                         cui_str, cui_hover_options, bool, const cui_popover_style *,
-                                        bool, const cui_hover_card_placement *);
+                                        bool, const cui_hover_card_placement *, bool focus_scope);
 #endif
 
 #include <math.h>
@@ -1661,7 +1661,7 @@ static bool cui_hover_panel_measure_current(const cui_prepaint_info *info, const
     return true;
 }
 static void cui_content_hover_reduce(cui_context *ui, cui_id id, cui_hover_state *state,
-                                     cui_hover_options o, bool card) {
+                                     cui_hover_options o, bool card, bool focus_scope) {
     size_t n = 0;
     const cui_event *events = cui_frame_events(ui, &n);
     bool escape = false;
@@ -1669,12 +1669,18 @@ static void cui_content_hover_reduce(cui_context *ui, cui_id id, cui_hover_state
         if (events[i].type == CUI_EVENT_KEY_DOWN && events[i].key == CUI_KEY_ESCAPE)
             escape = true;
     cui_id focused = cui_focused(ui);
-    cui_rect previous = cui_bounds(ui, id), focus_bounds = cui_bounds(ui, focused);
-    bool inside_focus = card && state->open && focused && focused != o.trigger &&
-                        focus_bounds.w > 0 && focus_bounds.h > 0 && focus_bounds.x >= previous.x &&
-                        focus_bounds.y >= previous.y &&
-                        focus_bounds.x + focus_bounds.w <= previous.x + previous.w &&
-                        focus_bounds.y + focus_bounds.h <= previous.y + previous.h;
+    bool inside_focus = false;
+    if (card && state->open && focused && focused != o.trigger) {
+        if (focus_scope)
+            inside_focus = cui_focus_within(ui, id);
+        else {
+            cui_rect previous = cui_bounds(ui, id), focus_bounds = cui_bounds(ui, focused);
+            inside_focus = focus_bounds.w > 0 && focus_bounds.h > 0 &&
+                           focus_bounds.x >= previous.x && focus_bounds.y >= previous.y &&
+                           focus_bounds.x + focus_bounds.w <= previous.x + previous.w &&
+                           focus_bounds.y + focus_bounds.h <= previous.y + previous.h;
+        }
+    }
     bool changed = cui_hover_update(
         state, cui_hovered(ui, o.trigger), card && (cui_hovered(ui, id) || inside_focus),
         focused == o.trigger, escape, o.disabled, o.dt, o.open_delay, o.close_delay);
@@ -1857,7 +1863,7 @@ bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state
                  cui_str text, cui_hover_options options) {
     if (!ui || !t || !state)
         return false;
-    cui_content_hover_reduce(ui, id, state, options, false);
+    cui_content_hover_reduce(ui, id, state, options, false, false);
     if (!cui_content_hover_panel(ui, id, t, state, text, options, (cui_hover_panel_spec){0}))
         return false;
     cui_text(ui, text, t->font_size, t->text);
@@ -1868,16 +1874,22 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
                                         cui_hover_state *state, cui_str name,
                                         cui_hover_options options, bool update_model,
                                         const cui_popover_style *panel, bool text_override,
-                                        const cui_hover_card_placement *placement) {
+                                        const cui_hover_card_placement *placement,
+                                        bool focus_scope) {
     if (!ui || !t || !state)
         return false;
     if (update_model)
-        cui_content_hover_reduce(ui, id, state, options, true);
+        cui_content_hover_reduce(ui, id, state, options, true, focus_scope);
+    if (focus_scope && (!state->open || !cui_begin_focus_scope(ui, id, false)))
+        return false;
     cui_hover_panel_measure measure = {0};
     cui_hover_panel_spec spec = {
         .card = true, .measure = &measure, .style = panel, .position = placement};
-    if (!cui_content_hover_panel(ui, id, t, state, name, options, spec))
+    if (!cui_content_hover_panel(ui, id, t, state, name, options, spec)) {
+        if (focus_scope)
+            cui_end_focus_scope(ui);
         return false;
+    }
     /* A clipping container permits horizontal overflow in Clay. Constrain a
      * non-scrolling inner content box so text actually reflows at card width. */
     cui_begin_box(ui, cui_content_child(id, 17),
@@ -1886,12 +1898,17 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
         cui_set_text_defaults(
             ui, (cui_text_defaults){.custom_color = true, .color = panel->foreground});
     cui_hover_panel_track(ui, &measure);
+    if (focus_scope && cui_last_error(ui) != CUI_OK) {
+        cui_end_hover_card(ui);
+        cui_end_focus_scope(ui);
+        return false;
+    }
     return true;
 }
 bool cui_begin_hover_card(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                           cui_str name, cui_hover_options options) {
     return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true, NULL, false,
-                                              NULL);
+                                              NULL, false);
 }
 void cui_end_hover_card(cui_context *ui) {
     cui_end_box(ui);
@@ -2021,7 +2038,7 @@ cui_hover_event_result cui_tooltip_present_v1(cui_context *ui, cui_id id, const 
         return (cui_hover_event_result){0};
     bool previous = state->open;
     uint64_t frame = cui_frame_sequence(ui);
-    cui_content_hover_reduce(ui, id, state, options, false);
+    cui_content_hover_reduce(ui, id, state, options, false, false);
     bool admitted = state->open && cui_tooltip_composed_panel(ui, id, theme, state, options, p,
                                                               cui_tooltip_description(p), NULL);
     return cui_content_hover_observe(ui, id, frame, previous, state->open, admitted, handler);

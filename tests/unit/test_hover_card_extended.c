@@ -22,6 +22,8 @@ typedef struct {
     unsigned calls, children, passive;
     bool omit, missing, consume_before, consume_after, disabled_trigger, legacy, no_handler;
     bool keyboard, fill_resource, modal;
+    bool scoped, portaled_child, overlapping_outsider;
+    cui_id focus_at_change;
 } fixture;
 static cui_semantic semantic(cui_context *ui, cui_id id) {
     size_t n;
@@ -45,6 +47,7 @@ static void changed(void *user, const cui_hover_lifecycle_event *e) {
     }
     f->calls++;
     f->saved = *e;
+    f->focus_at_change = cui_focused(f->ui);
 }
 static fixture create(void) {
     fixture f;
@@ -101,13 +104,19 @@ static void frame(fixture *f) {
                 f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, handler);
         else {
             f->policy.accepted_trigger_activation = accepted;
-            if (f->presentation) {
-                cui_hover_card_presentation_v1 presentation = *f->presentation;
+            if (f->presentation || f->scoped) {
+                cui_hover_card_presentation_v1 presentation =
+                    f->presentation ? *f->presentation : (cui_hover_card_presentation_v1){0};
                 presentation.input = f->policy;
                 presentation.release = f->release;
-                f->result = cui_begin_hover_card_present_v1(
-                    f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, &presentation,
-                    f->no_contact ? NULL : &f->contact, handler);
+                if (f->scoped)
+                    f->result = cui_begin_hover_card_focus_v1(
+                        f->ui, 42, &theme, &f->state, cui_string("Details"), f->options,
+                        &presentation, f->no_contact ? NULL : &f->contact, handler);
+                else
+                    f->result = cui_begin_hover_card_present_v1(
+                        f->ui, 42, &theme, &f->state, cui_string("Details"), f->options,
+                        &presentation, f->no_contact ? NULL : &f->contact, handler);
             } else if (f->with_release)
                 f->result = cui_begin_hover_card_with_release(
                     f->ui, 42, &theme, &f->state, cui_string("Details"), f->options, &f->policy,
@@ -120,11 +129,25 @@ static void frame(fixture *f) {
         }
         if (f->result.lifecycle.control_result) {
             f->children++;
+            if (f->portaled_child)
+                cui_begin_portal(f->ui, 71, (cui_box){0}, (cui_rect){210, 145, 85, 40}, 120);
             (void)cui_button(f->ui, 43, &theme, cui_string("Child"), false);
+            if (f->portaled_child)
+                cui_end_box(f->ui);
             if (f->presentation)
                 cui_label(f->ui, &theme, cui_string("Card text"));
-            cui_end_hover_card(f->ui);
+            if (f->scoped)
+                cui_end_hover_card_focus_v1(f->ui);
+            else
+                cui_end_hover_card(f->ui);
         }
+    }
+    if (f->scoped || f->overlapping_outsider) {
+        if (f->overlapping_outsider)
+            cui_begin_portal(f->ui, 72, (cui_box){0}, (cui_rect){5, 42, 95, 40}, 121);
+        (void)cui_button(f->ui, 44, &theme, cui_string("Outside"), false);
+        if (f->overlapping_outsider)
+            cui_end_box(f->ui);
     }
     if (f->presentation)
         cui_label(f->ui, &theme, cui_string("Outside text"));
@@ -295,17 +318,21 @@ static void relationships_and_protection(void) {
     frame(&f);
     assert(!f.result.relationship_applied);
     cui_destroy(f.ui);
-    f = create();
-    cui_destroy(f.ui);
-    f.ui = cui_create((cui_config){.width = 300, .height = 220, .max_resources = 1});
-    assert(f.ui);
-    f.fill_resource = true;
-    f.options.height = 0;
-    frame(&f);
-    tap(&f, 41);
-    assert(f.state.open && !f.result.lifecycle.control_result && f.result.relationship_applied);
-    assert(f.result.lifecycle.changed && !semantic(f.ui, 41).details.expanded);
-    cui_destroy(f.ui);
+    for (unsigned scoped = 0; scoped < 2; ++scoped) {
+        f = create();
+        cui_destroy(f.ui);
+        f.ui = cui_create((cui_config){.width = 300, .height = 220, .max_resources = 1});
+        assert(f.ui);
+        f.scoped = scoped != 0;
+        f.fill_resource = true;
+        f.options.height = 0;
+        frame(&f);
+        tap(&f, 41);
+        assert(f.state.open && !f.result.lifecycle.control_result && f.result.relationship_applied);
+        assert(f.result.lifecycle.changed && !semantic(f.ui, 41).details.expanded);
+        assert(!semantic(f.ui, 43).id && !cui_focus_within(f.ui, 42));
+        cui_destroy(f.ui);
+    }
     for (unsigned mode = 0; mode < 3; ++mode) {
         f = create();
         opened(&f);
@@ -783,6 +810,87 @@ static void anchored_panel(void) {
     cui_destroy(f.ui);
 }
 
+static void scoped_key(fixture *f, cui_key key, unsigned modifiers) {
+    assert(cui_queue_event(
+        f->ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = key, .modifiers = modifiers}));
+    frame(f);
+}
+static void focus_scope(void) {
+    fixture f = create();
+    f.scoped = true;
+    f.policy.mode = CUI_HOVER_CARD_DESKTOP_HOVER;
+    f.policy.outside_tap = false;
+    f.options.open_delay = f.options.close_delay = 0;
+    frame(&f);
+    assert(!semantic(f.ui, 43).id && !cui_focus_within(f.ui, 42));
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 41 && f.state.open && f.calls == 1);
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 43 && f.state.open && cui_focus_within(f.ui, 42));
+    scoped_key(&f, CUI_KEY_TAB, CUI_MOD_SHIFT);
+    assert(cui_focused(f.ui) == 41 && !cui_focus_within(f.ui, 42));
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 44 && !f.state.open && !semantic(f.ui, 43).id && f.calls == 2);
+
+    f.portaled_child = true;
+    cui_focus(f.ui, 41);
+    frame(&f);
+    assert(cui_bounds(f.ui, 43).x >= cui_bounds(f.ui, 42).x + cui_bounds(f.ui, 42).w);
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 43 && cui_focus_within(f.ui, 42) && f.state.open);
+    scoped_key(&f, CUI_KEY_ESCAPE, 0);
+    assert(!f.state.open && cui_focused(f.ui) == 41 && f.focus_at_change == 41);
+    assert(!semantic(f.ui, 41).details.expanded && f.result.lifecycle.change_count == 1);
+    frame(&f);
+    assert(!f.state.open && !f.result.lifecycle.change_count);
+
+    cui_focus(f.ui, 44);
+    frame(&f);
+    cui_focus(f.ui, 41);
+    frame(&f);
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 43);
+    f.options.disabled = true;
+    f.disabled_trigger = true;
+    frame(&f);
+    assert(!f.state.open && !cui_focused(f.ui) && !f.focus_at_change);
+
+    f.options.disabled = false;
+    f.disabled_trigger = false;
+    cui_focus(f.ui, 41);
+    frame(&f);
+    scoped_key(&f, CUI_KEY_TAB, 0);
+    assert(cui_focused(f.ui) == 43 && f.state.open);
+    unsigned calls = f.calls;
+    f.omit = true;
+    frame(&f);
+    assert(!cui_focus_within(f.ui, 42) && !semantic(f.ui, 43).id && f.calls == calls);
+    cui_destroy(f.ui);
+}
+static void overlap_focus(void) {
+    for (unsigned mode = 0; mode < 2; mode++) {
+        fixture f = create();
+        f.scoped = mode != 0;
+        f.overlapping_outsider = true;
+        f.policy.mode = CUI_HOVER_CARD_DESKTOP_HOVER;
+        f.policy.outside_tap = false;
+        f.options.open_delay = f.options.close_delay = 0;
+        frame(&f);
+        cui_focus(f.ui, 41);
+        frame(&f);
+        assert(f.state.open);
+        cui_rect panel = cui_bounds(f.ui, 42), outsider = cui_bounds(f.ui, 44);
+        assert(outsider.x >= panel.x && outsider.y >= panel.y &&
+               outsider.x + outsider.w <= panel.x + panel.w &&
+               outsider.y + outsider.h <= panel.y + panel.h);
+        cui_focus(f.ui, 44);
+        frame(&f);
+        assert(cui_focused(f.ui) == 44 && !cui_focus_within(f.ui, 42));
+        assert(f.state.open == !f.scoped);
+        cui_destroy(f.ui);
+    }
+}
 int main(void) {
     anchored_panel();
     styled_panel();
@@ -794,5 +902,7 @@ int main(void) {
     routed_input_and_validation();
     independent_cards();
     desktop_parity();
+    focus_scope();
+    overlap_focus();
     return 0;
 }

@@ -40,3 +40,15 @@ omission, copied model observation, and the existing legacy fixtures.
 The gallery should demonstrate useful interactive content and real
 keyboard focus. Immediate C only. Retained presentation and physical
 assistive-technology acceptance are separate.
+
+## Verification
+
+- Linux Xvfb passed ten focused CTest checks, including legacy HoverCard,
+  scoped resource rejection, C++ header use and the agent skill contract.
+- WASI passed both HoverCard and Styled hover-event suites. The generated C
+  umbrella built with warnings enabled, and the guide's C excerpts compiled.
+- Headless Chromium exercised the WASM **Profile action** with keyboard and
+  touch. Escape restored trigger focus, Tab left the card in either direction,
+  and an outside tap dismissed the card after a touch activation inside.
+- The snippet check compiled 120 displayed excerpts across 80 gallery
+  stories. The parity manifest still contains all 78 baseline entries.

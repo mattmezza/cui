@@ -21,6 +21,22 @@ SEMANTIC_BOUNDS = '''name=>{const e=cuiGallery.exports,d=new TextDecoder();
     }
     return null;
 }'''
+FOCUSED = '''name=>{const e=cuiGallery.exports,d=new TextDecoder();
+    for(let i=0;i<e.gallery_semantic_count();i++){
+        if(e.gallery_semantic(i,7)&&
+           d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
+                                   e.gallery_semantic_length(i)))===name)
+            return true;
+    }
+    return false;
+}'''
+DRAW_TEXT = '''value=>{const e=cuiGallery.exports,d=new TextDecoder();
+    for(let i=0;i<e.gallery_count();i++)
+        if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),
+                                 e.gallery_command_length(i)))===value)
+            return true;
+    return false;
+}'''
 
 
 def main():
@@ -338,9 +354,58 @@ def main():
             page.wait_for_function('cuiGallery.renderedComponent==="HoverCard"')
             wait_open(False)
             assert bounds('Profile details') is None
+
+            page.locator('#hover-policy').select_option('0')
+            page.locator('#hover-preview').select_option('3')
+            page.wait_for_function('document.querySelector("#snippet").textContent'
+                                   '.includes("cui_begin_hover_card_focus_v1(")')
+            code = page.locator('#snippet').inner_text()
+            assert 'cui_end_hover_card_focus_v1(ui)' in code
+            compile_usage(code)
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("View directory")''')
+            click('View directory')
+            assert bounds('View profile') is None
+            page.keyboard.press('Shift+Tab')
+            page.wait_for_function(FOCUSED, arg='Hover or focus here')
+            wait_open(True)
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("View profile")?.[3]>20''')
+            page.keyboard.press('Tab')
+            page.wait_for_function(FOCUSED, arg='View profile')
+            page.keyboard.press('Enter')
+            page.wait_for_function(DRAW_TEXT, arg='Profile selected')
+            page.keyboard.press('Escape')
+            wait_open(False)
+            page.wait_for_function(FOCUSED, arg='Hover or focus here')
+            page.keyboard.press('Tab')
+            page.wait_for_function(FOCUSED, arg='View directory')
+            page.keyboard.press('Shift+Tab')
+            wait_open(True)
+            page.keyboard.press('Tab')
+            page.wait_for_function(FOCUSED, arg='View profile')
+            page.keyboard.press('Shift+Tab')
+            page.wait_for_function(FOCUSED, arg='Hover or focus here')
+            page.keyboard.press('Tab')
+            page.wait_for_function(FOCUSED, arg='View profile')
+            page.keyboard.press('Tab')
+            page.wait_for_function(FOCUSED, arg='View directory')
+            wait_open(False)
+            page.keyboard.press('Enter')
+            page.wait_for_function(DRAW_TEXT, arg='Directory selected')
+
+            policy(1)
+            touch('touchStart', [{'id': 5, **point('Hover or focus here')}])
+            touch('touchEnd', [])
+            wait_open(True)
+            touch('touchStart', [{'id': 6, **point('View profile')}])
+            touch('touchEnd', [])
+            page.wait_for_function(DRAW_TEXT, arg='Profile selected')
+            assert bounds('View profile') is not None
+            touch('touchStart', [{'id': 7, **outside()}])
+            touch('touchEnd', [])
+            wait_open(False)
             assert not errors, errors
             browser.close()
-            print('PASS: actual WASM HoverCard policies and anchors, composable and managed Tooltip, and route cleanup')
+            print('PASS: WASM HoverCard policies, anchors and non-modal keyboard focus; composable and managed Tooltip')
     finally:
         server.shutdown()
         server.server_close()

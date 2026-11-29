@@ -86,6 +86,17 @@ typedef struct {
 cui_hover_card_extended_result cui_begin_hover_card_present_v1(
     cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,
     const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler);
+/* Submit the trigger first, with a distinct ID. An admitted card owns a
+ * non-modal focus scope for its children. Desktop retention follows scope
+ * membership, including nested portals. Tab stays in ordinary frame order.
+ * An applied close restores a still-enabled trigger if focus was inside.
+ * Restoration precedes the borrowed lifecycle callback. Dismissal, delays
+ * and relationship options match present_v1. On control_result=true pair
+ * this variant only with cui_end_hover_card_focus_v1. */
+cui_hover_card_extended_result cui_begin_hover_card_focus_v1(
+    cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,
+    const cui_hover_card_presentation_v1 *, cui_hover_card_contact *, cui_hover_handler);
+void cui_end_hover_card_focus_v1(cui_context *);
 #ifdef __cplusplus
 }
 #endif

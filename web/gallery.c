@@ -1973,9 +1973,9 @@ static void gallery_tooltip_content(cui_context *ui, const cui_theme *theme, cui
 }
 static cui_hover_card_contact card_contact;
 static int card_policy, card_appearance, card_anchor;
-typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE } gallery_card_view;
+typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE, CARD_ACTIONS } gallery_card_view;
 static gallery_card_view card_view;
-static unsigned card_changes;
+static unsigned card_changes, card_action;
 static cui_hover_card_extended_result card_result;
 static void gallery_card_reset(void) {
     card_state = (cui_hover_state){0};
@@ -1995,9 +1995,14 @@ void gallery_hover_policy(int policy) {
     }
 }
 void gallery_hover_preview(int preview, int appearance, int anchor) {
-    gallery_card_view next = preview == 1 ? CARD_BIO : preview == 2 ? CARD_EDGE : CARD_PROFILE;
-    if ((card_view == CARD_EDGE) != (next == CARD_EDGE))
+    gallery_card_view next = preview >= CARD_PROFILE && preview <= CARD_ACTIONS
+                                 ? (gallery_card_view)preview
+                                 : CARD_PROFILE;
+    if ((card_view == CARD_EDGE) != (next == CARD_EDGE) ||
+        (card_view == CARD_ACTIONS) != (next == CARD_ACTIONS)) {
         gallery_card_reset();
+        card_action = 0;
+    }
     card_view = next;
     card_appearance = appearance >= 0 && appearance <= 3 ? appearance : 0;
     card_anchor = anchor > 0 && anchor <= CUI_POPOVER_RIGHT_CENTER + 1 ? anchor : 0;
@@ -6454,8 +6459,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (void)cui_tooltip_present_v1(ui, cui_id_from(ui, "tooltip"), &t, &tooltip_state,
                                          options, presentation, (cui_hover_handler){0});
         } else {
-            bool admitted;
-            if (!card_policy && !card_appearance && !card_anchor)
+            bool admitted, scoped = card_view == CARD_ACTIONS;
+            if (!card_policy && !card_appearance && !card_anchor && !scoped)
                 admitted = cui_begin_hover_card(ui, cui_id_from(ui, "hover-card"), &t, &card_state,
                                                 cui_string("Profile details"), options);
             else {
@@ -6463,7 +6468,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .input = {.mode = card_policy ? CUI_HOVER_CARD_TAP_TOGGLE
                                                   : CUI_HOVER_CARD_DESKTOP_HOVER,
                               .accepted_trigger_activation = accepted,
-                              .relationship = card_policy != 0,
+                              .relationship = card_policy != 0 || scoped,
                               .outside_tap = card_policy == 1},
                     .release = card_policy == 2 ? CUI_HOVER_CARD_RELEASE_RAW_PRIMARY
                                                 : CUI_HOVER_CARD_RELEASE_LEGACY,
@@ -6490,21 +6495,40 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     cui_box_shadow_from_css(0, 1, 4, 0, (cui_color){0, 0, 0, 44},
                                             CUI_BOX_SHADOW_INSET, &presentation.panel.shadows[1]);
                 }
-                card_result = cui_begin_hover_card_present_v1(
-                    ui, cui_id_from(ui, "hover-card"), &t, &card_state,
-                    cui_string("Profile details"), options, &presentation, &card_contact,
-                    (cui_hover_handler){gallery_card_changed, NULL});
+                card_result =
+                    (scoped ? cui_begin_hover_card_focus_v1 : cui_begin_hover_card_present_v1)(
+                        ui, cui_id_from(ui, "hover-card"), &t, &card_state,
+                        cui_string("Profile details"), options, &presentation, &card_contact,
+                        (cui_hover_handler){gallery_card_changed, NULL});
                 admitted = card_result.lifecycle.control_result;
             }
             if (admitted) {
                 cui_label(ui, &t, cui_string("Alex Morgan"));
-                cui_label(
-                    ui, &t,
-                    cui_string(card_view == CARD_PROFILE
-                                   ? "A composable floating card."
-                                   : "Alex designs tools for teams and keeps a notebook full of "
-                                     "ideas from the people who use them."));
-                cui_end_hover_card(ui);
+                if (scoped) {
+                    if (cui_button(ui, cui_id_from(ui, "profile-action"), &t,
+                                   cui_string("View profile"), false))
+                        card_action = 1;
+                    cui_end_hover_card_focus_v1(ui);
+                } else {
+                    cui_label(ui, &t,
+                              cui_string(card_view == CARD_PROFILE
+                                             ? "A composable floating card."
+                                             : "Alex designs tools for teams and keeps a notebook "
+                                               "full of ideas from the people who use them."));
+                    cui_end_hover_card(ui);
+                }
+            }
+            if (scoped) {
+                cui_begin_absolute_box(ui, 0, (cui_box){.gap = t.gap},
+                                       (cui_rect){24, height - 72, width - 48, 64});
+                if (cui_button(ui, cui_id_from(ui, "directory-action"), &t,
+                               cui_string("View directory"), disabled))
+                    card_action = 2;
+                if (card_action)
+                    cui_label(
+                        ui, &t,
+                        cui_string(card_action == 1 ? "Profile selected" : "Directory selected"));
+                cui_end_box(ui);
             }
         }
         redraw = story == 23 ? tooltip_state.pending : card_state.pending;

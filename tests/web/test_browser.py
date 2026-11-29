@@ -3204,9 +3204,14 @@ def main():
             assert page.locator('#accessible [role=gridcell]').count() == 0
             page.evaluate('location.hash="Table"')
             page.wait_for_function('cuiGallery.renderedComponent==="Table"')
-            assert page.locator('#accessible [role=rowgroup]').count() == 2
-            assert page.locator('#accessible [role=columnheader]').count() == 3
-            assert page.locator('#accessible [role=cell]').count() == 9
+            table = page.locator('#accessible [role=table][aria-label="Recent workspace files"]')
+            groups = table.locator(':scope > [role=rowgroup]')
+            assert groups.count() == 3
+            assert groups.nth(0).get_by_role('columnheader').count() == 3
+            assert groups.nth(1).get_by_role('cell').count() == 9
+            footer = groups.nth(2).get_by_role('cell', name='3 files in this view')
+            assert footer.get_attribute('aria-colspan') == '3'
+            assert footer.get_by_role('button', name='Review files').count() == 1
             page.evaluate('location.hash="Tree"')
             page.wait_for_function('cuiGallery.renderedComponent==="Tree"')
             assert page.locator('#accessible [role=treeitem]').count() == 5

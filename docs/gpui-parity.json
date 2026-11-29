@@ -1138,6 +1138,16 @@
           "scope": "Immediate C and WASM apply shared Button paint phases to each segment while preserving corner masks, border widths, bounds and controlled selection. Retained C supports the same phases through copied descriptors."
         },
         {
+          "name": "retained C ButtonGroup shared segment sizing, variant and phase paint",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_button_group.c",
+            "bindings/bridge/examples/button_group_style.c",
+            "docs/BUTTON_GROUP.md"
+          ],
+          "scope": "Group size and variant can override child defaults. Child paint fields refine the group's copied phase values. Headless checks cover joins, inheritance, reset and unchanged Click/Change order. Shared style authoring in language bindings remains open."
+        },
+        {
           "name": "copied retained Button phase paint in C and all five builders",
           "status": "tested",
           "evidence": [

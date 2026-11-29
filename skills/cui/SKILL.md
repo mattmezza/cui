@@ -440,7 +440,12 @@ same phases via `button_paint`. Go uses `ButtonPaint` or `SetButtonPaint`.
 Set a phase on an individual Button, also inside groups and named
 Dialog/Notification actions. Check `supports_button_paint()` or Go
 `SupportsButtonPaint()` before using paint with an older provider.
-See the runnable builder examples in `docs/BUTTON_STYLES.md`.
+See the runnable builder examples in `docs/BUTTON_STYLES.md`. Retained C
+can set group-wide size and variant with `cui_bridge_button_group_set_style_v1`
+and shared phase paint with `cui_bridge_button_group_set_paint_v1`. A child's
+fields in the same phase override the group's. The group still sends the
+ordinary Click and selection Change. See the runnable schedule in
+`docs/BUTTON_GROUP.md#share-segment-styles-in-retained-c`.
 
 For cursors, immediate C uses `cui_set_cursor` after submitting the control.
 Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,

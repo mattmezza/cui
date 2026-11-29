@@ -222,7 +222,7 @@ typedef struct {
     float pagination_custom_size;
     int radio_tab_index;
     cui_text_defaults text_defaults;
-    uint8_t button_focus_mode, button_group_mode;
+    uint8_t button_focus_mode, button_group_mode, button_group_style_flags;
     bool button_group_vertical;
     uint8_t table_content;
     uint16_t data_table_region;

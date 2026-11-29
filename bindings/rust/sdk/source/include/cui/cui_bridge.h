@@ -2051,11 +2051,27 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui
 enum { CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN = 256, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1 = 1u };
 #define CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 1u
 #define CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 2u
+#define CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1 4u
 CUI_BRIDGE_API uint32_t cui_bridge_button_group_versions(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *,
                                                                       cui_bridge_node group,
                                                                       uint32_t flags,
                                                                       uint32_t focus_mode);
+enum {
+    CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1 = 1u,
+    CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1 = 2u,
+    CUI_BRIDGE_BUTTON_GROUP_OUTLINE_V1 = 4u
+};
+typedef struct {
+    uint32_t struct_size, schema_version, flags, variant, design_size;
+} cui_bridge_button_group_style_v1;
+/* Copy shared segment style on the owner thread between steps. Set schema_version
+ * to 1. The override flag enables variant, otherwise pass zero. INHERIT size
+ * uses each child's design size. NULL restores the children's own defaults.
+ * Group axis, focus, paint, selection and events are independent. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_style_v1(
+    cui_bridge_app *, cui_bridge_node group, const cui_bridge_button_group_style_v1 *);
+
 enum {
     CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 = 0,
     CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 = 1,
@@ -3269,6 +3285,13 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t phase,
                                                                 const cui_bridge_button_paint_v1 *);
+/* Copy a shared segment paint layer or clear it with NULL. In each phase,
+ * authored child fields refine the group defaults. A child radius replaces
+ * inherited corners and a child shadow list replaces the inherited list.
+ * Joined-edge masks and ordinary Button phase ordering still apply.
+ * This does not paint a separate group shell. Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_paint_v1(
+    cui_bridge_app *, cui_bridge_node group, uint32_t phase, const cui_bridge_button_paint_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *app,
                                                                cui_bridge_node node,
                                                                cui_bridge_button_variant variant);

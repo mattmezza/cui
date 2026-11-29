@@ -117,6 +117,11 @@ add_executable(bridge_choice_workspace_example
 target_link_libraries(bridge_choice_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_choice_workspace_example)
 add_test(NAME bridge_choice_workspace_example COMMAND bridge_choice_workspace_example)
+add_executable(bridge_button_group_style_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/button_group_style.c)
+target_link_libraries(bridge_button_group_style_example PRIVATE cui_bridge)
+cui_warnings(bridge_button_group_style_example)
+add_test(NAME bridge_button_group_style_example COMMAND bridge_button_group_style_example)
 add_executable(bridge_form_sizes_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/form_sizes.c)
 target_link_libraries(bridge_form_sizes_example PRIVATE cui_bridge)
 cui_warnings(bridge_form_sizes_example)

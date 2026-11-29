@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C ButtonGroup supports shared segment sizes, variants and copied
+  paint phases. Individual Buttons can refine the shared paint. The C
+  schedule example uses the existing copied selection Change.
+
 - Retained C DataTable can place a single-line Input in a keyed body cell.
   It keeps the draft during keyed refresh and emits ordinary Change and
   opt-in per-Enter Submit. The C inbox saves workflow status from Submit.

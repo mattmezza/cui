@@ -7450,13 +7450,9 @@ static bool bridge_button_paint_valid(const cui_bridge_button_paint_v1 *paint) {
     }
     return true;
 }
-cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
+static cui_bridge_status bridge_button_set_paint(cui_bridge_app *app, cui_bridge_node_record *node,
                                                  uint32_t phase,
                                                  const cui_bridge_button_paint_v1 *paint) {
-    cui_bridge_node_record *node;
-    cui_bridge_status status = bridge_button(app, handle, &node);
-    if (status != CUI_BRIDGE_OK)
-        return status;
     if (phase >= BRIDGE_BUTTON_PAINT_PHASE_COUNT || (paint && !bridge_button_paint_valid(paint)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     uint32_t bit = 1u << phase;
@@ -7480,11 +7476,59 @@ cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *app, cui_bridge
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 uint32_t phase,
+                                                 const cui_bridge_button_paint_v1 *paint) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_button(app, handle, &node);
+    return status == CUI_BRIDGE_OK ? bridge_button_set_paint(app, node, phase, paint) : status;
+}
+
+static cui_bridge_status bridge_button_group(cui_bridge_app *app, cui_bridge_node handle,
+                                             cui_bridge_node_record **out) {
+    cui_bridge_status status = bridge_valid_node(app, handle, out);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return (*out)->kind == CUI_BRIDGE_BUTTON_GROUP ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+}
+
+cui_bridge_status cui_bridge_button_group_set_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       uint32_t phase,
+                                                       const cui_bridge_button_paint_v1 *paint) {
+    cui_bridge_node_record *group;
+    cui_bridge_status status = bridge_button_group(app, handle, &group);
+    return status == CUI_BRIDGE_OK ? bridge_button_set_paint(app, group, phase, paint) : status;
+}
+
+_Static_assert(sizeof(cui_bridge_button_group_style_v1) == 20, "ButtonGroup style V1 layout");
 _Static_assert((int)CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN == (int)CUI_BUTTON_GROUP_MAX_ITEMS,
                "Retained ButtonGroup child limit");
 
 uint32_t cui_bridge_button_group_versions(void) {
-    return CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1;
+    return CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 |
+           CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1;
+}
+
+cui_bridge_status
+cui_bridge_button_group_set_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                     const cui_bridge_button_group_style_v1 *style) {
+    cui_bridge_node_record *group;
+    cui_bridge_status status = bridge_button_group(app, handle, &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    const uint32_t flags = CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1 |
+                           CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1 | CUI_BRIDGE_BUTTON_GROUP_OUTLINE_V1;
+    if (style &&
+        (style->struct_size != sizeof *style || style->schema_version != 1 ||
+         (style->flags & ~flags) || style->variant > CUI_BRIDGE_BUTTON_GHOST ||
+         (style->variant && !(style->flags & CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1)) ||
+         style->design_size > CUI_BRIDGE_SIZE_9XL))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    group->button_group_style_flags = style ? (uint8_t)style->flags : 0;
+    group->variant = style ? (cui_bridge_button_variant)style->variant : CUI_BRIDGE_BUTTON_PRIMARY;
+    group->size = style ? (cui_bridge_design_size)style->design_size : CUI_BRIDGE_SIZE_INHERIT;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t flags, uint32_t focus_mode) {
@@ -12156,8 +12200,9 @@ static void bridge_render_questionnaire(cui_bridge_app *app, uint32_t slot,
     (void)slot;
 }
 static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_node_record *node,
-                                                float width, bool disabled) {
-    cui_button_options options = {.variant = (cui_button_variant)node->variant,
+                                                cui_bridge_button_variant variant, float width,
+                                                bool disabled) {
+    cui_button_options options = {.variant = (cui_button_variant)variant,
                                   .size = CUI_CONTROL_MEDIUM,
                                   .design_size = (cui_design_size)node->size,
                                   .rounding = (cui_button_rounding)node->rounding,
@@ -12169,28 +12214,24 @@ static cui_button_options bridge_button_options(cui_bridge_app *app, cui_bridge_
         options.custom_cursor = true;
         options.cursor = (cui_cursor)(node->control_cursor - 1);
     }
-    if (node->custom_hover) {
+    if (node->custom_hover && variant != CUI_BRIDGE_BUTTON_GHOST) {
         cui_theme_button_kind kind =
-            node->variant == CUI_BRIDGE_BUTTON_SECONDARY ? CUI_THEME_BUTTON_SECONDARY
-            : node->variant == CUI_BRIDGE_BUTTON_OUTLINE ? CUI_THEME_BUTTON_DEFAULT
-                                                         : CUI_THEME_BUTTON_PRIMARY;
+            variant == CUI_BRIDGE_BUTTON_SECONDARY ? CUI_THEME_BUTTON_SECONDARY
+            : variant == CUI_BRIDGE_BUTTON_OUTLINE ? CUI_THEME_BUTTON_DEFAULT
+                                                   : CUI_THEME_BUTTON_PRIMARY;
         options.custom_colors = true;
         options.colors = app->theme.buttons[kind];
-        if (node->variant == CUI_BRIDGE_BUTTON_OUTLINE)
+        if (variant == CUI_BRIDGE_BUTTON_OUTLINE)
             options.colors.outline_hover = node->hover;
         else
             options.colors.hover = node->hover;
     }
     return options;
 }
-static void bridge_button_paint_layer(void *user, const cui_button_style_info *info,
-                                      const cui_button_surface_paint *current,
+static void bridge_button_paint_patch(const cui_bridge_button_paint_v1 *layer,
                                       cui_button_surface_patch *out) {
-    (void)current;
-    const bridge_button_paints *paint = user;
-    const cui_bridge_button_paint_v1 *layer = &paint->layers[info->phase];
     unsigned fields = layer->fields;
-    out->fields = fields;
+    out->fields |= fields;
     cui_box *root = &out->value.paint.root;
     if (fields & CUI_BUTTON_PAINT_BACKGROUND)
         root->background = bridge_rgba_color(layer->background_rgba);
@@ -12202,6 +12243,8 @@ static void bridge_button_paint_layer(void *user, const cui_button_style_info *i
         root->radius = layer->radius;
         /* Reset previous explicit corners for a uniform radius. */
         out->fields |= CUI_BUTTON_PAINT_CORNERS;
+        root->custom_corners = false;
+        root->corner_radii = (cui_corner_radii){0};
     }
     if (fields & CUI_BUTTON_PAINT_CORNERS) {
         root->custom_corners = true;
@@ -12216,20 +12259,28 @@ static void bridge_button_paint_layer(void *user, const cui_button_style_info *i
             out->value.shadows[i] = bridge_shadow_layer(layer->shadows[i]);
     }
 }
-static cui_button_surface_styles bridge_button_styles(bridge_button_paints *paint) {
-    uint32_t mask = paint ? paint->mask : 0;
+static void bridge_button_paint_layer(void *user, const cui_button_style_info *info,
+                                      const cui_button_surface_paint *current,
+                                      cui_button_surface_patch *out) {
+    (void)current;
+    const bridge_button_paints *paint = user;
+    bridge_button_paint_patch(&paint->layers[info->phase], out);
+}
+static cui_button_surface_styles bridge_button_styles(uint32_t mask, cui_button_surface_fn paint,
+                                                      void *user) {
     return (cui_button_surface_styles){
-        .instance = mask & (1u << CUI_BUTTON_STYLE_INSTANCE) ? bridge_button_paint_layer : NULL,
-        .hovered = mask & (1u << CUI_BUTTON_STYLE_HOVER) ? bridge_button_paint_layer : NULL,
-        .active = mask & (1u << CUI_BUTTON_STYLE_ACTIVE) ? bridge_button_paint_layer : NULL,
-        .selected = mask & (1u << CUI_BUTTON_STYLE_SELECTED) ? bridge_button_paint_layer : NULL,
-        .disabled = mask & (1u << CUI_BUTTON_STYLE_DISABLED) ? bridge_button_paint_layer : NULL,
-        .focused = mask & (1u << CUI_BUTTON_STYLE_FOCUS) ? bridge_button_paint_layer : NULL,
-        .user = paint};
+        .instance = mask & (1u << CUI_BUTTON_STYLE_INSTANCE) ? paint : NULL,
+        .hovered = mask & (1u << CUI_BUTTON_STYLE_HOVER) ? paint : NULL,
+        .active = mask & (1u << CUI_BUTTON_STYLE_ACTIVE) ? paint : NULL,
+        .selected = mask & (1u << CUI_BUTTON_STYLE_SELECTED) ? paint : NULL,
+        .disabled = mask & (1u << CUI_BUTTON_STYLE_DISABLED) ? paint : NULL,
+        .focused = mask & (1u << CUI_BUTTON_STYLE_FOCUS) ? paint : NULL,
+        .user = user};
 }
 static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node,
                                  cui_size size, bool disabled, const cui_dialog_frame *dialog) {
-    cui_button_options options = bridge_button_options(app, node, size.width, disabled);
+    cui_button_options options =
+        bridge_button_options(app, node, node->variant, size.width, disabled);
     options.height = size.height;
     bridge_click_binding binding = {.app = app, .slot = slot};
     if (dialog && node->dialog_action) {
@@ -12251,16 +12302,20 @@ static void bridge_render_button(cui_bridge_app *app, uint32_t slot, cui_bridge_
     if (binding.dialog_action) {
         cui_dialog_action_kind kind = (cui_dialog_action_kind)(binding.dialog_action - 1);
         if (node->button_paints)
-            (void)cui_dialog_action_surface_v1(app->ui, dialog, &app->theme, node->id, label, kind,
-                                               options, bridge_button_styles(node->button_paints),
-                                               focus_mode, NULL);
+            (void)cui_dialog_action_surface_v1(
+                app->ui, dialog, &app->theme, node->id, label, kind, options,
+                bridge_button_styles(node->button_paints->mask, bridge_button_paint_layer,
+                                     node->button_paints),
+                focus_mode, NULL);
         else
             (void)cui_dialog_action_focus_v1(app->ui, dialog, &app->theme, node->id, label, kind,
                                              options, focus_mode);
     } else if (node->button_paints)
         (void)cui_button_surface_focus_ex(app->ui, node->id, &app->theme, label, options,
-                                          bridge_button_styles(node->button_paints), focus_mode,
-                                          NULL);
+                                          bridge_button_styles(node->button_paints->mask,
+                                                               bridge_button_paint_layer,
+                                                               node->button_paints),
+                                          focus_mode, NULL);
     else
         (void)cui_button_focus_ex(app->ui, node->id, &app->theme, label, options, focus_mode);
 }
@@ -12330,29 +12385,56 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
     ++app->event_count;
 }
 
+typedef struct {
+    const bridge_button_paints *shared, *local;
+} bridge_button_group_paint;
+
+static void bridge_button_group_paint_layer(void *user, const cui_button_style_info *info,
+                                            const cui_button_surface_paint *current,
+                                            cui_button_surface_patch *out) {
+    (void)current;
+    const bridge_button_group_paint *paint = user;
+    uint32_t bit = 1u << info->phase;
+    if (paint->shared && (paint->shared->mask & bit))
+        bridge_button_paint_patch(&paint->shared->layers[info->phase], out);
+    if (paint->local && (paint->local->mask & bit))
+        bridge_button_paint_patch(&paint->local->layers[info->phase], out);
+}
+
 static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
     cui_button_group_surface_workspace *workspace = app->button_group_workspace;
     bridge_button_group_frame frame = {.group = group};
     bridge_button_group_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
-    bool styled = false;
+    bridge_button_group_paint paints[CUI_BUTTON_GROUP_MAX_ITEMS];
+    uint32_t flags = group->button_group_style_flags;
+    bool override_variant = (flags & CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1) != 0;
+    uint32_t shared_mask = group->button_paints ? group->button_paints->mask : 0;
+    bool styled = shared_mask != 0;
     for (uint32_t slot = group->first_child; slot; slot = app->nodes[slot].next_sibling) {
         cui_bridge_node_record *child = &app->nodes[slot];
         size_t index = frame.count++;
         frame.slots[index] = slot;
         frame.selected[index] = child->checked;
         bindings[index] = (bridge_button_group_click_binding){&frame, index};
-        cui_button_options options = bridge_button_options(app, child, 0, child->disabled);
+        cui_bridge_button_variant variant = override_variant ? group->variant : child->variant;
+        cui_button_options options = bridge_button_options(app, child, variant, 0, child->disabled);
         options.on_click_event = bridge_button_group_click;
         options.action_user = &bindings[index];
         workspace->group.items[index] = (cui_button_group_styled_item){
             .id = child->id, .label = cui_string(child->text), .options = options};
-        workspace->styles[index] = bridge_button_styles(child->button_paints);
-        styled |= child->button_paints != NULL;
+        paints[index] = (bridge_button_group_paint){group->button_paints, child->button_paints};
+        uint32_t local_mask = child->button_paints ? child->button_paints->mask : 0;
+        workspace->styles[index] = bridge_button_styles(
+            shared_mask | local_mask, bridge_button_group_paint_layer, &paints[index]);
+        styled |= local_mask != 0;
     }
     cui_button_group_style_options options = {
         .behavior = {.disabled = group->disabled,
                      .vertical = group->button_group_vertical,
-                     .accessibility_label = cui_string(group->text)}};
+                     .accessibility_label = cui_string(group->text)},
+        .compact = (flags & CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1) != 0,
+        .outline = (flags & CUI_BRIDGE_BUTTON_GROUP_OUTLINE_V1) != 0,
+        .design_size = (cui_design_size)group->size};
     if (!cui_button_group_surface_ex(app->ui, group->id, &app->theme, workspace->group.items,
                                      frame.selected, frame.count, styled ? workspace->styles : NULL,
                                      workspace, options,

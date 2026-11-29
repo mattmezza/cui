@@ -179,6 +179,63 @@ for vertical joins. The group supports up to 256 children and uses a
 single workspace per app, allocated when its first group is created.
 Python, JavaScript, TypeScript, Go and Rust also expose these groups.
 
+## Share segment styles in retained C
+
+Set a common design size and Button variant when every segment belongs to
+the same visual control. A named size overrides each segment's size. Use
+`CUI_BRIDGE_SIZE_INHERIT` to keep individual sizes. The variant override
+is explicit, and Compact and Outline are the same options as on the
+immediate Styled group. Passing NULL restores each child's own size and
+variant. The group's axis and focus treatment have separate settings.
+
+```c
+const cui_bridge_button_group_style_v1 style = {
+    .struct_size = sizeof style,
+    .schema_version = 1,
+    .flags = CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1,
+    .variant = CUI_BRIDGE_BUTTON_OUTLINE,
+    .design_size = CUI_BRIDGE_SIZE_MD,
+};
+cui_bridge_status status = cui_bridge_button_group_set_style_v1(app, group, &style);
+const cui_bridge_button_paint_v1 selected = {
+    .struct_size = sizeof selected,
+    .schema_version = 1,
+    .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1,
+    .background_rgba = 0x244980ff,
+    .foreground_rgba = 0xffffffff,
+};
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_button_group_set_paint_v1(
+        app, group, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &selected);
+```
+
+For each phase, the group contributes the default fields. A Button's
+own patch in that same phase overrides the fields it supplies. A local
+radius can replace the group's corners, and a local empty shadow list
+clears the group's shadow layers. Join masks still keep internal corners
+square. The ordinary Button phase order still applies, including replay
+of Instance fields for Selected and Disabled. Use Selected paint for
+colors that should vary with selection. Clear an individual phase by
+passing NULL for that phase. The setters copy their inputs and apply
+to Buttons added later. A shared Ghost variant uses its normal hover
+paint. Use a Hover phase patch to customize it. [Button phase order](BUTTON_STYLES.md)
+
+Probe `CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1` in
+`cui_bridge_button_group_versions()` when using an installed provider.
+The runnable C schedule example gives Day and Week a shared size and
+selected foreground, lets Week override its selected fill, and updates the
+summary from the same copied Change event.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_button_group_style_example
+./build/bridge_button_group_style_example
+```
+
+Add `--native /path/to/font.ttf` to launch the example with an SDL-enabled
+build. The shared setters are available to C callers. Existing language
+builders can continue to style each child. [C schedule](../bindings/bridge/examples/button_group_style.c)
+
 ## Retained single and multiple selection in C
 
 Use `cui_bridge_button_group_set_selection_v1` to set the mode and the initial

@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node group, day, week, summary;
+} schedule_view;
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key, const char *label) {
+    cui_bridge_node node;
+    require(cui_bridge_node_create(app, parent, kind, key, &node));
+    if (label)
+        require(cui_bridge_set_text(app, node, label));
+    return node;
+}
+
+static void build(schedule_view *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    (void)add(app, root, CUI_BRIDGE_LABEL, "heading", "Team schedule");
+    view->group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range", "Schedule range");
+    const cui_bridge_button_group_style_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .flags = CUI_BRIDGE_BUTTON_GROUP_OVERRIDE_VARIANT_V1,
+        .variant = CUI_BRIDGE_BUTTON_OUTLINE,
+        .design_size = CUI_BRIDGE_SIZE_MD,
+    };
+    require(cui_bridge_button_group_set_style_v1(app, view->group, &style));
+    require(cui_bridge_button_group_configure_v1(app, view->group, 0,
+                                                 CUI_BRIDGE_BUTTON_FOCUS_VARIANT_V1));
+
+    cui_bridge_button_paint_v1 selected = {
+        .struct_size = sizeof selected,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_FOREGROUND_V1,
+        .background_rgba = 0x244980ff,
+        .foreground_rgba = 0xffffffff,
+    };
+    require(cui_bridge_button_group_set_paint_v1(app, view->group,
+                                                 CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1, &selected));
+    view->day = add(app, view->group, CUI_BRIDGE_BUTTON, "day", "Day");
+    view->week = add(app, view->group, CUI_BRIDGE_BUTTON, "week", "Week");
+    const cui_bridge_button_paint_v1 week_accent = {
+        .struct_size = sizeof week_accent,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1,
+        .background_rgba = 0x7053a1ff,
+    };
+    require(cui_bridge_button_set_paint_v1(app, view->week, CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1,
+                                           &week_accent));
+    require(cui_bridge_button_group_set_selection_v1(
+        app, view->group, CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1, &view->day, 1));
+    view->summary = add(app, root, CUI_BRIDGE_LABEL, "summary", "Today: Design review at 10:00");
+}
+
+static cui_bridge_status after_frame(void *user) {
+    schedule_view *view = user;
+    cui_bridge_button_group_notification_v1 event;
+    cui_bridge_node selected[2];
+    char text[64];
+    uint32_t required, count;
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_button_group_notification_v1(
+                view->app, sizeof event, 0, &event, text, sizeof text, &required, selected, 2,
+                &count)) == CUI_BRIDGE_OK) {
+        /* The selected range is the only driver of the visible schedule. */
+        if (event.change.mode != CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 || count != 1 ||
+            event.notification.node.slot != view->group.slot ||
+            event.notification.node.generation != view->group.generation)
+            continue;
+        status = cui_bridge_set_text(view->app, view->summary,
+                                     selected[0].slot == view->week.slot
+                                         ? "This week: Design review and Friday demo"
+                                         : "Today: Design review at 10:00");
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+int main(int argc, char **argv) {
+    const char *font = argc == 3 && !strcmp(argv[1], "--native") ? argv[2] : NULL;
+    if (argc != 1 && !font) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    if (!(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1))
+        require(CUI_BRIDGE_BACKEND_UNAVAILABLE);
+    const cui_bridge_options options = {
+        .struct_size = sizeof options,
+        .abi_version = CUI_BRIDGE_ABI_VERSION,
+        .backend = font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+        .title_utf8 = "Team schedule",
+        .font_path_utf8 = font,
+        .width = 480,
+        .height = 240,
+    };
+    cui_bridge_status status;
+    schedule_view view = {.app = cui_bridge_create(&options, &status)};
+    require(status);
+    build(&view);
+    if (font) {
+        status = cui_bridge_run(view.app, after_frame, &view);
+    } else {
+        require(cui_bridge_step(view.app, .016f));
+        cui_bridge_rect hit;
+        require(cui_bridge_node_bounds(view.app, view.week, &hit));
+        float x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
+        require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_DOWN, x, y));
+        require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_UP, x, y));
+        require(cui_bridge_step(view.app, .016f));
+        require(after_frame(&view));
+        char text[64];
+        uint32_t required;
+        status = cui_bridge_get_text(view.app, view.summary, text, sizeof text, &required);
+        if (status == CUI_BRIDGE_OK && strcmp(text, "This week: Design review and Friday demo"))
+            status = CUI_BRIDGE_INVALID_STATE;
+    }
+    if (status != CUI_BRIDGE_CLOSED) {
+        cui_bridge_destroy(view.app);
+        require(status);
+    }
+    return EXIT_SUCCESS;
+}

@@ -121,7 +121,14 @@
           "symbols": ["cui_button_group_focus_ex"],
           "note": "Synchronous controlled ButtonGroup requests use immediate C. Retained C and all five language builders offer joined action, single selection and multiple selection groups with committed changes. All five builders support focus on standalone Buttons. All five language builders can dispatch a typed named Footer activation."
         },
-        "The portable retained control cursor override is available in C. The language builders omit the setter."
+        "The portable retained control cursor override is available in C. The language builders omit the setter.",
+        {
+          "header": "include/cui/cui_bridge.h",
+          "languages": ["python", "javascript", "typescript", "go", "rust"],
+          "types": ["cui_bridge_button_group_style_v1"],
+          "symbols": ["cui_bridge_button_group_set_style_v1", "cui_bridge_button_group_set_paint_v1"],
+          "note": "Shared retained ButtonGroup segment defaults and phase paint are available in C. All five existing builders still support per-child phase paint and selection."
+        }
       ]
     },
     {

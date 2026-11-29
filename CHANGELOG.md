@@ -8,6 +8,8 @@
 - Immediate and retained C Sheets support panel and backdrop styling, with
   optional layers from the shared shadow API. The WASM gallery demonstrates
   tinted and clear backdrops.
+- Retained C Sheets can keep actions in a fixed Footer Row while form fields
+  scroll. The workspace drawer example and the WASM gallery show Apply actions.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

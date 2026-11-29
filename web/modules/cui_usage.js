@@ -34,6 +34,10 @@ if (cui_sheet_begin_v1(ui, &theme, &sheet, cui_string("Workspace settings"),
                        cui_string("Review view preferences."), options, style)) {
 ${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
                  cui_string("Automatic updates"), &updates, false);
+    cui_surface_footer_begin(ui, &theme);
+    if (cui_button(ui, cui_id_from(ui, "apply"), &theme,
+                   cui_string("Apply changes"), false))
+        cui_surface_close(ui, &sheet, CUI_SURFACE_ACCEPTED);
     cui_surface_end(ui);
 }`;
 }

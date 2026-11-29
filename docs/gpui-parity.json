@@ -8760,11 +8760,24 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, pinned footer composition, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop. Nonmodal input handoff, per-edge insets, named retained footer composition, Root integration details, focus reveal and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, fixed footer composition in immediate and retained C, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop. Nonmodal input handoff, per-edge insets, dedicated retained header composition, Root integration details, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "fixed retained C footer actions",
+          "status": "tested",
+          "evidence": [
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "bindings/bridge/examples/sheet_drawer.c",
+            "tests/web/test_browser.py",
+            "docs/SURFACES.md"
+          ],
+          "limitations": [
+            "One optional Footer Row uses normal retained node limits. Child activations and the Sheet Close keep their usual paths. Dedicated language-builder helpers remain open."
+          ]
+        },
         {
           "name": "C panel style, backdrop paint and shadows",
           "status": "tested",
@@ -8775,7 +8788,7 @@
             "docs/SURFACES.md"
           ],
           "limitations": [
-            "Immediate and retained C support scalar panel and backdrop overrides. Transparent paint preserves modal input. Nonmodal behavior, named retained footer and language builders remain open."
+            "Immediate and retained C support scalar panel and backdrop overrides. Transparent paint preserves modal input. Nonmodal behavior and language builders remain open."
           ]
         },
         {

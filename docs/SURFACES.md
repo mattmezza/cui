@@ -106,8 +106,33 @@ queued result has the usual `CUI_BRIDGE_SURFACE_*` value. The extended options
 are available in retained C. The five language builders support their
 existing default Sheet and queued Close result.
 
+#### Keep Sheet actions visible while the body scrolls
+
+Create one optional Footer Row and parent the action controls to it. Keep
+form fields and other scrolling content as direct Sheet children. The Footer
+is submitted after the body and sits at the bottom of the panel regardless of
+creation order. An empty Footer takes no layout space.
+
+```c
+cui_bridge_node footer, apply;
+cui_bridge_status status =
+    cui_bridge_sheet_footer_create_v1(app, sheet, "actions", &footer);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON, "apply", &apply);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, apply, "Apply changes");
+```
+
+The Button queues its ordinary Click under its own handle. Handle it after
+`cui_bridge_step`, validate or save the draft, and request close if appropriate.
+With motion enabled, the Sheet queues its own Close when the exit completes.
+Remove the Footer with `cui_bridge_node_remove` to remove its descendants.
+The Footer uses ordinary retained node limits and is currently exposed in C.
+In immediate C, call `cui_surface_footer_begin` once after submitting the body,
+then submit actions and end the Surface.
+
 The [workspace drawer](../bindings/bridge/examples/sheet_drawer.c) opens from
-a Button and saves a checkbox preference through an Apply action. Build and
+a Button and saves a checkbox preference through a fixed Apply action. Build and
 run its headless interaction check from the repository root.
 
 ```sh

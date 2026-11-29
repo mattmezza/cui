@@ -2978,6 +2978,16 @@ static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, po
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
 static int surface_variant, sheet_appearance, alert_attempts;
 static bool dialog_updates = true, popover_updates;
+static const char *const sheet_preferences[] = {
+    "Automatic updates",       "Compact navigation",       "Show project descriptions",
+    "Restore open tabs",       "Confirm before archiving", "Highlight unread activity",
+    "Show timestamps",         "Include completed tasks",  "Show workspace members",
+    "Notify on new comments",  "Notify on assignments",    "Notify on mentions",
+    "Group notifications",     "Enable weekly digest",     "Show keyboard hints",
+    "Remember last workspace",
+};
+enum { SHEET_PREFERENCE_COUNT = sizeof sheet_preferences / sizeof sheet_preferences[0] };
+static bool sheet_saved[SHEET_PREFERENCE_COUNT] = {true}, sheet_draft[SHEET_PREFERENCE_COUNT];
 static bool popover_previews;
 static bool dialog_long_body;
 static cui_popover_position gallery_popover_position;
@@ -7359,8 +7369,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 50: {
         cui_id trigger = cui_id_from(ui, "sheet-trigger");
-        if (cui_button(ui, trigger, &t, cui_string("Open settings sheet"), disabled))
+        if (cui_button(ui, trigger, &t, cui_string("Open settings sheet"), disabled)) {
+            memcpy(sheet_draft, sheet_saved, sizeof sheet_draft);
             cui_surface_open(ui, &sheet_surface, trigger);
+        }
         cui_sheet_edge edge =
             surface_variant >= CUI_SHEET_LEFT && surface_variant <= CUI_SHEET_BOTTOM
                 ? (cui_sheet_edge)surface_variant
@@ -7393,14 +7405,21 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             style.fields = CUI_SHEET_STYLE_BACKDROP_V1;
         }
         if (cui_sheet_begin_v1(ui, &t, &sheet_surface, cui_string("Workspace settings"),
-                               cui_string("The same composed surface supports all four edges."),
-                               options, style)) {
+                               (cui_str){0}, options, style)) {
             if (sheet_appearance == 1)
                 (void)cui_element_set_shadow_preset(ui, sheet_surface.overlay.id, CUI_SHADOW_XL,
                                                     (cui_corner_radii){18, 18, 18, 18});
-            cui_checkbox(ui, cui_id_from(ui, "sheet-updates"), &t, cui_string("Automatic updates"),
-                         &dialog_updates, false);
-            cui_label(ui, &t, cui_string("Escape or Close restores focus to the trigger."));
+            for (size_t i = 0; i < SHEET_PREFERENCE_COUNT; ++i) {
+                cui_str label = cui_string(sheet_preferences[i]);
+                cui_checkbox(ui, cui_id_from(ui, sheet_preferences[i]), &t, label, &sheet_draft[i],
+                             false);
+            }
+            cui_surface_footer_begin(ui, &t);
+            if (cui_button(ui, cui_id_from(ui, "sheet-apply"), &t, cui_string("Apply changes"),
+                           false)) {
+                memcpy(sheet_saved, sheet_draft, sizeof sheet_saved);
+                cui_surface_close(ui, &sheet_surface, CUI_SURFACE_ACCEPTED);
+            }
             cui_surface_end(ui);
         }
         break;

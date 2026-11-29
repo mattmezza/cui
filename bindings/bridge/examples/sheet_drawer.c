@@ -117,7 +117,9 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_target_box_shadows_v1(app, w.sheet, sizeof panel, &panel, sizeof shadow,
                                                  &shadow));
     w.setting = add(app, w.sheet, CUI_BRIDGE_CHECKBOX, "compact", "Use compact view");
-    w.apply = add(app, w.sheet, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
+    cui_bridge_node footer;
+    require(cui_bridge_sheet_footer_create_v1(app, w.sheet, "actions", &footer));
+    w.apply = add(app, footer, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
 
     if (font) {
         require(cui_bridge_run(app, after_step, &w));

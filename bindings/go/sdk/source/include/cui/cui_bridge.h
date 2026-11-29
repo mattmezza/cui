@@ -2487,6 +2487,14 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *, cui_bridge_node,
                                                                uint32_t style_size,
                                                                const cui_bridge_sheet_style_v1 *);
+/* Create the Sheet's one fixed-footer Row. Other direct children remain in
+ * the scrolling body. The empty Row reserves no space. Use ordinary retained
+ * children and removal. A footer Button queues Click and the app can request
+ * close after validating it. The Sheet queues its usual completed Close. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *,
+                                                                   cui_bridge_node sheet,
+                                                                   const char *key_utf8,
+                                                                   cui_bridge_node *out_footer);
 /* Positions name the Popover's own anchor. Top opens below its trigger,
  * Bottom above, LeftCenter to the right, and RightCenter to the left. */
 typedef enum {

@@ -854,6 +854,35 @@ def verify_sheet_appearance(browser, url):
         assert page.locator('#accessible [role=dialog]').get_attribute('aria-modal') == 'true'
         assert 'CUI_SHEET_STYLE_BACKDROP_V1' in page.locator('#snippet').inner_text()
         assert 'CUI_SHADOW_XL' not in page.locator('#snippet').inner_text()
+        assert 'cui_surface_footer_begin' in page.locator('#snippet').inner_text()
+        semantic_bounds = '''(name) => {
+            const e=cuiGallery.exports, decoder=new TextDecoder();
+            for(let i=0;i<e.gallery_semantic_count();i++){
+                const label=decoder.decode(new Uint8Array(e.memory.buffer,
+                    e.gallery_semantic_name(i),e.gallery_semantic_length(i)));
+                if(label===name)
+                    return [1,2,3,4].map(field=>e.gallery_semantic(i,field));
+            }
+            return null;
+        }'''
+        setting_name = 'Show timestamps'
+        action_name = 'Apply changes'
+        setting_before = page.evaluate(semantic_bounds, setting_name)
+        action_before = page.evaluate(semantic_bounds, action_name)
+        assert setting_before and action_before and setting_before[1] < action_before[1]
+        box = canvas.bounding_box()
+        page.mouse.move(box['x'] + setting_before[0] + 12, box['y'] + setting_before[1] + 10)
+        page.mouse.wheel(0, 128)
+        page.wait_for_function(
+            f'([name,y])=>({semantic_bounds})(name)?.[1]<y',
+            arg=[setting_name, setting_before[1]])
+        assert page.evaluate(semantic_bounds, action_name) == action_before
+        page.mouse.click(box['x'] + action_before[0] + action_before[2] / 2,
+                         box['y'] + action_before[1] + action_before[3] / 2)
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
+        page.locator('#accessible').get_by_role('button', name='Open settings sheet').evaluate(
+            'element=>element.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===1')
         box = canvas.bounding_box()
         page.mouse.click(box['x'] + 12, box['y'] + box['height'] / 2)
         page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
@@ -873,7 +902,7 @@ def main():
     parser.add_argument('--pagination-only', action='store_true', help='Run focused Pagination checks only')
     parser.add_argument('--disclosure-only', action='store_true',
                         help='Run the focused disclosure accessibility checks only')
-    parser.add_argument('--sheet-only', action='store_true', help='Run focused Sheet paint checks only')
+    parser.add_argument('--sheet-only', action='store_true', help='Run focused Sheet checks only')
     args = parser.parse_args()
     if not args.disclosure_only:
         subprocess.run([sys.executable, str(Path(__file__).with_name('test_snippets.py'))], check=True)

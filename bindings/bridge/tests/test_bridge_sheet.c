@@ -5,6 +5,7 @@
 #include "cui/cui_bridge.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 
 static cui_bridge_rect bounds(cui_bridge_app *app, cui_bridge_node handle) {
     cui_bridge_rect rect;
@@ -41,6 +42,98 @@ static void drag_sheet_edge(cui_bridge_app *app) {
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 300, 300) == CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, 300, 300) == CUI_BRIDGE_OK);
     assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+}
+
+static void footer_click(cui_bridge_app *app, cui_bridge_rect rect) {
+    float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+}
+
+static void fixed_footer(const cui_bridge_options *options) {
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, sheet, footer, apply, first = {0};
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_SHEET, "settings", &sheet) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, sheet, "View preferences") == CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_footer_create_v1(app, root, "footer", &footer) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "footer", NULL) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "footer", &footer) == CUI_BRIDGE_OK);
+    cui_bridge_node unchanged = root;
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "other-footer", &unchanged) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(unchanged.slot == root.slot && unchanged.generation == root.generation);
+    assert(cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON, "apply", &apply) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, apply, "Apply changes") == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 20; ++i) {
+        char key[16];
+        snprintf(key, sizeof key, "setting-%u", i);
+        cui_bridge_node item;
+        assert(cui_bridge_node_create(app, sheet, CUI_BRIDGE_BUTTON, key, &item) == CUI_BRIDGE_OK);
+        assert(cui_bridge_set_text(app, item, "Preference") == CUI_BRIDGE_OK);
+        if (i == 0)
+            first = item;
+    }
+    const cui_bridge_sheet_config_v1 config = {
+        .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 250, .animation_seconds = .25f};
+    assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);
+    open_sheet(app, sheet, 1);
+    assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_rect body_before = bounds(app, first), action_before = bounds(app, apply);
+    assert(action_before.y > body_before.y + body_before.height);
+    assert(action_before.y + action_before.height <= options->height);
+    assert(cui_bridge_queue_scroll(app, body_before.x + 10, body_before.y + 10, 0, -2) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(bounds(app, first).y < body_before.y);
+    cui_bridge_rect action_after = bounds(app, apply);
+    assert(action_after.x == action_before.x && action_after.y == action_before.y);
+    cui_bridge_event event;
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    footer_click(app, action_after);
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
+           event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == apply.slot &&
+           event.node.generation == apply.generation);
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    expect_open(app, sheet, 1);
+    open_sheet(app, sheet, 0);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    expect_open(app, sheet, 1);
+    footer_click(app, bounds(app, apply));
+    status = cui_bridge_poll_event(app, &event);
+    if (status == CUI_BRIDGE_OK)
+        fprintf(stderr, "Unexpected event %d from slot %u during exit (Apply slot %u)\n",
+                (int)event.type, event.node.slot, apply.slot);
+    assert(status == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK);
+    expect_open(app, sheet, 1);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_SPACE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK);
+    expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);
+
+    open_sheet(app, sheet, 1);
+    assert(cui_bridge_step(app, .25f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, apply, "Removed action") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_sheet_footer_create_v1(app, sheet, "replacement", &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    expect_open(app, sheet, 1);
+    assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
 }
 
 int main(void) {
@@ -254,4 +347,5 @@ int main(void) {
     assert(cui_bridge_poll_event(app, &event) == CUI_BRIDGE_OK &&
            event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == background.slot);
     cui_bridge_destroy(app);
+    fixed_footer(&options);
 }

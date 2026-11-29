@@ -1069,9 +1069,9 @@ In retained C, use `cui_bridge_set_design_size` on the Settings owner to size it
 
 **Interaction:** cui_surface_decision_fn may veto close; cui_surface_closed_fn and retained C's queued Close observe completion, including exit motion. take_result consumes the immediate result.
 
-**Usage:** Initialize the Sheet state, open from an action, and pair end only when begin succeeds. Use cui_sheet_begin_v1 to refine panel layout and backdrop paint in immediate C. In retained C, configure placement and motion with cui_bridge_sheet_configure_v1 while closed, and update appearance between steps with cui_bridge_sheet_set_style_v1. A transparent backdrop keeps the modal dismissal policy. Poll the completed Close through the existing extended event queue.
+**Usage:** Initialize the Sheet state, open from an action, and pair end only when begin succeeds. Use cui_sheet_begin_v1 for panel and backdrop styling and cui_surface_footer_begin for fixed actions. In retained C, configure placement and motion with cui_bridge_sheet_configure_v1 while closed, update appearance between steps with cui_bridge_sheet_set_style_v1, and put fixed actions under a Row created with cui_bridge_sheet_footer_create_v1. A transparent backdrop keeps the modal dismissal policy. Handle child activations separately from the completed Close in the existing extended event queue.
 
-API: `cui_surface_init`, `cui_surface_begin`, `cui_surface_end`, `cui_surface_take_result`, `cui_sheet_begin_v1`, `cui_bridge_sheet_configure_v1`, `cui_bridge_sheet_set_style_v1`. [Public header](../include/cui/cui_surface.h) · [guide](SURFACES.md#style-a-sheet-panel-and-backdrop).
+API: `cui_surface_init`, `cui_surface_begin`, `cui_surface_end`, `cui_surface_take_result`, `cui_sheet_begin_v1`, `cui_bridge_sheet_configure_v1`, `cui_bridge_sheet_set_style_v1`, `cui_surface_footer_begin`, `cui_bridge_sheet_footer_create_v1`. [Public header](../include/cui/cui_surface.h) · [guide](SURFACES.md#keep-sheet-actions-visible-while-the-body-scrolls).
 
 Additional includes: `cui/cui_surface_events.h` and `cui/cui_bridge.h`.
 

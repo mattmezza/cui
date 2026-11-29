@@ -2075,7 +2075,8 @@ enum {
 };
 enum {
     BRIDGE_TABLE_CAPTION = CUI_BRIDGE_TABLE_SECTION_FOOTER_V1 + 1,
-    BRIDGE_TABLE_LIVE_CELL_CONTENT = BRIDGE_TABLE_PART_BASE + BRIDGE_TABLE_CAPTION + 1
+    BRIDGE_TABLE_LIVE_CELL_CONTENT = BRIDGE_TABLE_PART_BASE + BRIDGE_TABLE_CAPTION + 1,
+    BRIDGE_SHEET_FOOTER
 };
 enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
 
@@ -2154,7 +2155,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         slot_tag >= BRIDGE_NOTIFICATION_ACTION && slot_tag <= BRIDGE_NOTIFICATION_ACTIONS;
     uint32_t notification_role = notification_child ? slot_tag - BRIDGE_NOTIFICATION_ACTION : 0;
     uint32_t attachment_role = slot_tag < BRIDGE_NOTIFICATION_ACTION ? slot_tag : 0;
-    bool notification_descendant = false, sidebar_descendant = false;
+    bool notification_descendant = false, sidebar_descendant = false,
+         sheet_footer_descendant = false;
     cui_bridge_node_record *p = NULL;
     if (root) {
         if (app->root ||
@@ -2316,6 +2318,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
                 return CUI_BRIDGE_INVALID_STATE; /* Notifications use the app-wide stack. */
             notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
             sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
+            sheet_footer_descendant |= app->nodes[ancestor].sheet_footer;
         }
         if (sidebar_descendant && kind != CUI_BRIDGE_ROW && kind != CUI_BRIDGE_COLUMN &&
             kind != CUI_BRIDGE_LABEL && kind != CUI_BRIDGE_ICON && kind != CUI_BRIDGE_AVATAR &&
@@ -2410,6 +2413,7 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
         .attachment_state = attachment_state,
         .carousel_slot_role = carousel_role,
         .dialog_slot_role = (uint8_t)dialog_role,
+        .sheet_footer = slot_tag == BRIDGE_SHEET_FOOTER,
         .notification_slot_role = (uint8_t)notification_role,
         .sidebar_slot_role = (uint8_t)sidebar_role,
         .table_part = (uint8_t)table_part,
@@ -2562,7 +2566,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     if (p)
         p->last_child = slot;
     if (notification_descendant || node->table_content || sidebar_role || sidebar_descendant ||
-        table_part || bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node))
+        table_part || node->sheet_footer || sheet_footer_descendant ||
+        bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node))
         cui_invalidate(app->ui);
     *out_node = (cui_bridge_node){slot, generation};
     return CUI_BRIDGE_OK;
@@ -2652,6 +2657,8 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
+    if (node->sheet_footer)
+        cui_invalidate(app->ui);
     if (node->popover || node->dialog ||
         (node->kind == CUI_BRIDGE_SHEET &&
          (node->sheet || node->sheet_style || node->part_shadows))) {
@@ -2700,7 +2707,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
     if (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_DOCK &&
         app->nodes[node->parent].dock && app->nodes[node->parent].dock->initialized)
         return CUI_BRIDGE_INVALID_STATE;
-    bool notification_descendant = false, sidebar_descendant = false;
+    bool notification_descendant = false, sidebar_descendant = false,
+         sheet_footer_descendant = false;
     for (uint32_t ancestor = node->parent; ancestor; ancestor = app->nodes[ancestor].parent) {
         if ((app->nodes[ancestor].kind == CUI_BRIDGE_QUESTIONNAIRE &&
              app->nodes[ancestor].questionnaire &&
@@ -2710,6 +2718,7 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
             return CUI_BRIDGE_INVALID_STATE;
         notification_descendant |= app->nodes[ancestor].notification_slot_role != 0;
         sidebar_descendant |= app->nodes[ancestor].sidebar_slot_role != 0;
+        sheet_footer_descendant |= app->nodes[ancestor].sheet_footer;
     }
     cui_bridge_node_record *sidebar = bridge_sidebar_item_owner(app, node);
     if (sidebar) {
@@ -2749,7 +2758,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         app->root = 0;
     if (node->attachment_role || node->carousel_slot_role || notification_descendant ||
         node->table_content || node->sidebar_slot_role || sidebar_descendant || node->table_part ||
-        bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node))
+        sheet_footer_descendant || bridge_static_table_row(app, node) ||
+        bridge_is_static_table_cell(app, node))
         cui_invalidate(app->ui);
     bridge_remove_subtree(app, handle.slot);
     return CUI_BRIDGE_OK;
@@ -5550,6 +5560,22 @@ cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *app, cui_bridge_
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_sheet_footer_create_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const char *key, cui_bridge_node *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SHEET)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+        if (app->nodes[child].sheet_footer)
+            return CUI_BRIDGE_INVALID_STATE;
+    return bridge_node_create(app, handle, CUI_BRIDGE_ROW, key, BRIDGE_SHEET_FOOTER, out);
+}
+
 _Static_assert(sizeof(cui_bridge_popover_config_v1) == 32 &&
                    offsetof(cui_bridge_popover_config_v1, reserved) == 28,
                "Popover config v1 wire layout");
@@ -6327,7 +6353,7 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         gap < 0 || gap > 4096)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->gap = gap;
-    if (node->table_content)
+    if (node->table_content || node->sheet_footer)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -11387,8 +11413,17 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
         size_t first_body_semantic = 0;
         if (node->popover_focus_pending)
             (void)cui_semantics(ui, &first_body_semantic);
-        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
-            bridge_render_node(app, child);
+        uint32_t footer = 0;
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling) {
+            if (app->nodes[child].sheet_footer)
+                footer = child;
+            else
+                bridge_render_node(app, child);
+        }
+        if (footer && app->nodes[footer].first_child) {
+            cui_surface_footer_begin(ui, &app->theme);
+            bridge_render_node(app, footer);
+        }
         if (node->popover_focus_pending) {
             (void)cui_core_focus_enter(ui, state->overlay.id, first_body_semantic);
             node->popover_focus_pending = false;

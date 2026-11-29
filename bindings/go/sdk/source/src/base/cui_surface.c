@@ -198,8 +198,12 @@ static void cui_surface_finish_close(cui_context *ui, cui_surface_state *s,
 static void cui_surface_block_input(cui_context *ui) {
     size_t count;
     cui_frame_events(ui, &count);
-    for (size_t i = 0; i < count; i++)
-        cui_consume_event(ui, i);
+    for (size_t i = 0; i < count; i++) {
+        /* Core may have routed a press to an action before the Sheet submits.
+         * An exiting Sheet rejects that activation as well as the input. */
+        (void)cui_cancel_event_activation(ui, i);
+        (void)cui_consume_event(ui, i);
+    }
 }
 void cui_surface_close_observed(cui_context *ui, cui_surface_state *s, cui_surface_result result,
                                 cui_dialog_close_evidence *out,

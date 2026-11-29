@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_carousel.h"
+#include "cui_carousel_observation_internal.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -130,7 +130,7 @@ size_t cui_carousel_navigation(const cui_carousel_state *s, bool next) {
     return CUI_CAROUSEL_NO_SELECTION;
 }
 static bool cui_carousel_select_internal(cui_carousel_state *s, size_t index, bool emit,
-                                         bool gesture) {
+                                         bool gesture, const cui_carousel_observation *observe) {
     if (!s)
         return false;
     if (s->runtime_looping && s->selected < s->count) {
@@ -160,7 +160,18 @@ static bool cui_carousel_select_internal(cui_carousel_state *s, size_t index, bo
     s->target = target;
     if (previous == index)
         return false;
-    if (emit && s->on_change)
+    if (observe) {
+        cui_carousel_selection_event event = observe->event;
+        event.previous_index = previous;
+        event.index = index;
+        if (s->geometry_ready) {
+            event.previous_id = previous < s->count ? s->items[previous].id : 0;
+            event.id = s->items[index].id;
+        }
+        if (s->on_change)
+            s->on_change(index, s->change_user);
+        observe->handler.fn(observe->handler.user, &event);
+    } else if (emit && s->on_change)
         s->on_change(index, s->change_user);
     return true;
 }
@@ -172,13 +183,31 @@ void cui_carousel_set_selected(cui_carousel_state *s, size_t index) {
         cui_carousel_stop(s);
         return;
     }
-    cui_carousel_select_internal(s, index < s->count ? index : s->count - 1, false, false);
+    cui_carousel_select_internal(s, index < s->count ? index : s->count - 1, false, false, NULL);
+}
+bool cui_carousel_select_input(cui_carousel_state *s, size_t index,
+                               const cui_carousel_observation *observe) {
+    return cui_carousel_select_internal(s, index, true, false, observe);
 }
 bool cui_carousel_select(cui_carousel_state *s, size_t index) {
-    return cui_carousel_select_internal(s, index, true, false);
+    return cui_carousel_select_input(s, index, NULL);
 }
 bool cui_carousel_step(cui_carousel_state *s, bool next) {
     return cui_carousel_select(s, cui_carousel_navigation(s, next));
+}
+bool cui_carousel_select_observe(cui_carousel_state *s, cui_id owner, size_t index,
+                                 cui_carousel_selection_handler handler) {
+    if (!owner || !handler.fn)
+        return cui_carousel_select(s, index);
+    cui_carousel_observation observe = {.handler = handler,
+                                        .event.cause = CUI_CAROUSEL_SELECTION_PROGRAMMATIC};
+    cui_component_event_init(&observe.event.metadata, CUI_COMPONENT_EVENT_CHANGE, owner,
+                             CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC);
+    return cui_carousel_select_input(s, index, &observe);
+}
+bool cui_carousel_step_observe(cui_carousel_state *s, cui_id owner, bool next,
+                               cui_carousel_selection_handler handler) {
+    return cui_carousel_select_observe(s, owner, cui_carousel_navigation(s, next), handler);
 }
 size_t cui_carousel_nearest(const cui_carousel_state *s, float offset) {
     if (!s || !s->geometry_ready || !s->count || !isfinite(offset))
@@ -240,7 +269,8 @@ bool cui_carousel_update_drag(cui_carousel_state *s, float x, float y) {
         s->offset = cui_carousel_clamp(s->offset, -s->maximum, 0);
     return true;
 }
-bool cui_carousel_finish_drag(cui_carousel_state *s) {
+bool cui_carousel_finish_drag_input(cui_carousel_state *s,
+                                    const cui_carousel_observation *observe) {
     if (!s)
         return false;
     if (!s->dragging) {
@@ -254,7 +284,10 @@ bool cui_carousel_finish_drag(cui_carousel_state *s) {
         else if (s->gesture_index + 1 == s->count && s->gesture_delta < 0)
             index = 0;
     }
-    return cui_carousel_select_internal(s, index, true, true);
+    return cui_carousel_select_internal(s, index, true, true, observe);
+}
+bool cui_carousel_finish_drag(cui_carousel_state *s) {
+    return cui_carousel_finish_drag_input(s, NULL);
 }
 void cui_carousel_cancel(cui_carousel_state *s) {
     if (!s)
@@ -266,7 +299,8 @@ void cui_carousel_cancel(cui_carousel_state *s) {
     s->scroll_axis = CUI_ORIENTATION_UNSPECIFIED;
     s->target = cui_carousel_snap(s, s->selected);
 }
-bool cui_carousel_wheel(cui_carousel_state *s, float delta, double now) {
+bool cui_carousel_wheel_input(cui_carousel_state *s, float delta, double now,
+                              const cui_carousel_observation *observe) {
     if (!s || !isfinite(delta) || !isfinite(now) || delta == 0)
         return false;
     bool burst = s->scroll_seen && now >= s->last_scroll && now - s->last_scroll < .028;
@@ -274,20 +308,24 @@ bool cui_carousel_wheel(cui_carousel_state *s, float delta, double now) {
         s->last_scroll = now;
         return s->wheel_owned;
     }
-    s->wheel_owned = cui_carousel_step(s, delta < 0);
+    s->wheel_owned = cui_carousel_select_input(s, cui_carousel_navigation(s, delta < 0), observe);
     s->last_scroll = now;
     s->scroll_seen = true;
     return s->wheel_owned;
 }
-static bool cui_carousel_scroll_impl(cui_carousel_state *s, float dx, float dy,
-                                     cui_scroll_phase phase, double now, bool contact) {
+bool cui_carousel_wheel(cui_carousel_state *s, float delta, double now) {
+    return cui_carousel_wheel_input(s, delta, now, NULL);
+}
+bool cui_carousel_scroll_input(cui_carousel_state *s, float dx, float dy, cui_scroll_phase phase,
+                               double now, bool contact, const cui_carousel_observation *input,
+                               const cui_carousel_observation *settle) {
     if (!s || !isfinite(dx) || !isfinite(dy) || !isfinite(now) || phase < CUI_SCROLL_PHASE_NONE ||
         phase > CUI_SCROLL_PHASE_CANCELLED || s->count < 2 || !s->geometry_ready)
         return false;
     if (!contact && s->scroll_seen && now - s->last_scroll >= .028) {
         if (s->scrolling) {
             s->dragging = true;
-            cui_carousel_finish_drag(s);
+            cui_carousel_finish_drag_input(s, settle);
         }
         s->scroll_deferred = false;
         s->scroll_axis = CUI_ORIENTATION_UNSPECIFIED;
@@ -295,7 +333,7 @@ static bool cui_carousel_scroll_impl(cui_carousel_state *s, float dx, float dy,
     if (phase == CUI_SCROLL_PHASE_STARTED) {
         if (s->scrolling) {
             s->dragging = true;
-            cui_carousel_finish_drag(s);
+            cui_carousel_finish_drag_input(s, settle);
         }
         s->scroll_deferred = false;
         s->scroll_axis = CUI_ORIENTATION_UNSPECIFIED;
@@ -309,7 +347,7 @@ static bool cui_carousel_scroll_impl(cui_carousel_state *s, float dx, float dy,
                 cui_carousel_cancel(s);
             else {
                 s->dragging = true;
-                cui_carousel_finish_drag(s);
+                cui_carousel_finish_drag_input(s, input);
             }
         }
         s->scroll_contact = false;
@@ -357,13 +395,14 @@ static bool cui_carousel_scroll_impl(cui_carousel_state *s, float dx, float dy,
 }
 bool cui_carousel_scroll(cui_carousel_state *s, float dx, float dy, cui_scroll_phase phase,
                          double now) {
-    return cui_carousel_scroll_impl(s, dx, dy, phase, now, false);
+    return cui_carousel_scroll_input(s, dx, dy, phase, now, false, NULL, NULL);
 }
 bool cui_carousel_touch_scroll(cui_carousel_state *s, float dx, float dy, cui_scroll_phase phase,
                                double now) {
-    return cui_carousel_scroll_impl(s, dx, dy, phase, now, true);
+    return cui_carousel_scroll_input(s, dx, dy, phase, now, true, NULL, NULL);
 }
-bool cui_carousel_tick(cui_carousel_state *s, double now, bool reduced) {
+bool cui_carousel_tick_input(cui_carousel_state *s, double now, bool reduced,
+                             const cui_carousel_observation *settle) {
     if (!s || !isfinite(now))
         return false;
     double dt = s->clock_ready ? fmax(0, now - s->last_time) : 0;
@@ -371,7 +410,7 @@ bool cui_carousel_tick(cui_carousel_state *s, double now, bool reduced) {
     s->clock_ready = true;
     if (!s->scroll_contact && s->scrolling && now - s->last_scroll >= .028) {
         s->dragging = true;
-        cui_carousel_finish_drag(s);
+        cui_carousel_finish_drag_input(s, settle);
         s->scroll_axis = CUI_ORIENTATION_UNSPECIFIED;
     }
     if (!s->scroll_contact && s->scroll_deferred && now - s->last_scroll >= .028)
@@ -417,6 +456,9 @@ bool cui_carousel_tick(cui_carousel_state *s, double now, bool reduced) {
         s->offset = s->target = cui_carousel_snap(s, s->selected);
     }
     return s->offset != s->target || s->velocity != 0;
+}
+bool cui_carousel_tick(cui_carousel_state *s, double now, bool reduced) {
+    return cui_carousel_tick_input(s, now, reduced, NULL);
 }
 float cui_carousel_item_position(const cui_carousel_state *s, size_t i) {
     if (!s || i >= s->count || !s->geometry_ready)

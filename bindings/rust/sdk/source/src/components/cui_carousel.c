@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_carousel.h"
+#include "../base/cui_carousel_observation_internal.h"
 #include "cui/cui_scroll.h"
 #include <float.h>
 #include <math.h>
@@ -34,8 +34,67 @@ static bool cui_carousel_valid(cui_id id, const cui_carousel_item *items, size_t
     }
     return true;
 }
+static const cui_carousel_observation *
+cui_carousel_observe_input(cui_context *ui, cui_id id, cui_carousel_selection_handler handler,
+                           cui_carousel_selection_cause cause, size_t index, const cui_event *input,
+                           cui_carousel_observation *storage) {
+    if (!id || !handler.fn)
+        return NULL;
+    *storage = (cui_carousel_observation){.handler = handler, .event.cause = cause};
+    cui_carousel_selection_event *event = &storage->event;
+    cui_component_event_source source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN;
+    if (input) {
+        event->trigger = cui_event_target(ui, index);
+        event->modifiers = input->modifiers;
+        if (input->type == CUI_EVENT_KEY_DOWN || input->type == CUI_EVENT_KEY_UP) {
+            source = CUI_COMPONENT_EVENT_SOURCE_KEYBOARD;
+            event->key = input->key;
+            event->key_repeat = input->repeat;
+        } else if (input->type == CUI_EVENT_POINTER_UP) {
+            source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
+            event->has_pointer = true;
+            event->pointer = (cui_pointer_activation_sample){.x = input->x,
+                                                             .y = input->y,
+                                                             .modifiers = input->modifiers,
+                                                             .click_count = input->click_count,
+                                                             .type = input->pointer_type,
+                                                             .button = input->pointer_button,
+                                                             .contact = input->pointer_id,
+                                                             .device = input->pointer_device};
+        } else if (input->type == CUI_EVENT_ACCESSIBILITY_ACTION)
+            source = CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY;
+        else if (input->type == CUI_EVENT_SCROLL) {
+            if (input->pointer_type == CUI_POINTER_TOUCH)
+                source = CUI_COMPONENT_EVENT_SOURCE_POINTER;
+            event->scroll_precise = input->scroll_precise;
+            event->scroll_phase = input->scroll_phase;
+            event->scroll_dx = input->dx;
+            event->scroll_dy = input->dy;
+        }
+        cui_activation_snapshot activation;
+        if (cause == CUI_CAROUSEL_SELECTION_CONTROL &&
+            cui_event_activation_snapshot(ui, index, &activation) &&
+            cui_component_event_from_activation(&event->metadata, CUI_COMPONENT_EVENT_CHANGE,
+                                                &activation)) {
+            event->metadata.target = id;
+            event->trigger = activation.target;
+            return storage;
+        }
+    }
+    cui_component_event_init(&event->metadata, CUI_COMPONENT_EVENT_CHANGE, id, source);
+    uint64_t frame = cui_frame_sequence(ui);
+    if (input)
+        cui_component_event_set_frame_index(&event->metadata, frame, index);
+    else if (frame) {
+        event->metadata.frame_sequence = frame;
+        event->metadata.flags |= CUI_COMPONENT_EVENT_HAS_FRAME;
+    }
+    return storage;
+}
 static void cui_carousel_pointer_events(cui_context *ui, cui_id id, cui_carousel_state *s,
-                                        cui_carousel_options o) {
+                                        cui_carousel_options o,
+                                        cui_carousel_selection_handler handler,
+                                        const cui_carousel_observation *settle) {
     if (!cui_pointer_scope_allowed(ui, id)) {
         cui_carousel_cancel(s);
         return;
@@ -66,7 +125,10 @@ static void cui_carousel_pointer_events(cui_context *ui, cui_id id, cui_carousel
         } else if (e->type == CUI_EVENT_POINTER_UP && e->pointer_button == CUI_POINTER_PRIMARY &&
                    (s->dragging || s->suppress_click)) {
             bool suppress = s->axis_locked || s->suppress_click;
-            cui_carousel_finish_drag(s);
+            cui_carousel_observation input;
+            cui_carousel_finish_drag_input(
+                s, cui_carousel_observe_input(ui, id, handler, CUI_CAROUSEL_SELECTION_DRAG, i, e,
+                                              &input));
             if (suppress) {
                 cui_cancel_event_activation(ui, i);
                 cui_consume_event(ui, i);
@@ -97,15 +159,19 @@ static void cui_carousel_pointer_events(cui_context *ui, cui_id id, cui_carousel
             }
             if (cui_event_consumed(ui, i))
                 continue;
+            cui_carousel_observation input;
+            const cui_carousel_observation *observe = cui_carousel_observe_input(
+                ui, id, handler,
+                e->scroll_precise ? CUI_CAROUSEL_SELECTION_SCROLL : CUI_CAROUSEL_SELECTION_WHEEL, i,
+                e, &input);
             bool handled;
             if (e->scroll_precise)
-                handled =
-                    e->pointer_type == CUI_POINTER_TOUCH
-                        ? cui_carousel_touch_scroll(s, e->dx, e->dy, e->scroll_phase, o.now_seconds)
-                        : cui_carousel_scroll(s, e->dx, e->dy, e->scroll_phase, o.now_seconds);
+                handled = cui_carousel_scroll_input(s, e->dx, e->dy, e->scroll_phase, o.now_seconds,
+                                                    e->pointer_type == CUI_POINTER_TOUCH, observe,
+                                                    settle);
             else {
                 float delta = fabsf(e->dx) > fabsf(e->dy) ? e->dx : e->dy;
-                handled = cui_carousel_wheel(s, delta, o.now_seconds);
+                handled = cui_carousel_wheel_input(s, delta, o.now_seconds, observe);
             }
             if (handled) {
                 cui_consume_event(ui, i);
@@ -115,7 +181,8 @@ static void cui_carousel_pointer_events(cui_context *ui, cui_id id, cui_carousel
         }
     }
 }
-static void cui_carousel_keys(cui_context *ui, cui_id id, cui_carousel_state *s) {
+static void cui_carousel_keys(cui_context *ui, cui_id id, cui_carousel_state *s,
+                              cui_carousel_selection_handler handler) {
     size_t count = 0;
     const cui_event *events = cui_frame_events(ui, &count);
     for (size_t i = 0; i < count; ++i) {
@@ -123,18 +190,24 @@ static void cui_carousel_keys(cui_context *ui, cui_id id, cui_carousel_state *s)
         if (e->type != CUI_EVENT_KEY_DOWN || cui_event_consumed(ui, i) ||
             !cui_event_within_scope(ui, i, id))
             continue;
-        bool changed = false;
+        size_t target;
         if (e->key == CUI_KEY_HOME)
-            changed = cui_carousel_select(s, 0);
+            target = 0;
         else if (e->key == CUI_KEY_END)
-            changed = cui_carousel_select(s, s->count ? s->count - 1 : CUI_CAROUSEL_NO_SELECTION);
+            target = s->count ? s->count - 1 : CUI_CAROUSEL_NO_SELECTION;
         else if ((s->axis == CUI_ORIENTATION_HORIZONTAL && e->key == CUI_KEY_LEFT) ||
                  (s->axis == CUI_ORIENTATION_VERTICAL && e->key == CUI_KEY_UP))
-            changed = cui_carousel_step(s, false);
+            target = cui_carousel_navigation(s, false);
         else if ((s->axis == CUI_ORIENTATION_HORIZONTAL && e->key == CUI_KEY_RIGHT) ||
                  (s->axis == CUI_ORIENTATION_VERTICAL && e->key == CUI_KEY_DOWN))
-            changed = cui_carousel_step(s, true);
-        if (changed) {
+            target = cui_carousel_navigation(s, true);
+        else
+            continue;
+        cui_carousel_observation input;
+        if (cui_carousel_select_input(s, target,
+                                      cui_carousel_observe_input(ui, id, handler,
+                                                                 CUI_CAROUSEL_SELECTION_KEY, i, e,
+                                                                 &input))) {
             cui_consume_event(ui, i);
             cui_invalidate(ui);
         }
@@ -239,9 +312,11 @@ static void cui_carousel_measure_slide(cui_context *ui, const cui_theme *theme,
     item->render(ui, theme, index, item->user);
     cui_end_box(ui);
 }
-bool cui_carousel_with_layout(cui_context *ui, cui_id id, const cui_theme *theme,
-                              cui_carousel_state *s, const cui_carousel_item *items, size_t count,
-                              cui_carousel_options o, cui_carousel_layout layout) {
+bool cui_carousel_with_layout_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                      cui_carousel_state *s, const cui_carousel_item *items,
+                                      size_t count, cui_carousel_options o,
+                                      cui_carousel_layout layout,
+                                      cui_carousel_selection_handler handler) {
     if (!ui || !theme || !s || !s->items || count > s->capacity ||
         !cui_carousel_valid(id, items, count, o))
         return false;
@@ -265,13 +340,17 @@ bool cui_carousel_with_layout(cui_context *ui, cui_id id, const cui_theme *theme
     cui_interact(ui, id, CUI_ROLE_REGION, o.label.length ? o.label : cui_string("Carousel"),
                  o.disabled, false, (float)s->selected);
     cui_carousel_semantics(ui, id, s, o);
+    cui_carousel_observation clock;
+    const cui_carousel_observation *settle = cui_carousel_observe_input(
+        ui, id, handler, CUI_CAROUSEL_SELECTION_SCROLL_SETTLED, SIZE_MAX, NULL, &clock);
     if (o.disabled)
         cui_carousel_cancel(s);
     else
-        cui_carousel_pointer_events(ui, id, s, o);
+        cui_carousel_pointer_events(ui, id, s, o, handler, settle);
     s->response = theme->spring_move.response;
     s->damping = theme->spring_move.damping;
-    if (cui_carousel_tick(s, o.now_seconds, o.reduced_motion || !theme->spring_move.travel) ||
+    if (cui_carousel_tick_input(s, o.now_seconds, o.reduced_motion || !theme->spring_move.travel,
+                                settle) ||
         (s->wheel_owned && o.now_seconds - s->last_scroll < .028))
         cui_invalidate(ui);
     cui_carousel_semantics(ui, id, s, o);
@@ -292,7 +371,11 @@ bool cui_carousel_with_layout(cui_context *ui, cui_id id, const cui_theme *theme
     if (!s->runtime_looping &&
         cui_base_scrollbar_overlay(ui, id, &bar_x, &bar_y, bar_viewport, bar_content, bars)) {
         float offset = -(bars.horizontal ? bar_x : bar_y);
-        cui_carousel_select(s, cui_carousel_nearest(s, offset));
+        cui_carousel_observation scrollbar;
+        cui_carousel_select_input(s, cui_carousel_nearest(s, offset),
+                                  cui_carousel_observe_input(ui, id, handler,
+                                                             CUI_CAROUSEL_SELECTION_SCROLLBAR,
+                                                             SIZE_MAX, NULL, &scrollbar));
         s->offset = offset;
         s->velocity = 0;
         cui_invalidate(ui);
@@ -355,11 +438,17 @@ bool cui_carousel_with_layout(cui_context *ui, cui_id id, const cui_theme *theme
     if (o.pagination)
         o.pagination(ui, theme, s, id, o.pagination_user);
     if (!o.disabled)
-        cui_carousel_keys(ui, id, s);
+        cui_carousel_keys(ui, id, s, handler);
     cui_carousel_semantics(ui, id, s, o);
     cui_end_box(ui);
     cui_end_focus_scope(ui);
     return true;
+}
+bool cui_carousel_with_layout(cui_context *ui, cui_id id, const cui_theme *theme,
+                              cui_carousel_state *s, const cui_carousel_item *items, size_t count,
+                              cui_carousel_options o, cui_carousel_layout layout) {
+    return cui_carousel_with_layout_observe(ui, id, theme, s, items, count, o, layout,
+                                            (cui_carousel_selection_handler){0});
 }
 bool cui_carousel_with_basis(cui_context *ui, cui_id id, const cui_theme *theme,
                              cui_carousel_state *s, const cui_carousel_item *items, size_t count,
@@ -381,7 +470,8 @@ static bool cui_carousel_root_disabled(cui_context *ui, cui_id root) {
 }
 static bool cui_carousel_button(cui_context *ui, cui_id id, const cui_theme *theme,
                                 cui_carousel_state *s, cui_id root, size_t index, bool next,
-                                bool pagination, bool in_flow, cui_carousel_control_options o) {
+                                bool pagination, bool in_flow, cui_carousel_control_options o,
+                                cui_carousel_selection_handler handler) {
     if (!ui || !id || !theme || !s || !isfinite(o.custom_size) || o.custom_size < 0 ||
         o.size < CUI_CAROUSEL_CONTROL_DEFAULT || o.size > CUI_CAROUSEL_CONTROL_CUSTOM ||
         (o.size == CUI_CAROUSEL_CONTROL_CUSTOM && o.custom_size <= 0) ||
@@ -483,8 +573,12 @@ static bool cui_carousel_button(cui_context *ui, cui_id id, const cui_theme *the
         for (size_t i = 0; i < count; ++i) {
             if (cui_event_activation(ui, i) != id)
                 continue;
-            bool result = pagination ? cui_carousel_select(s, index) : cui_carousel_step(s, next);
-            changed |= result;
+            size_t target = pagination ? index : cui_carousel_navigation(s, next);
+            cui_carousel_observation input;
+            changed |= cui_carousel_select_input(
+                s, target,
+                cui_carousel_observe_input(ui, root, handler, CUI_CAROUSEL_SELECTION_CONTROL, i,
+                                           &events[i], &input));
             if (events[i].type == CUI_EVENT_POINTER_UP) {
                 cui_focus(ui, root);
                 s->focus_ring_suppressed = true;
@@ -496,17 +590,38 @@ static bool cui_carousel_button(cui_context *ui, cui_id id, const cui_theme *the
 }
 bool cui_carousel_control(cui_context *ui, cui_id id, const cui_theme *theme, cui_carousel_state *s,
                           cui_id root, bool next, cui_carousel_control_options o) {
-    return cui_carousel_button(ui, id, theme, s, root, 0, next, false, false, o);
+    return cui_carousel_control_observe(ui, id, theme, s, root, next, o,
+                                        (cui_carousel_selection_handler){0});
 }
 bool cui_carousel_control_inline(cui_context *ui, cui_id id, const cui_theme *theme,
                                  cui_carousel_state *s, cui_id root, bool next,
                                  cui_carousel_control_options o) {
-    return cui_carousel_button(ui, id, theme, s, root, 0, next, false, true, o);
+    return cui_carousel_control_inline_observe(ui, id, theme, s, root, next, o,
+                                               (cui_carousel_selection_handler){0});
 }
 bool cui_carousel_pagination_item(cui_context *ui, cui_id id, const cui_theme *theme,
                                   cui_carousel_state *s, cui_id root, size_t index,
                                   cui_carousel_control_options o) {
-    return cui_carousel_button(ui, id, theme, s, root, index, false, true, true, o);
+    return cui_carousel_pagination_item_observe(ui, id, theme, s, root, index, o,
+                                                (cui_carousel_selection_handler){0});
+}
+bool cui_carousel_control_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                  cui_carousel_state *s, cui_id root, bool next,
+                                  cui_carousel_control_options o,
+                                  cui_carousel_selection_handler handler) {
+    return cui_carousel_button(ui, id, theme, s, root, 0, next, false, false, o, handler);
+}
+bool cui_carousel_control_inline_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                         cui_carousel_state *s, cui_id root, bool next,
+                                         cui_carousel_control_options o,
+                                         cui_carousel_selection_handler handler) {
+    return cui_carousel_button(ui, id, theme, s, root, 0, next, false, true, o, handler);
+}
+bool cui_carousel_pagination_item_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_carousel_state *s, cui_id root, size_t index,
+                                          cui_carousel_control_options o,
+                                          cui_carousel_selection_handler handler) {
+    return cui_carousel_button(ui, id, theme, s, root, index, false, true, true, o, handler);
 }
 
 bool cui_carousel_pagination_begin(cui_context *ui, cui_id id, cui_str label,

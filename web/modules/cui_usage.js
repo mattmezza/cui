@@ -279,14 +279,10 @@ cui_virtual_widget_result draw_virtual_inbox(cui_context *ui, cui_id id, const c
 export function carouselBasisUsage(visible, vertical = false, looping = false, size = 3) {
     const basis = visible === 2 ? '.5f' : visible === 3 ? '1.f / 3' : null;
     const fit = visible === 4;
-    const frame = fit
-        ? `cui_carousel_fit *fit[] = {&rail->fit[0], &rail->fit[1], &rail->fit[2], &rail->fit[3]};
-    bool drawn = cui_carousel_with_layout(ui, id, theme, &rail->state, slides, 4, options,
-        (cui_carousel_layout){.fit = fit});`
-        : basis
-        ? `const float basis[] = {${Array(4).fill(basis).join(', ')}};
-    bool drawn = cui_carousel_with_basis(ui, id, theme, &rail->state, slides, 4, options, basis);`
-        : 'bool drawn = cui_carousel(ui, id, theme, &rail->state, slides, 4, options);';
+    const geometry = fit
+        ? `cui_carousel_fit *fit[] = {&rail->fit[0], &rail->fit[1], &rail->fit[2], &rail->fit[3]};`
+        : basis ? `const float basis[] = {${Array(4).fill(basis).join(', ')}};` : '';
+    const layout = fit ? '.fit = fit' : basis ? '.basis = basis' : '0';
     const axis = vertical ? '\n    cui_carousel_set_axis(&rail->state, CUI_ORIENTATION_VERTICAL);' : '';
     const loop = looping ? '\n    cui_carousel_set_looping(&rail->state, true);' : '';
     return `#include <cui/cui_carousel.h>
@@ -294,14 +290,22 @@ export function carouselBasisUsage(visible, vertical = false, looping = false, s
 
 typedef struct {
     cui_carousel_state state;
+    cui_carousel_selection_event last_selection;
     cui_carousel_geometry geometry[4];${fit ? '\n    cui_carousel_fit fit[4];' : ''}
 } workflow_rail;
 
 /* Keep rail at a stable address across frames. Call once. */
 bool workflow_init(workflow_rail *rail) {
+    rail->last_selection = (cui_carousel_selection_event){0};
     if (!cui_carousel_state_init(&rail->state, rail->geometry, 4, 4))
         return false;${axis}${loop}
     ${fit ? 'for (size_t i = 0; i < 4; ++i) rail->fit[i] = (cui_carousel_fit){0};\n    ' : ''}return true;
+}
+
+/* Own the event copy so the app can use it after drawing. */
+static void workflow_change(void *user, const cui_carousel_selection_event *event) {
+    workflow_rail *rail = user;
+    rail->last_selection = *event;
 }
 
 static const char *const stages[] = {"Build", "Preview", "Test", "Ship"};${fit ? `
@@ -326,21 +330,21 @@ static cui_carousel_control_options workflow_control(float width, float fallback
 
 static void workflow_arrows(cui_context *ui, const cui_theme *theme,
     cui_carousel_state *state, cui_id root, void *user) {
-    (void)user;
+    cui_carousel_selection_handler handler = {workflow_change, user};
     cui_carousel_control_options options = workflow_control(state->frame_width, 32, theme);
     cui_begin_box(ui, 0, (cui_box){.width = -1,
         .row = state->frame_width >= 2 * options.custom_size + 8,
         .gap = 8, .align_x = CUI_ALIGN_CENTER});
-    cui_carousel_control_inline(ui, cui_id_from(ui, "prev"), theme, state, root,
-        false, options);
-    cui_carousel_control_inline(ui, cui_id_from(ui, "next"), theme, state, root,
-        true, options);
+    cui_carousel_control_inline_observe(ui, cui_id_from(ui, "prev"), theme, state, root,
+        false, options, handler);
+    cui_carousel_control_inline_observe(ui, cui_id_from(ui, "next"), theme, state, root,
+        true, options, handler);
     cui_end_box(ui);
 }
 
 static void workflow_pages(cui_context *ui, const cui_theme *theme,
     cui_carousel_state *state, cui_id root, void *user) {
-    (void)user;
+    cui_carousel_selection_handler handler = {workflow_change, user};
     cui_carousel_control_options options = workflow_control(state->frame_width, 20, theme);
     const size_t columns = (size_t)fmaxf(1, floorf((state->frame_width + 4) / (options.custom_size + 4)));
     cui_box layout = {.width = -1, .gap = 4, .align_x = CUI_ALIGN_CENTER};
@@ -351,7 +355,8 @@ static void workflow_pages(cui_context *ui, const cui_theme *theme,
         cui_begin_box(ui, 0, (cui_box){.width = -1, .row = true, .gap = 4, .align_x = CUI_ALIGN_CENTER});
         for (size_t i = first; i < end; ++i) {
             options.label = cui_string(stages[i]);
-            cui_carousel_pagination_item(ui, cui_id_from(ui, stages[i]), theme, state, root, i, options);
+            cui_carousel_pagination_item_observe(ui, cui_id_from(ui, stages[i]), theme, state,
+                root, i, options, handler);
         }
         cui_end_box(ui);
     }
@@ -376,8 +381,13 @@ bool workflow_draw(cui_context *ui, const char *key, const cui_theme *theme,
     cui_carousel_options options = cui_carousel_default();
     options.now_seconds = now_seconds;
     options.controls = workflow_arrows;
+    options.controls_user = rail;
     options.pagination = workflow_pages;
-    ${frame}
+    options.pagination_user = rail;
+    ${geometry}
+    bool drawn = cui_carousel_with_layout_observe(ui, id, theme, &rail->state, slides, 4,
+        options, (cui_carousel_layout){${layout}},
+        (cui_carousel_selection_handler){workflow_change, rail});
     cui_pop_id(ui);
     return drawn;
 }`;

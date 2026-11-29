@@ -28,6 +28,58 @@ static void setup(cui_carousel_state *s, cui_carousel_geometry *workspace, size_
     s->change_user = &changes;
     changes = 0;
 }
+typedef struct {
+    cui_carousel_selection_event events[12];
+    size_t count;
+    cui_carousel_state *model;
+    size_t legacy_count;
+    uint64_t frame;
+} selection_log;
+static void save_selection(void *user, const cui_carousel_selection_event *event) {
+    selection_log *log = user;
+    assert(log->count < sizeof log->events / sizeof *log->events);
+    if (log->model) {
+        assert(log->legacy_count == log->count + 1);
+        assert(log->model->selected == 0);
+    }
+    log->events[log->count++] = *event;
+}
+static void restore_selection(size_t index, void *user) {
+    selection_log *log = user;
+    assert(log->model->selected == index && log->legacy_count == log->count);
+    log->legacy_count++;
+    cui_carousel_set_selected(log->model, 0);
+}
+static void test_model_observation(void) {
+    cui_carousel_state s;
+    cui_carousel_geometry workspace[8];
+    setup(&s, workspace, 3);
+    selection_log log = {.model = &s};
+    cui_carousel_selection_handler handler = {save_selection, &log};
+    s.on_change = restore_selection;
+    s.change_user = &log;
+    assert(cui_carousel_select_observe(&s, 2, 1, handler));
+    assert(log.count == 1 && log.legacy_count == 1 && s.selected == 0);
+    assert(log.events[0].previous_index == 0 && log.events[0].index == 1);
+    assert(!log.events[0].id && !log.events[0].previous_id && !log.events[0].trigger);
+    assert(log.events[0].cause == CUI_CAROUSEL_SELECTION_PROGRAMMATIC);
+    assert(log.events[0].metadata.kind == CUI_COMPONENT_EVENT_CHANGE);
+    assert(log.events[0].metadata.target == 2);
+    assert(log.events[0].metadata.source == CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC);
+    assert(log.events[0].metadata.flags == CUI_COMPONENT_EVENT_HAS_SOURCE);
+    cui_carousel_geometry geometry[] = {{10, 0, 80}, {11, 96, 80}, {12, 192, 80}};
+    assert(cui_carousel_set_geometry(&s, geometry, 3, 100));
+    assert(cui_carousel_step_observe(&s, 2, true, handler));
+    assert(log.count == 2 && log.events[1].previous_id == 10 && log.events[1].id == 11);
+    assert(!cui_carousel_select_observe(&s, 2, 0, handler));
+    assert(!cui_carousel_select_observe(&s, 2, 3, handler));
+    assert(!cui_carousel_step_observe(&s, 2, false, handler));
+    assert(log.count == 2 && log.legacy_count == 2);
+    assert(cui_carousel_select_observe(&s, 0, 1, handler));
+    assert(log.count == 2 && log.legacy_count == 3);
+    memset(workspace, 0, sizeof workspace);
+    assert(log.events[1].id == 11);
+}
 static void test_model(void) {
     cui_carousel_state s;
     cui_carousel_geometry workspace[8];
@@ -242,6 +294,21 @@ static cui_draw_list frame(cui_context *ui, const cui_theme *theme, cui_carousel
     cui_draw_list list = cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK);
     return list;
+}
+static void observe_frame(cui_context *ui, const cui_theme *theme, cui_carousel_state *state,
+                          cui_carousel_options options, selection_log *log, bool inert) {
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    log->frame = cui_frame_sequence(ui);
+    cui_begin_box(ui, 1, (cui_box){.width = 500, .height = 300, .padding = 60, .inert = inert});
+    cui_carousel_item items[] = {{.id = 10, .render = render_item},
+                                 {.id = 11, .render = render_item},
+                                 {.id = 12, .render = render_item}};
+    assert(cui_carousel_with_layout_observe(ui, 2, theme, state, items, 3, options,
+                                            (cui_carousel_layout){0},
+                                            (cui_carousel_selection_handler){save_selection, log}));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
 }
 static void pointer(cui_context *ui, cui_event_type type, float x, float y) {
     assert(cui_queue_event(ui, (cui_event){.type = type, .x = x, .y = y}));
@@ -1018,6 +1085,164 @@ static void test_input_child(void) {
     cui_edit_destroy(child.edit);
     cui_destroy(ui);
 }
+static void observed_controls(cui_context *ui, const cui_theme *theme, cui_carousel_state *state,
+                              cui_id owner, void *user) {
+    cui_carousel_selection_handler handler = {save_selection, user};
+    cui_carousel_control_observe(ui, 2000, theme, state, owner, false,
+                                 (cui_carousel_control_options){0}, handler);
+    cui_carousel_control_observe(ui, 2001, theme, state, owner, true,
+                                 (cui_carousel_control_options){0}, handler);
+}
+static void observed_markers(cui_context *ui, const cui_theme *theme, cui_carousel_state *state,
+                             cui_id owner, void *user) {
+    assert(cui_carousel_pagination_begin(ui, 2002, (cui_str){0}, NULL));
+    for (size_t i = 0; i < state->count; ++i)
+        cui_carousel_pagination_item_observe(
+            ui, 2010 + i, theme, state, owner, i, (cui_carousel_control_options){0},
+            (cui_carousel_selection_handler){save_selection, user});
+    cui_carousel_pagination_end(ui);
+}
+static void test_styled_observation(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    assert(ui);
+    cui_theme theme = cui_theme_dark();
+    cui_carousel_state state;
+    cui_carousel_geometry workspace[8];
+    setup(&state, workspace, 3);
+    selection_log log = {0};
+    cui_carousel_options options = cui_carousel_default();
+    options.width = 200;
+    options.height = 80;
+    options.reduced_motion = true;
+    options.controls = observed_controls;
+    options.controls_user = &log;
+    options.pagination = observed_markers;
+    options.pagination_user = &log;
+    observe_frame(ui, &theme, &state, options, &log, false);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    cui_focus(ui, 2);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(state.selected == 2 && changes == 2 && log.count == 2);
+    for (size_t i = 0; i < 2; ++i) {
+        const cui_carousel_selection_event *event = &log.events[i];
+        assert(cui_event_consumed(ui, i));
+        assert(event->cause == CUI_CAROUSEL_SELECTION_KEY && event->trigger == 2);
+        assert(event->key == (i == 0 ? CUI_KEY_RIGHT : CUI_KEY_END));
+        assert(event->previous_index == i && event->index == i + 1);
+        assert(event->previous_id == 10 + i && event->id == 11 + i);
+        assert(event->metadata.target == 2 && event->metadata.event_index == i);
+        assert(event->metadata.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+        assert(event->metadata.flags ==
+               (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX |
+                CUI_COMPONENT_EVENT_HAS_SOURCE));
+        assert(event->metadata.frame_sequence == log.frame);
+    }
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT}));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(!cui_event_consumed(ui, 0) && log.count == 2);
+    cui_event invoke = {.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                        .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE,
+                        .accessibility_target = 2010};
+    assert(cui_queue_event(ui, invoke));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(changes == 3 && log.count == 3 && log.events[2].index == 0);
+    assert(log.events[2].cause == CUI_CAROUSEL_SELECTION_CONTROL);
+    assert(log.events[2].metadata.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(log.events[2].metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+    assert(log.events[2].metadata.target == 2 && log.events[2].trigger == 2010);
+    assert(log.events[2].metadata.activation.target == 2010);
+    assert(cui_queue_event(ui, invoke));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(log.count == 3);
+    options.disabled = true;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT}));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(log.count == 3);
+    options.disabled = false;
+    observe_frame(ui, &theme, &state, options, &log, false);
+    cui_focus(ui, 2);
+    invoke.accessibility_target = 2011;
+    assert(cui_queue_event(ui, invoke));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT}));
+    observe_frame(ui, &theme, &state, options, &log, true);
+    assert(state.selected == 0 && changes == 3 && log.count == 3);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    pointer(ui, CUI_EVENT_POINTER_DOWN, 220, 80);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    pointer(ui, CUI_EVENT_POINTER_MOVE, 80, 80);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    pointer(ui, CUI_EVENT_POINTER_UP, 80, 80);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(changes == 4 && log.count == 4 && log.events[3].index == 1);
+    assert(log.events[3].cause == CUI_CAROUSEL_SELECTION_DRAG && log.events[3].has_pointer);
+    assert(log.events[3].metadata.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(!(log.events[3].metadata.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    near(log.events[3].pointer.x, 80);
+    options.now_seconds = 1;
+    cui_event scroll = {.type = CUI_EVENT_SCROLL, .x = 80, .y = 80, .dx = -25};
+    assert(cui_queue_event(ui, scroll));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(log.count == 5 && log.events[4].cause == CUI_CAROUSEL_SELECTION_WHEEL);
+    assert(log.events[4].scroll_dx == -25 && !log.events[4].scroll_precise);
+    assert(!(log.events[4].metadata.flags & CUI_COMPONENT_EVENT_HAS_SOURCE));
+    options.now_seconds = 1.01;
+    assert(cui_queue_event(ui, scroll));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(log.count == 5);
+    cui_carousel_set_selected(&state, 0);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    options.now_seconds = 2;
+    scroll = (cui_event){.type = CUI_EVENT_SCROLL,
+                         .x = 80,
+                         .y = 80,
+                         .dx = -140,
+                         .scroll_precise = true,
+                         .scroll_phase = CUI_SCROLL_PHASE_STARTED};
+    assert(cui_queue_event(ui, scroll));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(state.scrolling && log.count == 5);
+    options.now_seconds = 2.01;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .scroll_precise = true,
+                                           .scroll_phase = CUI_SCROLL_PHASE_ENDED}));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(changes == 6 && log.count == 6 && log.events[5].index == 1);
+    assert(log.events[5].cause == CUI_CAROUSEL_SELECTION_SCROLL && log.events[5].scroll_precise);
+    assert(log.events[5].scroll_phase == CUI_SCROLL_PHASE_ENDED);
+    assert(log.events[5].metadata.flags ==
+           (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX));
+    options.now_seconds = 3;
+    assert(cui_queue_event(ui, scroll));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    options.now_seconds = 3.04;
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(changes == 7 && log.count == 7 && log.events[6].index == 2);
+    assert(log.events[6].cause == CUI_CAROUSEL_SELECTION_SCROLL_SETTLED && !log.events[6].trigger);
+    assert(log.events[6].metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+    scroll.dx = 140;
+    options.now_seconds = 4;
+    assert(cui_queue_event(ui, scroll));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(state.scrolling && log.count == 7);
+    options.now_seconds = 4.01;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                           .scroll_precise = true,
+                                           .scroll_phase = CUI_SCROLL_PHASE_CANCELLED}));
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(!state.scrolling && state.selected == 2 && log.count == 7);
+    cui_focus(ui, 2);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_HOME}));
+    assert(cui_begin_frame(ui, 500, 300, .016f));
+    cui_end_frame(ui);
+    assert(!find(ui, 2) && changes == 7 && log.count == 7);
+    observe_frame(ui, &theme, &state, options, &log, false);
+    assert(state.selected == 2 && changes == 7 && log.count == 7);
+    cui_destroy(ui);
+    assert(log.events[2].metadata.activation.target == 2010);
+}
 static void test_widget(void) {
     cui_theme themes[] = {cui_theme_light(), cui_theme_dark(), cui_theme_high_contrast(),
                           cui_theme_terminal()};
@@ -1182,8 +1407,12 @@ static void test_scrollbar_skin(void) {
         assert((axis ? bounds.w : bounds.h) == 12);
         pointer(ui, CUI_EVENT_POINTER_DOWN, bounds.x + (axis ? bounds.w / 2 : bounds.w - 2),
                 bounds.y + (axis ? bounds.h - 2 : bounds.h / 2));
-        frame(ui, &theme, &state, options);
-        assert(state.selected > 0 && changes == 1);
+        selection_log log = {0};
+        observe_frame(ui, &theme, &state, options, &log, false);
+        assert(state.selected > 0 && changes == 1 && log.count == 1);
+        assert(log.events[0].cause == CUI_CAROUSEL_SELECTION_SCROLLBAR);
+        assert(log.events[0].metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+        assert(log.events[0].index == state.selected && !log.events[0].trigger);
         pointer(ui, CUI_EVENT_POINTER_UP, bounds.x, bounds.y);
         theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
         frame(ui, &theme, &state, options);
@@ -1197,12 +1426,14 @@ static void test_scrollbar_skin(void) {
 #endif
 int main(void) {
     test_model();
+    test_model_observation();
     test_gestures();
     test_contact_lifecycle();
     test_duplicate_snaps();
     test_programmatic_cancel();
 #ifndef CUI_CAROUSEL_BASE_ONLY
     test_scrollbar_skin();
+    test_styled_observation();
     test_widget();
     test_controls();
     test_item_basis();

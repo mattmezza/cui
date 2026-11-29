@@ -47,6 +47,96 @@ that padding, and must exceed `gap`. Customize the appearance with `box`.
 Use `cui_carousel_with_layout` for content-sized slides or the pure geometry
 API for separate presentation.
 
+## Observe selection changes in C
+
+Use `cui_carousel_with_layout_observe` to receive each applied selection
+during submission. Opt in separately when composing built-in arrows or
+slide markers. An application button can use `cui_carousel_step_observe` or
+`cui_carousel_select_observe` outside drawing with the same handler.
+
+```c
+#include <cui/cui_carousel.h>
+
+typedef struct {
+    cui_carousel_state model;
+    cui_carousel_geometry geometry[3];
+    cui_carousel_selection_event latest;
+} project_carousel;
+
+static void project_slide(cui_context *ui, const cui_theme *theme, size_t index, void *user) {
+    (void)index;
+    cui_text(ui, cui_string(user), theme->font_size, theme->text);
+}
+
+static void project_selected(void *user, const cui_carousel_selection_event *event) {
+    project_carousel *project = user;
+    project->latest = *event;
+}
+
+static void project_next(cui_context *ui, const cui_theme *theme, cui_carousel_state *model,
+                         cui_id owner, void *user) {
+    cui_carousel_control_inline_observe(
+        ui, cui_id_from(ui, "next-project"), theme, model, owner, true,
+        (cui_carousel_control_options){0}, (cui_carousel_selection_handler){project_selected, user});
+}
+
+bool project_carousel_init(project_carousel *project) {
+    project->latest = (cui_carousel_selection_event){0};
+    return cui_carousel_state_init(&project->model, project->geometry, 3, 3);
+}
+
+bool project_carousel_draw(cui_context *ui, const cui_theme *theme, project_carousel *project,
+                           double now_seconds) {
+    static char overview[] = "Overview", activity[] = "Activity", reports[] = "Reports";
+    cui_carousel_item slides[] = {
+        {.id = cui_id_from(ui, "overview"), .render = project_slide, .user = overview},
+        {.id = cui_id_from(ui, "activity"), .render = project_slide, .user = activity},
+        {.id = cui_id_from(ui, "reports"), .render = project_slide, .user = reports},
+    };
+    cui_carousel_options options = cui_carousel_default();
+    options.label = cui_string("Project views");
+    options.now_seconds = now_seconds;
+    options.controls = project_next;
+    options.controls_user = project;
+    return cui_carousel_with_layout_observe(
+        ui, cui_id_from(ui, "project-carousel"), theme, &project->model, slides, 3, options,
+        (cui_carousel_layout){0}, (cui_carousel_selection_handler){project_selected, project});
+}
+```
+
+Keep the initialized model and its geometry at a stable address across
+frames. Submit inside a frame and use an ID scope if the view appears more
+than once. A nonzero `latest.metadata.target` indicates a recorded change.
+The event is borrowed during the callback. Copy it by assignment to keep
+the indices, IDs and input evidence after the call or frame. The observer
+and its userdata are borrowed for the observing operation.
+
+`metadata.target` is the Carousel ID. For a control, `trigger` identifies the
+arrow or marker and `metadata.activation` preserves its admitted pointer,
+keyboard, or accessibility activation. A drag reports its release sample.
+A precise scroll may commit when its end event arrives or after the gesture
+settles. Idle or interrupted settlement and coalesced scrollbar movement
+provide a frame without a triggering event index. Explicit observed C model
+writes have a programmatic source with no input index. Check the metadata
+presence flags before reading optional evidence. IDs are zero until the model
+has geometry.
+
+If the model has a legacy `on_change` callback, it still runs immediately
+after the write. The new handler follows with the transition values copied
+before the legacy callback. A frame can have several changes. They follow
+the existing pointer/scroll, scrollbar, controls, and keyboard reduction
+order. A selected-index change can precede visual spring settlement.
+Same-index selections and silent setters emit no observation. Disabled or
+inert Styled submissions suppress interaction. The return values keep their
+existing meanings and never dispatch callbacks. Use either callback or the
+corresponding result for a particular side effect. Freeing an active model,
+destroying the context or resubmitting an observed Carousel within the
+handler is unsupported.
+
+The retained C bridge and Python, JavaScript, TypeScript, Go and Rust keep
+their existing queued selection change. The per-transition observer and its
+provenance fields are available through the immediate C and direct Base APIs.
+
 ## Show several slides at once
 
 Pass one fraction per item to `cui_carousel_with_basis`. Three items with

@@ -416,6 +416,7 @@ static const cui_resize_event *resizable_last_event;
 static cui_carousel_state carousel_state;
 static cui_carousel_geometry carousel_geometry[4];
 static unsigned carousel_changes;
+static cui_carousel_selection_event carousel_latest;
 static int carousel_axis, carousel_looping, carousel_visible = 1;
 static cui_settings_state settings_state;
 static cui_scroll_state settings_preview_scroll;
@@ -1329,6 +1330,23 @@ static void gallery_carousel_changed(size_t index, void *user) {
     (void)user;
     carousel_changes++;
 }
+static void gallery_carousel_observed(void *user, const cui_carousel_selection_event *event) {
+    *(cui_carousel_selection_event *)user = *event;
+}
+static const char *gallery_carousel_origin(const cui_carousel_selection_event *event) {
+    switch (event->metadata.source) {
+    case CUI_COMPONENT_EVENT_SOURCE_KEYBOARD:
+        return "Keyboard";
+    case CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY:
+        return "Accessibility";
+    case CUI_COMPONENT_EVENT_SOURCE_POINTER:
+        return event->cause == CUI_CAROUSEL_SELECTION_DRAG ? "Drag" : "Pointer";
+    case CUI_COMPONENT_EVENT_SOURCE_PROGRAMMATIC:
+        return "App";
+    default:
+        return event->cause == CUI_CAROUSEL_SELECTION_SCROLLBAR ? "Scrollbar" : "Scroll";
+    }
+}
 static void gallery_carousel_item(cui_context *context, const cui_theme *theme, size_t index,
                                   void *user) {
     (void)user;
@@ -1372,7 +1390,7 @@ static cui_carousel_control_options gallery_carousel_control_options(const cui_t
 }
 static void gallery_carousel_controls(cui_context *context, const cui_theme *theme,
                                       cui_carousel_state *state, cui_id root, void *user) {
-    (void)user;
+    cui_carousel_selection_handler handler = {gallery_carousel_observed, user};
     cui_carousel_control_options options =
         gallery_carousel_control_options(theme, state->frame_width, 32);
     cui_begin_box(context, 0,
@@ -1380,15 +1398,15 @@ static void gallery_carousel_controls(cui_context *context, const cui_theme *the
                             .row = state->frame_width >= 2 * options.custom_size + 8,
                             .gap = 8,
                             .align_x = CUI_ALIGN_CENTER});
-    cui_carousel_control_inline(context, cui_id_from(context, "carousel-prev"), theme, state, root,
-                                false, options);
-    cui_carousel_control_inline(context, cui_id_from(context, "carousel-next"), theme, state, root,
-                                true, options);
+    cui_carousel_control_inline_observe(context, cui_id_from(context, "carousel-prev"), theme,
+                                        state, root, false, options, handler);
+    cui_carousel_control_inline_observe(context, cui_id_from(context, "carousel-next"), theme,
+                                        state, root, true, options, handler);
     cui_end_box(context);
 }
 static void gallery_carousel_pagination(cui_context *context, const cui_theme *theme,
                                         cui_carousel_state *state, cui_id root, void *user) {
-    (void)user;
+    cui_carousel_selection_handler handler = {gallery_carousel_observed, user};
     cui_carousel_control_options options =
         gallery_carousel_control_options(theme, state->frame_width, 20);
     size_t columns = (size_t)fmaxf(1, floorf((state->frame_width + 4) / (options.custom_size + 4)));
@@ -1405,8 +1423,8 @@ static void gallery_carousel_pagination(cui_context *context, const cui_theme *t
                       (cui_box){.width = -1, .row = true, .gap = 4, .align_x = CUI_ALIGN_CENTER});
         for (size_t i = first; i < end; ++i) {
             options.label = cui_string(names[i]);
-            cui_carousel_pagination_item(context, cui_id_from(context, names[i]), theme, state,
-                                         root, i, options);
+            cui_carousel_pagination_item_observe(context, cui_id_from(context, names[i]), theme,
+                                                 state, root, i, options, handler);
         }
         cui_end_box(context);
     }
@@ -4727,7 +4745,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                    .radius = t.radius,
                                                    .background = t.secondary}};
         cui_begin_box(ui, cui_id_from(ui, "carousel-margin"),
-                      (cui_box){.width = -1, .padding = 48});
+                      (cui_box){.width = -1, .padding = 48, .gap = 8});
         cui_carousel_options options = cui_carousel_default();
         options.width = fmaxf(1, width - 144);
         options.height = 200;
@@ -4736,13 +4754,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.reduced_motion = reduced_motion;
         options.disabled = disabled != 0;
         options.controls = gallery_carousel_controls;
+        options.controls_user = &carousel_latest;
         options.pagination = gallery_carousel_pagination;
+        options.pagination_user = &carousel_latest;
         float fraction = 1.f / carousel_visible;
         float basis[] = {fraction, fraction, fraction, fraction};
-        cui_carousel_with_layout(
+        cui_carousel_with_layout_observe(
             ui, cui_id_from(ui, "carousel-preview"), &t, &carousel_state, items, 4, options,
             (cui_carousel_layout){.basis = content_sized || carousel_visible == 1 ? NULL : basis,
-                                  .fit = content_sized ? fit : NULL});
+                                  .fit = content_sized ? fit : NULL},
+            (cui_carousel_selection_handler){gallery_carousel_observed, &carousel_latest});
+        char status[64];
+        if (carousel_latest.metadata.target && carousel_latest.index == carousel_state.selected)
+            snprintf(status, sizeof status, "Slide %zu · %s", carousel_state.selected + 1,
+                     gallery_carousel_origin(&carousel_latest));
+        else
+            snprintf(status, sizeof status, "Slide %zu", carousel_state.selected + 1);
+        cui_text(ui, cui_string(status), 14, t.muted);
         cui_end_box(ui);
         break;
     }

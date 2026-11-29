@@ -86,7 +86,7 @@ full-family verification. Each family links its authoritative public header.
 | [Speech](../../include/cui/cui_speech.h) | T | Typed bounded provider reports delivered by owner-thread pump only; generation/session checks and pump lifetime cannot become immediate handlers. |
 | [Textarea](../../include/cui/cui_textarea.h) | A | [MULTILINE_EVENTS](../MULTILINE_EVENTS.md): Aggregate revision CHANGE after whole reducer; Editor completion included, no invented cause or submit. |
 | [TimeField](../../include/cui/cui_picker.h) | A | [TIME_FIELD_EVENTS](../TIME_FIELD_EVENTS.md): Final aggregate typed time; draft/submit/cause excluded. |
-| [Carousel](../../include/cui/cui_carousel.h) | T | Retained index-change callback already reports confirmed selection; no common metadata envelope. Preserve state/user lifetime and operation-time dispatch. |
+| [Carousel](../../include/cui/cui_carousel.h) | A | [Immediate C](../CAROUSEL.md#observe-selection-changes-in-c) observes copied applied changes for Base navigation and Styled input and built-in controls. Legacy index notification still runs first. Low-level gesture helpers and retained builder queues keep their existing contract. |
 | [DescriptionList](../../include/cui/cui_description.h) | N | Rendering/container or child composition; successful submission is not activation. Child controls retain their own event contracts. |
 | [Dialog](../../include/cui/cui_surface.h) | A | [SURFACE_EVENTS](../SURFACE_EVENTS.md): Retained completed-close observer and [named Footer activations in the C bridge](../DIALOG_COMPOSITION.md#observe-a-named-footer-action-from-retained-c). Existing decision policy stays separate. All five language builders expose copied manual polls for named activations. The C bridge exposes [built-in close causes](../DIALOG_COMPOSITION.md#observe-a-built-in-close-from-retained-c). All five language builders have copied typed close polls. All five language builders dispatch typed Footer actions and completed closes to opt-in handlers. [Callback guide](../DIALOG_COMPOSITION.md#use-typed-callbacks-in-python) |
 | [Dock](../../include/cui/cui_dock.h) | T | Typed event/panel/node, resize and transfer requests, explicit lifecycle capture/dispatch and retained descriptors; no blanket submission borrowing. |
@@ -124,7 +124,7 @@ HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
 HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar, Focus Trap and
 TextView retain the documented typed/host/composition exceptions. Current
-classification is A46, N18, H8, T6, G0 across exactly 78 families. This is a
+classification is A47, N18, H8, T5, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

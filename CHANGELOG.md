@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Immediate C Carousel can observe applied selection transitions with copied
+  IDs and available input evidence. The gallery shows the input source.
+
 - Immediate C Resizable reports copied changes and commits for each divider.
   The gallery demonstrates mouse, touch and keyboard observations in nested
   splits. The legacy completion callback keeps its timing.

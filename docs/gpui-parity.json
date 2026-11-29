@@ -7384,6 +7384,16 @@
           "scope": "Retained C and all five builders share layout-derived adjacent and step operations. Custom applications can place ordinary buttons outside the viewport and preserve boundary states and copied change events. Native tests exercise duplicate snaps, multi-frame drag, looping, stale geometry after removal and queue-capacity atomicity."
         },
         {
+          "name": "copied immediate selection transitions with input evidence",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_carousel.c",
+            "tests/web/test_touch_page_navigation.py",
+            "docs/CAROUSEL.md"
+          ],
+          "scope": "Immediate C and Base selection/step emit copied applied selections. The WASM example distinguishes touch and keyboard. Native tests exercise same-frame multiplicity, legacy mutation, drag and precise-scroll provenance, coalesced scrollbar changes, accessibility activation and inert suppression. Retained C and language builders retain their existing change records."
+        },
+        {
           "name": "exact cold layout and remaining host integration parity",
           "status": "not_started",
           "evidence": []

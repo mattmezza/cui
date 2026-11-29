@@ -347,8 +347,11 @@ fraction. For freely placed retained navigation buttons, use
 `cui_bridge_carousel_adjacent_v1` to check availability and
 `cui_bridge_carousel_step_v1` to select and enqueue one copied change.
 Probe `supports_carousel_navigation` (`SupportsCarouselNavigation` in Go)
-before using the wrapper methods. Query after layout. Read
-`docs/CAROUSEL.md` for layout and examples.
+before using the wrapper methods. Query after layout. In immediate C, use
+`cui_carousel_with_layout_observe` and the observing arrow and marker helpers
+for copied applied selection changes. Copy the callback record by assignment.
+The retained bridge and language builders keep their existing selection queue.
+Read `docs/CAROUSEL.md` for layout and examples.
 For a Command palette inside a dialog, set `cui_command_options.width = -1` to fit
 the body. Custom rows measure at the current width in an unclipped column
 with a fixed or resolvable percentage width. Reflow keeps

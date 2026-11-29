@@ -22,7 +22,7 @@ intact. There is no additional retained handler or public layout change.
   update or gesture completion is not a selection change.
 - Use the Carousel's stable ID as event target. Preserve a distinct trigger
   when a control, key target or pointer release target is known. Copy
-  Core's genuine activation and its original target when one exists. Use
+  Core's admitted activation and original target for built-in controls. A drag release is evidence of the gesture only. Use
   actual keyboard/pointer evidence, frame and event index for discrete
   input. A scroll interrupted by a later input may settle first. That first
   transition is a settlement, with frame evidence only. The scrollbar's

@@ -182,6 +182,22 @@ def run_cases(a):
     a.case('Carousel', 'disabled arrows and pagination reject taps and recover when enabled',
            disabled_carousel)
 
+    def carousel_observation():
+        a.tap(a.target('Go to slide 1', 1))
+        before = carousel_state()
+        a.tap(a.target('Next slide', 1))
+        assert carousel_state() == [1, before[1] + 1]
+        assert 'Slide 2 · Pointer' in a.texts(), a.texts()
+        a.page.keyboard.press('ArrowRight')
+        a.page.wait_for_function('(count) => cuiGallery.exports.gallery_carousel_stats(1) === count',
+                                 arg=before[1] + 2)
+        assert carousel_state() == [2, before[1] + 2]
+        assert 'Slide 3 · Keyboard' in a.texts(), a.texts()
+        assert 'cui_carousel_with_layout_observe' in a.page.locator('#snippet').inner_text()
+
+    a.case('Carousel', 'copied selection reports touch control and focused keyboard',
+           carousel_observation)
+
     def carousel_control_sizes():
         a.configure('design-size', 1)
         a.tap(a.target('Go to slide 1', 1))
@@ -233,7 +249,7 @@ def run_cases(a):
             expected = (root['f'][3] + 16) / 3
             assert abs(first['f'][3]-expected) < .1, (first, expected)
             assert abs(second['f'][1]-first['f'][1]-expected) < .1, (first, second)
-            assert 'cui_carousel_with_basis' in a.page.locator('#snippet').inner_text()
+            assert '.basis = basis' in a.page.locator('#snippet').inner_text()
             before = carousel_state()
             a.drag(root, -expected * .85, 0, rx=.75, ry=.35)
             assert carousel_state() == [1, before[1] + 1], 'Touch drag did not snap once'

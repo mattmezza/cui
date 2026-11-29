@@ -910,11 +910,11 @@ Ordered dispatch with delegated segment focus uses the direct C route.
 
 **State:** Caller retains state, geometry workspace and slide data.
 
-**Interaction:** cui_carousel_change_fn observes selection; cui_carousel_render_fn composes slides. A disabled Carousel also disables its built-in arrows and pagination.
+**Interaction:** cui_carousel_selection_fn receives copied applied index and ID changes with input evidence when available. cui_carousel_change_fn keeps its legacy selection notification. cui_carousel_render_fn composes slides. A disabled Carousel also disables its built-in arrows and pagination.
 
-**Usage:** Initialize capacity once, submit slides each frame and handle selected-index changes separately from slide rendering. In immediate C, use cui_carousel_with_basis to show several items with viewport-relative slides in either orientation. Use cui_carousel_with_layout and retain one cui_carousel_fit for each content-sized slide. In retained C, use cui_bridge_set_carousel_slide_fit_v1 for content sizing, cui_bridge_set_carousel_control_sizes_v1 for named arrow and marker sizes and cui_bridge_carousel_slot_create_v1 for passive control content. Use cui_bridge_carousel_adjacent_v1 and cui_bridge_carousel_step_v1 with application-owned navigation buttons.
+**Usage:** Initialize capacity once, submit slides each frame and handle selected-index changes separately from slide rendering. Pass a borrowed handler to cui_carousel_with_layout_observe and the observing arrow and marker helpers for applied transitions. Base select and step also offer observed variants. In immediate C, use cui_carousel_with_basis to show several items with viewport-relative slides in either orientation. Use cui_carousel_with_layout and retain one cui_carousel_fit for each content-sized slide. In retained C, use cui_bridge_set_carousel_slide_fit_v1 for content sizing, cui_bridge_set_carousel_control_sizes_v1 for named arrow and marker sizes and cui_bridge_carousel_slot_create_v1 for passive control content. Use cui_bridge_carousel_adjacent_v1 and cui_bridge_carousel_step_v1 with application-owned navigation buttons.
 
-API: `cui_carousel_state_init`, `cui_carousel`, `cui_carousel_with_basis`, `cui_carousel_with_layout`. [Public header](../include/cui/cui_carousel.h); [guide](CAROUSEL.md).
+API: `cui_carousel_state_init`, `cui_carousel`, `cui_carousel_with_basis`, `cui_carousel_with_layout`, `cui_carousel_with_layout_observe`, `cui_carousel_select_observe` and `cui_carousel_step_observe`. [Public header](../include/cui/cui_carousel.h); [guide](CAROUSEL.md).
 
 Retained API `cui_bridge_carousel_adjacent_v1`, `cui_bridge_carousel_step_v1`, `cui_bridge_set_carousel_slide_fit_v1`, `cui_bridge_set_carousel_control_sizes_v1` and `cui_bridge_carousel_slot_create_v1`. [Bridge header](../include/cui/cui_bridge.h)
 

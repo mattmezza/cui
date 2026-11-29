@@ -167,6 +167,9 @@ subsets keep their compatibility checks and documented limitations.
    Immediate C Resizable reports copied per-input movement and commits in Base
    and Styled. The nested WASM preview shows independent divider feedback.
    [Resizable events](docs/RESIZABLE.md#observe-divider-changes-and-commits)
+   Immediate C Carousel observes each applied selection, including navigation
+   from its built-in accessibility controls. The gallery reports the source.
+   [Carousel events](docs/CAROUSEL.md#observe-selection-changes-in-c)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for
@@ -292,9 +295,10 @@ The amalgamation, Go and Rust SDK, and agent skill freshness checks pass
 on the same working tree. Release qualification still requires the complete
 regression and delivery gates on the frozen candidate.
 
-The working-tree default WASM gallery passes the headless Chromium interaction
-and clipboard checks. The usage verifier compiles 112 excerpts across all 78
-baseline families and the two video extensions. The hosted Pages gate also
+The alpha.19 preflight gallery passed the headless Chromium interaction and
+clipboard checks. With the latest Carousel changes, the focused mobile Chromium
+suite passes 28 checks and the usage verifier compiles 120 excerpts across all
+78 baseline families and the two video extensions. The hosted Pages gate also
 qualifies the optional regex build and the exact deployment artifact.
 
 Linux integration qualified the native starter bundle, private X11 resize

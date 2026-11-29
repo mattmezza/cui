@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_CAROUSEL_H
 #define CUI_CAROUSEL_H
+#include "cui_component_events.h"
 #include "cui_content.h"
 #include "cui_icon.h"
 #ifdef __cplusplus
@@ -49,6 +50,45 @@ size_t cui_carousel_nearest(const cui_carousel_state *, float offset);
 size_t cui_carousel_navigation(const cui_carousel_state *, bool next);
 bool cui_carousel_select(cui_carousel_state *, size_t); /* Valid different index emits once. */
 bool cui_carousel_step(cui_carousel_state *, bool next);
+
+typedef enum {
+    CUI_CAROUSEL_SELECTION_PROGRAMMATIC,
+    CUI_CAROUSEL_SELECTION_CONTROL,
+    CUI_CAROUSEL_SELECTION_KEY,
+    CUI_CAROUSEL_SELECTION_DRAG,
+    CUI_CAROUSEL_SELECTION_WHEEL,
+    CUI_CAROUSEL_SELECTION_SCROLL,
+    CUI_CAROUSEL_SELECTION_SCROLL_SETTLED,
+    CUI_CAROUSEL_SELECTION_SCROLLBAR
+} cui_carousel_selection_cause;
+/* An applied index transition. IDs are zero when geometry is unavailable.
+ * metadata.target is the Carousel; trigger and activation refer to the
+ * original input target when known. Only copy a pointer sample when
+ * has_pointer is true. Scroll fields belong to WHEEL and SCROLL inputs. */
+typedef struct {
+    cui_component_event_metadata metadata;
+    cui_carousel_selection_cause cause;
+    size_t previous_index, index;
+    cui_id previous_id, id, trigger;
+    cui_key key;
+    unsigned modifiers;
+    bool has_pointer, key_repeat, scroll_precise;
+    cui_pointer_activation_sample pointer;
+    cui_scroll_phase scroll_phase;
+    float scroll_dx, scroll_dy;
+} cui_carousel_selection_event;
+typedef void (*cui_carousel_selection_fn)(void *, const cui_carousel_selection_event *);
+typedef struct {
+    cui_carousel_selection_fn fn;
+    void *user;
+} cui_carousel_selection_handler;
+/* The observer and userdata are borrowed for the call. It runs after the
+ * legacy callback with the values frozen before it. Copy by assignment.
+ * A zero owner ID omits observation and still performs the legacy operation. */
+bool cui_carousel_select_observe(cui_carousel_state *, cui_id owner, size_t,
+                                 cui_carousel_selection_handler);
+bool cui_carousel_step_observe(cui_carousel_state *, cui_id owner, bool next,
+                               cui_carousel_selection_handler);
 bool cui_carousel_begin_drag(cui_carousel_state *, float x, float y);
 bool cui_carousel_update_drag(cui_carousel_state *, float x, float y);
 bool cui_carousel_finish_drag(cui_carousel_state *);
@@ -133,6 +173,12 @@ typedef struct {
 bool cui_carousel_with_layout(cui_context *, cui_id, const cui_theme *, cui_carousel_state *,
                               const cui_carousel_item *, size_t, cui_carousel_options,
                               cui_carousel_layout);
+/* Observe the layout's own input reductions. Controls composed by the caller
+ * opt in separately. The return still reports successful composition. */
+bool cui_carousel_with_layout_observe(cui_context *, cui_id, const cui_theme *,
+                                      cui_carousel_state *, const cui_carousel_item *, size_t,
+                                      cui_carousel_options, cui_carousel_layout,
+                                      cui_carousel_selection_handler);
 
 /* Navigation control: Medium32 by default; caller may select a semantic/custom size,
  * label, appearance and content. Place inside the open Carousel root; positions use retained frame
@@ -168,6 +214,18 @@ void cui_carousel_pagination_end(cui_context *);
 /* Pagination items default XS20, with selected metadata and the root's disabled state. */
 bool cui_carousel_pagination_item(cui_context *, cui_id, const cui_theme *, cui_carousel_state *,
                                   cui_id root, size_t, cui_carousel_control_options);
+/* Observation runs at the existing selection reduction before focus handoff. */
+bool cui_carousel_control_observe(cui_context *, cui_id, const cui_theme *, cui_carousel_state *,
+                                  cui_id root, bool next, cui_carousel_control_options,
+                                  cui_carousel_selection_handler);
+bool cui_carousel_control_inline_observe(cui_context *, cui_id, const cui_theme *,
+                                         cui_carousel_state *, cui_id root, bool next,
+                                         cui_carousel_control_options,
+                                         cui_carousel_selection_handler);
+bool cui_carousel_pagination_item_observe(cui_context *, cui_id, const cui_theme *,
+                                          cui_carousel_state *, cui_id root, size_t,
+                                          cui_carousel_control_options,
+                                          cui_carousel_selection_handler);
 #ifdef __cplusplus
 }
 #endif

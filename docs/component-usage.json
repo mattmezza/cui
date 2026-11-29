@@ -552,11 +552,12 @@
         "cui_hover_card_contact",
         "cui_hover_card_release_policy",
         "cui_hover_card_extended_result",
-        "cui_hover_card_presentation_v1"
+        "cui_hover_card_presentation_v1",
+        "cui_popover_anchor"
       ],
       "state_ownership": "Caller retains cui_hover_state for delay/open lifecycle.",
       "interaction": "Hover, focus and escape update the open model. Optional synchronous observers report aggregate open-state transitions, independently of composition admission or actual visibility.",
-      "usage": "Submit the trigger first. Zero height fits wrapped children within the viewport and requests a follow-up when the fitted height changes. A positive height stays fixed. content_revision is an optional placement refresh. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission. Explicit TAP_TOGGLE accepts the submitted trigger result. LEGACY uses conservative outside taps and a retained contact workspace; RAW_PRIMARY uses unconsumed primary releases outside previous valid content bounds, with no matching down or movement threshold. Raw mode needs no contact. Accepted activation uses entry-open after release; disabled/Escape/placement retain precedence. Use cui_begin_hover_card_present_v1 for themed, bare or refined panels with shared popup styling.",
+      "usage": "Submit the trigger first. Zero height fits wrapped children within the viewport and requests a follow-up when the fitted height changes. A positive height sets a fixed panel size, capped to the inner viewport in anchor mode. content_revision is an optional placement refresh. With event facades, inspect changed separately from control_result; end HoverCard only when control_result is true. Handlers are borrowed for the call and are not retained across delay or omission. Explicit TAP_TOGGLE accepts the submitted trigger result. LEGACY uses conservative outside taps and a retained contact workspace; RAW_PRIMARY uses unconsumed primary releases outside previous valid content bounds, with no matching down or movement threshold. Raw mode needs no contact. Accepted activation uses entry-open after release; disabled/Escape/placement retain precedence. Use cui_begin_hover_card_present_v1 for themed, bare or refined panels with shared popup styling. Set anchored and choose one of eight panel anchors to clamp placement within the viewport without flipping. Movement and omission discovered at layout request a follow-up.",
       "docs": [
         "docs/CONTENT.md",
         "docs/HOVER_EVENTS.md",

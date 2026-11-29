@@ -4,6 +4,8 @@
 #include "cui/cui_components.h"
 #include "cui/cui_hover_events.h"
 #include "cui/cui_icon.h"
+#include "../core/cui_prepaint_bounds_internal.h"
+#include "cui_hover_card_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -1050,10 +1052,18 @@ typedef struct {
     float content_height, width, maximum, font_size, padding, gap;
     uint64_t revision;
     bool measured;
+    cui_id trigger;
+    uint64_t trigger_frame;
+    cui_rect trigger_bounds;
+    bool trigger_missing;
 } cui_hover_card_measurement;
 typedef struct {
     cui_hover_card_measurement *retained;
-    float placed_height, maximum, padding;
+    float placed_height, maximum, padding, content_width;
+    bool intrinsic;
+    cui_id trigger;
+    uint64_t frame;
+    cui_rect placed_trigger;
 } cui_hover_card_measure;
 static float cui_hover_card_padding(float requested, float width) {
     float padding = isfinite(requested) ? requested : 0;
@@ -1062,22 +1072,40 @@ static float cui_hover_card_padding(float requested, float width) {
 static float cui_hover_card_fit_height(float content, float padding, float maximum) {
     return fminf(maximum, fmaxf(0, content + 2 * padding));
 }
-static bool cui_hover_card_measure_current_height(const cui_prepaint_info *info, const void *data,
-                                                  cui_prepaint_writer *writer) {
+static bool cui_hover_card_measure_current(const cui_prepaint_info *info, const void *data,
+                                           cui_prepaint_writer *writer) {
     const cui_hover_card_measure *measure = data;
-    /* Use the non-scrolling child's full height, even when the provisional
-     * viewport clip hides part of it. Position alone needs no new frame. */
-    measure->retained->content_height = info->bounds.h;
-    measure->retained->measured = true;
-    float desired = cui_hover_card_fit_height(info->bounds.h, measure->padding, measure->maximum);
-    if (fabsf(desired - measure->placed_height) > .01f)
-        cui_prepaint_request_frame(writer);
+    cui_hover_card_measurement *retained = measure->retained;
+    if (measure->intrinsic) {
+        /* The child's full height remains available when the portal clips it. */
+        retained->content_height = info->bounds.h;
+        retained->measured = true;
+        float desired =
+            cui_hover_card_fit_height(info->bounds.h, measure->padding, measure->maximum);
+        if (fabsf(desired - measure->placed_height) > .01f)
+            cui_prepaint_request_frame(writer);
+    }
+    if (measure->trigger) {
+        cui_rect current = {0};
+        const cui_rect previous = measure->placed_trigger;
+        const bool found = cui_core_prepaint_layout_bounds(writer, measure->trigger, &current) &&
+                           current.w > 0 && current.h > 0;
+        retained->trigger = measure->trigger;
+        retained->trigger_frame = measure->frame;
+        retained->trigger_bounds = current;
+        retained->trigger_missing = !found;
+        if (!found || fabsf(current.x - previous.x) > .01f ||
+            fabsf(current.y - previous.y) > .01f || fabsf(current.w - previous.w) > .01f ||
+            fabsf(current.h - previous.h) > .01f)
+            cui_prepaint_request_frame(writer);
+    }
     return true;
 }
 static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme *t,
                                     cui_hover_state *state, cui_str name, cui_hover_options o,
                                     cui_hover_card_measure *measure, bool update_model,
-                                    const cui_popover_style *panel) {
+                                    const cui_popover_style *panel,
+                                    const cui_hover_card_placement *position) {
     if (!ui || !t || !state)
         return false;
     bool card = measure != NULL;
@@ -1103,33 +1131,54 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
     }
     if (!state->open)
         return false;
-    cui_rect anchor = cui_bounds(ui, o.trigger);
     if (!isfinite(o.viewport.x) || !isfinite(o.viewport.y) || !isfinite(o.viewport.w) ||
-        !isfinite(o.viewport.h) || o.viewport.w <= 0 || o.viewport.h <= 0 || anchor.w <= 0 ||
-        anchor.h <= 0) {
+        !isfinite(o.viewport.h) || o.viewport.w <= 0 || o.viewport.h <= 0) {
         state->open = false;
         return false;
     }
-    float width = cui_content_positive(o.width, card ? 240 : 200);
+    cui_rect anchor = cui_bounds(ui, o.trigger);
+    uint64_t frame = position ? cui_frame_sequence(ui) : 0;
     bool intrinsic = card && (!isfinite(o.height) || o.height <= 0);
-    float max_height = o.viewport.h;
+    cui_hover_card_measurement *measurement = NULL;
+    if (!position && (anchor.w <= 0 || anchor.h <= 0)) {
+        state->open = false;
+        return false;
+    }
+    if (intrinsic || position) {
+        measurement = cui_resource_get(ui, id, UINT64_C(0x29ca7264138d9517),
+                                       sizeof(*measurement), NULL, NULL);
+        if (!measurement)
+            return false;
+    }
+    if (position && measurement->trigger == o.trigger && frame &&
+        measurement->trigger_frame == frame - 1) {
+        /* Clay's generic lookup can keep an omitted box's old geometry. */
+        anchor = measurement->trigger_missing ? (cui_rect){0} : measurement->trigger_bounds;
+    }
+    if (anchor.w <= 0 || anchor.h <= 0) {
+        state->open = false;
+        return false;
+    }
+    float margin = position ? fminf(8, .25f * fminf(o.viewport.w, o.viewport.h)) : 0;
+    float width = cui_content_positive(o.width, card ? 240 : 200);
+    if (position)
+        width = fminf(width, o.viewport.w - 2 * margin);
+    float max_height = o.viewport.h - 2 * margin;
     if (intrinsic && isfinite(o.max_height) && o.max_height > 0)
         max_height = fminf(max_height, o.max_height);
     float height =
         cui_content_positive(o.height, card ? 120 : t->font_size * 1.5f + t->padding * 2);
+    if (position)
+        height = fminf(height, max_height);
+    const float card_width = fminf(width, o.viewport.w);
+    float padding_limit = position ? fminf(card_width, intrinsic ? max_height : height) : card_width;
     float padding =
-        card ? cui_hover_card_padding(panel ? panel->padding : t->padding,
-                                      fminf(width, o.viewport.w))
+        card ? cui_hover_card_padding(panel ? panel->padding : t->padding, padding_limit)
              : fminf(t->padding,
                      fmaxf(0, (height - cui_measure_text(ui, name, t->font_size).height) / 2));
     if (intrinsic) {
-        cui_hover_card_measurement *measurement = cui_resource_get(
-            ui, id, UINT64_C(0x29ca7264138d9517), sizeof(*measurement), NULL, NULL);
-        if (!measurement)
-            return false;
         float content = measurement->measured ? measurement->content_height : t->font_size;
         height = cui_hover_card_fit_height(content, padding, max_height);
-        *measure = (cui_hover_card_measure){measurement, height, max_height, padding};
         cui_rect previous_viewport = measurement->viewport;
         if (measurement->revision != o.content_revision ||
             (measurement->measured &&
@@ -1147,14 +1196,35 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
         measurement->gap = t->gap;
         measurement->revision = o.content_revision;
     }
-    cui_popup_result placement =
-        cui_popup_place(anchor, (cui_size){width, height}, o.viewport, o.side, o.gap);
+    cui_rect bounds;
+    if (position) {
+        /* Give the solver a positive provisional size for an empty bare card. */
+        float fit_height = height > 0 ? height : fminf(1, max_height);
+        if (!position->resolve(anchor, (cui_size){width, fit_height}, o.viewport, margin,
+                               position->position, &bounds)) {
+            state->open = false;
+            return false;
+        }
+    } else {
+        bounds = cui_popup_place(anchor, (cui_size){width, height}, o.viewport, o.side, o.gap).bounds;
+    }
+    if (measure)
+        *measure = (cui_hover_card_measure){.retained = measurement,
+                                           .placed_height = height,
+                                           .maximum = max_height,
+                                           .padding = padding,
+                                           .content_width = card_width - 2 * padding,
+                                           .intrinsic = intrinsic,
+                                           .trigger = position ? o.trigger : 0,
+                                           .frame = frame,
+                                           .placed_trigger = anchor};
     if (intrinsic) {
         /* The first content measurement is not known at begin. Keep that frame
          * within the viewport while retaining its actual fit height for the
          * scheduled collision-placement redraw. */
-        max_height = fminf(max_height, fmaxf(0, o.viewport.y + o.viewport.h - placement.bounds.y));
-        placement.bounds.h = 0;
+        float available = o.viewport.y + o.viewport.h - margin - bounds.y;
+        max_height = fminf(max_height, fmaxf(0, available));
+        bounds.h = 0;
     }
     cui_begin_portal(ui, id,
                      (cui_box){.padding = padding,
@@ -1168,7 +1238,7 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
                                .border = panel ? panel->border : t->border,
                                .border_width = panel ? panel->border_width : 1,
                                .clip = true},
-                     placement.bounds, card ? 110 : 120);
+                     bounds, card ? 110 : 120);
     if (panel && panel->shadow_count)
         cui_set_box_shadows(
             ui, panel->shadows, panel->shadow_count,
@@ -1191,37 +1261,31 @@ static bool cui_content_hover_panel(cui_context *ui, cui_id id, const cui_theme 
 }
 bool cui_tooltip(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                  cui_str text, cui_hover_options options) {
-    if (!cui_content_hover_panel(ui, id, t, state, text, options, NULL, true, NULL))
+    if (!cui_content_hover_panel(ui, id, t, state, text, options, NULL, true, NULL, NULL))
         return false;
     cui_text(ui, text, t->font_size, t->text);
     cui_end_box(ui);
     return true;
 }
-/* Private shared placement seam; not part of the public API. */
-bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
-                                        cui_str, cui_hover_options, bool, const cui_popover_style *,
-                                        bool);
 bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_hover_state *state, cui_str name,
                                         cui_hover_options options, bool update_model,
-                                        const cui_popover_style *panel, bool text_override) {
+                                        const cui_popover_style *panel, bool text_override,
+                                        const cui_hover_card_placement *placement) {
     cui_hover_card_measure measure = {0};
-    if (!cui_content_hover_panel(ui, id, t, state, name, options, &measure, update_model, panel))
+    if (!cui_content_hover_panel(ui, id, t, state, name, options, &measure, update_model, panel,
+                                 placement))
         return false;
     /* A clipping container permits horizontal overflow in Clay. Constrain a
      * non-scrolling inner content box so text actually reflows at card width. */
-    float width = fminf(cui_content_positive(options.width, 240), options.viewport.w);
     cui_begin_box(ui, cui_content_child(id, 17),
-                  (cui_box){.width = width - 2 * cui_hover_card_padding(
-                                                     panel ? panel->padding : t->padding, width),
-                            .fixed_width = true,
-                            .gap = t->gap});
+                  (cui_box){.width = measure.content_width, .fixed_width = true, .gap = t->gap});
     if (text_override)
         cui_set_text_defaults(
             ui, (cui_text_defaults){.custom_color = true, .color = panel->foreground});
     if (measure.retained)
         (void)cui_set_prepaint(
-            ui, (cui_prepaint_options){.callback = cui_hover_card_measure_current_height,
+            ui, (cui_prepaint_options){.callback = cui_hover_card_measure_current,
                                        .payload = &measure,
                                        .payload_bytes = sizeof(measure),
                                        .command_budget = 1});
@@ -1229,7 +1293,8 @@ bool cui_content_begin_hover_card_model(cui_context *ui, cui_id id, const cui_th
 }
 bool cui_begin_hover_card(cui_context *ui, cui_id id, const cui_theme *t, cui_hover_state *state,
                           cui_str name, cui_hover_options options) {
-    return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true, NULL, false);
+    return cui_content_begin_hover_card_model(ui, id, t, state, name, options, true, NULL, false,
+                                              NULL);
 }
 void cui_end_hover_card(cui_context *ui) {
     cui_end_box(ui);

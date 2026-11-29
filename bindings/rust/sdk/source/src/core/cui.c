@@ -4205,22 +4205,32 @@ static bool cui_core_writer(cui_prepaint_writer *writer) {
            writer->ui->prepaint_writer == writer &&
            writer->registration < writer->ui->prepaint_count;
 }
-bool cui_core_prepaint_bounds(cui_prepaint_writer *writer, cui_id id, cui_rect *out) {
+static bool cui_core_prepaint_read_bounds(cui_prepaint_writer *writer, cui_id id, cui_rect *out,
+                                          bool own_layer) {
     if (!cui_core_writer(writer) || !id || !out)
         return false;
     cui_context *ui = writer->ui;
-    Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(cui_core_folded(id));
+    uint32_t folded = cui_core_folded(id);
+    if (*cui_core_box_id_slot(ui, folded) != folded)
+        return false;
+    Clay_LayoutElementHashMapItem *item = Clay__GetHashMapItem(folded);
     if (item == &Clay_LayoutElementHashMapItem_DEFAULT || !item->layoutElement)
         return false;
     cui_core_box_node *node = item->layoutElement->config.userData;
     if (!node || (void *)node == ui || node->id != id ||
-        node->layer != ui->nodes[ui->prepaints[writer->registration].node].layer)
+        (own_layer && node->layer != ui->nodes[ui->prepaints[writer->registration].node].layer))
         return false;
     const cui_core_geometry *geometry = &ui->geometry[node - ui->nodes];
     if (!geometry->found)
         return false;
     *out = geometry->bounds;
     return true;
+}
+bool cui_core_prepaint_bounds(cui_prepaint_writer *writer, cui_id id, cui_rect *out) {
+    return cui_core_prepaint_read_bounds(writer, id, out, true);
+}
+bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *writer, cui_id id, cui_rect *out) {
+    return cui_core_prepaint_read_bounds(writer, id, out, false);
 }
 static bool cui_core_prepaint_rect(cui_rect r) {
     return isfinite(r.x) && isfinite(r.y) && isfinite(r.w) && isfinite(r.h) && r.w >= 0 &&

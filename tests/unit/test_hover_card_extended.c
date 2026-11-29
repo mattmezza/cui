@@ -670,7 +670,116 @@ static void styled_panel(void) {
     cui_end_frame(f.ui);
     cui_destroy(f.ui);
 }
+typedef struct {
+    cui_context *ui;
+    cui_hover_state state;
+    cui_hover_options options;
+    cui_hover_card_presentation_v1 presentation;
+    cui_rect trigger;
+    bool wrapped, omit_trigger;
+} anchor_fixture;
+
+static cui_hover_card_extended_result anchor_frame(anchor_fixture *f) {
+    cui_theme t = cui_theme_light();
+    assert(cui_begin_frame(f->ui, 320, 240, .016f));
+    cui_begin_box(f->ui, 1, (cui_box){.width = 320, .height = 240});
+    if (!f->omit_trigger) {
+        cui_begin_absolute_box(f->ui, 41, (cui_box){0}, f->trigger);
+        cui_interact(f->ui, 41, CUI_ROLE_BUTTON, cui_string("Profile"), false, false, 0);
+        cui_end_box(f->ui);
+    }
+    cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
+        f->ui, 42, &t, &f->state, cui_string("Details"), f->options,
+        &f->presentation, NULL, (cui_hover_handler){0});
+    if (result.lifecycle.control_result) {
+        cui_label(f->ui, &t, cui_string(f->wrapped
+            ? "This card uses its wrapped height to position the panel without moving the trigger."
+            : "Profile"));
+        cui_end_hover_card(f->ui);
+    }
+    cui_end_box(f->ui);
+    cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    return result;
+}
+
+static void anchored_panel(void) {
+    anchor_fixture f = {
+        .ui = cui_create((cui_config){.width = 320, .height = 240}),
+        .options = {.trigger = 41, .viewport = {0, 0, 320, 240}, .width = 90, .height = 50,
+                    .gap = 4, .side = CUI_POPUP_BELOW},
+        .presentation = {.input = {.mode = CUI_HOVER_CARD_TAP_TOGGLE}, .anchored = true},
+        .trigger = {110, 100, 64, 26}};
+    assert(f.ui && !anchor_frame(&f).lifecycle.control_result);
+    f.presentation.input.accepted_trigger_activation = true;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    f.presentation.input.accepted_trigger_activation = false;
+    const cui_rect expected[] = {{110, 130, 90, 50}, {97, 130, 90, 50}, {84, 130, 90, 50},
+                                 {110, 46, 90, 50},  {97, 46, 90, 50},  {84, 46, 90, 50},
+                                 {178, 88, 90, 50},  {16, 88, 90, 50}};
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
+        f.presentation.anchor = (cui_popover_anchor)i;
+        assert(anchor_frame(&f).lifecycle.control_result);
+        assert(same_rect(cui_bounds(f.ui, 42), expected[i]));
+        assert(!cui_needs_redraw(f.ui));
+    }
+
+    f.options.gap = -5;
+    f.presentation.anchor = CUI_POPOVER_TOP_CENTER;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){97, 121, 90, 50}));
+    f.options.gap = 0;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){97, 126, 90, 50}));
+    f.trigger = (cui_rect){150, 207, 64, 26};
+    assert(anchor_frame(&f).lifecycle.control_result && cui_needs_redraw(f.ui));
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){97, 126, 90, 50}));
+    assert(anchor_frame(&f).lifecycle.control_result && !cui_needs_redraw(f.ui));
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){137, 182, 90, 50}));
+
+    f.presentation.anchored = false;
+    f.presentation.anchor = (cui_popover_anchor)99;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    cui_rect legacy = cui_bounds(f.ui, 42);
+    assert(legacy.y + legacy.h <= f.trigger.y);
+
+    f.presentation.anchored = true;
+    assert(!anchor_frame(&f).lifecycle.valid && f.state.open);
+    f.presentation.anchor = CUI_POPOVER_TOP_CENTER;
+    f.options.gap = NAN;
+    assert(!anchor_frame(&f).lifecycle.valid && f.state.open);
+    f.options.gap = 4;
+    f.options.width = 700;
+    f.options.height = 500;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){8, 8, 304, 224}));
+    f.options.viewport = (cui_rect){100, 125, 16, 20};
+    assert(anchor_frame(&f).lifecycle.control_result);
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){104, 129, 8, 12}));
+
+    f.options.viewport = (cui_rect){0, 0, 320, 240};
+    f.options.width = 100;
+    f.options.height = 0;
+    f.options.max_height = 86;
+    assert(anchor_frame(&f).lifecycle.control_result);
+    assert(anchor_frame(&f).lifecycle.control_result && !cui_needs_redraw(f.ui));
+    const cui_rect compact = cui_bounds(f.ui, 42);
+    assert(compact.h > 0 && compact.h < 86 && fabsf(compact.y + compact.h - 232) < .01f);
+    f.wrapped = true;
+    assert(anchor_frame(&f).lifecycle.control_result && cui_needs_redraw(f.ui));
+    assert(anchor_frame(&f).lifecycle.control_result && !cui_needs_redraw(f.ui));
+    assert(same_rect(cui_bounds(f.ui, 42), (cui_rect){132, 146, 100, 86}));
+
+    f.omit_trigger = true;
+    assert(anchor_frame(&f).lifecycle.control_result && cui_needs_redraw(f.ui));
+    cui_hover_card_extended_result closed = anchor_frame(&f);
+    assert(!closed.lifecycle.control_result && closed.lifecycle.changed && !f.state.open);
+    assert(!anchor_frame(&f).lifecycle.control_result && !cui_needs_redraw(f.ui));
+    cui_destroy(f.ui);
+}
+
 int main(void) {
+    anchored_panel();
     styled_panel();
     raw_release();
     mobile();

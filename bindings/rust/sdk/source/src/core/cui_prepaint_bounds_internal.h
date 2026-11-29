@@ -5,4 +5,6 @@
 
 /* Current, unclipped named box bounds within the paint owner's layer. */
 bool cui_core_prepaint_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
+/* Read-only layout observation across layers for positioned portals. */
+bool cui_core_prepaint_layout_bounds(cui_prepaint_writer *, cui_id, cui_rect *);
 #endif

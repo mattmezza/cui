@@ -1931,7 +1931,7 @@ static void conversation_row(cui_context *context, cui_id id, size_t index, void
 }
 static cui_hover_state tooltip_state, card_state;
 static cui_hover_card_contact card_contact;
-static int card_policy, card_appearance;
+static int card_policy, card_appearance, card_anchor;
 typedef enum { CARD_PROFILE, CARD_BIO, CARD_EDGE } gallery_card_view;
 static gallery_card_view card_view;
 static unsigned card_changes;
@@ -1953,12 +1953,13 @@ void gallery_hover_policy(int policy) {
         gallery_card_reset();
     }
 }
-void gallery_hover_preview(int preview, int appearance) {
+void gallery_hover_preview(int preview, int appearance, int anchor) {
     gallery_card_view next = preview == 1 ? CARD_BIO : preview == 2 ? CARD_EDGE : CARD_PROFILE;
     if ((card_view == CARD_EDGE) != (next == CARD_EDGE))
         gallery_card_reset();
     card_view = next;
     card_appearance = appearance >= 0 && appearance <= 3 ? appearance : 0;
+    card_anchor = anchor > 0 && anchor <= CUI_POPOVER_RIGHT_CENTER + 1 ? anchor : 0;
 }
 static cui_virtual_list *virtual_list;
 static cui_virtual_list *virtual_horizontal;
@@ -6381,7 +6382,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                         cui_string("A real CUI floating tooltip"), options);
         else {
             bool admitted;
-            if (!card_policy && !card_appearance)
+            if (!card_policy && !card_appearance && !card_anchor)
                 admitted = cui_begin_hover_card(ui, cui_id_from(ui, "hover-card"), &t, &card_state,
                                                 cui_string("Profile details"), options);
             else {
@@ -6395,7 +6396,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                 : CUI_HOVER_CARD_RELEASE_LEGACY,
                     .appearance = card_appearance == 2 ? CUI_POPOVER_APPEARANCE_NONE
                                   : card_appearance    ? CUI_POPOVER_APPEARANCE_SOURCE
-                                                       : CUI_POPOVER_APPEARANCE_LEGACY};
+                                                       : CUI_POPOVER_APPEARANCE_LEGACY,
+                    .anchored = card_anchor != 0,
+                    .anchor = card_anchor ? (cui_popover_anchor)(card_anchor - 1)
+                                          : CUI_POPOVER_TOP_LEFT};
                 if (card_appearance == 3) {
                     presentation.panel = (cui_popover_refinement){
                         .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |

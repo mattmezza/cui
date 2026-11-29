@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_HOVER_CARD_INTERNAL_H
+#define CUI_HOVER_CARD_INTERNAL_H
+#include "cui/cui_content.h"
+#include "cui/cui_surface.h"
+
+/* Borrowed during submission. Keep the standalone content implementation
+ * independent of the Surface implementation. */
+typedef struct {
+    cui_popover_position position;
+    bool (*resolve)(cui_rect, cui_size, cui_rect, float, cui_popover_position, cui_rect *);
+} cui_hover_card_placement;
+
+bool cui_content_begin_hover_card_model(cui_context *, cui_id, const cui_theme *, cui_hover_state *,
+                                       cui_str, cui_hover_options, bool, const cui_popover_style *,
+                                       bool, const cui_hover_card_placement *);
+#endif

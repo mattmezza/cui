@@ -254,7 +254,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The immediate C presentation record exposes shared popup appearance, panel overrides and the extended dismissal policies. Language builders retain their existing coverage."
+        "The immediate C presentation record exposes shared popup appearance, panel overrides, eight viewport-clamped anchors and the extended dismissal policies. Language builders retain their existing coverage."
       ]
     },
     {

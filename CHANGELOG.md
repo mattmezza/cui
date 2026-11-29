@@ -32,6 +32,8 @@
 
 - Immediate C HoverCard supports themed, bare and refined panels, with
   fit-aware padding, scoped foreground and copied drop or inset shadows.
+  It also supports eight panel anchors with viewport clamping and follow-up
+  redraw when the trigger moves.
 
 ## 0.1.0-alpha.19
 

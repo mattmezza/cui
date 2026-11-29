@@ -1,16 +1,23 @@
 /* SPDX-License-Identifier: MIT */
-export function hoverCardUsage(mode, preview, appearance) {
+export const hoverCardAnchors = [
+ ['TOP_LEFT','Top left'], ['TOP_CENTER','Top center'], ['TOP_RIGHT','Top right'],
+ ['BOTTOM_LEFT','Bottom left'], ['BOTTOM_CENTER','Bottom center'], ['BOTTOM_RIGHT','Bottom right'],
+ ['LEFT_CENTER','Left center'], ['RIGHT_CENTER','Right center'],
+];
+
+export function hoverCardUsage(mode, preview, appearance, anchor) {
  const edge = preview === 2;
  const body = preview
   ? 'Alex designs tools for teams and keeps a notebook full of ideas from the people who use them.'
   : 'A composable floating card.';
- const extended = mode || appearance;
+ const extended = mode || appearance || anchor;
  const begin = extended ? `    cui_hover_card_presentation_v1 presentation = {
         .input = {.mode = CUI_HOVER_CARD_${mode ? 'TAP_TOGGLE' : 'DESKTOP_HOVER'},
             .accepted_trigger_activation = ${mode ? 'accepted' : 'false'},
             .outside_tap = ${mode === 1}, .relationship = ${!!mode}},
         .release = CUI_HOVER_CARD_RELEASE_${mode === 2 ? 'RAW_PRIMARY' : 'LEGACY'},
-        .appearance = CUI_POPOVER_APPEARANCE_${appearance === 2 ? 'NONE' : appearance ? 'SOURCE' : 'LEGACY'}};
+        .appearance = CUI_POPOVER_APPEARANCE_${appearance === 2 ? 'NONE' : appearance ? 'SOURCE' : 'LEGACY'}${anchor ? `,
+        .anchored = true, .anchor = CUI_POPOVER_${hoverCardAnchors[anchor - 1][0]}` : ''}};
 ${appearance === 3 ? `    presentation.panel = (cui_popover_refinement){
         .flags = CUI_POPOVER_REFINE_BACKGROUND | CUI_POPOVER_REFINE_FOREGROUND |
                  CUI_POPOVER_REFINE_RADIUS | CUI_POPOVER_REFINE_PADDING |

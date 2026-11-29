@@ -193,6 +193,39 @@ def main():
             page.locator('#hover-appearance').select_option('0')
             card_height(compact - .1, compact + .1)
 
+            def anchored(value):
+                page.locator('#hover-anchor').select_option(str(value))
+                page.wait_for_function(f'''value=>{{
+                    const bounds={SEMANTIC_BOUNDS};
+                    const trigger=bounds('Hover or focus here'), card=bounds('Profile details');
+                    if(!trigger || !card || !document.querySelector('#snippet').textContent.includes('.anchored = true'))
+                        return false;
+                    const [tx,ty,tw,th]=trigger, [x,y,w,h]=card;
+                    const canvas=document.querySelector('canvas');
+                    const gap=8, margin=8;
+                    let left=tx, top=ty;
+                    if(value<=6){{
+                        left+=(tw-w)*((value-1)%3)/2;
+                        top+=value<=3?th+gap:-h-gap;
+                    }}else{{
+                        left+=value===7?tw+gap:-w-gap;
+                        top+=(th-h)/2;
+                    }}
+                    left=Math.max(margin,Math.min(left,canvas.clientWidth-margin-w));
+                    top=Math.max(margin,Math.min(top,canvas.clientHeight-margin-h));
+                    return Math.abs(x-left)<.1 && Math.abs(y-top)<.1;
+                }}''', arg=value)
+
+            for value in range(1, 9):
+                anchored(value)
+            compile_usage(page.locator('#snippet').inner_text())
+            page.locator('#hover-preview').select_option('1')
+            card_height(compact + 8, 180)
+            anchored(8)
+            wrapped_content_fits()
+            assert page.evaluate('cuiGallery.exports.gallery_hover_state(6)') == changes
+            page.locator('#hover-anchor').select_option('0')
+
             # At a narrow width, touching a low trigger must reveal the whole
             # bio above it. Leaving that route must discard the open card.
             page.set_viewport_size({'width': 390, 'height': 844})
@@ -211,6 +244,9 @@ def main():
             }}''')
             wrapped_content_fits()
             compile_usage(page.locator('#snippet').inner_text())
+            anchored(2)
+            wrapped_content_fits()
+            compile_usage(page.locator('#snippet').inner_text())
             for story in ['Tooltip', 'HoverCard']:
                 page.evaluate('(story)=>location.hash=story', story)
                 page.wait_for_function('(story)=>cuiGallery.renderedComponent===story', arg=story)
@@ -218,7 +254,7 @@ def main():
             assert bounds('Profile details') is None
             assert not errors, errors
             browser.close()
-            print('PASS: actual WASM HoverCard policies, live content fit, narrow edge placement and route cleanup')
+            print('PASS: actual WASM HoverCard policies, live content fit, eight anchors, edge clamping and route cleanup')
     finally:
         server.shutdown()
         server.server_close()

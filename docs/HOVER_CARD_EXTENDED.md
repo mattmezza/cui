@@ -21,12 +21,13 @@ void draw_team_card(cui_context *ui, const cui_theme *theme, cui_hover_state *st
     cui_button(ui, trigger, theme, cui_string("Team details"), false);
     const cui_hover_card_presentation_v1 presentation = {
         .appearance = CUI_POPOVER_APPEARANCE_SOURCE,
+        .anchored = true, .anchor = CUI_POPOVER_TOP_CENTER,
         .panel = {.flags = CUI_POPOVER_REFINE_PADDING | CUI_POPOVER_REFINE_RADIUS,
                   .padding = 16, .radius = 12}};
     cui_hover_card_extended_result result = cui_begin_hover_card_present_v1(
         ui, card, theme, state, cui_string("Team profile"),
         (cui_hover_options){.trigger = trigger, .viewport = viewport, .width = 240,
-                            .side = CUI_POPUP_BELOW, .gap = 8, .dt = elapsed,
+                            .gap = 8, .dt = elapsed,
                             .open_delay = .6f, .close_delay = .3f},
         &presentation, NULL, (cui_hover_handler){0});
     if (result.lifecycle.control_result) {
@@ -49,6 +50,27 @@ alone. Values are copied during submission. NULL and an empty record retain
 the existing desktop path. The gallery's **Panel style** selector demonstrates
 the legacy, themed, bare and mixed-shadow profiles with copyable C.
 
+## Anchor the panel
+
+Set `presentation.anchored = true` and choose an edge of the panel with
+`presentation.anchor`. For example, `CUI_POPOVER_TOP_CENTER` puts the top
+center of the panel below the trigger's bottom center. The enum
+`cui_popover_anchor` offers four corners and four side centers. The gallery's
+**Panel anchor** selector demonstrates all eight with copyable C.
+
+In anchor mode, `options.gap` sets a signed offset in logical pixels. Zero joins
+the edges. Negative values overlap them. `options.side` applies only to the
+legacy auto-flipping mode. Anchor mode clamps the panel to an 8px viewport
+margin, reduced to a quarter of the shorter dimension in smaller viewports.
+The panel dimensions fit that inner area. Intrinsic sizing also respects a
+positive `options.max_height`.
+
+Submit the named trigger in the viewport. Opening needs its preceding layout.
+An open card observes trigger movement and omission after layout and requests
+a follow-up if needed. For one frame the panel can still use the previous
+position. Painting and interaction use the same submitted geometry. Anchors
+and panel styling can be combined independently. The API is immediate C.
+
 ## Input and lifecycle
 
 Include `cui/cui_hover_card_extended.h`. This additive C API combines explicit
@@ -67,8 +89,9 @@ Choose `CUI_HOVER_CARD_TAP_TOGGLE` explicitly for touch/mobile behavior. Hover,
 focus and delays do not open or close this mode. One accepted trigger assertion
 sets open to the inverse of entry open; outside release is applied first and the
 trigger assertion uses that frozen entry value. Disabled or global Escape closes
-last. Placement can subsequently close for invalid geometry. A zero/NULL policy
-retains the existing desktop reducer and placement. No platform is auto-detected.
+last. Placement can subsequently close for invalid geometry. A zero or NULL
+input policy uses the desktop reducer. To change placement, configure the
+separate anchor fields in the presentation record.
 
 Keep a zero-initialized `cui_hover_card_contact` next to the caller-owned
 `cui_hover_state`. Submit at most once each frame. Reset the workspace when the

@@ -69,13 +69,19 @@ typedef struct {
     cui_hover_card_release_policy release;
     cui_popover_appearance appearance;
     cui_popover_refinement panel;
+    bool anchored;
+    cui_popover_anchor anchor;
 } cui_hover_card_presentation_v1;
 /* NULL and zero preserve desktop hover/focus with the legacy panel. The shared
  * popup recipe styles the clipped portal. Its padding affects content width and
  * fit. SOURCE or an explicit foreground sets scoped defaults for participating
  * children. BARE (CUI_POPOVER_APPEARANCE_NONE) preserves inherited text defaults
  * unless explicitly refined. Panel and layers are copied during submission.
- * Invalid configuration fails before state/contact mutation. Input policy,
+ * Anchored placement uses the popup edge named by anchor, clamps to the
+ * viewport and ignores options.side. options.gap is a signed logical offset
+ * in this mode, with zero joining the edges. Trigger movement discovered at
+ * layout schedules a follow-up frame. Invalid configuration fails before
+ * state/contact mutation. Input policy,
  * contact rules, borrowed observers and composition match the release facade. */
 cui_hover_card_extended_result cui_begin_hover_card_present_v1(
     cui_context *, cui_id, const cui_theme *, cui_hover_state *, cui_str name, cui_hover_options,

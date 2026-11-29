@@ -5,6 +5,9 @@
 - Retained C Sheets can slide in from any window edge, set a thickness and
   configure dismissal, resizing and reduced motion. Their queued Close event
   reports exit completion. A runnable C workspace drawer demonstrates the API.
+- Immediate and retained C Sheets support panel and backdrop styling, with
+  optional layers from the shared shadow API. The WASM gallery demonstrates
+  tinted and clear backdrops.
 
 - Immediate C DatePicker can pair its Calendar trigger with localized numeric
   entry. Enter validates the date, preserves rejected drafts and exposes a

@@ -1397,6 +1397,100 @@ static void alert_wrapped_confirmation(void) {
 }
 #endif
 #ifndef CUI_SURFACE_BASE_ONLY
+static bool same_color(cui_color a, cui_color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static cui_draw_list sheet_style_scene(cui_context *ui, cui_surface_state *state,
+                                       const cui_sheet_style_v1 *style,
+                                       bool *background_activated) {
+    const cui_theme theme = cui_theme_light();
+    const cui_surface_options options = {
+        .viewport = {0, 0, 600, 400}, .edge = CUI_SHEET_RIGHT, .width = 300};
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    *background_activated = cui_button(ui, 1, &theme, cui_string("Open"), false);
+    bool shown = style ? cui_sheet_begin_v1(ui, &theme, state, cui_string("Title"),
+                                            cui_string("Description"), options, *style)
+                       : cui_surface_begin(ui, &theme, state, cui_string("Title"),
+                                           cui_string("Description"), options);
+    if (shown) {
+        cui_label(ui, &theme, cui_string("Body"));
+        cui_begin_box(ui, 123, (cui_box){.width = -1, .height = 13});
+        cui_end_box(ui);
+        cui_begin_box(ui, 124, (cui_box){.width = -1, .height = 13});
+        cui_end_box(ui);
+        cui_surface_end(ui);
+    }
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+
+static void style_sheet(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_surface_state state;
+    cui_surface_init(&state, 100, CUI_SURFACE_SHEET);
+    cui_surface_open(ui, &state, 1);
+    bool background;
+    cui_draw_list draw = sheet_style_scene(ui, &state, NULL, &background);
+    size_t default_count = draw.count;
+    cui_rect default_body = cui_bounds(ui, 123);
+    cui_sheet_style_v1 style = {.padding = NAN}; /* Inactive is ignored. */
+    draw = sheet_style_scene(ui, &state, &style, &background);
+    assert(draw.count == default_count && cui_bounds(ui, 123).x == default_body.x);
+
+    style = (cui_sheet_style_v1){.fields =
+                                     CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
+                                     CUI_SHEET_STYLE_BORDER_V1 | CUI_SHEET_STYLE_BORDER_WIDTH_V1 |
+                                     CUI_SHEET_STYLE_RADIUS_V1 | CUI_SHEET_STYLE_PADDING_V1 |
+                                     CUI_SHEET_STYLE_GAP_V1 | CUI_SHEET_STYLE_BACKDROP_V1,
+                                 .background = {181, 224, 211, 255},
+                                 .foreground = {7, 19, 41, 255},
+                                 .border = {236, 127, 123, 255},
+                                 .backdrop = {21, 31, 61, 99},
+                                 .radius = 17,
+                                 .border_width = 2,
+                                 .gap = 21,
+                                 .padding = 25};
+    draw = sheet_style_scene(ui, &state, &style, &background);
+    assert(!background && state.overlay.open && state.overlay.modal);
+    cui_rect first = cui_bounds(ui, 123), second = cui_bounds(ui, 124);
+    assert(first.x == 325 && first.w == 250 && second.y - first.y - first.h == 21);
+    bool fill = false, border = false, scrim = false;
+    unsigned styled_labels = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && same_color(cmd->color, style.background))
+            fill |= cmd->bounds.x == 300 && cmd->bounds.w == 300 && cmd->radius == 17;
+        if (cmd->type == CUI_DRAW_RECT && same_color(cmd->color, style.backdrop))
+            scrim |= cmd->bounds.x == 0 && cmd->bounds.w == 600 && cmd->bounds.h == 400;
+        if (cmd->type == CUI_DRAW_BORDER && same_color(cmd->color, style.border))
+            border |= cmd->bounds.x == 300 && cmd->stroke == 2;
+        if (cmd->type == CUI_DRAW_TEXT && same_color(cmd->color, style.foreground))
+            styled_labels++;
+    }
+    assert(fill && scrim && border && styled_labels == 2);
+    size_t backdrop_count = draw.count;
+    style.backdrop.a = 0;
+    draw = sheet_style_scene(ui, &state, &style, &background);
+    assert(draw.count + 1 == backdrop_count && state.overlay.open && state.overlay.modal);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 10, .y = 12}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 10, .y = 12}));
+    sheet_style_scene(ui, &state, &style, &background);
+    assert(!background && !state.overlay.open &&
+           cui_surface_take_result(&state) == CUI_SURFACE_CANCELLED);
+
+    cui_surface_open(ui, &state, 1);
+    cui_surface_request_close(ui, &state, CUI_SURFACE_CLOSED);
+    style.padding = NAN;
+    sheet_style_scene(ui, &state, &style, &background);
+    assert(state.overlay.open && state.pending_close == CUI_SURFACE_CLOSED);
+    style.padding = 0;
+    sheet_style_scene(ui, &state, &style, &background);
+    assert(!state.overlay.open && cui_surface_take_result(&state) == CUI_SURFACE_CLOSED);
+    cui_destroy(ui);
+}
+
 static void alert_fits_measured_content(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
     cui_theme t = cui_theme_light();
@@ -1424,6 +1518,7 @@ static void alert_fits_measured_content(void) {
 #endif
 int main(void) {
 #ifndef CUI_SURFACE_BASE_ONLY
+    style_sheet();
     alert_fits_measured_content();
 #endif
 #ifndef CUI_SURFACE_BASE_ONLY

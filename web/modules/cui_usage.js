@@ -6,6 +6,38 @@ const sizes = ['CUI_DESIGN_INHERIT', 'CUI_DESIGN_XS', 'CUI_DESIGN_SM',
  'CUI_DESIGN_2XL', 'CUI_DESIGN_3XL', 'CUI_DESIGN_4XL', 'CUI_DESIGN_5XL',
  'CUI_DESIGN_6XL', 'CUI_DESIGN_7XL', 'CUI_DESIGN_8XL', 'CUI_DESIGN_9XL'];
 
+export function sheetUsage(edge=0,appearance=0){
+ const edges=['CUI_SHEET_LEFT','CUI_SHEET_RIGHT','CUI_SHEET_TOP','CUI_SHEET_BOTTOM'];
+ const style=appearance===1?`{
+    .fields = CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
+              CUI_SHEET_STYLE_BORDER_V1 | CUI_SHEET_STYLE_BORDER_WIDTH_V1 |
+              CUI_SHEET_STYLE_RADIUS_V1 | CUI_SHEET_STYLE_PADDING_V1 |
+              CUI_SHEET_STYLE_GAP_V1 | CUI_SHEET_STYLE_BACKDROP_V1,
+    .background = theme.accent, .foreground = theme.accent_foreground,
+    .border = theme.primary, .backdrop = {16, 27, 46, 120},
+    .border_width = 2, .radius = 18, .padding = 24, .gap = 14,
+}`:appearance===2?'{.fields = CUI_SHEET_STYLE_BACKDROP_V1}':'{0}';
+ const shadow=appearance===1?`    (void)cui_element_set_shadow_preset(ui, sheet.overlay.id, CUI_SHADOW_XL,
+                                        (cui_corner_radii){18, 18, 18, 18});
+`:'';
+ return `/* Retain and initialize sheet (CUI_SURFACE_SHEET) before the first frame. */
+cui_id trigger = cui_id_from(ui, "open-settings");
+if (cui_button(ui, trigger, &theme, cui_string("Open settings sheet"), false))
+    cui_surface_open(ui, &sheet, trigger);
+cui_surface_options options = {
+    .viewport = {0, 0, width, height}, .edge = ${edges[edge] || edges[0]},
+    .width = 320, .height = 260, .sheet_animation_seconds = .22f,
+    .reduced_motion = reduced_motion,
+};
+cui_sheet_style_v1 style = ${style};
+if (cui_sheet_begin_v1(ui, &theme, &sheet, cui_string("Workspace settings"),
+                       cui_string("Review view preferences."), options, style)) {
+${shadow}    cui_checkbox(ui, cui_id_from(ui, "updates"), &theme,
+                 cui_string("Automatic updates"), &updates, false);
+    cui_surface_end(ui);
+}`;
+}
+
 export function disclosureHeadingUsage(accordion,interactive=false){
  const separator=accordion?(`cui_disclosure_separator_style divider = {
     .thickness = 2, .inset_left = 12, .inset_right = 12,

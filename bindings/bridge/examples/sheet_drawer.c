@@ -91,6 +91,31 @@ int main(int argc, char **argv) {
     const cui_bridge_sheet_config_v1 drawer = {
         .edge = CUI_BRIDGE_SHEET_RIGHT_V1, .thickness = 300, .animation_seconds = .2f};
     require(cui_bridge_sheet_configure_v1(app, w.sheet, sizeof drawer, &drawer));
+    const cui_bridge_sheet_style_v1 style = {
+        .fields = CUI_BRIDGE_SHEET_BACKGROUND_V1 | CUI_BRIDGE_SHEET_FOREGROUND_V1 |
+                  CUI_BRIDGE_SHEET_BORDER_V1 | CUI_BRIDGE_SHEET_RADIUS_V1 |
+                  CUI_BRIDGE_SHEET_PADDING_V1 | CUI_BRIDGE_SHEET_GAP_V1 |
+                  CUI_BRIDGE_SHEET_BACKDROP_V1,
+        .background_rgba = 0xe9f0ffff,
+        .foreground_rgba = 0x142f52ff,
+        .border_rgba = 0x7994bcff,
+        .radius = 18,
+        .padding = 24,
+        .gap = 14,
+        .backdrop_rgba = 0x101b4678};
+    require(cui_bridge_sheet_set_style_v1(app, w.sheet, sizeof style, &style));
+    cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                        .schema_version = 1,
+                                        .count = 1,
+                                        .top_left = 18,
+                                        .top_right = 18,
+                                        .bottom_left = 18,
+                                        .bottom_right = 18};
+    require(cui_bridge_box_shadow_from_css_v1(-6, 4, 32, -2, 0x17274480, 0, sizeof shadow.layers[0],
+                                              &shadow.layers[0]));
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    require(cui_bridge_set_target_box_shadows_v1(app, w.sheet, sizeof panel, &panel, sizeof shadow,
+                                                 &shadow));
     w.setting = add(app, w.sheet, CUI_BRIDGE_CHECKBOX, "compact", "Use compact view");
     w.apply = add(app, w.sheet, CUI_BRIDGE_BUTTON, "apply", "Apply changes");
 

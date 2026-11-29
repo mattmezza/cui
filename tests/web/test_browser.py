@@ -813,6 +813,55 @@ def verify_sidebar_scrolling(browser, url):
             context.close()
 
 
+def verify_sheet_appearance(browser, url):
+    page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2,
+                            reduced_motion='reduce')
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    try:
+        page.goto(url + '#Sheet')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Sheet"')
+        canvas = page.locator('#preview')
+        canvas.scroll_into_view_if_needed()
+        page.locator('#surface-variant').select_option('1')
+        appearance = page.get_by_role('combobox', name='Sheet appearance')
+        appearance.select_option('1')
+        pixel = '''() => {
+            const c=document.querySelector('#preview').getContext('2d'), d=c.getTransform().a;
+            return Array.from(c.getImageData(Math.floor(12*d),Math.floor(c.canvas.height/2),1,1).data);
+        }'''
+        base = page.evaluate(pixel)
+        page.locator('#accessible').get_by_role('button', name='Open settings sheet').evaluate(
+            'element=>element.click()')
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===1')
+        assert page.locator('#accessible [role=dialog]').get_attribute('aria-modal') == 'true'
+        snapshot = '''() => {
+            const e=cuiGallery.exports;
+            const commands=Array.from({length:e.gallery_count()},(_,i)=>
+                Array.from({length:14},(_,f)=>e.gallery_command(i,f)));
+            return {tint:commands.some(c=>c[0]===0&&c.slice(5,9).join()==='16,27,46,120'),
+                    radius:commands.some(c=>c[0]===0&&(c[12]?c[13]:c[9])===18),
+                    stroke:commands.some(c=>c[0]===1&&c[10]===2),
+                    shadow:commands.filter(c=>c[0]===7).length};
+        }'''
+        accent = page.evaluate(snapshot)
+        assert accent['tint'] and accent['radius'] and accent['stroke'] and accent['shadow'] >= 1, accent
+        assert page.evaluate(pixel) != base
+        assert 'CUI_SHADOW_XL' in page.locator('#snippet').inner_text()
+        appearance.select_option('2')
+        page.wait_for_function(f'()=>!({snapshot})().tint && !({snapshot})().radius')
+        assert page.evaluate(pixel) == base
+        assert page.locator('#accessible [role=dialog]').get_attribute('aria-modal') == 'true'
+        assert 'CUI_SHEET_STYLE_BACKDROP_V1' in page.locator('#snippet').inner_text()
+        assert 'CUI_SHADOW_XL' not in page.locator('#snippet').inner_text()
+        box = canvas.bounding_box()
+        page.mouse.click(box['x'] + 12, box['y'] + box['height'] / 2)
+        page.wait_for_function('cuiGallery.exports.gallery_surface_open(2)===0')
+        assert not errors, errors
+    finally:
+        page.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -824,6 +873,7 @@ def main():
     parser.add_argument('--pagination-only', action='store_true', help='Run focused Pagination checks only')
     parser.add_argument('--disclosure-only', action='store_true',
                         help='Run the focused disclosure accessibility checks only')
+    parser.add_argument('--sheet-only', action='store_true', help='Run focused Sheet paint checks only')
     args = parser.parse_args()
     if not args.disclosure_only:
         subprocess.run([sys.executable, str(Path(__file__).with_name('test_snippets.py'))], check=True)
@@ -845,6 +895,11 @@ def main():
             if args.chromium:
                 options['executable_path'] = args.chromium
             browser = p.chromium.launch(**options)
+            if args.sheet_only:
+                verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+                print('Sheet appearance, backdrop pixels and modal dismissal passed.')
+                browser.close()
+                return
             if args.disclosure_only:
                 page = browser.new_page()
                 page.goto(f'http://127.0.0.1:{server.server_port}/cui/#Accordion')
@@ -877,6 +932,7 @@ def main():
             verify_notification_close(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_attachment_metadata(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_sidebar_scrolling(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+            verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2, permissions=['clipboard-read', 'clipboard-write'])
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

@@ -1039,7 +1039,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C can configure edge, thickness, resizing, dismissal and entry/exit motion. The language builders keep their existing default Sheet and queued Close APIs. Dedicated configuration helpers remain open."
+        "Retained C can configure edge, thickness, resizing, dismissal, motion, panel and backdrop style, and a conditional panel shadow. The language builders keep their existing default Sheet and queued Close APIs. Dedicated configuration and styling helpers remain open."
       ]
     },
     {

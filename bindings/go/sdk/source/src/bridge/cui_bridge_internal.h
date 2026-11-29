@@ -122,6 +122,7 @@ typedef struct {
     cui_surface_state surface_state;
     bridge_dialog_owned *dialog;
     cui_bridge_sheet_config_v1 *sheet;
+    cui_sheet_style_v1 *sheet_style;
     uint8_t dialog_slot_role, dialog_action;
     cui_bridge_node anchor;
     bridge_popover_owned *popover;

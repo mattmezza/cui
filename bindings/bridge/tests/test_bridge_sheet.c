@@ -131,6 +131,48 @@ int main(void) {
     assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
     expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);
 
+    open_sheet(app, sheet, 1);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    cui_bridge_sheet_style_v1 style = {.fields = CUI_BRIDGE_SHEET_PADDING_V1 |
+                                                 CUI_BRIDGE_SHEET_RADIUS_V1 |
+                                                 CUI_BRIDGE_SHEET_BACKDROP_V1,
+                                       .padding = 28,
+                                       .radius = 14};
+    assert(cui_bridge_sheet_set_style_v1(app, sheet, sizeof style, &style) == CUI_BRIDGE_OK);
+    style.padding = NAN;
+    assert(cui_bridge_sheet_set_style_v1(app, sheet, sizeof style, &style) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    assert(bounds(app, body).x == 460 + 28);
+    expect_no_event(app);
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_shadow_target_info_v1 target;
+    assert(cui_bridge_shadow_target_query_v1(app, sheet, sizeof panel, &panel, sizeof target,
+                                             &target) == CUI_BRIDGE_OK);
+    assert(target.canonical_role == CUI_BRIDGE_SHADOW_POPUP &&
+           target.flags ==
+               (CUI_BRIDGE_SHADOW_SUPPORTED | CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION));
+    const cui_bridge_box_shadows_v1 shadows = {
+        .struct_size = sizeof shadows,
+        .schema_version = 1,
+        .count = 1,
+        .top_left = 14,
+        .top_right = 14,
+        .bottom_left = 14,
+        .bottom_right = 14,
+        .layers = {{.offset_x = -6, .sigma = 5, .rgba = 0x203060a0}}};
+    assert(cui_bridge_set_target_box_shadows_v1(app, sheet, sizeof panel, &panel, sizeof shadows,
+                                                &shadows) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_sheet_set_style_v1(app, sheet, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    assert(bounds(app, body).x == positions[1].x);
+    assert(cui_bridge_reset_target_box_shadows_v1(app, sheet, sizeof panel, &panel) ==
+           CUI_BRIDGE_OK);
+    open_sheet(app, sheet, 0);
+    assert(cui_bridge_step(app, .01f) == CUI_BRIDGE_OK);
+    expect_close(app, sheet, CUI_BRIDGE_SURFACE_CLOSED);
+
     config = (cui_bridge_sheet_config_v1){
         .edge = CUI_BRIDGE_SHEET_BOTTOM_V1, .thickness = 180, .animation_seconds = .25f};
     assert(cui_bridge_sheet_configure_v1(app, sheet, sizeof config, &config) == CUI_BRIDGE_OK);

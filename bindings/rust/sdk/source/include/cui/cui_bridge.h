@@ -2466,6 +2466,27 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *, cui_bridge_node,
                                                                uint32_t config_size,
                                                                const cui_bridge_sheet_config_v1 *);
+enum {
+    CUI_BRIDGE_SHEET_BACKGROUND_V1 = 1u << 0,
+    CUI_BRIDGE_SHEET_FOREGROUND_V1 = 1u << 1,
+    CUI_BRIDGE_SHEET_BORDER_V1 = 1u << 2,
+    CUI_BRIDGE_SHEET_BORDER_WIDTH_V1 = 1u << 3,
+    CUI_BRIDGE_SHEET_RADIUS_V1 = 1u << 4,
+    CUI_BRIDGE_SHEET_PADDING_V1 = 1u << 5,
+    CUI_BRIDGE_SHEET_GAP_V1 = 1u << 6,
+    CUI_BRIDGE_SHEET_BACKDROP_V1 = 1u << 7
+};
+typedef struct {
+    uint32_t fields, background_rgba, foreground_rgba, border_rgba, backdrop_rgba;
+    float border_width, radius, padding, gap;
+} cui_bridge_sheet_style_v1;
+/* Copies selected Sheet paint and layout fields between steps, including while
+ * open. Active dimensions must be finite in [0, 4096]. Pass (0, NULL) to restore
+ * theme defaults. Zero backdrop alpha preserves modal input and dismissal.
+ * For a panel shadow use the conditional CUI_BRIDGE_SHADOW_POPUP target. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *, cui_bridge_node,
+                                                               uint32_t style_size,
+                                                               const cui_bridge_sheet_style_v1 *);
 /* Positions name the Popover's own anchor. Top opens below its trigger,
  * Bottom above, LeftCenter to the right, and RightCenter to the left. */
 typedef enum {

@@ -19,18 +19,19 @@ const load = name => import(pathToFileURL(join(process.argv[2], name)).href);
 const {paginationUsage, ratingUsage, timeFieldUsage, virtualInboxUsage, composedDataTableUsage,
        liveDataTableUsage, pagedDataTableUsage,
        radioStyledUsage, radioControlledUsage, disclosureHeadingUsage, carouselBasisUsage,
-       iconTextDefaultsUsage, colorPickerPopupUsage} =
+       iconTextDefaultsUsage, colorPickerPopupUsage, sheetUsage} =
     await load('cui_usage.js');
 const {hoverCardUsage, tooltipUsage} = await load('cui_hover_card_usage.js');
 const pick=(name)=>{const start=source.indexOf('const '+name+' = {');
  if(start<0)throw Error(name+' missing');
  return source.slice(start,name==='stories'?source.indexOf('};',start)+2:source.indexOf('\n};\nlet wasm',start)+3);};
-const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage};
+const context={paginationUsage,ratingUsage,timeFieldUsage,carouselBasisUsage,colorPickerPopupUsage,sheetUsage};
 runInNewContext(pick('stories')+'\n'+pick('snippets')+'\nglobalThis.data={stories,snippets};',context);
 const {stories, snippets} = context.data;
 const inline = {
     Accordion: [false, true].map(interactive => disclosureHeadingUsage(true, interactive)),
     Collapsible: [false, true].map(interactive => disclosureHeadingUsage(false, interactive)),
+    Sheet: [sheetUsage(1, 1), sheetUsage(3, 2)],
 };
 const standalone = {
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
@@ -152,7 +153,7 @@ def main():
         'Table': 'float width = 320;',
         'Dialog': 'cui_surface_state dialog = {0}; cui_str title = {0}, description = {0}; cui_surface_options options = {0};',
         'AlertDialog': 'cui_surface_state alert = {0}; cui_str title = {0}, description = {0}, confirm = {0}, cancel = {0}; cui_surface_options options = {0};',
-        'Sheet': 'cui_surface_state sheet = {0}; cui_str title = {0}, description = {0}; cui_surface_options options = {0};',
+        'Sheet': 'cui_surface_state sheet = {0}; float width = 600, height = 400; bool updates = false;',
         'Popover': 'cui_surface_state popover = {0}; cui_id trigger = 0; cui_str title = {0}, description = {0}; cui_surface_options options = {0};',
         'Tree': 'cui_tree_model *model = 0; cui_tree_state state = {0}; cui_id selection = 0; cui_tree_options options = {0};',
         'Editor': 'cui_id search_id = 0; cui_editor_state state = {0}; cui_editor_search_state search = {0};',
@@ -194,7 +195,6 @@ static void draw_message_row(cui_context *ui, cui_id id, size_t index, void *use
     (void)ui; (void)id; (void)index; (void)user; (void)width;
 }
 static void draw_content(cui_context *ui) { (void)ui; }
-static void draw_settings(cui_context *ui) { (void)ui; }
 static void draw_profile(cui_context *ui) { (void)ui; }
 '''
     common = '''

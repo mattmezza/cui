@@ -2976,7 +2976,7 @@ static char table_names[TABLE_MAX_ROWS][24], table_sizes[TABLE_MAX_ROWS][24];
 static cui_surface_state dialog_surface, alert_dialog_surface, sheet_surface, popover_surface,
     nested_surface;
 static cui_dialog_layout_v1 dialog_layout, alert_dialog_layout, nested_dialog_layout;
-static int surface_variant, alert_attempts;
+static int surface_variant, sheet_appearance, alert_attempts;
 static bool dialog_updates = true, popover_updates;
 static bool popover_previews;
 static bool dialog_long_body;
@@ -7374,9 +7374,30 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                        .reduced_motion = reduced_motion,
                                        .sheet_maximum =
                                            edge < CUI_SHEET_TOP ? width - 48 : height - 32};
-        if (cui_surface_begin(ui, &t, &sheet_surface, cui_string("Workspace settings"),
-                              cui_string("The same composed surface supports all four edges."),
-                              options)) {
+        cui_sheet_style_v1 style = {0};
+        if (sheet_appearance == 1) {
+            style = (cui_sheet_style_v1){
+                .fields = CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
+                          CUI_SHEET_STYLE_BORDER_V1 | CUI_SHEET_STYLE_BORDER_WIDTH_V1 |
+                          CUI_SHEET_STYLE_RADIUS_V1 | CUI_SHEET_STYLE_PADDING_V1 |
+                          CUI_SHEET_STYLE_GAP_V1 | CUI_SHEET_STYLE_BACKDROP_V1,
+                .background = t.accent,
+                .foreground = t.accent_foreground,
+                .border = t.primary,
+                .backdrop = {16, 27, 46, 120},
+                .border_width = 2,
+                .radius = 18,
+                .padding = 24,
+                .gap = 14};
+        } else if (sheet_appearance == 2) {
+            style.fields = CUI_SHEET_STYLE_BACKDROP_V1;
+        }
+        if (cui_sheet_begin_v1(ui, &t, &sheet_surface, cui_string("Workspace settings"),
+                               cui_string("The same composed surface supports all four edges."),
+                               options, style)) {
+            if (sheet_appearance == 1)
+                (void)cui_element_set_shadow_preset(ui, sheet_surface.overlay.id, CUI_SHADOW_XL,
+                                                    (cui_corner_radii){18, 18, 18, 18});
             cui_checkbox(ui, cui_id_from(ui, "sheet-updates"), &t, cui_string("Automatic updates"),
                          &dialog_updates, false);
             cui_label(ui, &t, cui_string("Escape or Close restores focus to the trigger."));
@@ -8919,10 +8940,11 @@ void gallery_popover_options(int mode, int anchor, int custom_offset, float offs
 void gallery_dialog_options(int long_body) {
     dialog_long_body = long_body != 0;
 }
-void gallery_surface_variant(int variant) {
+void gallery_surface_variant(int variant, int appearance) {
     if (surface_variant != variant)
         sheet_surface.sheet_size = 0;
     surface_variant = variant;
+    sheet_appearance = appearance;
 }
 int gallery_surface_open(int surface) {
     const cui_surface_state *states[] = {&dialog_surface, &alert_dialog_surface, &sheet_surface,

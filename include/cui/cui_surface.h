@@ -187,6 +187,30 @@ void cui_base_surface_submit_body(cui_context *, cui_surface_state *);
  * current-open-box setter. Apply after submission, e.g. after surface_end. */
 bool cui_surface_begin(cui_context *, const cui_theme *, cui_surface_state *, cui_str title,
                        cui_str description, cui_surface_options);
+enum {
+    CUI_SHEET_STYLE_BACKGROUND_V1 = 1u << 0,
+    CUI_SHEET_STYLE_FOREGROUND_V1 = 1u << 1,
+    CUI_SHEET_STYLE_BORDER_V1 = 1u << 2,
+    CUI_SHEET_STYLE_BORDER_WIDTH_V1 = 1u << 3,
+    CUI_SHEET_STYLE_RADIUS_V1 = 1u << 4,
+    CUI_SHEET_STYLE_PADDING_V1 = 1u << 5,
+    CUI_SHEET_STYLE_GAP_V1 = 1u << 6,
+    CUI_SHEET_STYLE_BACKDROP_V1 = 1u << 7
+};
+typedef struct {
+    uint32_t fields;
+    cui_color background, foreground, border, backdrop;
+    float border_width, radius, padding, gap;
+} cui_sheet_style_v1;
+/* Inactive fields inherit. Active dimensions must be finite in [0, 4096]. */
+bool cui_sheet_style_valid_v1(cui_sheet_style_v1);
+/* Styled Sheet with scoped heading/body foreground and panel layout. Zero
+ * style uses the legacy Surface appearance. Backdrop alpha zero leaves modal
+ * input and outside dismissal intact. Invalid kind/style returns before input
+ * reduction. Same state, lifetime and close timing as cui_surface_begin.
+ * Balance true with cui_surface_end. */
+bool cui_sheet_begin_v1(cui_context *, const cui_theme *, cui_surface_state *, cui_str title,
+                        cui_str description, cui_surface_options, cui_sheet_style_v1);
 /* Opt-in source anchor/offset/arrow consumption; requires POPOVER state. LEGACY
  * delegates surface_begin and ignores inactive position fields. Balance true
  * with surface_end. Invalid active geometry returns false before state update.

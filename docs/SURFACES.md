@@ -37,6 +37,40 @@ Set `options.sheet_animation_seconds = 0.22f` to slide a sheet in and out from i
 
 With animation enabled, closing keeps the modal mounted during its exit and consumes input events. Focus returns to the trigger, `on_close` fires, and a result becomes available only when the exit completes. `state.sheet_closing` exposes this phase to application composition. Calling open during exit reverses toward the open position. Pass `options.reduced_motion = true` to snap directly to the destination; changing it during exit completes the close in the next submitted frame. Duration is finite, positive and capped at ten seconds; invalid values disable animation. Dialog/AlertDialog/Popover behavior remains immediate.
 
+### Style a Sheet panel and backdrop
+
+Use `cui_sheet_begin_v1` with the same Sheet state and Surface options.
+Choose fields to refine and pair a successful call with `cui_surface_end`.
+
+```c
+cui_sheet_style_v1 style = {
+    .fields = CUI_SHEET_STYLE_BACKGROUND_V1 | CUI_SHEET_STYLE_FOREGROUND_V1 |
+              CUI_SHEET_STYLE_PADDING_V1 | CUI_SHEET_STYLE_BACKDROP_V1,
+    .background = theme.accent,
+    .foreground = theme.accent_foreground,
+    .padding = 24,
+    .backdrop = {16, 27, 46, 120},
+};
+if (cui_sheet_begin_v1(ui, &theme, &sheet, cui_string("View preferences"),
+                       cui_string(""), options, style)) {
+    cui_label(ui, &theme, cui_string("Workspace appearance"));
+    cui_surface_end(ui);
+}
+```
+
+Inactive fields inherit Surface defaults. The foreground sets the heading
+color and the scoped default for controls such as Label. The description
+uses the theme's muted color, and explicitly styled child controls keep their
+colors. Padding changes the body's available width in the current frame.
+Gap applies to the panel, header and body layout. Use `cui_surface_footer_begin`
+to compose a fixed footer with the theme's footer gap.
+
+With the backdrop field selected, set its alpha to zero for a clear backdrop.
+The Sheet still owns modal focus and honors `no_outside_dismiss`. To add drop
+or inset shadows, target `sheet.overlay.id` with the ordinary
+`cui_element_set_box_shadows` API after a successful begin. Match the caster's
+corner radii to the panel radius. [Shadow guide](DROP_SHADOW.md)
+
 ### Configure a retained Sheet in C
 
 Create a `CUI_BRIDGE_SHEET` with normal child controls. Configure it while
@@ -59,6 +93,11 @@ custom close control, separate Escape and outside-dismiss policies, or
 app-selected reduced motion. The bridge copies the options. Passing zero
 and `NULL` restores the default immediate left-edge Sheet. Successful
 configuration or reset discards the previous drag size.
+
+Use `cui_bridge_sheet_set_style_v1` to copy a `cui_bridge_sheet_style_v1`
+with RGBA colors in `0xRRGGBBAA` order. It can change between steps while the
+Sheet is open. `(0, NULL)` restores the theme defaults. Use the conditional
+`CUI_BRIDGE_SHADOW_POPUP` target to style the panel's shadow separately.
 
 Use `cui_bridge_set_open(app, sheet, 0)` to request close. `get_open` remains
 true through any exit animation. Poll `CUI_BRIDGE_EVENT_CLOSE` with

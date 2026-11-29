@@ -1067,7 +1067,8 @@ static bool bridge_target_tree(cui_bridge_app *app, const cui_bridge_node_record
         if (kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN)
             continue;
         return kind == CUI_BRIDGE_ROOT_VIEW &&
-               (node->kind == CUI_BRIDGE_NOTIFICATION || node->kind == CUI_BRIDGE_POPOVER);
+               (node->kind == CUI_BRIDGE_NOTIFICATION || node->kind == CUI_BRIDGE_POPOVER ||
+                node->kind == CUI_BRIDGE_SHEET);
     }
     return true;
 }
@@ -1081,7 +1082,7 @@ static uint32_t bridge_target_role(cui_bridge_app *app, const cui_bridge_node_re
         return role == CUI_BRIDGE_SHADOW_MAIN || role == CUI_BRIDGE_SHADOW_CARD
                    ? CUI_BRIDGE_SHADOW_CARD
                    : UINT32_MAX;
-    if (node->kind == CUI_BRIDGE_POPOVER)
+    if (node->kind == CUI_BRIDGE_POPOVER || node->kind == CUI_BRIDGE_SHEET)
         return role == CUI_BRIDGE_SHADOW_POPUP ? role : UINT32_MAX;
     bool indicator = node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_RADIO ||
                      node->kind == CUI_BRIDGE_ITEM;
@@ -1385,6 +1386,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->dialog = NULL;
     free(node->sheet);
     node->sheet = NULL;
+    free(node->sheet_style);
+    node->sheet_style = NULL;
     bridge_slider_remove(node->owner, node->own_slot);
     bridge_time_remove(node->owner, node->own_slot);
     bridge_skeleton_remove(node->owner, node->own_slot);
@@ -2649,7 +2652,9 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
-    if (node->popover || node->dialog || node->sheet) {
+    if (node->popover || node->dialog ||
+        (node->kind == CUI_BRIDGE_SHEET &&
+         (node->sheet || node->sheet_style || node->part_shadows))) {
         const cui_overlay *overlay = &node->surface_state.overlay;
         if (overlay->open && cui_focus_within(app->ui, overlay->id)) {
             (void)cui_focus_restore(app->ui, overlay->trigger);
@@ -5491,6 +5496,56 @@ cui_bridge_status cui_bridge_sheet_configure_v1(cui_bridge_app *app, cui_bridge_
         *node->sheet = *config;
     }
     node->surface_state.sheet_size = 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_sheet_style_v1) == 36 &&
+                   offsetof(cui_bridge_sheet_style_v1, border_width) == 20,
+               "Sheet style V1 ABI");
+_Static_assert((int)CUI_BRIDGE_SHEET_BACKGROUND_V1 == (int)CUI_SHEET_STYLE_BACKGROUND_V1 &&
+                   (int)CUI_BRIDGE_SHEET_FOREGROUND_V1 == (int)CUI_SHEET_STYLE_FOREGROUND_V1 &&
+                   (int)CUI_BRIDGE_SHEET_BORDER_V1 == (int)CUI_SHEET_STYLE_BORDER_V1 &&
+                   (int)CUI_BRIDGE_SHEET_BORDER_WIDTH_V1 == (int)CUI_SHEET_STYLE_BORDER_WIDTH_V1 &&
+                   (int)CUI_BRIDGE_SHEET_RADIUS_V1 == (int)CUI_SHEET_STYLE_RADIUS_V1 &&
+                   (int)CUI_BRIDGE_SHEET_PADDING_V1 == (int)CUI_SHEET_STYLE_PADDING_V1 &&
+                   (int)CUI_BRIDGE_SHEET_GAP_V1 == (int)CUI_SHEET_STYLE_GAP_V1 &&
+                   (int)CUI_BRIDGE_SHEET_BACKDROP_V1 == (int)CUI_SHEET_STYLE_BACKDROP_V1,
+               "Sheet style field mapping");
+
+cui_bridge_status cui_bridge_sheet_set_style_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                uint32_t size,
+                                                const cui_bridge_sheet_style_v1 *style) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_SHEET)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!style && size == 0) {
+        free(node->sheet_style);
+        node->sheet_style = NULL;
+    } else {
+        if (!style || size != sizeof *style)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        const cui_sheet_style_v1 native = {.fields = style->fields,
+                                           .background = bridge_rgba_color(style->background_rgba),
+                                           .foreground = bridge_rgba_color(style->foreground_rgba),
+                                           .border = bridge_rgba_color(style->border_rgba),
+                                           .backdrop = bridge_rgba_color(style->backdrop_rgba),
+                                           .border_width = style->border_width,
+                                           .radius = style->radius,
+                                           .padding = style->padding,
+                                           .gap = style->gap};
+        if (!cui_sheet_style_valid_v1(native))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (!node->sheet_style) {
+            node->sheet_style = malloc(sizeof *node->sheet_style);
+            if (!node->sheet_style)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *node->sheet_style = native;
+    }
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -11316,6 +11371,9 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
     } else if (node->kind == CUI_BRIDGE_ALERT_DIALOG) {
         cui_alert_dialog_observed(ui, &app->theme, state, title, detail, cui_string("Confirm"),
                                   cui_string("Cancel"), options, &evidence);
+    } else if (node->sheet_style) {
+        admitted =
+            cui_sheet_begin_v1(ui, &app->theme, state, title, detail, options, *node->sheet_style);
     } else {
         if (anchor)
             options.anchor = cui_bounds(ui, anchor->id);
@@ -11323,7 +11381,7 @@ static void bridge_render_surface(cui_bridge_app *app, uint32_t slot,
                                               node->kind == CUI_BRIDGE_DIALOG ? &evidence : NULL);
     }
     if (admitted) {
-        if (node->kind == CUI_BRIDGE_POPOVER)
+        if (node->kind == CUI_BRIDGE_POPOVER || node->kind == CUI_BRIDGE_SHEET)
             bridge_apply_target(app, state->overlay.id,
                                 bridge_target_style(node, CUI_BRIDGE_SHADOW_POPUP));
         size_t first_body_semantic = 0;

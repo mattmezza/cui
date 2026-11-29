@@ -3,7 +3,7 @@ import {createSecureInputBridge} from "./secure_input.js";
 import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_shadow.js";
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -175,6 +175,13 @@ dialogLongBody.id='dialog-long-body';dialogLongBody.type='checkbox';
 dialogLongBody.addEventListener('change',requestFrame);
 dialogBodyControl.append(dialogLongBody,' Long body');
 $('surface-variant').after(dialogBodyControl);
+const sheetAppearance=document.createElement('select');
+sheetAppearance.id='sheet-appearance';sheetAppearance.hidden=true;
+sheetAppearance.setAttribute('aria-label','Sheet appearance');
+sheetAppearance.append(new Option('Theme surface','0'),new Option('Accent panel','1'),
+ new Option('Clear backdrop','2'));
+sheetAppearance.addEventListener('change',requestFrame);
+$('surface-variant').after(sheetAppearance);
 function popoverValues(){return [Number($('popover-mode').value),Number($('popover-anchor').value),
  Number($('popover-custom-offset').checked),Number($('popover-offset').value),Number($('popover-arrow').checked),
  Number($('popover-rem').value),Number($('popover-edge').checked),Number($('popover-opacity').value),
@@ -857,7 +864,7 @@ cui_set_semantic_details(ui, caption, (cui_semantic_details){.parent = id});
 cui_table_end(ui); /* Table */`,
  Dialog:'if (cui_surface_begin(ui, &theme, &dialog, title,\n    description, options)) {\n    /* Compose arbitrary children. */\n    cui_surface_end(ui);\n}',
  AlertDialog:'cui_alert_dialog(ui, &theme, &alert, title,\n    description, confirm, cancel, options);',
- Sheet:'options.edge = CUI_SHEET_RIGHT;\nif (cui_surface_begin(ui, &theme, &sheet, title,\n    description, options)) {\n    draw_settings(ui);\n    cui_surface_end(ui);\n}',
+ Sheet:sheetUsage(),
  Popover:'options.anchor = cui_bounds(ui, trigger);\nif (cui_surface_begin(ui, &theme, &popover, title,\n    description, options)) {\n    draw_profile(ui);\n    cui_surface_end(ui);\n}',
  Tree:'cui_tree(ui, id, &theme, model, &state,\n    &selection, options);',
  Label:'cui_label_source(ui, &theme, (cui_label_options){\n    .primary = cui_string("Workspace"),\n    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,\n    .highlight = cui_string("workspace"),\n    .semantic_id = cui_id_from(ui, "workspace-label")});',
@@ -1421,7 +1428,9 @@ function render(){
  wasm.gallery_table_mode(Number($('table-mode').value));
  wasm.gallery_table_selection_mode(Number($('table-selection').value));
  wasm.gallery_table_appearance($('table-custom-header').checked,$('table-striped').checked,$('table-merged-cells').checked,$('table-cell-styles').checked);
- wasm.gallery_surface_variant(Number($('surface-variant').value));
+ const sheetEdge=Number($('surface-variant').value),sheetStyle=Number(sheetAppearance.value);
+ wasm.gallery_surface_variant(sheetEdge,sheetStyle);
+ if(selected.name==='Sheet')$('snippet').textContent=sheetUsage(sheetEdge,sheetStyle);
  wasm.gallery_dialog_options(Number(dialogLongBody.checked));
  wasm.gallery_popover_options(...popoverValues());
  for(const input of popoverControls.querySelectorAll('select,input'))
@@ -1947,6 +1956,7 @@ function selectComponent(){
  $('table-cell-styles-control').hidden=selected.name!=='Table';$('table-cell-styles').checked=false;
  $('table-striped-control').hidden=!['Table','DataTable'].includes(selected.name);$('table-striped').checked=true;
  $('surface-variant').hidden=selected.name!=='Sheet';$('surface-variant').value='0';
+ sheetAppearance.hidden=selected.name!=='Sheet';sheetAppearance.value='0';
  dialogBodyControl.hidden=selected.name!=='Dialog';dialogLongBody.checked=false;
  popoverControls.hidden=selected.name!=='Popover';
  for(const [id,value] of [['mode','0'],['trigger','0'],['anchor','0'],['offset','8'],['rem','16'],['opacity','1']])$('popover-'+id).value=value;

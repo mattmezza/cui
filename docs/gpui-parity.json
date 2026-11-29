@@ -8760,11 +8760,24 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, pinned footer composition, explicit four-edge transitions and reduced-motion snapping are tested. Automatic root integration details, focus reveal, custom part styles/backdrop and exact source defaults remain incomplete."
+        "Partial surface behavior; see docs/SURFACES.md. Nested focus, validated deferred close, resize, measured wheel scrolling, pinned footer composition, explicit four-edge transitions and reduced-motion snapping are tested. C can style the panel and backdrop. Nonmodal input handoff, per-edge insets, named retained footer composition, Root integration details, focus reveal and exact source defaults remain incomplete."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "C panel style, backdrop paint and shadows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_surface.c",
+            "bindings/bridge/tests/test_bridge_sheet.c",
+            "tests/web/test_browser.py",
+            "docs/SURFACES.md"
+          ],
+          "limitations": [
+            "Immediate and retained C support scalar panel and backdrop overrides. Transparent paint preserves modal input. Nonmodal behavior, named retained footer and language builders remain open."
+          ]
+        },
         {
           "name": "retained C edge, thickness and motion options",
           "status": "tested",
@@ -8774,7 +8787,7 @@
             "docs/SURFACES.md"
           ],
           "limitations": [
-            "Configure between closed lifetimes. Retained C reuses the existing Surface close result and shared event queue. Dedicated language-builder options, part styling and physical accessibility acceptance remain open."
+            "Configure between closed lifetimes. Retained C reuses the existing Surface close result and shared event queue. Dedicated language-builder options and physical accessibility acceptance remain open."
           ]
         },
         {

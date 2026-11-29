@@ -2,38 +2,25 @@
 
 ## Unreleased
 
-- Immediate C DataTable supports keyed column padding for leaf headings and body
-  cells. The Composed gallery example includes the C usage.
-- Retained C DataTable supports the same padding by source column. Cell Buttons
-  stay within those insets and leave the interaction tree when fully clipped.
-- Retained C Toolbar, Tag, DescriptionList and Progress use the shared design
-  sizes. The C preferences example resizes the controls and save status live.
-- Retained C Table accepts named row sizes and independent header, body and
-  alternate backgrounds. The review queue example demonstrates both.
-- Retained C Table supports fixed and flexible column widths and independent
-  heading and cell alignment. The gallery shows how the columns resize.
-- Immediate and retained C Table support merged header and body cells.
-  The WASM gallery exposes column spans to its accessibility mirror.
-- Table cells in both C APIs accept independent padding, fills, borders and
-  corners. Retained C also supports a custom label color on each cell.
-- Sidebar rows accept targeted accessibility activation in immediate C,
-  retained C, and the browser gallery. Row selection, keyboard focus, and
-  caret expansion remain independent.
-
 ## 0.1.0-alpha.19
 
-- Retained C DataTable supports Buttons at keyed body cells. The Buttons have
-  their own focus and typed activation records, and follow their cells through
-  sorting, scrolling and virtualization.
-- Retained C Sidebar supports pinned header and footer slots for expanded and
-  compact layouts, nested navigation, and SVG icons. Branch expansion has its
-  own typed change event.
+- Retained C DataTable supports Buttons at keyed body cells. Their focus and
+  typed activation follow the cell through sorting, scrolling and virtualization.
+  Immediate and retained C also support padding by source column. Fully clipped
+  Buttons leave the interaction tree.
+- Retained C Sidebar supports pinned regions, nested navigation and SVG icons
+  in expanded and compact layouts. Branch expansion and targeted accessibility
+  activation keep their own semantics and events.
 - Retained C Tabs can bound either strip axis and show an overflow menu. List
   can bound visible rows. Supported retained viewports accept per-instance
   scrollbar styles, including hidden and auto-hide modes.
 - Retained C applies the fourteen named design sizes to more choice controls,
-  badges, form fields, Form and Settings. The choice workspace and notification
-  preferences examples demonstrate the new layouts.
+  badges, form fields, Form, Settings, Toolbar, Tag, DescriptionList and linear
+  Progress. The C examples demonstrate layouts and resizing.
+- Static Table supports named row sizes, independent row fills, fixed and
+  flexible columns, cell alignment, merged cells and per-cell paint in C. The
+  WASM gallery exposes column spans to its accessibility mirror. The C review
+  queue includes a styled summary cell across the entire table.
 - The WebAssembly gallery keeps large NumberInput and grouped OtpInput controls
   reachable with horizontal touch scrolling on narrow screens.
 

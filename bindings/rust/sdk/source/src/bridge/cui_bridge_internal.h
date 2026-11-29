@@ -50,6 +50,7 @@ typedef struct bridge_kbd_owned bridge_kbd_owned;
 typedef struct bridge_dialog_owned bridge_dialog_owned;
 typedef struct bridge_date_actions bridge_date_actions;
 typedef struct bridge_date_entry bridge_date_entry;
+typedef struct bridge_date_time bridge_date_time;
 typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef enum {
@@ -167,6 +168,7 @@ typedef struct {
     cui_bridge_date_presentation_v1 *date_presentation;
     bridge_date_actions *date_actions;
     bridge_date_entry *date_entry;
+    bridge_date_time *date_time;
     cui_date_selection date_selection;
     cui_calendar_state calendar_state;
     cui_date_picker_state date_picker_state;

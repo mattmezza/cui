@@ -8,8 +8,8 @@
 | Python, JS/TS, Go and Rust | Existing builders support typed single dates and standalone time. | New composed DateTime authoring and typed decoding remain C-only. Source SDKs carry the portable C ABI. |
 
 Add an independently created retained DateTime node. It has a typed civil
-date/time value with zero date for absence. The time remains available after
-a user clear. Construction starts empty. Owner assignment is silent and
+date/time value with zero date for absence. User clear resets the time to its
+configured default and preserves it in the snapshot. Construction starts empty. Owner assignment is silent and
 closes the popup, applying the selected precision immediately. An empty
 owner assignment uses the configured default time. No clock, zone or date
 range is implied. Date-only and standalone time setters keep their existing

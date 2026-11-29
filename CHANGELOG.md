@@ -41,6 +41,9 @@
 - Retained C DatePicker can pair its trigger with a localized text field.
   Enter commits a date or both endpoints of a range through the same typed
   change queue as Calendar selection.
+- Retained C can mount a DateTime picker with minute or second precision,
+  presets, Clear and localized trigger formatting. The appointment example
+  consumes civil date/time changes and popup lifecycle from the same queue.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

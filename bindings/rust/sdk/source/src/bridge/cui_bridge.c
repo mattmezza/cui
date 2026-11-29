@@ -6,6 +6,7 @@
 #include "../base/cui_table_internal.h"
 #include "../components/cui_choice_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
+#include "../components/cui_date_time_picker_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
@@ -43,6 +44,9 @@ _Static_assert(CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1 <= CUI_DATE_PICKER_PRESET_
                "retained DatePicker options fit the action reducer");
 _Static_assert(CUI_BRIDGE_DATE_PICKER_ENTRY_TEXT_BYTES_V1 <= CUI_DATE_PATTERN_OUTPUT_LIMIT,
                "retained validation messages fit the date editor");
+_Static_assert((int)CUI_BRIDGE_DATE_TIME_MINUTE_V1 == (int)CUI_DATE_TIME_MINUTE &&
+                   (int)CUI_BRIDGE_DATE_TIME_SECOND_V1 == (int)CUI_DATE_TIME_SECOND,
+               "retained DateTime precision matches the shared reducer");
 
 typedef struct {
     cui_id id;
@@ -62,6 +66,22 @@ struct bridge_date_actions {
 struct bridge_date_entry {
     cui_id single_id, range_id;
     cui_bridge_date_picker_entry_config_v1 config;
+};
+
+typedef struct {
+    cui_id id;
+    cui_date_time_value value;
+    bool has_time;
+    uint32_t label_length;
+    char label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1 + 1];
+} bridge_date_time_preset;
+
+struct bridge_date_time {
+    cui_date_time_picker_state state;
+    cui_date_time_value value;
+    cui_bridge_date_time_picker_config_v1 config;
+    cui_id clear_id;
+    bridge_date_time_preset presets[CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1];
 };
 
 struct bridge_popover_owned {
@@ -1459,6 +1479,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->date_presentation);
     free(node->date_actions);
     free(node->date_entry);
+    free(node->date_time);
     free(node->key);
     free(node->text);
     free(node->kbd);
@@ -1531,6 +1552,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->date_presentation = NULL;
     node->date_actions = NULL;
     node->date_entry = NULL;
+    node->date_time = NULL;
     node->key = node->text = node->detail = NULL;
     node->kbd = NULL;
     node->kbd_style = NULL;
@@ -2172,7 +2194,8 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
     if (kind == CUI_BRIDGE_SLIDER_MODEL)
         return CUI_BRIDGE_INVALID_STATE; /* Versioned factory supplies atomic config+pair. */
     if (!out_node || kind < CUI_BRIDGE_ROW ||
-        (kind > CUI_BRIDGE_SETTINGS && kind != CUI_BRIDGE_BUTTON_GROUP))
+        (kind > CUI_BRIDGE_SETTINGS && kind != CUI_BRIDGE_BUTTON_GROUP &&
+         kind != CUI_BRIDGE_DATE_TIME_PICKER))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bool root = parent.slot == 0 && parent.generation == 0;
     bool data_table_content = slot_tag == BRIDGE_DATA_TABLE_CONTENT;
@@ -2495,6 +2518,17 @@ static cui_bridge_status bridge_node_create(cui_bridge_app *app, cui_bridge_node
             cui_date_picker_init(&node->date_picker_state, node->id | (UINT64_C(1) << 62),
                                  node->date_selection.start);
     }
+    if (kind == CUI_BRIDGE_DATE_TIME_PICKER) {
+        node->date_time = calloc(1, sizeof *node->date_time);
+        if (!node->date_time) {
+            bridge_free_node_resources(node);
+            *node = (cui_bridge_node_record){.generation = generation - 1};
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        cui_date_time_picker_init(&node->date_time->state, node->id | (UINT64_C(1) << 62),
+                                  (cui_date){2000, 1, 1});
+        cui_invalidate(app->ui);
+    }
     if (kind == CUI_BRIDGE_TEXTAREA &&
         !cui_textarea_state_init(&node->textarea_state, lines, 512)) {
         cui_edit_destroy(edit);
@@ -2703,6 +2737,8 @@ cui_bridge_status cui_bridge_notification_slot_create_v1(cui_bridge_app *app,
 }
 static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
+    if (node->date_time)
+        cui_invalidate(app->ui);
     if (node->sheet_slot)
         cui_invalidate(app->ui);
     if (node->popover || node->dialog ||
@@ -4376,15 +4412,16 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_ICON && node->kind != CUI_BRIDGE_ATTACHMENT &&
         node->kind != CUI_BRIDGE_IMAGE && node->kind != CUI_BRIDGE_TREE &&
         node->kind != CUI_BRIDGE_COLOR_PICKER && node->kind != CUI_BRIDGE_DATE_PICKER &&
-        node->kind != CUI_BRIDGE_FORM && node->kind != CUI_BRIDGE_INPUT_GROUP &&
-        node->kind != CUI_BRIDGE_SPINNER && node->kind != CUI_BRIDGE_MESSAGE_SCROLLER &&
-        node->kind != CUI_BRIDGE_CAROUSEL && node->kind != CUI_BRIDGE_RESIZABLE &&
-        node->kind != CUI_BRIDGE_TEXT_VIEW && node->kind != CUI_BRIDGE_EDITOR &&
-        node->kind != CUI_BRIDGE_CHART && node->kind != CUI_BRIDGE_TABLE &&
-        node->kind != CUI_BRIDGE_DATA_TABLE && node->kind != CUI_BRIDGE_PLOT &&
-        node->kind != CUI_BRIDGE_COMMAND && node->kind != CUI_BRIDGE_VIRTUAL_LIST &&
-        node->kind != CUI_BRIDGE_SIDEBAR && node->kind != CUI_BRIDGE_QUESTIONNAIRE &&
-        node->kind != CUI_BRIDGE_DOCK && node->kind != CUI_BRIDGE_SETTINGS)
+        node->kind != CUI_BRIDGE_DATE_TIME_PICKER && node->kind != CUI_BRIDGE_FORM &&
+        node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_SPINNER &&
+        node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && node->kind != CUI_BRIDGE_CAROUSEL &&
+        node->kind != CUI_BRIDGE_RESIZABLE && node->kind != CUI_BRIDGE_TEXT_VIEW &&
+        node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_CHART &&
+        node->kind != CUI_BRIDGE_TABLE && node->kind != CUI_BRIDGE_DATA_TABLE &&
+        node->kind != CUI_BRIDGE_PLOT && node->kind != CUI_BRIDGE_COMMAND &&
+        node->kind != CUI_BRIDGE_VIRTUAL_LIST && node->kind != CUI_BRIDGE_SIDEBAR &&
+        node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
+        node->kind != CUI_BRIDGE_SETTINGS)
         return CUI_BRIDGE_INVALID_STATE;
     if (!isfinite(width) || !isfinite(height) || width < 0 || height < 0 || width > 4096 ||
         height > 4096 || (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
@@ -5234,13 +5271,15 @@ cui_bridge_status cui_bridge_set_open(cui_bridge_app *app, cui_bridge_node handl
         node->checked = open != 0;
         return CUI_BRIDGE_OK;
     }
-    if (node->kind == CUI_BRIDGE_DATE_PICKER) {
+    if (node->kind == CUI_BRIDGE_DATE_PICKER || node->date_time) {
         if (open > 1)
             return CUI_BRIDGE_INVALID_ARGUMENT;
+        cui_overlay *overlay = node->date_time ? &node->date_time->state.actions.picker.overlay
+                                               : &node->date_picker_state.overlay;
         if (open)
-            cui_overlay_open(app->ui, &node->date_picker_state.overlay, node->id);
+            cui_overlay_open(app->ui, overlay, node->id);
         else
-            cui_overlay_close(app->ui, &node->date_picker_state.overlay);
+            cui_overlay_close(app->ui, overlay);
         return CUI_BRIDGE_OK;
     }
     if (node->kind >= CUI_BRIDGE_DIALOG && node->kind <= CUI_BRIDGE_POPOVER) {
@@ -5311,6 +5350,8 @@ cui_bridge_status cui_bridge_get_open(cui_bridge_app *app, cui_bridge_node handl
         *out_open = node->hover_state.open;
     else if (node->kind == CUI_BRIDGE_DATE_PICKER)
         *out_open = node->date_picker_state.overlay.open;
+    else if (node->date_time)
+        *out_open = node->date_time->state.actions.picker.overlay.open;
     else if (node->kind >= CUI_BRIDGE_DIALOG && node->kind <= CUI_BRIDGE_POPOVER)
         *out_open = node->surface_state.overlay.open;
     else
@@ -6221,7 +6262,8 @@ cui_bridge_set_date_presentation_v1(cui_bridge_app *app, cui_bridge_node handle,
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_CALENDAR && node->kind != CUI_BRIDGE_DATE_PICKER)
+    if (node->kind != CUI_BRIDGE_CALENDAR && node->kind != CUI_BRIDGE_DATE_PICKER &&
+        !node->date_time)
         return CUI_BRIDGE_INVALID_STATE;
     if (config) {
         const uint32_t valid_flags = CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1 |
@@ -6235,9 +6277,15 @@ cui_bridge_set_date_presentation_v1(cui_bridge_app *app, cui_bridge_node handle,
         if (config->pattern_length) {
             cui_str pattern = {config->pattern, config->pattern_length};
             const cui_date_locale *locale = bridge_date_presentation_locale(config->locale);
-            for (int month = 1; month <= 12; ++month)
-                if (!cui_date_format_pattern((cui_date){2000, month, 28}, locale, pattern, NULL, 0))
+            for (int month = 1; month <= 12; ++month) {
+                cui_date date = {2000, month, 28};
+                size_t bytes = node->date_time
+                                   ? cui_date_time_format_pattern(date, (cui_time){23, 59, 59},
+                                                                  locale, pattern, NULL, 0)
+                                   : cui_date_format_pattern(date, locale, pattern, NULL, 0);
+                if (!bytes)
                     return CUI_BRIDGE_INVALID_ARGUMENT;
+            }
         }
     }
     if (config && (config->locale || config->flags || config->pattern_length)) {
@@ -6403,7 +6451,7 @@ cui_bridge_status cui_bridge_date_picker_set_popup_events_v1(cui_bridge_app *app
     cui_bridge_status status = bridge_valid_node(app, picker, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (node->kind != CUI_BRIDGE_DATE_PICKER)
+    if (node->kind != CUI_BRIDGE_DATE_PICKER && !node->date_time)
         return CUI_BRIDGE_INVALID_STATE;
     if (enabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -6499,6 +6547,146 @@ cui_bridge_status cui_bridge_get_date(cui_bridge_app *app, cui_bridge_node handl
     *out_date = (cui_bridge_date){date.year, date.month, date.day};
     return CUI_BRIDGE_OK;
 }
+
+static bool bridge_civil_time_valid(cui_bridge_time time) {
+    return time.hour < 24 && time.minute < 60 && time.second < 60;
+}
+
+static cui_date_time_value bridge_civil_value(cui_bridge_date_time_v1 value) {
+    return (cui_date_time_value){.date = {value.date.year, value.date.month, value.date.day},
+                                 .time = {value.time.hour, value.time.minute, value.time.second}};
+}
+
+static cui_bridge_date_time_v1 bridge_civil_snapshot(cui_date_time_value value) {
+    return (cui_bridge_date_time_v1){
+        .date = {value.date.year, value.date.month, value.date.day},
+        .time = {value.time.hour, value.time.minute, value.time.second}};
+}
+
+cui_bridge_status
+cui_bridge_date_time_picker_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                         const cui_bridge_date_time_picker_config_v1 *config,
+                                         const cui_bridge_date_time_picker_preset_v1 *presets) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_date_time *owned = node->date_time;
+    if (!owned)
+        return CUI_BRIDGE_INVALID_STATE;
+    const cui_bridge_date_time_picker_config_v1 defaults = {0};
+    if (!config) {
+        if (presets)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        config = &defaults;
+    } else {
+        const uint32_t flags =
+            CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1 | CUI_BRIDGE_DATE_TIME_CLEANABLE_V1;
+        if (config->struct_size != sizeof *config ||
+            config->schema_version != CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1 ||
+            config->precision > CUI_BRIDGE_DATE_TIME_SECOND_V1 || (config->flags & ~flags) ||
+            !bridge_civil_time_valid(config->default_time) ||
+            config->delete_policy > CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1 ||
+            config->preset_count > CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1 ||
+            (!!config->preset_count != !!presets) ||
+            config->time_label_length > sizeof config->time_label ||
+            config->clear_label_length > sizeof config->clear_label ||
+            !cui_edit_valid_utf8((cui_str){config->time_label, config->time_label_length}) ||
+            !cui_edit_valid_utf8((cui_str){config->clear_label, config->clear_label_length}))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    }
+    bridge_date_time_preset pending[CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1] = {0};
+    for (uint32_t i = 0; i < config->preset_count; ++i) {
+        const cui_bridge_date_time_picker_preset_v1 *preset = &presets[i];
+        bridge_date_time_preset *copy = &pending[i];
+        copy->value = bridge_civil_value(preset->value);
+        if (!cui_date_valid(copy->value.date) || preset->has_time > 1 ||
+            (preset->has_time && !bridge_civil_time_valid(preset->value.time)) ||
+            !bridge_date_action_label(copy->label, preset->label, preset->label_length))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        copy->has_time = preset->has_time != 0;
+        copy->label_length = preset->label_length;
+    }
+    bool clear = (config->flags & CUI_BRIDGE_DATE_TIME_CLEANABLE_V1) || config->delete_policy;
+    if (app->next_id > UINT64_MAX - clear - config->preset_count)
+        return CUI_BRIDGE_CAPACITY;
+    owned->config = *config;
+    owned->clear_id = clear ? app->next_id++ : 0;
+    for (uint32_t i = 0; i < config->preset_count; ++i)
+        pending[i].id = app->next_id++;
+    memcpy(owned->presets, pending, sizeof pending);
+    owned->state.time_field = (cui_time_state){0};
+    owned->state.actions.submitted_clear = false;
+    cui_overlay_close(app->ui, &owned->state.actions.picker.overlay);
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_date_time_picker_set_value_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle,
+                                                           const cui_bridge_date_time_v1 *value) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_date_time *owned = node->date_time;
+    if (!owned)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!value || !bridge_civil_time_valid(value->time))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_date_time_value next = bridge_civil_value(*value);
+    if (!cui_date_compare(next.date, (cui_date){0})) {
+        cui_bridge_time time = owned->config.default_time;
+        next.time = (cui_time){time.hour, time.minute, time.second};
+    }
+    if (owned->config.precision == CUI_BRIDGE_DATE_TIME_MINUTE_V1)
+        next.time.second = 0;
+    if (!cui_date_time_picker_assign(&owned->state, &owned->value, next))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (cui_date_valid(next.date))
+        cui_calendar_init(&owned->state.actions.picker.calendar, next.date);
+    cui_overlay_close(app->ui, &owned->state.actions.picker.overlay);
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_date_time_picker_get_value_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle,
+                                                           cui_bridge_date_time_v1 *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->date_time)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *out = bridge_civil_snapshot(node->date_time->value);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_date_time_picker_time_bounds_v1(cui_bridge_app *app,
+                                                             cui_bridge_node handle,
+                                                             uint32_t segment,
+                                                             cui_bridge_rect *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!node->date_time)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (segment > 3 || !out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_id time = cui_date_time_picker_time_id(node->id);
+    cui_rect bounds;
+    if (!node->date_time->state.actions.picker.overlay.open ||
+        !cui_core_completed_box_bounds(app->ui, cui_time_segment_id(time, segment), &bounds) ||
+        bounds.w <= 0 || bounds.h <= 0)
+        return CUI_BRIDGE_INVALID_STATE;
+    *out = (cui_bridge_rect){bounds.x, bounds.y, bounds.w, bounds.h};
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_value(cui_bridge_app *app, cui_bridge_node handle, double value) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_valid_node(app, handle, &node);
@@ -6969,6 +7157,7 @@ cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *app, cui_bridge_nod
     case CUI_BRIDGE_INPUT_GROUP:
     case CUI_BRIDGE_OTP_INPUT:
     case CUI_BRIDGE_DATE_PICKER:
+    case CUI_BRIDGE_DATE_TIME_PICKER:
     case CUI_BRIDGE_FORM:
     case CUI_BRIDGE_SETTINGS:
     case CUI_BRIDGE_PROGRESS:
@@ -7741,6 +7930,40 @@ static void bridge_date_picker_popup(cui_bridge_app *app, uint32_t slot,
         app, slot, evidence->frame_sequence, CUI_BRIDGE_EVENT_LIFECYCLE,
         (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP,
                                    .notification.date_picker_popup = notice});
+}
+
+static void bridge_date_time_change(void *user, const cui_date_time_picker_change *event) {
+    cui_bridge_node_record *node = user;
+    cui_bridge_app *app = node->owner;
+    cui_date_time_value value = event->value;
+    cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_DATE_TIME,
+                                        .notification.date_time = bridge_civil_snapshot(value),
+                                        .value = (double)value.date.year * 10000 +
+                                                 value.date.month * 100 + value.date.day};
+    if (value.date.year) {
+        char text[sizeof "YYYY-MM-DDTHH:MM:SS"];
+        size_t length = cui_date_time_format_pattern(value.date, value.time, NULL,
+                                                     cui_string("%Y-%m-%dT%T"), text, sizeof text);
+        if (!length || length >= sizeof text) {
+            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+            return;
+        }
+        cui_bridge_status status = bridge_copy(text, &payload.text);
+        if (status != CUI_BRIDGE_OK) {
+            app->frame_error = status;
+            return;
+        }
+        payload.text_length = (uint32_t)length;
+    }
+    if (!bridge_enqueue_event(app, node->own_slot, event->event.frame_sequence,
+                              CUI_BRIDGE_EVENT_CHANGE, payload))
+        free(payload.text);
+}
+
+static void bridge_date_time_popup(void *user, const cui_date_picker_popup_event *event) {
+    cui_bridge_node_record *node = user;
+    if (node->date_picker_popup_events)
+        bridge_date_picker_popup(node->owner, node->own_slot, event);
 }
 static void bridge_notification_click(void *user, cui_notification_id id) {
     cui_bridge_node_record *node = user;
@@ -12124,6 +12347,57 @@ static void bridge_render_date_picker(cui_bridge_app *app, uint32_t slot,
     }
 }
 
+static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record *node) {
+    bridge_date_time *owned = node->date_time;
+    const cui_bridge_date_time_picker_config_v1 *config = &owned->config;
+    cui_date_time_preset presets[CUI_BRIDGE_DATE_PICKER_PRESET_LIMIT_V1];
+    for (uint32_t i = 0; i < config->preset_count; ++i) {
+        const bridge_date_time_preset *p = &owned->presets[i];
+        presets[i] = (cui_date_time_preset){.id = p->id,
+                                            .label = {p->label, p->label_length},
+                                            .date = p->value.date,
+                                            .time = p->value.time,
+                                            .has_time = p->has_time};
+    }
+    const cui_bridge_date_presentation_v1 *display = node->date_presentation;
+    const cui_date_locale *locale =
+        display ? bridge_date_presentation_locale(display->locale) : NULL;
+    const uint32_t flags = display ? display->flags : 0;
+    cui_date_picker_presentation_v1 presentation = {
+        .pattern = display ? (cui_str){display->pattern, display->pattern_length} : (cui_str){0},
+        .design_size = (cui_design_size)node->size,
+        .minimal = (flags & CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1) != 0,
+        .hide_focus_ring = (flags & CUI_BRIDGE_DATE_PRESENTATION_HIDE_FOCUS_RING_V1) != 0};
+    cui_bridge_time time = config->default_time;
+    cui_date_time_picker_options options = {
+        .picker = {.calendar = {.disabled = node->disabled, .locale = locale},
+                   .viewport = {0, 0, app->width, app->height},
+                   .placeholder = cui_string(node->text),
+                   .width = fminf(node->visual_width > 0 ? node->visual_width : 240, app->width),
+                   .disabled = node->disabled},
+        .calendar = {.presentation = {.month_toggle = true, .neighboring_days = true}},
+        .precision = (cui_date_time_precision)config->precision,
+        .twelve_hour = (config->flags & CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1) != 0,
+        .default_time = {time.hour, time.minute, time.second},
+        .time_label = {config->time_label, config->time_label_length},
+        .presets = presets,
+        .preset_count = config->preset_count,
+        .clear_id = owned->clear_id,
+        .clear_label = config->clear_label_length
+                           ? (cui_str){config->clear_label, config->clear_label_length}
+                           : cui_string("Clear date"),
+        .cleanable = (config->flags & CUI_BRIDGE_DATE_TIME_CLEANABLE_V1) != 0,
+        .delete_policy = (cui_date_picker_delete_policy)config->delete_policy,
+        .preset_policy = CUI_DATE_PICKER_PRESET_MATCH_SHAPE};
+    cui_date_time_picker_present_result result = cui_picker_date_time_retained(
+        app->ui, node->id, &app->theme, cui_string(node->text), &owned->state, &owned->value,
+        options, presentation,
+        (cui_date_time_picker_handlers){.selection = {bridge_date_time_change, node},
+                                        .popup = {bridge_date_time_popup, node}});
+    if (!result.selection.control.valid && app->frame_error == CUI_BRIDGE_OK)
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
@@ -12249,6 +12523,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
         }
     } else if (node->kind == CUI_BRIDGE_DATE_PICKER) {
         bridge_render_date_picker(app, slot, node);
+    } else if (node->kind == CUI_BRIDGE_DATE_TIME_PICKER) {
+        bridge_render_date_time(app, node);
     } else if (node->kind == CUI_BRIDGE_OTP_INPUT) {
         cui_otp_options options = cui_otp_options_default();
         options.name = cui_string(node->key);
@@ -12961,7 +13237,7 @@ uint32_t cui_bridge_notification_versions(void) {
      CUI_BRIDGE_VALUE_ATTACHMENT_ACTION_V1 | CUI_BRIDGE_VALUE_COMBOBOX_V1 |                        \
      CUI_BRIDGE_VALUE_MENU_COMMAND_V1 | CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_TIME_V1 |      \
      CUI_BRIDGE_VALUE_COLOR_RGBA_V1 | CUI_BRIDGE_VALUE_TREE_V1 | CUI_BRIDGE_VALUE_DISCLOSURE_V1 |  \
-     CUI_BRIDGE_VALUE_DATE_RANGE_V1)
+     CUI_BRIDGE_VALUE_DATE_RANGE_V1 | CUI_BRIDGE_VALUE_DATE_TIME_V1)
 
 static const uint32_t bridge_supported_value_payloads =
     BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_VALUE_DIALOG_ACTION_V1 |

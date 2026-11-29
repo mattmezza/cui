@@ -695,11 +695,11 @@
             "cui_date_time_picker_submit_time",
             "cui_date_time_picker_submit_presets"
           ],
-          "note": "Source SDKs carry the optional C module; language builders and bridge records do not expose its typed value/state/options, sync, helpers or results. Existing tested_subset statuses describe legacy date-only authoring, not DateTime support."
+          "note": "Source SDKs carry the immediate C module and retained C DateTime kind and ABI. The language builders omit DateTime state, configuration, authoring and typed change decoding. Existing tested_subset statuses describe date-only authoring."
         }
       ],
       "limitations": [
-        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python, JavaScript, TypeScript and Rust also dispatch typed dates through on_date_change. Go uses OnDateChange. Immediate C provides localized numeric fields for single dates and complete ordered ranges. Retained C supports inclusive ranges with an optional end, copied range CHANGE notifications and opt-in popup edges in either mode. Python, JS/TS, Go and Rust omit the range APIs, range and lifecycle payloads, popup capture setter, and locale or trigger presentation setters. Retained C has copied presets and optional Clear and Delete. Retained C also supports optional localized numeric entry for single dates and ordered ranges. Foreign builders omit both action and entry configuration. The civil DateTime variant uses the immediate C API."
+        "Retained C and all five language builders can poll for typed single-date changes. Popup navigation alone does not issue a value change. Python, JavaScript, TypeScript and Rust also dispatch typed dates through on_date_change. Go uses OnDateChange. Immediate C provides localized numeric fields for single dates and complete ordered ranges. Retained C supports inclusive ranges with an optional end, copied range CHANGE notifications and opt-in popup edges in either mode. Python, JS/TS, Go and Rust omit the range APIs, range and lifecycle payloads, popup capture setter, and locale or trigger presentation setters. Retained C has copied presets and optional Clear and Delete. Retained C also supports optional localized numeric entry for single dates and ordered ranges. Foreign builders omit both action and entry configuration. Immediate and retained C support the civil DateTime variant. Foreign builders omit this variant and its typed event."
       ]
     },
     {

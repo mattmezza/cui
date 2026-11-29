@@ -4,12 +4,76 @@ This opt-in portable C11 API composes one civil date and time. It implements the
 Base/value/synchronization and Styled slices of `design/DATE_PICKER_DATETIME.md`.
 It also supports typed applied-change observers and
 [custom display patterns](DATE_LOCALE_YEAR.md#choose-a-display-pattern-for-one-picker).
-Timezone and range editing, date parsing and binding builders remain open.
+Timezone and range editing, civil date/time parsing and language builders remain open.
 
 Include `cui/cui_date_time_picker.h`; link `src/base/cui_date_time_picker.c` along
 with the normal picker/actions/Calendar sources. Canonical builds register the Base and Styled sources, standalone optional
 `CUI_DATE_TIME_PICKER_IMPLEMENTATION` and `CUI_IMPLEMENTATION_ALL` distribution
-paths. Native source SDKs carry the API; language builders do not expose it.
+paths. Native source SDKs carry the API. Retained C can create the same picker
+with an owned value and typed notifications.
+
+## Schedule an appointment in retained C
+
+Create a `CUI_BRIDGE_DATE_TIME_PICKER` child and set the value on the owner
+thread between steps. Configure second precision before assigning a value
+with seconds. A new node uses minute precision and starts with zero date
+and midnight.
+
+```c
+cui_bridge_node appointment;
+cui_bridge_status status = cui_bridge_node_create(
+    app, parent, CUI_BRIDGE_DATE_TIME_PICKER, "Appointment time", &appointment);
+const cui_bridge_date_time_picker_config_v1 config = {
+    .struct_size = sizeof config,
+    .schema_version = CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1,
+    .precision = CUI_BRIDGE_DATE_TIME_SECOND_V1,
+    .flags = CUI_BRIDGE_DATE_TIME_CLEANABLE_V1,
+    .default_time = {9, 0, 0},
+    .delete_policy = CUI_BRIDGE_DATE_PICKER_DELETE_SCOPE_V1
+};
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_date_time_picker_configure_v1(app, appointment, &config, NULL);
+const cui_bridge_date_time_v1 initial = {.date = {2026, 12, 1}, .time = {9, 30, 15}};
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_date_time_picker_set_value_v1(app, appointment, &initial);
+```
+
+Choosing a different date applies it and keeps Calendar open. Edit a time
+segment with the keyboard or choose a copied preset. Select the same day
+to confirm and close. The Clear button and scoped Delete clear the date
+and set the time to the configured default. A preset with `has_time = 0`
+keeps the current time. Choose minute or second precision and optionally
+12-hour controls. Civil storage always uses hours 0–23.
+
+Assigning a date recenters Calendar and closes the popup silently. Replacement configuration
+also closes the popup silently. Precision and default changes from configuration
+take effect on the next step. `cui_bridge_date_time_picker_get_value_v1` returns
+the applied value. Use `cui_bridge_set_date_presentation_v1` for a built-in
+locale and an optional trigger pattern such as `%d.%m.%Y %T`. The trigger
+shares `cui_bridge_set_visual_size` and `cui_bridge_set_design_size`.
+
+Poll with `CUI_BRIDGE_VALUE_DATE_TIME_V1` for applied changes. Each record
+carries the copied date and time together and ISO text such as
+`2026-12-01T09:31:15`. If the date is absent, the text is empty and the typed
+time is still available. The legacy queue view provides ISO text and a
+`YYYYMMDD` scalar, or zero when absent. Popup capture shares
+`cui_bridge_date_picker_set_popup_events_v1`. A change precedes a related
+popup edge in the same queue. Confirming an unchanged value emits only the
+optional close edge.
+
+In a reduced viewport the popup can shrink Calendar cells and omit preset
+rows. When the basic popup cannot fit, the trigger stays visible but
+temporarily disabled. An open popup closes with INVALID_VIEWPORT.
+Scrollable popup content and foreign DateTime builders remain open.
+
+```sh
+cmake --build build --target bridge_date_time_appointment_example
+./build/bridge_date_time_appointment_example
+# Pass a font to open the example with an SDL-enabled bridge.
+./build/bridge_date_time_appointment_example /path/to/font.ttf
+```
+
+[Runnable C source](../bindings/bridge/examples/date_time_appointment.c)
 
 ## Ownership and frame order
 

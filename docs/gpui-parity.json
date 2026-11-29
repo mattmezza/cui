@@ -5339,7 +5339,7 @@
             "bindings/bridge/examples/date_picker_popup.c",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Opt-in retained popup events use the existing queue and preserve CHANGE ordering and older projections. Headless tests cover pointer and keyboard evidence, capacity, removal and copied snapshots. Retained presets and Clear also use the queue. Foreign decoding and retained DateTime popup mode remain open."
+          "scope": "Opt-in retained popup events use the existing queue and preserve CHANGE ordering and older projections. Headless tests cover pointer and keyboard evidence, capacity, removal and copied snapshots. Retained presets and Clear also use the queue. Civil DateTime uses the same popup lifecycle category. Foreign decoding remains open."
         },
         {
           "name": "retained C DatePicker date ranges",
@@ -5349,7 +5349,17 @@
             "bindings/bridge/examples/date_picker_popup.c",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained DateTime, foreign range builders and hardware acceptance remain open."
+          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Civil DateTime is a separately authored retained C kind. Foreign range builders and hardware acceptance remain open."
+        },
+        {
+          "name": "retained C civil DateTime",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "bindings/bridge/examples/date_time_appointment.c",
+            "docs/DATE_TIME_PICKER.md"
+          ],
+          "scope": "Headless C covers typed date and time edits, same-day confirmation, presets, clear, viewport fallback, queue ordering, legacy projection and target removal. Foreign authoring, narrow scrollable popup content and physical accessibility remain open."
         },
         {
           "name": "retained C DatePicker localized numeric entry",

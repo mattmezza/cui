@@ -176,7 +176,8 @@ typedef enum {
     CUI_BRIDGE_SETTINGS,
     CUI_BRIDGE_SLIDER_MODEL = 81,     /* Additive controlled route; use versioned factory. */
     CUI_BRIDGE_BADGE_CONFIGURED = 82, /* Use the Badge V1 factory. */
-    CUI_BRIDGE_BUTTON_GROUP = 83
+    CUI_BRIDGE_BUTTON_GROUP = 83,
+    CUI_BRIDGE_DATE_TIME_PICKER = 84
 } cui_bridge_kind;
 #define CUI_BRIDGE_INPUT_LAYOUT_V1 1u
 enum { CUI_BRIDGE_INPUT_READONLY_V1 = 1u << 0 };
@@ -1113,6 +1114,10 @@ typedef struct {
     int32_t year, month, day;
 } cui_bridge_date;
 typedef struct {
+    cui_bridge_date date; /* All zero when absent. */
+    cui_bridge_time time; /* Local civil time, including when the date is absent. */
+} cui_bridge_date_time_v1;
+typedef struct {
     cui_bridge_date start, end;
 } cui_bridge_date_range_v1;
 /* Additive localized kind55 route. Owned fixed-width V1 records; no borrowed
@@ -1369,6 +1374,7 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON 25u
 #define CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP 26u
 #define CUI_BRIDGE_PAYLOAD_DATE_RANGE 27u
+#define CUI_BRIDGE_PAYLOAD_DATE_TIME 28u
 #define CUI_BRIDGE_NOTIFY_HAS_FRAME 1u
 #define CUI_BRIDGE_TABLE_SELECTION 1u
 #define CUI_BRIDGE_TABLE_SORT 2u
@@ -1595,7 +1601,7 @@ enum {
     CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
     CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1
 };
-/* A net edge of a retained DatePicker popup. open is 0 or 1. Source and
+/* A net edge of a retained DatePicker or DateTime popup. open is 0 or 1. Source and
  * frame-local index require their CUI_BRIDGE_ACTIVATION_HAS_* flags. */
 typedef struct {
     uint32_t open, reason, source, flags, event_index;
@@ -1634,6 +1640,7 @@ typedef union {
     cui_bridge_data_table_cell_button_notice_v1 data_table_cell_button;
     cui_bridge_date_picker_popup_notice_v1 date_picker_popup;
     cui_bridge_date_range_notice_v1 date_range;
+    cui_bridge_date_time_v1 date_time;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -1686,6 +1693,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_notification_v1(cui_bridge_app 
 #define CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 (1u << CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON)
 #define CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP)
 #define CUI_BRIDGE_VALUE_DATE_RANGE_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_RANGE)
+#define CUI_BRIDGE_VALUE_DATE_TIME_V1 (1u << CUI_BRIDGE_PAYLOAD_DATE_TIME)
 /* SCALAR: Slider/NumberInput/Rating/Pagination.
  * TEXT: plain Input/Textarea/Editor/InputGroup only, copied separately.
  * SELECTION: RadioGroup/Tabs/Select/List/Stepper only.
@@ -1772,7 +1780,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_column_events_v1(cui_
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set_row_header_events_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t enabled);
 
-/* Enable DATE_PICKER_POPUP LIFECYCLE notifications for a retained DatePicker.
+/* Enable DATE_PICKER_POPUP LIFECYCLE notifications for DatePicker or DateTime.
  * Accepts 0 or 1 between steps on the owner thread. Default is off.
  * Queue at most one net edge per step, after the existing DATE change.
  * Disabling leaves queued records intact. Legacy views and masks without
@@ -2934,6 +2942,48 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_entry_v1(
  * been laid out. cui_bridge_node_bounds continues to report the trigger. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_entry_bounds_v1(
     cui_bridge_app *, cui_bridge_node, cui_bridge_rect *);
+#define CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1 1u
+enum {
+    CUI_BRIDGE_DATE_TIME_MINUTE_V1 = 0,
+    CUI_BRIDGE_DATE_TIME_SECOND_V1
+};
+enum {
+    CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1 = 1u << 0,
+    CUI_BRIDGE_DATE_TIME_CLEANABLE_V1 = 1u << 1
+};
+typedef struct {
+    cui_bridge_date_time_v1 value; /* Presets require a valid date. */
+    uint32_t has_time, label_length;
+    char label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1];
+} cui_bridge_date_time_picker_preset_v1;
+typedef struct {
+    uint32_t struct_size, schema_version, precision, flags;
+    cui_bridge_time default_time;
+    uint32_t delete_policy, preset_count, time_label_length, clear_label_length;
+    char time_label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1];
+    char clear_label[CUI_BRIDGE_DATE_PICKER_ACTION_LABEL_BYTES_V1];
+} cui_bridge_date_time_picker_config_v1;
+/* DateTimePicker leaf only, between steps. Copy the options and up to eight
+ * presets. NULL/NULL restores defaults. A replacement closes silently.
+ * Changes to precision and default time apply on the next step. Empty
+ * action labels use "Time" and "Clear date". Preset labels must be nonempty
+ * counted UTF-8. has_time=0 preserves the currently applied time. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_configure_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_time_picker_config_v1 *,
+    const cui_bridge_date_time_picker_preset_v1 *);
+/* Assign a civil value without queueing a notification. A zero date uses
+ * configured default time. Minute precision stores zero seconds. An applied
+ * user change queues DATE_TIME with YYYY-MM-DDTHH:MM:SS text. Clearing
+ * resets the time to its default, date and legacy scalar to zero, text to
+ * empty. Unrequested DATE_TIME records keep the LEGACY projection. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_set_value_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_time_v1 *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_get_value_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_date_time_v1 *);
+/* Completed bounds for hour (0), minute (1), second (2), or period (3).
+ * Unmounted segments report INVALID_STATE and leave the result unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_time_bounds_v1(
+    cui_bridge_app *, cui_bridge_node, uint32_t segment, cui_bridge_rect *);
 /* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
  * range; all-zero dates denote absent endpoints. NULL leaves range mode with
  * the start as the selected date, or 2000-01-01 when empty. Mode switches close

@@ -1517,7 +1517,7 @@ The retained popup API covers C single-date and range pickers, including
 [optional presets and Clear](DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c).
 User clearing yields a zero scalar, zero date endpoints and empty ISO text. A valid numeric edit uses the same DATE or DATE_RANGE category. [Retained numeric entry](DATE_LOCALE_YEAR.md#pair-a-retained-datepicker-with-a-text-field)
 The Python, JS/TS, Go and Rust builders expose typed single-date changes.
-Civil DateTime composition is available in [immediate C](PICKER_EVENTS.md#datepicker-popup-events).
+Civil DateTime uses the same popup capture option and the DATE_TIME change category. [Retained DateTime example](DATE_TIME_PICKER.md#schedule-an-appointment-in-retained-c)
 
 ### Pick a date range in retained C
 

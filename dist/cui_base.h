@@ -253,6 +253,20 @@ static inline bool cui_edit_meta_line_edge(cui_event event) {
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_EVENTS_INTERNAL_H
+#define CUI_INPUT_EVENTS_INTERNAL_H
+
+/* Limit text reduction to the queue prefix before a sibling's activation.
+ * The internal text observer may shorten the prefix after a terminal submit.
+ * This does not consume skipped input or change the public Input default. */
+cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_str, cui_edit *,
+                                                   cui_input_behavior_state *,
+                                                   cui_base_input_options,
+                                                   cui_component_text_handler,
+                                                   const size_t *end_index);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
@@ -1116,7 +1130,7 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
                                                 cui_base_input_options options,
                                                 cui_component_text_handler handler,
                                                 cui_input_event_result *notifications,
-                                                bool list_query) {
+                                                bool list_query, const size_t *end_index) {
     cui_input_result result = {.error = CUI_EDIT_OK};
     if (!edit || !state || !ui || !id) {
         result.error = CUI_EDIT_INVALID_ARGUMENT;
@@ -1154,7 +1168,7 @@ static cui_input_result cui_input_events_common(cui_context *ui, cui_id id, cui_
     (void)cui_frame_events(ui, &count);
     if (options.disabled)
         state->dragging = false;
-    for (size_t i = 0; i < count; ++i) {
+    for (size_t i = 0; i < count && (!end_index || i < *end_index); ++i) {
         cui_input_result event;
         if (notifications) {
             cui_input_event_result observed =
@@ -1198,21 +1212,28 @@ cui_input_result cui_base_input_ex(cui_context *ui, cui_id id, cui_str name, cui
                                    cui_input_behavior_state *state,
                                    cui_base_input_options options) {
     return cui_input_events_common(ui, id, name, edit, state, options,
-                                   (cui_component_text_handler){0}, NULL, false);
+                                   (cui_component_text_handler){0}, NULL, false, NULL);
 }
 cui_input_result cui_base_input_list_query(cui_context *ui, cui_id id, cui_str name, cui_edit *edit,
                                            cui_input_behavior_state *state,
                                            cui_base_input_options options) {
     return cui_input_events_common(ui, id, name, edit, state, options,
-                                   (cui_component_text_handler){0}, NULL, true);
+                                   (cui_component_text_handler){0}, NULL, true, NULL);
 }
 cui_input_event_result cui_base_input_events(cui_context *ui, cui_id id, cui_str name,
                                              cui_edit *edit, cui_input_behavior_state *state,
                                              cui_base_input_options options,
                                              cui_component_text_handler handler) {
+    return cui_base_input_events_until(ui, id, name, edit, state, options, handler, NULL);
+}
+cui_input_event_result cui_base_input_events_until(cui_context *ui, cui_id id, cui_str name,
+                                                   cui_edit *edit, cui_input_behavior_state *state,
+                                                   cui_base_input_options options,
+                                                   cui_component_text_handler handler,
+                                                   const size_t *end_index) {
     cui_input_event_result result = {0};
-    result.control =
-        cui_input_events_common(ui, id, name, edit, state, options, handler, &result, false);
+    result.control = cui_input_events_common(ui, id, name, edit, state, options, handler, &result,
+                                             false, end_index);
     return result;
 }
 

@@ -14,6 +14,7 @@ static unsigned page_touch_cancels;
 #include "cui/cui_choice.h"
 #include "cui/cui_chrome.h"
 #include "cui/cui_color_entry.h"
+#include "cui/cui_color_picker_popup.h"
 #include "cui/cui_command.h"
 #include "cui/cui_components.h"
 #include "cui/cui_dropdown_button_metadata.h"
@@ -2279,6 +2280,8 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
 static bool multiple_mode, multi_selected[4];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
+static cui_color_picker_popup_state color_popup;
+static size_t color_popup_commits;
 static cui_color_entry_state color_entry;
 static bool color_entry_restore;
 static size_t color_entry_commits;
@@ -3483,6 +3486,9 @@ int gallery_init(void) {
     if (ui)
         return 1;
     if (!cui_color_entry_init(&color_entry, (cui_color_entry_value){true, chosen_color}))
+        return 0;
+    if (cui_color_hsla_entry_init(&color_popup.entry, (cui_color_hsla_value){0}) !=
+        CUI_COLOR_HSLA_ENTRY_OK)
         return 0;
     gallery_app = composed_app_create(NULL, NULL);
     if (!gallery_app)
@@ -8137,6 +8143,28 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 42: {
+        const cui_color_hsla popup_palette[] = {{.62f, .8f, .56f, 1}, {.42f, .7f, .35f, 1},
+                                                {.08f, .9f, .54f, 1}, {.96f, .7f, .54f, 1},
+                                                {.76f, .6f, .52f, 1}, {.53f, .66f, .5f, .6f}};
+        cui_color_picker_popup_result popup = cui_color_picker_popup(
+            ui, cui_id_from(ui, "accent-picker"), &t, cui_string("Accent color"), &color_popup,
+            (cui_color_picker_popup_options){.viewport = {0, 0, width, height},
+                                              .palette = popup_palette,
+                                              .palette_count = sizeof popup_palette /
+                                                               sizeof *popup_palette,
+                                              .placeholder = cui_string("Choose an accent"),
+                                              .clipboard = &gallery_edit_clipboard,
+                                              .width = fminf(280, width - 48),
+                                              .design_size = design_size,
+                                              .disabled = disabled},
+            (cui_color_picker_popup_handler){0});
+        if (popup.commit.cause)
+            ++color_popup_commits;
+        char popup_status[80];
+        snprintf(popup_status, sizeof popup_status, "Accent commits: %zu%s", color_popup_commits,
+                 popup.rejected_submits ? " · enter a complete hex color" : "");
+        cui_label(ui, &t, cui_string(popup_status));
+        cui_label(ui, &t, cui_string("Inline color controls"));
         const cui_color palette[] = {
             {35, 102, 80, 255}, {88, 101, 242, 255}, {227, 134, 49, 255}, {221, 71, 82, 255}};
         cui_color_picker(ui, cui_id_from(ui, "color-picker"), &t, &color_state, &chosen_color,
@@ -8950,7 +8978,8 @@ int gallery_modal(void) {
     if (dialog_surface.overlay.open || nested_surface.overlay.open ||
         alert_dialog_surface.overlay.open || sheet_surface.overlay.open)
         return 1;
-    return select_popup.overlay.open || menu_popup.overlay.open || combo_popup.overlay.open ||
+    return (previous_story == 42 && color_popup.overlay.open) ||
+           select_popup.overlay.open || menu_popup.overlay.open || combo_popup.overlay.open ||
            trap.open || date_picker.overlay.open || date_actions.picker.overlay.open ||
            date_time_picker.actions.picker.overlay.open || menu_tree.overlay.open ||
            context_menu.overlay.open;

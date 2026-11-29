@@ -66,6 +66,8 @@ def generate(name,sources):
     if name == "cui_color_hsla_entry":
         for dependency in ["cui_color_hsla", "cui_components"]:
             lines += [f'#ifndef {dependency.upper()}_IMPLEMENTATION', f'#define {dependency.upper()}_IMPLEMENTATION', '#endif', f'#include "{dependency}.h"']
+    if name == "cui_color_picker_popup":
+        lines += ['#ifndef CUI_COLOR_HSLA_ENTRY_IMPLEMENTATION', '#define CUI_COLOR_HSLA_ENTRY_IMPLEMENTATION', '#endif', '#include "cui_color_hsla_entry.h"']
     if name == "cui_color_entry":
         lines += ['#ifndef CUI_COMPONENTS_IMPLEMENTATION', '#define CUI_COMPONENTS_IMPLEMENTATION', '#endif', '#include "cui_components.h"']
     if name == "cui_stepper_navigation":
@@ -179,10 +181,10 @@ def generate(name,sources):
         code=code.replace('#include "cui_unicode_grapheme.h"', (ROOT/'src/core/cui_unicode_grapheme.h').read_text(encoding='utf-8'))
         for private_name in ['cui_utf8_internal.h', 'cui_command_unicode.inc', 'cui_edit_key_internal.h']:
             code=code.replace(f'#include "{private_name}"', (ROOT/'src/base'/private_name).read_text(encoding='utf-8'))
-        for prefix in ['', '../base/']:
-            name_included = 'cui_input_list_query_internal.h'
-            code = code.replace(f'#include "{prefix}{name_included}"',
-                                (ROOT/'src/base'/name_included).read_text(encoding='utf-8'))
+        for private_name in ['cui_input_list_query_internal.h', 'cui_input_events_internal.h']:
+            for prefix in ['', '../base/']:
+                code = code.replace(f'#include "{prefix}{private_name}"',
+                                    (ROOT/'src/base'/private_name).read_text(encoding='utf-8'))
         for private_include in ['#include "cui_kbd_internal.h"', '#include "../base/cui_kbd_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/base/cui_kbd_internal.h').read_text(encoding='utf-8'))
         code=code.replace('#include "cui_shadow_profile_internal.h"', (ROOT/'src/effects/cui_shadow_profile_internal.h').read_text(encoding='utf-8'))

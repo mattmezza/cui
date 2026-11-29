@@ -514,6 +514,13 @@
       ]
     },
     {
+      "header": "cui_color_picker_popup.h",
+      "macro": "CUI_COLOR_PICKER_POPUP_IMPLEMENTATION",
+      "sources": [
+        "src/components/cui_color_picker_popup.c"
+      ]
+    },
+    {
       "header": "cui_questionnaire_snapshots.h",
       "macro": "CUI_QUESTIONNAIRE_SNAPSHOTS_IMPLEMENTATION",
       "sources": [

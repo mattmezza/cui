@@ -48,8 +48,12 @@ cui_color_hsla_status cui_color_hsla_from_rgba(cui_color_encoded_rgba c, cui_col
         return CUI_COLOR_HSLA_INVALID_ARGUMENT;
     float maximum = fmaxf(c.r, fmaxf(c.g, c.b)), minimum = fminf(c.r, fminf(c.g, c.b)),
           delta = maximum - minimum;
-    float l = (maximum + minimum) / 2.f;
-    float s = l == 0 || l == 1 ? 0 : l < .5f ? delta / (2.f * l) : delta / (2.f - 2.f * l);
+    float sum = maximum + minimum;
+    float l = sum / 2.f;
+    /* Use distances from white before summing. Subtracting the rounded
+     * lightness from white can make a valid saturated color exceed 1. */
+    float saturation_scale = sum <= 1.f ? sum : (1.f - maximum) + (1.f - minimum);
+    float s = delta > 0 ? fminf(1.f, delta / saturation_scale) : 0;
     float h = 0;
     if (delta != 0) {
         if (maximum == c.r) {

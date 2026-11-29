@@ -2,13 +2,15 @@
 # /// script
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Exercise the real WASM hex field, draft isolation and picker synchronization."""
+"""Exercise the real WASM color popup, inline hex drafts and picker synchronization."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright
+from test_questionnaire_progress_gallery import compile_usage
+from test_touch_components import Audit
 
 
 def main():
@@ -56,6 +58,19 @@ def main():
                     page.wait_for_function('document.activeElement?.id==="cui-ime-input" && cuiGallery.exports.gallery_text_config(0)')
                 page.keyboard.press('Control+a')
                 page.keyboard.type(text)
+            click('Accent color')
+            page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            replace('#00FF00')
+            page.keyboard.press('Enter')
+            painted('Accent commits: 1')
+            painted('#00FF00')
+            assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+            click('Accent color')
+            page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            page.keyboard.press('Escape')
+            page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+            compile_usage(page.locator('#snippet').inner_text())
+
             before = page.evaluate('cuiGallery.exports.gallery_color_rgba()>>>0')
             replace('#12')
             painted('incomplete draft')
@@ -85,8 +100,19 @@ def main():
             painted('Hex draft')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             assert not errors, errors
+            mobile = Audit(browser, f'http://127.0.0.1:{server.server_port}')
+            mobile.page.set_viewport_size({'width': 390, 'height': 844})
+            mobile.route('ColorPicker')
+            mobile.tap(mobile.target('Accent color', 1))
+            mobile.page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            swatch = mobile.target(role=4, predicate=lambda n: n['name'].startswith('#'))
+            mobile.tap(swatch)
+            mobile.page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+            assert 'Accent commits: 1' in mobile.texts()
+            assert swatch['name'] in mobile.texts()
+            assert not mobile.errors, mobile.errors
             browser.close()
-            print('PASS: actual hex draft/commit, same-value commits, external picker conflict/restore, disabled and mobile')
+            print('PASS: color popup keyboard, mouse and touch, copyable C usage, inline hex previews and synchronization')
     finally:
         server.shutdown()
         server.server_close()

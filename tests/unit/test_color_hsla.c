@@ -34,6 +34,16 @@ int main(void) {
         assert(cui_color_hsla_from_rgba(rgb, &out) == CUI_COLOR_HSLA_OK);
         assert(near(out.h, sector == 6 ? 0 : c.h) && near(out.s, 1) && near(out.l, .5f));
     }
+    for (unsigned i = 1; i < 255; ++i) {
+        float low = i / 255.f;
+        cui_color_encoded_rgba rgb = {1, low, low, 1}, back;
+        assert(cui_color_hsla_from_rgba(rgb, &out) == CUI_COLOR_HSLA_OK);
+        assert(cui_color_hsla_valid(out) && out.s == 1);
+        assert(cui_color_hsla_to_rgba(out, &back) == CUI_COLOR_HSLA_OK);
+        assert(near(back.r, 1) && near(back.g, low) && near(back.b, low));
+    }
+    assert(cui_color_hsla_parse_hex(text("#FF0101"), &out) == CUI_COLOR_HSLA_HEX_COMPLETE);
+    assert(cui_color_hsla_valid(out));
     for (unsigned i = 0; i < 1000; ++i) {
         cui_color_encoded_rgba rgb = {(i % 101) / 100.f, ((i * 17) % 101) / 100.f,
                                       ((i * 37) % 101) / 100.f, .123456f},

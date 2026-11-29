@@ -555,6 +555,32 @@ function datePickerDesignSize(){
  const sizes=['INHERIT','XS','SM','BASE','MD','LG','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL','9XL'];
  return 'CUI_DESIGN_'+sizes[Number($('design-size').value)];
 }
+function colorPickerPopupSnippet(){
+ return `#include "cui/cui_color_picker_popup.h"
+
+/* Keep this address stable for the life of the UI. */
+cui_color_picker_popup_state accent;
+
+bool init_accent(void) {
+    return cui_color_hsla_entry_init(&accent.entry, (cui_color_hsla_value){0})
+        == CUI_COLOR_HSLA_ENTRY_OK;
+}
+
+cui_color_picker_popup_result draw_accent(cui_context *ui, const cui_theme *theme,
+                                         cui_rect viewport, bool disabled) {
+    return cui_color_picker_popup(ui, cui_id_from(ui, "accent-picker"), theme,
+        cui_string("Accent color"), &accent,
+        (cui_color_picker_popup_options){.viewport = viewport, .width = 240,
+            .placeholder = cui_string("Choose an accent"),
+            .disabled = disabled, .design_size = ${datePickerDesignSize()}},
+        (cui_color_picker_popup_handler){0});
+}
+
+/* Call after consuming the last draw list. */
+void destroy_accent(void) {
+    cui_color_hsla_entry_destroy(&accent.entry);
+}`;
+}
 function datePickerPresentation(pattern){
  return `(cui_date_picker_presentation_v1){${pattern?`.pattern = cui_string("${pattern}"), `:''}
             .design_size = ${datePickerDesignSize()}, .minimal = ${$('date-appearance').value==='1'}}`;
@@ -912,7 +938,7 @@ cui_plot_view(ui, id, &theme,
 cui_plot_viewport_bind(ui, id, &viewport, navigation);`,
  Calendar:'/* Supply today as a host-local civil date when desired. */\ncui_calendar_ex(ui, id, &theme, &state, &selection, options,\n    (cui_calendar_presentation_options){\n        .month_toggle = true, .neighboring_days = true});',
  DatePicker:'cui_date_picker_ex(ui, id, &theme, label, &state, &selection, options,\n    (cui_date_picker_calendar_options){.presentation = {\n        .month_toggle = true, .neighboring_days = true}});',
- ColorPicker:'cui_color_picker(ui, id, &theme,\n    &state, &color, options);',
+ ColorPicker:colorPickerPopupSnippet(),
  TimeField:timeFieldUsage(3),
  Combobox:'cui_combobox(ui, id, &theme, label, query,\n    items, 4, scratch, 4, &selection,\n    &popup, options);',
  NumberInput:'cui_number_input(ui, id, &theme, label,\n    &state, &value, (cui_number_options){\n        .size = CUI_NUMBER_SMALL, .step = 1});',
@@ -1614,6 +1640,7 @@ function render(){
  }
  if(selected.name==='DropdownButton')$('snippet').textContent=dropdownUsage(Number($('dropdown-paint').value),$('dropdown-shadow').checked,...['names','order','skip','toggle'].map(k=>Number($('dropdown-'+k).value)));
  if(selected.name==='DatePicker')$('snippet').textContent=wasm.gallery_control_stats(9)?dateTimeSnippet(Boolean(wasm.gallery_control_stats(10)),Boolean(wasm.gallery_control_stats(11)),Boolean(wasm.gallery_control_stats(13))):wasm.gallery_control_stats(7)?dateActionsSnippet(Boolean(wasm.gallery_control_stats(8))):datePickerSnippet(Boolean(wasm.gallery_control_stats(24)));
+ if(selected.name==='ColorPicker')$('snippet').textContent=colorPickerPopupSnippet();
  if(selected.name==='Questionnaire')$('snippet').textContent=questionnairePresentationUsage(Number(questionnairePresentationControl.value))||questionnaireProgressUsage(Number($('questionnaire-progress').value))||snippets.Questionnaire;
  if(selected.name==='Popover'){
   if($('popover-modal').checked&&!wasm.gallery_surface_open(0))$('popover-modal').checked=false;
@@ -1984,7 +2011,7 @@ function selectComponent(){
  $('pagination-language').hidden=selected.name!=='Pagination';$('pagination-language').value='en';
  $('time-field-tab-mode').hidden=selected.name!=='TimeField';$('time-field-tab-mode').value='segments';
  for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic-control','text-paint'])$(id).hidden=selected.name!=='Theme';textPaintControl.value='0';$('effect-angle').value='35';$('effect-blur').value='0';$('effect-opacity').value='1';
- $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','Accordion','Collapsible','Carousel'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
+ $('design-size').hidden=!['Button','Checkbox','Radio','Switch','Toggle','Input','List','Select','Combobox','Menu','Textarea','NumberInput','Pagination','Rating','Form','Input Group','OtpInput','DropdownButton','Badge','Tag','Attachment','Progress','Settings','Tabs','DescriptionList','Icon','Toolbar','Questionnaire','Speech','Table','Avatar','TimeField','DatePicker','ColorPicker','Accordion','Collapsible','Carousel'].includes(selected.name);$('design-size').value='3';$('control-size').hidden=$('control-size').hidden||!$('design-size').hidden;
  badgeLayout.hidden=selected.name!=='Badge';badgeLayout.value='0';
  if(!badgeLayout.hidden)syncBadgeControls();
  for(const id of ['design-radius','design-spacing'])$(id).hidden=!['Button','Checkbox','Radio','Switch','Toggle','Input','Theme'].includes(selected.name);

@@ -881,6 +881,20 @@ static inline bool cui_design_resolve(cui_design_size size, float density,
 #endif
 
 /* SPDX-License-Identifier: MIT */
+#ifndef CUI_INPUT_EVENTS_INTERNAL_H
+#define CUI_INPUT_EVENTS_INTERNAL_H
+
+/* Limit text reduction to the queue prefix before a sibling's activation.
+ * The internal text observer may shorten the prefix after a terminal submit.
+ * This does not consume skipped input or change the public Input default. */
+cui_input_event_result cui_base_input_events_until(cui_context *, cui_id, cui_str, cui_edit *,
+                                                   cui_input_behavior_state *,
+                                                   cui_base_input_options,
+                                                   cui_component_text_handler,
+                                                   const size_t *end_index);
+#endif
+
+/* SPDX-License-Identifier: MIT */
 #ifndef CUI_INPUT_LIST_QUERY_INTERNAL_H
 #define CUI_INPUT_LIST_QUERY_INTERNAL_H
 
@@ -1072,6 +1086,10 @@ cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui
                                                 cui_input_behavior_state *, cui_input_options *,
                                                 const cui_base_input_options *, cui_rect viewport,
                                                 bool synthetic_hit, cui_component_text_handler);
+cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, const cui_theme *,
+                                                      cui_str, cui_edit *, cui_input_state *,
+                                                      cui_input_options *,
+                                                      cui_component_text_handler, const size_t *);
 #endif
 
 /* SPDX-License-Identifier: MIT */
@@ -4420,7 +4438,7 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
                  cui_component_text_handler handler, cui_input_event_result *events, bool paint,
                  const cui_base_input_options *overrides, cui_input_behavior_state *behavior_owner,
                  cui_rect viewport, bool synthetic_hit, cui_input_options *final_options,
-                 bool list_query) {
+                 bool list_query, const size_t *end_index) {
     cui_input_behavior_state *behavior = behavior_owner ? behavior_owner
                                          : state        ? &state->behavior
                                                         : NULL;
@@ -4554,7 +4572,8 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
     }
     cui_input_result result;
     if (events) {
-        *events = cui_base_input_events(ui, id, name, edit, behavior, base_options, handler);
+        *events = cui_base_input_events_until(ui, id, name, edit, behavior, base_options, handler,
+                                              end_index);
         result = events->control;
     } else if (list_query) {
         result = cui_base_input_list_query(ui, id, name, edit, behavior, base_options);
@@ -4583,14 +4602,14 @@ cui_input_common(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, c
 cui_input_result cui_input_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                               cui_edit *edit, cui_input_state *state, cui_input_options options) {
     return cui_input_common(ui, id, t, name, edit, state, options, (cui_component_text_handler){0},
-                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, false);
+                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, false, NULL);
 }
 
 cui_input_result cui_input_list_query(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                       cui_edit *edit, cui_input_state *state,
                                       cui_input_options options) {
     return cui_input_common(ui, id, t, name, edit, state, options, (cui_component_text_handler){0},
-                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, true);
+                            NULL, true, NULL, NULL, (cui_rect){0}, false, NULL, true, NULL);
 }
 
 cui_input_event_result cui_input_events(cui_context *ui, cui_id id, const cui_theme *t,
@@ -4599,7 +4618,7 @@ cui_input_event_result cui_input_events(cui_context *ui, cui_id id, const cui_th
                                         cui_component_text_handler handler) {
     cui_input_event_result result = {0};
     result.control = cui_input_common(ui, id, t, name, edit, state, options, handler, &result, true,
-                                      NULL, NULL, (cui_rect){0}, false, NULL, false);
+                                      NULL, NULL, (cui_rect){0}, false, NULL, false, NULL);
     return result;
 }
 
@@ -4612,7 +4631,18 @@ cui_input_private_reduce(cui_context *ui, cui_id id, const cui_theme *theme, cui
     cui_input_event_result result = {0};
     result.control = cui_input_common(ui, id, theme, name, edit, state, *options, handler,
                                       handler.callback ? &result : NULL, false, overrides, behavior,
-                                      viewport, synthetic_hit, options, false);
+                                      viewport, synthetic_hit, options, false, NULL);
+    return result;
+}
+
+cui_input_event_result
+cui_input_private_reduce_until(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                               cui_edit *edit, cui_input_state *state, cui_input_options *options,
+                               cui_component_text_handler handler, const size_t *end_index) {
+    cui_input_event_result result = {0};
+    result.control =
+        cui_input_common(ui, id, theme, name, edit, state, *options, handler, &result, false, NULL,
+                         NULL, (cui_rect){0}, false, options, false, end_index);
     return result;
 }
 

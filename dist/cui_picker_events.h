@@ -360,6 +360,10 @@ cui_input_event_result cui_input_private_reduce(cui_context *, cui_id, const cui
                                                 cui_input_behavior_state *, cui_input_options *,
                                                 const cui_base_input_options *, cui_rect viewport,
                                                 bool synthetic_hit, cui_component_text_handler);
+cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, const cui_theme *,
+                                                      cui_str, cui_edit *, cui_input_state *,
+                                                      cui_input_options *,
+                                                      cui_component_text_handler, const size_t *);
 #endif
 
 /* SPDX-License-Identifier: MIT */

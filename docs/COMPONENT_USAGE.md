@@ -650,7 +650,11 @@ Behavior extension: `cui/cui_calendar_behavior.h`; [independent selection and na
 
 API: `cui_color_picker`, `cui_color_picker_events`; additive `cui_color_entry`, `cui_base_color_entry` and the ColorEntry model operations. [Picker public header](../include/cui/cui_picker.h); [ColorEntry public header](../include/cui/cui_color_entry.h); [picker guide](PICKERS.md); [entry guide](COLOR_ENTRY.md).
 
-Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEntry keeps optional committed and preview values separate from its bounded draft. Float-HSLA primitives and entry: `cui_color_hsla_entry`, `cui_base_color_hsla_entry` and model/conversion operations. [Primitive header](../include/cui/cui_color_hsla.h); [entry header](../include/cui/cui_color_hsla_entry.h); [float entry guide](COLOR_HSLA_ENTRY.md). Float owner precision is preserved across display; explicit hex commit quantizes by source truncation/parsing. Popup focus/actions, tabs and handwritten foreign builders remain outside this slice.
+Additional includes: `cui/cui_picker_events.h`, `cui/cui_color_entry.h`. ColorEntry keeps optional committed and preview values separate from its bounded draft. Float-HSLA primitives and entry include `cui_color_hsla_entry`, `cui_base_color_hsla_entry` and model/conversion operations. Display preserves owner floats. Hex commit reparses the color, so it can quantize those floats. [Primitive header](../include/cui/cui_color_hsla.h) · [Entry header](../include/cui/cui_color_hsla_entry.h) · [Float entry guide](COLOR_HSLA_ENTRY.md)
+
+Immediate C `cui_color_picker_popup` provides a Button trigger, scoped focus,
+palette previews and copied commit and lifecycle evidence. Retained and
+foreign-language builders still expose the inline picker subset. [Popup guide](COLOR_PICKER_POPUP.md)
 
 ## Combobox
 

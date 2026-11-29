@@ -29,6 +29,10 @@
 
 ## 0.1.0-alpha.19
 
+- Immediate C ColorPicker can open a palette and edit its hex value in
+  a scoped popup. The WASM gallery shows optional selection, preview,
+  named sizes and copied commit results.
+
 - Immediate C DatePicker, date-only actions and DateTime support named trigger
   sizes, a minimal appearance, custom focus indicators and bounded localized
   date patterns. The WASM gallery demonstrates these options and provides

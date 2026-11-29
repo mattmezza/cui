@@ -54,6 +54,8 @@ SOURCES = ["src/theme/cui_skeleton_palette.c", "src/components/cui_skeleton_pres
            'src/components/cui_stepper_presentation.c',
            'src/base/cui_color_entry.c',
            'src/components/cui_color_entry.c',
+           'src/base/cui_color_hsla.c', 'src/base/cui_color_hsla_entry.c',
+           'src/components/cui_color_picker_popup.c',
            'src/base/cui_disclosure.c', 'src/components/cui_disclosure.c',
            'src/base/cui_choice.c', 'src/components/cui_choice.c',
            'src/base/cui_boolean_events.c',

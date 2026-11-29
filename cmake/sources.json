@@ -275,6 +275,9 @@
       "src/base/cui_color_hsla_entry.c",
       "src/components/cui_color_hsla_entry.c"
     ],
+    "cui_color_picker_popup": [
+      "src/components/cui_color_picker_popup.c"
+    ],
     "cui_date_picker_calendar": [],
     "cui_questionnaire_keyboard": [],
     "cui_questionnaire_progress": [],

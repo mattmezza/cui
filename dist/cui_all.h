@@ -68,6 +68,7 @@
 #include "cui_color_entry.h"
 #include "cui_color_hsla.h"
 #include "cui_color_hsla_entry.h"
+#include "cui_color_picker_popup.h"
 #include "cui_questionnaire_snapshots.h"
 #include "cui_date_time_picker.h"
 #include "cui_date_picker_actions.h"
@@ -354,6 +355,10 @@
 #define CUI_COLOR_HSLA_ENTRY_IMPLEMENTATION
 #endif
 #include "cui_color_hsla_entry.h"
+#ifndef CUI_COLOR_PICKER_POPUP_IMPLEMENTATION
+#define CUI_COLOR_PICKER_POPUP_IMPLEMENTATION
+#endif
+#include "cui_color_picker_popup.h"
 #ifndef CUI_QUESTIONNAIRE_SNAPSHOTS_IMPLEMENTATION
 #define CUI_QUESTIONNAIRE_SNAPSHOTS_IMPLEMENTATION
 #endif

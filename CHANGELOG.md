@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.19
+
+- Retained C DataTable supports Buttons at keyed body cells. The Buttons have
+  their own focus and typed activation records, and follow their cells through
+  sorting, scrolling and virtualization.
+- Retained C Sidebar supports pinned header and footer slots for expanded and
+  compact layouts, nested navigation, and SVG icons. Branch expansion has its
+  own typed change event.
+- Retained C Tabs can bound either strip axis and show an overflow menu. List
+  can bound visible rows. Supported retained viewports accept per-instance
+  scrollbar styles, including hidden and auto-hide modes.
+- Retained C applies the fourteen named design sizes to more choice controls,
+  badges, form fields, Form and Settings. The choice workspace and notification
+  preferences examples demonstrate the new layouts.
+- The WebAssembly gallery keeps large NumberInput and grouped OtpInput controls
+  reachable with horizontal touch scrolling on narrow screens.
+
 ## 0.1.0-alpha.18
 
 - Retained C DataTable can group displayed columns and customize the passive

@@ -48,7 +48,10 @@ def main():
     args, extra = parser.parse_known_args()
     if extra[:1] == ['--']:
         extra = extra[1:]
-    with tempfile.TemporaryDirectory(prefix='cui-test-runtime-') as runtime:
+    # AT-SPI creates Unix-domain sockets under XDG_RUNTIME_DIR on Linux.
+    # Keep those paths short while honoring TMPDIR for test and build artifacts.
+    runtime_parent = '/tmp' if sys.platform.startswith('linux') else None
+    with tempfile.TemporaryDirectory(prefix='cui-test-runtime-', dir=runtime_parent) as runtime:
         try:
             command, env = test_invocation(args.build_dir, extra, sys.platform, os.environ, shutil.which, runtime)
         except RuntimeError as error:

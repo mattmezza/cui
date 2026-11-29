@@ -1,10 +1,14 @@
 """The local runner must never inherit or fall back to a user's desktop."""
 import importlib.util
+import os
 from pathlib import Path
+import stat
+import sys
 import tempfile
 import shutil
 import subprocess
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location('local_runner', Path(__file__).resolve().parents[1] / 'scripts/test_local.py')
 runner = importlib.util.module_from_spec(spec)
@@ -23,6 +27,30 @@ class IsolatedRunner(unittest.TestCase):
         self.assertEqual(env['XDG_RUNTIME_DIR'], '/private/runtime')
         self.assertEqual(env['KEEP'], 'value')
         self.assertEqual(original['DISPLAY'], ':0')
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux uses private runtime sockets')
+    def test_linux_runtime_socket_paths_ignore_long_temp_root(self):
+        with tempfile.TemporaryDirectory() as directory:
+            long_tmp = Path(directory) / ('t' * 100)
+            long_tmp.mkdir()
+            runtime = None
+
+            def checked_run(command, *, env):
+                nonlocal runtime
+                runtime = Path(env['XDG_RUNTIME_DIR'])
+                self.assertEqual(runtime.parent, Path('/tmp'))
+                self.assertEqual(stat.S_IMODE(runtime.stat().st_mode), 0o700)
+                self.assertEqual(env['TMPDIR'], str(long_tmp))
+                return subprocess.CompletedProcess(command, 7)
+
+            with mock.patch.object(sys, 'argv', ['test_local.py', '--build-dir', 'build']), \
+                 mock.patch.dict(os.environ, {'TMPDIR': str(long_tmp)}), \
+                 mock.patch.object(tempfile, 'tempdir', str(long_tmp)), \
+                 mock.patch.object(shutil, 'which', return_value='/usr/bin/xvfb-run'), \
+                 mock.patch.object(subprocess, 'run', side_effect=checked_run):
+                self.assertEqual(runner.main(), 7)
+            self.assertIsNotNone(runtime)
+            self.assertFalse(runtime.exists())
 
     def test_cmake_default_preserves_explicit_timeout_limits(self):
         cmake = shutil.which('cmake')

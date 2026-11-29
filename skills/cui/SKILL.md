@@ -492,6 +492,8 @@ python scripts/test_local.py --build-dir build
 For portable builds set `-DCUI_BUILD_NATIVE=OFF`; binding and standalone-bundle
 builds use their own guide commands. On Linux, native automated tests must use
 invisible Xvfb through the wrapper, never DISPLAY=:0 or a user's Wayland session.
+Linux keeps runtime sockets in a private directory under `/tmp`. Set `TMPDIR`
+to a disk-backed directory for large test artifacts.
 Browser tests run headless. GPU observations unsupported by the virtual display
 remain explicitly deferred. Never auto-launch a native example on the desktop
 as an automated check. Report what actually ran and which host/backend it used.

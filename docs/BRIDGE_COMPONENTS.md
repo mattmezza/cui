@@ -1866,6 +1866,45 @@ The default run exercises the C example headlessly. Add
 The Boolean factory and live address query are currently retained C APIs.
 [C inbox](../bindings/bridge/examples/data_table_interactions.c)
 
+### Edit a keyed DataTable cell in C
+
+After binding keyed rows, attach a single-line Input to a stable row key and
+zero-based source column. The key string also names the field for screen
+readers. Use the ordinary Input setters to set its draft and placeholder.
+
+```c
+cui_bridge_node workflow;
+cui_bridge_status status = cui_bridge_data_table_cell_input_create_v1(
+    app, inbox, design_feedback_key, 1, "Edit workflow status", &workflow);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, workflow, "Unread");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_input_set_submit_notifications_v1(app, workflow, 1);
+```
+
+The Input starts at XS. It fills the padded width by default, and a positive
+authored width or height is capped at the available cell size. The edit box
+must fit in its visible pane. When scrolling clips it or loading hides it, the
+field suspends and releases focus, the caret and IME ownership. Its draft
+survives suspension and keyed refresh. The matrix value supplies the accessible
+name of the enclosing grid cell and the fallback text when the field is clipped.
+Each address can hold one child or passive slot within the table's 64-slot
+budget.
+
+After a step, poll with `CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` to get the copied
+text from each Enter, with its keyboard source and event index. The ordinary
+Change carries the final applied draft for that submission. Either can drive
+a model update. To save only on Enter, update your model from Submit and use
+Change for draft feedback. Resolve the live node using
+`cui_bridge_data_table_cell_control_address_v1` even if the row is currently
+offscreen. Programmatic writes emit no notification.
+
+The runnable C inbox on this page adds an editable **Workflow** status in
+the **Design feedback** row. Press Enter to save the status and update the
+matrix. Run the same `--content` example with `--native /path/to/font.ttf`
+to try editing in an SDL window. The factory and live address query are
+available to C callers. [C inbox](../bindings/bridge/examples/data_table_interactions.c)
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call

@@ -3664,6 +3664,14 @@ cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
                                                  key_utf8, out_control);
 }
 
+cui_bridge_status
+cui_bridge_data_table_cell_input_create_v1(cui_bridge_app *app, cui_bridge_node table,
+                                           uint32_t row_key, uint32_t source_column,
+                                           const char *key_utf8, cui_bridge_node *out_input) {
+    return bridge_data_table_cell_control_create(app, table, row_key, source_column,
+                                                 CUI_BRIDGE_INPUT, key_utf8, out_input);
+}
+
 cui_bridge_status cui_bridge_data_table_cell_control_address_v1(cui_bridge_app *app,
                                                                 cui_bridge_node handle,
                                                                 cui_bridge_node *out_table,
@@ -3677,7 +3685,8 @@ cui_bridge_status cui_bridge_data_table_cell_control_address_v1(cui_bridge_app *
         return CUI_BRIDGE_INVALID_ARGUMENT;
     if (!node->data_table_row_key || !node->data_table_region ||
         node->data_table_region > BRIDGE_DATA_TABLE_MAX_COLUMNS ||
-        (node->kind != CUI_BRIDGE_BUTTON && !bridge_binary_control_kind(node->kind)))
+        (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_INPUT &&
+         !bridge_binary_control_kind(node->kind)))
         return CUI_BRIDGE_INVALID_STATE;
     const cui_bridge_node_record *table = &app->nodes[node->parent];
     *out_table = (cui_bridge_node){table->own_slot, table->generation};
@@ -8601,6 +8610,24 @@ static void bridge_input_submit(void *user, const cui_component_text_event *even
         free(payload.text);
 }
 
+static void bridge_suppress_edit_keys(cui_context *ui, const cui_bridge_node_record *node);
+
+static void bridge_render_input(cui_bridge_app *app, cui_bridge_node_record *node,
+                                const cui_theme *theme, cui_str name, cui_input_options options) {
+    if (!options.disabled)
+        bridge_suppress_edit_keys(app->ui, node);
+    cui_input_result result =
+        node->input_submit_notifications
+            ? cui_input_events(app->ui, node->id, theme, name, node->edit, &node->input_state,
+                               options, (cui_component_text_handler){bridge_input_submit, node})
+                  .control
+            : cui_input_ex(app->ui, node->id, theme, name, node->edit, &node->input_state, options);
+    if (result.changed)
+        bridge_change(app, node->own_slot);
+    if (result.error != CUI_EDIT_OK)
+        app->frame_error = CUI_BRIDGE_CORE_ERROR;
+}
+
 static void bridge_render_input_group(cui_bridge_app *app, uint32_t slot,
                                       cui_bridge_node_record *node) {
     cui_input_group_addon addons[64];
@@ -10729,11 +10756,21 @@ static cui_size bridge_data_table_control_size(const bridge_data_table_presentat
         row >= rows.end)
         return (cui_size){0};
     float font_size = presentation->app->theme.font_size;
+    bool input = control->kind == CUI_BRIDGE_INPUT;
     float density = isfinite(font_size) && font_size > 0 ? font_size / 16 : 1;
     cui_design_metrics design;
     float height = cui_design_measure((cui_design_size)control->size, density, &design)
                        ? design.control_height
                        : 32 * density;
+    float input_width = 0;
+    if (input) {
+        cui_input_options field = bridge_input_options(control);
+        cui_input_metrics metrics;
+        if (!cui_input_measure(field, font_size, &metrics))
+            return (cui_size){0};
+        height = metrics.height;
+        input_width = field.width;
+    }
     size_t pinned = cui_table_fixed_columns(table->model);
     float heading = cui_table_row_header_width(options), x = heading;
     float scrolling_start = heading + cui_table_fixed_width(table->model);
@@ -10754,6 +10791,14 @@ static cui_size bridge_data_table_control_size(const bridge_data_table_presentat
                       (inner_height - height) * .5f;
             float width = current.width - padding.left - padding.right;
             x += padding.left;
+            if (input) {
+                if (input_width > 0)
+                    width = fminf(width, input_width);
+                if (width > 0 && height > 0 && x >= left && x + width <= geometry.viewport.width &&
+                    y >= 0 && y + height <= geometry.viewport.height)
+                    return (cui_size){width, height};
+                break;
+            }
             float center = y + height * .5f;
             /* The Boolean content has its own intrinsic height within this box. */
             bool visible_y = control->kind == CUI_BRIDGE_BUTTON
@@ -10789,6 +10834,36 @@ static void bridge_data_table_paint_content(cui_context *ui, const cui_theme *th
             bridge_render_button(app, custom->slot, slot, size, disabled || slot->disabled, NULL);
             bridge_apply_shadows(app, slot);
         }
+        return;
+    }
+    if (slot->kind == CUI_BRIDGE_INPUT) {
+        cui_size size = bridge_data_table_control_size(presentation, slot);
+        if (size.width <= 0) {
+            cui_text(ui, text, theme->font_size, tint);
+            return;
+        }
+        cui_id cell = cui_table_cell_id(app->nodes[slot->parent].id, slot->data_table_row_key,
+                                        slot->data_table_region);
+        cui_core_clip_semantic_descendants(ui, cell);
+        cui_input_options field = bridge_input_options(slot);
+        field.width = size.width;
+        field.height = size.height;
+        field.disabled |= disabled;
+        bridge_render_input(app, slot, theme, cui_string(slot->key), field);
+        if (field.disabled) {
+            size_t count;
+            const cui_semantic *semantics = cui_semantics(ui, &count);
+            while (count > 0) {
+                const cui_semantic *semantic = &semantics[--count];
+                if (semantic->id == slot->id) {
+                    cui_semantic_details details = semantic->details;
+                    details.blocks_pointer_activation = true;
+                    cui_set_semantic_details(ui, slot->id, details);
+                    break;
+                }
+            }
+        }
+        bridge_apply_shadows(app, slot);
         return;
     }
     if (bridge_binary_control_kind(slot->kind)) {
@@ -13137,7 +13212,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
     node->disabled = node->disabled || app->render_disabled;
-    bridge_suppress_edit_keys(app->ui, node);
+    if (node->kind != CUI_BRIDGE_INPUT)
+        bridge_suppress_edit_keys(app->ui, node);
     if (node->kind == CUI_BRIDGE_ROOT_VIEW) {
         bridge_panel_binding binding = {app, slot};
         cui_root_style_override style = {.padding = true, .value = {.padding = (float)node->value}};
@@ -13455,20 +13531,8 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
                                    (cui_design_size)node->size))
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_INPUT) {
-        cui_str name = cui_string(node->text);
-        cui_input_options options = bridge_input_options(node);
-        cui_input_result result =
-            node->input_submit_notifications
-                ? cui_input_events(app->ui, node->id, &app->theme, name, node->edit,
-                                   &node->input_state, options,
-                                   (cui_component_text_handler){bridge_input_submit, node})
-                      .control
-                : cui_input_ex(app->ui, node->id, &app->theme, name, node->edit, &node->input_state,
-                               options);
-        if (result.changed)
-            bridge_change(app, slot);
-        if (result.error != CUI_EDIT_OK)
-            app->frame_error = CUI_BRIDGE_CORE_ERROR;
+        bridge_render_input(app, node, &app->theme, cui_string(node->text),
+                            bridge_input_options(node));
     } else if (node->kind == CUI_BRIDGE_TEXTAREA) {
         cui_textarea_result result =
             cui_textarea(app->ui, node->id, &app->theme, cui_string(node->text), node->edit,

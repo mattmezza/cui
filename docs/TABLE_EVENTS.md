@@ -197,6 +197,16 @@ callbacks or a networking API. The bridge offers separate copied queue records
 for opted-in cell, column and row header interactions.
 [Retained DataTable](BRIDGE_COMPONENTS.md#observe-each-datatable-interaction-in-c)
 
+## Input inside a retained keyed body cell
+
+A retained cell Input owns its draft and uses the regular Input notification
+path. It can opt into copied Submit records, one for each eligible Enter. A
+single Change follows the field's submission when it applied edits. Both
+address the Input handle, which maps to its current table, original row key
+and source column. They leave table selection and sort state alone. Loading,
+missing rows and a clipped edit box suspend submission and preserve the
+draft. [Retained Input cells](BRIDGE_COMPONENTS.md#edit-a-keyed-datatable-cell-in-c)
+
 ## Row-mode intent requests
 
 Both handler types accept `on_mode_request(user, const cui_table_mode_request *)`;

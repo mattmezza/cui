@@ -7,7 +7,7 @@
 
 static const char *const headers[] = {"Subject", "Status"};
 static const char *const messages[][2] = {
-    {"Release notes", "Draft"}, {"Incident review", "Ready"}, {"Design feedback", "Unread"}};
+    {"Release notes", "Draft"}, {"Incident review", "Ready"}, {"Design feedback", ""}};
 static const uint32_t keys[] = {101, 205, 309};
 static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 |
                                           CUI_BRIDGE_VALUE_DATA_TABLE_GEOMETRY_V1 |
@@ -15,20 +15,25 @@ static const uint32_t notification_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTIO
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node table, status, archive, subject_label, status_heading, review, watch;
+    cui_bridge_node table, status, archive, subject_label, status_heading, review, watch, workflow;
+    char saved_workflow[129];
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
-        watch_count;
+        watch_count, submit_count;
     uint32_t sort_column, sort_direction;
     bool multiple, pinned, custom_content;
 } inbox;
+
+static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
+    return row == 2 && column == 1 ? view->saved_workflow : messages[row][column];
+}
 
 static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direction) {
     unsigned order[] = {0, 1, 2};
     if (column && direction) {
         for (unsigned i = 1; i < 3; ++i)
             for (unsigned j = i; j > 0; --j) {
-                int compare =
-                    strcmp(messages[order[j - 1]][column - 1], messages[order[j]][column - 1]);
+                int compare = strcmp(message_cell(view, order[j - 1], column - 1),
+                                     message_cell(view, order[j], column - 1));
                 if (direction == 1 ? compare <= 0 : compare >= 0)
                     break;
                 unsigned swap = order[j];
@@ -44,7 +49,7 @@ static cui_bridge_status show_rows(inbox *view, unsigned column, unsigned direct
             continue;
         row_keys[count] = keys[order[i]];
         cells[2 * count] = messages[order[i]][0];
-        cells[2 * count + 1] = messages[order[i]][1];
+        cells[2 * count + 1] = message_cell(view, order[i], 1);
         ++count;
     }
     return cui_bridge_data_table_set_keyed(view->app, view->table, headers, 2, cells, row_keys,
@@ -79,11 +84,13 @@ static cui_bridge_status after_frame(void *user) {
     cui_bridge_collection_notification_v1 collection;
     cui_bridge_data_table_selection_pair_v1 previous[3], value[3];
     cui_bridge_data_table_set_buffers_v1 sets = {previous, value, 3, 3, 0, 0};
-    char text[256];
+    char text[4097];
     uint32_t needed, group_needed;
-    const uint32_t mask = notification_mask |
-                          (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
-                          (view->custom_content ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 : 0);
+    const uint32_t mask =
+        notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
+        (view->custom_content
+             ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
+             : 0);
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v1(
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
@@ -117,6 +124,31 @@ static cui_bridge_status after_frame(void *user) {
                     return status;
                 ++view->watch_count;
             }
+            continue;
+        }
+        /* Save on Submit. The field's ordinary Change does not update the model. */
+        if (event.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT) {
+            cui_bridge_node table;
+            uint32_t row, column;
+            status = cui_bridge_data_table_cell_control_address_v1(view->app, event.node, &table,
+                                                                   &row, &column);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            if (table.slot != view->table.slot || table.generation != view->table.generation ||
+                row != keys[2] || column != 1)
+                continue;
+            if (needed > sizeof view->saved_workflow) {
+                status = cui_bridge_set_text(view->app, view->status,
+                                             "Workflow status must fit in 128 UTF-8 bytes");
+            } else {
+                memcpy(view->saved_workflow, text, needed);
+                status = show_rows(view, view->sort_column, view->sort_direction);
+                if (status == CUI_BRIDGE_OK)
+                    status = cui_bridge_set_text(view->app, view->status, "Saved workflow status");
+                ++view->submit_count;
+            }
+            if (status != CUI_BRIDGE_OK)
+                return status;
             continue;
         }
         if (view->multiple && event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
@@ -229,10 +261,15 @@ static cui_bridge_status build_content(inbox *view) {
                                                                CUI_BRIDGE_SWITCH, "watch",
                                                                &view->watch)) != CUI_BRIDGE_OK)
         return status;
-    status = cui_bridge_set_text(app, view->watch, "Watch changes");
-    return status == CUI_BRIDGE_OK
-               ? cui_bridge_set_control_cursor_v1(app, view->watch, CUI_BRIDGE_CURSOR_POINTER_V1)
-               : status;
+    if ((status = cui_bridge_set_text(app, view->watch, "Watch changes")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_control_cursor_v1(
+             app, view->watch, CUI_BRIDGE_CURSOR_POINTER_V1)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_data_table_cell_input_create_v1(app, view->table, keys[2], 1,
+                                                             "Edit workflow status",
+                                                             &view->workflow)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->workflow, view->saved_workflow)) != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_input_set_submit_notifications_v1(app, view->workflow, 1);
 }
 
 static cui_bridge_status build_inbox(inbox *view) {
@@ -362,6 +399,18 @@ static cui_bridge_status headless(inbox *view) {
             return result;
         if (view->watch_count != 1 || checked != 1 || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
+        if ((result = cui_bridge_node_bounds(app, view->workflow, &bounds)) != CUI_BRIDGE_OK ||
+            (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
+                                           CUI_BRIDGE_MOD_CTRL, 0)) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_text(app, "Queued")) != CUI_BRIDGE_OK ||
+            (result = cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0)) !=
+                CUI_BRIDGE_OK ||
+            (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
+            (result = after_frame(view)) != CUI_BRIDGE_OK)
+            return result;
+        if (view->submit_count != 1 || strcmp(view->saved_workflow, "Queued") || view->count != 0)
+            return CUI_BRIDGE_INVALID_STATE;
     }
     result = cui_bridge_data_table_header_bounds(app, view->table, 0, &bounds);
     if (result != CUI_BRIDGE_OK)
@@ -458,7 +507,8 @@ int main(int argc, char **argv) {
     inbox view = {.app = cui_bridge_create(&options, &result),
                   .multiple = multiple,
                   .pinned = pinned,
-                  .custom_content = custom_content};
+                  .custom_content = custom_content,
+                  .saved_workflow = "Unread"};
     if (view.app) {
         if ((result = build_inbox(&view)) == CUI_BRIDGE_OK)
             result = font ? cui_bridge_run(view.app, after_frame, &view) : headless(&view);

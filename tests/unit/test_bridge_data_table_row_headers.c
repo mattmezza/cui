@@ -814,6 +814,241 @@ static void cell_boolean_actions(void) {
     cui_bridge_destroy(f.app);
 }
 
+static const uint32_t cell_input_mask = CUI_BRIDGE_VALUE_DATA_TABLE_ROW_HEADER_V1 |
+                                        CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1 |
+                                        CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 | CUI_BRIDGE_VALUE_TEXT_V1;
+
+static void cell_input_empty(fixture f) {
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, cell_input_mask, &notice) == CUI_BRIDGE_EMPTY);
+}
+
+static cui_bridge_notification_v1 cell_input_notice(fixture f, cui_bridge_node input, uint32_t kind,
+                                                    const char *value) {
+    char text[128];
+    uint32_t required;
+    cui_bridge_notification_v1 notice;
+    assert(cui_bridge_poll_value_notification_v1(f.app, sizeof notice, cell_input_mask, &notice,
+                                                 text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(notice.kind == kind && notice.node_kind == CUI_BRIDGE_INPUT &&
+           notice.node.slot == input.slot && notice.node.generation == input.generation &&
+           notice.frame_sequence && required == strlen(value) + 1 && !strcmp(value, text));
+    if (kind == CUI_BRIDGE_NOTIFY_SUBMIT) {
+        assert(notice.legacy.type == CUI_BRIDGE_EVENT_SUBMIT &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_INPUT_SUBMIT &&
+               notice.payload.input_submit.source == CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1 &&
+               notice.payload.input_submit.flags ==
+                   (CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1 | CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 |
+                    CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1));
+    } else {
+        assert(notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+               notice.payload_kind == CUI_BRIDGE_PAYLOAD_TEXT);
+    }
+    return notice;
+}
+
+static void cell_input_value(fixture f, cui_bridge_node input, const char *expected) {
+    char value[128];
+    uint32_t required;
+    assert(cui_bridge_get_text(f.app, input, value, sizeof value, &required) == CUI_BRIDGE_OK);
+    assert(!strcmp(value, expected) && required == strlen(expected) + 1);
+}
+
+static void cell_input_actions(void) {
+    fixture f = create(8);
+    cui_bridge_node input, untouched = {99, 98};
+    assert(cui_bridge_data_table_cell_input_create_v1(f.app, f.table, 0, 1, "Header", &untouched) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_cell_input_create_v1(f.app, f.table, 555, 1, "Missing",
+                                                      &untouched) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(untouched.slot == 99 && untouched.generation == 98);
+    const cui_bridge_data_table_column_layout_v1 layout[] = {
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+        {94, 20, 0, CUI_BRIDGE_DATA_TABLE_COLUMN_MOVABLE_V1},
+    };
+    assert(cui_bridge_set_visual_size(f.app, f.table, 310, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_columns_v1(f.app, f.table, layout, 3,
+                                                      sizeof layout[0]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_input_create_v1(f.app, f.table, keys[0], 1, "Edit Status",
+                                                      &input) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_content_create_v1(f.app, f.table, keys[0], 1, "Duplicate",
+                                                   &untouched) == CUI_BRIDGE_INVALID_STATE);
+    assert(bridge_node(f.app, input)->size == CUI_BRIDGE_SIZE_XS);
+    const cui_bridge_input_layout_v1 field = {
+        .struct_size = sizeof field,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = 65,
+        .height = 20,
+        .design_size = CUI_BRIDGE_SIZE_XS,
+    };
+    assert(cui_bridge_input_configure_layout_v1(f.app, input, &field) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, input, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(f.app, input, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cell_input_empty(f);
+    cui_id id = bridge_node(f.app, input)->id;
+    cui_id cell = cui_table_cell_id(f.id, keys[0], 2);
+    const cui_semantic *item = semantic(f, id);
+    assert(item && item->role == CUI_ROLE_TEXTBOX && item->name.length == 11 &&
+           !memcmp(item->name.data, "Edit Status", item->name.length));
+    assert(cui_semantic_parent(f.app->ui, id) == cell);
+    assert(semantic(f, cell)->name.length == 5 &&
+           !memcmp(semantic(f, cell)->name.data, "Ready", 5));
+    check_control_address(f, input, keys[0], 1);
+    cui_bridge_rect rect;
+    assert(cui_bridge_node_bounds(f.app, input, &rect) == CUI_BRIDGE_OK && rect.width == 65 &&
+           rect.height == 20);
+    click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_focused(f.app->ui) == id);
+    cui_text_input_state text_input;
+    assert(cui_get_text_input_config(f.app->ui, &text_input) && text_input.owner == id);
+    cell_input_empty(f);
+    selected(f, 0, 0);
+
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(f.app, "Queued") == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_queue_text(f.app, "!") == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    cell_input_value(f, input, "Queued!");
+    cui_bridge_notification_v1 first =
+        cell_input_notice(f, input, CUI_BRIDGE_NOTIFY_SUBMIT, "Queued");
+    cui_bridge_notification_v1 second =
+        cell_input_notice(f, input, CUI_BRIDGE_NOTIFY_SUBMIT, "Queued!");
+    cui_bridge_notification_v1 change =
+        cell_input_notice(f, input, CUI_BRIDGE_NOTIFY_CHANGE, "Queued!");
+    assert(first.payload.input_submit.event_index == 2 &&
+           second.payload.input_submit.event_index == 5 &&
+           first.frame_sequence == second.frame_sequence &&
+           first.frame_sequence == change.frame_sequence);
+    cell_input_empty(f);
+    selected(f, 0, 0);
+    cell_input_value(f, input, "Queued!");
+
+    uint32_t replacement[12];
+    memcpy(replacement, keys, sizeof replacement);
+    replacement[0] = keys[1];
+    replacement[1] = keys[0];
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, cells, replacement, 12) ==
+           CUI_BRIDGE_OK);
+    bridge_data_table_owned *table = bridge_node(f.app, f.table)->data_table;
+    table->state.scroll_y = 24;
+    step(f);
+    assert(cui_bridge_node_bounds(f.app, input, &rect) == CUI_BRIDGE_OK);
+    assert(semantic(f, id) && semantic(f, cell)->name.length == 5 &&
+           !memcmp(semantic(f, cell)->name.data, "Draft", 5));
+    check_control_address(f, input, keys[0], 1);
+    cell_input_value(f, input, "Queued!");
+    cell_input_empty(f);
+
+    assert(cui_queue_accessibility_action(f.app->ui, cell, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(cui_focused(f.app->ui) == cell);
+    key(f, CUI_BRIDGE_KEY_TAB);
+    step(f);
+    assert(cui_focused(f.app->ui) == id && cui_get_text_input_config(f.app->ui, &text_input));
+    assert(cui_queue_text_input_event_v1(
+        f.app->ui, text_input.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = id}));
+    step(f);
+    const cui_edit_composition *composition =
+        bridge_node(f.app, input)->input_state.behavior.composition;
+    assert(composition && composition->active);
+    assert(cui_queue_text_input_event_v1(f.app->ui, text_input.generation,
+                                         (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                                     .composition_target = id,
+                                                     .text_data = "stale",
+                                                     .text_length = 5}));
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id) && cui_focused(f.app->ui) != id &&
+           !cui_get_text_input_config(f.app->ui, &text_input));
+    assert(!cui_queue_text_input_event_v1(f.app->ui, text_input.generation,
+                                          (cui_event){.type = CUI_EVENT_COMPOSITION_COMMIT,
+                                                      .composition_target = id,
+                                                      .text_data = "retired",
+                                                      .text_length = 7}));
+    check_control_address(f, input, keys[0], 1);
+    cell_input_value(f, input, "Queued!");
+    cell_input_empty(f);
+
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    table->state.scroll_y = 24;
+    step(f);
+    assert(cui_bridge_node_bounds(f.app, input, &rect) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(f.app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_queue_text(f.app, "clipped") == CUI_BRIDGE_OK);
+    table->state.scroll_y = 50;
+    step(f);
+    assert(!semantic(f, id) && !cui_get_text_input_config(f.app->ui, &text_input));
+    assert(text_paint(draw(f), "Draft"));
+    cell_input_empty(f);
+    cell_input_value(f, input, "Queued!");
+
+    table->state.scroll_y = 24;
+    assert(cui_bridge_set_visual_size(f.app, f.table, 155, 96) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, id));
+    assert(cui_bridge_set_visual_size(f.app, f.table, 310, 96) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(f.app, input, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, id)->disabled && semantic(f, id)->details.blocks_pointer_activation);
+    assert(cui_bridge_node_bounds(f.app, input, &rect) == CUI_BRIDGE_OK);
+    click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    cell_input_empty(f);
+    selected(f, 0, 0);
+
+    assert(cui_bridge_set_disabled(f.app, input, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_pinned_column_count_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_table_move_column(table->model, 2, 2));
+    float old_x = rect.x;
+    step(f);
+    check_control_address(f, input, keys[0], 1);
+    assert(cui_bridge_node_bounds(f.app, input, &rect) == CUI_BRIDGE_OK && rect.x > old_x);
+    cui_bridge_input_layout_v1 readonly = field;
+    readonly.flags = CUI_BRIDGE_INPUT_READONLY_V1;
+    assert(cui_bridge_input_configure_layout_v1(f.app, input, &readonly) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, id)->details.readonly);
+    click(f, rect, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(cui_focused(f.app->ui) == id && !cui_get_text_input_config(f.app->ui, &text_input));
+    assert(cui_bridge_queue_text(f.app, "ignored") == CUI_BRIDGE_OK);
+    step(f);
+    cell_input_value(f, input, "Queued!");
+    cell_input_empty(f);
+
+    assert(cui_bridge_input_configure_layout_v1(f.app, input, &field) == CUI_BRIDGE_OK);
+    step(f);
+    float x = rect.x + 10, y = rect.y + 10;
+    float before_pan = table->state.scroll_y;
+    cell_button_touch(f, CUI_EVENT_POINTER_DOWN, x, y);
+    cell_button_touch(f, CUI_EVENT_POINTER_MOVE, x, y - 40);
+    cell_button_touch(f, CUI_EVENT_POINTER_UP, x, y - 40);
+    step(f);
+    assert(table->state.scroll_y > before_pan);
+    cell_input_value(f, input, "Queued!");
+    cell_input_empty(f);
+
+    table->state.scroll_y = 24;
+    assert(cui_bridge_node_remove(f.app, input) == CUI_BRIDGE_OK);
+    uint32_t row, column;
+    assert(cui_bridge_data_table_cell_control_address_v1(f.app, input, &untouched, &row, &column) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    step(f);
+    assert(!semantic(f, id) && text_paint(draw(f), "Draft"));
+    cui_bridge_destroy(f.app);
+}
+
 static void cell_button_clipping(void) {
     fixture f = create(8);
     const cui_bridge_data_table_column_layout_v1 columns_layout[] = {
@@ -1198,6 +1433,7 @@ int main(void) {
     cell_button_actions();
     cell_button_clipping();
     cell_boolean_actions();
+    cell_input_actions();
     column_padding();
     sparse_content_limit();
     grouped_and_status_regions();

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C DataTable can place a single-line Input in a keyed body cell.
+  It keeps the draft during keyed refresh and emits ordinary Change and
+  opt-in per-Enter Submit. The C inbox saves workflow status from Submit.
+
 - Retained C Popover can queue typed dismissal requests with input evidence.
   An owner can keep a draft open or apply the ordinary explicit Close after
   polling. The account panel demonstrates both outcomes.

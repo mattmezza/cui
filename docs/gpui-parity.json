@@ -10603,7 +10603,7 @@
             "bindings/bridge/examples/data_table_interactions.c"
           ],
           "limitations": [
-            "Retained C supports one Button, Checkbox, Switch or Toggle per keyed body cell with independent focus and a live address query. Buttons retain copied activation evidence. Checkbox, Switch and Toggle report the ordinary Boolean change. Headless tests cover clipping, loading, touch, keyboard and targeted accessibility. Private Linux AT-SPI verifies a keyed Checkbox's role, Click action and checked state. Broader interactive cell content, language wrappers and physical accessibility checks remain open."
+            "Retained C supports one Button, Checkbox, Switch or Toggle per keyed body cell with independent focus and a live address query. Buttons retain copied activation evidence. Checkbox, Switch and Toggle report the ordinary Boolean change. Headless tests cover clipping, loading, touch, keyboard and targeted accessibility. Private Linux AT-SPI verifies a keyed Checkbox's role, Click action and checked state. Retained C also supports single-line Input at a keyed body cell, with ordinary draft Change and per-Enter Submit snapshots. Headless checks cover focus and omission, clip handling, accessibility, keyed replacement and stale IME events. Broader interactive cell content, language wrappers and physical accessibility checks remain open."
           ]
         },
         {

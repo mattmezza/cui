@@ -11,7 +11,7 @@ identify a cell across sorting, column moves, and keyed refreshes.
 | Standalone retained Input | The child owns its draft, selection, and editing history. Change reports applied text. Opt-in Submit copies the text at each Enter and any available keyboard evidence. | Each Submit queues in dispatch order. At the end of Input submission, one Change summarizes any applied edits and carries the final value. Both share the retained queue. |
 
 Add a native C factory named `cui_bridge_data_table_cell_input_create_v1`.
-It returns a regular single-line Input. Its label, value, placeholder, size,
+It returns a regular single-line Input. Its key supplies the accessible name. Its draft, placeholder, size,
 read-only mode, shortcut configuration and notifications use the same
 interfaces as a standalone Input. The existing address query also accepts
 this child. It returns the original row key and source column even while the

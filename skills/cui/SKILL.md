@@ -1382,6 +1382,13 @@ change and use `cui_bridge_data_table_cell_control_address_v1` to resolve the
 live control to its table, row key and zero-based source column. The same
 query supports cell Buttons. The new factory and query are C APIs. See
 `docs/BRIDGE_COMPONENTS.md#put-a-boolean-control-in-a-keyed-datatable-cell`.
+For one editable keyed body cell, use
+`cui_bridge_data_table_cell_input_create_v1` in retained C. The field owns
+its draft while the table owns the matrix. Clipping or loading suspends the
+field and releases focus and IME ownership. Poll
+`CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1` to save on Enter, or handle the ordinary
+Change to apply edits. Resolve the live address with the same control query.
+See `docs/BRIDGE_COMPONENTS.md#edit-a-keyed-datatable-cell-in-c`.
 Retained C can configure display-span groups with
 `cui_bridge_data_table_configure_groups_v1`. Each level covers all columns
 without crossing the pinned boundary. Use `cui_bridge_data_table_region_content_create_v1`

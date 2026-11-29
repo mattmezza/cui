@@ -940,7 +940,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_button_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_boolean_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     cui_bridge_kind kind, const char *key_utf8, cui_bridge_node *out_control);
-/* Resolve a live keyed Button, Checkbox, Switch or Toggle to its original
+/* Place a retained single-line Input in an existing keyed body cell. It
+ * starts at size XS. Its key supplies its accessible name. Ordinary Input
+ * setters and notifications apply.
+ * The padded cell caps the size. The field submits when its box fits in
+ * the visible pane and retains its draft while suspended. It shares the
+ * address and capacity with other cell content. The output is unchanged
+ * on failure. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_input_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_input);
+/* Resolve a live keyed Button, Checkbox, Switch, Toggle or Input to its original
  * table, row key and zero-based source column, including while suspended.
  * All three outputs are required and stay unchanged on failure. Call on the
  * owner thread between steps. */

@@ -50,9 +50,13 @@ def main():
                 def absent(name):
                     assert not any(s['name'] == name for s in a.snapshot()), name
 
+                def changes(count):
+                    assert f'Date changes: {count}' in a.texts(), a.texts()
+
                 def copy_compile(clear):
                     code = a.page.locator('#snippet').inner_text()
                     assert '#include "cui/cui_date_picker_actions.h"' in code
+                    assert 'cui_date_picker_actions_events(' in code
                     assert f'.cleanable = {str(clear).lower()}' in code
                     assert ('CUI_DATE_PICKER_DELETE_SCOPE' if clear else 'CUI_DATE_PICKER_DELETE_OFF') in code
                     a.page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
@@ -73,26 +77,36 @@ def main():
                 value(20261012)
                 click('Date-only actions', 2)
                 value(20261012)
+                changes(0)
                 copy_compile(False)
                 absent('Clear date')
                 click('10/12/2026')
                 click('Launch day')
                 value(20261105)
+                changes(1)
+                click('11/05/2026')
+                click('Launch day')
+                value(20261105)
+                changes(1)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                 a.page.keyboard.press('Delete')
                 value(20261105)  # Delete policy remains OFF until explicitly enabled.
+                changes(1)
                 click('Clear button and Delete', 2)
                 copy_compile(True)
                 assert a.target('Clear date', 1)['f'][5] == 0
                 click('Clear date')
                 value(0)
+                changes(2)
                 absent('Clear date')
                 click('Date')
                 click('Review day')
                 value(20261218)
+                changes(3)
                 # Preset focuses its trigger; real browser Delete clears once.
                 a.page.keyboard.press('Delete')
                 value(0)
+                changes(4)
                 click('Date')
                 click('Launch day')
                 value(20261105)
@@ -115,6 +129,7 @@ def main():
                 click('11/05/2026')
                 a.page.keyboard.press('Delete')
                 value(20261105)
+                changes(7)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                 a.configure('disabled', False)
                 click('Clear button and Delete', 2)

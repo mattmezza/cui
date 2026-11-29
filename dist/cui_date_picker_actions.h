@@ -2,13 +2,14 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_DATE_PICKER_ACTIONS_H
 #define CUI_DATE_PICKER_ACTIONS_H
+#include "cui_component_events.h"
 #include "cui_date_picker_calendar.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 /* Opt-in date-only actions. See docs/DATE_PICKER_ACTIONS.md for validation,
  * independent child ownership, focus/queue policies and borrowed lifetimes.
- * Existing picker APIs/layouts are unchanged. No observer/binding facade. */
+ * Existing picker APIs/layouts are unchanged. */
 #define CUI_DATE_PICKER_PRESET_LIMIT 8u
 #define CUI_DATE_PICKER_LABEL_LIMIT 96u
 #define CUI_DATE_PICKER_TARGET_LIMIT 144u
@@ -95,6 +96,34 @@ cui_date_picker_actions_result cui_date_picker_actions(cui_context *, cui_id tri
                                                        cui_date_picker_actions_state *,
                                                        cui_date_picker_value *,
                                                        cui_date_picker_actions_options);
+
+typedef struct {
+    cui_component_event_metadata event;
+    cui_date_picker_value previous, value;
+} cui_date_picker_actions_change;
+typedef void (*cui_date_picker_actions_change_fn)(void *, const cui_date_picker_actions_change *);
+typedef struct {
+    cui_date_picker_actions_change_fn on_change;
+    void *user;
+} cui_date_picker_actions_handler;
+typedef struct {
+    cui_date_picker_actions_result control;
+    size_t change_count; /* Zero or one actual observer invocation. */
+} cui_date_picker_actions_event_result;
+/* Applied owner value (dates and shape). Each wraps the corresponding operation
+ * once. Notify synchronously after Base trigger semantics or Styled composition.
+ * Base callers still submit popup content after return. Frame and trigger ID
+ * only, with UNKNOWN origin. The payload copies by value. Handler and user are
+ * borrowed through the call. Update a separate owner model in the handler.
+ * Defer active state/resource mutation, teardown and any further UI to after
+ * return and frame consumption. A missing handler leaves value changes active. */
+cui_date_picker_actions_event_result cui_base_date_picker_actions_events(
+    cui_context *, cui_id trigger, cui_id calendar, cui_str name, cui_date_picker_actions_state *,
+    cui_date_picker_value *, cui_date_picker_actions_options, cui_date_picker_actions_handler);
+cui_date_picker_actions_event_result
+cui_date_picker_actions_events(cui_context *, cui_id trigger, const cui_theme *, cui_str name,
+                               cui_date_picker_actions_state *, cui_date_picker_value *,
+                               cui_date_picker_actions_options, cui_date_picker_actions_handler);
 
 #ifdef __cplusplus
 }
@@ -505,6 +534,40 @@ cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui
     return result;
 }
 
+/* Shared observer seam; the existing Base and Styled reducers stay unchanged. */
+cui_date_picker_actions_event_result cui_date_actions_notify_change(
+    cui_date_picker_actions_result control, cui_date_picker_actions_handler handler, uint64_t frame,
+    cui_id trigger, cui_date_picker_value previous, cui_date_picker_value value) {
+    cui_date_picker_actions_event_result result = {.control = control};
+    if (frame && control.valid && control.changed && handler.on_change) {
+        cui_date_picker_actions_change change = {
+            .event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
+                      .target = trigger,
+                      .source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN,
+                      .flags = CUI_COMPONENT_EVENT_HAS_FRAME,
+                      .frame_sequence = frame},
+            .previous = previous,
+            .value = value};
+        handler.on_change(handler.user, &change);
+        result.change_count = 1;
+    }
+    return result;
+}
+
+cui_date_picker_actions_event_result
+cui_base_date_picker_actions_events(cui_context *ui, cui_id trigger, cui_id calendar, cui_str name,
+                                    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+                                    cui_date_picker_actions_options options,
+                                    cui_date_picker_actions_handler handler) {
+    if (!value)
+        return (cui_date_picker_actions_event_result){0};
+    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_picker_value previous = *value;
+    cui_date_picker_actions_result control =
+        cui_base_date_picker_actions(ui, trigger, calendar, name, s, value, options);
+    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
+}
+
 /* src/components/cui_date_picker_actions.c */
 /* SPDX-License-Identifier: MIT */
 
@@ -515,6 +578,9 @@ cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
                               cui_date_selection *, cui_calendar_options,
                               cui_calendar_presentation_options);
+cui_date_picker_actions_event_result
+cui_date_actions_notify_change(cui_date_picker_actions_result, cui_date_picker_actions_handler,
+                               uint64_t, cui_id, cui_date_picker_value, cui_date_picker_value);
 cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id trigger,
                                                        const cui_theme *t, cui_str name,
                                                        cui_date_picker_actions_state *s,
@@ -604,6 +670,19 @@ cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id t
     cui_end_box(ui);
     cui_overlay_end(ui);
     return r;
+}
+
+cui_date_picker_actions_event_result cui_date_picker_actions_events(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+    cui_date_picker_actions_options options, cui_date_picker_actions_handler handler) {
+    if (!value)
+        return (cui_date_picker_actions_event_result){0};
+    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_picker_value previous = *value;
+    cui_date_picker_actions_result control =
+        cui_date_picker_actions(ui, trigger, theme, name, s, value, options);
+    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
 }
 
 #endif

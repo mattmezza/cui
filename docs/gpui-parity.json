@@ -5251,8 +5251,8 @@
       },
       "limitations": [
         "Bounded Gregorian popup, locale/custom-label formatting, live bounds/disabled policy, keyboard/AT semantics and legacy close/focus are tested. Additive Calendar presentation/behavior forwarding is native/WASI-tested; zero extension preserves legacy defaults, pass ordering and late-error bool. Actual desktop/touch browser checks cover the month menu, neighboring-date selection, Escape and disabled trigger. Other behavior policies lack comprehensive browser coverage; language builders omit the extensions.",
-        "Editable date masks, arbitrary format parsing, date-time range editing, responsive scrolling and arbitrary styling remain pending. Existing typed CHANGE observes final actual endpoint changes on legacy paths; extension observers, open/close lifecycle causes and full source event semantics remain unsupported.",
-        "Opt-in date-only presets and clear/Delete actions have native and WASI coverage with separate retained Calendar selection, bounded identities and stale-target protection. Existing partial-range behavior and modal outside-clear restrictions are documented. Actual desktop/touch checks cover the opt-in presets, clear/Delete, disabled popup and both compiled copyable examples. The facade has no language-builder or typed observer coverage; see docs/DATE_PICKER_ACTIONS.md.",
+        "Editable date masks, arbitrary format parsing, date-time range editing, responsive scrolling and arbitrary styling remain pending. Native C DatePicker CHANGE observes final endpoint changes on original and Calendar-forwarded paths. Open/close lifecycle and full source event semantics remain open.",
+        "Opt-in date-only presets and clear/Delete actions have native and WASI coverage with separate retained Calendar selection, bounded identities and stale-target protection. Existing partial-range behavior and modal outside-clear restrictions are documented. A typed C observer copies outer dates and shape once per changed submission. Actual desktop and touch browser checks cover preset and clear notifications, same-value silence, disabled popup and copyable C usage. Language builders omit these extensions. See docs/DATE_PICKER_ACTIONS.md.",
         "Optional separate single-date time model and Base/Styled facade have native/WASI coverage for sync/drafts/defaults, ordered changed-day versus same-day confirmation, retained-child divergence, presets/clear, disabled routing and software popup geometry. Source changes are coalesced, TimeField uses net phase change, and Calendar/time/actions do not globally interleave. Headless Chromium desktop/CDP touch checks cover the opt-in WASM DateTime story, actual segment drafts, precision/period controls, date confirmation, clear/Delete, presets, locale, disabled and mode transfer with compiled copied snippets. No date-time range/timezone/arbitrary format parser, bindings, broad browser matrix, live-AT or GPU proof; see docs/DATE_TIME_PICKER.md."
       ],
       "owner": "integrator",
@@ -5284,7 +5284,27 @@
           ]
         },
         {
-          "name": "parse/format and bounds",
+          "name": "numeric locale formatting and live Calendar bounds",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_picker.c",
+            "tests/unit/test_date_picker_calendar.c",
+            "tests/web/test_date_locale_year.py"
+          ]
+        },
+        {
+          "name": "typed applied changes for Calendar forwarding and date-only actions",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_picker_events.c",
+            "tests/unit/test_date_picker_actions.c",
+            "tests/web/test_date_picker_actions_gallery.py",
+            "docs/design/DATE_PICKER_EXTENSION_EVENTS.md"
+          ],
+          "scope": "Immediate Base and Styled C submit once and synchronously report final endpoint or shaped date-only value changes. Legacy results retain their original meaning. The gallery verifies action observer counts with pointer, keyboard and touch. No DateTime, popup lifecycle or binding expansion."
+        },
+        {
+          "name": "editable date parsing and arbitrary display patterns",
           "status": "not_started",
           "evidence": []
         },

@@ -17,13 +17,15 @@
 static unsigned checks;
 typedef struct {
     cui_context *ui;
-    bool styled, omit_presets;
+    bool styled, omit_presets, events, without_handler, inert, layout_only, omit;
     cui_theme theme;
     cui_date_picker_actions_state state;
     cui_date_picker_value value;
     cui_date_picker_actions_options options;
     cui_date_picker_preset presets[2];
     cui_date_picker_actions_result result;
+    cui_date_picker_actions_change last_change;
+    size_t calls, change_count;
     cui_draw_list draw;
     cui_id immediate_focus;
     unsigned predicate_calls;
@@ -68,14 +70,48 @@ static const cui_semantic *semantic(fixture *f, cui_id id) {
             return s + i;
     return NULL;
 }
+static void observe(void *user, const cui_date_picker_actions_change *change) {
+    fixture *f = user;
+    CHECK(change->event.kind == CUI_COMPONENT_EVENT_CHANGE && change->event.target == 31);
+    CHECK(change->event.flags == CUI_COMPONENT_EVENT_HAS_FRAME &&
+          change->event.frame_sequence == cui_frame_sequence(f->ui) &&
+          change->event.source == CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+    CHECK(change->value.shape == f->value.shape);
+    CHECK(!cui_date_compare(change->value.dates.start, f->value.dates.start));
+    CHECK(!cui_date_compare(change->value.dates.end, f->value.dates.end));
+    const cui_semantic *trigger = semantic(f, 31);
+    CHECK(trigger && trigger->details.expanded == f->state.picker.overlay.open);
+    if (cui_date_valid(change->value.dates.start))
+        CHECK(cui_focused(f->ui) == 31);
+    f->last_change = *change;
+    f->calls++;
+}
 static void frame(fixture *f) {
     CHECK(cui_begin_frame(f->ui, 1000, 800, .016f));
-    if (f->styled)
+    bool passive = f->inert || f->layout_only;
+    if (passive)
+        cui_begin_box(f->ui, 300, (cui_box){.inert = f->inert, .layout_only = f->layout_only});
+    if (f->omit) {
+        f->result = (cui_date_picker_actions_result){0};
+        f->change_count = 0;
+    } else if (f->events) {
+        cui_date_picker_actions_handler handler = {f->without_handler ? NULL : observe, f};
+        cui_date_picker_actions_event_result event =
+            f->styled
+                ? cui_date_picker_actions_events(f->ui, 31, &f->theme, cui_string("Date"),
+                                                 &f->state, &f->value, f->options, handler)
+                : cui_base_date_picker_actions_events(f->ui, 31, 10, cui_string("Date"), &f->state,
+                                                      &f->value, f->options, handler);
+        f->result = event.control;
+        f->change_count = event.change_count;
+    } else if (f->styled) {
         f->result = cui_date_picker_actions(f->ui, 31, &f->theme, cui_string("Date"), &f->state,
                                             &f->value, f->options);
-    else {
+    } else {
         f->result = cui_base_date_picker_actions(f->ui, 31, 10, cui_string("Date"), &f->state,
                                                  &f->value, f->options);
+    }
+    if (!f->styled) {
         if (f->result.valid) {
             cui_begin_box(f->ui, 31, (cui_box){.width = 180, .height = 32});
             cui_end_box(f->ui);
@@ -108,6 +144,8 @@ static void frame(fixture *f) {
             }
         }
     }
+    if (passive)
+        cui_end_box(f->ui);
     f->immediate_focus = cui_focused(f->ui);
     f->draw = cui_end_frame(f->ui);
     if (cui_last_error(f->ui) != CUI_OK)
@@ -446,6 +484,81 @@ static void ordered(bool styled) {
     CHECK(f.state.calendar_value.shape == CUI_DATE_PICKER_RANGE);
     cui_destroy(f.ui);
 }
+static void observer_vectors(bool styled, unsigned kind) {
+    fixture f;
+    create(&f, styled);
+    f.events = true;
+    f.options.cleanable = true;
+    open_picker(&f);
+    CHECK(!f.calls && !f.change_count);
+    activate(&f, 34, kind);
+    frame(&f);
+    CHECK(f.result.action_activated && f.result.changed && f.change_count == 1 && f.calls == 1);
+    cui_date_picker_actions_change saved = f.last_change;
+    CHECK(saved.previous.dates.start.month == 2 && saved.value.dates.start.month == 3);
+
+    open_picker(&f);
+    activate(&f, 34, kind);
+    frame(&f);
+    CHECK(f.result.action_activated && !f.result.changed && !f.change_count && f.calls == 1);
+
+    open_picker(&f);
+    activate(&f, 34, 0);
+    activate(&f, cui_calendar_day_id(root(&f), (cui_date){2025, 3, 21}), 0);
+    frame(&f);
+    CHECK(f.result.calendar.changed && f.result.action_activated && !f.result.changed);
+    CHECK(!f.change_count && f.calls == 1);
+
+    open_picker(&f);
+    activate(&f, 35, kind);
+    frame(&f);
+    CHECK(f.change_count == 1 && f.calls == 2);
+    CHECK(f.last_change.previous.shape == CUI_DATE_PICKER_SINGLE &&
+          f.last_change.value.shape == CUI_DATE_PICKER_RANGE &&
+          f.last_change.value.dates.end.day == 18);
+
+    activate(&f, 33, kind);
+    f.options.picker.disabled = true;
+    frame(&f);
+    CHECK(!f.result.changed && !f.change_count && f.calls == 2);
+    f.options.picker.disabled = false;
+    f.options.picker.calendar.disabled = true;
+    frame(&f);
+    activate(&f, 33, kind);
+    frame(&f);
+    CHECK(f.change_count == 1 && f.calls == 3 && f.last_change.previous.dates.start.year == 2026);
+    CHECK(!cui_date_valid(f.last_change.value.dates.start));
+
+    f.options.picker.calendar.disabled = false;
+    f.value = (cui_date_picker_value){.dates = {.start = {2024, 2, 1}}};
+    frame(&f);
+    CHECK(!f.change_count && f.calls == 3);
+    f.without_handler = true;
+    activate(&f, 33, kind);
+    frame(&f);
+    CHECK(f.result.changed && !f.change_count && f.calls == 3);
+    cui_destroy(f.ui);
+    CHECK(saved.previous.dates.start.month == 2 && saved.value.dates.start.month == 3);
+}
+static void passive_observer(bool styled) {
+    fixture f;
+    create(&f, styled);
+    f.events = true;
+    f.options.cleanable = true;
+    for (unsigned mode = 0; mode < 3; mode++) {
+        frame(&f);
+        activate(&f, 33, 0);
+        f.inert = mode == 0;
+        f.layout_only = mode == 1;
+        f.omit = mode == 2;
+        frame(&f);
+        CHECK(!f.result.valid && !f.change_count && f.calls == 0 && f.value.dates.start.day == 15);
+        f.inert = f.layout_only = f.omit = false;
+    }
+    frame(&f);
+    CHECK(!f.change_count && f.calls == 0 && f.value.dates.start.day == 15);
+    cui_destroy(f.ui);
+}
 static void external(bool styled) {
     fixture f;
     create(&f, styled);
@@ -644,9 +757,11 @@ int main(void) {
         for (unsigned kind = 0; kind < 3; kind++) {
             source_vectors(styled, kind);
             clear_delete(styled, kind);
+            observer_vectors(styled, kind);
         }
         endpoint_and_capacity(styled);
         scope_targets(styled);
+        passive_observer(styled);
         off_view_targets(styled);
         policies(styled);
         invalid(styled);

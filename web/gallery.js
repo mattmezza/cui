@@ -586,9 +586,16 @@ void render_date_time(cui_context *ui, const cui_theme *theme,
 }`;}
 function dateActionsSnippet(clear){return `#include "cui/cui_date_picker_actions.h"
 
+static void count_date_changes(void *user,
+                               const cui_date_picker_actions_change *change) {
+    (void)change; /* Copy change->value to use the new date or range. */
+    ++*(unsigned *)user;
+}
+
 /* Retain state/value across frames; call once per frame on the owner thread. */
 void render_date_actions(cui_context *ui, const cui_theme *theme,
-                         float width, float height, bool disabled) {
+                         float width, float height, bool disabled,
+                         unsigned *change_count) {
     static cui_date_picker_actions_state state;
     static cui_date_picker_value value = {.dates = {.start = {2026, 10, 12}}};
     static bool initialized;
@@ -603,7 +610,7 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
         {.id = cui_id_from(ui, "review"), .label = cui_string("Review day"),
          .value = {.dates = {.start = {2026, 12, 18}}}},
     };
-    cui_date_picker_actions(ui, cui_id_from(ui, "date-picker"), theme,
+    cui_date_picker_actions_events(ui, cui_id_from(ui, "date-picker"), theme,
         cui_string("Date"), &state, &value,
         (cui_date_picker_actions_options){
             .picker = {.calendar = {.first_weekday = 1, .cell_size = 28,
@@ -615,7 +622,9 @@ void render_date_actions(cui_context *ui, const cui_theme *theme,
             .presets = presets, .preset_count = 2,
             .clear_id = cui_id_from(ui, "clear-date"),
             .clear_label = cui_string("Clear date"), .cleanable = ${clear},
-            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}});
+            .delete_policy = ${clear?'CUI_DATE_PICKER_DELETE_SCOPE':'CUI_DATE_PICKER_DELETE_OFF'}},
+        (cui_date_picker_actions_handler){
+            change_count ? count_date_changes : NULL, change_count});
     /* Consume value.dates in application code. Empty dates have year == 0.
        Date-only sample: no time editor. Popup needs enough viewport space.
        For an open modal popup, dismiss before clicking its outside clear button. */

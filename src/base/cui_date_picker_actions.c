@@ -392,3 +392,37 @@ cui_date_picker_actions_result cui_base_date_picker_actions(cui_context *ui, cui
         s->submitted_clear = false;
     return result;
 }
+
+/* Shared observer seam; the existing Base and Styled reducers stay unchanged. */
+cui_date_picker_actions_event_result cui_date_actions_notify_change(
+    cui_date_picker_actions_result control, cui_date_picker_actions_handler handler, uint64_t frame,
+    cui_id trigger, cui_date_picker_value previous, cui_date_picker_value value) {
+    cui_date_picker_actions_event_result result = {.control = control};
+    if (frame && control.valid && control.changed && handler.on_change) {
+        cui_date_picker_actions_change change = {
+            .event = {.kind = CUI_COMPONENT_EVENT_CHANGE,
+                      .target = trigger,
+                      .source = CUI_COMPONENT_EVENT_SOURCE_UNKNOWN,
+                      .flags = CUI_COMPONENT_EVENT_HAS_FRAME,
+                      .frame_sequence = frame},
+            .previous = previous,
+            .value = value};
+        handler.on_change(handler.user, &change);
+        result.change_count = 1;
+    }
+    return result;
+}
+
+cui_date_picker_actions_event_result
+cui_base_date_picker_actions_events(cui_context *ui, cui_id trigger, cui_id calendar, cui_str name,
+                                    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+                                    cui_date_picker_actions_options options,
+                                    cui_date_picker_actions_handler handler) {
+    if (!value)
+        return (cui_date_picker_actions_event_result){0};
+    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_picker_value previous = *value;
+    cui_date_picker_actions_result control =
+        cui_base_date_picker_actions(ui, trigger, calendar, name, s, value, options);
+    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
+}

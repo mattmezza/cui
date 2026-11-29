@@ -13,8 +13,8 @@ extern "C" {
  * and headers. Legacy public records are unchanged. Borrowed state, selection,
  * locale strings and pure predicate/user resources retain their existing
  * submission/frame/render-consumption lifetime. Do not mutate UI from predicates.
- * Existing typed CHANGE wrappers do not accept this extension; no observer or
- * open/close lifecycle notification is added. Builders/FFI require separate work. */
+ * For typed applied endpoint changes with this extension, use the _ex_events
+ * functions in cui_picker_events.h. Builders/FFI require separate work. */
 typedef struct {
     cui_calendar_presentation_options presentation;
     cui_calendar_behavior_options behavior;

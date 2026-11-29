@@ -91,6 +91,12 @@ its exact old bool in `changed` and zero/one actual `change_count`. Base require
 both trigger and calendar IDs nonzero; Styled requires its trigger ID and theme.
 Required pointers/IDs are checked atomically before legacy code.
 
+Use `cui_base_date_picker_ex_events` or `cui_date_picker_ex_events` to forward
+Calendar presentation and behavior options. Pass the extension before the
+handler. The payload and observer timing are the same as on the original
+paths. Base callers should use the same presentation options when they
+subsequently submit the popup. See [Calendar forwarding](DATE_PICKER_CALENDAR.md).
+
 Each wraps the complete original operation once, with no nested Calendar observer.
 The event target is the **outer trigger ID**, even though Base also takes a separate
 calendar ID. The observer runs after all original popup dismissal, focus restoration,
@@ -118,6 +124,9 @@ range completion, invalid viewport after mutation, close/focus at callback time,
 null handler, multiple Base inputs with one callback, passive/disabled/inert/layout
 silence, payload copying after destruction, deferred omission and atomic calendar-ID
 admission. These remain native source proofs, not foreign or browser coverage.
+
+The separate date-only actions picker has its own typed value with a single
+or range shape. See [Observe preset and clear changes](DATE_PICKER_ACTIONS.md#observe-preset-and-clear-changes).
 
 
 ## ColorPicker applied RGBA

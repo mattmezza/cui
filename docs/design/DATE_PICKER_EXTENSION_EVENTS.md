@@ -47,3 +47,14 @@ and the real WASM date-only actions story. Extend consumer documentation and
 generated resources. Retained C and foreign packages keep their supported
 single-date notification subset. DateTime, popup lifecycle and typed date
 entry are outside this slice.
+
+## Local verification
+
+Fourteen strict Linux checks passed through the private Xvfb wrapper, including
+the original picker paths, both DateTime regressions and standalone distribution
+checks. The two picker observer suites also passed on WASI. Headless Chromium
+verified the real DatePicker action counter and compiled the copied C in both
+pointer and touch runs. Separate browser checks passed the popup presentation
+regressions and all 30 Calendar and DatePicker locale/year cases. The component
+manifest retains all 78 entries. These tests cover the date-only C and WASM
+paths, with live native assistive technology still requiring acceptance.

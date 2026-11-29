@@ -7,6 +7,9 @@
 void cui_picker_actions_paint(cui_context *, cui_id, const cui_theme *, cui_calendar_state *,
                               cui_date_selection *, cui_calendar_options,
                               cui_calendar_presentation_options);
+cui_date_picker_actions_event_result
+cui_date_actions_notify_change(cui_date_picker_actions_result, cui_date_picker_actions_handler,
+                               uint64_t, cui_id, cui_date_picker_value, cui_date_picker_value);
 cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id trigger,
                                                        const cui_theme *t, cui_str name,
                                                        cui_date_picker_actions_state *s,
@@ -96,4 +99,17 @@ cui_date_picker_actions_result cui_date_picker_actions(cui_context *ui, cui_id t
     cui_end_box(ui);
     cui_overlay_end(ui);
     return r;
+}
+
+cui_date_picker_actions_event_result cui_date_picker_actions_events(
+    cui_context *ui, cui_id trigger, const cui_theme *theme, cui_str name,
+    cui_date_picker_actions_state *s, cui_date_picker_value *value,
+    cui_date_picker_actions_options options, cui_date_picker_actions_handler handler) {
+    if (!value)
+        return (cui_date_picker_actions_event_result){0};
+    uint64_t frame = options.picker.disabled ? 0 : cui_frame_sequence(ui);
+    cui_date_picker_value previous = *value;
+    cui_date_picker_actions_result control =
+        cui_date_picker_actions(ui, trigger, theme, name, s, value, options);
+    return cui_date_actions_notify_change(control, handler, frame, trigger, previous, *value);
 }

@@ -255,7 +255,8 @@ typedef struct {
     fixture f;
     cui_date_picker_state picker;
     cui_date_picker_options options;
-    bool base, open_at_callback;
+    cui_date_picker_calendar_options extension;
+    bool base, extended, open_at_callback;
     cui_id focus_at_callback;
 } date_fixture;
 static void date_observe(void *user, const cui_date_selection_change *e) {
@@ -279,7 +280,13 @@ static cui_calendar_event_result date_frame(date_fixture *d, bool facade, bool o
     cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->layout});
     if (!f->omit) {
         if (d->base) {
-            if (facade)
+            if (d->extended && facade)
+                r = cui_base_date_picker_ex_events(f->ui, 31, 10, cui_string("Date"), &d->picker,
+                                                   &f->selection, d->options, d->extension, h);
+            else if (d->extended)
+                r.control = cui_base_date_picker_ex(f->ui, 31, 10, cui_string("Date"), &d->picker,
+                                                    &f->selection, d->options, d->extension);
+            else if (facade)
                 r = cui_base_date_picker_events(f->ui, 31, 10, cui_string("Date"), &d->picker,
                                                 &f->selection, d->options, h);
             else
@@ -288,8 +295,12 @@ static cui_calendar_event_result date_frame(date_fixture *d, bool facade, bool o
             if (d->picker.overlay.open) {
                 cui_overlay_set_bounds(&d->picker.overlay, (cui_rect){0, 30, 900, 600});
                 if (cui_overlay_begin(f->ui, &d->picker.overlay)) {
-                    cui_calendar_submit(f->ui, 10, &d->picker.calendar, f->selection,
-                                        d->options.calendar);
+                    if (d->extended)
+                        cui_calendar_submit_ex(f->ui, 10, &d->picker.calendar, f->selection,
+                                               d->options.calendar, d->extension.presentation);
+                    else
+                        cui_calendar_submit(f->ui, 10, &d->picker.calendar, f->selection,
+                                            d->options.calendar);
                     cui_overlay_end(f->ui);
                 }
             }
@@ -299,6 +310,16 @@ static cui_calendar_event_result date_frame(date_fixture *d, bool facade, bool o
                 cui_begin_box(f->ui, sem[i].id, (cui_box){.width = 32, .height = 24});
                 cui_end_box(f->ui);
             }
+        } else if (d->extended && facade) {
+            cui_picker_event_result styled =
+                cui_date_picker_ex_events(f->ui, 31, &theme, cui_string("Date"), &d->picker,
+                                          &f->selection, d->options, d->extension, h);
+            r.control.changed = styled.changed;
+            r.change_count = styled.change_count;
+        } else if (d->extended) {
+            r.control.changed =
+                cui_date_picker_ex(f->ui, 31, &theme, cui_string("Date"), &d->picker, &f->selection,
+                                   d->options, d->extension);
         } else {
             if (facade) {
                 cui_picker_event_result styled =
@@ -455,6 +476,24 @@ static void dates(void) {
     finish(&a.f);
     finish(&b.f);
 }
+static void date_extensions(bool base) {
+    date_fixture a, b;
+    date_init(&a, base);
+    date_init(&b, base);
+    a.extended = b.extended = true;
+    a.extension = b.extension = (cui_date_picker_calendar_options){
+        .presentation = {.month_toggle = true, .neighboring_days = true}};
+    date_open(&a, &b);
+    cui_id day = date_named(&b, "2024-03-01");
+    assert(cui_queue_accessibility_action(a.f.ui, day, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(b.f.ui, day, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(date_pair(&a, &b, true).change_count == 1);
+    assert(!b.open_at_callback && b.focus_at_callback == 31);
+    assert(b.f.copies[0].previous.start.month == 2 && b.f.copies[0].value.start.month == 3);
+    assert(!date_pair(&a, &b, true).change_count && b.f.calls == 1);
+    finish(&a.f);
+    finish(&b.f);
+}
 typedef struct {
     fixture f;
     cui_color_state state;
@@ -599,6 +638,8 @@ int main(void) {
     range_and_chooser();
     admission();
     dates();
+    date_extensions(false);
+    date_extensions(true);
     colors(false);
     colors(true);
     puts("PASS Calendar selection observers, legacy equivalence and navigation silence");

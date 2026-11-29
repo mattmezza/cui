@@ -2,7 +2,7 @@
 #ifndef CUI_PICKER_EVENTS_H
 #define CUI_PICKER_EVENTS_H
 #include "cui_component_events.h"
-#include "cui_picker.h"
+#include "cui_date_picker_calendar.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,6 +54,18 @@ cui_picker_event_result cui_date_picker_events(cui_context *, cui_id trigger, co
                                                cui_str name, cui_date_picker_state *,
                                                cui_date_selection *, cui_date_picker_options,
                                                cui_date_selection_handler);
+/* Same observer and payload with Calendar presentation and behavior forwarding.
+ * The control result is the exact _ex result, including a late Styled false. */
+cui_calendar_event_result
+cui_base_date_picker_ex_events(cui_context *, cui_id trigger, cui_id calendar, cui_str name,
+                               cui_date_picker_state *, cui_date_selection *,
+                               cui_date_picker_options, cui_date_picker_calendar_options,
+                               cui_date_selection_handler);
+cui_picker_event_result cui_date_picker_ex_events(cui_context *, cui_id trigger, const cui_theme *,
+                                                  cui_str name, cui_date_picker_state *,
+                                                  cui_date_selection *, cui_date_picker_options,
+                                                  cui_date_picker_calendar_options,
+                                                  cui_date_selection_handler);
 /* Applied RGBA only. Latent HSV/capture/synchronization changes are not CHANGE. */
 typedef struct {
     cui_component_event_metadata event;

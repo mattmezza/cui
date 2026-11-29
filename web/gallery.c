@@ -2168,6 +2168,11 @@ static cui_date_time_picker_state date_time_picker;
 static cui_date_time_value date_time_value = {{2026, 10, 12}, {9, 30, 45}};
 static cui_date_picker_actions_state date_actions;
 static cui_date_picker_value date_actions_value;
+static unsigned date_actions_change_count;
+static void gallery_date_actions_changed(void *user, const cui_date_picker_actions_change *event) {
+    (void)event;
+    ++*(unsigned *)user;
+}
 
 static cui_time time_value = {9, 30, 0};
 static cui_time_field_state_v1 time_field_state;
@@ -7782,6 +7787,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                          cui_date_valid(date_selection.start) ? date_selection.start
                                                                               : date);
             date_actions_value = (cui_date_picker_value){.dates = date_selection};
+            date_actions_change_count = 0;
         }
         if (date_actions_enabled) {
             cui_checkbox(ui, cui_id_from(ui, "date-actions-clear-mode"), &t,
@@ -7794,7 +7800,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                  .label = cui_string("Review day"),
                  .value = {.dates = {.start = {2026, 12, 18}}}},
             };
-            cui_date_picker_actions(
+            cui_date_picker_actions_events(
                 ui, cui_id_from(ui, "date-picker"), &t, cui_string("Date"), &date_actions,
                 &date_actions_value,
                 (cui_date_picker_actions_options){
@@ -7814,7 +7820,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                     .clear_label = cui_string("Clear date"),
                     .cleanable = date_actions_clear,
                     .delete_policy = date_actions_clear ? CUI_DATE_PICKER_DELETE_SCOPE
-                                                        : CUI_DATE_PICKER_DELETE_OFF});
+                                                        : CUI_DATE_PICKER_DELETE_OFF},
+                (cui_date_picker_actions_handler){gallery_date_actions_changed,
+                                                  &date_actions_change_count});
+            char changes[48];
+            snprintf(changes, sizeof changes, "Date changes: %u", date_actions_change_count);
+            cui_label(ui, &t, cui_string(changes));
             date_selection = date_actions_value.dates;
             break;
         }

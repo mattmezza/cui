@@ -2,9 +2,9 @@
 
 Include `cui/cui_date_picker_actions.h` and rebuild with matching sources and
 headers. This opt-in facade adds bounded presets and clear actions. Existing
-DatePicker APIs and layouts are unchanged. It is not date-time editing, an event
-observer, arbitrary styling or a complete DatePicker parity claim. The canonical library and generated distributions include both implementation
-files. The focused tests compile and execute the example below.
+DatePicker APIs and layouts are unchanged. The canonical library and generated
+distribution include Base and Styled implementations and typed change observers.
+The focused tests compile and execute the Base example below.
 
 This Base composition is compiled by the private fixture. Call it once inside a
 frame; state and value persist across frames. Use a real host viewport rather
@@ -205,8 +205,7 @@ must also match. Same-frame root reuse and global ID collisions remain invalid.
 transaction rollback. `calendar` is the single Calendar reduction result;
 `action_activated` is acceptance independently of a value edit; `changed` compares
 final outer dates/shape with the entry value. Clear on empty and identical presets
-can be accepted without `changed`. No typed observer wrapper or binding builder
-is added here. No live AT, browser or platform date-time behavior is implied.
+can be accepted without `changed`. The typed observer uses `changed`.
 
 Scope Delete additionally requires current view/list eligibility. A submitted year
 then hidden by a day-view switch, or a day hidden by a month change, is rejected.
@@ -214,6 +213,44 @@ Unsubmitted year/day IDs are not retained. Core may redirect programmatic focus
 on an unknown ID to a valid modal target before dispatch; Delete then applies to
 that actual target, not to the unknown requested ID. The popup root itself is not
 a Scope Delete target.
+
+## Observe preset and clear changes
+
+`cui_date_picker_actions_events` and `cui_base_date_picker_actions_events`
+accept a borrowed `cui_date_picker_actions_handler` as the final argument.
+Each returns the original operation result in `control` and the callback
+invocation count in `change_count`. A callback can copy the final date or
+range into a separate app model.
+
+```c
+static void save_date_filter(void *user, const cui_date_picker_actions_change *change) {
+    cui_date_picker_value *filter = user;
+    *filter = change->value;
+}
+
+void render_date_filter(cui_context *ui, const cui_theme *theme, cui_id trigger,
+                        cui_date_picker_actions_state *state, cui_date_picker_value *selection,
+                        cui_date_picker_value *applied_filter, cui_date_picker_actions_options options) {
+    cui_date_picker_actions_events(ui, trigger, theme, cui_string("Filter dates"),
+        state, selection, options,
+        (cui_date_picker_actions_handler){save_date_filter, applied_filter});
+}
+```
+
+Keep `selection` and `applied_filter` separate. Initialize `state` once as in
+the Base example. To see the observer in the gallery, enable **Date-only
+actions**, choose a preset, then choose the same preset again. The second
+activation closes the popup and leaves the change count where it was.
+
+The callback runs at most once per submission, after Base trigger semantics
+or after Styled composition. Base callers still submit their own popup after
+the call. A batch that returns to the original dates and shape stays silent.
+The previous and final values are pointer-free snapshots. Their metadata
+contains the trigger ID and active frame. The aggregate carries UNKNOWN source.
+An observer does not consume input or decide whether a selection applies.
+Handle a side effect once through the result or through the callback. Reading
+the result never dispatches the callback. The retained C bridge and language
+bindings continue to expose their existing single-date picker notifications.
 
 
 ## Verified worker fixture

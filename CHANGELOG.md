@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Immediate C DatePicker delivers typed final changes with Calendar forwarding,
+  presets and clear. Date-only actions include the previous and final single or
+  range shape. The WASM gallery shows when the action callback runs.
+
 ## 0.1.0-alpha.19
 
 - Retained C DataTable supports Buttons at keyed body cells. Their focus and

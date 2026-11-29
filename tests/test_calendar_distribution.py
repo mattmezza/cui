@@ -27,7 +27,9 @@ class CalendarDistributionTests(unittest.TestCase):
                     (output / (name + '.h')).write_text(generator.generate(name, sources), encoding='utf-8')
             for name in ('cui_platform.h', 'cui_renderer.h'):
                 (output / name).write_bytes((ROOT / 'include/cui' / name).read_bytes())
-            for entry in ('cui_picker', 'cui_calendar_presentation', 'cui_calendar_behavior', 'cui_date_picker_calendar', 'cui_date_picker_actions', 'cui_date_time_picker'):
+            for entry in ('cui_picker', 'cui_picker_events', 'cui_calendar_presentation',
+                          'cui_calendar_behavior', 'cui_date_picker_calendar',
+                          'cui_date_picker_actions', 'cui_date_time_picker'):
                 with self.subTest(entry=entry):
                     source = output / 'calendar.c'
                     source.write_text(f'#define {entry.upper()}_IMPLEMENTATION\n#include "{entry}.h"\n', encoding='utf-8')

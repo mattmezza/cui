@@ -76,6 +76,13 @@ def main():
                 cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
                 page.wait_for_timeout(60)
 
+            page.mouse.move(**point('Hover or focus here'))
+            page.wait_for_function(f'''()=>({SEMANTIC_BOUNDS})("Profile details")?.[3]>30''')
+            page.locator('canvas').focus()
+            page.locator('header .brand').hover()
+            page.locator('header .brand').focus()
+            page.wait_for_function(f'''()=>!({SEMANTIC_BOUNDS})("Profile details")''')
+
             # Strict tap keeps inside-down / far-outside-up; raw policy closes it.
             for mode in (1, 2):
                 policy(mode)

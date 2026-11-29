@@ -35,6 +35,7 @@ const inline = {
 const standalone = {
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],
+    Notification: [snippets.Notification],
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
@@ -51,6 +52,7 @@ const standalone = {
 delete snippets.TimeField; // Compile complete sources as separate translation units.
 delete snippets.Rating;
 delete snippets.Carousel;
+delete snippets.Notification;
 delete snippets.Pagination;
 process.stdout.write(JSON.stringify({stories, snippets, standalone, inline}));
 '''
@@ -137,7 +139,6 @@ def main():
         'Icon': 'cui_icon_state state = {0}; cui_icon_options options = {0};',
         'Toggle': 'cui_id group_id = 0; cui_toggle_item items[3] = {0}; bool selected[3] = {0}; cui_toggle_group_style_options options = {0};',
         'Tag': 'cui_tag_options options = {0};',
-        'Notification': 'cui_notification_state state = {0}; cui_notification descriptor = {0}; cui_rect viewport = {0}; double host_seconds = 0;',
         'Marker': 'cui_marker_state state = {0}; cui_marker_child children[1] = {0}; size_t count = 1; cui_marker_options options = {0};',
         'OtpInput': 'cui_otp_state state = {0}; cui_otp_options options = {0};',
         'Input Group': 'cui_id group_id = 0, input_id = 0; cui_edit *editor = 0; cui_input_group_state state = {0}; cui_input_group_addon addons[1] = {0}; size_t addon_count = 1; cui_input_group_options options = {0};',

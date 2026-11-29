@@ -435,6 +435,9 @@ def verify_notification_close(browser, url):
         page.goto(url + '#Notification')
         page.wait_for_function('window.cuiGallery && cuiGallery.renderedComponent === "Notification"')
         notification_url = page.url
+        completion = page.locator('#accessible [role="status"][aria-label="Last notification dismissed"]')
+        assert completion.count() == 0
+        assert 'cui_notifications_observe' in page.locator('#snippet').inner_text()
         canvas = page.locator('canvas')
         canvas.scroll_into_view_if_needed()
         metric = """name => {
@@ -492,6 +495,7 @@ def verify_notification_close(browser, url):
             const stats = gallery.exports.gallery_notification_stats;
             return stats(0) === 0 && stats(3) === 1;
         }''')
+        completion.wait_for(state='attached')
         assert page.url == notification_url
         assert page.evaluate('cuiGallery.exports.gallery_notification_stats(1)') == 0
         page.set_viewport_size({'width': 274, 'height': 844})

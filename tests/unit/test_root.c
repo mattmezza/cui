@@ -302,6 +302,24 @@ static void render_with_notices(cui_context *ui, cui_root *root, const cui_theme
                 cui_last_error(ui));
     assert(cui_last_error(ui) == CUI_OK);
 }
+static void copy_notice_close(void *user, const cui_notification_close_event *event) {
+    *(cui_notification_close_event *)user = *event;
+}
+static void observe_notices(cui_context *ui, cui_root *root, const cui_theme *theme, double now,
+                            cui_notification_advance *advance, cui_notification_close_event *out) {
+    assert(cui_begin_frame(ui, 400, 300, .016f));
+    uint64_t frame = cui_frame_sequence(ui);
+    assert(cui_root_render_observe_notifications(
+        ui, 500, root, theme, (cui_rect){0, 0, 400, 300}, NULL, plain_content, NULL, now,
+        (cui_root_render_options){.responsive_notifications = true,
+                                  .notification_advance = advance},
+        (cui_notification_close_handler){copy_notice_close, out}));
+    if (out->metadata.target)
+        assert(out->metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME &&
+               out->metadata.frame_sequence == frame);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
 static void count_notice_callback(void *user, cui_notification_id id) {
     assert(id.type == 42 && id.key == 2);
     (*(unsigned *)user)++;
@@ -372,10 +390,17 @@ static void test_root_responsive_notifications(void) {
     assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
                                            .accessibility_target = close_id,
                                            .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
-    render_with_notices(ui, &root, &theme, .9, &advance);
+    cui_notification_close_event observed = {0};
+    observe_notices(ui, &root, &theme, .9, &advance, &observed);
+    assert(!observed.metadata.target);
     assert(notes.count == 1 && entry.phase == CUI_NOTIFICATION_ENDING && !closed);
     assert(advance.next_wake_seconds > .9);
-    render_with_notices(ui, &root, &theme, 1.2, &advance);
+    observe_notices(ui, &root, &theme, 1.2, &advance, &observed);
+    assert(observed.id.type == 42 && observed.id.key == 2);
+    assert(observed.metadata.kind == CUI_COMPONENT_EVENT_LIFECYCLE);
+    assert(cui_notification_part_id(observed.metadata.target, observed.id,
+                                    CUI_NOTIFICATION_PART_CLOSE) == close_id);
+    assert(observed.cause == CUI_NOTIFICATION_CLOSE_EXPLICIT);
     assert(notes.count == 0 && advance.removed == 1 && closed == 1);
     assert(!root_control(ui, "Close") && advance.next_wake_seconds == 0);
     cui_root_dispose(&root);

@@ -857,9 +857,24 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     cui_status_spacer(ui, cui_status_child_id(card, 312), 2);
 }
 
-static cui_notification_advance cui_status_notifications_render(
-    cui_context *ui, cui_id id, const cui_theme *t, cui_notification_state *s, cui_rect viewport,
-    double now, bool responsive, cui_notification_retained_hooks hooks, bool *submitted) {
+typedef struct {
+    cui_notification_close_handler handler;
+    uint64_t frame;
+} cui_status_notification_observation;
+static void cui_status_observe_close(void *user, const cui_notification_close_event *event) {
+    const cui_status_notification_observation *observation = user;
+    cui_notification_close_event copy = *event;
+    if (observation->frame) {
+        copy.metadata.flags |= CUI_COMPONENT_EVENT_HAS_FRAME;
+        copy.metadata.frame_sequence = observation->frame;
+    }
+    observation->handler.fn(observation->handler.user, &copy);
+}
+static cui_notification_advance
+cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
+                                cui_notification_state *s, cui_rect viewport, double now,
+                                bool responsive, cui_notification_retained_hooks hooks,
+                                cui_notification_close_handler observer, bool *submitted) {
     cui_notification_advance result = {0};
     if (!ui || !t || !s || !isfinite(now) || now < 0 || !isfinite(viewport.x) ||
         !isfinite(viewport.y) || !isfinite(viewport.w) || viewport.w <= 0 ||
@@ -917,7 +932,13 @@ static cui_notification_advance cui_status_notifications_render(
                 }
             }
         }
-    result = cui_notification_update(s, now, paused);
+    if (id && observer.fn) {
+        cui_status_notification_observation observation = {observer, cui_frame_sequence(ui)};
+        result = cui_notification_update_observe(
+            s, id, now, paused,
+            (cui_notification_close_handler){cui_status_observe_close, &observation});
+    } else
+        result = cui_notification_update(s, now, paused);
     bool source_reduced =
         s->motion_policy == CUI_NOTIFICATION_MOTION_SOURCE && s->settings.reduced_motion;
     if (source_reduced)
@@ -1175,10 +1196,12 @@ static cui_notification_advance cui_status_notifications_render(
     return result;
 }
 
-bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
-                                cui_notification_state *state, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_hooks hooks,
-                                cui_notification_advance *out) {
+static bool cui_status_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
+                                             cui_notification_state *state, cui_rect viewport,
+                                             double now, bool responsive,
+                                             cui_notification_retained_hooks hooks,
+                                             cui_notification_close_handler observer,
+                                             cui_notification_advance *out) {
     if (!ui || !theme || !state || !out || !state->entries || !state->capacity ||
         state->capacity > CUI_NOTIFICATION_MAX_ITEMS || state->count > state->capacity ||
         state->system_count > 100 || !cui_notification_settings_valid(state->settings) ||
@@ -1204,11 +1227,26 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
     }
     bool submitted = true;
     cui_notification_advance next = cui_status_notifications_render(
-        ui, id, theme, state, viewport, now, responsive, hooks, &submitted);
+        ui, id, theme, state, viewport, now, responsive, hooks, observer, &submitted);
     if (!submitted)
         return false;
     *out = next;
     return true;
+}
+bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
+                                cui_notification_state *state, cui_rect viewport, double now,
+                                bool responsive, cui_notification_retained_hooks hooks,
+                                cui_notification_advance *out) {
+    return cui_status_notifications_checked(ui, id, theme, state, viewport, now, responsive, hooks,
+                                            (cui_notification_close_handler){0}, out);
+}
+bool cui_notifications_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                               cui_notification_state *state, cui_rect viewport, double now,
+                               bool responsive, cui_notification_close_handler observer,
+                               cui_notification_advance *out) {
+    return cui_frame_is_submitting(ui) &&
+           cui_status_notifications_checked(ui, id, theme, state, viewport, now, responsive,
+                                            (cui_notification_retained_hooks){0}, observer, out);
 }
 bool cui_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
                                cui_notification_state *state, cui_rect viewport, double now,

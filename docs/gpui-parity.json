@@ -3105,6 +3105,17 @@
             "docs/NOTIFICATION_COMPOSITION.md"
           ],
           "scope": "Copied fills for normal, hover and press, focus ink and mode, corners, cursor and embedded glyph/tint on the actual Close Button. Headless C checks verify software fill pixels, glyph replacement, keyboard focus, pointer capture, accessibility activation, transition and the ordinary queued Close. Card and Close styles support Root View ancestry. Python and JavaScript verify the copied record, validation, replacement, reset and optional-provider fallback. TypeScript checks types and executes the Reports example. Go and Rust exercise copied styles with bundled and matching shared providers and fallback with an older shared provider. Native hardware pixels for this override remain unverified."
+        },
+        {
+          "name": "completed in-app close observers in Base, Styled and Root",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_status.c",
+            "tests/unit/test_root.c",
+            "tests/web/test_browser.py",
+            "docs/STATUS_COMPONENTS.md"
+          ],
+          "scope": "C reports pointer-free completed close with the exact logical ID, explicit or timeout cause and completion frame where available. Tests cover ordered batches, callback-driven Base replacement, paused clocks, system-only exclusion, inert submission and keyboard dismissal through the gallery. Retained builders keep the existing queued Close."
         }
       ],
       "upstream_doc": {

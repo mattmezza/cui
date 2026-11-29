@@ -77,6 +77,12 @@ using it. These options are available in immediate C. See the
 [Notification guide](STATUS_COMPONENTS.md#notification) for card sizing, action
 callbacks and delivery.
 
+For per-toast completed-close records, call
+`cui_root_render_observe_notifications` with the same options and a borrowed
+`cui_notification_close_handler`. It uses the notification stack's ID as the
+event target. `notification_advance` still reports the wake deadline.
+[Completed-close example](STATUS_COMPONENTS.md#observe-completed-closes-in-c)
+
 ## Base-only composition
 
 For Base-only composition, call `cui_base_root_render` with application content and optional facility callback. It has no dependency on a styled plugin. A host can install `cui_root_set_copy_hook` to copy its current selection on an unconsumed Ctrl/Cmd-C event. The callback retrieves selected text and writes to the host clipboard; Root does not infer selection from widgets. Input and Textarea consume their own copy events before this fallback runs.

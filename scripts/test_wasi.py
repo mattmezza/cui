@@ -99,6 +99,8 @@ SOURCES = (
     "src/components/cui_form.c",
     "src/base/cui_surface.c",
     "src/components/cui_surface.c",
+    "src/base/cui_dialog_composition.c",
+    "src/components/cui_dialog_composition.c",
     "src/base/cui_scroll.c",
     "src/components/cui_scroll.c",
     "src/base/cui_tree.c",

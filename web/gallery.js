@@ -682,7 +682,44 @@ const snippets = {
  Slider:'cui_slider(ui, id, &theme,\n    cui_string("Volume"),\n    &value, 0, 100, 1, false);',
  Input:'/* Submit inside the parent whose width the field should follow. */\ncui_input_ex(ui, id, &theme, label, edit,\n    &state, (cui_input_options){.size = CUI_INPUT_SMALL,\n                                .width = -1});',
  Tag:'cui_tag(ui, id, &theme, cui_string("Workspace"), options);\n/* Rich children use cui_begin_tag / cui_end_tag. */',
- Notification:'/* In your save-completion handler, outside frame composition. */\ndescriptor = cui_notification_default();\ndescriptor.id = (cui_notification_id){1, 42};\ndescriptor.title = cui_string("Changes saved");\ndescriptor.message = cui_string("Your workspace is up to date.");\ndescriptor.kind = CUI_NOTIFICATION_SUCCESS;\ndescriptor.autohide = false;\ncui_notification_push(&state, descriptor, host_seconds);\n\n/* Once per frame, after the application content. */\ncui_notification_advance next;\nif (cui_notifications_responsive(ui, id, &theme, &state, viewport,\n                                 host_seconds, &next)) {\n    /* Schedule next.next_wake_seconds using the host event loop. */\n}',
+ Notification:`#include <cui/cui_status.h>
+
+typedef struct {
+    cui_notification_state stack;
+    cui_notification_entry entries[8];
+    cui_notification_close_event last_close;
+} workspace_notices;
+
+bool workspace_notices_init(workspace_notices *notices) {
+    notices->last_close = (cui_notification_close_event){0};
+    return cui_notification_init(&notices->stack, notices->entries, 8,
+        cui_notification_settings_default(), (cui_notification_host){0});
+}
+
+/* Call when a save completes on the UI thread. Pass a unique nonzero save_id. */
+bool workspace_saved(workspace_notices *notices, uint64_t save_id, double now) {
+    if (!save_id)
+        return false;
+    cui_notification note = cui_notification_default();
+    note.id = (cui_notification_id){1, save_id};
+    note.title = cui_string("Changes saved");
+    note.message = cui_string("Your workspace is up to date.");
+    note.kind = CUI_NOTIFICATION_SUCCESS;
+    return cui_notification_push(&notices->stack, note, now);
+}
+
+static void record_close(void *user, const cui_notification_close_event *event) {
+    workspace_notices *notices = user;
+    notices->last_close = *event;
+}
+
+/* Submit after app content. Schedule next->next_wake_seconds on success. */
+bool workspace_draw_notices(cui_context *ui, const cui_theme *theme,
+    workspace_notices *notices, cui_rect viewport, double now, cui_notification_advance *next) {
+    return cui_notifications_observe(ui, cui_id_from(ui, "workspace-notices"), theme,
+        &notices->stack, viewport, now, true,
+        (cui_notification_close_handler){record_close, notices}, next);
+}`,
  Marker:'cui_marker(ui, id, &theme, &state, children, count, options);\n/* Schedule the deadline from cui_base_marker. */',
  OtpInput:'cui_otp_result result = cui_otp(ui, id, &theme, &state, options);\n/* Schedule a host frame at result.next_wake_seconds. */',
  'Input Group':'cui_input_group(ui, group_id, input_id, &theme, editor, &state,\n    addons, addon_count, options);',

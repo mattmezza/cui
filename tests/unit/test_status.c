@@ -697,7 +697,130 @@ static void notification_models(void) {
     heights[0] = NAN;
     assert(!cui_notification_stack_geometry(heights, 2, 0, false, &g));
 }
+typedef struct {
+    cui_notification_state *state;
+    cui_notification_close_event events[4];
+    size_t previous_calls, count;
+} notification_close_log;
+static void record_close(void *user, const cui_notification_close_event *event) {
+    notification_close_log *log = user;
+    assert(log->count < sizeof log->events / sizeof *log->events);
+    if (log->state)
+        assert(log->previous_calls == log->count + 1);
+    log->events[log->count++] = *event;
+}
+static void replace_on_close(void *user, cui_notification_id id) {
+    notification_close_log *log = user;
+    assert(log->count == log->previous_calls);
+    for (size_t i = 0; i < log->state->count; i++) {
+        cui_notification_id current = log->state->entries[i].notification.id;
+        assert(current.type != id.type || current.key != id.key);
+    }
+    log->previous_calls++;
+    if (id.key == 1) {
+        cui_notification replacement = cui_notification_default();
+        replacement.id = id;
+        replacement.autohide = false;
+        assert(cui_notification_push(log->state, replacement, 10.6));
+    }
+}
+static void notification_close_observation(void) {
+    cui_notification_entry entries[4];
+    cui_notification_state state;
+    notification_counts counts = {0};
+    assert(cui_notification_init(&state, entries, 4, cui_notification_settings_default(),
+                                 (cui_notification_host){.send = send_notification,
+                                                         .retract = retract_notification,
+                                                         .user = &counts}));
+    notification_close_log log = {.state = &state};
+    cui_notification_close_handler handler = {record_close, &log};
+    cui_notification note = cui_notification_default();
+    note.id = (cui_notification_id){42, 1};
+    note.user = &log;
+    note.on_close = replace_on_close;
+    note.custom_delivery = true;
+    note.delivery = CUI_NOTIFICATION_BOTH;
+    assert(cui_notification_push(&state, note, 0));
+    note.id = (cui_notification_id){99, 2};
+    note.autohide = false;
+    note.delivery = CUI_NOTIFICATION_IN_APP;
+    assert(cui_notification_push(&state, note, 0));
+    note.id.key = 3;
+    note.delivery = CUI_NOTIFICATION_SYSTEM;
+    assert(cui_notification_push(&state, note, 0));
+    assert(state.count == 2 && state.system_count == 2);
+    assert(cui_notification_update_observe(&state, 900, .4, false, handler).presented == 2);
+    assert(cui_notification_update_observe(&state, 900, 5.4, true, handler).ending == 0);
+    assert(cui_notification_update_observe(&state, 900, 10.4, false, handler).ending == 1);
+    assert(cui_notification_dismiss(&state, (cui_notification_id){99, 2}, 10.4));
+    assert(cui_notification_dismiss(&state, note.id, 10.4));
+    assert(log.count == 0 && counts.retracted == 1 && state.system_count == 1);
+    assert(cui_notification_update_observe(&state, 900, 10.59, false, handler).removed == 0);
+    cui_notification_advance result =
+        cui_notification_update_observe(&state, 900, 10.6, false, handler);
+    assert(result.removed == 2 && result.changed && result.next_wake_seconds > 10.6);
+    assert(log.count == 2 && log.previous_calls == 2 && state.count == 1);
+    assert(entries[0].notification.id.key == 1 && entries[0].phase == CUI_NOTIFICATION_STARTING);
+    assert(state.system_count == 1 && counts.retracted == 1);
+    assert(log.events[0].id.type == 42 && log.events[0].id.key == 1);
+    assert(log.events[0].cause == CUI_NOTIFICATION_CLOSE_TIMEOUT);
+    assert(log.events[1].id.type == 99 && log.events[1].id.key == 2);
+    assert(log.events[1].cause == CUI_NOTIFICATION_CLOSE_EXPLICIT);
+    for (size_t i = 0; i < log.count; i++) {
+        assert(log.events[i].metadata.target == 900);
+        assert(log.events[i].metadata.kind == CUI_COMPONENT_EVENT_LIFECYCLE);
+        assert(log.events[i].metadata.flags == 0);
+    }
+    assert(!cui_notification_update_observe(&state, 900, 10.6, false, handler).removed);
+    assert(cui_notification_dismiss(&state, (cui_notification_id){42, 1}, 11));
+    assert(cui_notification_update_observe(&state, 0, 11.2, true, handler).removed == 1);
+    assert(state.count == 0 && state.system_count == 0 && counts.retracted == 2);
+    assert(log.count == 2 && result.removed == 2 && log.events[0].id.key == 1);
+}
+
 #ifndef CUI_STATUS_BASE_ONLY
+static void notification_close_frame_observation(void) {
+    cui_context *ui = cui_create((cui_config){.width = 600, .height = 400});
+    cui_notification_entry entry;
+    cui_notification_state state;
+    cui_theme theme = cui_theme_light();
+    assert(ui && cui_notification_init(&state, &entry, 1, cui_notification_settings_default(),
+                                       (cui_notification_host){0}));
+    notification_close_log log = {0};
+    cui_notification_close_handler handler = {record_close, &log};
+    cui_rect viewport = {0, 0, 600, 400};
+    cui_notification note = cui_notification_default();
+    note.id = (cui_notification_id){1, 2};
+    assert(cui_notification_push(&state, note, 0));
+    assert(cui_notification_dismiss(&state, note.id, 0));
+    cui_notification_advance result = {.next_wake_seconds = 99};
+    assert(
+        !cui_notifications_observe(ui, 900, &theme, &state, viewport, 1, true, handler, &result));
+    assert(state.count == 1 && log.count == 0 && result.next_wake_seconds == 99);
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_end_frame(ui);
+    assert(state.count == 1 && log.count == 0);
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    uint64_t frame = cui_frame_sequence(ui);
+    assert(
+        cui_notifications_observe(ui, 900, &theme, &state, viewport, 1, false, handler, &result));
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && result.removed == 1 && log.count == 1);
+    assert(log.events[0].metadata.flags == CUI_COMPONENT_EVENT_HAS_FRAME);
+    assert(log.events[0].metadata.frame_sequence == frame && log.events[0].metadata.target == 900);
+    note.id.key = 3;
+    assert(cui_notification_push(&state, note, 1));
+    assert(cui_notification_dismiss(&state, note.id, 1));
+    assert(cui_begin_frame(ui, 600, 400, .016f));
+    cui_begin_box(ui, 12, (cui_box){.width = 600, .height = 400, .inert = true});
+    assert(cui_notifications_observe(ui, 900, &theme, &state, viewport, 2, true, handler, &result));
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && result.removed == 1 && log.count == 2);
+    assert(log.events[1].metadata.flags == 0 && log.events[1].metadata.target == 900);
+    cui_destroy(ui);
+    assert(log.events[1].id.key == 3 && log.events[1].cause == CUI_NOTIFICATION_CLOSE_EXPLICIT);
+}
 static void notification_intent_artwork(void) {
     cui_context *ui = cui_create((cui_config){.width = 600, .height = 600});
     cui_theme t = cui_theme_light();
@@ -907,11 +1030,13 @@ int main(void) {
     marker_models();
     shimmer_models();
     notification_models();
+    notification_close_observation();
 #ifndef CUI_STATUS_BASE_ONLY
     marker_render();
     shimmer_render();
     marker_highlight_colors();
     notification_render();
+    notification_close_frame_observation();
     notification_interactions();
     notification_autoheight();
     notification_theme_tokens();

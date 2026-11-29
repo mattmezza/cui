@@ -219,8 +219,9 @@ size_t cui_notification_clear(cui_notification_state *s, double now) {
         count += cui_notification_dismiss(s, s->entries[i].notification.id, now);
     return count;
 }
-cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
-                                                 bool paused) {
+cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
+                                                         double now, bool paused,
+                                                         cui_notification_close_handler handler) {
     cui_notification_advance r = {0};
     if (!s || !cui_status_notification_time(now) || !cui_notification_settings_valid(s->settings))
         return r;
@@ -260,6 +261,7 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
         cui_notification_entry *e = &s->entries[i];
         if (e->phase == CUI_NOTIFICATION_ENDING && (!e->in_app || e->elapsed + 1e-9 >= .2)) {
             cui_notification n = e->notification;
+            bool explicit_close = e->explicit_close;
             for (size_t j = i + 1; j < s->count; j++)
                 s->entries[j - 1] = s->entries[j];
             s->count--;
@@ -267,6 +269,15 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
             r.changed = true;
             if (n.on_close)
                 n.on_close(n.user, n.id);
+            if (owner && handler.fn) {
+                cui_notification_close_event event = {
+                    .id = n.id,
+                    .cause = explicit_close ? CUI_NOTIFICATION_CLOSE_EXPLICIT
+                                            : CUI_NOTIFICATION_CLOSE_TIMEOUT};
+                cui_component_event_init(&event.metadata, CUI_COMPONENT_EVENT_LIFECYCLE, owner,
+                                         CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+                handler.fn(handler.user, &event);
+            }
         } else {
             i++;
         }
@@ -284,6 +295,10 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
             r.next_wake_seconds = now + delay;
     }
     return r;
+}
+cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
+                                                 bool paused) {
+    return cui_notification_update_observe(s, 0, now, paused, (cui_notification_close_handler){0});
 }
 bool cui_notification_visible(const cui_notification_state *s, size_t index) {
     if (!s || index >= s->count || !s->entries[index].in_app)

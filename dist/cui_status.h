@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_STATUS_H
 #define CUI_STATUS_H
+#include "cui_component_events.h"
 #include "cui_theme.h"
 #ifdef __cplusplus
 extern "C" {
@@ -287,6 +288,26 @@ size_t cui_notification_dismiss_type(cui_notification_state *, uint64_t type, do
 size_t cui_notification_clear(cui_notification_state *, double now_seconds);
 cui_notification_advance cui_notification_update(cui_notification_state *, double now_seconds,
                                                  bool paused);
+typedef enum {
+    CUI_NOTIFICATION_CLOSE_EXPLICIT,
+    CUI_NOTIFICATION_CLOSE_TIMEOUT
+} cui_notification_close_cause;
+typedef struct {
+    cui_component_event_metadata metadata;
+    cui_notification_id id;
+    cui_notification_close_cause cause;
+} cui_notification_close_event;
+typedef void (*cui_notification_close_fn)(void *, const cui_notification_close_event *);
+typedef struct {
+    cui_notification_close_fn fn;
+    void *user;
+} cui_notification_close_handler;
+/* Report completed in-app removals after each legacy close hook. Owner is the
+ * stack ID. Zero owner or empty handler preserves ordinary clock processing.
+ * Handler/userdata and the pointer-free record are borrowed for dispatch. */
+cui_notification_advance cui_notification_update_observe(cui_notification_state *, cui_id owner,
+                                                         double now_seconds, bool paused,
+                                                         cui_notification_close_handler);
 bool cui_notification_visible(const cui_notification_state *, size_t index);
 bool cui_notification_stack_geometry(const float *heights, size_t count, size_t index, bool bottom,
                                      cui_notification_geometry *);
@@ -310,6 +331,12 @@ bool cui_notifications_checked(cui_context *, cui_id, const cui_theme *, cui_not
 bool cui_notifications_responsive(cui_context *, cui_id, const cui_theme *,
                                   cui_notification_state *, cui_rect viewport, double now_seconds,
                                   cui_notification_advance *out);
+/* Checked submission with a borrowed completed-close observer. Supply the
+ * stable stack ID and choose either presentation with responsive. The record
+ * includes the completion frame when available, with no input attribution. */
+bool cui_notifications_observe(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
+                               cui_rect viewport, double now_seconds, bool responsive,
+                               cui_notification_close_handler, cui_notification_advance *out);
 
 #ifdef __cplusplus
 }
@@ -543,8 +570,9 @@ size_t cui_notification_clear(cui_notification_state *s, double now) {
         count += cui_notification_dismiss(s, s->entries[i].notification.id, now);
     return count;
 }
-cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
-                                                 bool paused) {
+cui_notification_advance cui_notification_update_observe(cui_notification_state *s, cui_id owner,
+                                                         double now, bool paused,
+                                                         cui_notification_close_handler handler) {
     cui_notification_advance r = {0};
     if (!s || !cui_status_notification_time(now) || !cui_notification_settings_valid(s->settings))
         return r;
@@ -584,6 +612,7 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
         cui_notification_entry *e = &s->entries[i];
         if (e->phase == CUI_NOTIFICATION_ENDING && (!e->in_app || e->elapsed + 1e-9 >= .2)) {
             cui_notification n = e->notification;
+            bool explicit_close = e->explicit_close;
             for (size_t j = i + 1; j < s->count; j++)
                 s->entries[j - 1] = s->entries[j];
             s->count--;
@@ -591,6 +620,15 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
             r.changed = true;
             if (n.on_close)
                 n.on_close(n.user, n.id);
+            if (owner && handler.fn) {
+                cui_notification_close_event event = {
+                    .id = n.id,
+                    .cause = explicit_close ? CUI_NOTIFICATION_CLOSE_EXPLICIT
+                                            : CUI_NOTIFICATION_CLOSE_TIMEOUT};
+                cui_component_event_init(&event.metadata, CUI_COMPONENT_EVENT_LIFECYCLE, owner,
+                                         CUI_COMPONENT_EVENT_SOURCE_UNKNOWN);
+                handler.fn(handler.user, &event);
+            }
         } else {
             i++;
         }
@@ -608,6 +646,10 @@ cui_notification_advance cui_notification_update(cui_notification_state *s, doub
             r.next_wake_seconds = now + delay;
     }
     return r;
+}
+cui_notification_advance cui_notification_update(cui_notification_state *s, double now,
+                                                 bool paused) {
+    return cui_notification_update_observe(s, 0, now, paused, (cui_notification_close_handler){0});
 }
 bool cui_notification_visible(const cui_notification_state *s, size_t index) {
     if (!s || index >= s->count || !s->entries[index].in_app)
@@ -1626,9 +1668,24 @@ static void cui_status_notification_legacy_body(cui_context *ui, cui_id card, co
     cui_status_spacer(ui, cui_status_child_id(card, 312), 2);
 }
 
-static cui_notification_advance cui_status_notifications_render(
-    cui_context *ui, cui_id id, const cui_theme *t, cui_notification_state *s, cui_rect viewport,
-    double now, bool responsive, cui_notification_retained_hooks hooks, bool *submitted) {
+typedef struct {
+    cui_notification_close_handler handler;
+    uint64_t frame;
+} cui_status_notification_observation;
+static void cui_status_observe_close(void *user, const cui_notification_close_event *event) {
+    const cui_status_notification_observation *observation = user;
+    cui_notification_close_event copy = *event;
+    if (observation->frame) {
+        copy.metadata.flags |= CUI_COMPONENT_EVENT_HAS_FRAME;
+        copy.metadata.frame_sequence = observation->frame;
+    }
+    observation->handler.fn(observation->handler.user, &copy);
+}
+static cui_notification_advance
+cui_status_notifications_render(cui_context *ui, cui_id id, const cui_theme *t,
+                                cui_notification_state *s, cui_rect viewport, double now,
+                                bool responsive, cui_notification_retained_hooks hooks,
+                                cui_notification_close_handler observer, bool *submitted) {
     cui_notification_advance result = {0};
     if (!ui || !t || !s || !isfinite(now) || now < 0 || !isfinite(viewport.x) ||
         !isfinite(viewport.y) || !isfinite(viewport.w) || viewport.w <= 0 ||
@@ -1686,7 +1743,13 @@ static cui_notification_advance cui_status_notifications_render(
                 }
             }
         }
-    result = cui_notification_update(s, now, paused);
+    if (id && observer.fn) {
+        cui_status_notification_observation observation = {observer, cui_frame_sequence(ui)};
+        result = cui_notification_update_observe(
+            s, id, now, paused,
+            (cui_notification_close_handler){cui_status_observe_close, &observation});
+    } else
+        result = cui_notification_update(s, now, paused);
     bool source_reduced =
         s->motion_policy == CUI_NOTIFICATION_MOTION_SOURCE && s->settings.reduced_motion;
     if (source_reduced)
@@ -1944,10 +2007,12 @@ static cui_notification_advance cui_status_notifications_render(
     return result;
 }
 
-bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
-                                cui_notification_state *state, cui_rect viewport, double now,
-                                bool responsive, cui_notification_retained_hooks hooks,
-                                cui_notification_advance *out) {
+static bool cui_status_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
+                                             cui_notification_state *state, cui_rect viewport,
+                                             double now, bool responsive,
+                                             cui_notification_retained_hooks hooks,
+                                             cui_notification_close_handler observer,
+                                             cui_notification_advance *out) {
     if (!ui || !theme || !state || !out || !state->entries || !state->capacity ||
         state->capacity > CUI_NOTIFICATION_MAX_ITEMS || state->count > state->capacity ||
         state->system_count > 100 || !cui_notification_settings_valid(state->settings) ||
@@ -1973,11 +2038,26 @@ bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *the
     }
     bool submitted = true;
     cui_notification_advance next = cui_status_notifications_render(
-        ui, id, theme, state, viewport, now, responsive, hooks, &submitted);
+        ui, id, theme, state, viewport, now, responsive, hooks, observer, &submitted);
     if (!submitted)
         return false;
     *out = next;
     return true;
+}
+bool cui_notifications_retained(cui_context *ui, cui_id id, const cui_theme *theme,
+                                cui_notification_state *state, cui_rect viewport, double now,
+                                bool responsive, cui_notification_retained_hooks hooks,
+                                cui_notification_advance *out) {
+    return cui_status_notifications_checked(ui, id, theme, state, viewport, now, responsive, hooks,
+                                            (cui_notification_close_handler){0}, out);
+}
+bool cui_notifications_observe(cui_context *ui, cui_id id, const cui_theme *theme,
+                               cui_notification_state *state, cui_rect viewport, double now,
+                               bool responsive, cui_notification_close_handler observer,
+                               cui_notification_advance *out) {
+    return cui_frame_is_submitting(ui) &&
+           cui_status_notifications_checked(ui, id, theme, state, viewport, now, responsive,
+                                            (cui_notification_retained_hooks){0}, observer, out);
 }
 bool cui_notifications_checked(cui_context *ui, cui_id id, const cui_theme *theme,
                                cui_notification_state *state, cui_rect viewport, double now,

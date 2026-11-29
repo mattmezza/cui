@@ -446,11 +446,11 @@ Additional event includes: `cui/cui_message_events.h`; [observer guide](MESSAGE_
 
 **State:** Caller retains cui_notification_state, entry storage, notification content/user pointers and host binding.
 
-**Interaction:** cui_notification_callback handles click/close/action; cui_notification_send_fn delegates system delivery to host.
+**Interaction:** cui_notification_callback handles legacy click, close and action. cui_notification_close_fn receives copied completed in-app close records with the exact logical ID and cause. cui_notification_send_fn delegates system delivery to the host.
 
-**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Probe and call cui_bridge_notification_slot_supports_kind_v1 for eligible descendants such as Alert, GroupBox, Collapsible and Rating. Python, JavaScript and TypeScript use notification_slot and supports_notification_slot_kind with a compatible provider. Go uses NotificationSlot and SupportsNotificationSlotChild. Rust uses create_notification_slot and supports_notification_slot_kind with an ordinary Kind. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently.
+**Usage:** Push on an application event, render the stack once after content and honor its wake deadline. Use cui_notifications_responsive for a wrapped card with Close available before hover. Use cui_notifications_observe to receive completed closes or cui_notification_update_observe for a drawing-free manager. Retained C composes Body and Actions with cui_bridge_notification_slot_create_v1. Probe and call cui_bridge_notification_slot_supports_kind_v1 for eligible descendants such as Alert, GroupBox, Collapsible and Rating. Python, JavaScript and TypeScript use notification_slot and supports_notification_slot_kind with a compatible provider. Go uses NotificationSlot and SupportsNotificationSlotChild. Rust uses create_notification_slot and supports_notification_slot_kind with an ordinary Kind. Slot controls keep their ordinary events and styling. The single Button action and optional timer remain available. Retained C and all five language builders can query Notification MAIN and set a copied CARD shadow without changing the slot styles. Retained C can set the card fill, border and corners with cui_bridge_notification_set_card_style_v1. Python, JavaScript, TypeScript, Go and Rust expose typed card style options. Retained C and all five language builders also style the Close button independently.
 
-API: `cui_notification_init`, `cui_notification_push`, `cui_notifications`, `cui_notifications_responsive`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
+API: `cui_notification_init`, `cui_notification_push`, `cui_notifications`, `cui_notifications_responsive`, `cui_notifications_observe` and `cui_notification_update_observe`. [Public header](../include/cui/cui_status.h); [guide](STATUS_COMPONENTS.md).
 
 Retained slot APIs include `cui_bridge_notification_slot_create_v1` and `cui_bridge_notification_slot_supports_kind_v1`. [Bridge header](../include/cui/cui_bridge.h). [Composition guide](NOTIFICATION_COMPOSITION.md).
 
@@ -1023,9 +1023,9 @@ API: `cui_resizable_state_init`, `cui_resizable`, `cui_resizable_observe`, `cui_
 
 **Interaction:** cui_root_content_fn composes application content; cui_root_copy_fn handles copy; plugins have explicit lifecycle hooks.
 
-**Usage:** Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog.
+**Usage:** Initialize root and plugin storage, render content and facilities each frame, then dispose after use. Use cui_root_dialog_open_composed_v1 for a six-slot Dialog or AlertDialog and cui_root_dialog_close_top to request closure of the top dialog. Use cui_root_render_observe_notifications to receive completed in-app Notification closes.
 
-API: `cui_root_init`, `cui_root_render`, `cui_root_dispose`. [Public header](../include/cui/cui_root.h); [guide](ROOT.md).
+API: `cui_root_init`, `cui_root_render`, `cui_root_render_observe_notifications` and `cui_root_dispose`. [Public header](../include/cui/cui_root.h); [guide](ROOT.md).
 
 ## Scrollable
 

@@ -82,6 +82,7 @@ typedef struct {
     bool notifications_submitted;
     bool dialogs_valid;
     cui_notification_advance notification_advance;
+    cui_notification_close_handler close_observer;
 } cui_root_facility_frame;
 static void cui_root_facilities(cui_context *ui, void *user) {
     cui_root_facility_frame *frame = user;
@@ -134,6 +135,13 @@ static void cui_root_facilities(cui_context *ui, void *user) {
     }
     if (root->notifications) {
         cui_id scope = frame->id ^ UINT64_C(0x94fbd6a19873c20e);
+        if (frame->close_observer.fn) {
+            frame->notifications_submitted = cui_notifications_observe(
+                ui, scope, frame->theme, root->notifications, notification_viewport,
+                frame->now_seconds, frame->responsive_notifications, frame->close_observer,
+                &frame->notification_advance);
+            return;
+        }
         frame->notifications_submitted =
             frame->responsive_notifications
                 ? cui_notifications_responsive(ui, scope, frame->theme, root->notifications,
@@ -144,11 +152,12 @@ static void cui_root_facilities(cui_context *ui, void *user) {
                                             &frame->notification_advance);
     }
 }
-bool cui_root_render_with_options(cui_context *ui, cui_id id, cui_root *root,
-                                  const cui_theme *theme, cui_rect viewport,
-                                  const cui_root_style_override *instance_override,
-                                  cui_root_content_fn content, void *content_user,
-                                  double now_seconds, cui_root_render_options options) {
+bool cui_root_render_observe_notifications(cui_context *ui, cui_id id, cui_root *root,
+                                           const cui_theme *theme, cui_rect viewport,
+                                           const cui_root_style_override *instance_override,
+                                           cui_root_content_fn content, void *content_user,
+                                           double now_seconds, cui_root_render_options options,
+                                           cui_notification_close_handler close_observer) {
     if (!theme || !cui_root_dialog_stack_valid(root))
         return false;
     cui_root_facility_frame frame = {.root = root,
@@ -157,7 +166,8 @@ bool cui_root_render_with_options(cui_context *ui, cui_id id, cui_root *root,
                                      .id = id,
                                      .dialogs_valid = true,
                                      .now_seconds = now_seconds,
-                                     .responsive_notifications = options.responsive_notifications};
+                                     .responsive_notifications = options.responsive_notifications,
+                                     .close_observer = close_observer};
     cui_root_style defaults = {.background = theme->background, .foreground = theme->text};
     bool rendered = cui_base_root_render(ui, id, root, viewport, defaults, instance_override,
                                          content, content_user, cui_root_facilities, &frame);
@@ -165,6 +175,15 @@ bool cui_root_render_with_options(cui_context *ui, cui_id id, cui_root *root,
         options.notification_advance)
         *options.notification_advance = frame.notification_advance;
     return rendered && frame.dialogs_valid;
+}
+bool cui_root_render_with_options(cui_context *ui, cui_id id, cui_root *root,
+                                  const cui_theme *theme, cui_rect viewport,
+                                  const cui_root_style_override *instance_override,
+                                  cui_root_content_fn content, void *content_user,
+                                  double now_seconds, cui_root_render_options options) {
+    return cui_root_render_observe_notifications(ui, id, root, theme, viewport, instance_override,
+                                                 content, content_user, now_seconds, options,
+                                                 (cui_notification_close_handler){0});
 }
 bool cui_root_render(cui_context *ui, cui_id id, cui_root *root, const cui_theme *theme,
                      cui_rect viewport, const cui_root_style_override *instance_override,

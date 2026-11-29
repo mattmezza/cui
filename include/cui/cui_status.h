@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_STATUS_H
 #define CUI_STATUS_H
+#include "cui_component_events.h"
 #include "cui_theme.h"
 #ifdef __cplusplus
 extern "C" {
@@ -286,6 +287,26 @@ size_t cui_notification_dismiss_type(cui_notification_state *, uint64_t type, do
 size_t cui_notification_clear(cui_notification_state *, double now_seconds);
 cui_notification_advance cui_notification_update(cui_notification_state *, double now_seconds,
                                                  bool paused);
+typedef enum {
+    CUI_NOTIFICATION_CLOSE_EXPLICIT,
+    CUI_NOTIFICATION_CLOSE_TIMEOUT
+} cui_notification_close_cause;
+typedef struct {
+    cui_component_event_metadata metadata;
+    cui_notification_id id;
+    cui_notification_close_cause cause;
+} cui_notification_close_event;
+typedef void (*cui_notification_close_fn)(void *, const cui_notification_close_event *);
+typedef struct {
+    cui_notification_close_fn fn;
+    void *user;
+} cui_notification_close_handler;
+/* Report completed in-app removals after each legacy close hook. Owner is the
+ * stack ID. Zero owner or empty handler preserves ordinary clock processing.
+ * Handler/userdata and the pointer-free record are borrowed for dispatch. */
+cui_notification_advance cui_notification_update_observe(cui_notification_state *, cui_id owner,
+                                                         double now_seconds, bool paused,
+                                                         cui_notification_close_handler);
 bool cui_notification_visible(const cui_notification_state *, size_t index);
 bool cui_notification_stack_geometry(const float *heights, size_t count, size_t index, bool bottom,
                                      cui_notification_geometry *);
@@ -309,6 +330,12 @@ bool cui_notifications_checked(cui_context *, cui_id, const cui_theme *, cui_not
 bool cui_notifications_responsive(cui_context *, cui_id, const cui_theme *,
                                   cui_notification_state *, cui_rect viewport, double now_seconds,
                                   cui_notification_advance *out);
+/* Checked submission with a borrowed completed-close observer. Supply the
+ * stable stack ID and choose either presentation with responsive. The record
+ * includes the completion frame when available, with no input attribution. */
+bool cui_notifications_observe(cui_context *, cui_id, const cui_theme *, cui_notification_state *,
+                               cui_rect viewport, double now_seconds, bool responsive,
+                               cui_notification_close_handler, cui_notification_advance *out);
 
 #ifdef __cplusplus
 }

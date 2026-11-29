@@ -153,6 +153,54 @@ Use the optional auto-hide setting before an opening to opt into the same
 five-second timer and receive the queued Close event after exit.
 [Root example](ROOT.md#responsive-notifications) · [Retained Notification guide](BINDING_BUILDERS.md#notification-cards)
 
+### Observe completed closes in C
+
+Use `cui_notifications_observe` once per frame to receive each in-app toast
+after it exits. Pass `true` for responsive cards. This example passes the
+application's latest-event storage into the callback and preserves the
+same wake deadline as `cui_notifications_responsive`.
+
+```c
+#include <cui/cui_status.h>
+
+static void remember_close(void *user, const cui_notification_close_event *event) {
+    *(cui_notification_close_event *)user = *event;
+}
+
+bool draw_notices(cui_context *ui, const cui_theme *theme, cui_notification_state *notices,
+                  cui_rect viewport, double now, cui_notification_close_event *last_close,
+                  cui_notification_advance *next) {
+    return cui_notifications_observe(
+        ui, cui_id_from(ui, "workspace-notices"), theme, notices, viewport, now, true,
+        (cui_notification_close_handler){remember_close, last_close}, next);
+}
+```
+
+Initialize `last_close` to zero in application storage before the first
+frame. A nonzero `metadata.target` marks a received event and identifies the
+stack. The two-word `id` is the original notification ID. `cause` distinguishes
+`CUI_NOTIFICATION_CLOSE_TIMEOUT` from `CUI_NOTIFICATION_CLOSE_EXPLICIT`.
+Explicit exit includes user dismissal, programmatic dismissal and any
+system response that explicitly closes an in-app copy. The event carries
+the completion frame when available. The initiating gesture or host request
+may have occurred earlier. The observer reports neither an input index nor
+an input source. Check the metadata flags before reading frame evidence.
+
+The legacy `on_close` runs first, after removal. The observer follows for that
+same removal before the loop advances another item. Several removals can
+complete in one call, including invisible entries. The callback record is
+borrowed and a structure assignment retains it. Handler and userdata are
+borrowed for the call. Applications can queue structural changes and apply
+them after frame end. Use either the callback or the aggregate result for a
+given side effect. A result read does not replay dispatch.
+
+For a drawing-free manager use `cui_notification_update_observe` with a
+stable stack ID and the same handler. With Root, use
+`cui_root_render_observe_notifications` and the usual
+`cui_root_render_options`. Root supplies its derived stack ID. A system-only
+registration can be retracted without removing an in-app toast. The retained
+C bridge and language builders continue to queue their existing Close event.
+
 To use OS delivery, explicitly configure portable host `send`, `retract`, and
 `activate` callbacks and select System or Both delivery. No native OS adapters are
 provided by this module. A failed/missing send callback rejects the push. Host

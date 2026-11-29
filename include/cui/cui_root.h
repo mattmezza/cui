@@ -119,6 +119,14 @@ bool cui_root_render_with_options(cui_context *, cui_id, cui_root *, const cui_t
                                   const cui_root_style_override *instance_override,
                                   cui_root_content_fn content, void *content_user,
                                   double now_seconds, cui_root_render_options);
+/* Same facility and result contracts with a borrowed Notification close
+ * observer. Its metadata target is Root's derived Notification stack ID. */
+bool cui_root_render_observe_notifications(cui_context *, cui_id, cui_root *, const cui_theme *,
+                                           cui_rect viewport,
+                                           const cui_root_style_override *instance_override,
+                                           cui_root_content_fn content, void *content_user,
+                                           double now_seconds, cui_root_render_options,
+                                           cui_notification_close_handler);
 #ifdef __cplusplus
 }
 #endif

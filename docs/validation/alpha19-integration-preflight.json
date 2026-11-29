@@ -1,0 +1,72 @@
+{
+  "tag": "v0.1.0-alpha.19",
+  "status": "local integration preflight",
+  "source_revision": "b5ca3902dc29da3214dd3e942ff64b9990204d1c",
+  "previous_preflight": "alpha19-color-picker-preflight.json",
+  "manifest": {
+    "component_families": 78,
+    "tested_subsets": 78,
+    "fully_verified_families": 0
+  },
+  "linux": {
+    "configuration": "Linux x86-64, GCC 16.2.1, warnings as errors, SDL 3.4.18, FreeType, HarfBuzz, Bidi and AccessKit. GPU hardware checks disabled under virtual display.",
+    "command": "python scripts/test_local.py --build-dir build -j 1",
+    "full_run": {
+      "configured": 805,
+      "passed": 802,
+      "failed": 1,
+      "skipped": 2,
+      "elapsed_seconds": 457.16,
+      "failure": "agent_skill_freshness found gallery.c was formatted after the skill index was generated.",
+      "skips": [
+        "text_density lacked an explicit font path.",
+        "theme_registry_source lacked the pinned source inputs."
+      ]
+    },
+    "fixture_reruns": {
+      "text_density": "Passed with NotoSans-Regular.ttf and the same test executable.",
+      "theme_registry_source": {
+        "result": "Passed using the same test executable with a private fixture directory.",
+        "reference_commit": "87d10ae5e1299d1be18670a37570c5402f952e34",
+        "source_base": "https://raw.githubusercontent.com/longbridge/gpui-component/87d10ae5e1299d1be18670a37570c5402f952e34/themes/",
+        "sha256": {
+          "aurora.json": "40176b7179352ade81371d7ebb27b1ad0144a0c506fd5637b5d8c3f58aee8b1f",
+          "ayu.json": "422137ac96704d6333f8e3a4f7b1b94f8fa7cb7e3bfda5ab75b712bb662cb92d"
+        }
+      }
+    },
+    "generated_resource_repair": "Regenerate the skill index from the formatted gallery. Runtime sources, headers and the native starter archive inputs are the same as the tested revision.",
+    "installed_static_consumer": "A separate CMake project used pkg-config and the staged static C library to build and run the picker event and responsive starter interaction tests in private Xvfb. Installed CUI_VERSION is 0.1.0-alpha.19. The pkg-config module reports the numeric project version 0.1.0.",
+    "native_starter": "The full run built the reproducible starter archive outside the repository and tested incremental rebuilds, dependency failures, relocation, and software rendering in private Xvfb.",
+    "after_repair": {
+      "focused_ctest_passed": 5,
+      "agent_skill_tests_passed": 20,
+      "scope": "Skill freshness and contract, component usage, manifest, amalgamation and binding SDK freshness."
+    }
+  },
+  "wasm": {
+    "build_profile": "web-default-icons",
+    "zig": "0.16.0",
+    "browser": "Full headless Chromium gallery gate passed on the built artifact. The separate DatePicker gate verified localized range entry and Calendar synchronization at desktop and touch sizes.",
+    "catalog_stories": 80,
+    "compiled_c_excerpts": 126,
+    "header_hashes_verified": 133,
+    "native_starter_payload_files_verified": 490,
+    "native_starter_reproducible": true,
+    "sha256": {
+      "gallery.wasm": "c4576d75017193cee202f65297dc84bcba4fd8e4dcf28c8d43ad6864a4d3d214",
+      "gallery.js": "5231e84f7729f3b799c453ea8ddab7b127799bc10dcd229df7e992769d9e9f37",
+      "gallery.css": "6548cd3d5d8f9166fd806a9ddc024abd614aaa4ddadedc81e564f02bf3d0d0cc",
+      "modules/cui_usage.js": "f7c980d87c86aec38a7251258b9397e82a730e54c6b3aa0b7068838c0c01011a",
+      "downloads/cui-native.tar.gz": "5f764ec6e7397efa4aaea5205cf2e8ea8549b2c4b225871b51b8bb521c73761d"
+    }
+  },
+  "remaining_release_gates": [
+    "Qualify the integrated release revision on hosted CI, native binding callbacks and all three Pages browser shards, including the optional regex profile.",
+    "Stage release-format C and existing language assets, check installed consumers and checksums, then publish and verify the live gallery and native starter."
+  ],
+  "deferred_acceptance": [
+    "Physical GPU, touch, IME and screen-reader validation.",
+    "Full macOS and Windows support, expanded foreign-language authoring and new registry publication."
+  ]
+}

@@ -19,7 +19,7 @@ use the checklists below to track acceptance and delivery.
 | Public release | **v0.1.0-alpha.18**, with native starter and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.18) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
 | Public website | Interactive WASM gallery and docs at alpha.18. The live build reports source `86057823`. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | **v0.1.0-alpha.19** includes retained C controls and layouts, Sidebar accessibility, Table composition, overlays and DatePicker controls. The current local preflight covers the installed C starter, the 80-story default WASM gallery and 121 compiled C excerpts. Hosted checks, final asset staging and publication remain open. [Changes](CHANGELOG.md#010-alpha19) · [Preflight](docs/validation/alpha19-color-picker-preflight.json) |
+| Candidate | **v0.1.0-alpha.19** includes retained C controls and layouts, Sidebar accessibility, Table composition, overlays and DatePicker controls. Local preflight covers the full configured native suite with focused repair and fixture reruns, installed C consumers, the default WASM gallery and 126 compiled C excerpts. Hosted checks, final asset staging and publication remain open. [Changes](CHANGELOG.md#010-alpha19) · [Preflight](docs/validation/alpha19-integration-preflight.json) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. |
 | Packages | Alpha.18 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
 
@@ -345,17 +345,18 @@ The amalgamation, Go and Rust SDK, and agent skill freshness checks pass
 on the same working tree. Release qualification still requires the complete
 regression and delivery gates on the frozen candidate.
 
-The latest alpha.19 preflight passed the full default WASM gallery check in
-headless Chromium. The usage verifier compiles 121 excerpts across all 78
-baseline families and the two video extensions. The ColorPicker check also
-verifies keyboard focus after hex editing and mobile sizing. The hosted Pages
-gate still needs to qualify the optional regex profile and deployment artifact.
+The alpha.19 integration preflight passed the full default WASM gallery check
+in headless Chromium, compiled 126 C excerpts across 80 stories, and verified
+the reproducible native starter archive and all 133 public header hashes.
+It also tested the installed C picker and starter outside the checkout.
+The hosted Pages run still needs to qualify the optional regex profile.
 
-Linux preflight verified the native starter bundle, installed static C
-consumers, private X11 resize and AT-SPI paths. The full local run recorded
-801 passes, one guide failure and one font-fixture skip. The repaired guide
-and the typography check with explicit fonts passed on focused reruns.
-[Current preflight](docs/validation/alpha19-color-picker-preflight.json)
+The initial Linux run recorded 802 passes, one stale skill index and two
+missing fixtures. The regenerated skill index passes freshness. The two
+fixture reruns passed with an explicit Noto font and pinned theme files.
+Typography with the five real font faces, the starter bundle, private X11
+resize and AT-SPI paths passed in the full run.
+[Integration preflight](docs/validation/alpha19-integration-preflight.json)
 
 The frozen bridge Icon regression passes its draw, pixel, event and
 allocation checks. Attachment presentation state is allocated per live

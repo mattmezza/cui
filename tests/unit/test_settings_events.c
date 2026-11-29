@@ -263,8 +263,21 @@ static void narrow_and_admission(void) {
     click(&b, 1, CUI_SETTINGS_NO_GROUP);
     cui_settings_event_result r = paired(&a, &b, true);
     assert(r.navigation_count == 1 && b.state.selected_page == 1);
-    cui_id nav = cui_settings_part_id(11, 1, 0, 0, 5);
-    assert(!cui_accessibility_action_supported(b.ui, nav, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_id nav = cui_settings_part_id(11, 0, 0, 0, 5);
+    assert(cui_accessibility_action_supported(a.ui, nav, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(b.ui, nav, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(a.ui, nav, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(b.ui, nav, CUI_ACCESSIBILITY_ACTIVATE));
+    r = paired(&a, &b, true);
+    assert(r.result.selection_changed && r.navigation_count == 1 && b.count == 2);
+    const cui_settings_navigation_change *change = &b.changes[1];
+    assert(change->previous_page == 1 && change->page == 0);
+    assert(change->event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(change->event.event_index == 0 && change->event.activation.target == nav);
+    assert(change->event.activation.event_type == CUI_EVENT_ACCESSIBILITY_ACTION);
+    assert(!change->event.activation.has_press && !change->event.activation.has_release &&
+           !change->event.activation.has_key_bounds);
+    assert(!paired(&a, &b, true).navigation_count && b.count == 2);
     cui_settings_state before = b.state;
     cui_theme theme = cui_theme_light();
     r = cui_settings_events(b.ui, 0, &theme, b.pages, 2, &b.state, b.options,

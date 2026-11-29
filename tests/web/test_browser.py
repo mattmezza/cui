@@ -3416,9 +3416,13 @@ def main():
             page.wait_for_function('frame=>cuiGallery.frame>frame', arg=frame)
             # This demo now asks the owner to validate navigation. Confirm through
             # the real checkbox before exercising accepted navigation geometry.
-            details_index = semantic_index('Details confirmed')
+            wait_semantic('Details confirmed', 2)
+            details_index = semantic_index('Details confirmed', 2)
             if not page.evaluate('(i)=>cuiGallery.exports.gallery_semantic(i,6)', details_index):
-                click_semantic('Details confirmed')
+                canvas.scroll_into_view_if_needed()
+                canvas.focus()
+                page.evaluate('(i)=>cuiGallery.exports.gallery_focus(i)', details_index)
+                page.keyboard.press('Space')
             page.wait_for_function('(i)=>cuiGallery.exports.gallery_semantic(i,6)===1', arg=details_index)
             for step_name, selected in [('Finish', 2), ('Details', 0)]:
                 bounds = page.evaluate('''(name)=>{const e=cuiGallery.exports;

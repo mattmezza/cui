@@ -1,0 +1,80 @@
+{
+  "tag": "v0.1.0-alpha.19",
+  "status": "local integration preflight",
+  "source_revision": "fcfff4074bb64d5d3c74d5cabfd4625caa509092",
+  "previous_preflight": "alpha19-date-picker-preflight.json",
+  "manifest": {
+    "component_families": 78,
+    "tested_subsets": 78,
+    "fully_verified_families": 0
+  },
+  "linux": {
+    "build": "Current local GCC 16.2.1 x86-64 build with warnings as errors, SDL3, shaped text and AccessKit. GPU tests disabled under the virtual display.",
+    "command": "python scripts/test_local.py --build-dir build -j 1",
+    "full_run": {
+      "source_revision": "93afec3321f2eb3f9802e1a90a713dae3089bea2",
+      "passed": 801,
+      "failed": 1,
+      "skipped": 1,
+      "elapsed_seconds": 731.65,
+      "failure": "component_usage_docs found that the ColorPicker guide and source metadata disagreed.",
+      "skipped_test": "typography_example_native requires five explicit font paths.",
+      "passes": [
+        "native source bundle build and rendering",
+        "retained and immediate Linux AT-SPI",
+        "live X11 resize",
+        "pinned theme registry source fixtures",
+        "font density"
+      ]
+    },
+    "focused_recheck": "The guide, native typography with five Noto fixtures, and skill freshness all passed on the repaired source. Native sources are identical between the two revisions.",
+    "installed_c_consumers": "All three checks passed outside the source checkout using installed headers and static libraries: starter interactions, an SDL starter launch in private Xvfb, and the live HSLA regression.",
+    "agent_skill_tests_passed": 20
+  },
+  "wasm": {
+    "build_profile": "web-default-icons",
+    "catalog_stories": 4,
+    "sha256": {
+      "gallery.wasm": "9d198a6802df3497df64ceebb6aa51d15eb3c7aaaeb62736f487a3987a895152",
+      "gallery.js": "88503cf5ee5552931c469397d5fff952d916509112273230adf45f80dd6da4f1",
+      "gallery.css": "6548cd3d5d8f9166fd806a9ddc024abd614aaa4ddadedc81e564f02bf3d0d0cc",
+      "modules/cui_usage.js": "4bea834acbe06217867e45715167bdb1cb11fefe5651b45066827b2585036800",
+      "downloads/cui-native.tar.gz": "48bcee15cf18b42d6ed2c6cd2c188b46858df71114759597489d0da82c59a2fc"
+    },
+    "build_options": {
+      "CUI_ICON_ALL_ASSETS": false,
+      "CUI_GALLERY_REGEX": false,
+      "target": "wasm32-wasi",
+      "zig": "0.16.0"
+    },
+    "native_bundle_payload_files": 490,
+    "installed_header_hashes": 133,
+    "compiled_c_excerpts": 121,
+    "browser": {
+      "full_gate": "Headless Chromium passed the full gallery check on the exact built artifact with the Stepper keyboard setup below.",
+      "focused_gates": [
+        "ColorPicker keyboard handoff and mobile touch",
+        "developer docs and native starter download",
+        "Kbd and Stepper keyboard, pointer and mobile checks",
+        "TimeField ordered input",
+        "Password"
+      ],
+      "repaired_failures": [
+        "The old excerpt checker could not load the ColorPicker example. It now compiles the shared module for base and 2XL.",
+        "The earlier browser check targeted the first Tab stop, which changed when the popup trigger was added.",
+        "The 390 px sweep detected a clipped ColorPicker action. The preview now scales with the selected design size.",
+        "Transitioning from the browser text proxy to a focused ColorPicker tab lost DOM keyboard focus. The canvas now regains it.",
+        "The in-sequence Stepper pointer setup sometimes could not locate the confirmation point. The full check uses Space on the actual checkbox during setup, then exercises pointer navigation on the Stepper. Dedicated Stepper checks still exercise pointer confirmation."
+      ]
+    }
+  },
+  "remaining_release_gates": [
+    "Qualify the exact integration revision through hosted CI, native callbacks and all three Pages browser shards, including the optional regex-enabled deployment profile.",
+    "Stage the matching Linux static and existing language release packages, verify installed consumers and checksums, then publish and confirm the deployed gallery and starter download."
+  ],
+  "deferred_acceptance": [
+    "Physical GPU, touch, IME and screen-reader behavior.",
+    "Full macOS and Windows acceptance, expanded language authoring and registry publication."
+  ],
+  "profile_scope": "The local gallery uses default icons and WebAssembly without the optional regex archive. The hosted deployment profile still needs qualification."
+}

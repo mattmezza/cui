@@ -88,8 +88,38 @@ metrics. Inherit restores the 32-pixel row, four-pixel insets and theme text
 size. Set the table width separately with `cui_bridge_set_visual_size`.
 These settings leave the Table's passive semantics and event queue intact.
 Use immediate C for custom cell content and the separate DataTable for
-virtual data and interactive sorting. Dedicated language helpers for the
-new row palette remain open.
+virtual data and interactive sorting.
+
+### Set column widths and alignment
+
+Set fixed widths for short values and give growing columns a minimum and a
+positive share of the remaining space. Choose heading and body alignment
+independently. This example gives extra width to the file name.
+
+```c
+const cui_bridge_table_column_style_v1 columns[] = {
+    {.minimum = 144, .grow = 1},
+    {.minimum = 120, .header_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1,
+                     .cell_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1},
+    {.minimum = 120, .header_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1,
+                     .cell_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1},
+};
+cui_bridge_status status = cui_bridge_table_configure_columns_v1(
+    app, table, columns, sizeof columns / sizeof columns[0], sizeof columns[0]);
+```
+
+Pass up to 64 copied styles in displayed order. Widths use logical pixels.
+A column with zero grow holds its minimum while the minima fit. If they
+exceed the table's width, all minima shrink in proportion. Unspecified
+columns grow equally from one pixel and align left. Unused trailing space
+keeps the row background without creating a cell.
+
+Styles outside the current column count apply when those columns are added.
+Use `cui_bridge_table_get_column_style_v1` to copy an authored style by
+zero-based index. Pass NULL and zero count with the same element size to
+restore equal widths. These APIs are synchronous on the owner thread between
+steps and emit no events. The dedicated column and palette helpers are
+available in C.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -99,7 +129,7 @@ cmake --build build --target bridge_table_summary_example
 ```
 
 The first run checks geometry headlessly. The native command opens a review
-queue with a custom header and alternating rows. See the source and the
+queue with mixed column widths, a custom header and alternating rows. See the source and the
 optional SDL build requirements.
 [C review queue](../bindings/bridge/examples/table_summary.c) · [Native starter prerequisites](NATIVE_APP_STARTER.md#prerequisites)
 

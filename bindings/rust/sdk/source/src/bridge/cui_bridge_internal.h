@@ -42,6 +42,7 @@ typedef struct bridge_button_paints bridge_button_paints;
 typedef struct bridge_dock_owned bridge_dock_owned;
 typedef struct bridge_settings_owned bridge_settings_owned;
 typedef struct bridge_data_table_owned bridge_data_table_owned;
+typedef struct bridge_table_columns bridge_table_columns;
 typedef struct bridge_rating_configured bridge_rating_configured;
 typedef struct bridge_disclosure_headings bridge_disclosure_headings;
 typedef struct bridge_disclosure_titles bridge_disclosure_titles;
@@ -177,6 +178,7 @@ typedef struct {
     bridge_chart_owned *chart;
     bridge_data_table_owned *data_table;
     cui_bridge_table_row_style_v1 *table_row_style;
+    bridge_table_columns *table_columns;
     uint32_t table_selection_mode;
     cui_plot_sample *plot_samples;
     uint32_t plot_count;

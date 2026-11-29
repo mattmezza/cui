@@ -6872,18 +6872,32 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 46: {
-        float cell_width = (width - 48) / 3;
         cui_design_metrics metrics;
         bool scaled = design_size != CUI_DESIGN_INHERIT &&
                       cui_design_measure(design_size, t.font_size / 16, &metrics);
         float cell_height = scaled ? metrics.control_height : 40;
-        if (scaled)
-            cell_width = fmaxf(
-                cell_width, cui_measure_text(ui, cui_string("File 1000"), metrics.font_size).width +
-                                2 * metrics.padding_y + 2);
-        cui_scroll_options table_scroll = {.width = width - 48,
+        float font_size = scaled ? metrics.font_size : t.font_size;
+        float padding = scaled ? metrics.padding_y : 4;
+        const char *headers[] = {"Name", "Status", "Size"};
+        const char *width_samples[] = {"File 1000", "Status", "1000 KB"};
+        const cui_table_align alignments[] = {CUI_TABLE_ALIGN_LEFT, CUI_TABLE_ALIGN_CENTER,
+                                              CUI_TABLE_ALIGN_RIGHT};
+        cui_responsive_column columns[] = {
+            {.minimum = 144, .grow = 1}, {.minimum = 100}, {.minimum = 100}};
+        float minimum_width = 0;
+        for (size_t c = 0; c < 3; ++c) {
+            float text_width = cui_measure_text(ui, cui_string(width_samples[c]), font_size).width;
+            columns[c].minimum = fmaxf(columns[c].minimum, ceilf(text_width + 2 * padding + 2));
+            minimum_width += columns[c].minimum;
+        }
+        float viewport_width = width - 48;
+        float content_width = fmaxf(viewport_width, minimum_width), cell_widths[3];
+        if (!cui_responsive_columns(cui_responsive_query(content_width, NULL), columns, 3, 0,
+                                    cell_widths))
+            break;
+        cui_scroll_options table_scroll = {.width = viewport_width,
                                            .height = 4 * cell_height + 12,
-                                           .content_width = 3 * cell_width,
+                                           .content_width = content_width,
                                            .content_height = 4 * cell_height,
                                            .horizontal = true,
                                            .disabled = disabled != 0};
@@ -6893,7 +6907,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_id table_id = cui_id_from(ui, "composition-table");
         if (!cui_table_begin_ex(
                 ui, table_id, &t,
-                (cui_table_basic_options){.width = 3 * cell_width,
+                (cui_table_basic_options){.width = content_width,
                                           .accessible_name = cui_string("Recent workspace files"),
                                           .row_count = 4,
                                           .column_count = 3})) {
@@ -6926,13 +6940,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 continue;
             for (size_t c = 0; c < 3; c++) {
                 cui_id cell_id = table_id + 100 + r * 3 + c;
-                const char *headers[] = {"Name", "Status", "Size"};
                 cui_str label = header ? cui_string(headers[c]) : table_label(NULL, r - 1, 101 + c);
                 if (cui_table_begin_cell_ex(
                         ui, cell_id, &t,
-                        (cui_table_cell_options){.width = cell_width,
+                        (cui_table_cell_options){.width = cell_widths[c],
                                                  .height = cell_height,
-                                                 .align = CUI_TABLE_ALIGN_LEFT,
+                                                 .align = alignments[c],
                                                  .name = label,
                                                  .parent = row_id,
                                                  .row_index = (unsigned)r + 1,

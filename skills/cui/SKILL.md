@@ -1075,7 +1075,9 @@ Progress. Toolbar child controls keep their own sizes. Size built-in Settings fi
 the Settings owner. See `docs/DESIGN_SIZES.md` for precedence and runnable C.
 For retained Table, use the same size setter and
 `cui_bridge_table_set_row_style_v1` for copied header, body and alternate
-backgrounds. See `docs/TABLE.md#style-a-retained-table-in-c` for the C review queue.
+backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or
+growing column widths and independent heading and body alignment. See
+`docs/TABLE.md#style-a-retained-table-in-c` for the C review queue.
 
 For opt-in C control shadow examples, read `docs/CONTROL_SURFACE_SHADOW_GALLERY.md`.
 Button's captured instance patch replays after disabled; an instance shadow must

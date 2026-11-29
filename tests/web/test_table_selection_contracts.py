@@ -51,6 +51,38 @@ def check_table_appearance(audit):
     assert surfaces[0] != surfaces[1]
 
 
+def check_table_columns(audit):
+    audit.configure('design-size', 3)
+
+    def headings():
+        return [audit.target(name, 29) for name in ('Name', 'Status', 'Size')]
+
+    def assert_columns():
+        name, status, size = [header['f'] for header in headings()]
+        assert name[1] + name[3] == status[1]
+        assert status[1] + status[3] == size[1]
+        assert name[3] >= 144 and status[3] == size[3] == 100
+        paints = audit.page.evaluate(PAINT)
+        status_text = next(draw['b'] for draw in paints if draw['text'] == 'Status')
+        size_text = next(draw['b'] for draw in paints if draw['text'] == 'Size')
+        assert abs(status_text[0] + status_text[2] / 2 - (status[1] + 50)) < 1
+        assert 0 <= size[1] + size[3] - size_text[0] - size_text[2] < 16
+        return name[3]
+
+    original_width = assert_columns()
+    name = audit.target('Name', 29)
+    audit.page.set_viewport_size({'width': 1050, 'height': 900})
+    audit.page.wait_for_function('''([id, width]) => {
+        const e = cuiGallery.exports;
+        for (let i = 0; i < e.gallery_semantic_count(); ++i)
+            if (String(e.gallery_semantic_id(i)) === id)
+                return e.gallery_semantic(i, 3) < width;
+        return false;
+    }''', arg=[name['id'], original_width])
+    assert assert_columns() < original_width
+    audit.page.set_viewport_size({'width': 1280, 'height': 900})
+
+
 def check_data_table_appearance(audit):
     audit.route('DataTable')
     assert not audit.page.locator('#table-custom-header').is_visible()
@@ -383,6 +415,7 @@ def main():
    a.page.close()
    appearance = Audit(browser,f'http://127.0.0.1:{server.server_port}')
    check_table_appearance(appearance)
+   check_table_columns(appearance)
    check_data_table_appearance(appearance)
    check_data_table_padding(appearance)
    check_pinned_data_table(appearance)

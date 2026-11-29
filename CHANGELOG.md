@@ -10,6 +10,8 @@
   sizes. The C preferences example resizes the controls and save status live.
 - Retained C Table accepts named row sizes and independent header, body and
   alternate backgrounds. The review queue example demonstrates both.
+- Retained C Table supports fixed and flexible column widths and independent
+  heading and cell alignment. The gallery shows how the columns resize.
 - Sidebar rows accept targeted accessibility activation in immediate C,
   retained C, and the browser gallery. Row selection, keyboard focus, and
   caret expansion remain independent.

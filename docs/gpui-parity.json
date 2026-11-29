@@ -10687,7 +10687,8 @@
       "limitations": [
         "Real themed rows/cells, static header/body/footer sections, captions and validated spans plus associated data-table behavior tested. Exhaustive alignment/sizing/style composition and complete upstream scope remain pending.",
         "Append-only named/indexed checked Table parts and all14 design row/cell sizes tested; child typography remains host-owned. DataTable source Desc/Asc/Default cycle is opt-in with legacy Asc-first preserved; selection-only opt-outs retain sort/resize/custom action activation and controlled stable keys. Exact edge padding, span metadata, dedicated source palette and axis-specific scrollbar projection remain incomplete. See TABLE_BEHAVIOR.md.",
-        "Static Table semantic composition is tested independently. Shared DataTable selection/sort/resize tests do not establish interactive static Table controls; the original interactive row remains unpromoted, and upstream static Table explicitly has no column management."
+        "Static Table is passive in the frozen scope. Interactive selection, sorting, column management and intrinsic keyboard navigation belong to DataTable.",
+        "Retained C supports fixed widths and weighted growth with proportional shrinking below the sum of the minima. Exact reference flex and overflow, arbitrary retained cell spans and independent cell edge styles remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10703,15 +10704,18 @@
           ]
         },
         {
-          "name": "selection/sorting/resizing",
-          "status": "not_started",
-          "evidence": [],
+          "name": "passive Table composition",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_table_row_style.c",
+            "docs/design/RETAINED_TABLE_COLUMNS.md"
+          ],
           "limitations": [
-            "The pinned static Table is stateless composition without column management (crates/component/src/table/table.rs). Shared DataTable reducer tests do not establish interactive static Table controls; this original row is retained without promotion pending explicit scope reconciliation."
+            "Applications may compose their own interactive children with immediate C. The frozen Table leaves intrinsic selection, sorting, column management and keyboard navigation to DataTable."
           ]
         },
         {
-          "name": "themed cells and keyboard behavior",
+          "name": "independent cell edge styles and retained spans",
           "status": "not_started",
           "evidence": []
         },
@@ -10739,6 +10743,17 @@
             "docs/TABLE.md"
           ],
           "scope": "Headless software pixels verify independent and transparent backgrounds, short rows, theme fallback and stripe phase after removal. The test covers all named sizes, copied state and passive semantic hierarchy."
+        },
+        {
+          "name": "fixed and flexible columns with independent alignment",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_table_row_style.c",
+            "tests/web/test_table_selection_contracts.py",
+            "bindings/bridge/examples/table_summary.c",
+            "docs/TABLE.md"
+          ],
+          "scope": "Retained C tests copied styles, live width, overconstrained minima, unconfigured columns, independent heading and body alignment, all-fixed rows and legacy reset. The WASM gallery verifies a growing column, fixed columns and alignment after viewport resize."
         }
       ],
       "upstream_doc": {

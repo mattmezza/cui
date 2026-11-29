@@ -20,16 +20,22 @@ static void *test_malloc(size_t size) {
 #undef malloc
 
 static float header_font;
+static cui_rect file_label, docs_label;
 static bool paint_boxes(cui_software *renderer, const cui_draw_list *draw, cui_color clear) {
     cui_draw_command boxes[192];
     size_t count = 0;
     header_font = 0;
+    file_label = docs_label = (cui_rect){0};
     for (size_t i = 0; i < draw->count; ++i) {
         const cui_draw_command *command = &draw->commands[i];
         if (command->type == CUI_DRAW_TEXT) {
             /* The simulated host supplies no native fonts. Inspect text commands directly. */
-            if (command->text.length == 4 && !memcmp(command->text.data, "File", 4))
+            if (command->text.length == 4 && !memcmp(command->text.data, "File", 4)) {
                 header_font = command->font_size;
+                file_label = command->bounds;
+            }
+            if (command->text.length == 4 && !memcmp(command->text.data, "Docs", 4))
+                docs_label = command->bounds;
         } else {
             assert(count < sizeof boxes / sizeof *boxes);
             boxes[count++] = *command;
@@ -91,6 +97,95 @@ static void step(cui_bridge_app *app) {
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 }
 
+static void check_columns(cui_bridge_app *app, cui_bridge_node table, cui_bridge_node header,
+                          cui_bridge_node name, cui_bridge_node type, cui_bridge_node ragged,
+                          cui_bridge_node docs, cui_color stripe) {
+    const cui_bridge_table_column_style_v1 fixed = {
+        .minimum = 96,
+        .header_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1,
+        .cell_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1,
+    };
+    cui_bridge_table_column_style_v1 columns[] = {
+        fixed, {.minimum = 64, .grow = 1}, {.minimum = 44}};
+    const uint32_t element_size = sizeof columns[0];
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, element_size) ==
+           CUI_BRIDGE_OK);
+    columns[0].minimum = NAN;
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, element_size) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns,
+                                                 CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 + 1,
+                                                 element_size) == CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_table_configure_columns_v1(app, table, NULL, 0, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    columns[0] = fixed;
+    columns[0].minimum = 140;
+    fail_allocation = true;
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 3, element_size) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!fail_allocation);
+    cui_bridge_table_column_style_v1 got = {0};
+    assert(cui_bridge_table_get_column_style_v1(app, table, 0, &got, sizeof got) == CUI_BRIDGE_OK);
+    assert(got.minimum == fixed.minimum && got.header_align == fixed.header_align &&
+           got.cell_align == fixed.cell_align);
+    assert(cui_bridge_table_get_column_style_v1(app, table, 2, &got, sizeof got) == CUI_BRIDGE_OK &&
+           got.minimum == 44);
+    assert(cui_bridge_table_get_column_style_v1(app, table, 3, &got, sizeof got) ==
+               CUI_BRIDGE_EMPTY &&
+           got.minimum == 44);
+    step(app);
+    const cui_bridge_rect file_cell = bounds(app, name), docs_cell = bounds(app, docs);
+    assert(file_cell.width == 96 && docs_cell.width == 96 && bounds(app, type).width == 304);
+    assert(fabsf(file_label.x + file_label.w / 2 - file_cell.x - file_cell.width / 2) < .5f);
+    assert(fabsf(docs_label.x + docs_label.w - docs_cell.x - docs_cell.width + 4) < .5f);
+    check_background(app, table, ragged, stripe);
+
+    assert(cui_bridge_set_visual_size(app, table, 320, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 96 && bounds(app, type).width == 224);
+    cui_bridge_node added = create(app, header, CUI_BRIDGE_ITEM, "third-header", "Time");
+    step(app);
+    assert(bounds(app, added).width == 44 && bounds(app, type).width == 180);
+    assert(cui_bridge_node_remove(app, added) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 80, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 48 && bounds(app, type).width == 32);
+
+    columns[0] = fixed;
+    columns[1].grow = 0;
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_table_configure_columns_v1(app, table, columns, 2, element_size) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 96 && bounds(app, type).width == 64);
+    check_background(app, table, ragged, stripe);
+
+    cui_bridge_node fallback_cells[CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 - 2];
+    for (size_t i = 0; i < sizeof fallback_cells / sizeof fallback_cells[0]; ++i) {
+        char key[32];
+        snprintf(key, sizeof key, "fallback-column-%zu", i);
+        fallback_cells[i] = create(app, header, CUI_BRIDGE_ITEM, key, NULL);
+    }
+    assert(cui_bridge_table_configure_columns_v1(app, table, &fixed, 1, element_size) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 411, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 96 && bounds(app, type).width == 5);
+    cui_bridge_rect last = bounds(app, fallback_cells[CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 - 3]);
+    assert(last.width == 5 && last.x + last.width == bounds(app, table).x + 411);
+    for (size_t i = 0; i < sizeof fallback_cells / sizeof fallback_cells[0]; ++i)
+        assert(cui_bridge_node_remove(app, fallback_cells[i]) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 400, 0) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_table_configure_columns_v1(app, table, NULL, 0, element_size) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, name).width == 200 && bounds(app, type).width == 200);
+    assert(cui_bridge_table_get_column_style_v1(app, table, 0, &got, sizeof got) ==
+           CUI_BRIDGE_EMPTY);
+    assert(got.minimum == 44);
+}
+
 int main(void) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -104,7 +199,7 @@ int main(void) {
     cui_bridge_node table = create(app, root, CUI_BRIDGE_TABLE, "inventory", NULL);
     cui_bridge_node heading = create(app, table, CUI_BRIDGE_ITEM, "heading", "Heading");
     cui_bridge_node name = create(app, heading, CUI_BRIDGE_ITEM, "heading-name", "File");
-    (void)create(app, heading, CUI_BRIDGE_ITEM, "heading-type", "Type");
+    cui_bridge_node type = create(app, heading, CUI_BRIDGE_ITEM, "heading-type", "Type");
     cui_bridge_node first = create(app, table, CUI_BRIDGE_ITEM, "first", NULL);
     (void)create(app, first, CUI_BRIDGE_ITEM, "first-name", "CUI");
     cui_bridge_node ragged = create(app, table, CUI_BRIDGE_ITEM, "second", NULL);
@@ -164,6 +259,9 @@ int main(void) {
     size_t sem_count;
     (void)cui_semantics(app->ui, &sem_count);
     assert(sem_count == 10); /* The ragged-row fill has no semantic node. */
+
+    check_columns(app, table, heading, name, type, ragged, entry,
+                  bridge_rgba_color(style.alternate_rgba));
 
     for (cui_bridge_design_size size = CUI_BRIDGE_SIZE_XS; size <= CUI_BRIDGE_SIZE_9XL; ++size) {
         cui_design_metrics metrics;

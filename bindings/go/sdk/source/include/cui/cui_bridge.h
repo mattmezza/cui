@@ -726,6 +726,31 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_table_set_row_style_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_table_get_row_style_v1(cui_bridge_app *,
                                                                    cui_bridge_node,
                                                                    cui_bridge_table_row_style_v1 *);
+enum {
+    CUI_BRIDGE_TABLE_ALIGN_LEFT_V1,
+    CUI_BRIDGE_TABLE_ALIGN_CENTER_V1,
+    CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1
+};
+#define CUI_BRIDGE_TABLE_MAX_COLUMNS_V1 64u
+typedef struct {
+    float minimum, grow;
+    uint32_t header_align, cell_align;
+} cui_bridge_table_column_style_v1;
+/* Copy a prefix of displayed Table column styles. Minimum is [1,4096]
+ * logical pixels and grow is [0,4096]. Zero grow fixes the width while
+ * space permits. If the minima exceed the authored Table width, they
+ * shrink proportionally. Unspecified columns grow equally from a 1px
+ * minimum. Columns outside the current grid remain dormant. Use NULL/0
+ * to restore the legacy layout. Pass the exact V1 size per element,
+ * including at reset. Owner thread, between steps. Emits no event. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_table_configure_columns_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_table_column_style_v1 *styles,
+    uint32_t count, uint32_t element_size);
+/* Copy the authored style of a zero-based column. EMPTY means unconfigured.
+ * EMPTY and errors leave the output unchanged. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_table_get_column_style_v1(cui_bridge_app *, cui_bridge_node, uint32_t column,
+                                     cui_bridge_table_column_style_v1 *out, uint32_t out_size);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_set(cui_bridge_app *, cui_bridge_node,
                                                            const char *const *headers,
                                                            uint32_t column_count,

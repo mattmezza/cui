@@ -51,7 +51,7 @@ if (cui_table_begin_cell_ex(ui, cell_id, theme,
 }
 ```
 
-Column spans continue to use `cui_table_span_width()` and the existing span begin helper. Span announcements require additional semantic fields. Immediate and retained C DataTable support [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells. Static Table edge padding, full Table flex/minimum-size behavior, dedicated Table palette tokens and independent scrollbar-axis visibility remain gaps.
+Column spans continue to use `cui_table_span_width()` and the existing span begin helper. Span announcements require additional semantic fields. Retained C Table supports [fixed and flexible columns and heading and cell alignment](TABLE.md#set-column-widths-and-alignment). The immediate WASM example uses the same responsive width solver and scrolls horizontally when its content minima exceed the viewport. Independent edge padding, retained span authoring, exact reference flex behavior and dedicated Table palette tokens remain open. Immediate and retained C DataTable support [keyed physical padding](TABLE.md#set-padding-on-one-datatable-column) for leaf headings and body cells.
 
 ## Evidence
 

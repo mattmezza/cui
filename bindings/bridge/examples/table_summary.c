@@ -68,6 +68,17 @@ int main(int argc, char **argv) {
         .alternate_rgba = UINT32_C(0xf1f5fbff),
     };
     require(cui_bridge_table_set_row_style_v1(app, table, &palette));
+    const cui_bridge_table_column_style_v1 columns[] = {
+        {.minimum = 144, .grow = 1},
+        {.minimum = 120,
+         .header_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1,
+         .cell_align = CUI_BRIDGE_TABLE_ALIGN_CENTER_V1},
+        {.minimum = 120,
+         .header_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1,
+         .cell_align = CUI_BRIDGE_TABLE_ALIGN_RIGHT_V1},
+    };
+    require(cui_bridge_table_configure_columns_v1(
+        app, table, columns, sizeof columns / sizeof columns[0], sizeof columns[0]));
 
     (void)row(app, table, "header", "File", "Review", "Changed");
     (void)row(app, table, "outline", "Outline", "Approved", "Today");

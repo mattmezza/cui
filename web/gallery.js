@@ -612,25 +612,38 @@ const snippets = {
  Form:'/* Application owns editors, validation and callbacks. */\ncui_form(ui, id, &theme, fields, count,\n    (cui_form_options){.columns = 2,\n        .name = cui_string("Profile"),\n        .render_footer = draw_save_button});',
  Scrollable:'if (cui_scrollable_begin(ui, id, &theme,\n    &state, options)) {\n    draw_content(ui);\n    cui_scrollable_end(ui, id, &theme, &state, options);\n}',
  DataTable:'cui_data_table(ui, id, &theme, model,\n    &state, options, cell_label, draw_cell, user);',
- Table:`cui_table_begin(ui, id, &theme, width);
+ Table:`const cui_responsive_column columns[] = {{.minimum = 96, .grow = 1}, {.minimum = 80}};
+float cell_widths[2];
+if (!cui_responsive_columns(cui_responsive_query(width, NULL), columns, 2, 0, cell_widths))
+    return;
+
+cui_table_begin(ui, id, &theme, width);
 cui_table_begin_row_ex(ui, cui_id_from(ui, "files-header"), &theme,
     (cui_table_row_options){.height = 32, .header = true,
         .custom_background = true, .background = theme.accent});
-cui_table_begin_head_cell(ui, cui_id_from(ui, "files-name"), width, 32,
+cui_table_begin_head_cell(ui, cui_id_from(ui, "files-name"), cell_widths[0], 32,
     CUI_TABLE_ALIGN_LEFT, cui_string("Name"));
 cui_text(ui, cui_string("Name"), theme.font_size, theme.accent_foreground);
+cui_table_end(ui); /* Header cell */
+cui_table_begin_head_cell(ui, cui_id_from(ui, "files-size"), cell_widths[1], 32,
+    CUI_TABLE_ALIGN_RIGHT, cui_string("Size"));
+cui_text(ui, cui_string("Size"), theme.font_size, theme.accent_foreground);
 cui_table_end(ui); /* Header cell */
 cui_table_end(ui); /* Header row */
 
 const char *files[] = {"Notes", "Roadmap"};
+const char *sizes[] = {"12 KB", "24 KB"};
 for (size_t row = 0; row < sizeof(files) / sizeof(files[0]); ++row) {
     if (!cui_push_id(ui, files[row]))
         continue;
     cui_table_begin_row_ex(ui, cui_id_from(ui, "row"), &theme,
         (cui_table_row_options){.height = 32,
             .custom_background = row % 2 != 0, .background = theme.muted_background});
-    cui_table_begin_cell(ui, cui_id_from(ui, "name"), width, 32, CUI_TABLE_ALIGN_LEFT);
+    cui_table_begin_cell(ui, cui_id_from(ui, "name"), cell_widths[0], 32, CUI_TABLE_ALIGN_LEFT);
     cui_label(ui, &theme, cui_string(files[row]));
+    cui_table_end(ui); /* Body cell */
+    cui_table_begin_cell(ui, cui_id_from(ui, "size"), cell_widths[1], 32, CUI_TABLE_ALIGN_RIGHT);
+    cui_label(ui, &theme, cui_string(sizes[row]));
     cui_table_end(ui); /* Body cell */
     cui_table_end(ui); /* Body row */
     cui_pop_id(ui);

@@ -4,13 +4,11 @@ Updated: **2026-11-29** · Status: **working alpha; beta scope unfinished**.
 
 **Goal:** complete and verify all **78 frozen component families**, plus the
 requested native, language-binding, documentation and website capabilities.
-The first beta targets C on Linux and the WASM gallery. Close C component API,
-layout and typography gaps first. Prioritize accessibility and input next,
-then Linux native reliability. Those are the engineering gates for the
-first beta. Resume broader language coverage after accessibility, input and
-Linux reliability pass. The first beta can ship with C, Linux and the WASM
-gallery. Full macOS and Windows acceptance and registry publication can
-follow. Keep shipped subsets compatible.
+The first beta targets C on Linux and the WASM gallery. Complete C component
+APIs, layout and typography, accessibility and input, and Linux native
+reliability in that order. Broader language binding coverage follows Linux
+reliability. Full macOS and Windows acceptance and registry publication can
+follow the first beta. Keep shipped subsets compatible.
 No completion percentage or beta date is asserted. Start with **Next milestones**;
 use the checklists below to track acceptance and delivery.
 
@@ -108,6 +106,8 @@ packages match the validated source. [Release evidence](docs/validation/alpha6-r
 1. **Close C component API gaps.** Reconcile all 78 families with the frozen
    baseline and reported regressions. Document consistent component events,
    state and composition in runnable C examples.
+   The next retained Sheet slice reuses immediate C placement and motion with
+   the existing queued Close result. [Design](docs/design/RETAINED_SHEET_CONFIG.md)
 2. **Finish layout and typography.** Verify responsive reflow and text styling
    in composed C applications and the WASM gallery.
 3. **Verify accessibility and input.** Finish semantic and input acceptance

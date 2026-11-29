@@ -659,16 +659,26 @@ void cui_picker_format_dates(cui_picker_trigger_format *format, cui_date first, 
                              const cui_date_locale *locale) {
     if (!format)
         return;
-    format->length =
-        cui_date_format_pattern(first, locale, format->pattern, format->text, sizeof format->text);
-    if (format->length && cui_date_valid(last)) {
-        size_t at = format->length;
-        memcpy(format->text + at, " / ", 3);
-        at += 3;
-        size_t end = cui_date_format_pattern(last, locale, format->pattern, format->text + at,
-                                             sizeof format->text - at);
-        format->length = end ? at + end : 0;
+    size_t capacity = sizeof format->text;
+    size_t start =
+        format->pattern.length
+            ? cui_date_format_pattern(first, locale, format->pattern, format->text, capacity)
+            : cui_date_format_locale(first, locale, format->text, capacity);
+    format->length = start < capacity ? start : 0;
+    if (!format->length || !cui_date_valid(last))
+        return;
+
+    size_t at = start + 3;
+    if (at >= capacity) {
+        format->length = 0;
+        return;
     }
+    memcpy(format->text + start, " / ", 3);
+    size_t end = format->pattern.length
+                     ? cui_date_format_pattern(last, locale, format->pattern, format->text + at,
+                                               capacity - at)
+                     : cui_date_format_locale(last, locale, format->text + at, capacity - at);
+    format->length = end && end < capacity - at ? at + end : 0;
 }
 unsigned cui_calendar_first_weekday(cui_calendar_options o) {
     return (o.locale && !o.first_weekday_override ? o.locale->first_weekday : o.first_weekday) % 7;

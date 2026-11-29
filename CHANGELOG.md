@@ -32,6 +32,9 @@
 - Retained C DatePicker supports inclusive date ranges with empty, partial and
   complete selections. The queue copies both endpoints. The appointment example
   offers a range mode alongside single-date selection.
+- Retained C Calendar and DatePicker support built-in locales. DatePicker
+  displays actual range values and has copied trigger patterns, shared sizes,
+  minimal paint and a focus-ring setting.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

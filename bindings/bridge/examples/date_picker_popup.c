@@ -88,8 +88,11 @@ static cui_bridge_status click(cui_bridge_app *app, cui_bridge_rect rect) {
 int main(int argc, char **argv) {
     bool range = argc > 1 && !strcmp(argv[1], "--range");
     int font_arg = range ? 2 : 1;
+    bool localized = argc > font_arg && !strcmp(argv[font_arg], "--de");
+    if (localized)
+        font_arg++;
     if (argc > font_arg + 1) {
-        fprintf(stderr, "Usage: %s [--range] [font.ttf]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--range] [--de] [font.ttf]\n", argv[0]);
         return EXIT_FAILURE;
     }
     const char *font = argc > font_arg ? argv[font_arg] : NULL;
@@ -130,6 +133,17 @@ int main(int argc, char **argv) {
     }
     CHECK(cui_bridge_set_text(view.app, view.picker,
                               range ? "Appointment dates" : "Appointment date") == CUI_BRIDGE_OK);
+    if (localized) {
+        const cui_bridge_date_presentation_v1 display = {
+            .struct_size = sizeof display,
+            .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+            .locale = CUI_BRIDGE_DATE_LOCALE_DE_V1,
+            .pattern = "%d. %b %Y",
+            .pattern_length = sizeof "%d. %b %Y" - 1};
+        CHECK(cui_bridge_set_date_presentation_v1(view.app, view.picker, &display) ==
+              CUI_BRIDGE_OK);
+        CHECK(cui_bridge_set_visual_size(view.app, view.picker, 340, 0) == CUI_BRIDGE_OK);
+    }
     CHECK(cui_bridge_set_text(view.app, view.popup_label, "Calendar closed") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
 

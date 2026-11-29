@@ -2858,6 +2858,32 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_date(cui_bridge_app *, cui_bridg
                                                      cui_bridge_date);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_date(cui_bridge_app *, cui_bridge_node,
                                                      cui_bridge_date *out_date);
+#define CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1 1u
+#define CUI_BRIDGE_DATE_PATTERN_BYTES_V1 96u
+enum {
+    CUI_BRIDGE_DATE_LOCALE_ISO_V1 = 0,
+    CUI_BRIDGE_DATE_LOCALE_EN_US_V1,
+    CUI_BRIDGE_DATE_LOCALE_EN_GB_V1,
+    CUI_BRIDGE_DATE_LOCALE_IT_V1,
+    CUI_BRIDGE_DATE_LOCALE_FR_V1,
+    CUI_BRIDGE_DATE_LOCALE_DE_V1,
+    CUI_BRIDGE_DATE_LOCALE_ES_V1,
+    CUI_BRIDGE_DATE_LOCALE_JA_V1
+};
+enum {
+    CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1 = 1u << 0,
+    CUI_BRIDGE_DATE_PRESENTATION_HIDE_FOCUS_RING_V1 = 1u << 1
+};
+typedef struct {
+    uint32_t struct_size, schema_version, locale, flags;
+    uint32_t pattern_length; /* Counted UTF-8 bytes; zero uses the locale's numeric format. */
+    char pattern[CUI_BRIDGE_DATE_PATTERN_BYTES_V1];
+} cui_bridge_date_presentation_v1;
+/* Calendar and DatePicker, between steps. Only DatePicker accepts a pattern
+ * and flags. NULL resets display. Copies the active record. Presentation does
+ * not change the selection, open state or canonical ISO event text. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_set_date_presentation_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_presentation_v1 *);
 /* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
  * range; all-zero dates denote absent endpoints. NULL leaves range mode with
  * the start as the selected date, or 2000-01-01 when empty. Mode switches close

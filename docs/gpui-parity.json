@@ -4849,6 +4849,15 @@
           "scope": "Python, JavaScript, TypeScript, Go and Rust dispatch a copied single date through an optional post-step owner handler. The handlers share the existing queue and restore ordinary Change when cleared. Headless tests drive the real control."
         },
         {
+          "name": "retained C Calendar locale",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "Headless bridge tests verify German day and navigation labels, week placement and reset to ISO. Retained custom locale tables and language wrappers remain open."
+        },
+        {
           "name": "date/leap-year/month geometry",
           "status": "tested",
           "evidence": [
@@ -5340,7 +5349,17 @@
             "bindings/bridge/examples/date_picker_popup.c",
             "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
           ],
-          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained locale and preset configuration, retained DateTime, foreign range builders and hardware acceptance remain open."
+          "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained preset configuration, retained DateTime, foreign range builders and hardware acceptance remain open."
+        },
+        {
+          "name": "retained C DatePicker locale and trigger presentation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "Headless tests verify trigger text, copied patterns, outline and focus styling, historical year selection, live localization and canonical ISO payloads. Retained custom locale tables, language wrappers and physical assistive technology acceptance remain open."
         },
         {
           "name": "typed DatePicker, preset/clear and DateTime popup observations",

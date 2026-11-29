@@ -59,6 +59,50 @@ other orders are month/day/year, day/month/year and year/month/day. The separato
 is literal text. Supply suitable fonts for Japanese or custom labels. Locale
 selection is explicit and uses Gregorian dates.
 
+## Localize a retained picker or calendar in C
+
+Use `cui_bridge_set_date_presentation_v1` between steps on the owning thread.
+Calendar and DatePicker accept any of the seven built-in locales and apply its
+week start, day labels, and Calendar navigation and month names. DatePicker can
+also use a custom date pattern for the trigger. Zero pattern length uses the
+locale's numeric format.
+
+```c
+const cui_bridge_date_presentation_v1 display = {
+    .struct_size = sizeof display,
+    .schema_version = CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+    .locale = CUI_BRIDGE_DATE_LOCALE_DE_V1,
+    .pattern = "%d. %b %Y",
+    .pattern_length = sizeof "%d. %b %Y" - 1
+};
+cui_bridge_status status = cui_bridge_set_date_presentation_v1(app, picker, &display);
+```
+
+The setter copies the counted pattern bytes. Invalid settings leave the
+previous presentation intact. Pass `NULL` to restore ISO presentation.
+Updates preserve the date, current Calendar view and popup openness.
+Selection notifications still copy canonical ISO text and Gregorian values.
+Set a stable accessible trigger name with `cui_bridge_set_text`. The displayed
+date or range also becomes the trigger's accessible description.
+
+Use `cui_bridge_set_design_size` for the DatePicker trigger and
+`cui_bridge_set_visual_size` to make room for longer date labels.
+`CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1` uses ghost paint.
+`CUI_BRIDGE_DATE_PRESENTATION_HIDE_FOCUS_RING_V1` changes ring visibility and
+keeps keyboard focus. Calendar accepts the locale only. Custom locale tables
+and numeric entry use immediate C. The language builders expose typed single
+dates.
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range --de
+# Launch the native window with an SDL-enabled build and a suitable font.
+./build/bridge_date_picker_popup_example --range --de /path/to/font.ttf
+```
+
+The example shows a German Calendar and range trigger. Its summary label shows
+the canonical ISO event text. [Runnable C example](../bindings/bridge/examples/date_picker_popup.c)
+
 ## Let users type a date
 
 Use `cui_date_entry` alongside a single-date picker. They share the caller's

@@ -162,6 +162,7 @@ typedef struct {
     cui_time time;
     cui_color_state color_state;
     cui_color color;
+    cui_bridge_date_presentation_v1 *date_presentation;
     cui_date_selection date_selection;
     cui_calendar_state calendar_state;
     cui_date_picker_state date_picker_state;

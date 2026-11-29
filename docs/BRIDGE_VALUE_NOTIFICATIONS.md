@@ -1548,7 +1548,7 @@ step, followed by the opt-in popup edge when applicable. Range CHANGE carries
 frame evidence. Read the popup record for its routed source or event index.
 Programmatic assignments are silent. Legacy polls return a CHANGE with the
 start as YYYYMMDD and ISO text for the available endpoints. The typed range
-route is currently C-only.
+route is currently C-only. Use [retained date presentation](DATE_LOCALE_YEAR.md#localize-a-retained-picker-or-calendar-in-c) to localize the trigger and popup while preserving canonical queue values.
 
 ```sh
 cmake --build build --target bridge_date_picker_popup_example

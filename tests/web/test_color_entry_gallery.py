@@ -67,7 +67,18 @@ def main():
             assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
             click('Accent color')
             page.wait_for_function('cuiGallery.exports.gallery_modal()===1')
+            page.wait_for_function('document.activeElement?.id==="cui-ime-input" && cuiGallery.exports.gallery_text_config(0)')
             page.keyboard.press('Shift+Tab')
+            page.wait_for_function('''() => {
+                if (document.activeElement !== document.querySelector('canvas')) return false;
+                const w = cuiGallery.exports, decoder = new TextDecoder();
+                for (let i = 0; i < w.gallery_semantic_count(); ++i) {
+                    if (w.gallery_semantic(i, 0) !== 8 || !w.gallery_semantic(i, 7)) continue;
+                    const name = new Uint8Array(w.memory.buffer, w.gallery_semantic_name(i), w.gallery_semantic_length(i));
+                    return decoder.decode(name) === 'Palette';
+                }
+                return false;
+            }''')
             page.keyboard.press('ArrowRight')
             painted('Saturation')
             click('Lightness')
@@ -123,6 +134,15 @@ def main():
             mobile.page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
             assert 'Accent commits: 1' in mobile.texts()
             assert swatch['name'] in mobile.texts()
+            for size in ('3', '14'):
+                before = mobile.page.evaluate('cuiGallery.frame')
+                mobile.page.locator('#design-size').select_option(size)
+                if size != '3':
+                    mobile.page.wait_for_function('(before)=>cuiGallery.frame>before', arg=before)
+                button = mobile.target('Use picker color', 1)
+                assert button['f'][2] + button['f'][4] <= mobile.page.locator('canvas').evaluate(
+                    'element=>element.clientHeight')
+                assert mobile.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             assert not mobile.errors, mobile.errors
             browser.close()
             print('PASS: color popup tabs and live HSLA updates, keyboard and touch, C usage, and inline hex drafts')

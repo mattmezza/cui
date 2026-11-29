@@ -728,6 +728,10 @@ Use `cui_bridge_date_picker_set_actions_v1` for copied date or range presets,
 optional Clear and scoped Delete. A clear reports zero dates and empty text.
 See `docs/DATE_PICKER_ACTIONS.md#add-presets-and-clear-to-a-retained-datepicker-in-c`
 for a runnable C example. The language builders omit retained action configuration.
+Use `cui_bridge_date_picker_set_entry_v1` for an optional localized single-date
+or complete range editor in retained C. Enter commits on the usual DATE or
+DATE_RANGE path. Guide and example in
+`docs/DATE_LOCALE_YEAR.md#pair-a-retained-datepicker-with-a-text-field`.
 Language builders report single-date value changes.
 
 For retained C Calendar, DatePicker, default TimeField and ColorPicker changes,

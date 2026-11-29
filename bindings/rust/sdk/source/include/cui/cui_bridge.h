@@ -2914,6 +2914,26 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_actions_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_date_picker_actions_config_v1 *,
     const cui_bridge_date_picker_preset_v1 *presets);
+#define CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1 1u
+#define CUI_BRIDGE_DATE_PICKER_ENTRY_TEXT_BYTES_V1 191u
+typedef struct {
+    uint32_t struct_size, schema_version, name_length, invalid_message_length;
+    char name[CUI_BRIDGE_DATE_PICKER_ENTRY_TEXT_BYTES_V1];
+    char invalid_message[CUI_BRIDGE_DATE_PICKER_ENTRY_TEXT_BYTES_V1];
+} cui_bridge_date_picker_entry_config_v1;
+/* Copy optional counted UTF-8 strings for an editable field above the trigger.
+ * Empty strings use the built-in accessible name and format guidance. The
+ * field shares the Calendar locale, width, size and disabled state. Enter
+ * commits a valid single date or a complete ordered "start .. end" range
+ * through the ordinary value queue. Typing and failed submissions are silent.
+ * Configure between steps on the owner thread. NULL removes the field. New
+ * configuration drops the old draft. Invalid options leave it unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_entry_v1(
+    cui_bridge_app *, cui_bridge_node, const cui_bridge_date_picker_entry_config_v1 *);
+/* Latest completed field bounds. INVALID_STATE until the current field has
+ * been laid out. cui_bridge_node_bounds continues to report the trigger. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_entry_bounds_v1(
+    cui_bridge_app *, cui_bridge_node, cui_bridge_rect *);
 /* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
  * range; all-zero dates denote absent endpoints. NULL leaves range mode with
  * the start as the selected date, or 2000-01-01 when empty. Mode switches close

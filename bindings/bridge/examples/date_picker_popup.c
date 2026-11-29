@@ -98,8 +98,11 @@ int main(int argc, char **argv) {
     bool actions = argc > font_arg && !strcmp(argv[font_arg], "--actions");
     if (actions)
         font_arg++;
+    bool entry = argc > font_arg && !strcmp(argv[font_arg], "--entry");
+    if (entry)
+        font_arg++;
     if (argc > font_arg + 1) {
-        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [font.ttf]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--range] [--de] [--actions] [--entry] [font.ttf]\n", argv[0]);
         return EXIT_FAILURE;
     }
     const char *font = argc > font_arg ? argv[font_arg] : NULL;
@@ -168,6 +171,11 @@ int main(int argc, char **argv) {
         CHECK(cui_bridge_date_picker_set_actions_v1(view.app, view.picker, &config, presets) ==
               CUI_BRIDGE_OK);
     }
+    if (entry) {
+        const cui_bridge_date_picker_entry_config_v1 field = {
+            .struct_size = sizeof field, .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+        CHECK(cui_bridge_date_picker_set_entry_v1(view.app, view.picker, &field) == CUI_BRIDGE_OK);
+    }
     CHECK(cui_bridge_set_text(view.app, view.popup_label, "Calendar closed") == CUI_BRIDGE_OK);
     CHECK(cui_bridge_date_picker_set_popup_events_v1(view.app, view.picker, 1) == CUI_BRIDGE_OK);
 
@@ -210,6 +218,25 @@ int main(int argc, char **argv) {
             CHECK(view.popup_edges == 4 && !view.last_popup.open && view.date_changes == 2 &&
                   view.last_popup.reason == CUI_BRIDGE_DATE_PICKER_POPUP_CLEAR_V1);
             puts("Delete cleared the appointment and reported the popup dismissal.");
+        }
+        if (entry) {
+            cui_bridge_rect field;
+            CHECK(cui_bridge_date_picker_entry_bounds_v1(view.app, view.picker, &field) ==
+                  CUI_BRIDGE_OK);
+            CHECK(click(view.app, field) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+            const unsigned changes = view.date_changes, edges = view.popup_edges;
+            const char *draft = localized ? (range ? "01.12.2026 .. 05.12.2026" : "01.12.2026")
+                                          : (range ? "2026-12-01 .. 2026-12-05" : "2026-12-01");
+            CHECK(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A,
+                                       CUI_BRIDGE_MOD_CTRL, 0) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_queue_text(view.app, draft) == CUI_BRIDGE_OK);
+            CHECK(cui_bridge_queue_key(view.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+                  CUI_BRIDGE_OK);
+            CHECK(cui_bridge_step(view.app, .016f) == CUI_BRIDGE_OK);
+            CHECK(update_appointment(&view) == CUI_BRIDGE_OK);
+            CHECK(view.date_changes == changes + 1 && view.popup_edges == edges);
+            puts("Typing and Enter updated the appointment.");
         }
     }
     cui_bridge_destroy(view.app);

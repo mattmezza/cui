@@ -2821,6 +2821,42 @@ static void test_clipboard(void) {
     assert(cui_bridge_clipboard_set(app, "") == CUI_BRIDGE_OK);
     assert(cui_bridge_clipboard_get(app, output, sizeof output, &length) == CUI_BRIDGE_OK);
     assert(length == 0 && output[0] == '\0');
+
+    cui_bridge_node root, picker;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DATE_PICKER, "date", &picker) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2024, 4, 1}) == CUI_BRIDGE_OK);
+    const cui_bridge_date_picker_entry_config_v1 entry = {
+        .struct_size = sizeof entry, .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1};
+    assert(cui_bridge_date_picker_set_entry_v1(app, picker, &entry) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, picker, &bounds) == CUI_BRIDGE_OK);
+    float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_set(app, "1980-05-16") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_V, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_date date;
+    assert(cui_bridge_get_date(app, picker, &date) == CUI_BRIDGE_OK && date.year == 1980 &&
+           date.month == 5 && date.day == 16);
+    assert(cui_bridge_clipboard_set(app, "replace this") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_C, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_clipboard_get(app, output, sizeof output, &length) == CUI_BRIDGE_OK);
+    assert(length == strlen("1980-05-16") && strcmp(output, "1980-05-16") == 0);
     cui_bridge_destroy(app);
     free(large);
     free(readback);

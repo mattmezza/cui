@@ -49,6 +49,7 @@ typedef struct bridge_disclosure_titles bridge_disclosure_titles;
 typedef struct bridge_kbd_owned bridge_kbd_owned;
 typedef struct bridge_dialog_owned bridge_dialog_owned;
 typedef struct bridge_date_actions bridge_date_actions;
+typedef struct bridge_date_entry bridge_date_entry;
 typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef enum {
@@ -158,13 +159,14 @@ typedef struct {
     bool *tree_expanded;
     cui_tree_state tree_state;
     bool tree_row_activation, date_picker_popup_events, date_picker_range,
-        date_picker_range_refocus;
+        date_picker_range_refocus, date_entry_reanchor;
     cui_time_state time_state;
     cui_time time;
     cui_color_state color_state;
     cui_color color;
     cui_bridge_date_presentation_v1 *date_presentation;
     bridge_date_actions *date_actions;
+    bridge_date_entry *date_entry;
     cui_date_selection date_selection;
     cui_calendar_state calendar_state;
     cui_date_picker_state date_picker_state;
@@ -271,6 +273,7 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
+    cui_platform edit_clipboard;
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */

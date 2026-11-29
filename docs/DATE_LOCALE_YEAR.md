@@ -90,8 +90,7 @@ Use `cui_bridge_set_design_size` for the DatePicker trigger and
 `CUI_BRIDGE_DATE_PRESENTATION_MINIMAL_V1` uses ghost paint.
 `CUI_BRIDGE_DATE_PRESENTATION_HIDE_FOCUS_RING_V1` changes ring visibility and
 keeps keyboard focus. Calendar accepts the locale only. Custom locale tables
-and numeric entry use immediate C. The language builders expose typed single
-dates.
+use immediate C. The language builders expose typed single dates.
 
 ```sh
 cmake --build build --target bridge_date_picker_popup_example
@@ -158,6 +157,53 @@ the last value transition's Enter metadata. The payload is copyable and its end
 date is zero. Handler and userdata are borrowed during submission. Use either
 the handler or `changed` for each application side effect. The general [date
 observer lifetime rules](PICKER_EVENTS.md) apply.
+
+## Pair a retained DatePicker with a text field
+
+Enable the field on a mounted `CUI_BRIDGE_DATE_PICKER`. It appears above the
+Calendar trigger and follows its width, shared size and built-in numeric locale.
+The trigger can use its own display pattern.
+
+```c
+const cui_bridge_date_picker_entry_config_v1 field = {
+    .struct_size = sizeof field,
+    .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1,
+    .name = "Travel dates",
+    .name_length = sizeof "Travel dates" - 1
+};
+cui_bridge_status status = cui_bridge_date_picker_set_entry_v1(app, picker, &field);
+```
+
+Press Enter to apply a valid date. In range mode, enter two dates separated by
+` .. ` and press Enter to commit both endpoints together. For German formatting,
+try `18.02.1980 .. 29.02.1980`. An invalid, incomplete or reversed range keeps
+the committed endpoints and displays guidance beside the draft. Set
+`invalid_message` and `invalid_message_length` to localize that feedback.
+Both configuration strings are copied and accept up to 191 UTF-8 bytes.
+
+The field uses the same event queue as Calendar, presets and Clear. An
+accepted edit that changes the value emits one DATE or DATE_RANGE change
+with the picker handle and ISO text. A popup edge, when enabled and present,
+follows that change. Typing and rejected or same-value submissions stay
+silent. SDL supplies clipboard shortcuts through the normal Input editor.
+
+Calendar and text entry share the same selection. Committing text recenters
+Calendar. Picking a date, clearing it or assigning new dates refreshes the
+field from the committed selection on its next submission. Changing the
+numeric locale, changing modes or replacing the configuration discards the
+old draft. Pass `NULL` to remove the field. The latest field rectangle is
+available from `cui_bridge_date_picker_entry_bounds_v1`.
+`cui_bridge_node_bounds` still reports the trigger.
+
+```sh
+cmake --build build --target bridge_date_picker_popup_example
+./build/bridge_date_picker_popup_example --range --de --actions --entry
+# Launch a native window with an SDL-enabled bridge.
+./build/bridge_date_picker_popup_example --range --de --actions --entry /path/to/font.ttf
+```
+
+Omit `--range` for a single date. This configuration is available in retained C.
+[Appointment example](../bindings/bridge/examples/date_picker_popup.c) · [Typed notifications](BRIDGE_VALUE_NOTIFICATIONS.md#pick-a-date-range-in-retained-c)
 
 ## Let users type a date range
 

@@ -49,12 +49,16 @@ static void describe(cui_bridge_app *app, cui_id trigger, const char *name,
     assert(text_is(item->name, name) && text_is(item->details.description, description));
 }
 
-static void click(cui_bridge_app *app, cui_id id) {
+static void queue_click(cui_bridge_app *app, cui_id id) {
     cui_rect r = cui_bounds(app->ui, id);
     assert(r.w > 0 && r.h > 0);
     float x = r.x + r.w / 2, y = r.y + r.h / 2;
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
     assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+}
+
+static void click(cui_bridge_app *app, cui_id id) {
+    queue_click(app, id);
     assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
 }
 
@@ -63,8 +67,10 @@ static void no_event(cui_bridge_app *app) {
     char text[32];
     uint32_t required;
     assert(cui_bridge_poll_value_notification_v1(
-               app, sizeof event, CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1, &event,
-               text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+               app, sizeof event,
+               CUI_BRIDGE_VALUE_DATE_V1 | CUI_BRIDGE_VALUE_DATE_RANGE_V1 |
+                   CUI_BRIDGE_VALUE_DATE_PICKER_POPUP_V1,
+               &event, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
 }
 
 static void presentation(cui_bridge_app *app, cui_bridge_node picker, cui_bridge_node calendar) {
@@ -340,6 +346,168 @@ static void picker_actions(cui_bridge_app *app, cui_bridge_node picker) {
            !cleared.start.year && !cleared.end.year);
 }
 
+static bool draft_is(cui_bridge_app *app, cui_id id, const char *expected) {
+    const cui_semantic *item = semantic(app, id);
+    const cui_semantic *list = cui_semantics(app->ui, NULL);
+    return text_is(cui_semantic_text_value_v1(app->ui, (size_t)(item - list)), expected);
+}
+
+static void queue_draft(cui_bridge_app *app, const char *text) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, text) == CUI_BRIDGE_OK);
+}
+
+static void queue_enter(cui_bridge_app *app) {
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+}
+
+static void picker_entry(cui_bridge_app *app, cui_bridge_node picker) {
+    assert(cui_bridge_date_picker_set_range_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_date(app, picker, (cui_bridge_date){2024, 3, 19}) == CUI_BRIDGE_OK);
+    const cui_bridge_date_presentation_v1 display = {.struct_size = sizeof display,
+                                                     .schema_version =
+                                                         CUI_BRIDGE_DATE_PRESENTATION_VERSION_V1,
+                                                     .locale = CUI_BRIDGE_DATE_LOCALE_DE_V1,
+                                                     .pattern = "%d %B %Y",
+                                                     .pattern_length = sizeof "%d %B %Y" - 1};
+    assert(cui_bridge_set_date_presentation_v1(app, picker, &display) == CUI_BRIDGE_OK);
+    cui_bridge_date_picker_entry_config_v1 config = {
+        .struct_size = sizeof config,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ENTRY_VERSION_V1,
+        .name = "Reisedatum",
+        .name_length = sizeof "Reisedatum" - 1,
+        .invalid_message = "Datum prüfen",
+        .invalid_message_length = sizeof "Datum prüfen" - 1};
+    const cui_id trigger = app->nodes[picker.slot].id;
+    cui_bridge_rect entry_bounds, trigger_bounds;
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, picker, &entry_bounds) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_date_picker_set_entry_v1(app, picker, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, picker, &entry_bounds) ==
+           CUI_BRIDGE_INVALID_STATE);
+    config.name[0] = 0;
+    assert(cui_bridge_date_picker_set_entry_v1(app, picker, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_id entry = bridge_date_entry_id(&app->nodes[picker.slot]);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, picker, &entry_bounds) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, picker, &trigger_bounds) == CUI_BRIDGE_OK);
+    assert(entry_bounds.y + entry_bounds.height <= trigger_bounds.y &&
+           entry_bounds.width == trigger_bounds.width);
+    assert(text_is(semantic(app, entry)->name, "Reisedatum") && draft_is(app, entry, "19.03.2024"));
+    describe(app, trigger, "Travel dates", "19 März 2024");
+    click(app, entry);
+    assert(cui_focused(app->ui) == entry);
+    cui_text_input_state input;
+    assert(cui_get_text_input_config(app->ui, &input) && input.owner == entry);
+    queue_draft(app, "31.02.2024");
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(draft_is(app, entry, "31.02.2024") && !semantic(app, entry)->details.invalid);
+    no_event(app);
+    queue_enter(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(draft_is(app, entry, "31.02.2024") && semantic(app, entry)->details.invalid &&
+           text_is(semantic(app, entry)->details.description, "Datum prüfen"));
+    cui_bridge_date date;
+    assert(cui_bridge_get_date(app, picker, &date) == CUI_BRIDGE_OK && date.day == 19);
+    no_event(app);
+
+    queue_draft(app, "29.02.1980");
+    queue_enter(app);
+    queue_click(app, trigger);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE, "1980-02-29");
+    assert(change.kind == CUI_BRIDGE_NOTIFY_CHANGE && change.payload.date.year == 1980);
+    assert(change.frame_sequence == popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                                                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1));
+    const cui_id calendar = cui_date_picker_calendar_id(trigger);
+    assert(cui_bounds(app->ui, cui_calendar_day_id(calendar, (cui_date){1980, 2, 29})).w > 0);
+    assert(!cui_get_text_input_config(app->ui, &input));
+    click(app, entry);
+    popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_OUTSIDE_PRESS_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(cui_focused(app->ui) != entry);
+    no_event(app);
+
+    click(app, entry);
+    queue_draft(app, "03.03.1980");
+    const cui_bridge_date_range_v1 before = {.start = {1980, 2, 25}, .end = {1980, 2, 28}};
+    assert(cui_bridge_date_picker_set_range_v1(app, picker, &before) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    const cui_id range_entry = bridge_date_entry_id(&app->nodes[picker.slot]);
+    assert(range_entry != entry && cui_bounds(app->ui, entry).w == 0);
+    assert(draft_is(app, range_entry, "25.02.1980 .. 28.02.1980"));
+    click(app, range_entry);
+    queue_draft(app, "04.03.1980 .. 02.03.1980");
+    queue_enter(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_date_range_v1 dates;
+    assert(cui_bridge_date_picker_get_range_v1(app, picker, &dates) == CUI_BRIDGE_OK &&
+           dates.start.day == 25 && dates.end.day == 28);
+    assert(semantic(app, range_entry)->details.invalid);
+    no_event(app);
+    queue_draft(app, "02.03.1980 .. 04.03.1980");
+    queue_enter(app);
+    queue_enter(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "1980-03-02 / 1980-03-04");
+    assert(change.payload.date_range.start.day == 2 && change.payload.date_range.end.day == 4);
+    no_event(app);
+
+    assert(cui_bridge_set_disabled(app, picker, 1) == CUI_BRIDGE_OK);
+    queue_draft(app, "20.03.1980 .. 25.03.1980");
+    queue_enter(app);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(semantic(app, range_entry)->disabled &&
+           draft_is(app, range_entry, "02.03.1980 .. 04.03.1980"));
+    assert(!cui_get_text_input_config(app->ui, &input));
+    no_event(app);
+    assert(cui_bridge_set_disabled(app, picker, 0) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_date_picker_set_range_v1(app, picker, &before) == CUI_BRIDGE_OK);
+    const cui_bridge_date_picker_actions_config_v1 actions = {
+        .struct_size = sizeof actions,
+        .schema_version = CUI_BRIDGE_DATE_PICKER_ACTIONS_VERSION_V1,
+        .cleanable = 1,
+        .preset_count = 1};
+    const cui_bridge_date_picker_preset_v1 preset = {
+        .dates = {.start = {1980, 3, 20}, .end = {1980, 3, 25}},
+        .label_length = sizeof "Spring trip" - 1,
+        .label = "Spring trip"};
+    assert(cui_bridge_date_picker_set_actions_v1(app, picker, &actions, &preset) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(draft_is(app, range_entry, "25.02.1980 .. 28.02.1980"));
+    no_event(app);
+    const bridge_date_actions *owned = app->nodes[picker.slot].date_actions;
+    click(app, trigger);
+    popup_notice(app, true, CUI_BRIDGE_DATE_PICKER_POPUP_TRIGGER_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    click(app, owned->presets[0].id);
+    action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "1980-03-20 / 1980-03-25");
+    popup_notice(app, false, CUI_BRIDGE_DATE_PICKER_POPUP_PRESET_V1,
+                 CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(draft_is(app, range_entry, "20.03.1980 .. 25.03.1980"));
+    click(app, owned->clear_id);
+    change = action_notice(app, CUI_BRIDGE_PAYLOAD_DATE_RANGE, "");
+    assert(!change.payload.date_range.start.year && !change.payload.date_range.end.year);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(draft_is(app, range_entry, ""));
+    no_event(app);
+
+    click(app, range_entry);
+    queue_draft(app, "22.04.1980 .. 23.04.1980");
+    queue_enter(app);
+    assert(cui_bridge_date_picker_set_entry_v1(app, picker, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, range_entry).w == 0 && cui_focused(app->ui) != range_entry);
+    assert(cui_bridge_date_picker_entry_bounds_v1(app, picker, &entry_bounds) ==
+           CUI_BRIDGE_INVALID_STATE);
+    no_event(app);
+}
+
 int main(void) {
     cui_bridge_options options = {.struct_size = sizeof options,
                                   .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -359,6 +527,7 @@ int main(void) {
     presentation(app, picker, calendar);
     historic_popup(app, picker);
     picker_actions(app, picker);
+    picker_entry(app, picker);
     cui_bridge_date_presentation_v1 display = {
         .struct_size = sizeof display, .schema_version = 1, .locale = CUI_BRIDGE_DATE_LOCALE_JA_V1};
     assert(cui_bridge_set_date_presentation_v1(app, picker, &display) == CUI_BRIDGE_OK);

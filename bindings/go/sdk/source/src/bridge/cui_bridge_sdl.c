@@ -79,6 +79,7 @@ cui_bridge_status cui_bridge_native_create(cui_bridge_app *app, const char *titl
         (cui_sdl3_window_options){.initially_hidden = initially_hidden});
     if (!native->host)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    app->edit_clipboard = cui_sdl3_clipboard_interface(native->host);
     if (bridge_set_font_placeholders(native, false))
         app->set_font_placeholders = bridge_set_font_placeholders;
     config->measure = cui_font_measure;
@@ -101,6 +102,7 @@ void cui_bridge_native_destroy(cui_bridge_app *app) {
     cui_font_close(native->font);
     free(native);
     app->native = NULL;
+    app->edit_clipboard = (cui_platform){0};
 }
 cui_bridge_status cui_bridge_native_poll(cui_bridge_app *app) {
     bridge_native *native = app->native;
@@ -140,20 +142,14 @@ cui_bridge_status cui_bridge_native_set_font_fallbacks(cui_bridge_app *app,
                                                                    : CUI_BRIDGE_CORE_ERROR;
 }
 cui_bridge_status cui_bridge_native_clipboard_set(cui_bridge_app *app, cui_str text) {
-    bridge_native *native = app->native;
-    if (!native || !native->host)
-        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-    cui_platform platform = cui_sdl3_clipboard_interface(native->host);
+    cui_platform platform = app->edit_clipboard;
     if (!(platform.capabilities & CUI_PLATFORM_CLIPBOARD) || !platform.clipboard_set)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     return platform.clipboard_set(platform.user, text) ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
 }
 cui_bridge_status cui_bridge_native_clipboard_get(cui_bridge_app *app, char *out, uint32_t capacity,
                                                   uint32_t *length) {
-    bridge_native *native = app->native;
-    if (!native || !native->host)
-        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
-    cui_platform platform = cui_sdl3_clipboard_interface(native->host);
+    cui_platform platform = app->edit_clipboard;
     if (!(platform.capabilities & CUI_PLATFORM_CLIPBOARD) || !platform.clipboard_get)
         return CUI_BRIDGE_BACKEND_UNAVAILABLE;
     cui_str text = platform.clipboard_get(platform.user);

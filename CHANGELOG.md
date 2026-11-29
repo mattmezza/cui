@@ -38,6 +38,9 @@
 - Retained C DatePicker can copy single-date and range presets and opt into
   Clear and scoped Delete. Clearing keeps the mode, and date changes precede
   optional PRESET or CLEAR popup notifications.
+- Retained C DatePicker can pair its trigger with a localized text field.
+  Enter commits a date or both endpoints of a range through the same typed
+  change queue as Calendar selection.
 
 - Retained C Dialog and AlertDialog support copied panel and slot styling and
   conditional POPUP shadow layers. The workspace settings example builds and

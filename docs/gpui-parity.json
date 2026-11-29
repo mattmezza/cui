@@ -5352,6 +5352,17 @@
           "scope": "Headless bridge tests cover empty, partial and complete ranges, range ordering, copied notifications, legacy projection, popup lifecycle and dismissal. C example has a runnable range mode. Retained DateTime, foreign range builders and hardware acceptance remain open."
         },
         {
+          "name": "retained C DatePicker localized numeric entry",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_date_presentation.c",
+            "bindings/bridge/tests/test_bridge_components.c",
+            "bindings/bridge/examples/date_picker_popup.c",
+            "docs/DATE_LOCALE_YEAR.md"
+          ],
+          "scope": "Headless C covers localized single and atomic range typing, invalid draft retention, disabled and removed fields, Calendar recentering and value-before-popup order. Private SDL checks cover copy and paste. Foreign builders and embedded popup editing remain open."
+        },
+        {
           "name": "retained C DatePicker presets, Clear and Delete",
           "status": "tested",
           "evidence": [

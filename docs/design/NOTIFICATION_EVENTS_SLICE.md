@@ -61,11 +61,59 @@ system-only exclusion, caller-owned copy, omission, inert clock completion,
 Root scheduling and error handling. Test that the gallery reports completed
 close only after exit, including a real accessible Close control.
 
-## Separate activation follow-up
+## Second slice: admitted activations
 
-Audit card-body activation and the built-in action/Close controls under the
-existing input routing. Add copied admitted activation metadata at the
-actual legacy dispatch sites only after deciding how to preserve each site's
-existing coalescing. Keep origin-free clock completion separate. Custom child
-controls continue to own their events. OS request transport and native response
-metadata need a separate host contract.
+| Existing input | Existing reduction and callback order |
+| --- | --- |
+| Built-in action button | One bool per button submission. The original callback receives the logical notification ID once even if several input activations reach the button. Action stays independent of card dismissal. |
+| Interactive card | Card admission is checked before content. After content and Close are submitted, the card dismisses once and then calls the legacy click hook. The legacy hook's presence still controls whether the card is exposed as a Button. |
+| Built-in Close | Shares one dismissal operation with card activation. Has no synchronous legacy activation hook. An in-app close may finish later. |
+| System response | An exact live registry entry triggers the host activation callback, retraction/dismissal, then the legacy click hook. The host callback supplies no input index, modality or native window confirmation. |
+| Custom Body/Actions | Child controls own their events. The manager cannot know their commands. |
+| Middle-button shortcut | The existing geometry-based shortcut uses raw pointer input and an independent capture state. It is not a semantic activation and continues to affect only dismissal and the completed-close lifecycle. |
+
+Add borrowed C activation and close handlers to the same observed Styled
+and Root operation. Keep both close-only entry points and existing public
+struct layouts. Maintain the existing Button admission and behavior even when
+handlers are absent. For card, action and Close, emit one typed ACTIVATE
+per activated control per submission. Use the stack ID as metadata target,
+the exact two-word notification ID and the actual built-in control ID as
+trigger. Copy evidence immediately after current semantic admission, before
+legacy/custom callbacks can mutate focus or cancel input. The record does not
+alter event consumption, default prevention or the choice to dismiss.
+
+With one admitted activation, copy its Core snapshot. For a batch report the
+count and completion frame. A batch has no single event index, input source
+or snapshot. Do not invent an index or infer chronology across controls.
+Run the action observer after its legacy callback. Run the card observer
+after the existing dismiss-and-click sequence, then the Close observer when
+both controls were activated in the same submission. A Close activation
+does not report completion, which still comes from the advance loop.
+Inert, hidden, disabled, omitted and cancelled semantic controls do not
+produce admitted activations. Installing an observer alone does not turn a
+passive card into a button.
+
+Expose a separate observed system-response entry point using the same
+typed record, with SYSTEM origin, one accepted host response, no trigger
+and no frame or input source. Emit after legacy activation, dismissal and
+click. Unknown or aged-out system IDs are silent. OS transport remains
+host-owned. Retained bridges keep their existing queued events.
+
+Deliver synchronously with the same borrowed handler and record contract as
+the completed-close observer. A record can be copied by assignment. Use one
+callback or result path per side effect. Callbacks can run the same supported
+legacy model operations, including action dismissal. Queue structural writes
+during Styled/Root until frame end. Teardown and recursive submission remain
+outside the dispatch contract.
+
+Wrapping button descriptors in a new input dispatcher would reorder legacy
+handlers. Per-event new callbacks would make a normal coalesced command appear
+to run more than once. A unified replay after frame end would lose the supported
+synchronous action policy. Reuse the existing reduction sites and report their
+admitted evidence instead.
+
+Verify both layouts, coalescing, phase order and action-driven dismissal,
+including pointer, keyboard, accessibility, inert, cancelled and omitted
+submission. Cover mixed exact and aggregate metadata, late completed close,
+Root forwarding and valid versus unknown system response. Use the live
+gallery to exercise the same C observer and verify the timing in Chromium.

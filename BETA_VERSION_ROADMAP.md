@@ -181,6 +181,9 @@ subsets keep their compatibility checks and documented limitations.
    Immediate C TextView observes links with input evidence and clears cancelled
    secondary presses. The gallery demonstrates all four activation routes.
    [TextView events](docs/TEXT_VIEW.md#observe-link-activations)
+   Questionnaire already has a persistent C observer with frozen answer and
+   submission payloads. Input origin remains unknown at the Base callback.
+   [Questionnaire observer](docs/QUESTIONNAIRE_OBSERVER.md)
    Joined Button groups have typed changes in
    all five bindings. Immediate C and the WASM gallery support shared Button
    paint phases for joined segments. Retained C copies the same phases for

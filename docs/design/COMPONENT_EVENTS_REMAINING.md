@@ -80,7 +80,7 @@ full-family verification. Each family links its authoritative public header.
 | [Input Group](../../include/cui/cui_form.h) | A | [INPUT_GROUP_EVENTS](../INPUT_GROUP_EVENTS.md): Addon activations plus nested Input changes/submits; custom children remain independent. |
 | [NumberInput](../../include/cui/cui_numeric.h) | A | [NUMBER_EVENTS](../NUMBER_EVENTS.md): Aggregate exact-double applied change; draft revisions distinct, no inferred commit. |
 | [OtpInput](../../include/cui/cui_otp.h) | A | [OTP_EVENTS](../OTP_EVENTS.md): Aggregate final borrowed text and operation/completion counts; masked redaction, no submit claim. |
-| [Questionnaire](../../include/cui/cui_questionnaire.h) | T | Legacy retained kind/index callbacks remain synchronous and observe live model mutations; they do not carry copied names/answers/submissions. Pure [copy-out snapshots](../QUESTIONNAIRE_SNAPSHOTS.md) are implemented separately. [Typed observation proposal](QUESTIONNAIRE_EVENTS_CONTRACT.md) is design-only and awaits a public-state ABI decision; validators are policy, errors borrowed until next validation. |
+| [Questionnaire](../../include/cui/cui_questionnaire.h) | A | [Persistent C observer](../QUESTIONNAIRE_OBSERVER.md) freezes bounded names, answers and Completed/Submit before the synchronous legacy callbacks. The state pointer extension requires a matching-header/library rebuild. Attached handler and caller-owned arenas stay alive until detach and in-flight returns. Base input origin is UNKNOWN. Validators and [copy-out snapshots](../QUESTIONNAIRE_SNAPSHOTS.md) keep their independent contracts. |
 | [Select](../../include/cui/cui_choice.h) | A | [SELECT_EVENTS](../SELECT_EVENTS.md): Per-transition selection. Enabled options in the prior open popup admit targeted accessibility FOCUS and ACTIVATE with actual frame/index evidence. A full activation snapshot remains unavailable at this reducer seam. |
 | [Slider](../../include/cui/cui_components.h) | A | [STYLED_SLIDER_EVENTS](../STYLED_SLIDER_EVENTS.md): Controlled double Base/Styled BEGIN/UPDATE/COMMIT/CANCEL; legacy float path stays separate. |
 | [Speech](../../include/cui/cui_speech.h) | T | Typed bounded provider reports delivered by owner-thread pump only; generation/session checks and pump lifetime cannot become immediate handlers. |
@@ -124,7 +124,7 @@ HoverCard and Tooltip now have final open-model observers. Focus Trap bracketing
 The earlier follow-up plan has landed for Command forwarding, Scrollable,
 HoverCard/Tooltip, VirtualList and MessageScroller. TitleBar and Focus Trap
 retain the documented host and composition exceptions. Current classification
-is A49, N18, H8, T3, G0 across exactly 78 families. This is a
+is A50, N18, H8, T2, G0 across exactly 78 families. This is a
 **disposition count**, not uniform event semantics or complete family parity.
 
 Further work must target demonstrated application needs rather than repeat those

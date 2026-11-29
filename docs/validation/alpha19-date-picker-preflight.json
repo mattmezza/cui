@@ -1,0 +1,89 @@
+{
+  "tag": "v0.1.0-alpha.19",
+  "source_revision": "80561e962e292218672a15d97e526abb8acbfa3e",
+  "status": "local C and default WASM preflight",
+  "published": false,
+  "earlier_candidate_evidence": "alpha19-preflight.json",
+  "component_manifest": {
+    "families": 78,
+    "families_with_tested_subsets": 78,
+    "fully_verified_families": 0
+  },
+  "linux": {
+    "architecture": "x86_64",
+    "build": "GCC 16.2.1 with warnings as errors, SDL3, text shaping and AccessKit enabled",
+    "command": "python scripts/test_local.py --build-dir build",
+    "full_run": {
+      "passed": 795,
+      "failed": 2,
+      "skipped": 3,
+      "elapsed_seconds": 493.81
+    },
+    "native_accessibility": {
+      "checks": [
+        "bridge_accessibility_native",
+        "accessibility_native"
+      ],
+      "initial_failure": "A long disk-backed TMPDIR extended XDG_RUNTIME_DIR past the private AT-SPI bus socket path limit.",
+      "same_revision_retry": "Both passed with TMPDIR=/tmp and the same compiled test binaries.",
+      "fixed_runner_retry": "Both passed with the original long TMPDIR after the runner started placing only the private XDG runtime directory under /tmp.",
+      "runner_fix_revision": "2de5575c39d534a19750814acb633ef5322c7f22"
+    },
+    "separate_fixture_passes": [
+      "text_density",
+      "typography_example_native"
+    ],
+    "fixture_not_run": "theme_registry_source needs the pinned upstream source fixture.",
+    "native_starter": "486 payload files verified. The archive matches the gallery download byte for byte. The extracted bundle built and rendered in private Xvfb.",
+    "installed_static_consumer": "All 132 installed public header hashes match the gallery index. The independent consumer passed starter interactions, a native SDL starter launch and the public legacy HoverCard example.",
+    "runner_regression_tests_passed": 6,
+    "updated_agent_skill_tests_passed": 20
+  },
+  "wasm": {
+    "build_profile": "web-default-icons",
+    "options": {
+      "CUI_ICON_ALL_ASSETS": false,
+      "CUI_GALLERY_REGEX": false,
+      "target": "wasm32-wasi",
+      "zig": "0.16.0"
+    },
+    "catalog_stories": 80,
+    "displayed_c_excerpts_compiled": 120,
+    "main_browser_check": "tests/web/test_browser.py reported success in headless Chromium.",
+    "focused_browser_checks": {
+      "tests/web/test_hover_card_release.py": "passed",
+      "tests/web/test_date_picker_presentation_gallery.py": "passed",
+      "tests/web/test_date_picker_actions_gallery.py": "passed",
+      "tests/web/test_date_time_picker_gallery.py": "passed",
+      "tests/web/test_date_locale_year.py": "passed",
+      "tests/web/test_developer_docs.py": "passed",
+      "tests/web/test_touch.py": "passed",
+      "tests/web/test_video_player_gallery.py": "passed"
+    },
+    "wasi_suites_passed": [
+      "picker",
+      "picker_events",
+      "date_picker_actions",
+      "date_time_picker_styled",
+      "hover_card_extended"
+    ],
+    "sha256": {
+      "gallery.wasm": "1f100f353fa500209f1b459f7c6460270569746581132635405c2ba4f63bc4d3",
+      "gallery.js": "995520e8a284341085ed1d53485fa2c484ec755f2879fc4db3287ff77ff9031b",
+      "gallery.css": "6548cd3d5d8f9166fd806a9ddc024abd614aaa4ddadedc81e564f02bf3d0d0cc"
+    }
+  },
+  "candidate_artifact_sha256": {
+    "cui-0.1.0-alpha.19-linux-x86_64-static.tar.gz": "2ba02d2eef94087b86fff5c9037dcde8b30530014198c8f710ce14271d96800f",
+    "cui-0.1.0-alpha.19-native-starter.tar.gz": "10bd6fe1c32ea844d7acb69c4517756c74488d4d505850d7b88fb906ee5e12f1",
+    "cui-0.1.0-alpha.19-source.tar.gz": "99d18c7966e78aaa686a93258c8ff829a3ff5cf96e49ce33f98290c60ed0f8ec"
+  },
+  "remaining_release_gates": [
+    "Run hosted CI and all Pages browser shards on the integrated source, including the regex-enabled deployment profile.",
+    "Stage the matching release assets for the existing language packages and verify the release and Pages deployment."
+  ],
+  "deferred_acceptance": [
+    "Physical Linux GPU, assistive technology, touch and IME acceptance.",
+    "Full macOS and Windows acceptance, broader binding coverage and package-registry publication."
+  ]
+}

@@ -255,6 +255,55 @@ python scripts/test_local.py --build-dir build -- -R '^bridge_tree_context_examp
 See the [native launch command](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests).
 The five language builders still use the authored hierarchy.
 
+## Select multiple rows
+
+Give an immediate Tree a caller-owned key buffer and a `cui_tree_selection`
+to let users select several rows. Initialize both once and reuse them across
+frames. This example starts with file key 12 selected.
+
+```c
+#include "cui/cui_tree_events.h"
+
+typedef struct {
+    cui_tree_state tree;
+    cui_id keys[32];
+    cui_tree_selection selection;
+} file_selection;
+
+bool init_file_selection(file_selection *files) {
+    files->tree = (cui_tree_state){0};
+    return cui_tree_selection_init(&files->selection, files->keys, 32) &&
+           cui_tree_selection_set(&files->selection, 12, true) == CUI_TREE_OK;
+}
+
+cui_tree_multi_result draw_file_selection(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_tree_model *model, file_selection *files) {
+    cui_tree_options options = {.width = 320, .height = 240, .row_height = 32};
+    return cui_tree_present_multi(ui, id, theme, model, &files->tree, &files->selection,
+                                  options, (cui_tree_presentation){0},
+                                  (cui_tree_multi_handler){0});
+}
+```
+
+Click or tap a row, press Space or Enter on the focused row, or invoke its
+accessibility action to toggle that key. Arrows and typeahead move focus.
+Expand and Collapse buttons still operate on branches. The styled Tree
+draws a checkbox inside each row. The checkbox shares the row's focus and
+action. Try **Select multiple** in the WASM gallery.
+
+The set keeps selected keys through filter changes, collapse and model
+replacement. It also retains temporarily absent or disabled keys. Inspect
+`selection.count` and the first `count` entries in `selection.keys` in
+ascending numeric order. Use `cui_tree_selection_set` to add or clear a
+key programmatically. The call is silent and reports capacity exhaustion
+if a new key cannot fit. Keep the buffer alive through submission and use
+the setter to maintain its ordering.
+
+For custom Base rendering, call `cui_tree_reduce_multi` then
+`cui_tree_submit_multi` and compose layout for the published rows.
+The retained C Tree and language builders currently offer single selection.
+[Typed membership callbacks](TREE_EVENTS.md#observe-selection-membership)
+
 ## Callback delivery
 
 Immediate C observers receive each applied change and row invocation during

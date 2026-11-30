@@ -6,32 +6,15 @@
 static cui_id cui_tree_style_id(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x18d9f87aab972b61) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
-static cui_tree_result
-cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
-                cui_tree_state *state, cui_id *selected, cui_tree_options options,
-                cui_tree_presentation presentation, cui_tree_interaction_handler handler,
-                cui_tree_event_result *out, cui_tree_interaction_result *interactions) {
-    if (!ui || !t || !state || !model || !selected ||
-        (presentation.content && !cui_frame_active(ui)))
-        return (cui_tree_result){.error = CUI_TREE_INVALID};
+static void cui_tree_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+                           cui_tree_state *state, const cui_id *selected,
+                           const cui_tree_selection *multiple, cui_tree_options options,
+                           cui_tree_presentation presentation) {
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
                     : 32;
     float height = isfinite(options.height) && options.height > 0 ? options.height : 240;
     float width = isfinite(options.width) && options.width > 0 ? options.width : 320;
-    cui_tree_result result;
-    if (interactions) {
-        *interactions =
-            cui_tree_reduce_interactions(ui, id, model, state, selected, options, handler);
-        result = interactions->events.result;
-        if (result.error != CUI_TREE_OK)
-            return result;
-    } else if (out) {
-        *out = cui_tree_reduce_events(ui, id, model, state, selected, options, handler.events);
-        result = out->result;
-    } else {
-        result = cui_tree_reduce(ui, id, model, state, selected, options);
-    }
     cui_tree_view view = cui_tree_viewport(model, state->scroll, height, row, options.overscan);
     cui_scroll_options bars =
         cui_scroll_resolve(t, (cui_scroll_options){.vertical = true,
@@ -53,14 +36,19 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
                             .border = t->border,
                             .border_width = 1,
                             .radius = t->radius});
-    cui_tree_submit(ui, id, model, state, *selected, options);
+    if (multiple)
+        cui_tree_submit_multi(ui, id, model, state, multiple, options);
+    else
+        cui_tree_submit(ui, id, model, state, *selected, options);
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
         if (!cui_tree_visible_node(model, p, &index) || !cui_tree_get_node(model, index, &node))
             continue;
         cui_id row_id = cui_tree_row_id(id, node.key);
-        bool disabled = options.disabled || node.disabled, active = *selected == node.key;
+        bool disabled = options.disabled || node.disabled;
+        bool active =
+            multiple ? cui_tree_selection_contains(multiple, node.key) : *selected == node.key;
         bool focused = cui_focused(ui) == row_id;
         bool branch = cui_tree_is_branch(model, index);
         bool expanded = cui_tree_effectively_expanded(model, index);
@@ -97,6 +85,32 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
                           (cui_box){.width = 20});
             cui_end_box(ui);
         }
+        if (multiple) {
+            float edge = fminf(16, fmaxf(1, row - 8));
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = 20,
+                                    .height = fmaxf(1, row - 8),
+                                    .align_x = CUI_ALIGN_CENTER,
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .inert = true});
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = edge,
+                                    .height = edge,
+                                    .align_x = CUI_ALIGN_CENTER,
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .border = color,
+                                    .border_width = 1,
+                                    .radius = fminf(4, edge / 2)});
+            if (active && edge > 4)
+                (void)cui_icon_named(ui, row_id ^ UINT64_C(0x947d98efc7354eab), t,
+                                     cui_string("check"),
+                                     (cui_icon_options){.size = CUI_ICON_CUSTOM,
+                                                        .custom_size = edge - 4,
+                                                        .custom_color = true,
+                                                        .color = color});
+            cui_end_box(ui);
+            cui_end_box(ui);
+        }
         if (presentation.content) {
             cui_tree_row_info info = {.node = node,
                                       .node_index = index,
@@ -127,6 +141,30 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
     cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
                                 (cui_size){width, view.total}, bars);
     cui_end_box(ui);
+}
+
+static cui_tree_result
+cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+                cui_tree_state *state, cui_id *selected, cui_tree_options options,
+                cui_tree_presentation presentation, cui_tree_interaction_handler handler,
+                cui_tree_event_result *out, cui_tree_interaction_result *interactions) {
+    if (!ui || !t || !state || !model || !selected ||
+        (presentation.content && !cui_frame_active(ui)))
+        return (cui_tree_result){.error = CUI_TREE_INVALID};
+    cui_tree_result result;
+    if (interactions) {
+        *interactions =
+            cui_tree_reduce_interactions(ui, id, model, state, selected, options, handler);
+        result = interactions->events.result;
+        if (result.error != CUI_TREE_OK)
+            return result;
+    } else if (out) {
+        *out = cui_tree_reduce_events(ui, id, model, state, selected, options, handler.events);
+        result = out->result;
+    } else {
+        result = cui_tree_reduce(ui, id, model, state, selected, options);
+    }
+    cui_tree_paint(ui, id, t, model, state, selected, NULL, options, presentation);
     return result;
 }
 
@@ -171,4 +209,19 @@ cui_tree_present_interactions(cui_context *ui, cui_id id, const cui_theme *theme
     out.events.result = cui_tree_common(ui, id, theme, model, state, selected, options,
                                         presentation, handler, NULL, &out);
     return out;
+}
+
+cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const cui_theme *theme,
+                                             cui_tree_model *model, cui_tree_state *state,
+                                             cui_tree_selection *selection,
+                                             cui_tree_options options,
+                                             cui_tree_presentation presentation,
+                                             cui_tree_multi_handler handler) {
+    if (!theme || (presentation.content && !cui_frame_active(ui)))
+        return (cui_tree_multi_result){.interactions.events.result.error = CUI_TREE_INVALID};
+    cui_tree_multi_result result =
+        cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
+    if (result.interactions.events.result.error == CUI_TREE_OK)
+        cui_tree_paint(ui, id, theme, model, state, NULL, selection, options, presentation);
+    return result;
 }

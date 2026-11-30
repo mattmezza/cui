@@ -424,6 +424,52 @@ def tree_filtering(audit, touch):
     assert docs.get_attribute('aria-expanded') == 'true'
 
 
+def tree_multi_selection(audit, touch):
+    page = audit.page
+    page.reload()
+    page.wait_for_function("Boolean(window.cuiGallery?.renderedComponent)")
+    audit.route('Tree')
+    mirror = page.locator('#accessible')
+    tree = mirror.get_by_role('tree')
+    assert tree.get_attribute('aria-multiselectable') != 'true'
+    press(audit, audit.target('Select multiple', 2), touch)
+    drawn_label(audit, '0 selected')
+    assert tree.get_attribute('aria-multiselectable') == 'true'
+    images = '''() => {
+        const e = cuiGallery.exports;
+        return Array.from({length:e.gallery_count()}, (_,i) => e.gallery_command(i,0))
+            .filter(type => type === 5).length;
+    }'''
+    initial_images = page.evaluate(images)
+    core = mirror.get_by_role('treeitem', name='core.c', exact=True)
+    base = mirror.get_by_role('treeitem', name='base.c', exact=True)
+    press(audit, audit.target('core.c', 23), touch)
+    drawn_label(audit, '1 selected')
+    press(audit, audit.target('base.c', 23), touch)
+    drawn_label(audit, '2 selected')
+    assert page.evaluate(images) == initial_images + 2
+    assert mirror.get_by_role('checkbox').count() == 1
+    assert core.get_attribute('aria-selected') == base.get_attribute('aria-selected') == 'true'
+
+    if not touch:
+        base.evaluate('e=>e.focus()')
+        base_index = audit.target('base.c', 23)['i']
+        core_index = audit.target('core.c', 23)['i']
+        focused = 'i=>cuiGallery.exports.gallery_semantic(i,7)===1'
+        page.wait_for_function(focused, arg=base_index)
+        page.keyboard.press('ArrowUp')
+        page.wait_for_function(focused, arg=core_index)
+        assert core.get_attribute('aria-selected') == base.get_attribute('aria-selected') == 'true'
+        page.keyboard.press('Space')
+        drawn_label(audit, '1 selected')
+        assert core.get_attribute('aria-selected') == 'false'
+
+    base.evaluate('e=>e.click()')
+    drawn_label(audit, '1 selected' if touch else '0 selected')
+    assert base.get_attribute('aria-selected') == 'false'
+    compile_usage(page.locator('#snippet').text_content())
+
+
 def data_table_accessibility(audit):
     audit.route('DataTable')
     audit.configure('table-mode', 1)  # Composed table with group and row headers.
@@ -525,6 +571,10 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree search, stable selection and saved expansion touch={touch}', flush=True)
+                    tree_multi_selection(audit, touch)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree keyed multi-selection and copyable C touch={touch}', flush=True)
                     audit.page.context.close()
                 browser.close()
         finally:

@@ -3385,6 +3385,8 @@ static void table_loading(cui_context *context, const cui_theme *theme, void *us
 }
 static cui_tree_model *tree;
 static cui_tree_state tree_state;
+static cui_tree_selection tree_selection;
+static bool tree_select_multiple;
 static char tree_filter_buffer[CUI_TREE_FILTER_MAX_BYTES + 1];
 static cui_edit *tree_filter_edit;
 static cui_input_state tree_filter_input;
@@ -3407,6 +3409,7 @@ static const cui_tree_node tree_nodes[] = {
     {.key = 13, .label = CUI_STR("Renderers.md"), .depth = 2},
     {.key = 14, .label = CUI_STR("Release notes.md"), .depth = 2},
 };
+static cui_id tree_selection_keys[sizeof tree_nodes / sizeof *tree_nodes];
 static bool tree_expanded[sizeof tree_nodes / sizeof *tree_nodes] = {true, true};
 static const cui_tree_branch_state tree_unloaded[TREE_INITIAL_NODES] = {
     [TREE_DOCS_INDEX] = CUI_TREE_BRANCH_UNLOADED};
@@ -3878,6 +3881,7 @@ int gallery_init(void) {
                                                          .history_bytes = 1024,
                                                          .max_history_steps = 16});
     if (!tree || !tree_filter_edit ||
+        !cui_tree_selection_init(&tree_selection, tree_selection_keys, tree_count) ||
         cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, tree_unloaded,
                                   TREE_INITIAL_NODES) != CUI_TREE_OK)
         return 0;
@@ -7795,15 +7799,30 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             (void)cui_tree_set_filter(tree, cui_edit_get_text(tree_filter_edit));
             cui_invalidate(ui);
         }
-        cui_tree_interaction_result result = cui_tree_present_interactions(
-            ui, id, &t, tree, &tree_state, &tree_selected,
-            (cui_tree_options){.disabled = disabled,
-                               .width = width - 48,
-                               .height = 192,
-                               .row_height = 32,
-                               .dt = host_dt},
-            (cui_tree_presentation){.content = gallery_tree_file, .user = tree},
-            (cui_tree_interaction_handler){.events.on_expansion_change = gallery_tree_expansion});
+        cui_checkbox(ui, cui_id_from(ui, "tree-multi-selection"), &t, cui_string("Select multiple"),
+                     &tree_select_multiple, disabled);
+        cui_tree_options options = {.disabled = disabled,
+                                    .width = width - 48,
+                                    .height = 192,
+                                    .row_height = 32,
+                                    .dt = host_dt};
+        cui_tree_presentation presentation = {.content = gallery_tree_file, .user = tree};
+        cui_tree_interaction_result result;
+        if (tree_select_multiple) {
+            result = cui_tree_present_multi(
+                         ui, id, &t, tree, &tree_state, &tree_selection, options, presentation,
+                         (cui_tree_multi_handler){.on_expansion_change = gallery_tree_expansion})
+                         .interactions;
+            static char selection_status[32];
+            snprintf(selection_status, sizeof selection_status, "%zu selected",
+                     tree_selection.count);
+            cui_label(ui, &t, cui_string(selection_status));
+        } else {
+            result = cui_tree_present_interactions(
+                ui, id, &t, tree, &tree_state, &tree_selected, options, presentation,
+                (cui_tree_interaction_handler){.events.on_expansion_change =
+                                                   gallery_tree_expansion});
+        }
         next_wake = tree_docs_due;
         if (result.context_count) {
             tree_context_node = result.last_context.node_key;
@@ -7815,14 +7834,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (!has_rows)
             cui_label(ui, &t, cui_string("No matching files."));
         if (cui_button(ui, actions, &t, cui_string("File actions"), disabled || !has_rows)) {
-            tree_context_node = tree_selected ? tree_selected : tree_state.cursor;
+            tree_context_node =
+                !tree_select_multiple && tree_selected ? tree_selected : tree_state.cursor;
             cui_context_menu_open(ui, &context_menu, actions, cui_bounds(ui, actions));
         }
         if (context_menu.overlay.open) {
             cui_id inspect = cui_id_from(ui, "tree-inspect"),
                    select = cui_id_from(ui, "tree-select");
-            const cui_menu_entry entries[] = {{.id = inspect, .label = cui_string("Inspect entry")},
-                                              {.id = select, .label = cui_string("Select entry")}};
+            const cui_menu_entry entries[] = {
+                {.id = inspect, .label = cui_string("Inspect entry")},
+                {.id = select,
+                 .label = cui_string(tree_select_multiple ? "Toggle selection" : "Select entry")}};
             cui_id action = 0;
             cui_id row = cui_tree_row_id(id, tree_context_node);
             cui_str name = cui_string("File actions menu");
@@ -7830,8 +7852,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                    host_dt, false)) {
                 if (action == inspect)
                     tree_inspected = tree_context_node;
-                else if (action == select)
-                    tree_selected = tree_context_node;
+                else if (action == select) {
+                    if (tree_select_multiple) {
+                        bool was_selected =
+                            cui_tree_selection_contains(&tree_selection, tree_context_node);
+                        (void)cui_tree_selection_set(&tree_selection, tree_context_node,
+                                                     !was_selected);
+                    } else {
+                        tree_selected = tree_context_node;
+                    }
+                }
                 cui_invalidate(ui);
             }
             cui_menu_popup_paint(ui, &t, name, entries, 2, &context_menu, context_menu.anchor,

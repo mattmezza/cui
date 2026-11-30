@@ -154,3 +154,27 @@ Move, rename, context-menu, async-load and rejectable expansion are separate
 owner operations. The C bridge and language builders report net changes.
 Immediate C exposes per-transition callbacks. Retained C can opt into
 queued row activation. [Retained activation](BRIDGE_VALUE_NOTIFICATIONS.md#tree-row-activation)
+
+## Observe selection membership
+
+Pass `cui_tree_multi_handler.on_membership_change` to
+`cui_tree_reduce_multi` or `cui_tree_present_multi`. The callback sees the
+committed key, current source index, previous membership, new membership
+and available input evidence. It runs after the set is updated and before
+`on_activate` for the same row invocation. Copy the pointer-free record
+during the callback if you need it later. Callbacks borrow userdata for
+submission. Defer changes to the active model, selection or backing array
+until after the outer call, and defer teardown until rendering is complete.
+
+`membership_changes` counts applied transitions whether or not you use a
+callback. Two invocations that restore the initial state count as two
+transitions. The single-key selection fields under `interactions.events`
+remain zero. When the bounded set is full, an insertion leaves the set
+unchanged, reports `selection_capacity_reached` and still yields the row
+invocation. Neither the return value nor a programmatic change replays a
+callback. Choose one path for each application side effect.
+
+Accessibility Focus moves focus. Activate on a published row toggles
+membership. Branch activation and context requests keep their own events.
+The gallery exposes the multiselectable Tree and selected row states.
+[Set ownership and example](TREE.md#select-multiple-rows)

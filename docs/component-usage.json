@@ -2895,6 +2895,12 @@
         "cui_tree_present_events",
         "cui_tree_reduce_interactions",
         "cui_tree_present_interactions",
+        "cui_tree_selection_init",
+        "cui_tree_selection_contains",
+        "cui_tree_selection_set",
+        "cui_tree_reduce_multi",
+        "cui_tree_submit_multi",
+        "cui_tree_present_multi",
         "cui_bridge_tree_set_row_activation_v1",
         "cui_bridge_tree_set_context_requests_v1",
         "cui_bridge_tree_set_filter_v1",
@@ -2911,12 +2917,15 @@
         "cui_tree_row_info",
         "cui_tree_interaction_result",
         "cui_tree_context_request",
+        "cui_tree_selection",
+        "cui_tree_membership_change",
+        "cui_tree_multi_result",
         "cui_bridge_tree_notice_v1",
         "cui_bridge_tree_activation_notice_v1"
       ],
-      "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.",
-      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Retained C can also opt into queued Item context requests. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.",
-      "usage": "Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item. Tap a row or chevron to select or expand, and drag to pan an overflowing Tree. Use cui_tree_rebuild_branches for unloaded folders and busy feedback. Retained C configures branch state and appends logical children between steps. Use cui_tree_set_filter for temporary label search in immediate C or cui_bridge_tree_set_filter_v1 between retained steps.",
+      "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild. Multi-selection uses a caller-owned set and key buffer.",
+      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Retained C can also opt into queued Item context requests. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available. Multi-selection emits synchronous committed membership deltas before activation and keeps navigation separate from membership.",
+      "usage": "Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item. Tap a row or chevron to select or expand, and drag to pan an overflowing Tree. Use cui_tree_rebuild_branches for unloaded folders and busy feedback. Retained C configures branch state and appends logical children between steps. Use cui_tree_set_filter for temporary label search in immediate C or cui_bridge_tree_set_filter_v1 between retained steps. For multiple selection in immediate C, initialize caller-owned key storage and use cui_tree_present_multi.",
       "docs": [
         "docs/TREE.md",
         "docs/TREE_EVENTS.md",
@@ -2927,7 +2936,8 @@
         "on_expansion_change",
         "on_activate",
         "cui_tree_row_content_fn",
-        "on_context_request"
+        "on_context_request",
+        "on_membership_change"
       ],
       "scope": "styled frame component",
       "name": "Tree",
@@ -2939,7 +2949,8 @@
       ],
       "handler_types": [
         "cui_tree_handler",
-        "cui_tree_interaction_handler"
+        "cui_tree_interaction_handler",
+        "cui_tree_multi_handler"
       ]
     },
     {

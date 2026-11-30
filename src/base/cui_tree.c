@@ -260,6 +260,56 @@ bool cui_tree_set_expanded(cui_tree_model *m, cui_id key, bool expanded) {
     return cui_tree_rebuild_branches(m, m->nodes, m->expanded, m->branches, m->count) ==
            CUI_TREE_OK;
 }
+static bool cui_tree_selection_valid(const cui_tree_selection *selection) {
+    return selection && (!selection->capacity || selection->keys) &&
+           selection->count <= selection->capacity &&
+           selection->capacity <= SIZE_MAX / sizeof *selection->keys;
+}
+bool cui_tree_selection_init(cui_tree_selection *selection, cui_id *keys, size_t capacity) {
+    cui_tree_selection empty = {.keys = keys, .capacity = capacity};
+    if (!selection || !cui_tree_selection_valid(&empty))
+        return false;
+    *selection = empty;
+    return true;
+}
+static size_t cui_tree_selection_position(const cui_tree_selection *selection, cui_id key) {
+    size_t lo = 0, hi = selection->count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (selection->keys[mid] < key)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+bool cui_tree_selection_contains(const cui_tree_selection *selection, cui_id key) {
+    if (!key || !cui_tree_selection_valid(selection))
+        return false;
+    size_t at = cui_tree_selection_position(selection, key);
+    return at < selection->count && selection->keys[at] == key;
+}
+cui_tree_error cui_tree_selection_set(cui_tree_selection *selection, cui_id key, bool selected) {
+    if (!key || !cui_tree_selection_valid(selection))
+        return CUI_TREE_INVALID;
+    size_t at = cui_tree_selection_position(selection, key);
+    bool previous = at < selection->count && selection->keys[at] == key;
+    if (previous == selected)
+        return CUI_TREE_OK;
+    if (selected) {
+        if (selection->count == selection->capacity)
+            return CUI_TREE_CAPACITY;
+        memmove(selection->keys + at + 1, selection->keys + at,
+                (selection->count - at) * sizeof *selection->keys);
+        selection->keys[at] = key;
+        ++selection->count;
+    } else {
+        --selection->count;
+        memmove(selection->keys + at, selection->keys + at + 1,
+                (selection->count - at) * sizeof *selection->keys);
+    }
+    return CUI_TREE_OK;
+}
 cui_tree_view cui_tree_viewport(const cui_tree_model *m, float scroll, float height, float row,
                                 size_t overscan) {
     cui_tree_view view = {0};
@@ -465,10 +515,33 @@ static void cui_tree_request_context(cui_context *ui, cui_id id, const cui_tree_
     if (handler.on_context_request)
         handler.on_context_request(handler.user, &request);
 }
+typedef struct {
+    cui_tree_selection *selection;
+    cui_tree_multi_result *result;
+    void (*on_membership_change)(void *, const cui_tree_membership_change *);
+    void *user;
+} cui_tree_multi_dispatch;
+
+static void cui_tree_change_membership(cui_tree_multi_dispatch *multi, cui_id key, size_t index,
+                                       const cui_component_event_metadata *evidence) {
+    bool previous = cui_tree_selection_contains(multi->selection, key);
+    cui_tree_error error = cui_tree_selection_set(multi->selection, key, !previous);
+    if (error != CUI_TREE_OK) {
+        multi->result->selection_capacity_reached |= error == CUI_TREE_CAPACITY;
+        return;
+    }
+    ++multi->result->membership_changes;
+    if (evidence && multi->on_membership_change) {
+        cui_tree_membership_change change = {*evidence, key, index, previous, !previous};
+        multi->on_membership_change(multi->user, &change);
+    }
+}
+
 static cui_tree_result
 cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                        cui_id *selected, cui_tree_options o, cui_tree_interaction_handler observers,
-                       cui_tree_event_result *out, cui_tree_interaction_result *interactions) {
+                       cui_tree_event_result *out, cui_tree_interaction_result *interactions,
+                       cui_tree_multi_dispatch *multi) {
     cui_tree_result result = {0};
     if (!ui || !m || !s || !selected) {
         result.error = CUI_TREE_INVALID;
@@ -493,12 +566,20 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
             m->banks[m->active].position[cursor] != SIZE_MAX && !m->nodes[cursor].disabled)
             found = true;
         if (!found)
-            for (size_t p = 0; p < m->visible_count; ++p)
-                if (!m->nodes[m->banks[m->active].visible[p]].disabled) {
-                    cursor = m->banks[m->active].visible[p];
+            for (size_t p = 0; p < m->visible_count; ++p) {
+                size_t candidate = m->banks[m->active].visible[p];
+                if (m->nodes[candidate].disabled)
+                    continue;
+                if (!found) {
+                    cursor = candidate;
                     found = true;
+                }
+                if (!multi ||
+                    cui_tree_selection_contains(multi->selection, m->nodes[candidate].key)) {
+                    cursor = candidate;
                     break;
                 }
+            }
         s->cursor = found ? m->nodes[cursor].key : 0;
     }
     size_t count;
@@ -555,10 +636,10 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
                 continue;
         }
         cui_component_event_metadata evidence;
-        bool observe =
-            out &&
-            (handler.on_selection_change || handler.on_expansion_change || handler.on_activate) &&
-            cui_tree_event_evidence(ui, id, e, events[e].type, &evidence);
+        bool observe = out &&
+                       (handler.on_selection_change || handler.on_expansion_change ||
+                        handler.on_activate || (multi && multi->on_membership_change)) &&
+                       cui_tree_event_evidence(ui, id, e, events[e].type, &evidence);
         if (activation == cui_tree_toggle_id(id, m->nodes[hit].key)) {
             if (cui_tree_expand_observed(m, hit, !m->expanded[hit], handler, out,
                                          observe ? &evidence : NULL))
@@ -571,16 +652,22 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
             continue;
         }
         if (activation == cui_tree_row_id(id, m->nodes[hit].key)) {
-            cui_id previous = *selected;
-            *selected = m->nodes[hit].key;
-            if (observe)
-                cui_tree_selection_notify(out, handler, evidence, previous, *selected, hit);
-            s->cursor = *selected;
-            result.activated = *selected;
+            cui_id key = m->nodes[hit].key;
+            if (multi) {
+                cui_tree_change_membership(multi, key, hit, observe ? &evidence : NULL);
+            } else {
+                cui_id previous = *selected;
+                *selected = key;
+                if (observe)
+                    cui_tree_selection_notify(out, handler, evidence, previous, key, hit);
+                key = *selected;
+            }
+            s->cursor = key;
+            result.activated = key;
             if (accessibility && target == cui_focused(ui))
                 reveal = target;
             if (observe)
-                cui_tree_activation_notify(out, handler, evidence, *selected, hit);
+                cui_tree_activation_notify(out, handler, evidence, key, hit);
         }
         if (source != target && (source || s->cursor != m->nodes[hit].key))
             s->cursor = m->nodes[hit].key;
@@ -651,7 +738,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
         if (next != SIZE_MAX && next < m->visible_count) {
             cursor = m->banks[m->active].visible[next];
             s->cursor = m->nodes[cursor].key;
-            if (!o.manual_selection) {
+            if (!multi && !o.manual_selection) {
                 cui_id previous = *selected;
                 *selected = s->cursor;
                 if (observe)
@@ -700,7 +787,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
 cui_tree_result cui_tree_reduce(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                                 cui_id *selected, cui_tree_options options) {
     return cui_tree_reduce_common(ui, id, m, s, selected, options,
-                                  (cui_tree_interaction_handler){0}, NULL, NULL);
+                                  (cui_tree_interaction_handler){0}, NULL, NULL, NULL);
 }
 cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tree_model *m,
                                              cui_tree_state *s, cui_id *selected,
@@ -712,7 +799,7 @@ cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tre
     }
     out.result =
         cui_tree_reduce_common(ui, id, m, s, selected, options,
-                               (cui_tree_interaction_handler){.events = handler}, &out, NULL);
+                               (cui_tree_interaction_handler){.events = handler}, &out, NULL, NULL);
     return out;
 }
 
@@ -726,13 +813,40 @@ cui_tree_interaction_result cui_tree_reduce_interactions(cui_context *ui, cui_id
         out.events.result.error = CUI_TREE_INVALID;
         return out;
     }
-    out.events.result =
-        cui_tree_reduce_common(ui, id, model, state, selected, options, handler, &out.events, &out);
+    out.events.result = cui_tree_reduce_common(ui, id, model, state, selected, options, handler,
+                                               &out.events, &out, NULL);
     return out;
 }
 
-void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
-                     cui_id selected, cui_tree_options o) {
+cui_tree_multi_result cui_tree_reduce_multi(cui_context *ui, cui_id id, cui_tree_model *model,
+                                            cui_tree_state *state, cui_tree_selection *selection,
+                                            cui_tree_options options,
+                                            cui_tree_multi_handler handler) {
+    cui_tree_multi_result out = {0};
+    if (!ui || !id || !model || !state || !cui_tree_selection_valid(selection) ||
+        !cui_frame_is_submitting(ui)) {
+        out.interactions.events.result.error = CUI_TREE_INVALID;
+        return out;
+    }
+    if (!cui_frame_sequence(ui) || !cui_pointer_scope_allowed(ui, 0))
+        return out;
+    cui_tree_interaction_handler observers = {
+        .events = {.on_expansion_change = handler.on_expansion_change,
+                   .on_activate = handler.on_activate,
+                   .user = handler.user},
+        .on_context_request = handler.on_context_request,
+        .user = handler.user};
+    cui_tree_multi_dispatch multi = {selection, &out, handler.on_membership_change, handler.user};
+    cui_id single = 0;
+    out.interactions.events.result =
+        cui_tree_reduce_common(ui, id, model, state, &single, options, observers,
+                               &out.interactions.events, &out.interactions, &multi);
+    return out;
+}
+
+static void cui_tree_submit_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
+                                   cui_id selected, const cui_tree_selection *multiple,
+                                   cui_tree_options o) {
     if (!ui || !m || !s)
         return;
     float row = isfinite(o.row_height) && o.row_height > 0 ? fminf(o.row_height, 4096) : 32;
@@ -743,19 +857,21 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
     cui_set_tab_stop(ui, id, false);
     float maximum = fmaxf(0, view.total - height);
     cui_set_semantic_details(ui, id,
-                             (cui_semantic_details){.scrollable = !o.disabled && maximum > 0,
+                             (cui_semantic_details){.multiselectable = multiple != NULL,
+                                                    .scrollable = !o.disabled && maximum > 0,
                                                     .scroll_y = view.scroll,
                                                     .scroll_max_y = maximum});
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t i = m->banks[m->active].visible[p], parent = m->banks[m->active].parent[i];
         cui_id key = m->nodes[i].key, row_id = cui_tree_row_id(id, key);
         bool expanded = cui_tree_effectively_expanded(m, i);
+        bool active = multiple ? cui_tree_selection_contains(multiple, key) : selected == key;
         cui_interact(ui, row_id, CUI_ROLE_TREEITEM, m->nodes[i].label,
-                     o.disabled || m->nodes[i].disabled, selected == key, (float)m->nodes[i].depth);
+                     o.disabled || m->nodes[i].disabled, active, (float)m->nodes[i].depth);
         cui_set_semantic_details(
             ui, row_id,
             (cui_semantic_details){
-                .selected = selected == key,
+                .selected = active,
                 .level = m->nodes[i].depth + 1,
                 .pos_in_set = (unsigned)m->banks[m->active].ordinal[i],
                 .set_size = (unsigned)(parent == SIZE_MAX ? m->banks[m->active].roots
@@ -775,6 +891,15 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
             cui_set_tab_stop(ui, toggle, false);
         }
     }
+}
+void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
+                     cui_id selected, cui_tree_options options) {
+    cui_tree_submit_common(ui, id, m, s, selected, NULL, options);
+}
+void cui_tree_submit_multi(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
+                           const cui_tree_selection *selection, cui_tree_options options) {
+    if (cui_tree_selection_valid(selection))
+        cui_tree_submit_common(ui, id, m, s, 0, selection, options);
 }
 cui_tree_result cui_base_tree(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                               cui_id *selected, cui_tree_options o) {

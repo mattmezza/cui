@@ -178,7 +178,10 @@ subsets keep their compatibility checks and documented limitations.
    Item. Retained C can also append loaded children while preserving existing
    handles. Base, Styled and retained C can filter loaded labels while preserving
    source keys and stored expansion. The gallery and retained file explorer each
-   have a Filter files field. Drag/drop, multi-selection, retained row
+   have a Filter files field. Base and Styled C support keyed multi-selection,
+   and the gallery shows row checkboxes and the selected count.
+   [Multi-selection](docs/TREE.md#select-multiple-rows)
+   Drag/drop, retained multi-selection, retained row
    composition and the language bindings for the new authoring calls remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)

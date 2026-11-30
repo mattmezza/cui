@@ -60,6 +60,18 @@ bool cui_tree_node_index(const cui_tree_model *, cui_id key, size_t *node_index)
 bool cui_tree_parent(const cui_tree_model *, size_t node_index, size_t *parent_index);
 bool cui_tree_is_branch(const cui_tree_model *, size_t node_index);
 bool cui_tree_set_expanded(cui_tree_model *, cui_id key, bool expanded);
+/* Bounded selection backed by caller storage. Initialize before use and keep
+ * the array writable while the Tree is submitted. Entries [0, count) are
+ * sorted by key and can be read directly. Change membership through the API.
+ * Keys survive model rebuilds and filtering. Zero is reserved. */
+typedef struct {
+    cui_id *keys;
+    size_t count, capacity;
+} cui_tree_selection;
+bool cui_tree_selection_init(cui_tree_selection *, cui_id *storage, size_t capacity);
+bool cui_tree_selection_contains(const cui_tree_selection *, cui_id key);
+/* Idempotent and silent. Inserting into a full set preserves its contents. */
+cui_tree_error cui_tree_selection_set(cui_tree_selection *, cui_id key, bool selected);
 typedef struct {
     size_t begin, end;
     float before, after, total, scroll;
@@ -106,6 +118,9 @@ cui_tree_result cui_tree_reduce(cui_context *, cui_id, cui_tree_model *, cui_tre
                                 cui_id *selected, cui_tree_options);
 void cui_tree_submit(cui_context *, cui_id, cui_tree_model *, cui_tree_state *, cui_id selected,
                      cui_tree_options);
+/* Use after cui_tree_reduce_multi when providing row geometry in Base C. */
+void cui_tree_submit_multi(cui_context *, cui_id, cui_tree_model *, cui_tree_state *,
+                           const cui_tree_selection *, cui_tree_options);
 cui_tree_result cui_base_tree(cui_context *, cui_id, cui_tree_model *, cui_tree_state *,
                               cui_id *selected, cui_tree_options);
 cui_tree_result cui_tree(cui_context *, cui_id, const cui_theme *, cui_tree_model *,

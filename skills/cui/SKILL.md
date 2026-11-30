@@ -697,6 +697,12 @@ expansion. Retained C calls `cui_bridge_tree_set_filter_v1` between steps,
 including after polling an Input Change. The language builders omit it.
 See `docs/TREE.md#filter-file-names` and
 `docs/TREE.md#filter-a-retained-tree-from-an-input`.
+In immediate C, initialize caller-owned storage with
+`cui_tree_selection_init`, then use `cui_tree_present_multi` or
+`cui_tree_reduce_multi` plus `cui_tree_submit_multi`. Invocation toggles a key,
+navigation moves focus, and membership survives filter, collapse and rebuild.
+Receive typed membership deltas with `on_membership_change`. Retained C and
+language builders use single selection. See `docs/TREE.md#select-multiple-rows`.
 Use `cui_tree_present_interactions` or `cui_tree_reduce_interactions` for
 optional synchronous row context requests and a copied frame result. Open an
 owner-managed menu after Tree submission. Read `docs/TREE_EVENTS.md`, Request

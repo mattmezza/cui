@@ -917,6 +917,195 @@ static void tree_scroll_input(void) {
     done(&f);
 }
 
+typedef struct {
+    fixture input;
+    cui_id keys[2];
+    cui_tree_selection selection;
+    cui_tree_membership_change last_change;
+    cui_tree_activation last_activation;
+} multi_fixture;
+
+static void multi_membership(void *user, const cui_tree_membership_change *change) {
+    multi_fixture *test = user;
+    fixture *f = &test->input;
+    assert(change->event.target == 10 && change->event.kind == CUI_COMPONENT_EVENT_CHANGE);
+    assert(change->previous != change->selected &&
+           cui_tree_selection_contains(&test->selection, change->key) == change->selected);
+    assert(change->node_index < 5 && f->nodes[change->node_index].key == change->key);
+    assert(f->order_count < sizeof f->order);
+    f->order[f->order_count++] = 'M';
+    test->last_change = *change;
+}
+
+static void multi_activated(void *user, const cui_tree_activation *activation) {
+    multi_fixture *test = user;
+    fixture *f = &test->input;
+    assert(activation->event.target == 10 &&
+           activation->event.kind == CUI_COMPONENT_EVENT_ACTIVATE);
+    assert(f->state.cursor == activation->key);
+    assert(f->order_count < sizeof f->order);
+    f->order[f->order_count++] = 'A';
+    test->last_activation = *activation;
+}
+
+static cui_tree_multi_result multi_frame(multi_fixture *test, const char *order) {
+    fixture *f = &test->input;
+    f->order_count = 0;
+    assert(cui_begin_frame(f->ui, 500, 300, .016f));
+    cui_begin_box(f->ui, 1000, (cui_box){.inert = f->inert, .layout_only = f->passive});
+    cui_tree_multi_handler handler = {
+        .on_membership_change = multi_membership, .on_activate = multi_activated, .user = test};
+    cui_tree_multi_result result;
+    if (f->base) {
+        result = cui_tree_reduce_multi(f->ui, 10, f->model, &f->state, &test->selection, f->options,
+                                       handler);
+        cui_tree_submit_multi(f->ui, 10, f->model, &f->state, &test->selection, f->options);
+        size_t n;
+        const cui_semantic *sem = cui_semantics(f->ui, &n);
+        for (size_t i = 0; i < n; ++i) {
+            cui_begin_box(f->ui, sem[i].id, (cui_box){.width = 200, .height = 24});
+            cui_end_box(f->ui);
+        }
+    } else {
+        cui_theme theme = cui_theme_light();
+        result = cui_tree_present_multi(f->ui, 10, &theme, f->model, &f->state, &test->selection,
+                                        f->options, (cui_tree_presentation){0}, handler);
+    }
+    assert(f->order_count == strlen(order) && !memcmp(order, f->order, f->order_count));
+    cui_end_box(f->ui);
+    f->draw = cui_end_frame(f->ui);
+    assert(f->order_count == strlen(order));
+    assert(cui_last_error(f->ui) == CUI_OK &&
+           result.interactions.events.result.error == CUI_TREE_OK);
+    assert(!result.interactions.events.result.selection_changed &&
+           !result.interactions.events.selection_count);
+    return result;
+}
+
+static void multi_semantics(multi_fixture *test, size_t expected) {
+    size_t n, selected = 0, root = 0;
+    const cui_semantic *sem = cui_semantics(test->input.ui, &n);
+    for (size_t i = 0; i < n; ++i) {
+        assert(sem[i].role != CUI_ROLE_CHECKBOX);
+        if (sem[i].id == 10) {
+            assert(sem[i].role == CUI_ROLE_TREE && sem[i].details.multiselectable);
+            ++root;
+        } else if (sem[i].role == CUI_ROLE_TREEITEM && sem[i].details.selected) {
+            ++selected;
+        }
+    }
+    assert(root == 1 && selected == expected);
+}
+
+static void multi_selection(bool base) {
+    multi_fixture test = {0};
+    fixture *f = &test.input;
+    init(f, false, base);
+    assert(!cui_tree_selection_init(&test.selection, NULL, 2));
+    assert(cui_tree_selection_init(&test.selection, NULL, 0));
+    assert(cui_tree_selection_set(&test.selection, 5, true) == CUI_TREE_CAPACITY);
+    assert(cui_tree_selection_init(&test.selection, test.keys, 2));
+    assert(cui_tree_selection_set(&test.selection, 0, true) == CUI_TREE_INVALID);
+    assert(cui_tree_selection_set(&test.selection, 99, true) == CUI_TREE_OK);
+    assert(cui_tree_selection_set(&test.selection, 99, true) == CUI_TREE_OK);
+    multi_frame(&test, "");
+
+    click(f, 2);
+    cui_tree_multi_result result = multi_frame(&test, "MA");
+    assert(result.membership_changes == 1 && !result.selection_capacity_reached);
+    assert(test.last_change.key == 2 && test.last_change.selected);
+    assert(test.last_change.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(test.last_change.event.event_index == test.last_activation.event.event_index);
+    cui_tree_membership_change copied = test.last_change;
+    assert(test.selection.count == 2 && test.keys[0] == 2 && test.keys[1] == 99);
+    multi_semantics(&test, 1);
+
+    cui_id beta = cui_tree_row_id(10, 4);
+    key(f, CUI_KEY_DOWN);
+    assert(!multi_frame(&test, "").membership_changes);
+    assert(cui_focused(f->ui) == beta && test.selection.count == 2);
+    key(f, CUI_KEY_ENTER);
+    result = multi_frame(&test, "A");
+    assert(!result.membership_changes && result.selection_capacity_reached);
+    assert(test.last_activation.key == 4 &&
+           test.last_activation.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    assert(cui_tree_selection_set(&test.selection, 99, false) == CUI_TREE_OK);
+
+    key(f, CUI_KEY_ENTER);
+    result = multi_frame(&test, "MA");
+    assert(result.membership_changes == 1 && test.selection.count == 2);
+    assert(test.last_change.key == 4 &&
+           test.last_change.event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+    multi_semantics(&test, 2);
+
+    assert(cui_queue_accessibility_action(f->ui, beta, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f->ui, beta, CUI_ACCESSIBILITY_ACTIVATE));
+    result = multi_frame(&test, "MAMA");
+    assert(result.membership_changes == 2 && result.interactions.events.activation_count == 2);
+    assert(test.last_change.event.event_index == 1 &&
+           test.last_change.event.source == CUI_COMPONENT_EVENT_SOURCE_ACCESSIBILITY);
+    assert(copied.key == 2 && copied.selected && !copied.previous);
+    multi_semantics(&test, 2);
+
+    assert(cui_queue_accessibility_action(f->ui, beta, CUI_ACCESSIBILITY_FOCUS));
+    tree_context_key(f, CUI_KEY_CONTEXT_MENU, 0, false, false, false);
+    result = multi_frame(&test, "");
+    assert(result.interactions.context_count == 1 && !result.membership_changes);
+
+    assert(cui_queue_accessibility_action(f->ui, cui_tree_toggle_id(10, 1),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    result = multi_frame(&test, "");
+    assert(result.interactions.events.result.expansion_changed && test.selection.count == 2);
+    multi_semantics(&test, 0);
+    assert(cui_tree_set_expanded(f->model, 1, true));
+    multi_frame(&test, "");
+    multi_semantics(&test, 2);
+
+    assert(cui_queue_accessibility_action(f->ui, beta, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_tree_set_filter(f->model, cui_string("Alpha")) == CUI_TREE_OK);
+    assert(!multi_frame(&test, "").membership_changes && test.selection.count == 2);
+    multi_semantics(&test, 1);
+    assert(cui_tree_set_filter(f->model, (cui_str){0}) == CUI_TREE_OK);
+    assert(cui_tree_rebuild(f->model, f->nodes, f->expanded, 2) == CUI_TREE_OK);
+    multi_frame(&test, "");
+    multi_semantics(&test, 1);
+    assert(cui_tree_rebuild(f->model, f->nodes, f->expanded, 5) == CUI_TREE_OK);
+    multi_frame(&test, "");
+    multi_semantics(&test, 2);
+
+    click(f, 4);
+    f->passive = true;
+    assert(!multi_frame(&test, "").membership_changes);
+    f->passive = false;
+    multi_frame(&test, "");
+    click(f, 4);
+    f->inert = true;
+    assert(!multi_frame(&test, "").membership_changes);
+    f->inert = false;
+    multi_frame(&test, "");
+    click(f, 4);
+    f->options.disabled = true;
+    assert(!multi_frame(&test, "").membership_changes);
+    f->options.disabled = false;
+    multi_frame(&test, "");
+    click(f, 3);
+    assert(!multi_frame(&test, "").membership_changes);
+    multi_semantics(&test, 2);
+
+    if (!base) {
+        cui_rect bounds = cui_bounds(f->ui, beta);
+        float y = bounds.y + bounds.h / 2;
+        tree_touch(f, CUI_EVENT_POINTER_DOWN, 2, y);
+        tree_touch(f, CUI_EVENT_POINTER_UP, 2, y);
+        result = multi_frame(&test, "MA");
+        assert(result.membership_changes == 1 && test.selection.count == 1 &&
+               !cui_tree_selection_contains(&test.selection, 4));
+        assert(test.last_change.event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+        multi_semantics(&test, 1);
+    }
+    done(f);
+}
+
 int main(void) {
     localized_typeahead(false);
     localized_typeahead(true);
@@ -937,5 +1126,7 @@ int main(void) {
     decorated_rows();
     tree_context_requests();
     tree_scroll_input();
+    multi_selection(false);
+    multi_selection(true);
     return 0;
 }

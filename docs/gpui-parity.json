@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, retained multi-selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10225,6 +10225,17 @@
             "bindings/bridge/examples/tree_context_actions.c"
           ],
           "scope": "Retained C can apply the same label projection between steps without replacing Item handles. The example uses an Input Change to reveal a collapsed file before requesting row actions. Headless tests cover query ownership, invalid input, edits, removal, lazy children, stale input and typed notifications across projection changes. The five language builders omit the setter."
+        },
+        {
+          "name": "Opt-in immediate multi-selection by stable key",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#select-multiple-rows",
+            "tests/unit/test_tree_events.c",
+            "tests/web/test_choice_panel_width.py",
+            "web/gallery.c"
+          ],
+          "scope": "Base and Styled C toggle bounded caller-owned key membership on row invocation. Headless tests cover callback order, capacity, net-zero input and selection across projection changes. Chromium verifies mouse, touch, keyboard and accessibility activation and the multiselectable Tree mirror. Retained C and language builders still use single selection."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

@@ -97,6 +97,38 @@ cui_tree_interaction_result cui_tree_present_interactions(cui_context *, cui_id,
                                                           cui_id *selected, cui_tree_options,
                                                           cui_tree_presentation,
                                                           cui_tree_interaction_handler);
+typedef struct {
+    cui_component_event_metadata event;
+    cui_id key;
+    size_t node_index;
+    bool previous, selected;
+} cui_tree_membership_change;
+typedef struct {
+    void (*on_membership_change)(void *, const cui_tree_membership_change *);
+    void (*on_expansion_change)(void *, const cui_tree_expansion_change *);
+    void (*on_activate)(void *, const cui_tree_activation *);
+    void (*on_context_request)(void *, const cui_tree_context_request *);
+    void *user;
+} cui_tree_multi_handler;
+typedef struct {
+    cui_tree_interaction_result interactions; /* Single-selection fields stay zero. */
+    size_t membership_changes;                /* Applied transitions, even if later reversed. */
+    bool selection_capacity_reached;          /* At least one insertion could not fit. */
+} cui_tree_multi_result;
+/* Each admitted row invocation toggles its key. Arrows and typeahead move
+ * focus without changing membership. Context requests use the same rules as
+ * cui_tree_reduce_interactions. Each actual membership delta is synchronous,
+ * after the write and before row activation, with a copyable payload. Capacity
+ * rejection leaves the set unchanged and still permits the invocation.
+ * Borrow and mutation rules match cui_tree_reduce_interactions and also apply
+ * to the selection set and its storage. */
+cui_tree_multi_result cui_tree_reduce_multi(cui_context *, cui_id, cui_tree_model *,
+                                            cui_tree_state *, cui_tree_selection *,
+                                            cui_tree_options, cui_tree_multi_handler);
+cui_tree_multi_result cui_tree_present_multi(cui_context *, cui_id, const cui_theme *,
+                                             cui_tree_model *, cui_tree_state *,
+                                             cui_tree_selection *, cui_tree_options,
+                                             cui_tree_presentation, cui_tree_multi_handler);
 #ifdef __cplusplus
 }
 #endif

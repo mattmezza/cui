@@ -132,14 +132,14 @@ delta, a zoom factor and an anchor expressed as fractions from the top left.
 Use `cui_bridge_plot_reset_viewport_v1` to return to the initial constrained
 domains. Pass NULL to the configure call to resume drawing pixel coordinates.
 Plot navigation and owner commands create no queue records. Ordinary Button
-events still use the bridge queue.
+events still use the bridge queue. Point activation is a separate opt-in.
 
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots. Use immediate C for custom axes, paths, tooltips,
-or point activation. Python, JavaScript, TypeScript, Go and Rust continue to
-expose their pixel-coordinate Plot.
+A configured Plot draws dots. Use immediate C for custom axes, paths and
+tooltips. Python, JavaScript, TypeScript, Go and Rust continue to expose
+their pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
 
@@ -153,6 +153,40 @@ The first run checks the pan, zoom and reset buttons headlessly. The optional
 native run opens a window. The focused headless test covers the legacy route,
 logarithmic projection, anchored zoom, drag capture, pinch, inert and disabled
 states, and retirement after a failed frame.
+
+### Show details for a point in retained C
+
+Use `cui_bridge_plot_capture_activation_v1(app, plot, 9)` to pick the
+nearest point within nine logical pixels. Pass zero to turn capture off.
+Only points inside both plotted domains can be picked. If two points are
+equally close, the point painted last wins. Both the primary press and
+release must match the same point. The viewport first handles navigation,
+so a claimed drag or pinch adds no activation.
+
+Use one collection poll for Plot and the app's other queued controls. Poll
+after a step with `CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2`. Read
+`record.notification.payload.plot_activation` for the copied X and Y values,
+original point index and pointer evidence. The notification contains the
+originating Plot handle and event frame. The point index identifies the data
+array in the last successful Plot presentation. Use the copied values if that
+array has changed. The poll needs a one-byte or larger text buffer under the
+normal FIFO rules. Plot point records carry empty text.
+
+A queued activation describes what the user saw before that step's zoom,
+resize or point replacement. Reset, reconfiguration, changes to the pick
+radius, and re-enabling a disabled Plot require a fresh presentation.
+Omitted or inert Plot instances and failed presentations cannot provide
+fresh input geometry. Delayed polls retain the captured coordinates while
+the origin node exists. Queue capacity and older polling behavior follow
+the shared [notification contract](BRIDGE_NOTIFICATIONS.md). Picking leaves
+the event unconsumed. Capture allocates one snapshot for up to 256 points
+when enabled. Each activation uses an existing queue slot. The app owns any
+resulting selection or details state.
+
+The request activity example opens details for a mouse, pen or touch pick.
+The keyboard can use its ordinary navigation Buttons. The Plot has no
+keyboard or accessibility point traversal in this version. Use a table
+alongside the Plot when the same data needs a non-pointer browsing route.
 
 ## Gallery interaction
 

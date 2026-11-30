@@ -26,13 +26,14 @@ static cui_bridge_node create_node(cui_bridge_app *app, cui_bridge_node parent,
     return node;
 }
 
-static cui_bridge_app *create(cui_bridge_node *root) {
+static cui_bridge_app *create(cui_bridge_node *root, uint32_t event_capacity) {
     const cui_bridge_options options = {.struct_size = sizeof options,
                                         .abi_version = CUI_BRIDGE_ABI_VERSION,
                                         .backend = CUI_BRIDGE_BACKEND_SDL,
                                         .width = 600,
                                         .height = 480,
-                                        .max_nodes = 12};
+                                        .max_nodes = 12,
+                                        .max_events = event_capacity};
     cui_bridge_status status;
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(app && status == CUI_BRIDGE_OK);
@@ -97,7 +98,7 @@ static const cui_semantic *plot_semantic(cui_bridge_app *app, cui_bridge_node pl
 
 static void test_projection_and_owner_actions(void) {
     cui_bridge_node root;
-    cui_bridge_app *app = create(&root);
+    cui_bridge_app *app = create(&root, 0);
     cui_bridge_node plot = create_plot(app, root);
     cui_bridge_plot_scales_v1 unused;
     assert(cui_bridge_plot_get_scales_v1(app, plot, &unused) == CUI_BRIDGE_INVALID_STATE);
@@ -176,21 +177,27 @@ static void scroll(cui_bridge_app *app, cui_bridge_rect area, uint32_t mods) {
     step(app);
 }
 
+static void queue_pointer(cui_bridge_app *app, cui_bridge_rect area, cui_event_type type, float x,
+                          float y, cui_pointer_type pointer_type, uint64_t pointer_id,
+                          uint32_t modifiers) {
+    assert(cui_queue_event(app->ui, (cui_event){.type = type,
+                                                .x = area.x + x,
+                                                .y = area.y + y,
+                                                .pointer_type = pointer_type,
+                                                .pointer_id = pointer_id,
+                                                .modifiers = modifiers}));
+}
+
 static void pointer(cui_bridge_app *app, cui_bridge_rect area, cui_event_type type, float x,
-                    uintptr_t contact) {
-    assert(cui_queue_event(
-        app->ui, (cui_event){.type = type,
-                             .x = area.x + x,
-                             .y = area.y + 50,
-                             .modifiers = contact ? 0 : CUI_MOD_SHIFT,
-                             .pointer_type = contact ? CUI_POINTER_TOUCH : CUI_POINTER_MOUSE,
-                             .pointer_id = contact}));
+                    uint64_t contact) {
+    queue_pointer(app, area, type, x, 50, contact ? CUI_POINTER_TOUCH : CUI_POINTER_MOUSE, contact,
+                  contact ? 0 : CUI_MOD_SHIFT);
     step(app);
 }
 
 static void test_input_and_retirement(void) {
     cui_bridge_node root;
-    cui_bridge_app *app = create(&root);
+    cui_bridge_app *app = create(&root, 0);
     cui_bridge_node plot = create_plot(app, root);
     cui_bridge_plot_viewport_v1 config = configuration();
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
@@ -246,7 +253,7 @@ static void test_input_and_retirement(void) {
 
 static void test_omitted_plot_requires_new_gesture(void) {
     cui_bridge_node root;
-    cui_bridge_app *app = create(&root);
+    cui_bridge_app *app = create(&root, 0);
     cui_bridge_node dialog = create_node(app, root, CUI_BRIDGE_DIALOG, "Requests");
     cui_bridge_node plot = create_plot(app, dialog);
     cui_bridge_plot_viewport_v1 config = configuration();
@@ -281,9 +288,186 @@ static void test_omitted_plot_requires_new_gesture(void) {
     cui_bridge_destroy(app);
 }
 
+static void tap(cui_bridge_app *app, cui_bridge_rect area, float x, float y,
+                cui_pointer_type pointer_type, unsigned modifiers) {
+    const uint64_t contact = pointer_type == CUI_POINTER_TOUCH ? 23 : 0;
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, x, y, pointer_type, contact, modifiers);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, x, y, pointer_type, contact, modifiers);
+}
+
+static cui_bridge_status poll_point(cui_bridge_app *app, cui_bridge_collection_notification_v1 *out,
+                                    char *text, uint32_t capacity, uint32_t *required) {
+    uint32_t selection;
+    return cui_bridge_poll_collection_notification_v2(
+        app, sizeof *out, CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2, out, text, capacity, required,
+        NULL, 0, &selection, NULL);
+}
+
+static uint64_t expect_point(cui_bridge_app *app, cui_bridge_node plot, uint16_t index, double x,
+                             double y, uint8_t pointer, uint16_t event_index) {
+    cui_bridge_collection_notification_v1 out;
+    char text[1] = {'!'};
+    uint32_t required;
+    assert(poll_point(app, &out, NULL, 0, &required) == CUI_BRIDGE_CAPACITY && required == 1);
+    assert(poll_point(app, &out, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    const cui_bridge_notification_v1 *event = &out.notification;
+    assert(!text[0] && event->text_length == 0 && event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           event->node.slot == plot.slot && event->node.generation == plot.generation &&
+           event->node_kind == CUI_BRIDGE_PLOT &&
+           event->frame_sequence == event->legacy.frame_sequence &&
+           event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION);
+    const cui_bridge_plot_activation_notice_v1 *point = &event->payload.plot_activation;
+    assert(point->point_index == index && point->x == x && point->y == y &&
+           point->event_index == event_index && point->pointer_type == pointer &&
+           point->source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 && point->reserved == 0 &&
+           point->flags ==
+               (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    return event->frame_sequence;
+}
+
+static void prepare_picking(cui_bridge_app *app, cui_bridge_node plot, bool with_navigation) {
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.navigation.enabled = with_navigation;
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 33) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, NAN) == CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_bridge_plot_point points[] = {{25, 25}, {75, 25}, {25, 25}, {101, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, points, 4) == CUI_BRIDGE_OK);
+    step(app);
+}
+
+static void test_pick_order_and_ownership(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    cui_bridge_node button = create_node(app, root, CUI_BRIDGE_BUTTON, "Refresh");
+    prepare_picking(app, plot, false);
+    cui_bridge_rect area = bounds(app, plot);
+    tap(app, area, 51, 50, CUI_POINTER_MOUSE, 0);
+    tap(app, area, 152, 50, CUI_POINTER_PEN, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_event_consumed(app->ui, 1) && !cui_event_consumed(app->ui, 3));
+    expect_point(app, plot, 2, 25, 25, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    expect_point(app, plot, 1, 75, 25, CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1, 3);
+    assert(app->event_count == 0);
+
+    tap(app, area, 50, 50, CUI_POINTER_TOUCH, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 2, 25, 25, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 1);
+    assert(app->event_count == 0);
+
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 50, CUI_POINTER_MOUSE, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 150, 50, CUI_POINTER_MOUSE, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 30, 50, CUI_POINTER_MOUSE, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 50, 50, CUI_POINTER_MOUSE, 0, 0);
+    tap(app, area, 56, 56, CUI_POINTER_MOUSE, 0);
+    tap(app, area, 199, 50, CUI_POINTER_MOUSE, 0);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, plot)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+
+    tap(app, area, 50, 50, CUI_POINTER_MOUSE, 0);
+    cui_bridge_rect button_bounds = bounds(app, button);
+    tap(app, button_bounds, button_bounds.width / 2, button_bounds.height / 2, CUI_POINTER_MOUSE,
+        0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(app->event_count == 2);
+    cui_bridge_event legacy;
+    assert(cui_bridge_poll_event(app, &legacy) == CUI_BRIDGE_OK && legacy.node.slot == button.slot);
+    assert(cui_bridge_poll_event(app, &legacy) == CUI_BRIDGE_EMPTY);
+
+    tap(app, area, 50, 50, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK && app->event_count == 1);
+    assert(cui_bridge_node_remove(app, plot) == CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 discarded;
+    char text[1];
+    uint32_t required;
+    assert(poll_point(app, &discarded, text, sizeof text, &required) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
+static void test_pick_geometry_and_capacity(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 1);
+    cui_bridge_node plot = create_plot(app, root);
+    prepare_picking(app, plot, true);
+    cui_bridge_rect area = bounds(app, plot);
+    tap(app, area, 50, 50, CUI_POINTER_MOUSE, CUI_MOD_SHIFT);
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 50, CUI_POINTER_TOUCH, 1, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 65, 50, CUI_POINTER_TOUCH, 1, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 50, 50, CUI_POINTER_TOUCH, 1, 0);
+    step(app);
+
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_set_visual_size(app, plot, 400, 100) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point next[] = {{40, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, next, 1) == CUI_BRIDGE_OK);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                                .x = area.x + 150,
+                                                .y = area.y + 50,
+                                                .dy = 100,
+                                                .scroll_precise = true,
+                                                .modifiers = CUI_MOD_CTRL}));
+    tap(app, area, 50, 50, CUI_POINTER_MOUSE, 0);
+    tap(app, area, 150, 50, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(scales(app, plot).x.domain_min > 0 && app->event_count == 1);
+    uint64_t capture_frame = app->last_core_frame;
+    const cui_bridge_plot_point restored[] = {{25, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, restored, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(expect_point(app, plot, 2, 25, 25, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2) ==
+           capture_frame);
+    assert(app->event_count == 0);
+    area = bounds(app, plot);
+    assert(cui_bridge_set_disabled(app, plot, 1) == CUI_BRIDGE_OK);
+    tap(app, area, 100, 50, CUI_POINTER_MOUSE, 0);
+    step(app);
+    assert(cui_bridge_set_disabled(app, plot, 0) == CUI_BRIDGE_OK);
+    render_status = CUI_BRIDGE_CORE_ERROR;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    render_status = CUI_BRIDGE_OK;
+    tap(app, area, 100, 50, CUI_POINTER_MOUSE, 0);
+    step(app);
+    tap(app, area, 100, 50, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 25, 25, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 0) == CUI_BRIDGE_OK);
+    tap(app, area, 100, 50, CUI_POINTER_MOUSE, 0);
+    step(app);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_bridge_node modal = create_node(app, root, CUI_BRIDGE_DIALOG, "Cover");
+    assert(cui_bridge_set_open(app, modal, 1) == CUI_BRIDGE_OK);
+    step(app);
+    tap(app, area, 100, 50, CUI_POINTER_MOUSE, 0);
+    /* The outside click may dismiss the modal, but cannot activate the Plot. */
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 record;
+    char text[32];
+    uint32_t required;
+    cui_bridge_status status = poll_point(app, &record, text, sizeof text, &required);
+    if (status == CUI_BRIDGE_OK) {
+        assert(record.notification.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+               record.notification.node.slot == modal.slot);
+        status = poll_point(app, &record, text, sizeof text, &required);
+    }
+    assert(status == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
     test_omitted_plot_requires_new_gesture();
+    test_pick_order_and_ownership();
+    test_pick_geometry_and_capacity();
     return 0;
 }

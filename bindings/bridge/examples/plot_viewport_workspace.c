@@ -6,7 +6,7 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node plot, pan, zoom, reset, readout;
+    cui_bridge_node plot, pan, zoom, reset, readout, detail;
 } workspace;
 
 static void require(cui_bridge_status status) {
@@ -31,15 +31,29 @@ static bool same(cui_bridge_node a, cui_bridge_node b) {
 
 static cui_bridge_status update(void *user) {
     workspace *view = user;
-    cui_bridge_event event;
+    cui_bridge_collection_notification_v1 record;
     cui_bridge_status status;
+    char event_text[128];
+    uint32_t text_required, selection_required;
     const cui_plot_point center = {.5, .5};
-    while ((status = cui_bridge_poll_event(view->app, &event)) == CUI_BRIDGE_OK) {
-        if (same(event.node, view->pan))
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                view->app, sizeof record, CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2, &record,
+                event_text, sizeof event_text, &text_required, NULL, 0, &selection_required,
+                NULL)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 *event = &record.notification;
+        if (event->kind != CUI_BRIDGE_NOTIFY_ACTIVATE)
+            continue;
+        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION &&
+            same(event->node, view->plot)) {
+            const cui_bridge_plot_activation_notice_v1 point = event->payload.plot_activation;
+            char summary[96];
+            snprintf(summary, sizeof summary, "Minute %.1f  Requests %.0f", point.x, point.y);
+            status = cui_bridge_set_text(view->app, view->detail, summary);
+        } else if (same(event->node, view->pan))
             status = cui_bridge_plot_transform_viewport_v1(view->app, view->plot, 40, 0, 1, center);
-        else if (same(event.node, view->zoom))
+        else if (same(event->node, view->zoom))
             status = cui_bridge_plot_transform_viewport_v1(view->app, view->plot, 0, 0, 2, center);
-        else if (same(event.node, view->reset))
+        else if (same(event->node, view->reset))
             status = cui_bridge_plot_reset_viewport_v1(view->app, view->plot);
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -60,14 +74,17 @@ static cui_bridge_status update(void *user) {
     return cui_bridge_set_text(view->app, view->readout, readout);
 }
 
-static void click(workspace *view, cui_bridge_node node) {
-    cui_bridge_rect rect;
-    require(cui_bridge_node_bounds(view->app, node, &rect));
-    float x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+static void click_at(workspace *view, float x, float y) {
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
     require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(view->app, .016f));
     require(update(view));
+}
+
+static void click(workspace *view, cui_bridge_node node) {
+    cui_bridge_rect rect;
+    require(cui_bridge_node_bounds(view->app, node, &rect));
+    click_at(view, rect.x + rect.width / 2, rect.y + rect.height / 2);
 }
 
 int main(int argc, char **argv) {
@@ -111,6 +128,9 @@ int main(int argc, char **argv) {
             {.enabled = true, .pan_x = true, .pan_y = true, .zoom_x = true, .zoom_y = true},
     };
     require(cui_bridge_plot_configure_viewport_v1(app, view.plot, &viewport));
+    require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
+    view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",
+                        "Click or tap a point to view its request count.");
     cui_bridge_node controls = child(app, root, CUI_BRIDGE_ROW, "controls", NULL);
     require(cui_bridge_set_gap(app, controls, 8));
     view.pan = child(app, controls, CUI_BRIDGE_BUTTON, "back", "Earlier");
@@ -132,6 +152,14 @@ int main(int argc, char **argv) {
         click(&view, view.reset);
         require(cui_bridge_plot_get_scales_v1(app, view.plot, &scales));
         passed = passed && scales.x.domain_min == 0 && scales.x.domain_max == 60;
+        require(cui_bridge_step(app, .016f));
+        cui_bridge_rect plot_bounds;
+        require(cui_bridge_node_bounds(app, view.plot, &plot_bounds));
+        click_at(&view, plot_bounds.x + 28, plot_bounds.y + 176);
+        char detail[96];
+        uint32_t required;
+        require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));
+        passed = passed && !strcmp(detail, "Minute 4.0  Requests 80");
         status = passed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

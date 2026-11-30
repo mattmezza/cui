@@ -3333,7 +3333,9 @@
         "cui_bridge_plot_configure_viewport_v1",
         "cui_bridge_plot_get_scales_v1",
         "cui_bridge_plot_transform_viewport_v1",
-        "cui_bridge_plot_reset_viewport_v1"
+        "cui_bridge_plot_reset_viewport_v1",
+        "cui_bridge_plot_capture_activation_v1",
+        "cui_bridge_poll_collection_notification_v2"
       ],
       "state_types": [
         "cui_plot_scale",
@@ -3349,7 +3351,7 @@
         "cui_bridge_plot_scales_v1"
       ],
       "state_ownership": "Immediate C callers retain scales, samples, paths, pixels, labels and callback state. An opted-in retained C Plot owns a copied numeric viewport and samples.",
-      "interaction": "cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move.",
+      "interaction": "cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move. Retained C can queue typed point activation with copied data coordinates from the previous successful presentation.",
       "usage": "For named categories, project explicit strings with the Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. For a bitmap plot, reduce the optional viewport before projection, render into owner storage and bind after submission. Keep label text and pixels alive through rendering. In retained C, use cui_bridge_plot_configure_viewport_v1 to project dots from data values and enable pan and zoom. Read or reset the numeric domains between steps.",
       "docs": [
         "docs/PLOT.md",
@@ -3366,7 +3368,8 @@
       "composition": "application model + frame composition",
       "additional_public_headers": [
         "include/cui/cui_plot.h",
-        "include/cui/cui_bridge_plot.h"
+        "include/cui/cui_bridge_plot.h",
+        "include/cui/cui_bridge.h"
       ]
     },
     {

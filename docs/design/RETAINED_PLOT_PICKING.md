@@ -1,5 +1,10 @@
 # Retained Plot point activation checkpoint
 
+Retained pointer activation is implemented in
+[`cui_bridge_plot.h`](../../include/cui/cui_bridge_plot.h). See the
+[consumer guide](../PLOT_INTERACTIONS.md#show-details-for-a-point-in-retained-c).
+The table records the design baseline.
+
 | Route | Ownership and timing | Input and result |
 | --- | --- | --- |
 | Immediate C | The app owns projected values and supplies the existing borrowed activation callback. | The view supplies an admitted bitmap coordinate. The app resolves its own mark identity. |

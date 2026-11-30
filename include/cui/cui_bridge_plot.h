@@ -49,6 +49,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_transform_viewport_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_reset_viewport_v1(cui_bridge_app *,
                                                                    cui_bridge_node);
 
+/* Opt into point ACTIVATE records for a configured viewport. A positive
+ * radius up to 32 logical pixels enables capture. Zero disables it. The
+ * last successfully presented data and scale define the nearest visible
+ * point at each endpoint. Pick only when both endpoints match. Exact ties
+ * favor the last painted point. Poll after step with
+ * CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 and at least one byte of text space.
+ * Does not consume the event or change selection. No callback is retained. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_capture_activation_v1(cui_bridge_app *,
+                                                                       cui_bridge_node,
+                                                                       float radius);
+
 #ifdef __cplusplus
 }
 #endif

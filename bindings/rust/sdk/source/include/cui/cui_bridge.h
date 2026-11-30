@@ -1688,6 +1688,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TREE_TRANSFER 43u
 #define CUI_BRIDGE_PAYLOAD_COMMAND_ACTION 44u
 #define CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION 45u
+#define CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION 46u
+#define CUI_BRIDGE_COLLECTION_PLOT_ACTIVATION_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PLOT_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2                                                  \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_CHART_ACTIVATION)
 #define CUI_BRIDGE_COLLECTION_COMMAND_ACTION_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_ACTION)
@@ -2093,6 +2095,15 @@ typedef struct {
     uint32_t datum_index, event_index;
     uint8_t chart_kind, source, flags, pointer_type;
 } cui_bridge_chart_activation_notice_v1;
+/* Owning Plot point ACTIVATE. Coordinates are the captured data values.
+ * Point index belongs to the point array in the last presented Plot.
+ * CUI_BRIDGE_ACTIVATION_HAS_* qualify source and the frame-local event index.
+ * Pointer type uses CUI_BRIDGE_ACTIVATION_POINTER_*. Reserved is zero. */
+typedef struct {
+    double x, y;
+    uint16_t point_index, event_index;
+    uint8_t source, pointer_type, flags, reserved;
+} cui_bridge_plot_activation_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -2144,6 +2155,7 @@ typedef union {
     cui_bridge_popover_dismiss_notice_v1 popover_dismiss;
     cui_bridge_message_scroll_notice_v1 message_scroll;
     cui_bridge_chart_activation_notice_v1 chart_activation;
+    cui_bridge_plot_activation_notice_v1 plot_activation;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -2776,6 +2788,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * yields a Tree CHANGE with a historical Item handle. TREE_DROP yields an Item
  * REQUEST and its historical owner and anchor handles. MESSAGE_SCROLL provides an exact
  * typed view of offset changes and additionally delivers following-only changes when enabled.
+ * PLOT_ACTIVATION yields an optional ACTIVATE with copied point data. Older polls skip it.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(

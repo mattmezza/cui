@@ -12253,13 +12253,24 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Picking, custom axes and languages remain outside this slice."
+          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking has separate evidence. Custom axes and language authoring remain open."
+        },
+        {
+          "name": "retained C point activation with historical pointer evidence",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Opt-in pointer pick checks both endpoints against the last presented dots. It queues owning data coordinates and the original index in input order. Headless C checks mouse, pen, touch, resizing, concurrent zoom, model replacement, queue capacity, navigation suppression, disabled or inert state, and legacy polling. The app owns selection."
         },
         {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained dot viewport has separate focused evidence. Point identity, picking, hover and custom axes remain open."
+          "scope": "The retained viewport and pointer point picking have separate focused evidence. Hover, custom axes, persistent point identity and point traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

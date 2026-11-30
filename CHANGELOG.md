@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can queue typed pointer point activations with copied
+  coordinates from the last presentation. The request activity example
+  shows details without changing the Plot's navigation state.
+
 - Retained C Plot can project copied dots through a numeric viewport, with
   Shift-drag, Ctrl-wheel and touch pinch on SDL_Renderer. The request activity
   example adds ordinary pan, zoom and reset Buttons.

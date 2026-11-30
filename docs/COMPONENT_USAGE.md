@@ -1259,11 +1259,11 @@ preserves the viewport during replacement. See the [keyed C bridge guide](BRIDGE
 
 **State:** Immediate C callers retain scales, samples, paths, pixels, labels and callback state. An opted-in retained C Plot owns a copied numeric viewport and samples.
 
-**Interaction:** cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move.
+**Interaction:** cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move. Retained C can queue typed point activation with copied data coordinates from the previous successful presentation.
 
 **Usage:** For named categories, project explicit strings with the Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. For a bitmap plot, reduce the optional viewport before projection, render into owner storage and bind after submission. Keep label text and pixels alive through rendering. In retained C, use cui_bridge_plot_configure_viewport_v1 to project dots from data values and enable pan and zoom. Read or reset the numeric domains between steps.
 
-API: `cui_plot_view`, `cui_plot_axis`, `cui_plot_raster`, `cui_plot_path`, `cui_plot_map`, `cui_plot_viewport_reduce_with_touch_policy`, `cui_bridge_plot_configure_viewport_v1`. [Public header](../include/cui/cui_plot_view.h) · [Retained C header](../include/cui/cui_bridge_plot.h) · [Guide](PLOT.md) · [Numeric model](PLOT_MODEL.md) · [Viewport interaction](PLOT_INTERACTIONS.md)
+API: `cui_plot_view`, `cui_plot_axis`, `cui_plot_raster`, `cui_plot_path`, `cui_plot_map`, `cui_plot_viewport_reduce_with_touch_policy`, `cui_bridge_plot_configure_viewport_v1`, `cui_bridge_plot_capture_activation_v1`. [Public header](../include/cui/cui_plot_view.h) · [Retained C header](../include/cui/cui_bridge_plot.h) · [Guide](PLOT.md) · [Numeric model](PLOT_MODEL.md) · [Viewport interaction](PLOT_INTERACTIONS.md)
 
 ## Table
 

@@ -39,6 +39,17 @@ typedef struct {
     cui_color line, label, grid;
 } cui_bridge_plot_axes_v1;
 
+enum {
+    CUI_BRIDGE_PLOT_X_AXIS_V1 = 0,
+    CUI_BRIDGE_PLOT_Y_AXIS_V1 = 1,
+    CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1 = 64,
+    CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 = 128
+};
+typedef struct {
+    double value;
+    const char *label_utf8; /* NULL formats the value. Empty text hides the label. */
+} cui_bridge_plot_axis_tick_v1;
+
 /* Owner thread, between steps. Supply sizeof the descriptor and version 1.
  * Copies domains, limits and gesture policy. Limits normalize the starting
  * domains, also used by reset. NULL restores legacy pixel coordinates.
@@ -58,6 +69,18 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_viewport_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_app *,
                                                                    cui_bridge_node,
                                                                    const cui_bridge_plot_axes_v1 *);
+
+/* Copies explicit data-space ticks and single-line UTF-8 labels for X or Y.
+ * Requires a configured viewport. Values must be finite and strictly
+ * ascending, including on reversed axes. Labels and grid lines use the
+ * current projection and skip values outside the domain. Axis flags still
+ * control paint. Count zero restores automatic ticks for this axis.
+ * Errors preserve the old list. Viewport edits retain the list, and clearing
+ * the viewport frees it. No events are produced. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_plot_set_axis_ticks_v1(cui_bridge_app *, cui_bridge_node, uint32_t axis,
+                                  const cui_bridge_plot_axis_tick_v1 *, uint32_t count);
+
 /* Window-local data rectangle from the latest successful step. The gutters
  * are outside this rectangle. Returns INVALID_STATE before a matching paint
  * or if omitted, and preserves the caller's output on error. */

@@ -137,8 +137,8 @@ events still use the bridge queue. Point activation is a separate opt-in.
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots and can add numeric axes and hover feedback.
-Use immediate C for caller-formatted or categorical axes, paths and custom
+A configured Plot draws dots and can add axes, authored tick labels and
+hover feedback. Use immediate C for Band or Point scales, paths and custom
 tooltip content. Python,
 JavaScript, TypeScript, Go and Rust expose their pixel-coordinate Plot.
 
@@ -196,6 +196,34 @@ Pass NULL to clear the axes and keep the current viewport domains. Changing
 axes paints the new layout without creating an interaction record. The
 [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c)
 uses the same axes, Buttons and typed point events.
+
+### Label retained Plot axes
+
+Use data-space tick positions when you already have labels for dates, units
+or ordered categories. The request activity example uses minute offsets for
+points and clock times for the X axis.
+
+```c
+const cui_bridge_plot_axis_tick_v1 times[] = {
+    {0, "09:00"}, {15, "09:15"}, {30, "09:30"}, {45, "09:45"}, {60, "10:00"},
+};
+cui_bridge_status status = cui_bridge_plot_set_axis_ticks_v1(
+    app, plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times, sizeof times / sizeof times[0]);
+```
+
+The bridge copies up to 64 ticks per axis. Values must be finite and
+strictly ascending even when the axis is reversed. Each optional UTF-8
+label can contain up to 128 bytes. Pass NULL for numeric text or an empty
+string for a tick whose grid line needs no label. Enable labels or grid
+lines using the existing axis flags.
+
+Labels and grid lines follow the same data rectangle through resize, pan
+and zoom. Ticks outside the current domain disappear until they reenter.
+Overlapping labels give way to the earlier label in physical order.
+Passing NULL and a count of zero restores automatic ticks on the specified
+axis. Turning axis paint off leaves the list available when you enable it
+again. Clearing the viewport frees both lists. Data points and typed events
+keep their original numeric coordinates.
 
 ### Show details for a point in retained C
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can copy app-provided tick positions and labels on either
+  axis. Labels and grid lines follow the data scale through zoom and pan.
+  The request activity example labels its minute offsets with clock times.
+
 - Retained C Plot can show a coordinate badge for the nearest point under
   the mouse or pen. Hover follows the current plot geometry through resize,
   pan and zoom and leaves selection unchanged.

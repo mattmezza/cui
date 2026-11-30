@@ -12253,7 +12253,7 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking and numeric axes have separate evidence. Caller-formatted and categorical retained axes and language authoring remain open."
+          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking and automatic and authored axis ticks have separate evidence. Band and Point scales and language authoring remain open."
         },
         {
           "name": "retained C point activation with historical pointer evidence",
@@ -12275,7 +12275,7 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Linear or logarithmic ticks, reversed ranges, configurable sides, line and label colors and clipped grid paint. Headless C compares actual draw geometry and label fit, verifies picking in the inset area, and checks old pixel anchor across resize and a gutter move. Immediate C remains the route for caller-formatted and categorical axes."
+          "scope": "Linear or logarithmic automatic ticks, reversed ranges, configurable sides, line and label colors and clipped grid paint. Headless C compares actual draw geometry and label fit, verifies picking in the inset area, and checks old pixel anchor across resize and a gutter move."
         },
         {
           "name": "retained C keyboard point browsing and targeted Core accessibility activation",
@@ -12300,10 +12300,21 @@
           "scope": "Optional radius, nearest point and stable ties, local marker and fitted coordinate badge with current-frame geometry. Headless C verifies unchanged input, capture, touch rejection, resize, pan, model replacement, offscreen points, disabled and modal scope."
         },
         {
+          "name": "retained C authored tick positions and axis labels",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Independent copied X and Y ticks with optional UTF-8 labels. Headless C verifies shared log and reversed projection, inclusive endpoints, clearing, label fit, capacity, zoom filtering, exact grid placement and unaffected pointer picking. Retained automatic Band and Point scales remain open."
+        },
+        {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained viewport, numeric axes, point hover, pointer picking and keyboard browsing have separate focused evidence. Custom retained tooltips, touch long-press hover, caller-formatted and categorical retained axes, persistent point identity and native screen-reader traversal remain open."
+          "scope": "The retained viewport, authored and numeric axes, point hover, pointer picking and keyboard browsing have separate focused evidence. Custom retained tooltips, touch long-press hover, retained Band and Point scale models, callbacks for automatically generated labels, persistent point identity and native screen-reader traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

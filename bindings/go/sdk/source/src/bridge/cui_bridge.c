@@ -184,6 +184,17 @@ typedef struct {
     bridge_plot_painted_point points[BRIDGE_PLOT_POINT_LIMIT];
 } bridge_plot_picking;
 
+typedef struct {
+    double value;
+    char label[CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 + 1];
+    bool numeric_label;
+} bridge_plot_owned_tick;
+
+typedef struct {
+    uint32_t count;
+    bridge_plot_owned_tick items[];
+} bridge_plot_owned_ticks;
+
 struct bridge_plot_viewport_owned {
     cui_plot_viewport viewport;
     cui_plot_viewport_options navigation;
@@ -192,6 +203,7 @@ struct bridge_plot_viewport_owned {
     uint64_t input_frame, bounds_frame, point_frame;
     bridge_plot_picking *picking;
     cui_bridge_plot_axes_v1 axes;
+    bridge_plot_owned_ticks *authored_ticks[2];
     uint32_t point_index;
     float hover_radius;
     bool point_navigation;
@@ -200,6 +212,8 @@ struct bridge_plot_viewport_owned {
 static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
     if (owned) {
         free(owned->picking);
+        free(owned->authored_ticks[CUI_BRIDGE_PLOT_X_AXIS_V1]);
+        free(owned->authored_ticks[CUI_BRIDGE_PLOT_Y_AXIS_V1]);
         free(owned);
     }
 }
@@ -6056,6 +6070,10 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
     next.viewport.initial_y = next.viewport.y;
     if (node->plot_viewport) {
         next.axes = node->plot_viewport->axes;
+        next.authored_ticks[CUI_BRIDGE_PLOT_X_AXIS_V1] =
+            node->plot_viewport->authored_ticks[CUI_BRIDGE_PLOT_X_AXIS_V1];
+        next.authored_ticks[CUI_BRIDGE_PLOT_Y_AXIS_V1] =
+            node->plot_viewport->authored_ticks[CUI_BRIDGE_PLOT_Y_AXIS_V1];
         next.picking = node->plot_viewport->picking;
         next.point_navigation = node->plot_viewport->point_navigation;
         next.point_index = node->plot_viewport->point_index;
@@ -6095,6 +6113,63 @@ cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_app *app, cui_bri
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->plot_viewport->axes = axes ? *axes : (cui_bridge_plot_axes_v1){0};
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_set_axis_ticks_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t axis,
+                                                    const cui_bridge_plot_axis_tick_v1 *ticks,
+                                                    uint32_t count) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (axis > CUI_BRIDGE_PLOT_Y_AXIS_V1 || (count && !ticks))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (count > CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1)
+        return CUI_BRIDGE_CAPACITY;
+
+    bridge_plot_owned_ticks *next = NULL;
+    if (count) {
+        next = malloc(sizeof *next + (size_t)count * sizeof next->items[0]);
+        if (!next)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+        next->count = count;
+        for (uint32_t i = 0; i < count; i++) {
+            const cui_bridge_plot_axis_tick_v1 *tick = &ticks[i];
+            if (!isfinite(tick->value) || (i && tick->value <= ticks[i - 1].value)) {
+                status = CUI_BRIDGE_INVALID_ARGUMENT;
+                break;
+            }
+            bridge_plot_owned_tick *copied = &next->items[i];
+            copied->value = tick->value;
+            copied->numeric_label = !tick->label_utf8;
+            if (tick->label_utf8) {
+                size_t length;
+                status = bridge_utf8_limit(tick->label_utf8,
+                                           CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1, &length);
+                if (status != CUI_BRIDGE_OK)
+                    break;
+                if (memchr(tick->label_utf8, '\n', length) ||
+                    memchr(tick->label_utf8, '\r', length)) {
+                    status = CUI_BRIDGE_INVALID_ARGUMENT;
+                    break;
+                }
+                memcpy(copied->label, tick->label_utf8, length + 1);
+            }
+        }
+        if (status != CUI_BRIDGE_OK) {
+            free(next);
+            return status;
+        }
+    }
+
+    bridge_plot_owned_ticks **active = &node->plot_viewport->authored_ticks[axis];
+    if (*active || next) {
+        free(*active);
+        *active = next;
+        cui_invalidate(app->ui);
+    }
     return CUI_BRIDGE_OK;
 }
 
@@ -15815,19 +15890,43 @@ static void bridge_plot_handle_input(cui_bridge_app *app, const cui_bridge_node_
 }
 
 typedef struct {
-    cui_plot_numeric_tick values[BRIDGE_PLOT_AXIS_TICKS + 2];
+    double value;
+    float position;
+    const char *label;
+} bridge_plot_tick;
+
+typedef struct {
+    bridge_plot_tick values[CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1];
     size_t count;
 } bridge_plot_ticks;
 
 static void bridge_plot_read_ticks(const cui_plot_scale *scale, float length, float spacing,
-                                   uint32_t flags, uint32_t desired, bridge_plot_ticks *ticks) {
+                                   uint32_t flags, uint32_t desired,
+                                   const bridge_plot_owned_ticks *authored,
+                                   bridge_plot_ticks *ticks) {
     if (!(flags & (CUI_BRIDGE_PLOT_AXIS_GRID_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1)))
         return;
+    if (authored) {
+        for (uint32_t i = 0; i < authored->count; i++) {
+            const bridge_plot_owned_tick *tick = &authored->items[i];
+            double position;
+            if (tick->value >= scale->domain_min && tick->value <= scale->domain_max &&
+                cui_plot_map(scale, tick->value, &position) == CUI_PLOT_OK) {
+                ticks->values[ticks->count++] = (bridge_plot_tick){
+                    tick->value, (float)position, tick->numeric_label ? NULL : tick->label};
+            }
+        }
+        return;
+    }
     if (!desired)
         desired = (uint32_t)fminf(BRIDGE_PLOT_AXIS_TICKS, fmaxf(2, 1 + length / spacing));
-    if (cui_plot_axis_ticks(scale, desired, ticks->values, BRIDGE_PLOT_AXIS_TICKS + 2,
-                            &ticks->count) != CUI_PLOT_OK)
-        ticks->count = 0;
+    cui_plot_numeric_tick generated[BRIDGE_PLOT_AXIS_TICKS + 2];
+    size_t count;
+    if (cui_plot_axis_ticks(scale, desired, generated, BRIDGE_PLOT_AXIS_TICKS + 2, &count) ==
+        CUI_PLOT_OK)
+        for (size_t i = 0; i < count; i++)
+            ticks->values[ticks->count++] =
+                (bridge_plot_tick){generated[i].value, generated[i].label.tick, NULL};
 }
 
 static void bridge_plot_stroke(cui_context *ui, cui_id id, cui_rect rect, cui_color color) {
@@ -15838,7 +15937,7 @@ static void bridge_plot_stroke(cui_context *ui, cui_id id, cui_rect rect, cui_co
 static void bridge_plot_grid(cui_context *ui, cui_id id, cui_size size, bool from_x,
                              const bridge_plot_ticks *ticks, cui_color color) {
     for (size_t i = 0; i < ticks->count; ++i) {
-        float pixel = ticks->values[i].label.tick - .5f;
+        float pixel = ticks->values[i].position - .5f;
         cui_rect rect =
             from_x ? (cui_rect){pixel, 0, 1, size.height} : (cui_rect){0, pixel, size.width, 1};
         bridge_plot_stroke(ui, id ^ (i + 1), rect, color);
@@ -15848,28 +15947,34 @@ static void bridge_plot_grid(cui_context *ui, cui_id id, cui_size size, bool fro
 static void bridge_plot_labels(cui_context *ui, cui_id id, cui_size total, cui_rect area,
                                bool horizontal, bool opposite, float font,
                                const bridge_plot_ticks *ticks, cui_color color) {
-    bool reverse = ticks->count > 1 &&
-                   ticks->values[0].label.tick > ticks->values[ticks->count - 1].label.tick;
+    bool reverse =
+        ticks->count > 1 && ticks->values[0].position > ticks->values[ticks->count - 1].position;
     float cursor = 0;
     for (size_t i = 0; i < ticks->count; ++i) {
         size_t index = reverse ? ticks->count - 1 - i : i;
-        const cui_plot_numeric_tick *tick = &ticks->values[index];
+        const bridge_plot_tick *tick = &ticks->values[index];
         char number[32];
-        int count = snprintf(number, sizeof number, "%.7g", tick->value);
-        if (count <= 0 || count >= (int)sizeof number)
+        const char *content = tick->label;
+        if (!content) {
+            int count = snprintf(number, sizeof number, "%.7g", tick->value);
+            if (count <= 0 || count >= (int)sizeof number)
+                continue;
+            content = number;
+        }
+        if (!content[0])
             continue;
-        cui_str label = {number, (size_t)count};
+        cui_str label = cui_string(content);
         cui_size text = cui_measure_text(ui, label, font);
         if (!(text.width > 0 && text.height > 0 && text.width <= total.width &&
               text.height <= total.height))
             continue;
         float x, y;
         if (horizontal) {
-            float centered = area.x + tick->label.tick - text.width / 2;
+            float centered = area.x + tick->position - text.width / 2;
             x = fminf(total.width - text.width, fmaxf(0, centered));
             y = opposite ? area.y - text.height - 4 : area.y + area.h + 4;
         } else {
-            float centered = area.y + tick->label.tick - text.height / 2;
+            float centered = area.y + tick->position - text.height / 2;
             x = opposite ? area.x + area.w + 4 : area.x - text.width - 4;
             y = fminf(total.height - text.height, fmaxf(0, centered));
         }
@@ -16092,8 +16197,10 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     bridge_plot_ranges(&viewport, size);
     bridge_plot_ticks x = {0}, y = {0};
     if (shell) {
-        bridge_plot_read_ticks(&viewport.x, size.width, 60, axes->x_flags, axes->x_ticks, &x);
-        bridge_plot_read_ticks(&viewport.y, size.height, 32, axes->y_flags, axes->y_ticks, &y);
+        bridge_plot_read_ticks(&viewport.x, size.width, 60, axes->x_flags, axes->x_ticks,
+                               owned->authored_ticks[CUI_BRIDGE_PLOT_X_AXIS_V1], &x);
+        bridge_plot_read_ticks(&viewport.y, size.height, 32, axes->y_flags, axes->y_ticks,
+                               owned->authored_ticks[CUI_BRIDGE_PLOT_Y_AXIS_V1], &y);
     }
     cui_box plot_box = {.width = size.width,
                         .height = size.height,

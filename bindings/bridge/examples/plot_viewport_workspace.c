@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
     require(status);
     cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
     require(cui_bridge_set_gap(app, root, 12));
-    (void)child(app, root, CUI_BRIDGE_LABEL, "title", "Requests over the last hour");
+    (void)child(app, root, CUI_BRIDGE_LABEL, "title", "Requests from 09:00 to 10:00");
     workspace view = {.app = app,
                       .plot = child(app, root, CUI_BRIDGE_PLOT, "Request count by minute", NULL),
                       .readout = child(app, root, CUI_BRIDGE_LABEL, "range", "")};
@@ -136,6 +136,11 @@ int main(int argc, char **argv) {
                    CUI_BRIDGE_PLOT_AXIS_GRID_V1,
     };
     require(cui_bridge_plot_configure_axes_v1(app, view.plot, &axes));
+    const cui_bridge_plot_axis_tick_v1 times[] = {
+        {0, "09:00"}, {15, "09:15"}, {30, "09:30"}, {45, "09:45"}, {60, "10:00"},
+    };
+    require(cui_bridge_plot_set_axis_ticks_v1(app, view.plot, CUI_BRIDGE_PLOT_X_AXIS_V1, times,
+                                              sizeof times / sizeof times[0]));
     require(cui_bridge_plot_set_hover_radius_v1(app, view.plot, 9));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
     require(cui_bridge_plot_set_point_navigation_v1(app, view.plot, 1));

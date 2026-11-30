@@ -1014,6 +1014,146 @@ static void test_current_hover(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_authored_axis_ticks(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    assert(cui_bridge_set_visual_size(app, plot, 260, 170) == CUI_BRIDGE_OK);
+    char month[] = "M\xc3\xa4r";
+    cui_bridge_plot_axis_tick_v1 x[] = {
+        {0, ""}, {25, month}, {50, NULL}, {90, "Oct"}, {120, "Offscreen"}};
+    const cui_bridge_plot_axis_tick_v1 y[] = {{10, "Low"}, {40, "High"}};
+    const uint32_t x_axis = CUI_BRIDGE_PLOT_X_AXIS_V1, y_axis = CUI_BRIDGE_PLOT_Y_AXIS_V1;
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, x, 5) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, x, 5) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, y_axis, y, 2) == CUI_BRIDGE_OK);
+    month[0] = 'X';
+    x[1].value = 33;
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, 2, x, 5) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, NULL, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_axis_ticks_v1(
+               app, plot, x_axis, x, CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1 + 1) == CUI_BRIDGE_CAPACITY);
+    const cui_bridge_plot_axis_tick_v1 invalid[] = {{1, "First"}, {1, "Duplicate"}};
+    const cui_bridge_plot_axis_tick_v1 nan_tick = {NAN, "Invalid"};
+    const cui_bridge_plot_axis_tick_v1 bad_utf8 = {3, "\xc0\x80"};
+    const cui_bridge_plot_axis_tick_v1 two_lines = {3, "Two\nlines"};
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, invalid, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, &nan_tick, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, &bad_utf8, 1) ==
+           CUI_BRIDGE_INVALID_UTF8);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, &two_lines, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    char overlong[CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1 + 2];
+    memset(overlong, 'z', sizeof overlong - 1);
+    overlong[sizeof overlong - 1] = 0;
+    const cui_bridge_plot_axis_tick_v1 long_tick = {3, overlong};
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, &long_tick, 1) ==
+           CUI_BRIDGE_CAPACITY);
+
+    const uint32_t flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1 | CUI_BRIDGE_PLOT_AXIS_GRID_V1;
+    const cui_color text = {10, 20, 30, 255}, grid = {30, 20, 10, 255};
+    const cui_bridge_plot_axes_v1 axes = {.struct_size = sizeof axes,
+                                          .schema_version = 1,
+                                          .x_flags = flags,
+                                          .y_flags = flags,
+                                          .x_gutter = 30,
+                                          .y_gutter = 44,
+                                          .x_at_top = true,
+                                          .y_at_right = true,
+                                          .custom_colors = true,
+                                          .label = text,
+                                          .grid = grid};
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point sample[] = {{50, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, sample, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_bridge_rect outer = bounds(app, plot), area = data_bounds(app, plot);
+    assert(area.width == 216 && area.height == 140);
+    assert(check_axis_label("M\xc3\xa4r", text, outer, area, true, true) == 1);
+    assert(check_axis_label("50", text, outer, area, true, true) == 1);
+    assert(check_axis_label("0", text, outer, area, true, true) == 0);
+    assert(check_axis_label("Oct", text, outer, area, true, true) == 1);
+    assert(check_axis_label("Offscreen", text, outer, area, true, true) == 0);
+    assert(check_axis_label("High", text, outer, area, false, true) == 1);
+    assert(find_axis_stroke((cui_rect){area.x - .5f, area.y, 1, area.height}, grid) != SIZE_MAX);
+    assert(find_axis_stroke((cui_rect){area.x + 53.5f, area.y, 1, area.height}, grid) != SIZE_MAX);
+    assert(find_axis_stroke((cui_rect){area.x, area.y + 27.5f, area.width, 1}, grid) != SIZE_MAX);
+
+    assert(cui_bridge_set_visual_size(app, plot, 320, 170) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect expanded = data_bounds(app, plot);
+    assert(expanded.width == 276);
+    assert(find_axis_stroke((cui_rect){expanded.x + 68.5f, expanded.y, 1, expanded.height}, grid) !=
+           SIZE_MAX);
+    assert(cui_bridge_set_visual_size(app, plot, 260, 170) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 2, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(check_axis_label("Oct", text, outer, area, true, true) == 0);
+    assert(check_axis_label("M\xc3\xa4r", text, outer, area, true, true) == 1);
+    assert(find_axis_stroke((cui_rect){area.x - .5f, area.y, 1, area.height}, grid) != SIZE_MAX);
+    tap(app, area, 108, 70, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 50, 25, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    assert(!app->event_count);
+
+    config.x.reversed = true;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_axis_label("M\xc3\xa4r", text, outer, area, true, true) == 1);
+    assert(find_axis_stroke((cui_rect){area.x + 161.5f, area.y, 1, area.height}, grid) != SIZE_MAX);
+    assert(check_axis_label("High", text, outer, area, false, true) == 1);
+
+    const cui_bridge_plot_axis_tick_v1 log_ticks[] = {
+        {0, "Zero"}, {1, "One"}, {10, "Ten"}, {100, "Hundred"}};
+    config.x.kind = CUI_PLOT_LOG10;
+    config.x.minimum = 1;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, log_ticks, 4) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_axis_label("Ten", text, outer, area, true, true) == 1);
+    assert(check_axis_label("Zero", text, outer, area, true, true) == 0);
+    assert(find_axis_stroke((cui_rect){area.x + 107.5f, area.y, 1, area.height}, grid) != SIZE_MAX);
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, NULL, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_axis_label("10", text, outer, area, true, true) == 1);
+    assert(check_axis_label("Ten", text, outer, area, true, true) == 0);
+    assert(check_axis_label("High", text, outer, area, false, true) == 1);
+
+    cui_bridge_plot_axis_tick_v1 dense[CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1];
+    overlong[CUI_BRIDGE_PLOT_MAX_AXIS_LABEL_BYTES_V1] = 0;
+    for (uint32_t i = 0; i < CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1; ++i)
+        dense[i] = (cui_bridge_plot_axis_tick_v1){1 + i, i ? "" : overlong};
+    assert(cui_bridge_plot_set_axis_ticks_v1(app, plot, x_axis, dense,
+                                             CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1) == CUI_BRIDGE_OK);
+    step(app);
+    size_t vertical_grid_count = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.w == 1 && cmd->bounds.h == area.height &&
+            same_color(cmd->color, grid))
+            ++vertical_grid_count;
+    }
+    assert(vertical_grid_count == CUI_BRIDGE_PLOT_MAX_AXIS_TICKS_V1);
+
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    step(app);
+    assert(check_axis_label("High", text, outer, area, false, true) == 0);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -1023,6 +1163,7 @@ int main(void) {
     test_numeric_axes_share_the_viewport();
     test_point_navigation();
     test_point_navigation_queue_capacity();
+    test_authored_axis_ticks();
     test_current_hover();
     return 0;
 }

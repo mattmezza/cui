@@ -14,12 +14,14 @@ static int same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
 }
 
-static void require(cui_bridge_status status) {
+static void require_at(cui_bridge_status status, const char *operation) {
     if (status != CUI_BRIDGE_OK) {
-        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        fprintf(stderr, "%s: %s\n", operation, cui_bridge_status_message(status));
         exit(EXIT_FAILURE);
     }
 }
+
+#define require(operation) require_at((operation), #operation)
 
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                            const char *key, const char *label) {
@@ -39,6 +41,21 @@ static void open_actions(explorer *files, cui_bridge_node item) {
     require(cui_bridge_set_open(files->app, files->dialog, 1));
 }
 
+static cui_bridge_status move_entry(explorer *files, cui_bridge_node item, cui_bridge_node anchor,
+                                    cui_bridge_tree_move_placement_v1 placement) {
+    cui_bridge_status status = cui_bridge_tree_item_move_v1(files->app, item, anchor, placement);
+    if (status == CUI_BRIDGE_STALE_HANDLE || status == CUI_BRIDGE_INVALID_STATE)
+        return cui_bridge_set_text(files->app, files->status, "Choose another destination.");
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    files->moved = item;
+    status = cui_bridge_tree_reveal_item_v1(files->app, files->tree, item,
+                                           CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_text(files->app, files->status, "Moved entry.");
+}
+
 static cui_bridge_status handle_events(void *user) {
     explorer *files = user;
     cui_bridge_collection_notification_v1 record;
@@ -46,8 +63,9 @@ static cui_bridge_status handle_events(void *user) {
     char text[4097]; /* The retained Input accepts at most 4096 UTF-8 bytes. */
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v2(
-                files->app, sizeof record, CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2, &record, text,
-                sizeof text, &required_text, NULL, 0, &required_items, NULL)) == CUI_BRIDGE_OK) {
+                files->app, sizeof record,
+                CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 | CUI_BRIDGE_COLLECTION_TREE_DROP_V2,
+                &record, text, sizeof text, &required_text, NULL, 0, &required_items, NULL)) == CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 *event = &record.notification;
         if (event->kind == CUI_BRIDGE_NOTIFY_CHANGE && same(event->node, files->filter)) {
             status = cui_bridge_tree_set_filter_v1(files->app, files->tree, text);
@@ -62,6 +80,12 @@ static cui_bridge_status handle_events(void *user) {
         } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT &&
                    same(event->payload.tree_context.tree, files->tree)) {
             open_actions(files, event->node);
+        } else if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_DROP &&
+                   same(event->payload.tree_drop.tree, files->tree)) {
+            cui_bridge_tree_drop_notice_v1 request = event->payload.tree_drop;
+            status = move_entry(files, event->node, request.anchor, request.placement);
+            if (status != CUI_BRIDGE_OK)
+                return status;
         } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE) {
             if (same(event->node, files->reveal)) {
                 require(cui_bridge_tree_reveal_item_v1(files->app, files->tree, files->readme,
@@ -78,15 +102,10 @@ static cui_bridge_status handle_events(void *user) {
                                                 : "Inspected Workspace"));
                 require(cui_bridge_set_open(files->app, files->dialog, 0));
             } else if (same(event->node, files->move)) {
-                require(cui_bridge_tree_item_move_v1(files->app, files->target, files->archive,
-                                                     CUI_BRIDGE_TREE_MOVE_INTO_V1));
-                require(cui_bridge_tree_reveal_item_v1(files->app, files->tree, files->target,
-                                                       CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1));
-                files->moved = files->target;
-                require(cui_bridge_set_text(files->app, files->status,
-                                            same(files->target, files->readme)
-                                                ? "Moved README.md to Archive"
-                                                : "Moved Workspace to Archive"));
+                status = move_entry(files, files->target, files->archive,
+                                    CUI_BRIDGE_TREE_MOVE_INTO_V1);
+                if (status != CUI_BRIDGE_OK)
+                    return status;
                 require(cui_bridge_set_open(files->app, files->dialog, 0));
             }
         }
@@ -100,6 +119,19 @@ static void click(explorer *files, cui_bridge_node node, cui_bridge_pointer_butt
     float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
     require(cui_bridge_queue_pointer_button_v1(files->app, CUI_BRIDGE_POINTER_DOWN, button, x, y));
     require(cui_bridge_queue_pointer_button_v1(files->app, CUI_BRIDGE_POINTER_UP, button, x, y));
+    require(cui_bridge_step(files->app, .016f));
+    require(handle_events(files));
+}
+
+static void drag_into(explorer *files, cui_bridge_node item, cui_bridge_node target) {
+    cui_bridge_rect source, anchor;
+    require(cui_bridge_node_bounds(files->app, item, &source));
+    require(cui_bridge_node_bounds(files->app, target, &anchor));
+    float x = anchor.x + anchor.width * .7f, y = anchor.y + anchor.height * .5f;
+    require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_DOWN,
+                                     source.x + source.width * .7f, source.y + source.height * .5f));
+    require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_MOVE, x, y));
+    require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(files->app, .016f));
     require(handle_events(files));
 }
@@ -146,8 +178,13 @@ int main(int argc, char **argv) {
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "license", &license));
     require(cui_bridge_set_text(app, license, "LICENSE"));
     files.archive = add(app, files.tree, CUI_BRIDGE_ITEM, "archive", "Archive");
+    cui_bridge_node archive_note;
+    require(cui_bridge_tree_item_append_child_v1(app, files.archive, "archive-guide", &archive_note));
+    require(cui_bridge_set_text(app, archive_note, "Archive guide.md"));
     require(cui_bridge_set_selected(app, files.tree, files.workspace));
     require(cui_bridge_tree_set_context_requests_v1(app, files.tree, 1));
+    require(cui_bridge_tree_set_drop_requests_v1(app, files.tree,
+                                                 CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
     files.actions = add(app, root, CUI_BRIDGE_BUTTON, "actions", "File actions");
     files.status = add(app, root, CUI_BRIDGE_LABEL, "status", "Choose a file to inspect.");
     files.dialog = add(app, root, CUI_BRIDGE_DIALOG, "dialog", "File actions");
@@ -189,6 +226,19 @@ int main(int argc, char **argv) {
                          same(files.moved, files.readme)
                      ? CUI_BRIDGE_OK
                      : CUI_BRIDGE_INVALID_STATE;
+        if (status == CUI_BRIDGE_OK) {
+            require(cui_bridge_tree_set_filter_v1(app, files.tree, ""));
+            require(cui_bridge_tree_reveal_item_v1(app, files.tree, files.readme,
+                                                   CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1));
+            require(cui_bridge_step(app, .016f));
+            files.moved = (cui_bridge_node){0};
+            drag_into(&files, files.readme, files.workspace);
+            require(cui_bridge_step(app, .016f));
+            if (!same(files.moved, files.readme)) {
+                fprintf(stderr, "Expected README.md drop into Workspace.\n");
+                status = CUI_BRIDGE_INVALID_STATE;
+            }
+        }
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

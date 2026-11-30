@@ -274,6 +274,7 @@ painting when its anchor is nonzero. Reinitialize the workspace before using
 it with a different context. For multiple selection, use `cui_tree_present_multi_with_drop` or
 `cui_tree_reduce_multi_with_drop` with `cui_tree_submit_multi`. The request
 names only the captured row and leaves all membership intact. The returned
-`multi` field contains the usual membership and interaction results. Retained and
-language binding drop events, batch moves, cross-tree moves and edge auto-scroll
-remain open.
+`multi` field contains the usual membership and interaction results. Retained C
+can opt into [queued drop requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
+Language bindings, batch moves, cross-tree moves and edge auto-scroll remain
+open.

@@ -761,7 +761,12 @@ drag priority. Copy the proposed stable keys and validate and apply them after
 rendering. See `docs/TREE_EVENTS.md#request-a-drop-on-a-tree-row`.
 For multiple selection, use `cui_tree_present_multi_with_drop` or
 `cui_tree_reduce_multi_with_drop`. The captured row moves independently
-of membership. The retained and foreign builders omit drop gestures.
+of membership. For retained C, use `cui_bridge_tree_set_drop_requests_v1`,
+negotiate `CUI_BRIDGE_COLLECTION_TREE_DROP_V2` on the wide poll and
+validate the proposed source, historical anchor and placement before an
+explicit move between steps. See
+`docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests`.
+The foreign builders omit this capture and payload.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

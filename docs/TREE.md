@@ -225,9 +225,25 @@ Use Reveal to open ancestors when that suits the action. Focus and accessibility
 relations update with the next layout and use the existing Tree rules.
 
 The [file explorer](../bindings/bridge/examples/tree_context_actions.c)
-exercises this in its headless scenario and in the native window. Pointer
-and touch drag-to-drop, and authoring through the five language builders,
-remain open.
+exercises this in its headless scenario and in the native window.
+
+To enable native drag and drop in either selection mode, configure the Tree
+before the next step and read the optional wide collection notification.
+
+```c
+require(cui_bridge_tree_set_drop_requests_v1(app, files,
+                                             CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
+/* Poll using CUI_BRIDGE_COLLECTION_TREE_DROP_V2. */
+if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_DROP) {
+    cui_bridge_tree_drop_notice_v1 drop = event->payload.tree_drop;
+    /* Check your application's move policy and handle stale Item handles. */
+    status = cui_bridge_tree_item_move_v1(app, event->node, drop.anchor, drop.placement);
+}
+```
+
+The native and headless file explorer use one move handler for both the
+drop proposal and the **Move to Archive** action. See the
+[retained notification contract](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
 
 ## Load children on demand
 
@@ -491,4 +507,5 @@ Retained C and all five bindings can read those records from the shared poll.
 · [JavaScript and TypeScript previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript)
 · [Go and Rust previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)
 
-For immediate single-selection Tree reordering, see [Drop requests](TREE_EVENTS.md#request-a-drop-on-a-tree-row).
+
+For immediate C Tree reordering, see [Drop requests](TREE_EVENTS.md#request-a-drop-on-a-tree-row).

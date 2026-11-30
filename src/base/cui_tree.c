@@ -590,6 +590,7 @@ typedef struct {
     cui_tree_drop_options options;
     size_t *count;
     cui_tree_drop_request *last;
+    bool allow_start;
 } cui_tree_drop_dispatch;
 
 static bool cui_tree_drop_node(const cui_tree_model *model, cui_id key, size_t *index) {
@@ -705,7 +706,7 @@ static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model 
     size_t source;
     bool finite = isfinite(input->x) && isfinite(input->y);
     if (input->type == CUI_EVENT_POINTER_DOWN && input->pointer_button == CUI_POINTER_PRIMARY &&
-        !consumed && finite && !source_row && target &&
+        drop->allow_start && !consumed && finite && !source_row && target &&
         (input->pointer_type != CUI_POINTER_TOUCH || drop->options.touch) &&
         cui_tree_hit(model, id, target, &source) && !model->nodes[source].disabled &&
         target == cui_tree_row_id(id, model->nodes[source].key)) {
@@ -1105,27 +1106,36 @@ cui_tree_multi_result cui_tree_reduce_multi(cui_context *ui, cui_id id, cui_tree
     return cui_tree_reduce_multi_common(ui, id, model, state, selection, options, handler, NULL);
 }
 
-cui_tree_multi_drop_result cui_tree_reduce_multi_with_drop(
+cui_tree_multi_drop_result cui_tree_reduce_multi_drop_internal(
     cui_context *ui, cui_id id, cui_tree_model *model, cui_tree_state *state,
     cui_tree_selection *selection, cui_tree_options options, cui_tree_multi_handler handler,
-    cui_tree_drop_options drop) {
+    bool allow_start, cui_tree_drop_options drop) {
     cui_tree_multi_drop_result out = {0};
-    cui_tree_drop_dispatch dispatch = {drop, &out.drop_count, &out.last_drop};
+    cui_tree_drop_dispatch dispatch = {drop, &out.drop_count, &out.last_drop, allow_start};
     out.multi = cui_tree_reduce_multi_common(ui, id, model, state, selection, options, handler,
                                              &dispatch);
     return out;
 }
 
+cui_tree_multi_drop_result cui_tree_reduce_multi_with_drop(
+    cui_context *ui, cui_id id, cui_tree_model *model, cui_tree_state *state,
+    cui_tree_selection *selection, cui_tree_options options, cui_tree_multi_handler handler,
+    cui_tree_drop_options drop) {
+    return cui_tree_reduce_multi_drop_internal(ui, id, model, state, selection, options, handler,
+                                                true, drop);
+}
+
 cui_tree_drop_result cui_tree_reduce_drop_internal(
     cui_context *ui, cui_id id, cui_tree_model *model, cui_tree_state *state, cui_id *selected,
     cui_tree_options options, cui_tree_interaction_handler handler, bool context_requests,
-    cui_tree_drop_options drop) {
+    bool allow_start, cui_tree_drop_options drop) {
     cui_tree_drop_result result = {0};
     if (!ui || !id || !model || !state || !selected || !cui_frame_is_submitting(ui)) {
         result.interactions.events.result.error = CUI_TREE_INVALID;
         return result;
     }
-    cui_tree_drop_dispatch dispatch = {drop, &result.drop_count, &result.last_drop};
+    cui_tree_drop_dispatch dispatch = {drop, &result.drop_count, &result.last_drop,
+                                       allow_start};
     result.interactions.events.result =
         cui_tree_reduce_common(ui, id, model, state, selected, options, handler,
                                &result.interactions.events,
@@ -1139,7 +1149,7 @@ cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *ui, cui_id id, cui_t
                                                cui_tree_interaction_handler handler,
                                                cui_tree_drop_options drop) {
     return cui_tree_reduce_drop_internal(ui, id, model, state, selected, options, handler, true,
-                                          drop);
+                                          true, drop);
 }
 
 void cui_tree_submit_drop_targets(cui_context *ui, cui_id id, const cui_tree_model *m,

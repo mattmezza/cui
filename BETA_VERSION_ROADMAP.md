@@ -206,8 +206,11 @@ subsets keep their compatibility checks and documented limitations.
    and opt-in touch drops. The gallery's Reorder files mode keeps selection by key and offers
    Move up and Move down through the same owner operation.
    [Drop requests](docs/TREE_EVENTS.md#request-a-drop-on-a-tree-row)
-   Retained drag/drop, variable-height rows, edge
-   auto-scroll and wider language coverage remain open.
+   Retained C also queues drop proposals with Item handles and placement for
+   both selection modes. Its file explorer uses the same operation for a
+   drop and Move to Archive. [Retained drop requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests)
+   Variable-height rows, edge auto-scroll, batch and cross-Tree moves and
+   wider language coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

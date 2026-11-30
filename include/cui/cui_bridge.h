@@ -1516,6 +1516,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TREE_CONTEXT 39u
 #define CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP 40u
 #define CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL 41u
+#define CUI_BRIDGE_PAYLOAD_TREE_DROP 42u
+#define CUI_BRIDGE_COLLECTION_TREE_DROP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_DROP)
 #define CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL)
 #define CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP)
 #define CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_CONTEXT)
@@ -1715,6 +1717,15 @@ typedef struct {
     uint16_t source, flags;
     uint8_t previous, selected;
 } cui_bridge_tree_membership_notice_v1;
+/* Item REQUEST. The enclosing node is the dragged Item. Tree and anchor
+ * handles are historical. The release index belongs to the enclosing frame
+ * (UINT16_MAX when unavailable). pointer_type uses the ACTIVATION_POINTER
+ * constants; placement is one CUI_BRIDGE_TREE_MOVE_*_V1 value. */
+typedef struct {
+    cui_bridge_node tree, anchor;
+    uint16_t event_index;
+    uint8_t pointer_type, placement;
+} cui_bridge_tree_drop_notice_v1;
 #define CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1 (1u << 3)
 /* An Input or InputGroup SUBMIT. Source and event_index use the
  * CUI_BRIDGE_ACTIVATION_HAS_* flags. Modifiers are the CUI_BRIDGE_MOD_*
@@ -1912,6 +1923,7 @@ typedef union {
     cui_bridge_tree_activation_notice_v1 tree_activation;
     cui_bridge_tree_context_notice_v1 tree_context;
     cui_bridge_tree_membership_notice_v1 tree_membership;
+    cui_bridge_tree_drop_notice_v1 tree_drop;
     cui_bridge_input_submit_notice_v1 input_submit;
     cui_bridge_disclosure_notice_v1 disclosure;
     cui_bridge_data_table_interaction_v1 data_table_interaction;
@@ -2065,6 +2077,21 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *,
                                                                          cui_bridge_node tree,
                                                                          uint32_t enabled);
+enum {
+    CUI_BRIDGE_TREE_DROP_OFF_V1,
+    CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1,
+    CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1
+};
+/* Optional capture between steps on the owner thread. Default OFF. The touch
+ * mode prioritizes row drag over touch panning. Supported with either
+ * selection mode; one source Item and its subtree are proposed per release.
+ * Poll TREE_DROP_V2, then validate and apply the move explicitly if desired.
+ * Changes to this setting leave queued requests readable. Legacy and
+ * unnegotiated polls skip them. On overflow Step keeps the FIFO prefix and
+ * returns CAPACITY. First enable allocates a per-Tree gesture workspace and
+ * app scratch bounded by max_events. Invalid input leaves the mode intact. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_drop_requests_v1(
+    cui_bridge_app *, cui_bridge_node tree, uint32_t mode);
 enum { CUI_BRIDGE_TREE_SINGLE_SELECTION_V1 = 0, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1 = 1 };
 /* Set mode and selected Items atomically between steps on the owner thread.
  * Single permits zero or one Item. Multiple permits up to 64 distinct live
@@ -2489,7 +2516,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * COMMAND_CANCEL yields a Command REQUEST. Older polls skip dismissal
  * proposals, Command cancel requests, Dock close requests and opt-in
  * Close-control activations. TREE_CONTEXT yields an Item REQUEST. TREE_MEMBERSHIP
- * yields a Tree CHANGE with a historical Item handle. MESSAGE_SCROLL provides an exact
+ * yields a Tree CHANGE with a historical Item handle. TREE_DROP yields an Item
+ * REQUEST and its historical owner and anchor handles. MESSAGE_SCROLL provides an exact
  * typed view of offset changes and additionally delivers following-only changes when enabled.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);

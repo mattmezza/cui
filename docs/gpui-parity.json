@@ -10216,7 +10216,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Immediate and retained C support opt-in drag/drop proposals. Variable row heights, cross-tree and batch drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10391,7 +10391,17 @@
             "web/gallery.c",
             "docs/TREE_EVENTS.md"
           ],
-          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies validated sibling reordering and exposes alternative Move up and Move down actions. Retained drop events, binding wrappers, edge auto-scroll and cross-tree drops remain open."
+          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies validated sibling reordering and exposes alternative Move up and Move down actions. Binding wrappers, batch moves, edge auto-scroll and cross-tree drops remain open."
+        },
+        {
+          "name": "retained Tree drop proposals ordered with existing typed notifications",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_context_actions.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md"
+          ],
+          "scope": "Headless retained C exercises exact Item and placement evidence, explicit application and rejection, single- and multi-selection, touch admission, older-poll behavior, bounded delivery, disjoint Trees and stale handles. The file explorer uses the same move operation from drop and an accessible action. Physical touch and foreign bindings remain unverified."
         },
         {
           "name": "keyboard parent/child navigation",

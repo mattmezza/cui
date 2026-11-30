@@ -1103,9 +1103,8 @@ membership bits, and available source and event-index evidence. Test the
 frame sequence.
 
 For each submitted Tree, net branch expansion records come first.
-Membership, optional row clicks, and optional context requests then
-follow input order. Each
-membership record precedes its matching Click. Two toggles in one frame
+Membership, optional row clicks, context requests and drop requests then
+follow input order. Each membership record precedes its matching Click. Two toggles in one frame
 produce two changes even if they restore the initial set. Setters and
 removal are silent. The selected set updates independently of FIFO
 capacity. On overflow, Step reports `CUI_BRIDGE_CAPACITY` and the FIFO
@@ -1142,8 +1141,8 @@ identify the press or the lower left edge of the last laid-out row. Use
 before reading the input index in the enclosing frame. Immediate C also
 provides the full row anchor rectangle and pointer identity.
 
-Net selection and expansion are queued first. Context Requests and Item
-Clicks follow in input order within the Tree. Disabling capture leaves queued
+Net selection and expansion are queued first. Context and drop Requests,
+membership changes and Item Clicks follow input order within the Tree. Disabling capture leaves queued
 requests intact. Polling skips removed Items, and copied handles can become
 stale if the application delays acting on them. Older or unnegotiated polls
 skip the Request. A full queue retains its prefix, and Step returns
@@ -1166,6 +1165,39 @@ window.
 ```sh
 ./build/bridge_tree_context_example --native third_party/inter/Inter-Regular.otf
 ```
+
+## Retained Tree drop requests
+
+Set `cui_bridge_tree_set_drop_requests_v1` between steps.
+`CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1` keeps touch panning and
+`CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1` gives row dragging touch priority.
+Capture defaults to off and works with single or multiple selection. One
+captured Item and its descendants are proposed per release. Membership
+stays intact.
+
+Resolve the optional setter and query
+`cui_bridge_collection_notification_payloads_v2` if you load providers
+dynamically. Pass `CUI_BRIDGE_COLLECTION_TREE_DROP_V2` to the wide collection
+poll. `CUI_BRIDGE_PAYLOAD_TREE_DROP` is a REQUEST with the dragged Item in
+`notification.node`. `payload.tree_drop` contains the owner Tree, anchor Item,
+placement in the `CUI_BRIDGE_TREE_MOVE_*_V1` vocabulary, release pointer type
+and frame-local event index. `UINT16_MAX` denotes an unavailable index. The
+retained record uses the existing V1-sized union. Immediate C provides the
+full pointer samples.
+
+Record order follows the existing net selection and expansion changes, then
+input order relative to membership, context requests and Item Clicks within
+the Tree. Ignoring the Request leaves the topology unchanged. To accept it,
+validate your application policy and call `cui_bridge_tree_item_move_v1`
+on the owner thread between steps. The move revalidates both handles. A removed
+source discards its unread record on poll. The anchor is a historical copy and
+can be stale even if you just polled. Older and unnegotiated readers skip drops.
+
+Step reports `CUI_BRIDGE_CAPACITY` when the queue fills and keeps its available
+prefix. Disabling capture keeps queued requests available. A drag already in
+progress is cancelled without generating a new request or a row Click.
+A drag's input is consumed independently of any app action. The language
+builders have no drop setter or decoder. [Run the retained file explorer](TREE.md#move-a-retained-c-subtree)
 
 ## Tree row activation
 

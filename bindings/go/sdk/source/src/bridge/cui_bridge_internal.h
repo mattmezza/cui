@@ -21,6 +21,7 @@
 #include "cui/cui_table.h"
 #include "cui/cui_text.h"
 #include "cui/cui_text_view.h"
+#include "cui/cui_tree_events.h"
 #include "cui/cui_virtual_scroll.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -77,6 +78,10 @@ typedef struct {
     uint16_t modifier_masks[CUI_BRIDGE_KEY_PAGE_DOWN + 1];
 } bridge_edit_shortcuts;
 
+typedef struct {
+    cui_tree_drop_state state;
+    uint32_t mode;
+} bridge_tree_drag;
 typedef struct {
     uint32_t generation;
     bool live;
@@ -174,6 +179,7 @@ typedef struct {
     cui_tree_branch_state *tree_branches;
     char *tree_filter;
     bridge_tree_selection *tree_selection;
+    bridge_tree_drag *tree_drag;
     cui_tree_state tree_state;
     cui_bridge_node tree_reveal_item;
     cui_tree_reveal_alignment tree_reveal_alignment;
@@ -281,15 +287,22 @@ typedef struct {
 } cui_bridge_event_payload;
 typedef struct {
     uint32_t slot, source, flags, event_index;
+    size_t order;
 } bridge_tree_invocation;
 typedef struct {
     cui_bridge_tree_context_notice_v1 notice;
-    uint32_t slot, invocations_before;
+    uint32_t slot;
+    size_t order;
 } bridge_tree_context;
+typedef struct {
+    cui_bridge_tree_drop_notice_v1 notice;
+    uint32_t slot, anchor_slot;
+    size_t order;
+} bridge_tree_drop;
 typedef struct {
     cui_bridge_tree_membership_notice_v1 notice;
     uint32_t item_slot;
-    size_t interactions_before;
+    size_t order;
 } bridge_tree_membership;
 struct cui_bridge_app {
     cui_context *ui;
@@ -333,6 +346,7 @@ struct cui_bridge_app {
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
     bridge_tree_context *tree_contexts;       /* Shared scratch for context-enabled Trees. */
+    bridge_tree_drop *tree_drops;             /* Shared scratch for drop-enabled Trees. */
     cui_platform edit_clipboard;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */

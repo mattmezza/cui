@@ -109,6 +109,7 @@ typedef struct {
     void (*on_activate)(void *, const cui_tree_activation *);
     void (*on_context_request)(void *, const cui_tree_context_request *);
     void *user;
+    bool skip_context_requests; /* Leave context input unconsumed. */
 } cui_tree_multi_handler;
 typedef struct {
     cui_tree_interaction_result interactions; /* Single-selection fields stay zero. */
@@ -117,7 +118,8 @@ typedef struct {
 } cui_tree_multi_result;
 /* Each admitted row invocation toggles its key. Arrows and typeahead move
  * focus without changing membership. Context requests use the same rules as
- * cui_tree_reduce_interactions. Each actual membership delta is synchronous,
+ * cui_tree_reduce_interactions unless skip_context_requests is set. Each
+ * actual membership delta is synchronous,
  * after the write and before row activation, with a copyable payload. Capacity
  * rejection leaves the set unchanged and still permits the invocation.
  * Borrow and mutation rules match cui_tree_reduce_interactions and also apply

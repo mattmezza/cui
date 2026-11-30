@@ -1464,6 +1464,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST 37u
 #define CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL 38u
 #define CUI_BRIDGE_PAYLOAD_TREE_CONTEXT 39u
+#define CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP 40u
+#define CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP)
 #define CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_CONTEXT)
 #define CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL)
 #define CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2                                                \
@@ -1645,6 +1647,15 @@ typedef struct {
         uint8_t key, pointer_type;
     } input;
 } cui_bridge_tree_context_notice_v1;
+/* Exact membership CHANGE on the Tree. The Item handle is historical.
+ * previous and selected are 0 or 1. Source and event_index are qualified
+ * by CUI_BRIDGE_ACTIVATION_HAS_* and tied to the enclosing frame. */
+typedef struct {
+    cui_bridge_node item;
+    uint32_t event_index;
+    uint16_t source, flags;
+    uint8_t previous, selected;
+} cui_bridge_tree_membership_notice_v1;
 #define CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1 (1u << 3)
 /* An Input or InputGroup SUBMIT. Source and event_index use the
  * CUI_BRIDGE_ACTIVATION_HAS_* flags. Modifiers are the CUI_BRIDGE_MOD_*
@@ -1840,6 +1851,7 @@ typedef union {
     cui_bridge_tree_notice_v1 tree;
     cui_bridge_tree_activation_notice_v1 tree_activation;
     cui_bridge_tree_context_notice_v1 tree_context;
+    cui_bridge_tree_membership_notice_v1 tree_membership;
     cui_bridge_input_submit_notice_v1 input_submit;
     cui_bridge_disclosure_notice_v1 disclosure;
     cui_bridge_data_table_interaction_v1 data_table_interaction;
@@ -1993,6 +2005,25 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *,
                                                                          cui_bridge_node tree,
                                                                          uint32_t enabled);
+enum { CUI_BRIDGE_TREE_SINGLE_SELECTION_V1 = 0, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1 = 1 };
+/* Set mode and selected Items atomically between steps on the owner thread.
+ * Single permits zero or one Item. Multiple permits up to 64 distinct live
+ * Item handles from the Tree, including disabled and hidden Items. Setting
+ * the set and removing an Item are silent. The scalar set/get pair applies
+ * to single mode. Multiple mode queues exact membership changes after net
+ * expansion and before the matching Item Click, if enabled. Read them with
+ * CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2. Older readers skip those changes.
+ * A full FIFO keeps its prefix and Step reports CAPACITY; selection is applied.
+ * Get copies live handles in authored order. CAPACITY writes only count.
+ * Empty sets permit NULL storage. All inputs and outputs must be disjoint. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_selection_v1(cui_bridge_app *,
+                                                                  cui_bridge_node tree,
+                                                                  uint32_t mode,
+                                                                  const cui_bridge_node *selected,
+                                                                  uint32_t count);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_get_selection_v1(
+    cui_bridge_app *, cui_bridge_node tree, uint32_t *mode, cui_bridge_node *selected,
+    uint32_t capacity, uint32_t *required_count);
 enum { CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 = 255 };
 /* Copy a NUL-terminated UTF-8 label query onto a retained Tree. Empty clears
  * it. Applied on the next step against authored Items, including Items
@@ -2354,7 +2385,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
  * Older polls skip dismissal proposals, Dock close requests and opt-in
- * Close-control activations. TREE_CONTEXT yields an Item REQUEST. MESSAGE_SCROLL provides an exact
+ * Close-control activations. TREE_CONTEXT yields an Item REQUEST. TREE_MEMBERSHIP
+ * yields a Tree CHANGE with a historical Item handle. MESSAGE_SCROLL provides an exact
  * typed view of offset changes and additionally delivers following-only changes when enabled.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);

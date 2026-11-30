@@ -127,6 +127,53 @@ static cui_bridge_notification_v1 await_notification(cui_bridge_app *app, uint32
     return event;
 }
 
+static void check_native_tree_selection(cui_bridge_app *app, cui_bridge_node tree,
+                                        cui_bridge_node first, cui_bridge_node leaf, int command,
+                                        int output) {
+    assert(cui_bridge_tree_set_selection_v1(app, tree, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1,
+                                            &first, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    send_byte(output, 'y');
+    expect_byte(command, 'y');
+
+    cui_bridge_collection_notification_v1 event = {0};
+    uint32_t text_needed, group_needed;
+    char text[1];
+    cui_bridge_status status = CUI_BRIDGE_EMPTY;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        status = cui_bridge_poll_collection_notification_v2(
+            app, sizeof event, CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2, &event, text, sizeof text,
+            &text_needed, NULL, 0, &group_needed, NULL);
+        if (status == CUI_BRIDGE_OK)
+            break;
+        assert(status == CUI_BRIDGE_EMPTY);
+        assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+        SDL_Delay(10);
+    }
+    assert(status == CUI_BRIDGE_OK &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP &&
+           event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.notification.node.slot == tree.slot &&
+           event.notification.node.generation == tree.generation);
+    const cui_bridge_tree_membership_notice_v1 change = event.notification.payload.tree_membership;
+    assert(change.item.slot == leaf.slot && change.item.generation == leaf.generation &&
+           !change.previous && change.selected &&
+           change.source == CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
+           (change.flags & CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    const cui_bridge_notification_v1 invoked =
+        await_notification(app, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1);
+    assert(invoked.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION &&
+           invoked.frame_sequence == event.notification.frame_sequence);
+    uint32_t mode, count;
+    cui_bridge_node selected[2];
+    assert(cui_bridge_tree_get_selection_v1(app, tree, &mode, selected, 2, &count) ==
+           CUI_BRIDGE_OK);
+    assert(mode == CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1 && count == 2 &&
+           selected[0].slot == first.slot && selected[0].generation == first.generation &&
+           selected[1].slot == leaf.slot && selected[1].generation == leaf.generation);
+    send_byte(output, 'y');
+}
+
 static void check_native_table_selection_set(cui_bridge_app *app, cui_bridge_node table,
                                              uint32_t row, int command, int output) {
     assert(cui_bridge_data_table_configure_multi_selection_v1(app, table, 4) == CUI_BRIDGE_OK);
@@ -322,6 +369,7 @@ static int provider(int command, int output) {
                CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1 &&
            invoked.node.slot == leaf.slot && invoked.node.generation == leaf.generation &&
            invoked.frame_sequence == changed.frame_sequence);
+    check_native_tree_selection(app, tree, first, leaf, command, output);
     send_byte(output, 'd');
     const uint32_t table_mask = CUI_BRIDGE_VALUE_DATA_TABLE_INTERACTION_V1;
     for (size_t i = 0; i < sizeof table_sort_cases / sizeof table_sort_cases[0]; ++i) {
@@ -633,6 +681,26 @@ int main(int argc, char **argv) {
     click(leaf);
     g_object_unref(leaf);
     send_byte(command[1], 't');
+    expect_byte(output[0], 'y');
+    leaf = find_named(desktop, tree_leaf_label, 0);
+    assert(leaf);
+    AtspiAccessible *tree = atspi_accessible_get_parent(leaf, NULL);
+    assert(tree && atspi_accessible_get_role(tree, NULL) == ATSPI_ROLE_TREE);
+    atspi_accessible_clear_cache_single(tree);
+    assert(has_state(tree, ATSPI_STATE_MULTISELECTABLE));
+    AtspiAccessible *first = find_named_role(tree, "Index", 0, ATSPI_ROLE_TREE_ITEM);
+    assert(first && has_state(first, ATSPI_STATE_SELECTED));
+    atspi_accessible_clear_cache_single(leaf);
+    assert(!has_state(leaf, ATSPI_STATE_SELECTED));
+    click(leaf);
+    send_byte(command[1], 'y');
+    expect_byte(output[0], 'y');
+    atspi_accessible_clear_cache_single(first);
+    atspi_accessible_clear_cache_single(leaf);
+    assert(has_state(first, ATSPI_STATE_SELECTED) && has_state(leaf, ATSPI_STATE_SELECTED));
+    g_object_unref(first);
+    g_object_unref(tree);
+    g_object_unref(leaf);
     expect_byte(output[0], 'd');
     AtspiAccessible *table = find_named(desktop, "Retained files", 0);
     assert(table && atspi_accessible_get_role(table, NULL) == ATSPI_ROLE_TABLE);

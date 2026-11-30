@@ -143,6 +143,12 @@ add_executable(bridge_tree_context_example
 target_link_libraries(bridge_tree_context_example PRIVATE cui_bridge)
 cui_warnings(bridge_tree_context_example)
 add_test(NAME bridge_tree_context_example COMMAND bridge_tree_context_example)
+add_executable(bridge_tree_selection_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/tree_multi_selection.c)
+target_link_libraries(bridge_tree_selection_example PRIVATE cui_bridge)
+cui_warnings(bridge_tree_selection_example)
+add_test(NAME bridge_tree_selection_example COMMAND bridge_tree_selection_example)
+
 add_executable(bridge_hover_card_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/hover_card.c)
 target_link_libraries(bridge_hover_card_example PRIVATE cui_bridge)
 cui_warnings(bridge_hover_card_example)

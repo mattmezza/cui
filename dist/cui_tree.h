@@ -2121,9 +2121,9 @@ cui_tree_multi_result cui_tree_reduce_multi(cui_context *ui, cui_id id, cui_tree
         .user = handler.user};
     cui_tree_multi_dispatch multi = {selection, &out, handler.on_membership_change, handler.user};
     cui_id single = 0;
-    out.interactions.events.result =
-        cui_tree_reduce_common(ui, id, model, state, &single, options, observers,
-                               &out.interactions.events, &out.interactions, &multi);
+    out.interactions.events.result = cui_tree_reduce_common(
+        ui, id, model, state, &single, options, observers, &out.interactions.events,
+        handler.skip_context_requests ? NULL : &out.interactions, &multi);
     return out;
 }
 

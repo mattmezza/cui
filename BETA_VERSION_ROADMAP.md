@@ -181,8 +181,11 @@ subsets keep their compatibility checks and documented limitations.
    have a Filter files field. Base and Styled C support keyed multi-selection,
    and the gallery shows row checkboxes and the selected count.
    [Multi-selection](docs/TREE.md#select-multiple-rows)
-   Drag/drop, retained multi-selection, retained row
-   composition and the language bindings for the new authoring calls remain open.
+   Retained C also owns a multiple-selection set and queues each applied
+   membership change. Private X11 AT-SPI verifies that an accessible Click
+   adds a second member. [Retained file picker](docs/TREE.md#select-files-in-a-retained-c-tree)
+   Drag/drop, retained row composition and the language wrappers for the
+   new authoring and selection calls remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

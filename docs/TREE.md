@@ -301,8 +301,46 @@ the setter to maintain its ordering.
 
 For custom Base rendering, call `cui_tree_reduce_multi` then
 `cui_tree_submit_multi` and compose layout for the published rows.
-The retained C Tree and language builders currently offer single selection.
 [Typed membership callbacks](TREE_EVENTS.md#observe-selection-membership)
+
+### Select files in a retained C Tree
+
+Set the selection mode and an initial list of live Item handles between
+steps. An empty list starts with every row unchecked.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status enable_file_selection(cui_bridge_app *app, cui_bridge_node tree) {
+    return cui_bridge_tree_set_selection_v1(app, tree, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1,
+                                            NULL, 0);
+}
+```
+
+Call `cui_bridge_tree_get_selection_v1` after a step to copy the live
+selection in authored order. For example, use the returned handles as the
+inputs to an archive action. A selected Item stays selected while filtered
+or collapsed. Removing an Item clears its membership. Pass an empty set
+to clear the selection, or choose `CUI_BRIDGE_TREE_SINGLE_SELECTION_V1` and
+supply zero or one Item to return to single selection.
+
+The [complete file picker](../bindings/bridge/examples/tree_multi_selection.c)
+shows a live count and a Clear selection button. Its after-step handler
+polls exact membership changes and reads the set.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_BUILD_NATIVE=ON
+cmake --build build --target bridge_tree_selection_example
+./build/bridge_tree_selection_example --native third_party/inter/Inter-Regular.otf
+```
+
+Run the same example without a visible window using
+`python scripts/test_local.py --build-dir build -- -R '^bridge_tree_selection_example$'`.
+Native mode uses the SDL bridge. See the
+[native build prerequisites](NATIVE_APP_STARTER.md).
+Python, JavaScript, TypeScript, Go and Rust builders currently expose
+single selection.
+[Queued membership records](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-membership-changes)
 
 ## Callback delivery
 

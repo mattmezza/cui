@@ -843,6 +843,189 @@ static void filter_tracks_authored_items(void) {
     cui_bridge_destroy(f.app);
 }
 
+static cui_bridge_status poll_membership(tree_fixture f,
+                                         cui_bridge_collection_notification_v1 *out) {
+    char text[1];
+    uint32_t required_text, required_selected;
+    return cui_bridge_poll_collection_notification_v2(
+        f.app, sizeof *out, CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2, out, text, sizeof text,
+        &required_text, NULL, 0, &required_selected, NULL);
+}
+
+static cui_bridge_tree_membership_notice_v1
+membership(tree_fixture f, cui_bridge_node item, bool previous, uint32_t source, uint32_t index) {
+    cui_bridge_collection_notification_v1 out;
+    assert(poll_membership(f, &out) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 event = out.notification;
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.legacy.type == CUI_BRIDGE_EVENT_CHANGE);
+    assert(event.payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP);
+    assert(same(event.node, f.tree) && event.node_kind == CUI_BRIDGE_TREE);
+    assert(event.frame_sequence && event.frame_sequence == event.legacy.frame_sequence);
+    assert(!event.legacy.selected.slot && !event.legacy.checked && !event.text_length);
+    cui_bridge_tree_membership_notice_v1 payload = event.payload.tree_membership;
+    assert(same(payload.item, item) && payload.previous == previous &&
+           payload.selected == !previous);
+    assert(payload.flags ==
+           (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
+    assert(payload.source == source && payload.event_index == index);
+    return payload;
+}
+
+static void retained_selection(tree_fixture f, uint32_t mode, const cui_bridge_node *expected,
+                               uint32_t count) {
+    uint32_t actual_mode = UINT32_MAX, length = UINT32_MAX;
+    cui_bridge_node live[64];
+    assert(cui_bridge_tree_get_selection_v1(f.app, f.tree, &actual_mode, live, 64, &length) ==
+           CUI_BRIDGE_OK);
+    assert(length == count && actual_mode == mode);
+    for (uint32_t i = 0; i < count; ++i)
+        assert(same(live[i], expected[i]));
+}
+
+static void multiple_selection_api(void) {
+    const uint32_t single = CUI_BRIDGE_TREE_SINGLE_SELECTION_V1;
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    tree_fixture f = create(16);
+    retained_selection(f, single, &f.alpha, 1);
+    assert(!f.app->tree_memberships);
+
+    cui_bridge_node input[] = {f.beta, f.child};
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, input, 2) == CUI_BRIDGE_OK);
+    input[0] = (cui_bridge_node){0};
+    input[1] = (cui_bridge_node){0};
+    const cui_bridge_node expected[] = {f.child, f.beta};
+    retained_selection(f, multi, expected, 2);
+    assert(f.app->tree_memberships);
+    uint32_t mode = 17, length = 22;
+    cui_bridge_node untouched = f.alpha;
+    assert(cui_bridge_tree_get_selection_v1(f.app, f.tree, &mode, &untouched, 1, &length) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(mode == 17 && length == 2 && same(untouched, f.alpha));
+    assert(cui_bridge_get_selected(f.app, f.tree, &untouched) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_selected(f.app, f.tree, f.alpha) == CUI_BRIDGE_INVALID_STATE);
+
+    const cui_bridge_node duplicate[] = {f.child, f.child};
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, duplicate, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, single, expected, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, UINT32_MAX, NULL, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, expected, 65) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, &f.root, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, input, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    retained_selection(f, multi, expected, 2);
+    assert(cui_bridge_set_disabled(f.app, f.beta, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "child") == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, f.child)->details.selected && !row_semantic(f, f.beta));
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "") == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, f.beta)->disabled && row_semantic(f, f.beta)->details.selected);
+    assert(row_semantic(f, f.beta)->details.expanded);
+
+    click(f, f.beta, false);
+    step(f);
+    cui_bridge_collection_notification_v1 out;
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_node_remove(f.app, f.child) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Replacement");
+    assert(replacement.slot == f.child.slot && replacement.generation != f.child.generation);
+    retained_selection(f, multi, &f.beta, 1);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, single, &replacement, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_get_selected(f.app, f.tree, &untouched) == CUI_BRIDGE_OK &&
+           same(untouched, replacement));
+    retained_selection(f, single, &replacement, 1);
+    step(f);
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+}
+
+static void multiple_selection_order(void) {
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    tree_fixture f = create(16);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, &f.alpha, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    step(f);
+    secondary_press(f, f.beta, false);
+    step(f);
+    assert(!cui_event_consumed(f.app->ui, 0)); /* Context capture independent of selection. */
+    empty(f);
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    click(f, f.alpha, true);
+    secondary_press(f, f.beta, false);
+    click(f, f.beta, false);
+    key(f, CUI_BRIDGE_KEY_CONTEXT_MENU);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    cui_bridge_notification_v1 expansion = next(f, true);
+    assert(same(expansion.node, f.alpha) && !expansion.legacy.checked);
+    requested(f, f.beta, 2);
+    membership(f, f.beta, false, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 5);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.beta,
+              CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 5);
+    requested(f, f.beta, 6);
+    membership(f, f.beta, true, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 7);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.beta,
+              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 7);
+    retained_selection(f, multi, &f.alpha, 1);
+
+    cui_id beta = part(f, f.beta, false);
+    cui_id alpha = part(f, f.alpha, false);
+    assert(cui_queue_accessibility_action(f.app->ui, beta, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    cui_bridge_collection_notification_v1 out;
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY);
+    assert(cui_focused(f.app->ui) == beta);
+    assert(cui_queue_accessibility_action(f.app->ui, alpha, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(f.app->ui, beta, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    membership(f, f.alpha, true, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.alpha,
+              CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    assert(cui_bridge_node_remove(f.app, f.beta) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Another");
+    assert(replacement.slot == f.beta.slot && replacement.generation != f.beta.generation);
+    cui_bridge_tree_membership_notice_v1 copied =
+        membership(f, f.beta, false, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 1);
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY); /* Removed Item's Click is stale. */
+    retained_selection(f, multi, NULL, 0);
+    cui_bridge_destroy(f.app);
+    assert(same(copied.item, f.beta) && copied.selected == 1);
+}
+
+static void multiple_selection_capacity(void) {
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    tree_fixture f = create(1);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, NULL, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    step(f);
+    click(f, f.alpha, false);
+    click(f, f.beta, false);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    membership(f, f.alpha, false, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    const cui_bridge_node expected[] = {f.alpha, f.beta};
+    retained_selection(f, multi, expected, 2);
+    step(f);
+    empty(f);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 0) == CUI_BRIDGE_OK);
+    click(f, f.beta, false);
+    step(f);
+    empty(f); /* The old poll skips membership records. */
+    retained_selection(f, multi, &f.alpha, 1);
+    cui_bridge_collection_notification_v1 out;
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY);
+    click(f, f.beta, false);
+    step(f);
+    assert(cui_bridge_node_remove(f.app, f.tree) == CUI_BRIDGE_OK);
+    assert(poll_membership(f, &out) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -866,4 +1049,9 @@ int main(void) {
     lazy_authoring_errors();
     filter_preserves_tree_events();
     filter_tracks_authored_items();
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2);
+    multiple_selection_api();
+    multiple_selection_order();
+    multiple_selection_capacity();
 }

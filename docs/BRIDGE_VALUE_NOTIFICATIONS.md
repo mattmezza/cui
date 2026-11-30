@@ -1089,6 +1089,35 @@ same poll.
 The [shared stream examples below](#read-one-typed-interaction-stream) mount
 a document Tree and use the new selection to update a status label.
 
+## Retained Tree membership changes
+
+In multiple mode, use the existing
+`cui_bridge_poll_collection_notification_v2` FIFO with
+`CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2`. Probe the bit through
+`cui_bridge_collection_notification_payloads_v2` if using a provider loaded
+at runtime. The payload is `CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP` on the Tree.
+Its `tree_membership` field carries an Item handle, the previous and current
+membership bits, and available source and event-index evidence. Test the
+`CUI_BRIDGE_ACTIVATION_HAS_*` flags. The event index refers to the included
+frame sequence.
+
+For each submitted Tree, net branch expansion records come first.
+Membership, optional row clicks, and optional context requests then
+follow input order. Each
+membership record precedes its matching Click. Two toggles in one frame
+produce two changes even if they restore the initial set. Setters and
+removal are silent. The selected set updates independently of FIFO
+capacity. On overflow, Step reports `CUI_BRIDGE_CAPACITY` and the FIFO
+retains the prefix. Older and unnegotiated pollers skip membership records.
+
+The Item handle is a historical copy. Removing an Item clears live
+membership and leaves unread records on the live Tree available. Removing
+the Tree discards its unread records on poll. Read current membership with
+`cui_bridge_tree_get_selection_v1`; polling does not apply changes again.
+Use one notification path for each side effect. Queue scratch is bounded
+by the app's `max_events`, and each multiple Tree owns space for 64 keys.
+[Build the retained C file picker](TREE.md#select-files-in-a-retained-c-tree)
+
 ## Retained Tree context requests
 
 Enable `cui_bridge_tree_set_context_requests_v1(app, tree, 1)` between steps.

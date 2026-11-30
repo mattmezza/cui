@@ -2907,7 +2907,9 @@
         "cui_bridge_tree_item_set_branch_state_v1",
         "cui_bridge_tree_item_append_child_v1",
         "cui_bridge_notification_value_payloads_v1",
-        "cui_bridge_poll_value_notification_v1"
+        "cui_bridge_poll_value_notification_v1",
+        "cui_bridge_tree_set_selection_v1",
+        "cui_bridge_tree_get_selection_v1"
       ],
       "state_types": [
         "cui_tree_model",
@@ -2921,11 +2923,12 @@
         "cui_tree_membership_change",
         "cui_tree_multi_result",
         "cui_bridge_tree_notice_v1",
-        "cui_bridge_tree_activation_notice_v1"
+        "cui_bridge_tree_activation_notice_v1",
+        "cui_bridge_tree_membership_notice_v1"
       ],
-      "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild. Multi-selection uses a caller-owned set and key buffer.",
-      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Retained C can also opt into queued Item context requests. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available. Multi-selection emits synchronous committed membership deltas before activation and keeps navigation separate from membership.",
-      "usage": "Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item. Tap a row or chevron to select or expand, and drag to pan an overflowing Tree. Use cui_tree_rebuild_branches for unloaded folders and busy feedback. Retained C configures branch state and appends logical children between steps. Use cui_tree_set_filter for temporary label search in immediate C or cui_bridge_tree_set_filter_v1 between retained steps. For multiple selection in immediate C, initialize caller-owned key storage and use cui_tree_present_multi.",
+      "state_ownership": "Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild. Immediate multi-selection uses a caller-owned set and key buffer. Retained C owns the opt-in set and exposes live Item handles.",
+      "interaction": "cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Retained C can also opt into queued Item context requests. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available. Multi-selection emits synchronous committed membership deltas before activation and keeps navigation separate from membership. Retained C queues exact membership changes through the V2 collection poll.",
+      "usage": "Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item. Tap a row or chevron to select or expand, and drag to pan an overflowing Tree. Use cui_tree_rebuild_branches for unloaded folders and busy feedback. Retained C configures branch state and appends logical children between steps. Use cui_tree_set_filter for temporary label search in immediate C or cui_bridge_tree_set_filter_v1 between retained steps. For multiple selection in immediate C, initialize caller-owned key storage and use cui_tree_present_multi. In retained C, use cui_bridge_tree_set_selection_v1 and cui_bridge_tree_get_selection_v1.",
       "docs": [
         "docs/TREE.md",
         "docs/TREE_EVENTS.md",

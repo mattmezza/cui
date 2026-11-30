@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, retained multi-selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10235,7 +10235,18 @@
             "tests/web/test_choice_panel_width.py",
             "web/gallery.c"
           ],
-          "scope": "Base and Styled C toggle bounded caller-owned key membership on row invocation. Headless tests cover callback order, capacity, net-zero input and selection across projection changes. Chromium verifies mouse, touch, keyboard and accessibility activation and the multiselectable Tree mirror. Retained C and language builders still use single selection."
+          "scope": "Base and Styled C toggle bounded caller-owned key membership on row invocation. Headless tests cover callback order, capacity, net-zero input and selection across projection changes. Chromium verifies mouse, touch, keyboard and accessibility activation and the multiselectable Tree mirror. Retained C uses a separate owned set API. Language builders retain single selection."
+        },
+        {
+          "name": "Retained C multiple selection and exact membership records",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#select-files-in-a-retained-c-tree",
+            "bindings/bridge/examples/tree_multi_selection.c",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "tests/integration/test_bridge_accessibility.c"
+          ],
+          "scope": "Retained C copies the selected set and publishes membership changes before matching Item Clicks. Tests cover repeated events, queue capacity, filtering, removed handles, no replay and legacy readers. Private Linux X11 checks publish a multiselectable Tree to AT-SPI and activate a second selected Item with typed evidence. Language builders continue to use single selection."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

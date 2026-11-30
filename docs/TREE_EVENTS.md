@@ -176,5 +176,8 @@ callback. Choose one path for each application side effect.
 
 Accessibility Focus moves focus. Activate on a published row toggles
 membership. Branch activation and context requests keep their own events.
-The gallery exposes the multiselectable Tree and selected row states.
+Set `skip_context_requests` on the handler if the owner handles context
+input separately. The gallery exposes the multiselectable Tree and selected
+row states.
 [Set ownership and example](TREE.md#select-multiple-rows)
+[Retained C records](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-membership-changes)

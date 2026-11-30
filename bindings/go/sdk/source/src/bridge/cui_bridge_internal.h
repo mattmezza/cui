@@ -57,6 +57,11 @@ typedef struct bridge_popover_owned bridge_popover_owned;
 typedef struct bridge_hover_card_owned bridge_hover_card_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef struct bridge_command_groups bridge_command_groups;
+enum { BRIDGE_TREE_ITEM_LIMIT = 64 };
+typedef struct {
+    cui_tree_selection set;
+    cui_id keys[BRIDGE_TREE_ITEM_LIMIT];
+} bridge_tree_selection;
 typedef enum {
     BRIDGE_STEPPER_BUTTONS,
     BRIDGE_STEPPER_FIXED,
@@ -168,6 +173,7 @@ typedef struct {
     bool *tree_expanded;
     cui_tree_branch_state *tree_branches;
     char *tree_filter;
+    bridge_tree_selection *tree_selection;
     cui_tree_state tree_state;
     bool tree_row_activation, date_picker_popup_events, date_picker_range,
         date_picker_range_refocus;
@@ -274,6 +280,11 @@ typedef struct {
     cui_bridge_tree_context_notice_v1 notice;
     uint32_t slot, invocations_before;
 } bridge_tree_context;
+typedef struct {
+    cui_bridge_tree_membership_notice_v1 notice;
+    uint32_t item_slot;
+    size_t interactions_before;
+} bridge_tree_membership;
 struct cui_bridge_app {
     cui_context *ui;
     cui_theme theme;
@@ -315,6 +326,7 @@ struct cui_bridge_app {
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
     size_t data_table_selection_bytes; /* Mutable sets plus undrained snapshots. */
+    bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
     bridge_tree_context *tree_contexts; /* Shared scratch for context-enabled Trees. */
 };
 /* Native functions are implemented only in the optional SDL bridge target. */

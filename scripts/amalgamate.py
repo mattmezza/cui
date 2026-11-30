@@ -188,6 +188,9 @@ def generate(name,sources):
                                     (ROOT/'src/base'/private_name).read_text(encoding='utf-8'))
         for private_include in ['#include "cui_kbd_internal.h"', '#include "../base/cui_kbd_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/base/cui_kbd_internal.h').read_text(encoding='utf-8'))
+        if '#include "cui_dock_close_internal.h"' in code:
+            code=code.replace('#include "cui_dock_close_internal.h"',
+                              (ROOT/'src/components/cui_dock_close_internal.h').read_text(encoding='utf-8'))
         code=code.replace('#include "cui_shadow_profile_internal.h"', (ROOT/'src/effects/cui_shadow_profile_internal.h').read_text(encoding='utf-8'))
         for private_include in ['#include "cui_drop_shadow_bounds_internal.h"', '#include "../core/cui_drop_shadow_bounds_internal.h"']:
             code=code.replace(private_include, (ROOT/'src/core/cui_drop_shadow_bounds_internal.h').read_text(encoding='utf-8'))

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Dock can show Close icons and queue typed close requests. The
+  workspace example guards panel removal with a confirmation dialog.
+
 - Retained C Dock saves and restores split ratios, tab order and selections
   across app instances. Restore matches the app's recreated Item keys.
 

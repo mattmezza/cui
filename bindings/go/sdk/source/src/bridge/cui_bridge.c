@@ -11,6 +11,7 @@
 #include "../components/cui_color_picker_popup_internal.h"
 #include "../components/cui_date_picker_actions_internal.h"
 #include "../components/cui_dialog_composition_internal.h"
+#include "../components/cui_dock_close_internal.h"
 #include "../components/cui_media_internal.h"
 #include "../components/cui_picker_paint_internal.h"
 #include "../components/cui_status_internal.h"
@@ -1953,6 +1954,26 @@ cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridge_app *app,
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_dock_set_panel_closable_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t closable) {
+    cui_bridge_node_record *panel;
+    cui_bridge_status status = bridge_valid_node(app, handle, &panel);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (panel->kind != CUI_BRIDGE_ITEM || !panel->parent)
+        return CUI_BRIDGE_INVALID_STATE;
+    const cui_bridge_node_record *dock = &app->nodes[panel->parent];
+    if (!dock->dock || !dock->dock->live_panels)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (closable > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (panel->dock_panel_closable != (closable != 0)) {
+        panel->dock_panel_closable = closable != 0;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 static cui_dock_node bridge_dock_first_group(const cui_dock *model) {
     cui_dock_node_info info;
     cui_dock_node group = cui_dock_root(model);
@@ -1988,7 +2009,9 @@ static bool bridge_dock_erase_panel(cui_bridge_node_record *dock,
         cui_dock_remove(model, panel->id) != CUI_DOCK_OK)
         return false;
     bool was_active = (uint32_t)dock->value == panel->own_slot;
-    bool was_focused = cui_focused(app->ui) == cui_dock_tab_id(dock->id, panel->id);
+    cui_id focused = cui_focused(app->ui);
+    bool was_focused = focused == cui_dock_tab_id(dock->id, panel->id) ||
+                       focused == cui_dock_close_id(dock->id, panel->id);
     if (was_active || was_focused) {
         uint32_t survivor = 0;
         uint64_t key;
@@ -12633,6 +12656,63 @@ static void bridge_render_description_list(cui_bridge_app *app, cui_bridge_node_
     if (!cui_description_list(app->ui, node->id, &app->theme, items, count, options))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
+_Static_assert(sizeof(cui_bridge_dock_close_notice_v1) == sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_dock_close_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Dock close requests must preserve the V1 payload union");
+
+static void bridge_dock_request_close(void *user, const cui_dock_close_request_internal *request) {
+    const cui_bridge_node_record *dock = user;
+    cui_bridge_app *app = dock->owner;
+    uint8_t cause;
+    switch (request->cause) {
+    case CUI_DOCK_CLOSE_ICON_INTERNAL:
+        cause = CUI_BRIDGE_DOCK_CLOSE_ICON_V1;
+        break;
+    case CUI_DOCK_CLOSE_SHORTCUT_INTERNAL:
+        cause = CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1;
+        break;
+    default:
+        return;
+    }
+
+    cui_bridge_dock_close_notice_v1 notice = {.cause = cause,
+                                              .modifiers = (uint16_t)request->modifiers};
+    const cui_component_event_metadata *event = &request->event;
+    if (event->flags & CUI_COMPONENT_EVENT_HAS_SOURCE) {
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
+        notice.source = (uint8_t)event->source;
+    }
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_INDEX) && event->event_index <= UINT32_MAX) {
+        notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
+        notice.event_index = (uint32_t)event->event_index;
+    }
+    if ((event->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION) && event->activation.has_release) {
+        switch (event->activation.release.type) {
+        case CUI_POINTER_MOUSE:
+            notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1;
+            break;
+        case CUI_POINTER_TOUCH:
+            notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1;
+            break;
+        case CUI_POINTER_PEN:
+            notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1;
+            break;
+        }
+    }
+    for (uint32_t slot = dock->first_child; slot; slot = app->nodes[slot].next_sibling) {
+        const cui_bridge_node_record *panel = &app->nodes[slot];
+        if (panel->id != request->panel)
+            continue;
+        notice.panel = (cui_bridge_node){slot, panel->generation};
+        bridge_enqueue_event(
+            app, dock->own_slot, cui_frame_sequence(app->ui), CUI_BRIDGE_EVENT_REQUEST,
+            (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST,
+                                       .notification.dock_close_request = notice});
+        return;
+    }
+}
+
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bridge_dock_owned *owned = node->dock;
     if (!owned->initialized || owned->live_panels || owned->refresh_panels) {
@@ -12650,6 +12730,7 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                  .render = bridge_dock_content,
                                  .user = item,
                                  .zoomable = true,
+                                 .closable = item->dock_panel_closable,
                                  .disabled = item->disabled};
             if (!owned->initialized && cui_dock_insert(owned->model, cui_dock_root(owned->model),
                                                        item->id, owned->count - 1) != CUI_DOCK_OK) {
@@ -12670,9 +12751,11 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     options.disabled = node->disabled;
     options.hide_menu = true;
     options.now_seconds = app->now_seconds;
-    cui_dock_view_result result =
-        cui_dock_view_render(app->ui, node->id, &app->theme, owned->model, owned->view,
-                             owned->panels, owned->count, options);
+    cui_dock_view_result result = cui_dock_view_render_close_internal(
+        app->ui, node->id, &app->theme, owned->model, owned->view, owned->panels, owned->count,
+        options,
+        (cui_dock_close_handler_internal){owned->live_panels ? bridge_dock_request_close : NULL,
+                                          node});
     if (result.error != CUI_DOCK_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
@@ -14699,7 +14782,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_TABS_REORDER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS;
+           payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -14926,7 +15010,7 @@ static const uint32_t bridge_supported_value_payloads =
 static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
     CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
-    CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2;
+    CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

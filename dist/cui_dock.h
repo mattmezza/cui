@@ -2729,6 +2729,39 @@ cui_dock_result cui_dock_schema_area_export_models(const cui_dock *const models[
 
 
 
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_DOCK_CLOSE_INTERNAL_H
+#define CUI_DOCK_CLOSE_INTERNAL_H
+
+
+typedef enum {
+    CUI_DOCK_CLOSE_ICON_INTERNAL = 1,
+    CUI_DOCK_CLOSE_SHORTCUT_INTERNAL,
+    CUI_DOCK_CLOSE_MENU_INTERNAL
+} cui_dock_close_cause_internal;
+
+typedef struct {
+    uint64_t panel;
+    cui_component_event_metadata event;
+    cui_dock_close_cause_internal cause;
+    unsigned modifiers;
+} cui_dock_close_request_internal;
+
+typedef struct {
+    void (*callback)(void *, const cui_dock_close_request_internal *);
+    void *user;
+} cui_dock_close_handler_internal;
+
+/* Called once for the winning admissible single-close intent instead of
+ * removing that panel. The borrowed handler runs during view submission. */
+cui_dock_view_result cui_dock_view_render_close_internal(cui_context *, cui_id, const cui_theme *,
+                                                         cui_dock *, cui_dock_view *,
+                                                         const cui_dock_panel *, size_t,
+                                                         cui_dock_view_options,
+                                                         cui_dock_close_handler_internal);
+
+#endif
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -2773,6 +2806,8 @@ struct dock_scene {
     size_t panel_count;
     cui_dock_view_options options;
     cui_dock_view_result result;
+    cui_dock_close_handler_internal request_close;
+    cui_dock_close_request_internal close_request;
     bool pending_close, pending_reorder, pending_zoom, zoom_in, cross_destination;
     uint64_t zoom_key;
     bool pending_bulk, keep_active, pending_menu_split, pending_balance, pending_custom;
@@ -2780,7 +2815,7 @@ struct dock_scene {
     uint64_t menu_key;
     cui_dock_kind menu_axis;
     cui_id custom_action;
-    uint64_t close_key, reorder_key;
+    uint64_t reorder_key;
     size_t reorder_index;
     bool pending_drop, edge_before;
     cui_dock_node destination;
@@ -3194,23 +3229,43 @@ static cui_dock_result dock_preflight(const cui_dock *model, cui_dock_node node,
     }
     return CUI_DOCK_OK;
 }
-static void dock_close_suffix(cui_context *ui, const cui_choice_item *item, size_t index,
-                              void *user) {
-    dock_scene *s = user;
-    (void)item;
-    uint64_t key = s->view->keys[index];
-    const cui_dock_panel *panel = dock_panel_get(s, key);
-    if (!panel || !panel->closable)
-        return;
-    if (cui_button_ex(ui, cui_dock_close_id(s->id, key), s->theme, cui_string("Close panel"),
+static void dock_close_click(void *user, const cui_button_click_event *click) {
+    cui_component_event_metadata *event = user;
+    *event = (cui_component_event_metadata){0};
+    if (click->has_evidence)
+        (void)cui_component_event_from_activation(event, CUI_COMPONENT_EVENT_REQUEST,
+                                                  &click->evidence);
+}
+
+static void dock_close_button(dock_scene *s, const cui_dock_panel *panel) {
+    cui_component_event_metadata event = {0};
+    if (cui_button_ex(s->ui, cui_dock_close_id(s->id, panel->key), s->theme,
+                      cui_string("Close panel"),
                       (cui_button_options){.variant = CUI_BUTTON_GHOST,
                                            .size = CUI_CONTROL_SMALL,
                                            .icon = cui_string("close"),
                                            .icon_only = true,
-                                           .disabled = s->options.disabled || panel->disabled})) {
+                                           .disabled = s->options.disabled || panel->disabled,
+                                           .on_click_event =
+                                               s->request_close.callback ? dock_close_click : NULL,
+                                           .action_user = &event})) {
         s->pending_close = true;
-        s->close_key = key;
+        s->close_request =
+            (cui_dock_close_request_internal){.panel = panel->key,
+                                              .cause = CUI_DOCK_CLOSE_ICON_INTERNAL,
+                                              .event = event,
+                                              .modifiers = event.activation.modifiers};
     }
+}
+
+static void dock_close_suffix(cui_context *ui, const cui_choice_item *item, size_t index,
+                              void *user) {
+    dock_scene *s = user;
+    (void)ui;
+    (void)item;
+    const cui_dock_panel *panel = dock_panel_get(s, s->view->keys[index]);
+    if (panel && panel->closable)
+        dock_close_button(s, panel);
 }
 static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_info info,
                              const cui_dock_panel *active) {
@@ -3308,7 +3363,8 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
             s->menu_node = info.id;
             if (i == 0) {
                 s->pending_close = true;
-                s->close_key = active->key;
+                s->close_request = (cui_dock_close_request_internal){
+                    .panel = active->key, .cause = CUI_DOCK_CLOSE_MENU_INTERNAL};
             }
             if (i == 1 || i == 2) {
                 s->pending_bulk = true;
@@ -3424,17 +3480,8 @@ static void dock_simple_title(dock_scene *s, cui_dock_node_info info, dock_title
     cui_end_box(s->ui);
     if (suffix > 0)
         dock_title_tail(s->ui, context);
-    if (close_width > 0 &&
-        cui_button_ex(s->ui, cui_dock_close_id(s->id, panel->key), s->theme,
-                      cui_string("Close panel"),
-                      (cui_button_options){.variant = CUI_BUTTON_GHOST,
-                                           .size = CUI_CONTROL_SMALL,
-                                           .icon = cui_string("close"),
-                                           .icon_only = true,
-                                           .disabled = s->options.disabled || panel->disabled})) {
-        s->pending_close = true;
-        s->close_key = panel->key;
-    }
+    if (close_width > 0)
+        dock_close_button(s, panel);
     cui_end_box(s->ui);
 }
 static bool dock_title_valid(const cui_dock_panel *panel) {
@@ -3608,7 +3655,15 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
             (focused == cui_dock_tab_id(s->id, active->key) ||
              focused == cui_dock_close_id(s->id, active->key))) {
             s->pending_close = true;
-            s->close_key = active->key;
+            s->close_request =
+                (cui_dock_close_request_internal){.panel = active->key,
+                                                  .cause = CUI_DOCK_CLOSE_SHORTCUT_INTERNAL,
+                                                  .modifiers = e.modifiers};
+            if (s->request_close.callback &&
+                cui_component_event_init(&s->close_request.event, CUI_COMPONENT_EVENT_REQUEST,
+                                         focused, CUI_COMPONENT_EVENT_SOURCE_KEYBOARD))
+                (void)cui_component_event_set_frame_index(&s->close_request.event,
+                                                          cui_frame_sequence(s->ui), i);
             cui_consume_event(s->ui, i);
         }
     }
@@ -3972,10 +4027,12 @@ static bool dock_custom_menu_valid(cui_id view, uint64_t key, const cui_menu_ent
     }
     return true;
 }
-cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_theme *theme,
-                                          cui_dock *model, cui_dock_view *view,
-                                          const cui_dock_panel *panels, size_t count,
-                                          cui_dock_view_options options) {
+cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id id,
+                                                         const cui_theme *theme, cui_dock *model,
+                                                         cui_dock_view *view,
+                                                         const cui_dock_panel *panels, size_t count,
+                                                         cui_dock_view_options options,
+                                                         cui_dock_close_handler_internal handler) {
     cui_dock_view_result invalid = {.error = CUI_DOCK_INVALID};
     if (!ui || !id || !theme || !model || !view || (count && !panels) ||
         count > CUI_DOCK_PANEL_LIMIT || !isfinite(options.width) || options.width <= 0 ||
@@ -4031,6 +4088,7 @@ cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_
                         .panels = panels,
                         .panel_count = count,
                         .options = options,
+                        .request_close = handler,
                         .result = {.error = CUI_DOCK_OK, .fit_minimum = true}};
     dock_drag_events(&scene);
     size_t leaves = 0;
@@ -4088,14 +4146,17 @@ cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_
         }
     } else if (scene.pending_close) {
         cui_dock_node node;
-        if (!dock_allowed(&scene, CUI_DOCK_CLOSED, scene.close_key, 0, 0, CUI_DOCK_TABS, false))
+        uint64_t key = scene.close_request.panel;
+        if (!dock_allowed(&scene, CUI_DOCK_CLOSED, key, 0, 0, CUI_DOCK_TABS, false))
             scene.result.denied = true;
-        else if (cui_dock_panel_find(model, scene.close_key, &node, NULL) &&
-                 cui_dock_remove(model, scene.close_key) == CUI_DOCK_OK) {
+        else if (handler.callback)
+            handler.callback(handler.user, &scene.close_request);
+        else if (cui_dock_panel_find(model, key, &node, NULL) &&
+                 cui_dock_remove(model, key) == CUI_DOCK_OK) {
             scene.result.closed = true;
-            scene.result.closed_panel = scene.close_key;
+            scene.result.closed_panel = key;
             scene.result.closed_count = 1;
-            dock_emit(&scene, CUI_DOCK_CLOSED, scene.close_key, node);
+            dock_emit(&scene, CUI_DOCK_CLOSED, key, node);
             uint64_t survivor;
             if (cui_dock_displayed_panel(model, node, options.panel_visible,
                                          options.visibility_user, &survivor))
@@ -4209,6 +4270,14 @@ cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_
         }
     }
     return scene.result;
+}
+
+cui_dock_view_result cui_dock_view_render(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_dock *model, cui_dock_view *view,
+                                          const cui_dock_panel *panels, size_t count,
+                                          cui_dock_view_options options) {
+    return cui_dock_view_render_close_internal(ui, id, theme, model, view, panels, count, options,
+                                               (cui_dock_close_handler_internal){0});
 }
 
 struct cui_dock_workspace {

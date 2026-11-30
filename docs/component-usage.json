@@ -2331,7 +2331,8 @@
         "cui_dock_view_destroy",
         "cui_bridge_dock_enable_live_panels_v1",
         "cui_bridge_dock_save_layout_v1",
-        "cui_bridge_dock_restore_layout_v1"
+        "cui_bridge_dock_restore_layout_v1",
+        "cui_bridge_dock_set_panel_closable_v1"
       ],
       "state_types": [
         "cui_dock",
@@ -2339,7 +2340,7 @@
         "cui_dock_panel"
       ],
       "state_ownership": "Application retains cui_dock, cui_dock_view and the panel registry; keep callback data alive through renderer completion.",
-      "interaction": "Panel render callbacks compose active content; on_event reports select, close, reorder, move, split and resize; allow_operation may veto structural actions.",
+      "interaction": "Panel render callbacks compose active content; on_event reports select, close, reorder, move, split and resize; allow_operation may veto structural actions. Retained C can use cui_bridge_dock_set_panel_closable_v1 and poll a typed close request before deciding whether to remove a panel.",
       "usage": "Create the model and view once, register stable panel keys, submit cui_dock_view_render each frame and serialize the model between frames. Retained C can opt into opening, renaming and removing Item panels between steps with cui_bridge_dock_enable_live_panels_v1. Save a retained layout with cui_bridge_dock_save_layout_v1 and restore it with cui_bridge_dock_restore_layout_v1 after recreating the same Item keys.",
       "docs": [
         "docs/DOCK.md",

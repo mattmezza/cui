@@ -579,6 +579,11 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app
  * until a group empties. Idempotent, owner thread, between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridge_app *,
                                                                        cui_bridge_node dock);
+/* Expose a Close button and focused Ctrl/Command+W for a direct Item in an
+ * opted-in live Dock. The app receives a typed request and owns removal. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_closable_v1(cui_bridge_app *,
+                                                                       cui_bridge_node panel,
+                                                                       uint32_t closable);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_activate(cui_bridge_app *, cui_bridge_node dock,
                                                           cui_bridge_node panel);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_move_split(
@@ -1454,6 +1459,9 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_NOTIFICATION_CLOSE 34u
 #define CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE 35u /* redacted Input or InputGroup change */
 #define CUI_BRIDGE_PAYLOAD_SHEET_DISMISS 36u
+#define CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST 37u
+#define CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2                                                \
+    (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST)
 #define CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_SHEET_DISMISS)
 #define CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE)
 #define CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2                                           \
@@ -1528,6 +1536,18 @@ enum {
 /* Admitted built-in Sheet dismissal before mutation. Uses the same result,
  * cause, source, flags and index fields with the Sheet-specific causes above. */
 typedef cui_bridge_dialog_close_notice_v1 cui_bridge_sheet_dismiss_notice_v1;
+enum { CUI_BRIDGE_DOCK_CLOSE_ICON_V1 = 1, CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1 };
+/* REQUEST on the Dock. The historical panel handle may be stale at poll.
+ * Source and frame-local index require CUI_BRIDGE_ACTIVATION_HAS_* flags.
+ * Modifiers use CUI_BRIDGE_MOD_*. Pointer type is present for a recorded
+ * pointer release. The app may remove a still-live panel between steps. */
+typedef struct {
+    cui_bridge_node panel;
+    uint32_t event_index;
+    uint16_t modifiers;
+    uint8_t cause, source, flags, pointer_type;
+    uint16_t reserved;
+} cui_bridge_dock_close_notice_v1;
 enum { CUI_BRIDGE_NOTIFICATION_ACTIVATE_CARD_V1 = 1, CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1 };
 /* Copied ACTIVATE on the Notification itself. Count covers accepted inputs
  * for this control in the frame. Test CUI_BRIDGE_ACTIVATION_HAS_* for optional
@@ -1771,6 +1791,7 @@ typedef union {
     cui_bridge_dialog_close_notice_v1 dialog_close;
     cui_bridge_dialog_close_notice_v1 dialog_dismiss; /* Proposed result, wide poll only. */
     cui_bridge_sheet_dismiss_notice_v1 sheet_dismiss;
+    cui_bridge_dock_close_notice_v1 dock_close_request;
     cui_bridge_notification_activation_notice_v1 notification_activation;
     cui_bridge_notification_close_notice_v1 notification_close;
     cui_bridge_combobox_notice_v1 combobox;
@@ -2249,7 +2270,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * NOTIFICATION_CLOSE provide typed views of card Click and completed Close.
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
- * Older polls skip dismissal proposals and opt-in Close-control activations.
+ * Older polls skip dismissal proposals, Dock close requests and opt-in
+ * Close-control activations.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(

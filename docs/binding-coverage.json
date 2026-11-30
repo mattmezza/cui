@@ -953,7 +953,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C can opt into adding, renaming and removing Item panels after the first frame and save or restore a layout by stable Item keys. The five language builders currently use the fixed panel roster and titles and omit the cross-session layout API."
+        "Retained C supports live Item panels, versioned cross-session layouts and opt-in panel close requests with input evidence. The five language builders currently use the fixed panel roster and titles. The new layout and close APIs are C-only."
       ]
     },
     {

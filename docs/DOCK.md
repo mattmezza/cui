@@ -164,8 +164,8 @@ C. The direct Styled C menu, operation policy and restore APIs are documented
 above and in [Dock model](DOCK_MODEL.md).
 
 Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
-from the repository root. The default run opens and closes two reports using
-simulated pointer clicks, then restores its split layout in a fresh app. Pass
+from the repository root. The default run opens two reports, tests cancelling
+and confirming close, then restores its split layout in a fresh app. Pass
 `--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
@@ -173,6 +173,38 @@ cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_dock_workspace_example
 ./build/bridge_dock_workspace_example
 ```
+
+## Confirm before closing a retained tab
+
+After enabling live panels, call
+`cui_bridge_dock_set_panel_closable_v1(app, panel, 1)` on a direct Item to
+show its Close icon. The selected tab can also request close with
+Ctrl+W or Command+W while its tab or Close button has focus. Set the option
+to zero to hide the control and suppress the shortcut for that panel.
+
+Drain the shared FIFO with `cui_bridge_poll_collection_notification_v2`
+and include `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2` in its mask.
+When the notification's kind is `CUI_BRIDGE_NOTIFY_REQUEST` and its payload
+kind is `CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST`, the Dock handle is in
+`notification.node`. Read the requested panel from
+`notification.payload.dock_close_request.panel`. Include other enabled
+notification kinds in the same polling loop. The legacy polling views skip
+the request.
+
+The request leaves the tab and its contents live. Save the copied Item
+handle while a confirmation is open. To approve, call
+`cui_bridge_node_remove(app, pending_panel)` between steps. If the handle has
+gone stale, the tab is already gone. To decline, clear the pending handle.
+The workspace example opens a confirmation dialog and only removes the panel
+when that dialog reports `CUI_BRIDGE_SURFACE_ACCEPTED`.
+
+Each submitted Dock reports at most one close request per frame, using the
+same action ordering as Styled Dock. The record distinguishes the icon and
+shortcut, and carries source, frame-local index, modifiers and pointer type
+when available. A full queue can report capacity while the panel remains
+open. Changing which Items are closable and approving a removal emit no
+notifications. Live panel options and contents are app state. Set those
+options when recreating the panel roster for layout restoration.
 
 ## Save a retained workspace
 

@@ -8156,6 +8156,15 @@
             "bindings/bridge/examples/dock_workspace.c",
             "docs/DOCK.md"
           ]
+        },
+        {
+          "name": "retained C close controls with typed proposals and app approval",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ]
         }
       ],
       "upstream_doc": {

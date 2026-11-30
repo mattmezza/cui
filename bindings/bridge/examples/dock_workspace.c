@@ -8,6 +8,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
+    cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
     unsigned sequence;
     bool split;
 } workspace;
@@ -41,26 +42,58 @@ static cui_bridge_status create_panel(workspace *view, const char *title, const 
 
 static cui_bridge_status build(workspace *view) {
     cui_bridge_app *app = view->app;
-    cui_bridge_node root, actions;
+    cui_bridge_node root, actions, footer;
     cui_bridge_status status;
+    const cui_bridge_dialog_config_v1 dialog = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
+                                                .width = 340};
     if ((status = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace", &root)) !=
             CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_ROW, "Actions", &actions)) != CUI_BRIDGE_OK ||
         (status = add(app, actions, CUI_BRIDGE_BUTTON, "Open report", &view->open_button)) !=
             CUI_BRIDGE_OK ||
-        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Close active panel",
+        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Request panel close",
                       &view->close_button)) != CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_DOCK, "Reports", &view->dock)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_dock_enable_live_panels_v1(app, view->dock)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_set_visual_size(app, view->dock, 580, 344)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Overview", "Reports and workspace activity",
-                               &view->overview)) != CUI_BRIDGE_OK)
+                               &view->overview)) != CUI_BRIDGE_OK ||
+        (status = create_panel(view, "Activity", "Your latest workspace activity",
+                               &view->activity)) != CUI_BRIDGE_OK ||
+        (status = add(app, root, CUI_BRIDGE_DIALOG, "Close report", &view->close_dialog)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->close_dialog, "Close this panel?")) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_detail_text(app, view->close_dialog,
+                                             "Unsaved changes in this panel will be discarded.")) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_dialog_configure_v1(app, view->close_dialog, sizeof dialog,
+                                                 &dialog)) != CUI_BRIDGE_OK ||
+        (status =
+             cui_bridge_dialog_slot_create_v1(app, view->close_dialog, CUI_BRIDGE_DIALOG_FOOTER_V1,
+                                              "Close actions", &footer)) != CUI_BRIDGE_OK ||
+        (status = add(app, footer, CUI_BRIDGE_BUTTON, "Keep open", &view->keep_button)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, footer, CUI_BRIDGE_BUTTON, "Discard changes", &view->discard_button)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_dialog_set_action_v1(
+             app, view->keep_button, CUI_BRIDGE_DIALOG_ACTION_CANCEL_V1)) != CUI_BRIDGE_OK)
         return status;
-    return create_panel(view, "Activity", "Your latest workspace activity", &view->activity);
+    return cui_bridge_dialog_set_action_v1(app, view->discard_button,
+                                           CUI_BRIDGE_DIALOG_ACTION_CONFIRM_V1);
 }
 
 static bool same(cui_bridge_node a, cui_bridge_node b) {
     return a.slot == b.slot && a.generation == b.generation;
+}
+
+static cui_bridge_status begin_close(workspace *view, cui_bridge_node panel) {
+    if (!panel.slot || view->pending_close.slot)
+        return CUI_BRIDGE_OK;
+    cui_bridge_status status = cui_bridge_set_open(view->app, view->close_dialog, 1);
+    if (status == CUI_BRIDGE_OK)
+        view->pending_close = panel;
+    return status;
 }
 
 static cui_bridge_status after_step(void *user) {
@@ -77,23 +110,42 @@ static cui_bridge_status after_step(void *user) {
             return status;
         view->split = true;
     }
-    cui_bridge_event event;
-    while ((status = cui_bridge_poll_event(app, &event)) == CUI_BRIDGE_OK) {
-        if (event.type != CUI_BRIDGE_EVENT_CLICK)
-            continue;
-        if (same(event.node, view->open_button)) {
+    cui_bridge_collection_notification_v1 record;
+    uint32_t bytes, selected;
+    char text[1];
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                app, sizeof record, CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2, &record, text,
+                sizeof text, &bytes, NULL, 0, &selected, NULL)) == CUI_BRIDGE_OK) {
+        cui_bridge_notification_v1 event = record.notification;
+        if (event.kind == CUI_BRIDGE_NOTIFY_REQUEST && same(event.node, view->dock) &&
+            event.payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST) {
+            status = begin_close(view, event.payload.dock_close_request.panel);
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_LIFECYCLE &&
+                   same(event.node, view->close_dialog)) {
+            if (view->pending_close.slot && event.payload_kind == CUI_BRIDGE_PAYLOAD_SURFACE &&
+                event.payload.surface_result == CUI_BRIDGE_SURFACE_ACCEPTED) {
+                status = cui_bridge_node_remove(app, view->pending_close);
+                if (status == CUI_BRIDGE_STALE_HANDLE)
+                    status = CUI_BRIDGE_OK;
+            }
+            view->pending_close = (cui_bridge_node){0};
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   same(event.node, view->open_button)) {
             char key[32];
             snprintf(key, sizeof key, "Report %u", view->sequence + 1);
             status = create_panel(view, key, "Monthly account report", &view->report);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_dock_set_panel_closable_v1(app, view->report, 1);
             if (status == CUI_BRIDGE_OK) {
                 ++view->sequence;
                 status = cui_bridge_dock_activate(app, view->dock, view->report);
             }
-        } else if (same(event.node, view->close_button)) {
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   same(event.node, view->close_button)) {
             cui_bridge_node current;
             status = cui_bridge_dock_get_active(app, view->dock, &current);
-            if (status == CUI_BRIDGE_OK && current.slot)
-                status = cui_bridge_node_remove(app, current);
+            if (status == CUI_BRIDGE_OK)
+                status = begin_close(view, current);
         }
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -139,14 +191,28 @@ static cui_bridge_status test_workspace(workspace *view) {
         return CUI_BRIDGE_INVALID_STATE;
 
     click(view, view->close_button);
+    require(cui_bridge_step(view->app, .016f));
+    click(view, view->keep_button);
+    require(cui_bridge_step(view->app, .016f));
+    require(cui_bridge_dock_get_active(view->app, view->dock, &active));
+    if (!same(view->report, active))
+        return CUI_BRIDGE_INVALID_STATE;
+
+    click(view, view->close_button);
+    require(cui_bridge_step(view->app, .016f));
+    click(view, view->discard_button);
+    require(cui_bridge_step(view->app, .016f));
     require(cui_bridge_dock_get_active(view->app, view->dock, &active));
     if (!same(first_report, active))
         return CUI_BRIDGE_INVALID_STATE;
     click(view, view->close_button);
+    require(cui_bridge_step(view->app, .016f));
+    click(view, view->discard_button);
+    require(cui_bridge_step(view->app, .016f));
     require(cui_bridge_dock_get_active(view->app, view->dock, &active));
     if (!same(view->activity, active))
         return CUI_BRIDGE_INVALID_STATE;
-    puts("Opened and closed two reports in the Activity pane.");
+    puts("Kept a report open on cancellation, then confirmed both report closures.");
     return CUI_BRIDGE_OK;
 }
 

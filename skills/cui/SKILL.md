@@ -502,6 +502,10 @@ To reopen the workspace, use `cui_bridge_dock_save_layout_v1` and
 `cui_bridge_dock_restore_layout_v1` with the same Item keys. The app stores
 the binary packet and recreates its panel contents before restore. See
 `docs/DOCK.md#save-a-retained-workspace`.
+For guarded tab close, set `cui_bridge_dock_set_panel_closable_v1` and poll
+with `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2`. Remove the copied Item
+handle between steps only after approval. The [Dock guide](docs/DOCK.md#confirm-before-closing-a-retained-tab)
+shows a retained C confirmation dialog.
 
 ## Compose and verify
 

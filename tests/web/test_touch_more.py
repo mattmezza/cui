@@ -218,10 +218,11 @@ def run_cases(a):
     a.case('Toggle', 'controlled multiple group retains both selections and ignores disabled tap', multiple_group)
 
     def tree():
-        before = len([s for s in a.snapshot() if s['f'][0] == 23])
+        child = a.page.locator('#accessible').get_by_role('treeitem', name='Ébauche.md', exact=True)
+        assert child.count() == 0, 'Collapsed docs branch already exposed its child'
         a.tap(a.target('Expand', 1))
         assert a.target('docs', 23)['f'][10] == 1
-        assert len([s for s in a.snapshot() if s['f'][0] == 23]) > before, 'Tree expansion did not expose child'
+        child.wait_for(state='attached')  # The gallery loads the docs branch on demand.
         a.tap(a.target('core.c', 23))
         assert a.target('core.c', 23)['f'][11] == 1, 'Touch did not select leaf'
         a.configure('disabled', True)

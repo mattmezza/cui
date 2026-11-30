@@ -8,6 +8,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define CUI_PLOT_LABEL_LIMIT 256u
 /* Source Text/PlotLabel: caller-owned labels relative to this fixed surface.
  * Size zero selects10px; explicit colors (including transparent) are preserved.
  * Source font_weight is ignored by PlotLabel.paint, so this contract uses normal.
@@ -293,13 +294,44 @@ cui_plot_bar_options cui_plot_bar_defaults(void);
 /* Callback resolves a solid fill synchronously once per eligible datum, with
  * source-relative frame and alignment. It must not submit UI or mutate borrowed
  * samples/options; called during frame composition, not renderer execution.
- * Per-corner rounding uses existing Core renderer clamping. No gradient or
- * generic label-content driver. Missing cross/value skip callback and geometry.
+ * Per-corner rounding uses existing Core renderer clamping. Solid fill only.
+ * Missing cross/value skip callback and geometry.
  * Fixed extent, <=4096 samples, band width0..16384, finite coordinates within
  * +/-16384, corner sizes0..1024; preflight failures submit nothing/call nobody. */
 cui_plot_result cui_plot_bars(cui_context *, cui_id, const cui_theme *, cui_size extent,
                               const cui_plot_bar_sample *, size_t count,
                               const cui_plot_bar_options *);
+typedef struct {
+    const cui_plot_bar_sample *sample;
+    size_t index;
+    cui_plot_bar_geometry geometry;
+    cui_plot_bar_alignment alignment;
+} cui_plot_bar_label_context;
+typedef size_t (*cui_plot_bar_labels_fn)(void *user, const cui_plot_bar_label_context *,
+                                         cui_plot_label *labels, size_t capacity);
+typedef struct {
+    cui_plot_bar_labels_fn collect;
+    void *user;
+} cui_plot_bar_label_handler;
+/* A null collector delegates to cui_plot_bars. Otherwise call in an active
+ * frame. Validate all bar geometry before callbacks. For each complete sample,
+ * call fill_for then collect, in data order, including zero-length bars.
+ * Layout-only ancestry submits just the extent and runs neither callback.
+ *
+ * The context and output span are callback-local. Write up to capacity labels
+ * with plot-relative origins and return the count. To report exhaustion, return
+ * a count greater than capacity without writing past the span. Capacity is the
+ * remaining CUI_PLOT_LABEL_LIMIT (NULL span at zero). Keep returned text alive
+ * until submission returns. Core copies it into frame storage for rendering.
+ * Callbacks are borrowed and must not mutate inputs, submit UI, or destroy the
+ * context.
+ *
+ * A bad label or exceeded budget submits no bar or label UI. Completed callback
+ * side effects remain the caller's. Success paints all bars, then the labels.
+ * Core submission limits and ancestor clipping still apply. */
+cui_plot_result cui_plot_bars_with_labels(cui_context *, cui_id, const cui_theme *, cui_size extent,
+                                          const cui_plot_bar_sample *, size_t count,
+                                          const cui_plot_bar_options *, cui_plot_bar_label_handler);
 typedef void (*cui_plot_activate_fn)(cui_context *, cui_id, cui_plot_point bitmap_position,
                                      void *user);
 typedef struct {

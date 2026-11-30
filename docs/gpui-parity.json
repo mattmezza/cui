@@ -11563,6 +11563,18 @@
           "scope": "Caller-localized C labels follow actual band widths and ordered point slots. The example shares the Band scale between bars and axis labels, supplies an accessible data summary and reflows without capturing page gestures."
         },
         {
+          "name": "Standalone Bar value-end labels with ordered fill and label callbacks",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_plot.c",
+            "tests/unit/test_plot_styled.c",
+            "tests/web/test_plot_interactions.py",
+            "examples/plot_recipes/weekly_deployments.h",
+            "docs/PLOT.md"
+          ],
+          "scope": "Immediate C supports multiple formatted labels per eligible bar at the source value-end anchors. Headless tests check ordering, owned frame text, rejected geometry and bounded output. Chromium verifies the weekly counts in the example at desktop and mobile widths."
+        },
+        {
           "name": "integrated multi-series and legend composition",
           "status": "not_started",
           "evidence": []

@@ -13,19 +13,20 @@ orientation, sign and baseline-equality rules.
 Keep `cui_plot_bar_options` and `cui_plot_bars` intact. Add
 `cui_plot_bars_with_labels` with a typed label handler. It receives the input
 sample and index, full relative geometry including the label anchor, and
-alignment. It writes into a caller-provided callback-local span supplied
-by the component and returns the number of labels produced. Each label
+alignment. The component supplies a callback-local scratch span. The handler
+writes labels there and returns the number produced. Each label
 uses the existing `cui_plot_label` type, so the application can use the
 anchor, offset it or choose a different origin. The aggregate budget is
-256 labels. String bytes must remain live through submission and frame
-rendering. Callback-local string storage is unsuitable.
+256 labels. String bytes must remain live until submission returns. Core
+copies the text for rendering. Callback-local string storage is unsuitable.
 
 The new labeled path validates all input geometry first, then collects
 fill and label output in source order (fill then labels per eligible
 sample). It measures the collected labels using the existing label
 layout. On overflow or invalid labels it submits no nodes and returns a
 status. Earlier callback side effects are outside this transaction.
-Success paints all bars before labels. Keep the old path's fill timing
+Success paints all bars before labels. A layout-only ancestor gets the fixed
+extent without running draw callbacks. Keep the old path's fill timing
 and layout behavior. Each callback is synchronous during submission, may
 update independent bookkeeping, and may not mutate borrowed inputs or
 compose UI. There is no retained callback or allocation. Fixed scratch

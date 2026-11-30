@@ -6,6 +6,23 @@
 #include <math.h>
 #include <stdio.h>
 
+typedef struct {
+    cui_color color;
+    char values[5][16];
+} weekly_deployment_label_data;
+
+static inline size_t weekly_deployment_value(void *user, const cui_plot_bar_label_context *bar,
+                                             cui_plot_label *labels, size_t capacity) {
+    if (capacity) {
+        const weekly_deployment_label_data *data = user;
+        labels[0] = (cui_plot_label){.text = cui_string(data->values[bar->index]),
+                                     .origin = bar->geometry.label_origin,
+                                     .color = data->color,
+                                     .align = CUI_ALIGN_CENTER};
+    }
+    return 1;
+}
+
 /* Call inside a CUI frame with a stable id and the current content width. */
 static inline cui_plot_result plot_weekly_deployments(cui_context *ui, cui_id id,
                                                       const cui_theme *theme, float width) {
@@ -41,6 +58,7 @@ static inline cui_plot_result plot_weekly_deployments(cui_context *ui, cui_id id
 
     cui_plot_scale y_scale = {CUI_PLOT_LINEAR, 0, 20, baseline, 14, false};
     cui_plot_bar_sample marks[days];
+    weekly_deployment_label_data labels = {.color = theme->text};
     for (size_t i = 0; i < days; ++i) {
         double left, top;
         status = cui_plot_band_at(&x_scale, i, &left);
@@ -54,6 +72,7 @@ static inline cui_plot_result plot_weekly_deployments(cui_context *ui, cui_id id
                                          .value = top,
                                          .has_cross = true,
                                          .has_value = true};
+        snprintf(labels.values[i], sizeof labels.values[i], "%u", deployments[i]);
     }
 
     cui_plot_numeric_tick y_ticks[8];
@@ -95,8 +114,9 @@ static inline cui_plot_result plot_weekly_deployments(cui_context *ui, cui_id id
     cui_set_semantic_details(
         ui, id, (cui_semantic_details){.description = cui_string(description), .no_focus = true});
 
-    status = cui_plot_bars(ui, cui_id_from(ui, "weekly-deployment-bars"), theme,
-                           (cui_size){width, height}, marks, days, &bar);
+    status = cui_plot_bars_with_labels(
+        ui, cui_id_from(ui, "weekly-deployment-bars"), theme, (cui_size){width, height}, marks,
+        days, &bar, (cui_plot_bar_label_handler){weekly_deployment_value, &labels});
     if (status == CUI_PLOT_OK) {
         /* Share an origin with the marks while keeping the labels and axes above them. */
         cui_begin_absolute_box(ui, 0, (cui_box){0}, (cui_rect){0, 0, width, height});

@@ -9,6 +9,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#define CUI_PLOT_LABEL_LIMIT 256u
 /* Source Text/PlotLabel: caller-owned labels relative to this fixed surface.
  * Size zero selects10px; explicit colors (including transparent) are preserved.
  * Source font_weight is ignored by PlotLabel.paint, so this contract uses normal.
@@ -294,13 +295,44 @@ cui_plot_bar_options cui_plot_bar_defaults(void);
 /* Callback resolves a solid fill synchronously once per eligible datum, with
  * source-relative frame and alignment. It must not submit UI or mutate borrowed
  * samples/options; called during frame composition, not renderer execution.
- * Per-corner rounding uses existing Core renderer clamping. No gradient or
- * generic label-content driver. Missing cross/value skip callback and geometry.
+ * Per-corner rounding uses existing Core renderer clamping. Solid fill only.
+ * Missing cross/value skip callback and geometry.
  * Fixed extent, <=4096 samples, band width0..16384, finite coordinates within
  * +/-16384, corner sizes0..1024; preflight failures submit nothing/call nobody. */
 cui_plot_result cui_plot_bars(cui_context *, cui_id, const cui_theme *, cui_size extent,
                               const cui_plot_bar_sample *, size_t count,
                               const cui_plot_bar_options *);
+typedef struct {
+    const cui_plot_bar_sample *sample;
+    size_t index;
+    cui_plot_bar_geometry geometry;
+    cui_plot_bar_alignment alignment;
+} cui_plot_bar_label_context;
+typedef size_t (*cui_plot_bar_labels_fn)(void *user, const cui_plot_bar_label_context *,
+                                         cui_plot_label *labels, size_t capacity);
+typedef struct {
+    cui_plot_bar_labels_fn collect;
+    void *user;
+} cui_plot_bar_label_handler;
+/* A null collector delegates to cui_plot_bars. Otherwise call in an active
+ * frame. Validate all bar geometry before callbacks. For each complete sample,
+ * call fill_for then collect, in data order, including zero-length bars.
+ * Layout-only ancestry submits just the extent and runs neither callback.
+ *
+ * The context and output span are callback-local. Write up to capacity labels
+ * with plot-relative origins and return the count. To report exhaustion, return
+ * a count greater than capacity without writing past the span. Capacity is the
+ * remaining CUI_PLOT_LABEL_LIMIT (NULL span at zero). Keep returned text alive
+ * until submission returns. Core copies it into frame storage for rendering.
+ * Callbacks are borrowed and must not mutate inputs, submit UI, or destroy the
+ * context.
+ *
+ * A bad label or exceeded budget submits no bar or label UI. Completed callback
+ * side effects remain the caller's. Success paints all bars, then the labels.
+ * Core submission limits and ancestor clipping still apply. */
+cui_plot_result cui_plot_bars_with_labels(cui_context *, cui_id, const cui_theme *, cui_size extent,
+                                          const cui_plot_bar_sample *, size_t count,
+                                          const cui_plot_bar_options *, cui_plot_bar_label_handler);
 typedef void (*cui_plot_activate_fn)(cui_context *, cui_id, cui_plot_point bitmap_position,
                                      void *user);
 typedef struct {
@@ -1547,12 +1579,20 @@ cui_plot_result cui_plot_radial_dots(cui_context *ui, cui_id id, const cui_theme
 cui_plot_bar_options cui_plot_bar_defaults(void) {
     return (cui_plot_bar_options){.alignment = CUI_PLOT_BAR_BOTTOM, .use_theme_fill = true};
 }
-cui_plot_result cui_plot_bars(cui_context *ui, cui_id id, const cui_theme *theme, cui_size extent,
-                              const cui_plot_bar_sample *samples, size_t count,
-                              const cui_plot_bar_options *o) {
-    if (!ui || !id || !theme || !o || !mark_extent(extent) || count > 4096 || (count && !samples) ||
-        !isfinite(o->band_width) || o->band_width < 0 || o->band_width > 16384 ||
-        o->alignment < CUI_PLOT_BAR_BOTTOM || o->alignment > CUI_PLOT_BAR_RIGHT)
+enum { plot_bar_limit = 4096 };
+static cui_plot_result plot_bar_sample_layout(const cui_plot_bar_sample *sample,
+                                              const cui_plot_bar_options *o,
+                                              cui_plot_bar_geometry *geometry) {
+    return cui_plot_bar_layout(o->alignment, sample->cross, o->band_width, sample->baseline,
+                               sample->value, geometry);
+}
+static cui_plot_result plot_bars_validate(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_size extent, const cui_plot_bar_sample *samples,
+                                          size_t count, const cui_plot_bar_options *o) {
+    if (!ui || !id || !theme || !o || !mark_extent(extent) || count > plot_bar_limit ||
+        (count && !samples) || !isfinite(o->band_width) || o->band_width < 0 ||
+        o->band_width > 16384 || o->alignment < CUI_PLOT_BAR_BOTTOM ||
+        o->alignment > CUI_PLOT_BAR_RIGHT)
         return CUI_PLOT_INVALID;
     float corners[] = {o->corners.top_left, o->corners.top_right, o->corners.bottom_left,
                        o->corners.bottom_right};
@@ -1566,33 +1606,50 @@ cui_plot_result cui_plot_bars(cui_context *ui, cui_id id, const cui_theme *theme
                 !isfinite(samples[i].value) || fabs(samples[i].cross) > 16384 ||
                 fabs(samples[i].baseline) > 16384 || fabs(samples[i].value) > 16384)
                 return CUI_PLOT_INVALID;
-            cui_plot_result result =
-                cui_plot_bar_layout(o->alignment, samples[i].cross, o->band_width,
-                                    samples[i].baseline, samples[i].value, &geometry);
+            cui_plot_result result = plot_bar_sample_layout(samples + i, o, &geometry);
             if (result != CUI_PLOT_OK)
                 return result;
             if (fabs(geometry.frame.x_max) > 16384 || fabs(geometry.frame.y_max) > 16384)
                 return CUI_PLOT_INVALID;
         }
+    return CUI_PLOT_OK;
+}
+static void plot_mark_surface_begin(cui_context *ui, cui_id id, cui_size extent) {
     cui_begin_box(ui, id,
                   (cui_box){.width = extent.width,
                             .height = extent.height,
                             .fixed_width = true,
                             .fixed_height = true});
+}
+static cui_color plot_bar_fill(const cui_theme *theme, const cui_plot_bar_options *o,
+                               const cui_plot_bar_sample *sample, size_t index,
+                               cui_plot_rect frame) {
+    if (o->fill_for)
+        return o->fill_for(sample, index, frame, o->alignment, o->user);
+    return o->use_theme_fill ? theme->primary : o->fill;
+}
+static void plot_bar_paint(cui_context *ui, cui_id id, cui_corner_radii corners,
+                           cui_plot_rect frame, cui_color fill) {
+    cui_begin_absolute_box(
+        ui, id, (cui_box){.background = fill, .corner_radii = corners, .custom_corners = true},
+        (cui_rect){(float)frame.x_min, (float)frame.y_min, (float)(frame.x_max - frame.x_min),
+                   (float)(frame.y_max - frame.y_min)});
+    cui_end_box(ui);
+}
+cui_plot_result cui_plot_bars(cui_context *ui, cui_id id, const cui_theme *theme, cui_size extent,
+                              const cui_plot_bar_sample *samples, size_t count,
+                              const cui_plot_bar_options *o) {
+    cui_plot_result status = plot_bars_validate(ui, id, theme, extent, samples, count, o);
+    if (status != CUI_PLOT_OK)
+        return status;
+    plot_mark_surface_begin(ui, id, extent);
     for (size_t i = 0; i < count; ++i)
         if (samples[i].has_cross && samples[i].has_value) {
-            (void)cui_plot_bar_layout(o->alignment, samples[i].cross, o->band_width,
-                                      samples[i].baseline, samples[i].value, &geometry);
-            cui_color fill = o->use_theme_fill ? theme->primary : o->fill;
-            if (o->fill_for)
-                fill = o->fill_for(samples + i, i, geometry.frame, o->alignment, o->user);
-            cui_begin_absolute_box(
-                ui, id ^ UINT64_C(0x61498ec3a7980000) ^ (i + 1),
-                (cui_box){.background = fill, .corner_radii = o->corners, .custom_corners = true},
-                (cui_rect){(float)geometry.frame.x_min, (float)geometry.frame.y_min,
-                           (float)(geometry.frame.x_max - geometry.frame.x_min),
-                           (float)(geometry.frame.y_max - geometry.frame.y_min)});
-            cui_end_box(ui);
+            cui_plot_bar_geometry geometry;
+            (void)plot_bar_sample_layout(samples + i, o, &geometry);
+            cui_color fill = plot_bar_fill(theme, o, samples + i, i, geometry.frame);
+            plot_bar_paint(ui, id ^ UINT64_C(0x61498ec3a7980000) ^ (i + 1), o->corners,
+                           geometry.frame, fill);
         }
     cui_end_box(ui);
     return CUI_PLOT_OK;
@@ -1612,9 +1669,10 @@ static bool plot_label_measure(cui_context *ui, cui_str text, float size, cui_si
 }
 cui_plot_result cui_plot_labels_layout(cui_context *ui, const cui_plot_label *labels, size_t count,
                                        cui_rect *out, size_t capacity, size_t *required) {
-    if (!ui || !required || (count && !labels) || count > 256 || (!out && capacity))
+    if (!ui || !required || (count && !labels) || count > CUI_PLOT_LABEL_LIMIT ||
+        (!out && capacity))
         return CUI_PLOT_INVALID;
-    cui_rect geometry[256];
+    cui_rect geometry[CUI_PLOT_LABEL_LIMIT];
     for (size_t i = 0; i < count; ++i) {
         cui_size size;
         if (!plot_label_valid(labels + i) ||
@@ -1635,21 +1693,8 @@ cui_plot_result cui_plot_labels_layout(cui_context *ui, const cui_plot_label *la
         memcpy(out, geometry, count * sizeof *out);
     return CUI_PLOT_OK;
 }
-cui_plot_result cui_plot_labels(cui_context *ui, cui_id id, cui_size extent,
-                                const cui_plot_label *labels, size_t count) {
-    if (!id || !isfinite(extent.width) || !isfinite(extent.height) || extent.width <= 0 ||
-        extent.height <= 0 || extent.width > 16384 || extent.height > 16384)
-        return CUI_PLOT_INVALID;
-    cui_rect geometry[256];
-    size_t required;
-    cui_plot_result result = cui_plot_labels_layout(ui, labels, count, geometry, 256, &required);
-    if (result != CUI_PLOT_OK)
-        return result;
-    cui_begin_box(ui, id,
-                  (cui_box){.width = extent.width,
-                            .height = extent.height,
-                            .fixed_width = true,
-                            .fixed_height = true});
+static void plot_labels_paint(cui_context *ui, cui_id id, const cui_plot_label *labels,
+                              const cui_rect *geometry, size_t count) {
     for (size_t i = 0; i < count; ++i) {
         cui_begin_absolute_box(ui, id ^ UINT64_C(0x52773d2976650000) ^ (i + 1), (cui_box){0},
                                geometry[i]);
@@ -1657,6 +1702,74 @@ cui_plot_result cui_plot_labels(cui_context *ui, cui_id id, cui_size extent,
                       labels[i].color, geometry[i].h, (cui_text_style){0});
         cui_end_box(ui);
     }
+}
+cui_plot_result cui_plot_labels(cui_context *ui, cui_id id, cui_size extent,
+                                const cui_plot_label *labels, size_t count) {
+    if (!id || !mark_extent(extent))
+        return CUI_PLOT_INVALID;
+    cui_rect geometry[CUI_PLOT_LABEL_LIMIT];
+    size_t required;
+    cui_plot_result result =
+        cui_plot_labels_layout(ui, labels, count, geometry, CUI_PLOT_LABEL_LIMIT, &required);
+    if (result != CUI_PLOT_OK)
+        return result;
+    plot_mark_surface_begin(ui, id, extent);
+    plot_labels_paint(ui, id, labels, geometry, count);
+    cui_end_box(ui);
+    return CUI_PLOT_OK;
+}
+
+cui_plot_result cui_plot_bars_with_labels(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          cui_size extent, const cui_plot_bar_sample *samples,
+                                          size_t count, const cui_plot_bar_options *o,
+                                          cui_plot_bar_label_handler handler) {
+    if (!handler.collect)
+        return cui_plot_bars(ui, id, theme, extent, samples, count, o);
+    if (!cui_frame_is_submitting(ui))
+        return CUI_PLOT_INVALID;
+    cui_plot_result status = plot_bars_validate(ui, id, theme, extent, samples, count, o);
+    if (status != CUI_PLOT_OK)
+        return status;
+    if (!cui_frame_paint_enabled(ui)) {
+        plot_mark_surface_begin(ui, id, extent);
+        cui_end_box(ui);
+        return CUI_PLOT_OK;
+    }
+
+    cui_color fills[plot_bar_limit];
+    cui_plot_label labels[CUI_PLOT_LABEL_LIMIT] = {0};
+    size_t label_count = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const cui_plot_bar_sample *sample = samples + i;
+        if (!sample->has_cross || !sample->has_value)
+            continue;
+        cui_plot_bar_label_context input = {
+            .sample = sample, .index = i, .alignment = o->alignment};
+        (void)plot_bar_sample_layout(sample, o, &input.geometry);
+        fills[i] = plot_bar_fill(theme, o, sample, i, input.geometry.frame);
+        size_t available = CUI_PLOT_LABEL_LIMIT - label_count;
+        size_t written = handler.collect(handler.user, &input,
+                                         available ? labels + label_count : NULL, available);
+        if (written > available)
+            return CUI_PLOT_CAPACITY;
+        label_count += written;
+    }
+
+    cui_rect layout[CUI_PLOT_LABEL_LIMIT];
+    size_t required;
+    status =
+        cui_plot_labels_layout(ui, labels, label_count, layout, CUI_PLOT_LABEL_LIMIT, &required);
+    if (status != CUI_PLOT_OK)
+        return status;
+    plot_mark_surface_begin(ui, id, extent);
+    for (size_t i = 0; i < count; ++i)
+        if (samples[i].has_cross && samples[i].has_value) {
+            cui_plot_bar_geometry geometry;
+            (void)plot_bar_sample_layout(samples + i, o, &geometry);
+            plot_bar_paint(ui, id ^ UINT64_C(0x61498ec3a7980000) ^ (i + 1), o->corners,
+                           geometry.frame, fills[i]);
+        }
+    plot_labels_paint(ui, id, labels, layout, label_count);
     cui_end_box(ui);
     return CUI_PLOT_OK;
 }

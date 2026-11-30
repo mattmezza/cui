@@ -263,7 +263,7 @@ def run(a):
                 if(f(0)===0&&f(12)&&f(13)===4&&f(14)===4)bars.push(bounds);
                 if(f(0)===2){
                   const text=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)));
-                  labels[text]=bounds;
+                  (labels[text]??=[]).push(bounds);
                 }
               }
               return {bars,labels};
@@ -277,12 +277,16 @@ def run(a):
             for bar, day, count in zip(painted['bars'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
                                        [12, 18, 8, 15, 20]):
                 x, y, width, height = bar
-                lx, ly, lw, _ = painted['labels'][day]
+                [(lx, ly, lw, _)] = painted['labels'][day]
                 assert graph_x <= lx <= lx + lw <= graph_x + graph_width
                 assert abs(lx + lw / 2 - (x + width / 2)) < 1
                 near(height, count * (148 - 14) / 20)
                 near(y + height, graph_y + 148)
                 assert ly > y + height
+                value_labels = [bounds for bounds in painted['labels'][str(count)]
+                                if abs(bounds[0] + bounds[2] / 2 - (x + width / 2)) < 1]
+                assert len(value_labels) == 1, (day, value_labels)
+                near(value_labels[0][1], y - 12)
             return target, painted['bars'][0][2]
 
         _, desktop_bar_width = check_anchors()
@@ -306,7 +310,7 @@ def run(a):
         assert a.page.locator('#plot-pan-axes').is_visible()
         assert a.page.locator('#disabled').is_visible()
         a.page.get_by_role('img', name='Projected sine wave').wait_for(state='attached')
-    a.case('Plot', 'weekday labels follow bars at both widths and the passive chart yields page scroll',
+    a.case('Plot', 'weekday and value labels follow bars across resize and touch yields page scroll',
            weekly_deployments)
 
 

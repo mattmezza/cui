@@ -88,9 +88,9 @@ from an existing CUI frame:
 plot_weekly_deployments(ui, cui_id_from(ui, "weekly-deployments"), &theme, content_width);
 ```
 
-The recipe builds bars and labels from the same Band scale, with a linear Y
-axis. It emits themed renderer rectangles and supplies the counts in the
-image's accessible description. The chart is passive. Use the other gallery
+The recipe builds bars and weekday labels from the same Band scale, with a
+linear Y axis. It paints a count at each bar's value end and supplies the
+counts in the image's accessible description. The chart is passive. Use the other gallery
 presets to try viewport pan and zoom. The categorical helpers and the recipe
 use immediate C. The retained builders expose their existing Plot presentation.
 
@@ -293,9 +293,37 @@ Per-corner radii map to Core's `cui_corner_radii` and existing rounded rectangle
 The adapters clamp each corner to half the shorter side. Explicit zero corners
 stay square. This supports rounded bar tips in every orientation without another
 rasterizer. It is not a claim of byte-identical GPUI corner normalization. Solid
-color fills are supported; arbitrary GPUI Background/gradients and a generic
-bar label-content callback are not. `cui_plot_bar_geometry.label_origin` remains
-available for application label composition.
+color fills are supported. Arbitrary renderer-native gradients remain separate.
+
+### Label each bar's value
+
+Pass a `cui_plot_bar_label_handler` to `cui_plot_bars_with_labels` to place
+formatted numbers, units or other text on the same surface. The collector
+receives the original sample index, the alignment and the relative geometry.
+Use `geometry.label_origin` for the source value-end offset. Center vertical
+labels there. Align horizontal labels to the left or right depending on the
+actual value side. Set a different origin when your design needs another
+offset. Each returned `cui_plot_label` has its own text, color, size and
+alignment.
+
+The collector writes into the supplied scratch span and returns how many
+labels it wrote. It may return zero to omit a label or write several. There
+are at most `CUI_PLOT_LABEL_LIMIT` labels for the whole call. At capacity
+zero the span is NULL. Return a count above the remaining capacity to report
+overflow. Keep the text bytes live until submission returns. Core copies the
+text for rendering. The callback and its userdata are borrowed during the
+call. Store formatted text outside the callback's stack, as the
+[Weekly deployments recipe](../examples/plot_recipes/weekly_deployments.h)
+does.
+
+All bar geometry is validated before callbacks. Each eligible sample calls
+its fill resolver, then the label collector. Missing cross or value skips
+both; degenerate bars may still have labels. Layout-only ancestry takes the
+fixed extent and skips both callbacks. Labels paint above all bars. Invalid
+labels or exhausted capacity produce no bar or label nodes from the call.
+Earlier callback side effects remain the caller's. Supply a null collector
+for ordinary `cui_plot_bars` behavior. Label collision avoidance and physical
+accessibility for individual marks remain application work.
 
 Each driver creates a fixed-size decorative surface without datum semantics,
 hit testing or implicit event callbacks. Overlay it in an application absolute

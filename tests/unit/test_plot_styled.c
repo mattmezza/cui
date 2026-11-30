@@ -318,6 +318,144 @@ static cui_color bar_fill(const cui_plot_bar_sample *sample, size_t index, cui_p
     calls->alignment = alignment;
     return red;
 }
+typedef enum { BAR_LABEL_NORMAL, BAR_LABEL_OVERFLOW, BAR_LABEL_INVALID } bar_label_mode;
+typedef struct {
+    const cui_plot_bar_sample *samples;
+    size_t trace[6], count;
+    bar_label_mode mode;
+    char first[8];
+} bar_label_probe;
+
+static cui_color labeled_bar_fill(const cui_plot_bar_sample *sample, size_t index,
+                                  cui_plot_rect frame, cui_plot_bar_alignment alignment,
+                                  void *user) {
+    bar_label_probe *probe = user;
+    assert(sample == probe->samples + index && frame.x_min == sample->cross);
+    assert(alignment == CUI_PLOT_BAR_BOTTOM && probe->count < 6);
+    probe->trace[probe->count++] = 2 * index;
+    return red;
+}
+
+static size_t labeled_bar_collect(void *user, const cui_plot_bar_label_context *bar,
+                                  cui_plot_label *labels, size_t capacity) {
+    bar_label_probe *probe = user;
+    assert(bar->sample == probe->samples + bar->index);
+    assert(bar->alignment == CUI_PLOT_BAR_BOTTOM && probe->count > 0 && probe->count < 6);
+    assert(probe->trace[probe->count - 1] == 2 * bar->index);
+    probe->trace[probe->count++] = 2 * bar->index + 1;
+    if (probe->mode == BAR_LABEL_OVERFLOW) {
+        if (!bar->index) {
+            assert(labels && capacity == CUI_PLOT_LABEL_LIMIT);
+            for (size_t i = 0; i < capacity; ++i)
+                labels[i] = (cui_plot_label){0};
+            return capacity;
+        }
+        assert(!labels && !capacity);
+        return 1;
+    }
+    assert(labels && capacity >= 2);
+    const double anchors[] = {10, 0, 22, 42};
+    assert(bar->geometry.label_origin.x == bar->sample->cross + 6);
+    assert(bar->geometry.label_origin.y == anchors[bar->index]);
+    labels[0] = (cui_plot_label){.text = bar->index ? cui_string("end") : cui_string(probe->first),
+                                 .origin = bar->geometry.label_origin,
+                                 .color = blue,
+                                 .align = CUI_ALIGN_CENTER};
+    if (bar->index != 0) {
+        if (probe->mode == BAR_LABEL_INVALID)
+            labels[0].text = (cui_str){NULL, 1};
+        return 1;
+    }
+    labels[1] = (cui_plot_label){.text = cui_string("units"),
+                                 .origin = {labels[0].origin.x + 10, labels[0].origin.y},
+                                 .color = green,
+                                 .font_size = 12,
+                                 .align = CUI_ALIGN_START};
+    return 2;
+}
+
+static void labeled_bars(cui_context *ui) {
+    cui_plot_bar_sample samples[] = {{8, 42, 22, true, true},
+                                     {NAN, NAN, NAN, false, true},
+                                     {25, 34, 34, true, true},
+                                     {28, 23, 40, true, true}};
+    bar_label_probe probe = {.samples = samples, .first = "count"};
+    cui_theme theme = cui_theme_light();
+    cui_plot_bar_options options = cui_plot_bar_defaults();
+    options.band_width = 12;
+    options.fill_for = labeled_bar_fill;
+    options.user = &probe;
+    const cui_size extent = {80, 70};
+    const cui_plot_bar_label_handler handler = {labeled_bar_collect, &probe};
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_INVALID);
+    assert(probe.count == 0);
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_OK);
+    const size_t expected_trace[] = {0, 1, 4, 5, 6, 7};
+    assert(probe.count == 6 && !memcmp(probe.trace, expected_trace, sizeof expected_trace));
+    memset(probe.first, 'x', 5);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    size_t rectangles = 0, texts = 0;
+    const char *expected[] = {"count", "units", "end", "end"};
+    const cui_plot_point positions[] = {{1.5, 10}, {24, 10}, {23.5, 22}, {26.5, 42}};
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *command = draw.commands + i;
+        if (command->type == CUI_DRAW_RECT) {
+            assert(texts == 0 && command->color.r == 255);
+            ++rectangles;
+        }
+        if (command->type == CUI_DRAW_TEXT) {
+            assert(texts < 4 && command->text.length == strlen(expected[texts]));
+            assert(!memcmp(command->text.data, expected[texts], command->text.length));
+            assert(closef(command->bounds.x, positions[texts].x) &&
+                   closef(command->bounds.y, positions[texts].y));
+            assert(command->color.b == (texts == 1 ? 0 : 255));
+            ++texts;
+        }
+    }
+    assert(rectangles >= 2 && texts == 4);
+    size_t semantic_count;
+    (void)cui_semantics(ui, &semantic_count);
+    assert(semantic_count == 0);
+
+    probe.count = 0;
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    cui_begin_box(ui, 131, (cui_box){.layout_only = true});
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_OK);
+    cui_end_box(ui);
+    draw = cui_end_frame(ui);
+    assert(probe.count == 0 && draw.count == 0 && cui_last_error(ui) == CUI_OK);
+
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    samples[3].value = NAN;
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_INVALID);
+    draw = cui_end_frame(ui);
+    assert(probe.count == 0 && draw.count == 0);
+    samples[3].value = 40;
+
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    probe.mode = BAR_LABEL_OVERFLOW;
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_CAPACITY);
+    draw = cui_end_frame(ui);
+    assert(probe.count == 4 && draw.count == 0);
+    assert(cui_last_error(ui) == CUI_OK);
+
+    assert(cui_begin_frame(ui, 100, 100, .016f));
+    probe.count = 0;
+    probe.mode = BAR_LABEL_INVALID;
+    assert(cui_plot_bars_with_labels(ui, 130, &theme, extent, samples, 4, &options, handler) ==
+           CUI_PLOT_INVALID);
+    draw = cui_end_frame(ui);
+    assert(probe.count == 6 && draw.count == 0);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
 static void marker_pixels(cui_context *ui) {
     cui_theme theme = cui_theme_light();
     theme.primary = green;
@@ -1533,6 +1671,7 @@ int main(void) {
     axes(ui);
     grid_pixels(ui);
     marker_pixels(ui);
+    labeled_bars(ui);
     raster();
     unsigned char pixels[64 * 64 * 4];
     assert(cui_plot_raster(pixels, 64, 64, 256, sizeof pixels, NULL, 0, blue) == CUI_PLOT_OK);

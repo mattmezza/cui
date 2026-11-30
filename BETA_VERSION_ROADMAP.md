@@ -16,12 +16,11 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.19**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.19) |
+| Public release | **v0.1.0-alpha.20**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.20) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.19. The release deployment verified source `15647c32` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | **v0.1.0-alpha.20** bundles Tree row heights and drag/drop with retained Command and Settings composition. Hosted qualification and release staging are pending. [Changes](CHANGELOG.md#010-alpha20) |
+| Public website | Interactive WASM gallery and docs at alpha.20. The release deployment verified source `33ad1875` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
-| Packages | Alpha.19 GitHub assets and a verified public Go module. PyPI, npm and crates.io publication remain open. |
+| Packages | Alpha.20 GitHub assets and a signed Go module tag. Public Go proxy verification, PyPI, npm and crates.io publication remain open. |
 
 **Implemented ≠ tested ≠ merged ≠ released ≠ deployed.** A gallery entry or green
 feature test does not establish complete component parity.
@@ -34,6 +33,11 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.20 ships variable Tree row heights, drop proposals and atomic retained C
+subtree moves. It adds passive retained Tree rows, Command results and Settings
+descriptions. The tested Linux native starter and published gallery use matching
+source archives. [Release evidence](docs/validation/alpha20-release.json)
 
 Alpha.19 ships retained C DataTable editing, Dock persistence and lazy Tree.
 It expands typed picker and dismissal events and adds localized DatePicker,
@@ -538,7 +542,7 @@ Check reported regressions against the current gallery as each slice lands.
 | Charts/plots | Interactive legends and retained series ownership, adaptive label placement, layout/motion, per-datum tooltips and selection, and physical accessibility and touch acceptance. |
 | App structure | Carousel arrows and pagination honor Disabled in native and WASM tests. Horizontal touch yields vertical page pans. Sidebar has native and Chromium proof for pinned clipping, proportional scroll/drag and focus reveal on mounted rows. Carousel has viewport-relative slide sizing and optional wrapping on both axes in immediate C, retained C and language builders, and the WASM gallery. Retained arrows and wrapping slide markers share Carousel selection events, accept passive custom content and use the shared design scale. Content-sized slides settle on both axes in immediate and retained C, the gallery, and the language builders. Retained apps can freely place ordinary Carousel navigation buttons with shared snap rules and events. [Retained C Dock](docs/DOCK.md#open-and-close-panels-in-retained-c) can open, rename and close live tabs while preserving occupied splits. It can [restore a saved layout](docs/DOCK.md#save-a-retained-workspace) by recreating Item keys before first paint. Tabs can queue [close requests](docs/DOCK.md#confirm-before-closing-a-retained-tab) for an app-owned confirmation. Exact first-frame sizing, placement of built-in retained controls, broader Sidebar composition and platform accessibility, and Root/window services remain open. Verify composed apps. |
 | Settings | Localized search and compact layout preserve splitter state. The immediate C and WASM recipe composes Markdown beside standard fields. Retained C supports live passive descriptions. Headless checks cover wrapping, filtering, Select events and reset. Virtualization, interactive retained descriptions and language builders remain open. [Layout guide](docs/SETTINGS.md#fit-settings-to-a-parent-layout) · [Retained description guide](docs/SETTINGS.md#add-a-rich-description-in-retained-c) |
-| Command | Retained C supports owned header, footer and empty content, loading state, and opt-in Escape requests. A composed Dialog can fit a full-width palette and let the app decide whether to close. Headless checks cover responsive rows, keyboard scope, FIFO ordering and trigger focus return. Retained custom result content, host Action lifecycle and language builders remain open. [Command guide](docs/COMMAND.md#handle-escape-in-a-retained-command-dialog) |
+| Command | Retained C supports owned header, footer and empty content, loading state, and opt-in Escape requests. A composed Dialog can fit a full-width palette and let the app decide whether to close. Headless checks cover responsive rows, keyboard scope, FIFO ordering and trigger focus return. Retained C can also compose passive result rows with stable Item identity. Host Action lifecycle and language builders remain open. [Command guide](docs/COMMAND.md#handle-escape-in-a-retained-command-dialog) |
 | Text/editing | TextView parser/plugins/selection/typography and Textarea behavior. Questionnaire batched input and confirmation have native regressions. Its remaining work includes styling, localization, nested-root integration and accessibility. Editor expansion remains lower priority. |
 | Video/audio/speech | Verify physical audio and media lifecycle on advertised hosts, and expand native codec coverage. Keep browser decoding, native dummy audio and physical audio output as separate checks. |
 | Every other family | Audit current code, frozen behavior and limitations even when recorded feature rows are green. Fix outstanding reported demo regressions; do not infer whole-family completion. |

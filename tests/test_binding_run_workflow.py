@@ -85,37 +85,23 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(name, 'include/cui/cui.h')
         self.assertIn(name, {'include/cui/cui.h': b'header'})
 
-    def test_filtered_bridge_jobs_build_portable_runner(self):
+    def test_filtered_bridge_jobs_build_and_run_bridge_checks(self):
         source = (ROOT / '.github/workflows/ci.yml').read_text()
-        for job in ('go-rust-builders',):
+        jobs = {
+            'node-builders': ('build-node', 'all', '^(bridge_|node_)'),
+            'go-rust-builders': ('build', 'cui_bridge', '^bridge_'),
+        }
+        for job, (directory, primary, test_filter) in jobs.items():
             with self.subTest(job=job):
                 section = source.split('  ' + job + ':', 1)[1]
                 section = re.split(r'\n  [a-zA-Z][\w-]*:', section, maxsplit=1)[0]
-                build = re.search(r'cmake --build [^\n]+--target ([^\n]+)', section)
+                build = re.search(rf'cmake --build {directory} [^\n]+--target ([^\n]+)', section)
                 self.assertIsNotNone(build)
-                self.assertIn('test_bridge_portable_run', build.group(1).split())
-
-    def test_filtered_bridge_jobs_build_new_test_executables(self):
-        source = (ROOT / '.github/workflows/ci.yml').read_text()
-        required_targets = {
-            'node-builders': ('all', 'test_bridge_stepper_visual', 'test_bridge_shadows',
-                              'test_bridge_part_shadows', 'test_bridge_avatar_style'),
-            'go-rust-builders': ('test_bridge_window_visibility', 'test_bridge_stepper_visual',
-                                 'test_bridge_shadows', 'test_bridge_skeleton', 'test_bridge_spinner',
-                                 'bridge_spinner_status_example',
-                                 'test_bridge_badge',
-                                 'test_bridge_kbd',
-                                 'test_bridge_icon_presentation', 'test_bridge_data_table_capacity',
-                                 'test_bridge_data_table_capacity_allocations'),
-        }
-        for job, targets in required_targets.items():
-            section = source.split('  ' + job + ':', 1)[1]
-            section = re.split(r'\n  [a-zA-Z][\w-]*:', section, maxsplit=1)[0]
-            build = re.search(r'cmake --build [^\n]+--target ([^\n]+)', section)
-            self.assertIsNotNone(build)
-            for target in targets:
-                with self.subTest(job=job, target=target):
-                    self.assertIn(target, build.group(1).split())
+                self.assertIn(primary, build.group(1).split())
+                self.assertIn('cui_bridge_checks', build.group(1).split())
+                run = f"python scripts/test_local.py --build-dir {directory} -R '{test_filter}'"
+                self.assertIn(run, section)
+                self.assertLess(build.end(), section.index(run))
 
     def test_shadow_types_are_checked_in_node_job(self):
         source = (ROOT / '.github/workflows/ci.yml').read_text()

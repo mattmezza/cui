@@ -88,7 +88,7 @@ def main():
                 value(20261105)
                 changes(1)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
-                assert 'Calendar closed after applying a preset' in a.texts()
+                a.assert_shows_text('Calendar closed after applying a preset')
                 a.page.keyboard.press('Delete')
                 value(20261105)  # Delete policy remains OFF until explicitly enabled.
                 changes(1)
@@ -123,7 +123,7 @@ def main():
                 a.page.keyboard.press('Delete')
                 value(0)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
-                assert 'Calendar closed after clearing the date' in a.texts()
+                a.assert_shows_text('Calendar closed after clearing the date')
                 click('Date')
                 click('Launch day')
                 value(20261105)
@@ -172,7 +172,7 @@ def main():
                 value(20261105)
                 click('Review day')
                 value(20261218)
-                assert 'Calendar closed after applying a preset' in a.texts()
+                a.assert_shows_text('Calendar closed after applying a preset')
                 assert a.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
                 assert not a.errors, a.errors
                 a.page.close()

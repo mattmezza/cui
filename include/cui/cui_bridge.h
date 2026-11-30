@@ -3476,17 +3476,12 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_set_entry_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_date_picker_entry_config_v1 *);
 /* Latest completed field bounds. INVALID_STATE until the current field has
  * been laid out. cui_bridge_node_bounds continues to report the trigger. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_entry_bounds_v1(
-    cui_bridge_app *, cui_bridge_node, cui_bridge_rect *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_picker_entry_bounds_v1(cui_bridge_app *,
+                                                                        cui_bridge_node,
+                                                                        cui_bridge_rect *);
 #define CUI_BRIDGE_DATE_TIME_PICKER_CONFIG_VERSION_V1 1u
-enum {
-    CUI_BRIDGE_DATE_TIME_MINUTE_V1 = 0,
-    CUI_BRIDGE_DATE_TIME_SECOND_V1
-};
-enum {
-    CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1 = 1u << 0,
-    CUI_BRIDGE_DATE_TIME_CLEANABLE_V1 = 1u << 1
-};
+enum { CUI_BRIDGE_DATE_TIME_MINUTE_V1 = 0, CUI_BRIDGE_DATE_TIME_SECOND_V1 };
+enum { CUI_BRIDGE_DATE_TIME_TWELVE_HOUR_V1 = 1u << 0, CUI_BRIDGE_DATE_TIME_CLEANABLE_V1 = 1u << 1 };
 typedef struct {
     cui_bridge_date_time_v1 value; /* Presets require a valid date. */
     uint32_t has_time, label_length;
@@ -3518,8 +3513,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_get_value_v1(
     cui_bridge_app *, cui_bridge_node, cui_bridge_date_time_v1 *);
 /* Completed bounds for hour (0), minute (1), second (2), or period (3).
  * Unmounted segments report INVALID_STATE and leave the result unchanged. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_time_bounds_v1(
-    cui_bridge_app *, cui_bridge_node, uint32_t segment, cui_bridge_rect *);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_date_time_picker_time_bounds_v1(cui_bridge_app *,
+                                                                            cui_bridge_node,
+                                                                            uint32_t segment,
+                                                                            cui_bridge_rect *);
 /* DatePicker only, between steps. Copies an empty, partial or ordered inclusive
  * range; all-zero dates denote absent endpoints. NULL leaves range mode with
  * the start as the selected date, or 2000-01-01 when empty. Mode switches close

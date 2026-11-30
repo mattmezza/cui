@@ -24,14 +24,14 @@ static cui_bridge_status update_appointment(void *user) {
             event.node.generation != view->picker.generation)
             continue;
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_TIME) {
-            status = cui_bridge_set_text(view->app, view->summary,
-                                         event.payload.date_time.date.year ? text
-                                                                            : "No appointment");
+            status =
+                cui_bridge_set_text(view->app, view->summary,
+                                    event.payload.date_time.date.year ? text : "No appointment");
             view->changes++;
         } else if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATE_PICKER_POPUP) {
             status = cui_bridge_set_text(view->app, view->popup_status,
                                          event.payload.date_picker_popup.open ? "Calendar open"
-                                                                               : "Calendar closed");
+                                                                              : "Calendar closed");
             view->edges++;
         }
         if (status != CUI_BRIDGE_OK)
@@ -51,7 +51,8 @@ static cui_bridge_status click(cui_bridge_app *app, cui_bridge_rect bounds) {
 #define CHECK(expression)                                                                          \
     do {                                                                                           \
         if (!(expression)) {                                                                       \
-            fprintf(stderr, "DateTime appointment failed at line %d: %s\n", __LINE__, #expression); \
+            fprintf(stderr, "DateTime appointment failed at line %d: %s\n", __LINE__,              \
+                    #expression);                                                                  \
             goto failed;                                                                           \
         }                                                                                          \
     } while (0)

@@ -56,7 +56,8 @@ typedef struct {
  * SDL loop, with continuous redraw when a timer cannot be armed. SDL support
  * for event-wait mode determines whether the host sleeps between edges.
  * The same callback ownership and live-resize rules apply as for run. */
-int cui_sdl3_run_with_options(int argc, char **argv, cui_sdl3_app app, cui_sdl3_run_options options);
+int cui_sdl3_run_with_options(int argc, char **argv, cui_sdl3_app app,
+                              cui_sdl3_run_options options);
 
 /* Apply after end_frame for immediate feedback. poll also applies the previous
  * frame hint. Returns false if the host driver does not support system cursors. */

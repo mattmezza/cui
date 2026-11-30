@@ -55,6 +55,10 @@ class Audit:
     def texts(self):
         return self.page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder();return Array.from({length:e.gallery_count()},(_,i)=>d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i))));}''')
 
+    def assert_shows_text(self, expected):
+        painted = ' '.join(' '.join(self.texts()).split())
+        assert expected in painted, painted
+
     def target(self, name=None, role=None, predicate=None):
         candidates = [s for s in self.snapshot() if (name is None or s['name'] == name)
                       and (role is None or s['f'][0] == role)

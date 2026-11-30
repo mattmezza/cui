@@ -9481,8 +9481,7 @@ static void bridge_date_picker_popup(cui_bridge_app *app, uint32_t slot,
         notice.source = (uint32_t)evidence->source;
         notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1;
     }
-    if ((evidence->flags & CUI_COMPONENT_EVENT_HAS_INDEX) &&
-        evidence->event_index <= UINT32_MAX) {
+    if ((evidence->flags & CUI_COMPONENT_EVENT_HAS_INDEX) && evidence->event_index <= UINT32_MAX) {
         notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
         notice.event_index = (uint32_t)evidence->event_index;
     }
@@ -15892,8 +15891,8 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
         memset(&value, 0, sizeof(value));
         value.struct_size = (uint32_t)sizeof(value);
         value.schema_version = CUI_BRIDGE_NOTIFICATION_V1;
-        bool lifecycle = event.type == CUI_BRIDGE_EVENT_CLOSE ||
-                         event.type == CUI_BRIDGE_EVENT_LIFECYCLE;
+        bool lifecycle =
+            event.type == CUI_BRIDGE_EVENT_CLOSE || event.type == CUI_BRIDGE_EVENT_LIFECYCLE;
         value.kind = event.type == CUI_BRIDGE_EVENT_CLICK     ? CUI_BRIDGE_NOTIFY_ACTIVATE
                      : lifecycle                              ? CUI_BRIDGE_NOTIFY_LIFECYCLE
                      : event.type == CUI_BRIDGE_EVENT_SUBMIT  ? CUI_BRIDGE_NOTIFY_SUBMIT

@@ -68,8 +68,12 @@ def check_caret_schedule(page, url):
     assert hidden['frame'] < edited['frame'] <= hidden['frame'] + 2, (hidden, edited)
     assert edited['visible'] and edited['length'] == hidden['length'] + 1, (hidden, edited)
     transition(edited, False)
+    # Let Chromium deliver its media query change and paint the new preference
+    # before measuring the subsequent idle interval with the controlled clock.
+    page.clock.resume()
     page.emulate_media(reduced_motion='reduce')
-    page.clock.run_for(100)
+    page.wait_for_function('cuiGallery.renderedReducedMotion')
+    page.clock.pause_at(page.evaluate('new Date(Date.now() + 100).toISOString()'))
     steady = snapshot()
     assert steady['visible'] and steady['delay'] < 0 and not steady['redraw'], steady
     page.clock.run_for(600)

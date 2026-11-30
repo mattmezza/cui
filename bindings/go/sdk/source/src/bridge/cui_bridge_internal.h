@@ -310,7 +310,6 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
-    cui_platform edit_clipboard;
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */
@@ -327,9 +326,10 @@ struct cui_bridge_app {
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
-    size_t data_table_selection_bytes; /* Mutable sets plus undrained snapshots. */
+    size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
-    bridge_tree_context *tree_contexts; /* Shared scratch for context-enabled Trees. */
+    bridge_tree_context *tree_contexts;       /* Shared scratch for context-enabled Trees. */
+    cui_platform edit_clipboard;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

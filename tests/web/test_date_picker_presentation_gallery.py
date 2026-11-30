@@ -53,7 +53,7 @@ def main():
 
                 click('10/12/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 1
-                assert 'Calendar opened' in a.texts()
+                a.assert_shows_text('Calendar opened')
                 click('Choose month')
                 click('February')
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20261012
@@ -65,13 +65,13 @@ def main():
                 a.page.wait_for_function('cuiGallery.exports.gallery_date_value()===20260301')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
                 assert '03/01/2026' in a.texts()
-                assert 'Calendar closed after date confirmation' in a.texts()
+                a.assert_shows_text('Calendar closed after date confirmation')
                 trigger_id = a.target('03/01/2026', 1)['id']
                 click('03/01/2026')
                 click('03/01/2026', predicate=lambda target: target['id'] != trigger_id)
                 assert a.page.evaluate('cuiGallery.exports.gallery_date_value()') == 20260301
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
-                assert 'Calendar closed after date confirmation' in a.texts()
+                a.assert_shows_text('Calendar closed after date confirmation')
                 click('03/01/2026')
                 click('Choose month')
                 a.page.keyboard.press('Escape')
@@ -80,7 +80,7 @@ def main():
                 a.page.keyboard.press('Escape')
                 a.page.wait_for_timeout(80)
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0
-                assert 'Calendar dismissed with Escape' in a.texts()
+                a.assert_shows_text('Calendar dismissed with Escape')
                 a.page.locator('#disabled').check()
                 click('03/01/2026')
                 assert a.page.evaluate('cuiGallery.exports.gallery_modal()') == 0

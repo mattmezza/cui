@@ -3191,3 +3191,11 @@ foreach(entry presentation_first content_first)
   add_test(NAME skeleton_presentation_cpp_${entry} COMMAND test_skeleton_presentation_cpp_${entry})
  endif()
 endforeach()
+
+# Build the retained C tests and examples selected by the binding CI jobs.
+# Standalone projects can also build these targets from the excluded core tree.
+get_property(cui_bridge_check_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+list(FILTER cui_bridge_check_targets INCLUDE REGEX
+ "^(test_bridge_|bridge_.*_example($|_)|cui_data_table_interaction_fixture$)")
+add_custom_target(cui_bridge_checks)
+add_dependencies(cui_bridge_checks ${cui_bridge_check_targets})

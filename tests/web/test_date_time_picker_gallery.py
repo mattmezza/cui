@@ -66,7 +66,17 @@ def main():
                                    input=code, text=True, check=True, capture_output=True)
 
                 def pattern_display(name, text, function, pattern):
-                    assert text in a.texts(), a.texts()
+                    painted = a.texts()
+                    if touch and ' · ' in text and text not in painted:
+                        # The single-line trigger elides wide formats when the system font
+                        # cannot fit the entire timestamp on this viewport.
+                        date_prefix = text.split(' · ', 1)[0]
+                        assert '…' in painted and any(
+                            fragment.startswith(date_prefix) and text.startswith(fragment)
+                            for fragment in painted
+                        ), painted
+                    else:
+                        assert text in painted, painted
                     node = a.page.locator('#accessible').get_by_role('button', name=name, exact=True)
                     assert node.get_attribute('aria-description') == text
                     code = a.page.locator('#snippet').inner_text()
@@ -132,7 +142,7 @@ def main():
                 click('10/13/2026')
                 modal(0)
                 changes(6)
-                assert 'Calendar closed after date confirmation' in a.texts()
+                a.assert_shows_text('Calendar closed after date confirmation')
                 click('Date and time'); click('Launch day')
                 value(20261105, 214559); modal(0)
                 click('Date and time'); click('Timed review')
@@ -141,7 +151,7 @@ def main():
                 click('Date and time'); click('Timed review')
                 value(20261218, 231530); modal(0)
                 changes(8)
-                assert 'Calendar closed after applying a preset' in a.texts()
+                a.assert_shows_text('Calendar closed after applying a preset')
                 click('Include seconds', 2)
                 value(20261218, 231500)
                 click('Include seconds', 2)

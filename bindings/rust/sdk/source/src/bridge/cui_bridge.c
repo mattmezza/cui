@@ -193,6 +193,7 @@ struct bridge_plot_viewport_owned {
     bridge_plot_picking *picking;
     cui_bridge_plot_axes_v1 axes;
     uint32_t point_index;
+    float hover_radius;
     bool point_navigation;
 };
 
@@ -6058,6 +6059,7 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
         next.picking = node->plot_viewport->picking;
         next.point_navigation = node->plot_viewport->point_navigation;
         next.point_index = node->plot_viewport->point_index;
+        next.hover_radius = node->plot_viewport->hover_radius;
         if (next.picking)
             next.picking->frame = 0;
     } else {
@@ -6185,13 +6187,32 @@ cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bridge_app *app,
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_plot_radius_valid(float radius) {
+    return isfinite(radius) && radius >= 0 && radius <= 32;
+}
+
+cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      float radius) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_plot_radius_valid(radius))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->plot_viewport->hover_radius != radius) {
+        node->plot_viewport->hover_radius = radius;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_plot_capture_activation_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                         float radius) {
     cui_bridge_node_record *node;
     cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!isfinite(radius) || radius < 0 || radius > 32)
+    if (!bridge_plot_radius_valid(radius))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_plot_viewport_owned *owned = node->plot_viewport;
     if (!radius) {
@@ -15704,6 +15725,21 @@ _Static_assert(sizeof(cui_bridge_plot_activation_notice_v1) <=
                "Plot activation preserves the V1 payload union");
 _Static_assert(BRIDGE_PLOT_POINT_LIMIT <= UINT16_MAX, "Plot index fits the activation payload");
 
+static cui_plot_sample bridge_plot_project_sample(const cui_plot_scale *x, const cui_plot_scale *y,
+                                                  const cui_plot_sample *point) {
+    cui_plot_sample mapped = {0};
+    if (point->x >= x->domain_min && point->x <= x->domain_max && point->y1 >= y->domain_min &&
+        point->y1 <= y->domain_max && cui_plot_map(x, point->x, &mapped.x) == CUI_PLOT_OK &&
+        cui_plot_map(y, point->y1, &mapped.y1) == CUI_PLOT_OK)
+        mapped.defined = true;
+    return mapped;
+}
+
+static double bridge_plot_squared_distance(double x, double y, float px, float py) {
+    const double dx = x - px, dy = y - py;
+    return dx * dx + dy * dy;
+}
+
 static const bridge_plot_painted_point *bridge_plot_pick(const bridge_plot_picking *picking,
                                                          cui_rect bounds, float x, float y) {
     const double local_x = (double)x - bounds.x, local_y = (double)y - bounds.y;
@@ -15713,8 +15749,7 @@ static const bridge_plot_painted_point *bridge_plot_pick(const bridge_plot_picki
     double distance = (double)picking->radius * picking->radius;
     for (uint16_t i = 0; i < picking->count; ++i) {
         const bridge_plot_painted_point *point = &picking->points[i];
-        const double dx = local_x - point->x, dy = local_y - point->y;
-        const double squared = dx * dx + dy * dy;
+        const double squared = bridge_plot_squared_distance(local_x, local_y, point->x, point->y);
         if (squared <= distance) {
             nearest = point;
             distance = squared;
@@ -15926,6 +15961,110 @@ static void bridge_plot_describe_point(cui_bridge_app *app, const cui_bridge_nod
     cui_end_box(ui);
 }
 
+typedef struct {
+    const cui_plot_sample *points; /* Owned by the node throughout the step. */
+    uint32_t count;
+    cui_plot_scale x, y;
+    float radius;
+    cui_color background, border, text, marker;
+} bridge_plot_hover_paint;
+
+static bool bridge_plot_hover_badge(cui_prepaint_writer *writer, const bridge_plot_hover_paint *p,
+                                    cui_rect clip, const cui_plot_sample *point, float x, float y) {
+    char label[64];
+    snprintf(label, sizeof label, "X %.7g  Y %.7g", point->x, point->y1);
+    cui_str text = cui_string(label);
+    const float font = 12, horizontal = 6, vertical = 4;
+    cui_size measured = cui_prepaint_measure(writer, text, font, (cui_text_style){0});
+    float width = measured.width + 2 * horizontal, height = measured.height + 2 * vertical;
+    if (width > clip.w || height > clip.h)
+        return true;
+    float left = fmaxf(clip.x, fminf(x - width / 2, clip.x + clip.w - width));
+    float top = y - height - 8;
+    if (top < clip.y)
+        top = y + 8;
+    top = fmaxf(clip.y, fminf(top, clip.y + clip.h - height));
+    cui_rect badge = {left, top, width, height};
+    const cui_draw_command fill = {
+        .type = CUI_DRAW_RECT, .bounds = badge, .color = p->background, .radius = 4};
+    const cui_draw_command border = {
+        .type = CUI_DRAW_BORDER, .bounds = badge, .color = p->border, .radius = 4, .stroke = 1};
+    const cui_draw_command caption = {
+        .type = CUI_DRAW_TEXT,
+        .bounds = {left + horizontal, top + vertical, measured.width, measured.height},
+        .color = p->text,
+        .font_size = font,
+        .text = text};
+    return cui_prepaint_emit(writer, &fill, false) && cui_prepaint_emit(writer, &border, false) &&
+           cui_prepaint_emit(writer, &caption, false);
+}
+
+static bool bridge_plot_prepaint_hover(const cui_prepaint_info *info, const void *data,
+                                       cui_prepaint_writer *writer) {
+    if (!info->pointer_visible || info->capture)
+        return true;
+    const bridge_plot_hover_paint *p = data;
+    const cui_rect clip = info->visible_bounds;
+    const double x = (double)info->pointer_x - info->bounds.x;
+    const double y = (double)info->pointer_y - info->bounds.y;
+    double distance = (double)p->radius * p->radius;
+    const cui_plot_sample *nearest = NULL;
+    float nearest_x = 0, nearest_y = 0;
+    for (uint32_t i = 0; i < p->count; ++i) {
+        const cui_plot_sample *point = &p->points[i];
+        cui_plot_sample mapped = bridge_plot_project_sample(&p->x, &p->y, point);
+        if (!mapped.defined)
+            continue;
+        const float px = info->bounds.x + (float)mapped.x;
+        const float py = info->bounds.y + (float)mapped.y1;
+        if (px < clip.x || px > clip.x + clip.w || py < clip.y || py > clip.y + clip.h)
+            continue;
+        double squared = bridge_plot_squared_distance(x, y, (float)mapped.x, (float)mapped.y1);
+        if (squared <= distance) {
+            nearest = point;
+            nearest_x = px;
+            nearest_y = py;
+            distance = squared;
+        }
+    }
+    if (!nearest)
+        return true;
+    const cui_draw_command ring = {.type = CUI_DRAW_BORDER,
+                                   .bounds = {nearest_x - 6, nearest_y - 6, 12, 12},
+                                   .color = p->marker,
+                                   .radius = 6,
+                                   .stroke = 2};
+    return cui_prepaint_emit(writer, &ring, false) &&
+           bridge_plot_hover_badge(writer, p, clip, nearest, nearest_x, nearest_y);
+}
+
+static bool bridge_plot_submit_hover(cui_bridge_app *app, const cui_bridge_node_record *node,
+                                     const cui_plot_viewport *viewport, cui_size size) {
+    cui_pointer_type pointer;
+    if (!node->plot_viewport->hover_radius || !node->plot_count ||
+        !cui_pointer_source(app->ui, &pointer) || pointer == CUI_POINTER_TOUCH)
+        return true;
+    const bridge_plot_hover_paint paint = {.points = node->plot_samples,
+                                           .count = node->plot_count,
+                                           .x = viewport->x,
+                                           .y = viewport->y,
+                                           .radius = node->plot_viewport->hover_radius,
+                                           .background = app->theme.background,
+                                           .border = app->theme.border,
+                                           .text = app->theme.text,
+                                           .marker = app->theme.focus};
+    cui_begin_absolute_box(app->ui, node->id ^ UINT64_C(0x286b83f1496f9401), (cui_box){0},
+                           (cui_rect){0, 0, size.width, size.height});
+    bool registered =
+        cui_set_prepaint(app->ui, (cui_prepaint_options){.callback = bridge_plot_prepaint_hover,
+                                                         .payload = &paint,
+                                                         .payload_bytes = sizeof paint,
+                                                         .command_budget = 6,
+                                                         .hover_hitbox = true});
+    cui_end_box(app->ui);
+    return registered;
+}
+
 static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
                                                    cui_bridge_node_record *node, cui_size total,
                                                    cui_plot_dot_options dots) {
@@ -15998,22 +16137,19 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
     for (uint32_t i = 0; i < node->plot_count; ++i) {
         const cui_plot_sample *point = &node->plot_samples[i];
-        double x, y;
-        projected[i] = (cui_plot_sample){0};
-        if (point->x >= viewport.x.domain_min && point->x <= viewport.x.domain_max &&
-            point->y1 >= viewport.y.domain_min && point->y1 <= viewport.y.domain_max &&
-            cui_plot_map(&viewport.x, point->x, &x) == CUI_PLOT_OK &&
-            cui_plot_map(&viewport.y, point->y1, &y) == CUI_PLOT_OK) {
-            projected[i] = (cui_plot_sample){.x = x, .y1 = y, .defined = true};
-            if (picking)
-                picking->points[picking->count++] = (bridge_plot_painted_point){
-                    {point->x, point->y1}, (float)x, (float)y, (uint16_t)i};
-        }
+        projected[i] = bridge_plot_project_sample(&viewport.x, &viewport.y, point);
+        if (picking && projected[i].defined)
+            picking->points[picking->count++] = (bridge_plot_painted_point){
+                {point->x, point->y1}, (float)projected[i].x, (float)projected[i].y1, (uint16_t)i};
     }
     cui_plot_result result = cui_plot_dots(app->ui, node->id ^ UINT64_C(0xff298dc6dc89f977),
                                            &app->theme, size, projected, node->plot_count, dots);
     if (browsing)
         bridge_plot_describe_point(app, node, size, &projected[owned->point_index], details);
+    if (result == CUI_PLOT_OK && frame && !node->disabled &&
+        !bridge_plot_submit_hover(app, node, &viewport, size))
+        result =
+            cui_last_error(app->ui) == CUI_ERROR_CAPACITY ? CUI_PLOT_CAPACITY : CUI_PLOT_INVALID;
     cui_end_box(app->ui);
     if (shell) {
         bridge_plot_axes_paint(app, node->id, total, area, axes, &x, &y);

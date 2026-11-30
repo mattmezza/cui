@@ -90,6 +90,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_point_navigation_v1(cui_bri
                                                                          cui_bridge_node,
                                                                          uint32_t enabled);
 
+/* Show a coordinate badge for the nearest visible point under the mouse or
+ * pen in the current presentation. Requires a configured viewport. Radius
+ * is 0 (off) or up to 32 logical pixels. Ties favor the last painted point.
+ * Hover never consumes input, takes focus or creates a queue record. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_set_hover_radius_v1(cui_bridge_app *,
+                                                                     cui_bridge_node, float radius);
+
 /* Opt into pointer ACTIVATE records for a configured viewport. A positive
  * radius up to 32 logical pixels enables capture. Zero disables it. The
  * last successfully presented data and scale define the nearest visible

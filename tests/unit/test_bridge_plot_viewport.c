@@ -854,6 +854,166 @@ static void test_point_navigation_queue_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_hover(cui_bridge_app *app, cui_bridge_rect area, const char *label, float x,
+                         float y) {
+    const cui_draw_command *badge = NULL, *marker = NULL;
+    size_t dot_index = SIZE_MAX, marker_index = SIZE_MAX;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT && cmd->text.length > 2 && !memcmp(cmd->text.data, "X ", 2))
+            badge = cmd;
+        if (cmd->type == CUI_DRAW_BORDER && cmd->radius == 6 && cmd->stroke == 2 &&
+            cmd->bounds.w == 12 && cmd->bounds.h == 12 &&
+            same_color(cmd->color, app->theme.focus)) {
+            marker = cmd;
+            marker_index = i;
+        }
+        if (cmd->type == CUI_DRAW_RECT &&
+            same_rect(cmd->bounds, (cui_rect){area.x + x - 3, area.y + y - 3, 6, 6}))
+            dot_index = i;
+    }
+    if (!label) {
+        assert(!badge && !marker);
+        return;
+    }
+    assert(marker && dot_index < marker_index);
+    assert(same_rect(marker->bounds, (cui_rect){area.x + x - 6, area.y + y - 6, 12, 12}));
+    if (!label[0]) {
+        assert(!badge);
+        return;
+    }
+    assert(badge && badge->text.length == strlen(label) &&
+           !memcmp(badge->text.data, label, badge->text.length));
+    const cui_rect b = badge->bounds;
+    assert(b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.width &&
+           b.y + b.h <= area.y + area.height);
+}
+
+static void test_current_hover(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 12) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point points[] = {{25, 25}, {35, 25}, {5, 25}, {101, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, points, 4) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_rect area = data_bounds(app, plot);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 60, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, -1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 33) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, NAN) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app); /* Enabling hover sees the existing pointer in the same step. */
+    expect_hover(app, area, "X 35  Y 25", 70, 50); /* Exact tie goes to the last dot. */
+    const cui_semantic *sem = plot_semantic(app, plot);
+    assert(sem && !sem->details.focusable && cui_focused(app->ui) != sem->id);
+
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 57, 50, CUI_POINTER_PEN, 0, 0);
+    step(app);
+    assert(!cui_event_consumed(app->ui, 0));
+    expect_hover(app, area, "X 25  Y 25", 50, 50);
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 50, CUI_POINTER_MOUSE, 0, CUI_MOD_SHIFT);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 50, 50, CUI_POINTER_MOUSE, 0, CUI_MOD_SHIFT);
+    step(app);
+    expect_hover(app, area, "X 25  Y 25", 50, 50);
+    queue_pointer(app, area, CUI_EVENT_POINTER_DOWN, 50, 50, CUI_POINTER_TOUCH, 1, 0);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_UP, 50, 50, CUI_POINTER_TOUCH, 1, 0);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+
+    assert(cui_bridge_set_visual_size(app, plot, 400, 100) == CUI_BRIDGE_OK);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 100, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    area = data_bounds(app, plot);
+    expect_hover(app, area, "X 25  Y 25", 100, 50);
+    cui_bridge_plot_point replacement[] = {{26, 25}, {101, 25}, {5, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, replacement, 3) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 26  Y 25", 104, 50);
+    replacement[0].x = 60;
+    assert(cui_bridge_plot_set_points(app, plot, replacement, 3) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 399, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0); /* Nearby value is outside the numeric domain. */
+
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 20, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, "X 5  Y 25", 20, 50);
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 0, 0, 2, (cui_plot_point){0, .5}) ==
+           CUI_BRIDGE_OK);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 40, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, "X 5  Y 25", 40, 50);
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 20, 50, CUI_POINTER_MOUSE, 0, 0);
+    assert(cui_bridge_plot_transform_viewport_v1(app, plot, 12, 0, 1, (cui_plot_point){.5, .5}) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 5  Y 25", 32, 50);
+    assert(cui_bridge_set_disabled(app, plot, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    assert(cui_bridge_set_disabled(app, plot, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, "X 5  Y 25", 32, 50);
+
+    cui_bridge_node dialog = create_node(app, root, CUI_BRIDGE_DIALOG, "Other view");
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    assert(cui_bridge_set_open(app, dialog, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex closed;
+    char close_text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &closed, close_text, sizeof close_text, &required) ==
+               CUI_BRIDGE_OK &&
+           closed.type == CUI_BRIDGE_EVENT_CLOSE && !app->event_count);
+    expect_hover(app, area, "X 5  Y 25", 32, 50);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_POINTER_LEAVE}));
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+
+    const cui_bridge_plot_axes_v1 axes = {
+        .struct_size = sizeof axes, .schema_version = 1, .y_flags = CUI_BRIDGE_PLOT_AXIS_LABELS_V1};
+    const cui_bridge_plot_point edge[] = {{0, 25}};
+    assert(cui_bridge_plot_set_points(app, plot, edge, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_reset_viewport_v1(app, plot) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, -2, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0); /* Passive gutter, two pixels from the dot. */
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 2, 50, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, "X 0  Y 25", 0, 50);
+
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, plot, 30, 30) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    queue_pointer(app, area, CUI_EVENT_POINTER_MOVE, 2, 15, CUI_POINTER_MOUSE, 0, 0);
+    step(app);
+    expect_hover(app, area, "", 0, 15);
+    assert(cui_bridge_plot_set_hover_radius_v1(app, plot, 0) == CUI_BRIDGE_OK);
+    step(app);
+    expect_hover(app, area, NULL, 0, 0);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
@@ -863,5 +1023,6 @@ int main(void) {
     test_numeric_axes_share_the_viewport();
     test_point_navigation();
     test_point_navigation_queue_capacity();
+    test_current_hover();
     return 0;
 }

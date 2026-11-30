@@ -136,6 +136,7 @@ int main(int argc, char **argv) {
                    CUI_BRIDGE_PLOT_AXIS_GRID_V1,
     };
     require(cui_bridge_plot_configure_axes_v1(app, view.plot, &axes));
+    require(cui_bridge_plot_set_hover_radius_v1(app, view.plot, 9));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
     require(cui_bridge_plot_set_point_navigation_v1(app, view.plot, 1));
     view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",

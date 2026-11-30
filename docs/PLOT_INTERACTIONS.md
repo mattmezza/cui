@@ -137,8 +137,9 @@ events still use the bridge queue. Point activation is a separate opt-in.
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots and can add numeric axes. Use immediate C for
-caller-formatted or categorical axes, paths and tooltips. Python,
+A configured Plot draws dots and can add numeric axes and hover feedback.
+Use immediate C for caller-formatted or categorical axes, paths and custom
+tooltip content. Python,
 JavaScript, TypeScript, Go and Rust expose their pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
@@ -197,6 +198,22 @@ axes paints the new layout without creating an interaction record. The
 uses the same axes, Buttons and typed point events.
 
 ### Show details for a point in retained C
+
+To show a point's coordinates when the mouse or pen passes over it, set a
+hover radius in logical pixels after configuring the viewport.
+
+```c
+cui_bridge_status status = cui_bridge_plot_set_hover_radius_v1(app, plot, 9);
+```
+
+The nearest visible point gets a marker and a coordinate badge if there is
+room. On a tie the last painted point wins. The marker and badge stay inside
+the visible data rectangle and follow the current projection through resize,
+pan, zoom and data updates. Hover leaves the app's selection and input alone,
+and hides during pointer capture. Touch uses the usual pan, pinch and tap
+interactions. Set the radius to zero to turn hover off. The
+[request activity example](../bindings/bridge/examples/plot_viewport_workspace.c)
+enables hover and point picking independently.
 
 Use `cui_bridge_plot_capture_activation_v1(app, plot, 9)` to pick the
 nearest point within nine logical pixels. Pass zero to turn capture off.

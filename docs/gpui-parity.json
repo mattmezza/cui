@@ -12289,10 +12289,21 @@
           "scope": "Optional single focus stop, arrow navigation in source order, Home and End, offscreen readout and activation with ordered copied values and keyboard or Core accessibility evidence. Headless C checks model replacement, existing pointer picking, disabled and omitted presentation, capacity and recovery. Native screen-reader traversal remains open."
         },
         {
+          "name": "retained C mouse and pen coordinate hover",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Optional radius, nearest point and stable ties, local marker and fitted coordinate badge with current-frame geometry. Headless C verifies unchanged input, capture, touch rejection, resize, pan, model replacement, offscreen points, disabled and modal scope."
+        },
+        {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained viewport, numeric axes, pointer point picking and keyboard point browsing have separate focused evidence. Hover, caller-formatted and categorical retained axes, persistent point identity and native screen-reader traversal remain open."
+          "scope": "The retained viewport, numeric axes, point hover, pointer picking and keyboard browsing have separate focused evidence. Custom retained tooltips, touch long-press hover, caller-formatted and categorical retained axes, persistent point identity and native screen-reader traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

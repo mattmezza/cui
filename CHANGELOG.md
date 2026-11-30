@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can show a coordinate badge for the nearest point under
+  the mouse or pen. Hover follows the current plot geometry through resize,
+  pan and zoom and leaves selection unchanged.
+
 - Retained C Plot can opt into one Tab stop, an arrow-key cursor and a point
   readout. Enter, Space and targeted Core accessibility activation send
   copied coordinates through the same typed queue as pointer picking.

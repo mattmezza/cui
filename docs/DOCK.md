@@ -123,7 +123,7 @@ Each active leaf displays an SVG ellipsis menu button by default; `hide_menu` op
 
 Builtins provide Close, Close Others, Close All, Maximize/Restore, horizontal/vertical split and Balance parent split. Close Others/All operate on the current leaf and skip protected, disabled or unregistered panels. Every eligible key passes the close policy before an atomic bulk removal; one veto preserves the complete serialized layout. `result.closed_count` reports the number removed and each successful close emits its usual notification. `cui_dock_remove_many` exposes the same transactional model primitive without view policies. Split moves the active tab into a new 50/50 leaf and requires at least two tabs; Balance sets the immediate parent ratio to 0.5. Existing split/resize policies apply. Disabled actions cannot activate, while restore stays reachable for an already maximized panel. `cui_dock_menu_id` and `cui_dock_menu_action_id` provide stable semantic IDs.
 
-The frozen component `dock/tab_panel.rs` composes host dropdown entries with zoom and close actions, using ellipsis and maximize/minimize SVG controls. CUI follows that composition; Close Others/All, split and balance are explicit CUI extensions, not claims about the frozen menu. Customizable zoom-control placement and native floating hosting remain separate work.
+The frozen component `dock/tab_panel.rs` composes host dropdown entries with zoom and close actions, using ellipsis and maximize/minimize SVG controls. CUI follows that composition; Close Others/All, split and balance are explicit CUI extensions, not claims about the frozen menu. The Styled panel can place Maximize in the toolbar, in the menu, in both or in neither through `panel.zoom_control`. Native floating hosting remains open.
 
 ## Open and close panels in retained C
 
@@ -167,7 +167,8 @@ Build and run the [workspace example](../bindings/bridge/examples/dock_workspace
 from the repository root. The default run checks the first-frame workspace
 alongside its Sidebar, refreshes the Overview from its toolbar, opens two
 reports, tests cancelling and confirming close, then restores its split
-layout in a fresh app. Pass
+layout in a fresh app. The Activity tab puts Maximize in Panel actions.
+Reports also put Close there. Pass
 `--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
@@ -239,13 +240,46 @@ or remove toolbars on the owner thread between steps, with either roster mode.
 Recreate their nodes alongside the panel body when loading a saved layout.
 The factory is available in the retained C bridge.
 
+## Place the built-in panel controls
+
+Call `cui_bridge_dock_set_panel_controls_v1` on a direct Item between steps.
+The `zoom` argument places Maximize and Restore. Zero
+(`CUI_BRIDGE_DOCK_ZOOM_TOOLBAR_V1`) keeps the default toolbar button.
+Use `CUI_BRIDGE_DOCK_ZOOM_MENU_V1`, `CUI_BRIDGE_DOCK_ZOOM_BOTH_V1` or
+`CUI_BRIDGE_DOCK_ZOOM_NONE_V1` for the other placements. Menu and Both display
+the Panel actions ellipsis. Pass `CUI_BRIDGE_DOCK_PANEL_MENU_V1` to show the
+menu independently of zoom. Split and Balance use the normal Dock rules.
+
+In an opted-in live Dock, this example puts Maximize and Close in the
+report's Panel actions menu. Close enters the existing confirmation queue.
+
+```c
+cui_bridge_status status = cui_bridge_dock_set_panel_closable_v1(app, report, 1);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_dock_set_panel_controls_v1(
+        app, report, CUI_BRIDGE_DOCK_ZOOM_MENU_V1, CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1);
+```
+
+The Close flag shows the menu and hides this panel's tab Close button. A
+focused selected tab still accepts Ctrl+W or Command+W. A panel that has
+enabled Close can also offer it in both places by keeping its tab button.
+Retained menus offer single-panel close, for the app to approve individually.
+
+Options work for fixed and live rosters and stay with the Item after a split
+or move. They emit no events. A menu closes when its control or owner is
+withdrawn or its configured actions change. An already maximized pane keeps
+a Restore button in the toolbar if the app switches Zoom to None. Layout
+packets describe arrangement only. Reapply options when recreating Items.
+The new configuration is available through the retained C bridge.
+
 ## Confirm before closing a retained tab
 
 After enabling live panels, call
 `cui_bridge_dock_set_panel_closable_v1(app, panel, 1)` on a direct Item to
-show its Close icon. The selected tab can also request close with
-Ctrl+W or Command+W while its tab or Close button has focus. Set the option
-to zero to hide the control and suppress the shortcut for that panel.
+enable Close. By default an enabled panel shows a tab Close icon. It also
+offers Close in its Panel actions menu when the menu is configured. The
+selected tab accepts Ctrl+W or Command+W while its tab or Close button has
+focus. Set closable to zero to withdraw all three routes for that panel.
 
 Drain the shared FIFO with `cui_bridge_poll_collection_notification_v2`
 and include `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2` in its mask.
@@ -264,8 +298,8 @@ The workspace example opens a confirmation dialog and only removes the panel
 when that dialog reports `CUI_BRIDGE_SURFACE_ACCEPTED`.
 
 Each submitted Dock reports at most one close request per frame, using the
-same action ordering as Styled Dock. The record distinguishes the icon and
-shortcut, and carries source, frame-local index, modifiers and pointer type
+same action ordering as Styled Dock. The record distinguishes icon, menu
+and shortcut, and carries source, frame-local index, modifiers and pointer type
 when available. A full queue can report capacity while the panel remains
 open. Changing which Items are closable and approving a removal emit no
 notifications. Live panel options and contents are app state. Set those

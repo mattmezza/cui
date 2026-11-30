@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Dock Items can place Maximize in the toolbar, in Panel actions,
+  in both or in neither. The actions menu can offer Close in place of the
+  tab button. It queues a typed request for the app's existing confirmation.
+
 - Retained C Dock can fill either axis with `cui_bridge_set_visual_size`.
   The workspace example fits its Dock alongside the Sidebar from the first
   frame. Headless tests cover expanded and compact layouts and split resizing.

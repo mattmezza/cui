@@ -256,6 +256,7 @@ typedef struct {
     bridge_questionnaire_owned *questionnaire;
     bridge_dock_owned *dock;
     uint32_t dock_toolbar;
+    uint8_t dock_panel_zoom, dock_panel_controls;
     bool in_dock_toolbar;
     bridge_settings_owned *settings;
     uint32_t settings_description;

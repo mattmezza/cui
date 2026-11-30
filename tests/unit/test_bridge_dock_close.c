@@ -146,6 +146,159 @@ static void test_close_requests(void) {
     cui_bridge_destroy(app);
 }
 
+static void open_panel_menu(workspace *w, cui_bridge_node panel) {
+    cui_id dock = bridge_node(w->app, w->dock)->id;
+    cui_id key = bridge_node(w->app, panel)->id;
+    click(w->app, cui_dock_menu_id(dock, key));
+    assert(cui_bridge_step(w->app, .016f) == CUI_BRIDGE_OK);
+}
+
+static void test_panel_controls(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    cui_id dock = bridge_node(app, w.dock)->id;
+    cui_id draft = bridge_node(app, w.draft)->id;
+    cui_id zoom = cui_dock_zoom_id(dock, draft), trigger = cui_dock_menu_id(dock, draft);
+    cui_id menu_zoom = cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_ZOOM);
+    cui_id menu_close = cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_CLOSE);
+    cui_bridge_collection_notification_v1 record;
+    assert(cui_bounds(app->ui, zoom).w > 0 && cui_bounds(app->ui, trigger).w == 0);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.root, 0, 0) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, 4, 0) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, 0, 4) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+
+    const uint32_t placements[] = {CUI_BRIDGE_DOCK_ZOOM_TOOLBAR_V1, CUI_BRIDGE_DOCK_ZOOM_MENU_V1,
+                                   CUI_BRIDGE_DOCK_ZOOM_BOTH_V1, CUI_BRIDGE_DOCK_ZOOM_NONE_V1};
+    for (size_t i = 0; i < sizeof placements / sizeof placements[0]; ++i) {
+        uint32_t placement = placements[i];
+        assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, placement, 0) == CUI_BRIDGE_OK);
+        assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+        const bool toolbar = placement == CUI_BRIDGE_DOCK_ZOOM_TOOLBAR_V1 ||
+                             placement == CUI_BRIDGE_DOCK_ZOOM_BOTH_V1;
+        const bool menu =
+            placement == CUI_BRIDGE_DOCK_ZOOM_MENU_V1 || placement == CUI_BRIDGE_DOCK_ZOOM_BOTH_V1;
+        assert((cui_bounds(app->ui, zoom).w > 0) == toolbar);
+        assert((cui_bounds(app->ui, trigger).w > 0) == menu);
+        if (menu) {
+            open_panel_menu(&w, w.draft);
+            assert(cui_bounds(app->ui, menu_zoom).w > 0);
+            assert(cui_bounds(app->ui, menu_close).w > 0);
+            assert(cui_bounds(app->ui,
+                              cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_CLOSE_OTHERS))
+                       .w == 0);
+            assert(
+                cui_bounds(app->ui, cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_CLOSE_ALL))
+                    .w == 0);
+            assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+                   CUI_BRIDGE_OK);
+            assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+            assert(cui_bounds(app->ui, menu_zoom).w == 0);
+        }
+    }
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+
+    const uint32_t menu_only = CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1;
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, CUI_BRIDGE_DOCK_ZOOM_NONE_V1,
+                                                 menu_only) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, w.draft_close).w == 0 && cui_bounds(app->ui, w.issues_close).w > 0);
+    assert(cui_bounds(app->ui, zoom).w == 0);
+    open_panel_menu(&w, w.draft);
+    assert(cui_bounds(app->ui, menu_zoom).w == 0);
+    click(app, menu_close);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_MENU_V1, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1,
+            0, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+
+    open_panel_menu(&w, w.draft);
+    assert(cui_focused(app->ui) == menu_close);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_MENU_V1, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0,
+            0, 0);
+
+    open_panel_menu(&w, w.draft);
+    assert(cui_queue_accessibility_action(app->ui, menu_close, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_MENU_V1,
+            CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0, 0, 0);
+    open_panel_menu(&w, w.draft);
+    cui_rect close_bounds = cui_bounds(app->ui, menu_close);
+    cui_event tap = {.type = CUI_EVENT_POINTER_DOWN,
+                     .x = close_bounds.x + close_bounds.w / 2,
+                     .y = close_bounds.y + close_bounds.h / 2,
+                     .pointer_button = CUI_POINTER_PRIMARY,
+                     .pointer_type = CUI_POINTER_TOUCH,
+                     .pointer_id = 11};
+    assert(cui_queue_event(app->ui, tap));
+    tap.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(app->ui, tap));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_MENU_V1, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1,
+            0, CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1);
+    assert(bridge_node(app, w.draft)); /* The app declined each request. */
+
+    open_panel_menu(&w, w.draft);
+    assert(cui_queue_accessibility_action(app->ui, menu_close, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, w.draft, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY && cui_bounds(app->ui, menu_close).w == 0);
+    assert(cui_bridge_set_disabled(app, w.draft, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, menu_close).w == 0);
+
+    cui_focus(app->ui, w.draft_tab);
+    shortcut(app, CUI_MOD_CTRL, false);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1,
+            CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0, CUI_BRIDGE_MOD_CTRL, 0);
+
+    open_panel_menu(&w, w.draft);
+    assert(cui_queue_accessibility_action(app->ui, menu_close, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, menu_close).w == 0 && !cui_bounds(app->ui, trigger).w);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, CUI_BRIDGE_DOCK_ZOOM_MENU_V1, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, menu_close).w == 0 && cui_bounds(app->ui, trigger).w > 0);
+
+    open_panel_menu(&w, w.draft);
+    click(app, menu_zoom);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, zoom).w == 0);
+    open_panel_menu(&w, w.draft);
+    assert(cui_bounds(app->ui, menu_zoom).w > 0); /* Restore is still in the menu. */
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, CUI_BRIDGE_DOCK_ZOOM_NONE_V1,
+                                                 menu_only) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, zoom).w > 0 && cui_bounds(app->ui, menu_zoom).w == 0 &&
+           cui_bounds(app->ui, menu_close).w == 0);
+    click(app, zoom);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, zoom).w == 0);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+
+    open_panel_menu(&w, w.draft);
+    click(app, menu_close);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    request(&w, w.draft, CUI_BRIDGE_DOCK_CLOSE_MENU_V1, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1,
+            0, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+    assert(cui_bridge_node_remove(app, w.draft) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, trigger).w == 0);
+    cui_bridge_node active;
+    assert(cui_bridge_dock_get_active(app, w.dock, &active) == CUI_BRIDGE_OK &&
+           same(active, w.issues));
+    cui_bridge_destroy(app);
+}
+
 static void test_suppression_and_capacity(void) {
     workspace w = mount(1);
     cui_bridge_app *app = w.app;
@@ -326,6 +479,32 @@ static void expect_dock_extent(workspace *w, float width, float height) {
     assert(actual.w == allocated.width && actual.h == allocated.height);
 }
 
+static void test_fixed_panel_menu(void) {
+    workspace w = mount_fill(CUI_BRIDGE_ROW);
+    cui_bridge_app *app = w.app;
+    cui_id dock = bridge_node(app, w.dock)->id, draft = bridge_node(app, w.draft)->id;
+    cui_id trigger = cui_dock_menu_id(dock, draft);
+    cui_id zoom = cui_dock_zoom_id(dock, draft);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, trigger).w == 0 && cui_bounds(app->ui, zoom).w > 0);
+    assert(cui_bridge_dock_set_panel_controls_v1(app, w.draft, CUI_BRIDGE_DOCK_ZOOM_NONE_V1,
+                                                 CUI_BRIDGE_DOCK_PANEL_MENU_V1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, trigger).w > 0 && cui_bounds(app->ui, zoom).w == 0);
+    open_panel_menu(&w, w.draft);
+    assert(cui_bounds(app->ui, cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_CLOSE)).w == 0);
+    cui_id split = cui_dock_menu_action_id(dock, draft, CUI_DOCK_MENU_SPLIT_HORIZONTAL);
+    click(app, split);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, split).w == 0);
+    cui_bridge_rect first, second;
+    assert(cui_bridge_dock_panel_bounds(app, w.dock, w.draft, &first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_panel_bounds(app, w.dock, w.issues, &second) == CUI_BRIDGE_OK);
+    assert(first.x != second.x && cui_bounds(app->ui, trigger).w > 0);
+    cui_bridge_destroy(app);
+}
+
 static void test_root_fill(void) {
     workspace w = mount_fill(CUI_BRIDGE_ROW);
     cui_bridge_app *app = w.app;
@@ -414,9 +593,11 @@ static void test_measured_fill(void) {
 
 int main(void) {
     test_close_requests();
+    test_panel_controls();
     test_suppression_and_capacity();
     test_modal_blocks_requests();
     test_panel_toolbar();
+    test_fixed_panel_menu();
     test_root_fill();
     test_measured_fill();
 }

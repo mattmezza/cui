@@ -19,7 +19,8 @@ typedef struct {
     cui_tab_scroll_state scroll;
     cui_tab_drag_state drag;
     cui_menu_tree_state menu;
-    bool menu_initialized;
+    bool menu_initialized, menu_submitted, menu_closable;
+    cui_dock_zoom_control menu_zoom_control;
     uint64_t menu_key;
     cui_menu_entry menu_entries[CUI_DOCK_CUSTOM_MENU_LIMIT + 10];
 } dock_cache;
@@ -499,24 +500,86 @@ static void dock_close_button(dock_scene *s, const cui_dock_panel *panel) {
     }
 }
 
+static unsigned dock_panel_controls(const dock_scene *s, const cui_dock_panel *panel) {
+    return panel && s->request_close.panel_controls ? s->request_close.panel_controls(panel) : 0;
+}
+
+static bool dock_tab_close_visible(const dock_scene *s, const cui_dock_panel *panel) {
+    return panel && panel->closable &&
+           !(dock_panel_controls(s, panel) & CUI_DOCK_PANEL_HIDE_TAB_CLOSE_INTERNAL);
+}
+
+static bool dock_menu_visible(const dock_scene *s, const cui_dock_panel *panel) {
+    return panel && (!s->options.hide_menu ||
+                     (dock_panel_controls(s, panel) & CUI_DOCK_PANEL_MENU_INTERNAL));
+}
+
+static void dock_retire_menu(cui_context *ui, dock_cache *cache) {
+    if (cache->menu_initialized && cache->menu.overlay.open) {
+        if (cui_focus_within(ui, cache->menu.overlay.id))
+            cui_overlay_close(ui, &cache->menu.overlay);
+        else {
+            cache->menu.overlay.open = false;
+            cui_invalidate(ui);
+        }
+    }
+    cache->menu_initialized = false;
+}
+
 static void dock_close_suffix(cui_context *ui, const cui_choice_item *item, size_t index,
                               void *user) {
     dock_scene *s = user;
     (void)ui;
     (void)item;
     const cui_dock_panel *panel = dock_panel_get(s, s->view->keys[index]);
-    if (panel && panel->closable)
+    if (dock_tab_close_visible(s, panel))
         dock_close_button(s, panel);
 }
+
+static void dock_menu_command(void *user, const cui_menu_command *command) {
+    *(cui_menu_command *)user = *command;
+}
+
+static void dock_request_menu_close(dock_scene *s, uint64_t panel,
+                                    cui_component_event_metadata event) {
+    event.kind = CUI_COMPONENT_EVENT_REQUEST;
+    cui_dock_close_request_internal request = {
+        .panel = panel, .cause = CUI_DOCK_CLOSE_MENU_INTERNAL, .event = event};
+    if (event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION)
+        request.modifiers = event.activation.modifiers;
+    else if (event.flags & CUI_COMPONENT_EVENT_HAS_INDEX) {
+        size_t count;
+        const cui_event *events = cui_frame_events(s->ui, &count);
+        if (event.event_index < count) {
+            const cui_event *input = &events[event.event_index];
+            request.modifiers = input->modifiers;
+            /* Menu rows paint after reduction. The indexed release can
+             * exist even when Core cannot return a full snapshot yet. */
+            request.has_pointer_type = input->type == CUI_EVENT_POINTER_UP;
+            request.pointer_type = input->pointer_type;
+        }
+    }
+    s->close_request = request;
+    s->pending_close = true;
+}
+
 static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_info info,
                              const cui_dock_panel *active) {
-    if (!active || s->options.hide_menu)
+    if (!dock_menu_visible(s, active))
         return;
+    const bool retained = s->request_close.panel_controls != NULL;
+    cache->menu_submitted = true;
     cui_id trigger = cui_dock_menu_id(s->id, active->key);
+    if (retained &&
+        (cache->menu_key != active->key || cache->menu_zoom_control != active->zoom_control ||
+         cache->menu_closable != active->closable))
+        dock_retire_menu(s->ui, cache);
     if (!cache->menu_initialized || cache->menu_key != active->key) {
         cui_menu_tree_init(&cache->menu, dock_part(s->id, info.id, UINT64_C(0x896ec6237838192a)));
         cache->menu_initialized = true;
         cache->menu_key = active->key;
+        cache->menu_zoom_control = active->zoom_control;
+        cache->menu_closable = active->closable;
     }
     bool disabled = s->options.disabled || active->disabled;
     bool group_close = dock_group_closable(s->options, s->dock, info.id);
@@ -537,21 +600,25 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
         "close",      "copy",         "close",   s->view->zoomed ? "minimize" : "maximize",
         "panel-left", "panel-bottom", "maximize"};
     size_t closable = 0, others = 0;
-    for (size_t i = 0; i < info.panel_count; ++i) {
-        uint64_t key;
-        if (!cui_dock_panel_at(s->dock, info.id, i, &key))
-            continue;
-        const cui_dock_panel *panel = dock_panel_get(s, key);
-        if (panel && panel->closable && !panel->disabled &&
-            dock_panel_visible(s->options, s->dock, key)) {
-            ++closable;
-            if (key != active->key)
-                ++others;
+    if (!retained)
+        for (size_t i = 0; i < info.panel_count; ++i) {
+            uint64_t key;
+            if (!cui_dock_panel_at(s->dock, info.id, i, &key))
+                continue;
+            const cui_dock_panel *panel = dock_panel_get(s, key);
+            if (panel && panel->closable && !panel->disabled &&
+                dock_panel_visible(s->options, s->dock, key)) {
+                ++closable;
+                if (key != active->key)
+                    ++others;
+            }
         }
-    }
 
     for (unsigned i = 0; i < 7; ++i) {
-        if (i == CUI_DOCK_MENU_ZOOM && !s->view->zoomed &&
+        if (retained && (i == CUI_DOCK_MENU_CLOSE_OTHERS || i == CUI_DOCK_MENU_CLOSE_ALL ||
+                         (i == CUI_DOCK_MENU_CLOSE && !active->closable)))
+            continue;
+        if (i == CUI_DOCK_MENU_ZOOM && (retained || !s->view->zoomed) &&
             active->zoom_control != CUI_DOCK_ZOOM_BOTH &&
             active->zoom_control != CUI_DOCK_ZOOM_MENU)
             continue;
@@ -578,9 +645,18 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
             .kind = CUI_MENU_ACTION};
     }
     cui_id action = 0;
-    bool activated = cui_base_menu_tree(
-        s->ui, trigger, cui_string("Panel actions"), cache->menu_entries, count, &action,
-        &cache->menu, disabled && !s->view->zoomed, cui_frame_delta(s->ui), false);
+    cui_menu_command command = {0};
+    const cui_str name = cui_string("Panel actions");
+    const bool menu_disabled = disabled && !s->view->zoomed;
+    const float dt = cui_frame_delta(s->ui);
+    bool activated =
+        s->request_close.callback
+            ? cui_base_menu_tree_events(s->ui, trigger, name, cache->menu_entries, count, &action,
+                                        &cache->menu, menu_disabled, dt, false,
+                                        (cui_menu_command_handler){dock_menu_command, &command})
+                  .legacy_activated
+            : cui_base_menu_tree(s->ui, trigger, name, cache->menu_entries, count, &action,
+                                 &cache->menu, menu_disabled, dt, false);
     cui_button_paint(s->ui, trigger, s->theme, cui_string("Panel actions"),
                      (cui_button_options){.variant = CUI_BUTTON_GHOST,
                                           .size = CUI_CONTROL_SMALL,
@@ -602,11 +678,8 @@ static void dock_render_menu(dock_scene *s, dock_cache *cache, cui_dock_node_inf
         if (action == cui_dock_menu_action_id(s->id, active->key, (cui_dock_menu_action)i)) {
             s->menu_key = active->key;
             s->menu_node = info.id;
-            if (i == 0) {
-                s->pending_close = true;
-                s->close_request = (cui_dock_close_request_internal){
-                    .panel = active->key, .cause = CUI_DOCK_CLOSE_MENU_INTERNAL};
-            }
+            if (i == CUI_DOCK_MENU_CLOSE)
+                dock_request_menu_close(s, active->key, command.event);
             if (i == 1 || i == 2) {
                 s->pending_bulk = true;
                 s->keep_active =
@@ -687,7 +760,8 @@ static void dock_simple_title(dock_scene *s, cui_dock_node_info info, dock_title
                               float width, float height) {
     const cui_dock_panel *panel = info.has_active ? dock_panel_get(s, info.active_panel) : NULL;
     float close_width =
-        panel && panel->closable && dock_group_closable(s->options, s->dock, info.id) ? 24 : 0;
+        dock_tab_close_visible(s, panel) && dock_group_closable(s->options, s->dock, info.id) ? 24
+                                                                                              : 0;
     float leading = fminf(12, width);
     float suffix = fminf(context->suffix_width, fmaxf(0, width - leading - close_width));
     context->suffix_width = suffix;
@@ -790,7 +864,7 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
                               .label = panel ? panel->title : cui_string("Unavailable panel"),
                               .disabled = s->options.disabled || (panel && panel->disabled)};
         s->view->parts[j] = (cui_tab_parts){0};
-        if (panel && panel->closable && !s->options.collapsed &&
+        if (dock_tab_close_visible(s, panel) && !s->options.collapsed &&
             dock_group_closable(s->options, s->dock, info.id))
             s->view->parts[j] =
                 (cui_tab_parts){.suffix = dock_close_suffix, .suffix_width = 28, .user = s};
@@ -915,8 +989,11 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
     bool toolbar_zoom = active && active->zoomable &&
                         (active->zoom_control == CUI_DOCK_ZOOM_BOTH ||
                          active->zoom_control == CUI_DOCK_ZOOM_TOOLBAR);
+    bool menu = dock_menu_visible(s, active);
+    bool toolbar_restore = s->view->zoomed && (!s->request_close.panel_controls || !menu ||
+                                               active->zoom_control != CUI_DOCK_ZOOM_MENU);
     bool controls = active && (!hidden_title || s->view->zoomed) &&
-                    (active->toolbar || toolbar_zoom || s->view->zoomed || !s->options.hide_menu);
+                    (active->toolbar || toolbar_zoom || toolbar_restore || menu);
     float toolbar_height =
         controls ? fminf(s->options.toolbar_height, fmaxf(0, h - header_height)) : 0;
     if (controls) {
@@ -937,7 +1014,7 @@ static void dock_render_tabs(dock_scene *s, cui_dock_node_info info, dock_cache 
             active->toolbar(s->ui, active->key, active->user);
             cui_end_box(s->ui);
         }
-        if (toolbar_zoom || s->view->zoomed) {
+        if (toolbar_zoom || toolbar_restore) {
             bool zoomed = s->view->zoomed;
             if (cui_button_ex(
                     s->ui, cui_dock_zoom_id(s->id, active->key), s->theme,
@@ -1318,8 +1395,13 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id
     view->id = id;
     for (size_t i = 0; i < view->count; i++) {
         cui_dock_node_info cached;
-        if (!cui_dock_node_get(model, view->cache[i].node, &cached))
-            dock_cache_release_children(&view->cache[i]);
+        dock_cache *cache = &view->cache[i];
+        cache->menu_submitted = false;
+        if (!cui_dock_node_get(model, cache->node, &cached)) {
+            if (handler.panel_controls)
+                dock_retire_menu(ui, cache);
+            dock_cache_release_children(cache);
+        }
     }
     dock_scene scene = {.ui = ui,
                         .id = id,
@@ -1369,6 +1451,10 @@ cui_dock_view_result cui_dock_view_render_close_internal(cui_context *ui, cui_id
         }
     }
     dock_render_node(&scene, visible_root, options.width, options.height);
+    if (handler.panel_controls)
+        for (size_t i = 0; i < view->count; ++i)
+            if (!view->cache[i].menu_submitted)
+                dock_retire_menu(ui, &view->cache[i]);
     dock_drag_preview(&scene);
     cui_end_box(ui);
     if (scene.pending_zoom) {

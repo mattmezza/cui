@@ -2298,6 +2298,26 @@ cui_bridge_status cui_bridge_dock_set_panel_closable_v1(cui_bridge_app *app, cui
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_dock_set_panel_controls_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t zoom, uint32_t flags) {
+    cui_bridge_node_record *panel;
+    cui_bridge_status status = bridge_valid_node(app, handle, &panel);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (panel->kind != CUI_BRIDGE_ITEM || !panel->parent || !app->nodes[panel->parent].dock)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (zoom > CUI_BRIDGE_DOCK_ZOOM_NONE_V1 ||
+        (flags &
+         ~(uint32_t)(CUI_BRIDGE_DOCK_PANEL_MENU_V1 | CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (panel->dock_panel_zoom != zoom || panel->dock_panel_controls != flags) {
+        panel->dock_panel_zoom = (uint8_t)zoom;
+        panel->dock_panel_controls = (uint8_t)flags;
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+
 static cui_dock_node bridge_dock_first_group(const cui_dock *model) {
     cui_dock_node_info info;
     cui_dock_node group = cui_dock_root(model);
@@ -17166,6 +17186,9 @@ static void bridge_dock_request_close(void *user, const cui_dock_close_request_i
     case CUI_DOCK_CLOSE_SHORTCUT_INTERNAL:
         cause = CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1;
         break;
+    case CUI_DOCK_CLOSE_MENU_INTERNAL:
+        cause = CUI_BRIDGE_DOCK_CLOSE_MENU_V1;
+        break;
     default:
         return;
     }
@@ -17181,8 +17204,10 @@ static void bridge_dock_request_close(void *user, const cui_dock_close_request_i
         notice.flags |= CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1;
         notice.event_index = (uint32_t)event->event_index;
     }
-    if ((event->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION) && event->activation.has_release) {
-        switch (event->activation.release.type) {
+    const bool snapshot_release =
+        (event->flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION) && event->activation.has_release;
+    if (snapshot_release || request->has_pointer_type) {
+        switch (snapshot_release ? event->activation.release.type : request->pointer_type) {
         case CUI_POINTER_MOUSE:
             notice.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1;
             break;
@@ -17291,6 +17316,17 @@ static void bridge_dock_begin_allocation(cui_bridge_app *app, const cui_bridge_n
                            (cui_rect){0, 0, options->width, options->height});
 }
 
+static unsigned bridge_dock_panel_controls(const cui_dock_panel *panel) {
+    const cui_bridge_node_record *item = panel->user;
+    const bool close_menu_only =
+        (item->dock_panel_controls & CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1) != 0;
+    const bool menu =
+        close_menu_only || (item->dock_panel_controls & CUI_BRIDGE_DOCK_PANEL_MENU_V1) ||
+        panel->zoom_control == CUI_DOCK_ZOOM_MENU || panel->zoom_control == CUI_DOCK_ZOOM_BOTH;
+    return (menu ? CUI_DOCK_PANEL_MENU_INTERNAL : 0) |
+           (close_menu_only ? CUI_DOCK_PANEL_HIDE_TAB_CLOSE_INTERNAL : 0);
+}
+
 static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
     bridge_dock_owned *owned = node->dock;
     if (!owned->initialized || owned->live_panels || owned->refresh_panels) {
@@ -17321,9 +17357,16 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         owned->initialized = true;
         owned->refresh_panels = false;
     }
+    static const cui_dock_zoom_control zoom_controls[] = {
+        [CUI_BRIDGE_DOCK_ZOOM_TOOLBAR_V1] = CUI_DOCK_ZOOM_TOOLBAR,
+        [CUI_BRIDGE_DOCK_ZOOM_MENU_V1] = CUI_DOCK_ZOOM_MENU,
+        [CUI_BRIDGE_DOCK_ZOOM_BOTH_V1] = CUI_DOCK_ZOOM_BOTH,
+        [CUI_BRIDGE_DOCK_ZOOM_NONE_V1] = CUI_DOCK_ZOOM_NONE,
+    };
     for (uint32_t i = 0; i < owned->count; i++) {
         const cui_bridge_node_record *item = &app->nodes[owned->slots[i]];
         owned->panels[i].disabled = item->disabled;
+        owned->panels[i].zoom_control = zoom_controls[item->dock_panel_zoom];
         owned->panels[i].toolbar = item->dock_toolbar ? bridge_dock_toolbar : NULL;
     }
     cui_dock_view_options options = cui_dock_view_options_default();
@@ -17339,8 +17382,10 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     cui_dock_view_result result = cui_dock_view_render_close_internal(
         app->ui, node->id, &app->theme, owned->model, owned->view, owned->panels, owned->count,
         options,
-        (cui_dock_close_handler_internal){owned->live_panels ? bridge_dock_request_close : NULL,
-                                          node});
+        (cui_dock_close_handler_internal){.callback =
+                                              owned->live_panels ? bridge_dock_request_close : NULL,
+                                          .user = node,
+                                          .panel_controls = bridge_dock_panel_controls});
     if (fill) {
         cui_end_box(app->ui);
         cui_end_box(app->ui);

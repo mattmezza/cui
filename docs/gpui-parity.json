@@ -8607,6 +8607,17 @@
             "docs/DOCK.md"
           ],
           "scope": "C can opt either axis into fill. Headless root Rows and Columns reserve known Sidebar extents on the first frame and resize in the current logical viewport. The measured fallback clips and settles on a follow-up. Tests cover compact navigation, split positions, empty extent, legacy defaults and silent sizing."
+        },
+        {
+          "name": "retained C placement of built-in panel controls",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "Fixed and live C Items configure toolbar and menu placement. A menu-only close preserves the shortcut and copies pointer, keyboard or Core accessibility evidence for app-owned confirmation. Tests cover withdrawn menus, restore and fixed-roster split. Retained bulk close and language builders remain open."
         }
       ],
       "upstream_doc": {

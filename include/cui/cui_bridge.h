@@ -628,6 +628,26 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_closable_v1(cui_bridge_app *,
                                                                        cui_bridge_node panel,
                                                                        uint32_t closable);
+enum {
+    CUI_BRIDGE_DOCK_ZOOM_TOOLBAR_V1 = 0,
+    CUI_BRIDGE_DOCK_ZOOM_MENU_V1,
+    CUI_BRIDGE_DOCK_ZOOM_BOTH_V1,
+    CUI_BRIDGE_DOCK_ZOOM_NONE_V1
+};
+enum {
+    CUI_BRIDGE_DOCK_PANEL_MENU_V1 = 1u << 0,
+    CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1 = 1u << 1
+};
+/* Configure the built-in controls of one direct Dock Item, fixed or live.
+ * Zoom defaults to Toolbar. Menu and Both imply Panel actions. Close menu
+ * only also implies Panel actions and hides the tab Close icon. The
+ * closable opt-in and Ctrl/Command+W are unchanged. Restore remains available
+ * if the app hides Zoom while maximized. Owner thread, between steps.
+ * Configuration is silent and stays with the Item, outside the layout packet. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_controls_v1(cui_bridge_app *,
+                                                                       cui_bridge_node panel,
+                                                                       uint32_t zoom,
+                                                                       uint32_t flags);
 /* Create the one toolbar Row for a direct Dock Item, including a fixed roster.
  * Use ordinary Buttons, ButtonGroup, Checkbox, Switch, Toggle or passive
  * display children. Only visible active panels submit their toolbar. Children
@@ -1782,7 +1802,11 @@ enum {
 /* Admitted built-in Sheet dismissal before mutation. Uses the same result,
  * cause, source, flags and index fields with the Sheet-specific causes above. */
 typedef cui_bridge_dialog_close_notice_v1 cui_bridge_sheet_dismiss_notice_v1;
-enum { CUI_BRIDGE_DOCK_CLOSE_ICON_V1 = 1, CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1 };
+enum {
+    CUI_BRIDGE_DOCK_CLOSE_ICON_V1 = 1,
+    CUI_BRIDGE_DOCK_CLOSE_SHORTCUT_V1,
+    CUI_BRIDGE_DOCK_CLOSE_MENU_V1
+};
 /* REQUEST on the Dock. The historical panel handle may be stale at poll.
  * Source and frame-local index require CUI_BRIDGE_ACTIVATION_HAS_* flags.
  * Modifiers use CUI_BRIDGE_MOD_*. Pointer type is present for a recorded

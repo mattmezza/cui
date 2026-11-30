@@ -15,11 +15,15 @@ typedef struct {
     cui_component_event_metadata event;
     cui_dock_close_cause_internal cause;
     unsigned modifiers;
+    cui_pointer_type pointer_type;
+    bool has_pointer_type;
 } cui_dock_close_request_internal;
 
+enum { CUI_DOCK_PANEL_MENU_INTERNAL = 1u << 0, CUI_DOCK_PANEL_HIDE_TAB_CLOSE_INTERNAL = 1u << 1 };
 typedef struct {
     void (*callback)(void *, const cui_dock_close_request_internal *);
     void *user;
+    unsigned (*panel_controls)(const cui_dock_panel *);
 } cui_dock_close_handler_internal;
 
 /* Called once for the winning admissible single-close intent instead of

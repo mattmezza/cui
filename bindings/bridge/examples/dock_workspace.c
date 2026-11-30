@@ -93,6 +93,8 @@ static cui_bridge_status build(workspace *view) {
                       &view->refresh_status)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Activity", "Your latest workspace activity",
                                &view->activity)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_dock_set_panel_controls_v1(
+             app, view->activity, CUI_BRIDGE_DOCK_ZOOM_MENU_V1, 0)) != CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_DIALOG, "Close report", &view->close_dialog)) !=
             CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(app, view->close_dialog, "Close this panel?")) !=
@@ -169,6 +171,10 @@ static cui_bridge_status after_step(void *user) {
             status = create_panel(view, key, "Monthly account report", &view->report);
             if (status == CUI_BRIDGE_OK)
                 status = cui_bridge_dock_set_panel_closable_v1(app, view->report, 1);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_dock_set_panel_controls_v1(
+                    app, view->report, CUI_BRIDGE_DOCK_ZOOM_MENU_V1,
+                    CUI_BRIDGE_DOCK_PANEL_CLOSE_MENU_ONLY_V1);
             if (status == CUI_BRIDGE_OK) {
                 ++view->sequence;
                 status = cui_bridge_dock_activate(app, view->dock, view->report);

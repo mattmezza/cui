@@ -554,28 +554,27 @@ cui_button_focus_decoration(cui_button_style_paint *paint, const cui_theme *them
 }
 
 static const cui_background *
-cui_button_background_for_state(const cui_button_background_snapshot *colors,
-                                cui_button_options options, cui_interaction state) {
+cui_state_background_for_state(const cui_button_background_snapshot *colors, cui_interaction state,
+                               bool selected, bool disabled) {
     if (!colors)
         return NULL;
-    if (options.disabled)
-        return colors->present & (1u << CUI_BUTTON_STYLE_DISABLED)
-                   ? &colors->values[CUI_BUTTON_STYLE_DISABLED]
+    if (disabled)
+        return colors->present & (1u << CUI_STATE_BACKGROUND_DISABLED)
+                   ? &colors->values[CUI_STATE_BACKGROUND_DISABLED]
                    : NULL;
-    if (!options.hide_focus_ring && state.focus_visible &&
-        (colors->present & (1u << CUI_BUTTON_STYLE_FOCUS)))
-        return &colors->values[CUI_BUTTON_STYLE_FOCUS];
-    cui_button_style_phase phase = CUI_BUTTON_STYLE_INSTANCE;
-    if (options.selected || options.open)
-        phase = CUI_BUTTON_STYLE_SELECTED;
-    else if (!options.loading && state.pressed)
-        phase = CUI_BUTTON_STYLE_ACTIVE;
-    else if (!options.loading && state.hovered)
-        phase = CUI_BUTTON_STYLE_HOVER;
+    if (state.focus_visible && (colors->present & (1u << CUI_STATE_BACKGROUND_FOCUSED)))
+        return &colors->values[CUI_STATE_BACKGROUND_FOCUSED];
+    cui_state_background_phase phase = CUI_STATE_BACKGROUND_NORMAL;
+    if (selected)
+        phase = CUI_STATE_BACKGROUND_SELECTED;
+    else if (state.pressed)
+        phase = CUI_STATE_BACKGROUND_PRESSED;
+    else if (state.hovered)
+        phase = CUI_STATE_BACKGROUND_HOVERED;
     if (colors->present & (1u << phase))
         return &colors->values[phase];
-    return colors->present & (1u << CUI_BUTTON_STYLE_INSTANCE)
-               ? &colors->values[CUI_BUTTON_STYLE_INSTANCE]
+    return colors->present & (1u << CUI_STATE_BACKGROUND_NORMAL)
+               ? &colors->values[CUI_STATE_BACKGROUND_NORMAL]
                : NULL;
 }
 
@@ -751,7 +750,12 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     cui_color foreground = paint.foreground;
     cui_begin_box(ui, id, b);
     if (backgrounds && cui_frame_backgrounds_enabled(ui)) {
-        const cui_background *brush = cui_button_background_for_state(backgrounds, o, state);
+        cui_interaction visual = state;
+        visual.focus_visible &= !o.hide_focus_ring;
+        visual.pressed &= !o.loading;
+        visual.hovered &= !o.loading;
+        const cui_background *brush =
+            cui_state_background_for_state(backgrounds, visual, o.selected || o.open, o.disabled);
         if (brush)
             (void)cui_set_background(ui, brush);
     }
@@ -1153,30 +1157,37 @@ void cui_button_surface_paint_only(cui_context *ui, cui_id id, const cui_theme *
     cui_button_surface_focus_paint_only(ui, id, theme, name, options, styles,
                                         CUI_BUTTON_FOCUS_LEGACY, status);
 }
-static void cui_button_copy_backgrounds(cui_button_background_snapshot *snapshot,
-                                        cui_button_backgrounds backgrounds,
-                                        cui_button_surface_status *status) {
-    const cui_background *brushes[CUI_BUTTON_STYLE_FOCUS + 1] = {
-        [CUI_BUTTON_STYLE_INSTANCE] = backgrounds.normal,
-        [CUI_BUTTON_STYLE_HOVER] = backgrounds.hovered,
-        [CUI_BUTTON_STYLE_ACTIVE] = backgrounds.pressed,
-        [CUI_BUTTON_STYLE_SELECTED] = backgrounds.selected,
-        [CUI_BUTTON_STYLE_DISABLED] = backgrounds.disabled,
-        [CUI_BUTTON_STYLE_FOCUS] = backgrounds.focused,
+static unsigned cui_copy_state_backgrounds(cui_button_background_snapshot *snapshot,
+                                           cui_state_backgrounds backgrounds) {
+    const cui_background *brushes[] = {
+        [CUI_STATE_BACKGROUND_NORMAL] = backgrounds.normal,
+        [CUI_STATE_BACKGROUND_HOVERED] = backgrounds.hovered,
+        [CUI_STATE_BACKGROUND_PRESSED] = backgrounds.pressed,
+        [CUI_STATE_BACKGROUND_SELECTED] = backgrounds.selected,
+        [CUI_STATE_BACKGROUND_DISABLED] = backgrounds.disabled,
+        [CUI_STATE_BACKGROUND_FOCUSED] = backgrounds.focused,
     };
     snapshot->present = 0;
-    for (unsigned phase = 0; phase <= CUI_BUTTON_STYLE_FOCUS; ++phase) {
+    unsigned rejected = 0;
+    for (unsigned phase = 0; phase < sizeof brushes / sizeof brushes[0]; ++phase) {
         const cui_background *brush = brushes[phase];
         if (!brush)
             continue;
         if (!cui_background_value_valid_internal(brush)) {
-            if (status)
-                status->rejected_phases |= 1u << phase;
+            rejected |= 1u << phase;
             continue;
         }
         snapshot->present |= 1u << phase;
         snapshot->values[phase] = *brush;
     }
+    return rejected;
+}
+static void cui_button_copy_backgrounds(cui_button_background_snapshot *snapshot,
+                                        cui_button_backgrounds backgrounds,
+                                        cui_button_surface_status *status) {
+    unsigned rejected = cui_copy_state_backgrounds(snapshot, backgrounds);
+    if (status)
+        status->rejected_phases |= rejected;
 }
 bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                               cui_button_options options, cui_button_surface_v2_options surface,
@@ -1848,10 +1859,22 @@ static bool cui_components_switch_valid(cui_context *ui, cui_id id, const cui_th
         return false;
     return true;
 }
+typedef struct {
+    cui_button_background_snapshot track, thumb;
+} cui_switch_background_snapshot;
+static void cui_switch_copy_backgrounds(cui_switch_background_snapshot *snapshot,
+                                        cui_switch_backgrounds backgrounds,
+                                        cui_switch_background_status *status) {
+    unsigned track = cui_copy_state_backgrounds(&snapshot->track, backgrounds.track);
+    unsigned thumb = cui_copy_state_backgrounds(&snapshot->thumb, backgrounds.thumb);
+    if (status)
+        *status = (cui_switch_background_status){track, thumb};
+}
 static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_theme *t,
                                         cui_str label, const bool *value, cui_switch_state *state,
                                         cui_switch_options o, cui_design_metrics design,
-                                        bool lifecycle) {
+                                        bool lifecycle,
+                                        const cui_switch_background_snapshot *backgrounds) {
     bool small = o.size == CUI_CONTROL_SMALL || o.size == CUI_CONTROL_XSMALL;
     float width = small ? 28 : o.size == CUI_CONTROL_LARGE ? 44 : 36;
     float height = small ? 16 : o.size == CUI_CONTROL_LARGE ? 24 : 20;
@@ -1882,6 +1905,15 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
     if (o.disabled)
         background.a /= 2;
     bool focused = !o.disabled && !o.hide_focus_ring && cui_focused(ui) == id;
+    const cui_background *track_brush = NULL, *thumb_brush = NULL;
+    if (backgrounds && cui_frame_backgrounds_enabled(ui)) {
+        cui_interaction visual = cui_interaction_state(ui, id);
+        visual.focus_visible &= !o.hide_focus_ring;
+        track_brush =
+            cui_state_background_for_state(&backgrounds->track, visual, *value, o.disabled);
+        thumb_brush =
+            cui_state_background_for_state(&backgrounds->thumb, visual, *value, o.disabled);
+    }
     cui_id track = cui_switch_track_id(id);
     cui_begin_box(ui, track,
                   (cui_box){.width = width,
@@ -1894,10 +1926,14 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
                             .clip = true,
                             .offset_x = position,
                             .align_y = CUI_ALIGN_CENTER});
+    if (track_brush)
+        (void)cui_set_background(ui, track_brush);
     cui_begin_box(
         ui, cui_switch_thumb_id(id),
         (cui_box){
             .width = thumb, .height = thumb, .radius = radius, .background = t->switch_thumb});
+    if (thumb_brush)
+        (void)cui_set_background(ui, thumb_brush);
     cui_end_box(ui);
     cui_end_box(ui);
     if (!o.label_left && label_present)
@@ -1923,19 +1959,12 @@ static void cui_components_switch_paint(cui_context *ui, cui_id id, const cui_th
     if (lifecycle && state && state->next_wake_seconds)
         cui_invalidate(ui);
 }
-bool cui_switch_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
-                   cui_switch_state *state, cui_switch_options o) {
+static bool cui_components_switch_submit(cui_context *ui, cui_id id, const cui_theme *t,
+                                         cui_str label, bool *value, cui_switch_state *state,
+                                         cui_switch_options o,
+                                         const cui_switch_background_snapshot *backgrounds) {
     cui_design_metrics design;
-    if (!ui || !id || !t || !value || !cui_components_design(t, o.design_size, &design) ||
-        o.size < CUI_CONTROL_MEDIUM || o.size > CUI_CONTROL_XSMALL || !isfinite(o.width) ||
-        !isfinite(o.now_seconds) || o.now_seconds < 0 || !isfinite(t->font_size) ||
-        t->font_size <= 0 || !isfinite(t->radius) || t->radius < 0 ||
-        !isfinite(t->spring_move.response) || t->spring_move.response < 0 ||
-        !isfinite(t->spring_move.damping) || t->spring_move.damping < 0 ||
-        !isfinite(t->spring_move.epsilon) || t->spring_move.epsilon <= 0 ||
-        (label.length && !label.data) ||
-        (o.accessibility_label.length && !o.accessibility_label.data) ||
-        (o.tooltip.length && !o.tooltip.data))
+    if (!value || !cui_components_switch_valid(ui, id, t, label, o, &design))
         return false;
     cui_str name = o.accessibility_label.length ? o.accessibility_label : label;
     bool requested = *value;
@@ -1948,8 +1977,23 @@ bool cui_switch_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label
     }
     cui_update_semantic(ui, id, *value, *value ? 1 : 0);
     cui_set_tab_stop(ui, id, !o.skip_tab);
-    cui_components_switch_paint(ui, id, t, label, value, state, o, design, true);
+    cui_components_switch_paint(ui, id, t, label, value, state, o, design, true, backgrounds);
     return changed;
+}
+bool cui_switch_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
+                   cui_switch_state *state, cui_switch_options o) {
+    return cui_components_switch_submit(ui, id, t, label, value, state, o, NULL);
+}
+bool cui_switch_ex_v2(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
+                      cui_switch_state *state, cui_switch_options o,
+                      cui_switch_backgrounds backgrounds, cui_switch_background_status *status) {
+    if (status)
+        *status = (cui_switch_background_status){0};
+    if (!cui_frame_is_submitting(ui))
+        return false;
+    cui_switch_background_snapshot snapshot;
+    cui_switch_copy_backgrounds(&snapshot, backgrounds, status);
+    return cui_components_switch_submit(ui, id, t, label, value, state, o, &snapshot);
 }
 bool cui_switch(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, bool *value,
                 bool disabled) {
@@ -3654,10 +3698,10 @@ cui_component_action_result cui_checkbox_events_with_parts(cui_context *ui, cui_
                                                  parts.indicator);
 }
 
-cui_component_action_result cui_switch_events(cui_context *ui, cui_id id, const cui_theme *theme,
-                                              cui_str label, bool value, cui_switch_state *state,
-                                              cui_switch_options options,
-                                              cui_component_boolean_handler handler) {
+static cui_component_action_result cui_components_switch_event_submit(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_str label, bool value,
+    cui_switch_state *state, cui_switch_options options, cui_component_boolean_handler handler,
+    const cui_switch_background_snapshot *backgrounds) {
     cui_component_action_result result = {0};
     cui_design_metrics design;
     if (options.on_change || options.change_user ||
@@ -3678,8 +3722,31 @@ cui_component_action_result cui_switch_events(cui_context *ui, cui_id id, const 
         state = &passive;
     }
     cui_components_switch_paint(ui, id, theme, label, &value, state, options, design,
-                                result.submitted);
+                                result.submitted, backgrounds);
     return result;
+}
+cui_component_action_result cui_switch_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                              cui_str label, bool value, cui_switch_state *state,
+                                              cui_switch_options options,
+                                              cui_component_boolean_handler handler) {
+    return cui_components_switch_event_submit(ui, id, theme, label, value, state, options, handler,
+                                              NULL);
+}
+cui_component_action_result cui_switch_events_v2(cui_context *ui, cui_id id, const cui_theme *theme,
+                                                 cui_str label, bool value, cui_switch_state *state,
+                                                 cui_switch_options options,
+                                                 cui_component_boolean_handler handler,
+                                                 cui_switch_backgrounds backgrounds,
+                                                 cui_switch_background_status *status) {
+    if (status)
+        *status = (cui_switch_background_status){0};
+    if (!cui_frame_is_submitting(ui))
+        return cui_components_switch_event_submit(ui, id, theme, label, value, state, options,
+                                                  handler, NULL);
+    cui_switch_background_snapshot snapshot;
+    cui_switch_copy_backgrounds(&snapshot, backgrounds, status);
+    return cui_components_switch_event_submit(ui, id, theme, label, value, state, options, handler,
+                                              &snapshot);
 }
 cui_component_action_result cui_toggle_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               cui_str label, bool value,

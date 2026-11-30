@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_COMPONENTS_H
 #define CUI_COMPONENTS_H
+#include "cui_background.h"
 #include "cui_base.h"
 #include "cui_boolean_events.h"
 #include "cui_carousel.h"
@@ -328,6 +329,26 @@ bool cui_switch(cui_context *, cui_id, const cui_theme *, cui_str, bool *, bool 
 cui_component_action_result cui_switch_events(cui_context *, cui_id, const cui_theme *, cui_str,
                                               bool, cui_switch_state *, cui_switch_options,
                                               cui_component_boolean_handler);
+typedef struct {
+    cui_state_backgrounds track, thumb;
+} cui_switch_backgrounds;
+typedef struct {
+    unsigned track_rejected_phases, thumb_rejected_phases; /* 1u << cui_state_background_phase */
+} cui_switch_background_status;
+/* Optional Draw V2 fills. Both sets are copied before input or label callbacks.
+ * Per part, disabled uses its own brush or the built-in fill. Otherwise a
+ * visible focus override wins, followed by selected (on), pressed, hovered
+ * and normal. Unset selected/pressed/hovered brushes use normal if supplied.
+ * V1 and unsupported V2 frames keep the ordinary fill. Invalid brushes are
+ * omitted and reported through the optional status. Layout, clipping, focus
+ * decoration, motion and event timing are the same as cui_switch_ex/events. */
+bool cui_switch_ex_v2(cui_context *, cui_id, const cui_theme *, cui_str, bool *, cui_switch_state *,
+                      cui_switch_options, cui_switch_backgrounds, cui_switch_background_status *);
+cui_component_action_result cui_switch_events_v2(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                 bool, cui_switch_state *, cui_switch_options,
+                                                 cui_component_boolean_handler,
+                                                 cui_switch_backgrounds,
+                                                 cui_switch_background_status *);
 typedef enum { CUI_TOGGLE_GHOST, CUI_TOGGLE_OUTLINE } cui_toggle_variant;
 typedef struct {
     cui_toggle_variant variant;

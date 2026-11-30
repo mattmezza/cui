@@ -5,8 +5,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Unreleased, allocation-free owned values only: no element setter, draw command,
- * renderer support or background rendering is implied by this header. */
+/* Allocation-free paint values. See cui_draw_v2.h for composition and renderer support. */
 typedef struct {
     float r, g, b, a; /* Straight LINEAR sRGB, finite [0,1], including RGB at a=0. */
 } cui_background_color;
@@ -25,6 +24,19 @@ typedef struct {
     float angle_degrees; /* [0,360]: 0 up, 90 right; 360 equals 0. */
     cui_background_stop stops[2];
 } cui_background;
+typedef enum {
+    CUI_STATE_BACKGROUND_NORMAL,
+    CUI_STATE_BACKGROUND_HOVERED,
+    CUI_STATE_BACKGROUND_PRESSED,
+    CUI_STATE_BACKGROUND_SELECTED,
+    CUI_STATE_BACKGROUND_DISABLED,
+    CUI_STATE_BACKGROUND_FOCUSED
+} cui_state_background_phase;
+/* Optional overrides borrowed during submission. NULL leaves a phase unset.
+ * Controls document how phases are selected and which fill is used if unset. */
+typedef struct {
+    const cui_background *normal, *hovered, *pressed, *selected, *disabled, *focused;
+} cui_state_backgrounds;
 /* Float sampler output is premultiplied LINEAR sRGB. Oklab out-of-gamut RGB
  * remains unclamped (may be negative or exceed alpha); alpha stays [0,1]. */
 typedef struct {

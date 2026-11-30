@@ -78,8 +78,11 @@ class ComponentUsageTests(unittest.TestCase):
                 for api in entry['api_symbols']:
                     self.assert_public_regex(header, r'\b' + re.escape(api) + r'\s*\(')
                 for typename in entry['state_types']:
-                    # A real typedef or named struct, not a guessed component name.
-                    self.assert_public_regex(self.all_headers, r'(?:}\s*|\bstruct\s+)' + re.escape(typename) + r'\b')
+                    # Public records may also be typedef aliases of a shared type.
+                    name = re.escape(typename)
+                    declaration = r'(?:}\s*|\bstruct\s+)' + name + r'\b'
+                    alias = r'\btypedef\s+\w+\s+' + name + r'\s*;'
+                    self.assert_public_regex(self.all_headers, declaration + '|' + alias)
                 callback_header = header
                 for handler in entry.get('handler_types', []):
                     self.assert_public_regex(callback_header, r'}\s*' + re.escape(handler) + r'\b')

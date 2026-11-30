@@ -8,6 +8,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import subprocess
 import threading
 from playwright.sync_api import sync_playwright
 from test_touch_components import Audit
@@ -33,6 +34,44 @@ PIXEL_DIFF = '''shadows=>{const c=document.querySelector('canvas'),ctx=c.getCont
  if(changed<8)throw Error('named shadow did not produce distinguishable painted pixels: '+changed);
  return changed;
 }'''
+
+
+def check_switch_gradients(a, compile_usage):
+    a.route('Switch')
+    page = a.page
+    label = 'Notifications'
+    control = page.locator('#accessible [role=switch]')
+    point = a.point(a.target(label))
+    page.emulate_media(reduced_motion='reduce')
+    if control.get_attribute('aria-checked') == 'false':
+        page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('document.querySelector("#accessible [role=switch]").getAttribute("aria-checked")==="true"')
+    geometry = a.target(label)['f'][1:5]
+    a.configure('switch-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    assert a.target(label)['f'][1:5] == geometry
+    assert page.evaluate('''()=>{const e=cuiGallery.exports,c=document.querySelector("canvas"),
+      fills=Array.from({length:e.gallery_count()},(_,i)=>i).filter(i=>e.gallery_command(i,0)===9);
+      if(fills.length!==2)return false;
+      const [track,thumb]=fills.map(i=>[1,2,3,4].map(f=>e.gallery_command(i,f)));
+      const ctx=c.getContext("2d"),s=c.width/c.clientWidth;
+      const color=(box,f)=>Array.from(ctx.getImageData(Math.floor((box[0]+box[2]*f)*s),
+        Math.floor((box[1]+box[3]*.5)*s),1,1).data);
+      const a=color(track,.2),b=color(track,.4),t=color(thumb,.5);
+      return a[3]===255&&b[3]===255&&b[1]>a[1]&&t[0]>200&&t[2]>240;
+    }''')
+    if compile_usage:
+        code = page.locator('#snippet').inner_text()
+        assert 'cui_switch_ex_v2' in code
+        include = Path(__file__).resolve().parents[2] / 'include'
+        subprocess.run(['cc', '-I', str(include), '-std=c11', '-Wall', '-Wextra',
+                        '-Wpedantic', '-Werror', '-x', 'c', '-fsyntax-only', '-'],
+                       input=code, text=True, check=True)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('document.querySelector("#accessible [role=switch]").getAttribute("aria-checked")==="false"')
+    a.configure('switch-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    page.emulate_media(reduced_motion='no-preference')
 
 
 def check_control_cursors(a):
@@ -238,6 +277,7 @@ def main():
                     assert shadows() == []
                     clean()
                 if width == 1280:
+                    check_switch_gradients(a, args.compile_usage)
                     check_control_cursors(a)
                 page.close()
             browser.close()
@@ -245,7 +285,7 @@ def main():
         server.shutdown()
     if args.report:
         args.report.write_text(json.dumps({'status': 'passed', 'cases': results}, indent=2) + '\n')
-    print('PASS actual gallery control shadows, states, cursors, geometry and values')
+    print('PASS actual gallery control shadows, state fills, cursors, geometry and values')
 
 
 if __name__ == '__main__': main()

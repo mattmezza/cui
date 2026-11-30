@@ -464,6 +464,9 @@ gallery has a Gradient fills option. Retained C copies fills through
 Enable Draw V2 first. The five language builders still use solid phase paint.
 See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`
 and `docs/BRIDGE_DRAW_V2.md`.
+For immediate C Switch, pass independent track and thumb fills to
+`cui_switch_ex_v2` or `cui_switch_events_v2`. These use the same state
+background record as Button. See `docs/CONTROLS.md#style-the-track-and-thumb-by-state`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,switchGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -56,7 +56,14 @@ buttonBackgroundControl.id='button-gradient';buttonBackgroundControl.type='check
 buttonBackgroundControl.addEventListener('change',requestFrame);
 buttonBackgroundLabel.append(buttonBackgroundControl,' Gradient fills');
 buttonFocusControl.after(buttonBackgroundLabel);
-let buttonBackgroundCanvas=null;
+const switchBackgroundLabel=document.createElement('label');
+switchBackgroundLabel.hidden=true;
+const switchBackgroundControl=document.createElement('input');
+switchBackgroundControl.id='switch-gradient';switchBackgroundControl.type='checkbox';
+switchBackgroundControl.addEventListener('change',requestFrame);
+switchBackgroundLabel.append(switchBackgroundControl,' Gradient fills');
+$('switch-color-control').after(switchBackgroundLabel);
+let backgroundCanvas=null;
 const textareaLayout=document.createElement('select');
 textareaLayout.id='textarea-layout';
 textareaLayout.setAttribute('aria-label','Textarea layout');
@@ -1709,7 +1716,8 @@ function render(){
  const now=performance.now();wasm.gallery_time(now/1000,(now-lastTime)/1000,Number(frameReducedMotion));lastTime=now;
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
- const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked;
+ const switchGradient=story===stories.Switch&&switchBackgroundControl.checked;
+ const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||switchGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1740,9 +1748,9 @@ function render(){
  const prepared=shadowRenderer.prepare(commands,ctx,width,height);
  const meshes=meshRenderer.prepare(commands,ctx,width,height);
  const backgrounds=backgroundFrame?prepareBackgrounds(wasm,commands,physicalWidth,physicalHeight,scale):null;
- if(backgroundFrame)buttonBackgroundCanvas??=new OffscreenCanvas(1,1);
- else buttonBackgroundCanvas=null;
- const destination=buttonBackgroundCanvas??canvas;
+ if(backgroundFrame)backgroundCanvas??=new OffscreenCanvas(1,1);
+ else backgroundCanvas=null;
+ const destination=backgroundCanvas??canvas;
  if(destination.width!==physicalWidth)destination.width=physicalWidth;
  if(destination.height!==physicalHeight)destination.height=physicalHeight;
  const paint=destination.getContext('2d');
@@ -1789,7 +1797,7 @@ function render(){
   ctx.save();
   ctx.setTransform(1,0,0,1,0,0);
   ctx.globalCompositeOperation='copy';
-  ctx.drawImage(buttonBackgroundCanvas,0,0);
+  ctx.drawImage(backgroundCanvas,0,0);
   ctx.restore();
   ctx.setTransform(scale,0,0,scale,0,0);
  }
@@ -1819,7 +1827,9 @@ function render(){
  if(controlShadowsEnabled()&&(['Checkbox','Switch','Slider'].includes(selected.name)||
     selected.name==='Button'&&$('button-collection').value==='0'))
   $('snippet').textContent=controlShadowUsage(selected.name,Number($('control-size').value),Number($('design-size').value),buttonFocusModes[Number(buttonFocusControl.value)]);
- if(backgroundFrame)
+ if(switchGradient)
+  $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
+ else if(backgroundFrame)
   $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
       designScale,$('disabled').checked,Number(buttonFocusControl.value));
  if(selected.name==='Radio') {
@@ -2312,6 +2322,8 @@ function selectComponent(){
  buttonFocusControl.hidden=selected.name!=='Button';buttonFocusControl.value='1';
  buttonBackgroundLabel.hidden=selected.name!=='Button'||typeof OffscreenCanvas!=='function';
  buttonBackgroundControl.checked=false;
+ switchBackgroundLabel.hidden=selected.name!=='Switch'||typeof OffscreenCanvas!=='function';
+ switchBackgroundControl.checked=false;
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';

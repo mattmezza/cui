@@ -572,11 +572,13 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.
 
-**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.
+**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 
 API: `cui_switch`, `cui_switch_ex`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
+
+See the [Switch track and thumb palette example](CONTROLS.md#style-the-track-and-thumb-by-state).
 
 In retained C, set a shared size with `cui_bridge_set_design_size`. [Design sizes](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 

@@ -1231,15 +1231,20 @@
         "cui_switch",
         "cui_switch_ex",
         "cui_switch_events",
+        "cui_switch_ex_v2",
+        "cui_switch_events_v2",
         "cui_bridge_set_design_size",
         "cui_bridge_set_control_cursor_v1"
       ],
       "state_types": [
-        "cui_switch_state"
+        "cui_switch_state",
+        "cui_state_backgrounds",
+        "cui_switch_backgrounds",
+        "cui_switch_background_status"
       ],
       "state_ownership": "Caller retains bool value and optional cui_switch_state motion.",
       "interaction": "Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.",
-      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
+      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",

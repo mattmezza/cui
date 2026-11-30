@@ -4631,6 +4631,16 @@
           "limitations": [
             "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
           ]
+        },
+        {
+          "name": "independent Switch track and thumb state fills",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_switch_backgrounds.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/CONTROLS.md"
+          ],
+          "scope": "Immediate C and the gallery support solid and two-stop gradient fills using Draw V2. The software check verifies pixels, brush ownership, state ordering, typed request snapshots and V1 fallback. Retained authoring remains open."
         }
       ],
       "upstream_doc": {

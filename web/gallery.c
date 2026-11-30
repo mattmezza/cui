@@ -4664,7 +4664,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame = story == 0 && gallery_backgrounds_enabled;
+    bool background_frame = (story == 0 || story == 2) && gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
@@ -5845,11 +5845,24 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.color = (cui_color){180, 74, 44, 255};
         options.now_seconds = host_seconds;
         options.reduced_motion = reduced_motion;
-        cui_switch_ex(ui, cui_id_from(ui, "switch"), &t, cui_string("Notifications"), &enabled,
-                      &gallery_switch_state, options);
-        gallery_apply_control_cursor(cui_id_from(ui, "switch"));
+        cui_id id = cui_id_from(ui, "switch");
+        cui_str label = CUI_STR("Notifications");
+        if (background_frame) {
+            cui_background on = gallery_button_gradient((cui_color){55, 48, 163, 255},
+                                                        (cui_color){14, 116, 144, 255});
+            cui_background hover = gallery_button_gradient((cui_color){72, 82, 101, 255},
+                                                           (cui_color){109, 126, 153, 255});
+            cui_background thumb;
+            (void)cui_background_make_solid(
+                cui_background_color_from_srgba8((cui_color){219, 234, 254, 255}), &thumb);
+            cui_switch_backgrounds fills = {.track = {.hovered = &hover, .selected = &on},
+                                            .thumb = {.selected = &thumb}};
+            cui_switch_ex_v2(ui, id, &t, label, &enabled, &gallery_switch_state, options, fills,
+                             NULL);
+        } else
+            cui_switch_ex(ui, id, &t, label, &enabled, &gallery_switch_state, options);
+        gallery_apply_control_cursor(id);
         if (control_surface_shadows) {
-            cui_id id = cui_id_from(ui, "switch");
             float track_height =
                 options.design_size != CUI_DESIGN_INHERIT ? gallery_shadow_indicator_size(&t) + 4
                 : options.size == CUI_CONTROL_SMALL || options.size == CUI_CONTROL_XSMALL ? 16

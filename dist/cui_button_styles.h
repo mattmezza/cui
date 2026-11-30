@@ -26,12 +26,12 @@ typedef struct {
     cui_button_style_paint paint;
 } cui_button_paint_patch;
 typedef enum {
-    CUI_BUTTON_STYLE_INSTANCE,
-    CUI_BUTTON_STYLE_HOVER,
-    CUI_BUTTON_STYLE_ACTIVE,
-    CUI_BUTTON_STYLE_SELECTED,
-    CUI_BUTTON_STYLE_DISABLED,
-    CUI_BUTTON_STYLE_FOCUS
+    CUI_BUTTON_STYLE_INSTANCE = CUI_STATE_BACKGROUND_NORMAL,
+    CUI_BUTTON_STYLE_HOVER = CUI_STATE_BACKGROUND_HOVERED,
+    CUI_BUTTON_STYLE_ACTIVE = CUI_STATE_BACKGROUND_PRESSED,
+    CUI_BUTTON_STYLE_SELECTED = CUI_STATE_BACKGROUND_SELECTED,
+    CUI_BUTTON_STYLE_DISABLED = CUI_STATE_BACKGROUND_DISABLED,
+    CUI_BUTTON_STYLE_FOCUS = CUI_STATE_BACKGROUND_FOCUSED
 } cui_button_style_phase;
 typedef struct {
     cui_id id;
@@ -142,9 +142,7 @@ void cui_button_surface_focus_paint_only(cui_context *, cui_id, const cui_theme 
                                          cui_button_focus_mode, cui_button_surface_status *);
 /* Optional root background overrides. NULL uses the fallback for that state.
  * Each brush is copied before input callbacks. No pointers survive submission. */
-typedef struct {
-    const cui_background *normal, *hovered, *pressed, *selected, *disabled, *focused;
-} cui_button_backgrounds;
+typedef cui_state_backgrounds cui_button_backgrounds;
 typedef struct {
     cui_button_surface_styles styles;
     cui_button_backgrounds backgrounds;

@@ -506,6 +506,28 @@ bool workflow_draw(cui_context *ui, const char *key, const cui_theme *theme,
 export const buttonFocusModes = [
  'CUI_BUTTON_FOCUS_LEGACY', 'CUI_BUTTON_FOCUS_VARIANT', 'CUI_BUTTON_FOCUS_OUTER_RING',
 ];
+export function switchGradientUsage(size, disabled) {
+ const design=sizes[size]??sizes[3];
+ return `#include <cui/cui_components.h>
+
+bool notification_switch(cui_context *ui, const cui_theme *theme, bool *enabled) {
+    cui_background active, thumb;
+    cui_background_stop start = {
+        cui_background_color_from_srgba8((cui_color){55, 48, 163, 255}), 0};
+    cui_background_stop end = {
+        cui_background_color_from_srgba8((cui_color){14, 116, 144, 255}), 1};
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB,
+                                    90, start, end, &active) ||
+        !cui_background_make_solid(
+            cui_background_color_from_srgba8((cui_color){219, 234, 254, 255}), &thumb))
+        return false;
+    return cui_switch_ex_v2(
+        ui, cui_id_from(ui, "notifications"), theme, cui_string("Notifications"),
+        enabled, NULL, (cui_switch_options){.design_size = ${design}, .disabled = ${disabled}},
+        (cui_switch_backgrounds){.track = {.selected = &active},
+                                 .thumb = {.selected = &thumb}}, NULL);
+}`;
+}
 export function buttonGradientUsage(mode, size, disabled, focusMode) {
  const focus=buttonFocusModes[focusMode]??buttonFocusModes[0];
  const design=sizes[size]??sizes[3];

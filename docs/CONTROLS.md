@@ -32,6 +32,48 @@ SVG details remain dependent on the host text renderer. These are tracked gaps, 
 claim of complete source parity. `label_left` is a C convenience extension (the frozen
 source has the field but exposes no public setter).
 
+### Style the track and thumb by state
+
+Pass a `cui_switch_backgrounds` palette to `cui_switch_ex_v2` in a Draw V2
+frame with backgrounds enabled. The track and thumb each accept solid fills
+or two-stop gradients. The same `cui_state_backgrounds` record works for Button.
+
+```c
+#include <cui/cui_components.h>
+
+bool notification_switch(cui_context *ui, const cui_theme *theme, bool *enabled) {
+    cui_background active, thumb;
+    cui_background_stop start = {
+        cui_background_color_from_srgba8((cui_color){55, 48, 163, 255}), 0};
+    cui_background_stop end = {
+        cui_background_color_from_srgba8((cui_color){14, 116, 144, 255}), 1};
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB,
+                                    90, start, end, &active) ||
+        !cui_background_make_solid(
+            cui_background_color_from_srgba8((cui_color){219, 234, 254, 255}), &thumb))
+        return false;
+    return cui_switch_ex_v2(
+        ui, cui_id_from(ui, "notifications"), theme, cui_string("Notifications"),
+        enabled, NULL, (cui_switch_options){.design_size = CUI_DESIGN_BASE},
+        (cui_switch_backgrounds){.track = {.selected = &active},
+                                 .thumb = {.selected = &thumb}}, NULL);
+}
+```
+
+The fills are copied before synchronous callbacks. A disabled part uses its
+disabled fill or the theme. Otherwise an authored visible-focus fill
+wins, followed by the on, pressed, hover, and normal phases. An unset on, pressed,
+or hover phase can fall back to an explicit normal fill. Omitting normal keeps
+the theme fallback. An explicit transparent fill still replaces the built-in fill.
+The thumb stays clipped to the track. The fills do not change focus decoration
+or motion. Inspect each part's rejected phase mask for invalid supplied brushes.
+
+Use `cui_switch_events_v2` for typed synchronous requests. Its paint and semantic
+value use the same entry snapshot as `cui_switch_events`. Ordinary Draw V1 frames
+use the theme or the options' checked color. Retained C and the language builders
+currently use their existing Switch fills. [Draw V2 setup](CORE_DRAW_V2.md)
+The gallery demonstrates independent track and thumb fills under **Gradient fills**.
+
 ## Toggle and ToggleGroup
 
 `cui_toggle` now paints its label without an invented indicator. `cui_toggle_ex` adds

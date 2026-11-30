@@ -228,3 +228,48 @@ along with headless gesture and compatibility checks. Retained queueing and
 compound placement validation belong after the immediate behavior is verified.
 Cross-tree drag, edge auto-scroll, long-press-to-drag and a keyboard-specific
 drag protocol are outside this first slice.
+
+## Request a drop on a Tree row
+
+Opt in with `cui_tree_present_with_drop` and one zero-initialized
+`cui_tree_drop_state` per single-selection Tree. Dragging shows the proposed
+edge or containing branch. A primary mouse or pen press on an enabled row
+starts a drag after eight logical pixels of movement. Set `.touch = true`
+only for views where touch should drag rows. Leave it false to preserve
+touch panning. A short tap still activates the row. Branch buttons, scrolling
+outside the drag, and keyboard and accessibility activation still work.
+
+```c
+/* Persist drag alongside tree_state. Pass it on each submission. */
+cui_tree_drop_result result = cui_tree_present_with_drop(
+    ui, tree_id, theme, model, &tree_state, &selected, options,
+    (cui_tree_presentation){0}, (cui_tree_interaction_handler){0},
+    (cui_tree_drop_options){.state = &drag, .touch = reorder_mode});
+if (result.drop_count)
+    pending_move = result.last_drop.target;
+```
+
+Resolve both stable keys in your current data before applying a move. Validate
+placement and app permissions. Rebuild between frames, after rendering has
+consumed the previous draw list. Select **Reorder files** in the live Tree
+gallery for a sibling-list example. Its Move up and Move down buttons use
+the same app operation and work through keyboard and accessibility activation.
+
+The `on_request` callback, if supplied, sees every admitted release before
+semantic submission. The callback and `user` are borrowed. The complete
+record is pointer-free and can be copied. The frame aggregate counts all
+requests and keeps the last one, even without a callback. Choose a single
+path for each application side effect. The request includes actual press
+and release coordinates, modifiers, click counts and contact/device IDs,
+along with the release frame and input index. The gesture produces no row
+activation or selection change. A release can be consumed even if the
+application ignores the request. Escape, host cancel and multi-touch handoff
+cancel the drag. Rows hidden by clipping, covered by another interactive
+surface, disabled, or within the source subtree cannot receive a drop.
+
+For a custom Base layout, call `cui_tree_reduce_with_drop` before
+`cui_tree_submit`, then call `cui_tree_submit_drop_targets` to publish the
+cursor and opt into touch drag priority. Read `drag.preview` for custom
+painting when its anchor is nonzero. Reinitialize the workspace before using
+it with a different context. Retained, multi-selection and language binding
+drop events, cross-tree moves and edge auto-scroll remain open.

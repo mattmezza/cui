@@ -11073,7 +11073,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         node->tree_selection ? &node->tree_selection->set : NULL, options,
         (cui_tree_presentation){.content = has_row_content ? bridge_tree_render_row_content : NULL,
                                 .user = &presentation},
-        bridge_tree_has_row_content);
+        bridge_tree_has_row_content, (cui_tree_drop_options){0});
     if (result.selection_changed) {
         for (size_t i = 0; i < count; ++i)
             if (node->tree_nodes[i].key == selected)

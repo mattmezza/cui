@@ -97,6 +97,57 @@ cui_tree_interaction_result cui_tree_present_interactions(cui_context *, cui_id,
                                                           cui_id *selected, cui_tree_options,
                                                           cui_tree_presentation,
                                                           cui_tree_interaction_handler);
+typedef enum {
+    CUI_TREE_DROP_BEFORE,
+    CUI_TREE_DROP_INTO,
+    CUI_TREE_DROP_AFTER
+} cui_tree_drop_placement;
+typedef struct {
+    cui_id source, anchor; /* Stable keys. A zero anchor means there is no destination. */
+    cui_tree_drop_placement placement;
+} cui_tree_drop_target;
+typedef struct {
+    cui_component_event_metadata event;
+    cui_tree_drop_target target;
+    cui_pointer_activation_sample press, release; /* Raw pointer samples, no activation. */
+} cui_tree_drop_request;
+/* Zero-initialize one workspace per Tree. Treat bookkeeping fields as private.
+ * preview is available after reduction and valid only while its anchor is nonzero.
+ * Reset before reusing in a new context. Omission invalidates a pending gesture. */
+typedef struct {
+    cui_tree_drop_target preview;
+    cui_pointer_activation_sample press;
+    cui_id tree, source;
+    uint64_t frame;
+    bool dragging, cancelled;
+} cui_tree_drop_state;
+typedef struct {
+    cui_tree_drop_state *state; /* NULL disables the gesture. */
+    bool touch; /* Give row drag priority over touch panning. Mouse and pen remain enabled. */
+    void (*on_request)(void *user, const cui_tree_drop_request *);
+    void *user;
+} cui_tree_drop_options;
+typedef struct {
+    cui_tree_interaction_result interactions;
+    size_t drop_count;
+    cui_tree_drop_request last_drop; /* Only valid when drop_count > 0. */
+} cui_tree_drop_result;
+/* Drag requests are synchronous in input order. Payload and userdata have the
+ * same borrow rules as Tree interaction callbacks. Drag completion consumes its
+ * release and cancels row activation independently of applying the request.
+ * Only the application can change the hierarchy. Copy the request for use after
+ * rendering. Reduce before submitting rows. A styled Tree also paints preview. */
+cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *, cui_id, cui_tree_model *,
+                                               cui_tree_state *, cui_id *selected, cui_tree_options,
+                                               cui_tree_interaction_handler, cui_tree_drop_options);
+/* For custom layouts, call after cui_tree_submit with matching options and state. */
+void cui_tree_submit_drop_targets(cui_context *, cui_id, const cui_tree_model *,
+                                  const cui_tree_state *, cui_tree_options, cui_tree_drop_options);
+cui_tree_drop_result cui_tree_present_with_drop(cui_context *, cui_id, const cui_theme *,
+                                                cui_tree_model *, cui_tree_state *, cui_id *selected,
+                                                cui_tree_options, cui_tree_presentation,
+                                                cui_tree_interaction_handler, cui_tree_drop_options);
+
 typedef struct {
     cui_component_event_metadata event;
     cui_id key;

@@ -585,11 +585,184 @@ static void cui_tree_change_membership(cui_tree_multi_dispatch *multi, cui_id ke
     }
 }
 
+typedef struct {
+    cui_tree_drop_options options;
+    cui_tree_drop_result *result;
+} cui_tree_drop_dispatch;
+
+static bool cui_tree_drop_node(const cui_tree_model *model, cui_id key, size_t *index) {
+    return cui_tree_node_index(model, key, index) &&
+           model->banks[model->active].position[*index] != SIZE_MAX &&
+           !model->nodes[*index].disabled;
+}
+
+static cui_pointer_activation_sample cui_tree_drop_sample(const cui_event *input) {
+    return (cui_pointer_activation_sample){.x = input->x,
+                                             .y = input->y,
+                                             .modifiers = input->modifiers,
+                                             .click_count = input->click_count,
+                                             .type = input->pointer_type,
+                                             .button = input->pointer_button,
+                                             .contact = input->pointer_id,
+                                             .device = input->pointer_device};
+}
+
+static cui_tree_drop_target cui_tree_drop_at(cui_context *ui, cui_id id, const cui_tree_model *m,
+                                            const cui_tree_state *state, cui_tree_options options,
+                                            size_t index, const cui_event *input, size_t source) {
+    cui_tree_view view = cui_tree_viewport(m, state->scroll, cui_tree_height(options),
+                                         cui_tree_row_height(options), options.overscan);
+    const cui_tree_bank *bank = &m->banks[m->active];
+    for (size_t p = view.begin; p < view.end; ++p) {
+        size_t hit = bank->visible[p];
+        if (m->nodes[hit].disabled)
+            continue;
+        cui_id key = m->nodes[hit].key, row = cui_tree_row_id(id, key);
+        cui_rect bounds = cui_bounds(ui, row);
+        if (bounds.h <= 0 || input->y < bounds.y || input->y >= bounds.y + bounds.h ||
+            !cui_event_hovered(ui, index, row))
+            continue;
+        for (size_t ancestor = hit; ancestor != SIZE_MAX; ancestor = bank->parent[ancestor])
+            if (ancestor == source)
+                return (cui_tree_drop_target){0};
+        float fraction = (input->y - bounds.y) / bounds.h;
+        cui_tree_drop_placement placement = CUI_TREE_DROP_BEFORE;
+        if (cui_tree_is_branch(m, hit)) {
+            if (fraction >= 2.f / 3.f)
+                placement = CUI_TREE_DROP_AFTER;
+            else if (fraction >= 1.f / 3.f)
+                placement = CUI_TREE_DROP_INTO;
+        } else if (fraction >= .5f) {
+            placement = CUI_TREE_DROP_AFTER;
+        }
+        return (cui_tree_drop_target){m->nodes[source].key, key, placement};
+    }
+    return (cui_tree_drop_target){0};
+}
+
+static void cui_tree_drop_preview(cui_context *ui, cui_tree_drop_state *state,
+                                  cui_tree_drop_target next) {
+    if (next.source != state->preview.source || next.anchor != state->preview.anchor ||
+        next.placement != state->preview.placement) {
+        state->preview = next;
+        cui_invalidate(ui);
+    }
+}
+
+static void cui_tree_drop_reset(cui_context *ui, cui_tree_drop_state *state) {
+    if (state->dragging || state->preview.anchor)
+        cui_invalidate(ui);
+    state->source = 0;
+    state->preview = (cui_tree_drop_target){0};
+    state->dragging = false;
+    state->cancelled = false;
+}
+
+static void cui_tree_drop_emit(cui_context *ui, cui_id id, cui_tree_drop_dispatch *drop,
+                               size_t index, const cui_event *input, cui_tree_drop_target target) {
+    cui_tree_drop_request request = {.target = target,
+                                     .press = drop->options.state->press,
+                                     .release = cui_tree_drop_sample(input)};
+    if (!cui_component_event_init(&request.event, CUI_COMPONENT_EVENT_REQUEST, id,
+                                  CUI_COMPONENT_EVENT_SOURCE_POINTER) ||
+        !cui_component_event_set_frame_index(&request.event, cui_frame_sequence(ui), index))
+        return;
+    drop->result->last_drop = request;
+    ++drop->result->drop_count; /* Bounded by this frame's dispatched event count. */
+    if (drop->options.on_request)
+        drop->options.on_request(drop->options.user, &request);
+}
+
+/* True bypasses legacy reduction for this input. Press and ordinary tap still
+ * follow the established Tree routing and activation path. */
+static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model *model,
+                               const cui_tree_state *view, cui_tree_options options,
+                               cui_tree_drop_dispatch *drop, size_t index, const cui_event *input) {
+    cui_tree_drop_state *state = drop->options.state;
+    cui_id target = cui_event_target(ui, index);
+    cui_id source_row = state->source ? cui_tree_row_id(id, state->source) : 0;
+    bool same_contact = input->pointer_type == state->press.type &&
+                        input->pointer_id == state->press.contact &&
+                        input->pointer_device == state->press.device;
+    bool consumed = cui_event_consumed(ui, index);
+    if (input->type == CUI_EVENT_CANCEL && source_row &&
+        (input->pointer_type != CUI_POINTER_TOUCH || same_contact || target == source_row)) {
+        cui_tree_drop_reset(ui, state);
+        return false;
+    }
+    if (input->type == CUI_EVENT_KEY_DOWN && input->key == CUI_KEY_ESCAPE && state->dragging &&
+        !consumed && !input->ime_composing && !input->prefer_character_input) {
+        state->dragging = false;
+        state->cancelled = true;
+        cui_tree_drop_preview(ui, state, (cui_tree_drop_target){0});
+        cui_invalidate(ui);
+        cui_consume_event(ui, index);
+        return true;
+    }
+
+    size_t source;
+    bool finite = isfinite(input->x) && isfinite(input->y);
+    if (input->type == CUI_EVENT_POINTER_DOWN && input->pointer_button == CUI_POINTER_PRIMARY &&
+        !consumed && finite && !source_row && target &&
+        (input->pointer_type != CUI_POINTER_TOUCH || drop->options.touch) &&
+        cui_tree_hit(model, id, target, &source) && !model->nodes[source].disabled &&
+        target == cui_tree_row_id(id, model->nodes[source].key)) {
+        state->source = model->nodes[source].key;
+        state->press = cui_tree_drop_sample(input);
+        return false;
+    }
+    if (!source_row || !same_contact)
+        return false;
+    if (state->press.type == CUI_POINTER_TOUCH && !drop->options.touch && !state->cancelled) {
+        if (!state->dragging) {
+            cui_tree_drop_reset(ui, state);
+            return false;
+        }
+        state->cancelled = true;
+        state->dragging = false;
+        cui_tree_drop_preview(ui, state, (cui_tree_drop_target){0});
+        cui_invalidate(ui);
+    }
+
+    bool valid_source = cui_tree_drop_node(model, state->source, &source);
+    if (input->type == CUI_EVENT_POINTER_MOVE && !consumed && finite && !state->cancelled &&
+        target == source_row && valid_source) {
+        float dx = input->x - state->press.x, dy = input->y - state->press.y;
+        if (!state->dragging && dx * dx + dy * dy >= 64) {
+            state->dragging = true;
+            cui_invalidate(ui);
+        }
+        if (state->dragging) {
+            cui_tree_drop_preview(ui, state,
+                                  cui_tree_drop_at(ui, id, model, view, options, index, input, source));
+            cui_consume_event(ui, index);
+            return true;
+        }
+    }
+    if (input->type != CUI_EVENT_POINTER_UP || input->pointer_button != CUI_POINTER_PRIMARY)
+        return false;
+
+    bool suppress = state->dragging || state->cancelled;
+    cui_tree_drop_target destination = {0};
+    if (state->dragging && !consumed && finite && target == source_row && valid_source)
+        destination = cui_tree_drop_at(ui, id, model, view, options, index, input, source);
+    if (suppress) {
+        if (target == source_row)
+            cui_cancel_event_activation(ui, index);
+        if (target == source_row && !consumed)
+            cui_consume_event(ui, index);
+        if (destination.anchor)
+            cui_tree_drop_emit(ui, id, drop, index, input, destination);
+    }
+    cui_tree_drop_reset(ui, state);
+    return suppress && target == source_row;
+}
+
 static cui_tree_result
 cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                        cui_id *selected, cui_tree_options o, cui_tree_interaction_handler observers,
                        cui_tree_event_result *out, cui_tree_interaction_result *interactions,
-                       cui_tree_multi_dispatch *multi) {
+                       cui_tree_multi_dispatch *multi, cui_tree_drop_dispatch *drop) {
     cui_tree_result result = {0};
     if (!ui || !m || !s || !selected) {
         result.error = CUI_TREE_INVALID;
@@ -634,7 +807,29 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
     const cui_event *events = cui_frame_events(ui, &count);
     const cui_id routed_focus = cui_focused(ui);
     cui_id source = 0, reveal = 0;
+    if (drop && drop->options.state) {
+        cui_tree_drop_state *drag = drop->options.state;
+        uint64_t frame = cui_frame_sequence(ui);
+        uint64_t next = drag->frame == UINT64_MAX ? 1 : drag->frame + 1;
+        bool enabled = frame && !o.disabled && cui_frame_input_snapshot_ready(ui) &&
+                       cui_frame_paint_enabled(ui) && cui_pointer_scope_allowed(ui, 0);
+        if (drag->tree != id || frame != next || !enabled)
+            cui_tree_drop_reset(ui, drag);
+        drag->tree = id;
+        drag->frame = frame;
+        if (!enabled)
+            drop = NULL;
+        else {
+            size_t slot;
+            if (drag->preview.anchor && !cui_tree_drop_node(m, drag->preview.anchor, &slot))
+                cui_tree_drop_preview(ui, drag, (cui_tree_drop_target){0});
+        }
+    } else {
+        drop = NULL;
+    }
     for (size_t e = 0; e < count && !o.disabled; ++e) {
+        if (drop && cui_tree_drop_step(ui, id, m, s, o, drop, e, &events[e]))
+            continue;
         if (cui_event_consumed(ui, e))
             continue;
         cui_id activation = cui_event_activation(ui, e), target = cui_event_target(ui, e);
@@ -824,6 +1019,13 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
             }
         }
     }
+    if (drop && drop->options.state->preview.anchor) {
+        size_t slot;
+        if (s->scroll != scroll_before ||
+            !cui_tree_drop_node(m, drop->options.state->source, &slot) ||
+            !cui_tree_drop_node(m, drop->options.state->preview.anchor, &slot))
+            cui_tree_drop_preview(ui, drop->options.state, (cui_tree_drop_target){0});
+    }
     result.selection_changed = *selected != before;
     if (result.selection_changed || result.expansion_changed || result.activated ||
         s->scroll != scroll_before)
@@ -834,7 +1036,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
 cui_tree_result cui_tree_reduce(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,
                                 cui_id *selected, cui_tree_options options) {
     return cui_tree_reduce_common(ui, id, m, s, selected, options,
-                                  (cui_tree_interaction_handler){0}, NULL, NULL, NULL);
+                                  (cui_tree_interaction_handler){0}, NULL, NULL, NULL, NULL);
 }
 cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tree_model *m,
                                              cui_tree_state *s, cui_id *selected,
@@ -846,7 +1048,7 @@ cui_tree_event_result cui_tree_reduce_events(cui_context *ui, cui_id id, cui_tre
     }
     out.result =
         cui_tree_reduce_common(ui, id, m, s, selected, options,
-                               (cui_tree_interaction_handler){.events = handler}, &out, NULL, NULL);
+                               (cui_tree_interaction_handler){.events = handler}, &out, NULL, NULL, NULL);
     return out;
 }
 
@@ -861,7 +1063,7 @@ cui_tree_interaction_result cui_tree_reduce_interactions(cui_context *ui, cui_id
         return out;
     }
     out.events.result = cui_tree_reduce_common(ui, id, model, state, selected, options, handler,
-                                               &out.events, &out, NULL);
+                                               &out.events, &out, NULL, NULL);
     return out;
 }
 
@@ -887,8 +1089,46 @@ cui_tree_multi_result cui_tree_reduce_multi(cui_context *ui, cui_id id, cui_tree
     cui_id single = 0;
     out.interactions.events.result = cui_tree_reduce_common(
         ui, id, model, state, &single, options, observers, &out.interactions.events,
-        handler.skip_context_requests ? NULL : &out.interactions, &multi);
+        handler.skip_context_requests ? NULL : &out.interactions, &multi, NULL);
     return out;
+}
+
+cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *ui, cui_id id, cui_tree_model *model,
+                                               cui_tree_state *state, cui_id *selected,
+                                               cui_tree_options options,
+                                               cui_tree_interaction_handler handler,
+                                               cui_tree_drop_options drop) {
+    cui_tree_drop_result result = {0};
+    if (!ui || !id || !model || !state || !selected || !cui_frame_is_submitting(ui)) {
+        result.interactions.events.result.error = CUI_TREE_INVALID;
+        return result;
+    }
+    cui_tree_drop_dispatch dispatch = {drop, &result};
+    result.interactions.events.result =
+        cui_tree_reduce_common(ui, id, model, state, selected, options, handler,
+                               &result.interactions.events, &result.interactions, NULL, &dispatch);
+    return result;
+}
+
+void cui_tree_submit_drop_targets(cui_context *ui, cui_id id, const cui_tree_model *m,
+                                  const cui_tree_state *state, cui_tree_options options,
+                                  cui_tree_drop_options drop) {
+    if (!ui || !id || !m || !state || !drop.state || options.disabled ||
+        !cui_pointer_scope_allowed(ui, 0))
+        return;
+    cui_tree_view view = cui_tree_viewport(m, state->scroll, cui_tree_height(options),
+                                         cui_tree_row_height(options), options.overscan);
+    for (size_t p = view.begin; p < view.end; ++p) {
+        size_t i = m->banks[m->active].visible[p];
+        if (m->nodes[i].disabled)
+            continue;
+        cui_id key = m->nodes[i].key;
+        cui_id row = cui_tree_row_id(id, key);
+        bool dragging = drop.state->dragging && drop.state->source == key;
+        cui_set_cursor(ui, row, dragging ? CUI_CURSOR_GRABBING : CUI_CURSOR_GRAB);
+        if (drop.touch)
+            cui_set_touch_drag_priority(ui, row, true);
+    }
 }
 
 static void cui_tree_submit_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_state *s,

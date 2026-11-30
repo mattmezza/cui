@@ -10383,6 +10383,17 @@
           ]
         },
         {
+          "name": "opt-in immediate Tree drag placement and typed drop requests",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_tree_events.c",
+            "tests/web/test_choice_panel_width.py",
+            "web/gallery.c",
+            "docs/TREE_EVENTS.md"
+          ],
+          "scope": "Immediate single-selection Base and Styled C validate placement, cancellation and copied pointer evidence. The WASM gallery applies validated sibling reordering and exposes alternative Move up and Move down actions. Retained and multiple-selection drop events, binding wrappers, edge auto-scroll and cross-tree drops remain open."
+        },
+        {
           "name": "keyboard parent/child navigation",
           "status": "tested",
           "evidence": [

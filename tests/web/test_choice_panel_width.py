@@ -9,7 +9,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import threading
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from test_questionnaire_progress_gallery import compile_usage
 from test_touch_components import Audit, SNAPSHOT, tree_touch_scroll
 
@@ -450,7 +450,8 @@ def tree_multi_selection(audit, touch):
     press(audit, audit.target('base.c', 23), touch)
     drawn_label(audit, '2 selected')
     assert page.evaluate(images) == initial_images + 2
-    assert mirror.get_by_role('checkbox').count() == 1
+    assert mirror.get_by_role('checkbox', name='Select multiple', exact=True).count() == 1
+    assert tree.get_by_role('checkbox').count() == 0
     assert core.get_attribute('aria-selected') == base.get_attribute('aria-selected') == 'true'
 
     if not touch:
@@ -571,6 +572,47 @@ def data_table_accessibility(audit):
     assert name.get_attribute('aria-sort') == sort_before
 
 
+def tree_reordering(audit, touch):
+    audit.route('Tree')
+    press(audit, audit.target('Reorder files', 2), touch)
+    first = 'Overview.md'
+    second = 'Architecture.md'
+    mirror = audit.page.locator('#accessible')
+    file = mirror.get_by_role('treeitem', name=first, exact=True)
+    neighbor = mirror.get_by_role('treeitem', name=second, exact=True)
+    file.wait_for(state='attached')
+    assert file.get_attribute('aria-posinset') == '1'
+
+    press(audit, audit.target(first, 23), touch)
+    expect(file).to_have_attribute('aria-selected', 'true')
+    source = audit.target(first, 23)
+    anchor = audit.target(second, 23)
+    end = audit.point(anchor, ry=.8)
+    start = audit.point(source)
+    if touch:
+        audit.drag(source, end['x'] - start['x'], end['y'] - start['y'])
+    else:
+        audit.page.mouse.move(start['x'], start['y'])
+        audit.page.mouse.down()
+        audit.page.mouse.move(end['x'], end['y'], steps=4)
+        audit.page.mouse.up()
+
+    audit.page.wait_for_function('''name => document.querySelector(
+        '#accessible [role="treeitem"][aria-posinset="2"]')?.getAttribute('aria-label') === name''',
+                                 arg=first)
+    assert file.get_attribute('aria-selected') == 'true'
+    assert neighbor.get_attribute('aria-posinset') == '1'
+    assert audit.target(first, 23)['id'] == source['id']
+    assert audit.target(first, 23)['f'][2] > audit.target(second, 23)['f'][2]
+
+    # Invoke the keyboard/accessibility equivalent on the same retained selection.
+    mirror.get_by_role('button', name='Move up', exact=True).evaluate('e=>e.click()')
+    audit.page.wait_for_function('''name => document.querySelector(
+        '#accessible [role="treeitem"][aria-posinset="1"]')?.getAttribute('aria-label') === name''',
+                                 arg=first)
+    assert file.get_attribute('aria-selected') == 'true'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -629,6 +671,11 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree keyed reveal, lazy loading and viewport alignment touch={touch}',
+                          flush=True)
+                    tree_reordering(audit, touch)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree file reorder, stable selection and accessible move touch={touch}',
                           flush=True)
                     audit.page.context.close()
                 browser.close()

@@ -490,3 +490,5 @@ Retained C and all five bindings can read those records from the shared poll.
 · [Python preview](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-python)
 · [JavaScript and TypeScript previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-javascript-and-typescript)
 · [Go and Rust previews](BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust)
+
+For immediate single-selection Tree reordering, see [Drop requests](TREE_EVENTS.md#request-a-drop-on-a-tree-row).

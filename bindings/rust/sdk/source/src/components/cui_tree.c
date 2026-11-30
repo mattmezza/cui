@@ -11,7 +11,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                              cui_tree_state *state, cui_id selected,
                              const cui_tree_selection *multiple, cui_tree_options options,
                              cui_tree_presentation presentation,
-                             cui_tree_row_content_predicate has_content) {
+                             cui_tree_row_content_predicate has_content,
+                             cui_tree_drop_options drop) {
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
                     : 32;
@@ -42,6 +43,10 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
     else
         cui_tree_submit(ui, id, model, state, selected, options);
+    cui_tree_submit_drop_targets(ui, id, model, state, options, drop);
+    cui_tree_drop_target preview = {0};
+    if (drop.state && !bar_changed)
+        preview = drop.state->preview;
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -54,6 +59,16 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         bool focused = cui_focused(ui) == row_id;
         bool branch = cui_tree_is_branch(model, index);
         bool expanded = cui_tree_effectively_expanded(model, index);
+        bool destination = preview.anchor == node.key;
+        cui_border_edges indicator = {0};
+        if (destination) {
+            if (preview.placement == CUI_TREE_DROP_INTO)
+                indicator = (cui_border_edges){2, 2, 2, 2};
+            else if (preview.placement == CUI_TREE_DROP_BEFORE)
+                indicator.top = 2;
+            else
+                indicator.bottom = 2;
+        }
         cui_color color = disabled ? t->muted : active ? t->on_primary : t->text;
         cui_begin_box(ui, row_id,
                       (cui_box){.width = width,
@@ -62,8 +77,10 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                                 .gap = 4,
                                 .padding = 4,
                                 .background = active ? t->primary : t->surface,
-                                .border = focused ? t->focus : t->border,
-                                .border_width = focused ? 2 : 0});
+                                .border = focused || destination ? t->focus : t->border,
+                                .border_width = focused ? 2 : 0,
+                                .border_edges = indicator,
+                                .custom_border_edges = destination});
         if (node.depth) {
             cui_begin_box(ui, cui_tree_style_id(id, 100 + (unsigned)index),
                           (cui_box){.width = node.depth * 16.f});
@@ -166,7 +183,8 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
     } else {
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
-    cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL);
+    cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL,
+                            (cui_tree_drop_options){0});
     return result;
 }
 
@@ -225,6 +243,22 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL);
+                                NULL, (cui_tree_drop_options){0});
+    return result;
+}
+
+cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, const cui_theme *theme,
+                                                cui_tree_model *model, cui_tree_state *state,
+                                                cui_id *selected, cui_tree_options options,
+                                                cui_tree_presentation presentation,
+                                                cui_tree_interaction_handler handler,
+                                                cui_tree_drop_options drop) {
+    if (!theme)
+        return (cui_tree_drop_result){.interactions.events.result.error = CUI_TREE_INVALID};
+    cui_tree_drop_result result =
+        cui_tree_reduce_with_drop(ui, id, model, state, selected, options, handler, drop);
+    if (result.interactions.events.result.error == CUI_TREE_OK)
+        cui_tree_paint_internal(ui, id, theme, model, state, *selected, NULL, options, presentation,
+                                NULL, drop);
     return result;
 }

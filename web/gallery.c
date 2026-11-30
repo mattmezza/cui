@@ -3470,6 +3470,75 @@ static void gallery_tree_file(cui_context *context, const cui_theme *theme,
                  row->selected ? row->text_color : theme->muted);
     }
 }
+
+enum { TREE_ORDER_COUNT = 4 };
+static const cui_tree_node tree_order_initial[] = {
+    {.key = 1, .label = CUI_STR("Overview.md")},
+    {.key = 2, .label = CUI_STR("Architecture.md")},
+    {.key = 3, .label = CUI_STR("Keyboard.md")},
+    {.key = 4, .label = CUI_STR("Release notes.md")},
+};
+static cui_tree_model *tree_order_model;
+static cui_tree_node tree_order_nodes[2][TREE_ORDER_COUNT];
+static bool tree_order_expanded[2][TREE_ORDER_COUNT];
+static unsigned tree_order_active;
+static bool tree_order_mode;
+static cui_id tree_order_selected;
+static cui_tree_state tree_order_view;
+static cui_tree_drop_state tree_order_drag;
+static cui_tree_drop_target tree_order_pending;
+
+/* Update the bank the completed frame did not borrow. Files in this example
+ * are siblings, so the same move powers both drops and the keyboard buttons. */
+static bool gallery_tree_reorder(cui_tree_drop_target target) {
+    size_t source, anchor;
+    if (target.placement == CUI_TREE_DROP_INTO ||
+        !cui_tree_node_index(tree_order_model, target.source, &source) ||
+        !cui_tree_node_index(tree_order_model, target.anchor, &anchor) || source == anchor)
+        return false;
+    unsigned next = 1 - tree_order_active;
+    const cui_tree_node *current = tree_order_nodes[tree_order_active];
+    cui_tree_node *updated = tree_order_nodes[next];
+    size_t written = 0;
+    for (size_t i = 0; i < TREE_ORDER_COUNT; ++i) {
+        if (i == source)
+            continue;
+        if (i == anchor && target.placement == CUI_TREE_DROP_BEFORE)
+            updated[written++] = current[source];
+        updated[written++] = current[i];
+        if (i == anchor && target.placement == CUI_TREE_DROP_AFTER)
+            updated[written++] = current[source];
+    }
+    if (cui_tree_rebuild(tree_order_model, updated, tree_order_expanded[next], written) !=
+        CUI_TREE_OK)
+        return false;
+    tree_order_active = next;
+    return true;
+}
+
+static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float width, bool disabled) {
+    cui_label(ui, theme, cui_string("Drag a file above or below another file."));
+    cui_tree_drop_result result = cui_tree_present_with_drop(
+        ui, cui_id_from(ui, "reorder-tree"), theme, tree_order_model, &tree_order_view,
+        &tree_order_selected, (cui_tree_options){.width = width, .height = 128,
+                                                   .row_height = 32, .disabled = disabled},
+        (cui_tree_presentation){.content = gallery_tree_file, .user = tree_order_model},
+        (cui_tree_interaction_handler){0},
+        (cui_tree_drop_options){.state = &tree_order_drag, .touch = true});
+    size_t selected = 0;
+    bool has_selection = cui_tree_node_index(tree_order_model, tree_order_selected, &selected);
+    bool up = cui_button(ui, cui_id_from(ui, "reorder-up"), theme, cui_string("Move up"),
+                         disabled || !has_selection || selected == 0);
+    bool down = cui_button(ui, cui_id_from(ui, "reorder-down"), theme, cui_string("Move down"),
+                           disabled || !has_selection || selected + 1 == TREE_ORDER_COUNT);
+    if (up || down) {
+        const cui_tree_node *rows = tree_order_nodes[tree_order_active];
+        return (cui_tree_drop_target){tree_order_selected, rows[up ? selected - 1 : selected + 1].key,
+                                      up ? CUI_TREE_DROP_BEFORE : CUI_TREE_DROP_AFTER};
+    }
+    return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};
+}
+
 static cui_size measure(void *user, cui_str text, float size) {
     (void)user;
     return (cui_size){host_measure(text.data, text.length, size), size * 1.25f};
@@ -3896,6 +3965,12 @@ int gallery_init(void) {
         !cui_tree_selection_init(&tree_selection, tree_selection_keys, tree_count) ||
         cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, tree_unloaded,
                                   TREE_INITIAL_NODES) != CUI_TREE_OK)
+        return 0;
+    tree_order_model = cui_tree_create(TREE_ORDER_COUNT);
+    memcpy(tree_order_nodes[0], tree_order_initial, sizeof tree_order_initial);
+    if (!tree_order_model ||
+        cui_tree_rebuild(tree_order_model, tree_order_nodes[0], tree_order_expanded[0],
+                         TREE_ORDER_COUNT) != CUI_TREE_OK)
         return 0;
     number_state.edit = cui_edit_create((cui_edit_config){.buffer = number_buffer,
                                                           .capacity = sizeof(number_buffer),
@@ -4437,6 +4512,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     current_theme = t;
     if (story == 80)
         composed_app_set_theme(gallery_app, &t);
+    if (tree_order_pending.source) {
+        (void)gallery_tree_reorder(tree_order_pending);
+        tree_order_pending = (cui_tree_drop_target){0};
+    }
     /* Owner synchronization runs before submission and after prior draw consumption. A dirty draft
      * survives picker changes until the owner explicitly replaces it. */
     cui_color selected = color_entry.committed.color;
@@ -4474,6 +4553,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     page_touch_host.yielding_viewport = 0;
     cui_choice_item tabs_items[12];
     cui_tabs_reorder_request_v1 tabs_move = {0};
+    cui_tree_drop_target tree_drop = {0};
     switch (story) {
     case 81:
     case 82: {
@@ -7810,6 +7890,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 43: {
+        cui_checkbox(ui, cui_id_from(ui, "tree-reorder-mode"), &t, cui_string("Reorder files"),
+                     &tree_order_mode, disabled);
+        if (tree_order_mode) {
+            tree_drop = gallery_tree_order(&t, width - 48, disabled);
+            break;
+        }
         if (gallery_tree_prepare() != CUI_TREE_OK)
             cui_label(ui, &t, cui_string("Unable to load documentation."));
         cui_id id = cui_id_from(ui, "tree"), actions = cui_id_from(ui, "tree-actions");
@@ -8650,6 +8736,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_end_box(ui);
     cui_touch_page_dispatch(&page_touch_host, ui);
     draw = cui_end_frame(ui);
+    if (tree_drop.source && cui_last_error(ui) == CUI_OK) {
+        tree_order_pending = tree_drop;
+        redraw = true;
+    }
     if (tabs_move.moved && cui_last_error(ui) == CUI_OK)
         apply_tabs_move(tabs_items, tabs_mode ? 12 : 3, tabs_move);
     if (story == 51 && gallery_popover_position.mode == CUI_POPOVER_POSITION_ANCHOR) {

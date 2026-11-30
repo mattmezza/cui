@@ -1106,6 +1106,244 @@ static void multi_selection(bool base) {
     done(f);
 }
 
+typedef struct {
+    fixture tree;
+    cui_tree_drop_state drag;
+    cui_tree_drop_request requests[4];
+    size_t count;
+    bool touch, omit, consume_release;
+} drop_fixture;
+
+static void dropped(void *user, const cui_tree_drop_request *request) {
+    drop_fixture *test = user;
+    fixture *f = &test->tree;
+    size_t index = request->event.event_index;
+    assert(test->count < 4 && f->order_count < sizeof f->order);
+    assert(request->event.kind == CUI_COMPONENT_EVENT_REQUEST);
+    assert(request->event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
+    assert(request->event.target == 10);
+    assert(request->event.frame_sequence == cui_frame_sequence(f->ui));
+    assert((request->event.flags & (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX)) ==
+           (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX));
+    assert(!(request->event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
+    assert(cui_event_consumed(f->ui, index));
+    assert(!cui_event_activation(f->ui, index));
+    test->requests[test->count++] = *request;
+    f->order[f->order_count++] = 'D';
+}
+
+static cui_tree_drop_result drop_frame(drop_fixture *test, bool observe) {
+    fixture *f = &test->tree;
+    f->order_count = test->count = 0;
+    assert(cui_begin_frame(f->ui, 500, 300, .016f));
+    cui_begin_box(f->ui, 1000, (cui_box){.layout_only = f->passive, .inert = f->inert});
+    if (test->consume_release)
+        assert(cui_consume_event(f->ui, 0));
+    cui_tree_drop_options drop = {
+        .state = &test->drag, .touch = test->touch, .on_request = observe ? dropped : NULL,
+        .user = test};
+    cui_tree_interaction_handler handler = {
+        .events = {.on_selection_change = selected, .on_activate = activated, .user = f}};
+    cui_tree_drop_result result = {0};
+    cui_theme theme = cui_theme_light();
+    if (!test->omit) {
+        if (f->base) {
+            result = cui_tree_reduce_with_drop(f->ui, 10, f->model, &f->state, &f->selected,
+                                               f->options, handler, drop);
+            cui_begin_box(f->ui, 10, (cui_box){.width = 240, .height = 200, .clip = true});
+            cui_tree_submit(f->ui, 10, f->model, &f->state, f->selected, f->options);
+            cui_tree_submit_drop_targets(f->ui, 10, f->model, &f->state, f->options, drop);
+            for (size_t p = 0; p < cui_tree_visible_count(f->model); ++p) {
+                size_t index;
+                cui_tree_node node;
+                assert(cui_tree_visible_node(f->model, p, &index));
+                assert(cui_tree_get_node(f->model, index, &node));
+                cui_begin_box(f->ui, cui_tree_row_id(10, node.key),
+                              (cui_box){.width = 240, .height = 32});
+                cui_end_box(f->ui);
+            }
+            cui_end_box(f->ui);
+        } else {
+            result = cui_tree_present_with_drop(f->ui, 10, &theme, f->model, &f->state,
+                                                &f->selected, f->options,
+                                                (cui_tree_presentation){0}, handler, drop);
+        }
+    }
+    cui_end_box(f->ui);
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK && result.interactions.events.result.error == CUI_TREE_OK);
+    return result;
+}
+
+static void drop_input(drop_fixture *test, cui_event_type type, cui_id row_key, float fraction,
+                       float offset_x, cui_pointer_type pointer, uint64_t contact) {
+    fixture *f = &test->tree;
+    cui_rect row = cui_bounds(f->ui, cui_tree_row_id(10, row_key));
+    assert(row.w > 0 && row.h > 0);
+    assert(cui_queue_event(f->ui, (cui_event){.type = type,
+                                              .x = row.x + 100 + offset_x,
+                                              .y = row.y + row.h * fraction,
+                                              .pointer_type = pointer,
+                                              .pointer_id = contact,
+                                              .pointer_device = 17,
+                                              .modifiers = type == CUI_EVENT_POINTER_UP
+                                                               ? CUI_MOD_SHIFT : 0,
+                                              .click_count = type == CUI_EVENT_POINTER_UP ? 2 : 0}));
+}
+
+static void drop_motion(drop_fixture *test, cui_id source, cui_id target, float fraction) {
+    drop_input(test, CUI_EVENT_POINTER_DOWN, source, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(test, CUI_EVENT_POINTER_MOVE, target, fraction, 12, CUI_POINTER_MOUSE, 0);
+    drop_input(test, CUI_EVENT_POINTER_UP, target, fraction, 12, CUI_POINTER_MOUSE, 0);
+}
+
+static void tree_drop_requests(bool base) {
+    drop_fixture test = {0};
+    fixture *f = &test.tree;
+    init(f, false, false);
+    f->base = base;
+    drop_frame(&test, true);
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 5, .25f, 0, CUI_POINTER_MOUSE, 0);
+    assert(!drop_frame(&test, true).drop_count);
+    assert(f->selected == 1 && test.drag.preview.source == 2 && test.drag.preview.anchor == 5);
+    assert(test.drag.preview.placement == CUI_TREE_DROP_BEFORE);
+    assert(cui_pointer_cursor(f->ui) == CUI_CURSOR_GRABBING);
+    if (!base) {
+        bool edge = false;
+        cui_rect anchor = cui_bounds(f->ui, cui_tree_row_id(10, 5));
+        for (size_t n = 0; n < f->draw.count; ++n) {
+            const cui_draw_command *cmd = &f->draw.commands[n];
+            if (cmd->type == CUI_DRAW_BORDER && cmd->custom_border_edges &&
+                cmd->bounds.y == anchor.y && cmd->border_edges.top == 2 &&
+                cmd->border_edges.bottom == 0)
+                edge = true;
+        }
+        assert(edge);
+    }
+
+    /* Resolve the release independently of the last move. Process the tap and
+     * second gesture in the same frame, preserving all three interactions. */
+    drop_input(&test, CUI_EVENT_POINTER_UP, 5, .75f, 0, CUI_POINTER_MOUSE, 0);
+    click(f, 4);
+    drop_motion(&test, 5, 1, .5f);
+    cui_tree_drop_result result = drop_frame(&test, true);
+    assert(result.drop_count == 2 && test.count == 2);
+    assert(result.interactions.events.result.activated == 4 && f->selected == 4);
+    assert(f->order_count == 4 && !memcmp(f->order, "DSAD", 4));
+    const cui_tree_drop_request *first = &test.requests[0];
+    assert(first->target.source == 2 && first->target.anchor == 5 &&
+           first->target.placement == CUI_TREE_DROP_AFTER);
+    assert(first->event.event_index == 0 && first->press.device == 17 &&
+           first->release.device == 17 && first->release.modifiers == CUI_MOD_SHIFT &&
+           first->release.click_count == 2 && first->press.type == CUI_POINTER_MOUSE);
+    assert(result.last_drop.target.source == 5 && result.last_drop.target.anchor == 1 &&
+           result.last_drop.target.placement == CUI_TREE_DROP_INTO);
+    assert(result.last_drop.event.event_index == 5 && !test.drag.preview.anchor);
+    size_t parent;
+    assert(cui_tree_parent(f->model, 1, &parent) && parent == 0);
+    assert(!cui_tree_parent(f->model, 4, &parent));
+
+    /* Use only the result for the next drag. No request changes ownership. */
+    drop_motion(&test, 5, 2, .25f);
+    result = drop_frame(&test, false);
+    assert(result.drop_count == 1 && !test.count);
+    assert(result.last_drop.target.placement == CUI_TREE_DROP_BEFORE && f->selected == 4);
+
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_PEN, 42);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 5, .5f, 0, CUI_POINTER_PEN, 42);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 5, .5f, 0, CUI_POINTER_PEN, 42);
+    result = drop_frame(&test, true);
+    assert(result.drop_count == 1 && result.last_drop.press.contact == 42 &&
+           result.last_drop.release.type == CUI_POINTER_PEN);
+
+    /* Disabled target, descendant, self and out-of-bounds release. The latter
+     * three cannot turn into selection even with a capturing source row. */
+    drop_motion(&test, 2, 3, .50f);
+    drop_motion(&test, 1, 2, .50f);
+    drop_motion(&test, 2, 2, .50f);
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .50f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 4, .50f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 4, .50f, 400, CUI_POINTER_MOUSE, 0);
+    result = drop_frame(&test, true);
+    assert(!result.drop_count && !result.interactions.events.result.activated);
+    assert(!f->order_count && f->selected == 4 && !test.drag.preview.anchor);
+
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 5, .5f, 0, CUI_POINTER_MOUSE, 0);
+    key(f, CUI_KEY_ESCAPE);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    assert(!drop_frame(&test, true).drop_count && !f->order_count);
+
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 5, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_frame(&test, true);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    test.consume_release = true;
+    assert(!drop_frame(&test, true).drop_count && !f->order_count && !test.drag.source);
+    test.consume_release = false;
+
+    drop_motion(&test, 2, 5, .25f);
+    f->options.disabled = true;
+    assert(!drop_frame(&test, true).drop_count && !f->order_count);
+    f->options.disabled = false;
+    drop_frame(&test, true);
+    drop_motion(&test, 2, 5, .25f);
+    f->inert = true;
+    assert(!drop_frame(&test, true).drop_count && !f->order_count);
+    f->inert = false;
+    drop_frame(&test, true);
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 5, .5f, 0, CUI_POINTER_MOUSE, 0);
+    drop_frame(&test, true);
+    test.omit = true;
+    drop_frame(&test, true);
+    test.omit = false;
+    assert(!drop_frame(&test, true).drop_count && !test.drag.source);
+    assert(cui_queue_accessibility_action(f->ui, cui_tree_row_id(10, 5), CUI_ACCESSIBILITY_ACTIVATE));
+    result = drop_frame(&test, true);
+    assert(!result.drop_count && result.interactions.events.result.activated == 5 && f->selected == 5);
+    assert(f->order_count == 2 && !memcmp(f->order, "SA", 2));
+    done(f);
+}
+
+static void tree_touch_drop(void) {
+    drop_fixture test = {.touch = true};
+    fixture *f = &test.tree;
+    init(f, false, false);
+    f->options.height = 130;
+    f->options.overscan = 2;
+    drop_frame(&test, true);
+
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 4, .2f, 0, CUI_POINTER_TOUCH, 1);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 2, .5f, 0, CUI_POINTER_TOUCH, 1);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_TOUCH, 1);
+    cui_tree_drop_result result = drop_frame(&test, true);
+    assert(result.drop_count == 1 && test.count == 1 && f->state.scroll == 0);
+    assert(result.last_drop.target.source == 4 && result.last_drop.target.anchor == 2 &&
+           result.last_drop.release.type == CUI_POINTER_TOUCH && result.last_drop.release.contact == 1);
+
+    /* A second touch hands off the contact and cancels the local drag. */
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 4, .2f, 0, CUI_POINTER_TOUCH, 2);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 2, .5f, 0, CUI_POINTER_TOUCH, 2);
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 2, .5f, 0, CUI_POINTER_TOUCH, 3);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_TOUCH, 2);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_TOUCH, 3);
+    assert(!drop_frame(&test, true).drop_count && !test.drag.source);
+
+    /* Overscan publishes this row, but most of it is clipped. */
+    drop_motion(&test, 2, 5, .75f);
+    assert(!drop_frame(&test, true).drop_count);
+
+    test.touch = false;
+    drop_frame(&test, true);
+    drop_input(&test, CUI_EVENT_POINTER_DOWN, 4, .2f, 0, CUI_POINTER_TOUCH, 4);
+    drop_input(&test, CUI_EVENT_POINTER_MOVE, 2, .5f, 0, CUI_POINTER_TOUCH, 4);
+    drop_input(&test, CUI_EVENT_POINTER_UP, 2, .5f, 0, CUI_POINTER_TOUCH, 4);
+    assert(!drop_frame(&test, true).drop_count && f->state.scroll > 0);
+    done(f);
+}
+
 int main(void) {
     localized_typeahead(false);
     localized_typeahead(true);
@@ -1128,5 +1366,8 @@ int main(void) {
     tree_scroll_input();
     multi_selection(false);
     multi_selection(true);
+    tree_drop_requests(false);
+    tree_drop_requests(true);
+    tree_touch_drop();
     return 0;
 }

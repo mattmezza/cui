@@ -753,6 +753,13 @@ row context actions. Retained C uses `cui_bridge_tree_set_context_requests_v1`
 and negotiates `CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2` on the shared wide poll.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests` for the
 C file-actions example. The language builders omit this request.
+In immediate single-selection C, use `cui_tree_present_with_drop` for a
+styled mouse/pen drop preview and typed request, or `cui_tree_reduce_with_drop`
+plus `cui_tree_submit_drop_targets` for custom paint. Retain one zero-initialized
+workspace per Tree. Touch panning stays enabled unless you opt into row
+drag priority. Copy the proposed stable keys and validate and apply them after
+rendering. See `docs/TREE_EVENTS.md#request-a-drop-on-a-tree-row`.
+The retained and foreign builders omit drop gestures.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

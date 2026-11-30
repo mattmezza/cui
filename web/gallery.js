@@ -1013,6 +1013,19 @@ cui_tree_multi_result draw_selectable_files(
     cui_tree_selection *selection, cui_tree_options options) {
     return cui_tree_present_multi(ui, id, theme, model, state, selection, options,
         (cui_tree_presentation){.content = file_row}, (cui_tree_multi_handler){0});
+}
+
+/* Keep drag zero-initialized alongside the other state. The caller applies
+ * the copied plan after rendering, using the source and anchor stable keys. */
+cui_tree_drop_target propose_file_move(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_tree_model *model,
+    cui_tree_state *state, cui_id *selected, cui_tree_options options,
+    cui_tree_drop_state *drag) {
+    cui_tree_drop_result result = cui_tree_present_with_drop(
+        ui, id, theme, model, state, selected, options,
+        (cui_tree_presentation){.content = file_row}, (cui_tree_interaction_handler){0},
+        (cui_tree_drop_options){.state = drag, .touch = true});
+    return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};
 }`,
  Label:'cui_label_source(ui, &theme, (cui_label_options){\n    .primary = cui_string("Workspace"),\n    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,\n    .highlight = cui_string("workspace"),\n    .semantic_id = cui_id_from(ui, "workspace-label")});',
  Badge:`#include "cui/cui_components.h"

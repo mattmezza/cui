@@ -271,7 +271,7 @@ typedef struct {
     bridge_tabs_owned *tabs;
     uint32_t list_visible_rows;
     bool tree_context_requests;
-    bool chart_capture_activation;
+    bool chart_capture_activation, chart_datum_navigation;
     cui_tree_branch_state tree_branch_state;
     float tree_item_row_height;
 } cui_bridge_node_record;

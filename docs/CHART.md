@@ -79,10 +79,36 @@ After replacement, treat the queued index as historical.
 Mouse, pen and touch use the same hit rules. Drag cancellation, a miss
 or a disabled Chart leaves the queue untouched. Data updates are silent.
 The initial and narrow polls skip this opt-in record. Direct C keeps
-`cui_chart_hit_test` for host-managed interaction. Use an ordinary list of
-data or neighboring Buttons to offer a keyboard and accessibility path
-to the same details. The current language builders keep the scalar
-Chart subset.
+`cui_chart_hit_test` for host-managed pointer interaction. The current
+language builders keep the scalar Chart subset.
+
+### Browse a retained chart with the keyboard
+
+Call `cui_bridge_chart_set_datum_navigation_v1(app, chart, 1)` to add a
+Tab stop independently of click and tap capture. The chart keeps its
+image role. A focus outline and readout show the current datum without
+resizing the chart. The semantic description includes the datum label,
+value and position.
+
+- Left and Up go to the previous datum. Right and Down go to the next.
+  Home and End go to the first and last. Navigation follows the input
+  array, clamps at the ends and emits no event.
+- Enter activates on key down. Space activates on release after a focused
+  press. A targeted Core accessibility Activate uses the same datum. In a
+  batch of input, each activation reports the datum reached at that point.
+- Poll the same wide collection category used for click and tap. Check
+  `source` for keyboard or accessibility. Those records carry an event
+  index and an unknown pointer type. They share the pointer value policy
+  and carry their own label copies.
+
+The cursor survives Tab departure and starts from the first datum when the
+model is replaced. Every datum is browsable, including one with no painted
+area. The applied state of the app still belongs to the app. Input requires
+a successfully presented, previously visible chart. Disabling navigation
+removes the Tab stop. The public model setter and ordinary polls keep their
+existing contracts. Native screen-reader traversal and a semantic data
+table remain separate acceptance work.
+[Keyboard and click C dashboard](../bindings/bridge/examples/chart_workspace.c)
 
 ## Frozen source method audit
 

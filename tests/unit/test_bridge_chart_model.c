@@ -276,9 +276,10 @@ static cui_bridge_status poll_datum(cui_bridge_app *app, cui_bridge_collection_n
         NULL, 0, &required_selection, NULL);
 }
 
-static void expect_datum(cui_bridge_app *app, cui_bridge_node chart, const char *expected_label,
-                         double value, uint32_t kind, uint32_t datum_index, uint32_t pointer_type,
-                         uint32_t event_index) {
+static void expect_datum_source(cui_bridge_app *app, cui_bridge_node chart,
+                                const char *expected_label, double value, uint32_t kind,
+                                uint32_t datum_index, uint32_t source, uint32_t pointer_type,
+                                uint32_t event_index) {
     cui_bridge_collection_notification_v1 out;
     char label[129];
     uint32_t required;
@@ -291,10 +292,17 @@ static void expect_datum(cui_bridge_app *app, cui_bridge_node chart, const char 
     cui_bridge_chart_activation_notice_v1 notice = out.notification.payload.chart_activation;
     assert(notice.flags ==
            (CUI_BRIDGE_ACTIVATION_HAS_INDEX_V1 | CUI_BRIDGE_ACTIVATION_HAS_SOURCE_V1));
-    assert(notice.source == CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1 &&
-           notice.pointer_type == pointer_type && notice.event_index == event_index);
+    assert(notice.source == source && notice.pointer_type == pointer_type &&
+           notice.event_index == event_index);
     assert(notice.chart_kind == kind && notice.value == value && notice.datum_index == datum_index);
     assert(!strcmp(label, expected_label) && required == strlen(expected_label) + 1);
+}
+
+static void expect_datum(cui_bridge_app *app, cui_bridge_node chart, const char *label,
+                         double value, uint32_t kind, uint32_t datum_index, uint32_t pointer_type,
+                         uint32_t event_index) {
+    expect_datum_source(app, chart, label, value, kind, datum_index,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, pointer_type, event_index);
 }
 
 static void expect_no_datum(cui_bridge_app *app) {
@@ -391,6 +399,8 @@ static void test_activation_uses_ordered_release_evidence(void) {
     cui_bridge_destroy(app);
 }
 
+static void chart_key(cui_bridge_app *, cui_event_type, cui_key, bool repeat, unsigned modifiers);
+
 static void test_activation_uses_painted_geometry(void) {
     cui_bridge_node chart;
     cui_bridge_app *app = create(&chart);
@@ -437,6 +447,184 @@ static void test_activation_uses_painted_geometry(void) {
     expect_datum(app, chart, "Intake", 12, CUI_BRIDGE_CHART_SANKEY_V1, 0,
                  CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
     expect_no_datum(app);
+
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, chart)->id,
+                                          CUI_ACCESSIBILITY_FOCUS));
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_END, false, 0);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, chart)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum_source(app, chart, "Delivery", 9, CUI_BRIDGE_CHART_SANKEY_V1, 2,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    expect_no_datum(app);
+    cui_bridge_destroy(app);
+}
+
+static void chart_key(cui_bridge_app *app, cui_event_type type, cui_key key, bool repeat,
+                      unsigned modifiers) {
+    assert(cui_queue_event(
+        app->ui, (cui_event){.type = type, .key = key, .repeat = repeat, .modifiers = modifiers}));
+}
+
+static void expect_chart_focus(cui_bridge_app *app, cui_id id, const char *description) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; i++) {
+        const cui_semantic *node = &nodes[i];
+        if (node->id != id)
+            continue;
+        assert(node->role == CUI_ROLE_IMAGE && node->focused && node->details.focusable &&
+               node->details.no_pointer_focus);
+        assert(node->details.description.length == strlen(description) &&
+               !memcmp(node->details.description.data, description, strlen(description)));
+        assert(has_text(description));
+        return;
+    }
+    assert(false);
+}
+
+static void test_chart_datum_navigation(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    cui_bridge_node_record *node = bridge_node(app, chart);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *root = &app->nodes[node->parent];
+    cui_bridge_node button;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){root->own_slot, root->generation},
+                                  CUI_BRIDGE_BUTTON, "after", &button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, button, 1) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "January", .value = 9},
+                                        {.label_utf8 = "February", .value = 18},
+                                        {.label_utf8 = "March", .value = 27}};
+    cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                       .schema_version = 1,
+                                       .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                       .datum_count = 3,
+                                       .data = data};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_id id = node->id;
+    assert(cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 160, 60);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == 0);
+    expect_no_datum(app); /* Navigation and pointer capture are independent. */
+
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_TAB, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, true, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_SPACE, false, 0);
+    chart_key(app, CUI_EVENT_KEY_UP, CUI_KEY_SPACE, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_event_consumed(app->ui, 1) && cui_event_consumed(app->ui, 3));
+    assert(!cui_event_consumed(app->ui, 2) && !cui_event_consumed(app->ui, 5));
+    expect_datum_source(app, chart, "February", 18, CUI_BRIDGE_CHART_LINE_V1, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    expect_datum_source(app, chart, "March", 27, CUI_BRIDGE_CHART_LINE_V1, 2,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 5);
+    expect_chart_focus(app, id, "3/3  March: 27");
+    expect_no_datum(app);
+
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_END, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_RIGHT, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_HOME, false, CUI_MOD_CTRL);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, true, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_chart_focus(app, id, "3/3  March: 27");
+    assert(cui_event_consumed(app->ui, 1) && !cui_event_consumed(app->ui, 2));
+    expect_no_datum(app);
+
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_HOME, false, 0);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_TAB, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(app->ui) == bridge_node(app, button)->id);
+    assert(!has_text("1/3  January: 9"));
+    expect_no_datum(app);
+
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_DOWN, false, 0);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_chart_focus(app, id, "2/3  February: 18");
+    expect_datum_source(app, chart, "February", 18, CUI_BRIDGE_CHART_LINE_V1, 1,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 2);
+    expect_no_datum(app);
+
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_HOME, false, 0);
+    tap(app, chart, CUI_POINTER_MOUSE, 0, 288, 60);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum(app, chart, "March", 27, CUI_BRIDGE_CHART_LINE_V1, 2,
+                 CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    expect_datum_source(app, chart, "January", 9, CUI_BRIDGE_CHART_LINE_V1, 0,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 3);
+    expect_no_datum(app);
+
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    data[0].label_utf8 = "Next model";
+    data[0].value = 12;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_chart_focus(app, id, "1/3  Next model: 12");
+    expect_no_datum(app);
+
+    assert(cui_bridge_set_disabled(app, chart, 1) == CUI_BRIDGE_OK);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    expect_no_datum(app);
+
+    assert(cui_bridge_set_disabled(app, chart, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    render_status = CUI_BRIDGE_CORE_ERROR;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    render_status = CUI_BRIDGE_OK;
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_no_datum(app); /* A failed presentation does not authorize input. */
+
+    model.kind = CUI_BRIDGE_CHART_CANDLESTICK_V1;
+    data[0].open = 3;
+    data[0].high = 7;
+    data[0].low = 2;
+    data[0].close = 6;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum_source(app, chart, "Next model", 6, CUI_BRIDGE_CHART_CANDLESTICK_V1, 0,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 0);
+
+    model.kind = CUI_BRIDGE_CHART_PIE_V1;
+    data[0].value = 0;
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_datum_source(app, chart, "Next model", 0, CUI_BRIDGE_CHART_PIE_V1, 0,
+                        CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1, 0);
+
+    assert(cui_bridge_chart_set_datum_navigation_v1(app, chart, 0) == CUI_BRIDGE_OK);
+    chart_key(app, CUI_EVENT_KEY_DOWN, CUI_KEY_ENTER, false, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    expect_no_datum(app);
     cui_bridge_destroy(app);
 }
 
@@ -445,4 +633,5 @@ int main(void) {
     test_radar_candle_and_sankey();
     test_activation_uses_ordered_release_evidence();
     test_activation_uses_painted_geometry();
+    test_chart_datum_navigation();
 }

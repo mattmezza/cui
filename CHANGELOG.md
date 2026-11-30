@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Chart can opt into keyboard datum browsing. The focused chart
+  shows the current datum. Enter, Space and targeted accessibility activation
+  share the existing typed queue with mouse, pen and touch.
+
 - Retained Notification Body and Actions slots accept Select and Combobox.
   Their lists fit the trigger and let the card Close and surrounding controls
   receive input. The C Reports example assigns a reviewer from the card.

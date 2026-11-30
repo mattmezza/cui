@@ -898,6 +898,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *,
 CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_bridge_app *,
                                                                         cui_bridge_node,
                                                                         uint32_t enabled);
+/* Enable (1) or disable (0) one datum browsing focus stop on a Model V1 Chart.
+ * Arrows move in model order, Home/End jump, and navigation is silent. Enter,
+ * Space and a targeted accessibility Activate publish the current datum via
+ * COLLECTION_CHART_ACTIVATION_V2. Independent of pointer capture. A newly
+ * installed model starts at datum zero. An enabled model must paint before
+ * taking input. Set between steps on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_datum_navigation_v1(cui_bridge_app *,
+                                                                          cui_bridge_node,
+                                                                          uint32_t enabled);
 enum {
     CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 = 1u << 1,
@@ -2076,7 +2085,8 @@ typedef struct {
 } cui_bridge_message_scroll_notice_v1;
 /* Owning Chart ACTIVATE. Text contains the copied datum label. The hit value
  * is the primary value, candle close, or Sankey node throughput. Kind uses
- * CUI_BRIDGE_CHART_*_V1. Index and pointer type refer to the admitted release.
+ * CUI_BRIDGE_CHART_*_V1. Event index identifies the admitted input. Pointer
+ * type is UNKNOWN for keyboard and accessibility activation.
  * Datum index belongs to the dataset at capture, not a later replacement. */
 typedef struct {
     double value;

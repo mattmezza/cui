@@ -120,18 +120,21 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_text_defaults_v1(app, title, 24, 0, 0));
     (void)child(app, title, CUI_BRIDGE_LABEL, "title", "Operations dashboard");
     dashboard view = {.app = app,
-                      .details = child(app, root, CUI_BRIDGE_LABEL, "details",
-                                       "Select a day or delivery stage to see its total.")};
+                      .details =
+                          child(app, root, CUI_BRIDGE_LABEL, "details",
+                                "Click a datum, or Tab to a chart and use the arrows and Enter.")};
     (void)child(app, root, CUI_BRIDGE_LABEL, "sales-label", "Weekly sales");
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
     require(cui_bridge_set_visual_size(app, sales, 420, 170));
     set_sales(app, sales);
     require(cui_bridge_chart_capture_activation_v1(app, sales, 1));
+    require(cui_bridge_chart_set_datum_navigation_v1(app, sales, 1));
     (void)child(app, root, CUI_BRIDGE_LABEL, "pipeline-label", "Delivery pipeline");
     cui_bridge_node pipeline = child(app, root, CUI_BRIDGE_CHART, "pipeline", NULL);
     require(cui_bridge_set_visual_size(app, pipeline, 420, 170));
     set_pipeline(app, pipeline);
     require(cui_bridge_chart_capture_activation_v1(app, pipeline, 1));
+    require(cui_bridge_chart_set_datum_navigation_v1(app, pipeline, 1));
 
     if (font) {
         status = cui_bridge_run(app, show_datum, &view);
@@ -152,6 +155,14 @@ int main(int argc, char **argv) {
         uint32_t required;
         require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
         if (strcmp(label, "Wed: 52"))
+            status = CUI_BRIDGE_INVALID_STATE;
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));
+        require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+        require(cui_bridge_step(app, .016f));
+        require(show_datum(&view));
+        require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
+        if (strcmp(label, "Tue: 57"))
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);

@@ -173,7 +173,8 @@ The browser gallery forwards pixel wheel deltas as precise CUI scroll events for
 Create the Sidebar and its navigation Items normally. Use
 `cui_bridge_sidebar_slot_create_v1` to add one optional Column at each pinned
 edge. The slots use the app's normal node and key ownership and sit outside the
-64 top-level body Items. Author Row, Column, Label, Icon, Avatar and Button descendants.
+64 top-level body Items. Author Row, Column, Label, Icon, Avatar, Button or Menu
+descendants. Menu Items are leaves and belong to their Menu.
 
 ```c
 cui_bridge_node footer, account;
@@ -201,6 +202,40 @@ the pair for the active mode is submitted. The other pair keeps its handles
 while its controls leave pointer, keyboard and accessibility traversal.
 Use an expand Button outside the rail to offer the same control in both modes.
 Removing a slot removes its descendants.
+
+### Open account actions from the footer
+
+Create a retained Menu below the footer and add a direct Item per action.
+Use distinct keys if you also create a compact Menu. A footer popup prefers
+to open above the trigger and a header popup prefers below. CUI fits either
+popup inside the window. Wheel input outside the open popup can still scroll
+the Sidebar body. Press the trigger again to close its popup or press another
+control to move focus there.
+
+```c
+cui_bridge_node menu, settings;
+cui_bridge_status status = cui_bridge_node_create(
+    app, footer, CUI_BRIDGE_MENU, "account-menu", &menu);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, menu, "Alex Morgan");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, menu, CUI_BRIDGE_ITEM,
+                                    "account-settings", &settings);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, settings, "Account settings");
+```
+
+After step, read the Menu's ordinary Change and match its copied
+`selected` handle from `cui_bridge_poll_event_ex`. To read the same record
+with input evidence, request `CUI_BRIDGE_VALUE_MENU_COMMAND_V1` and use
+`payload.menu_command.command`. Opening, Escape and losing a pinned slot
+do not queue a command. Selection and Escape return focus to the trigger.
+Collapsing the rail retires the expanded popup and leaves the Menu and its
+last confirmed Item available for reuse when the rail expands. Menu commands
+do not change the current Sidebar route. Disable the slot or the Sidebar to
+disable its Menu.
+
+### Add route artwork
 
 Add one decorative Icon as a direct child of each body Item. That child can
 use an embedded catalog name or an owned SVG from
@@ -260,7 +295,8 @@ focus change. See [native Sidebar coverage](NATIVE_ACCESSIBILITY.md#sidebar-acti
 for adapter limitations and remaining screen-reader checks.
 
 The [Harbor Workspace example](../bindings/bridge/examples/sidebar_workspace.c)
-opens Activity under Projects and the account view from either footer. Its Sidebar
+opens Activity under Projects. Both footer menus expose Account settings and
+toggle the sample's local sign-in state. Its Sidebar
 uses an [idle-hiding scrollbar](SCROLLBAR_APPEARANCE.md#set-a-style-on-one-retained-c-viewport). Use a C11
 compiler, CMake and Ninja. Native mode also needs SDL 3 with the CUI text
 backend and a font file. Follow the [native setup guide](NATIVE_APP_STARTER.md)

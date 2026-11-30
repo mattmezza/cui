@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained Sidebar headers and footers can contain Menus. The C workspace
+  example pins account settings and demo sign-in actions in both rail modes.
+
 - Growing Command palettes stop requesting redraws when sibling panes collapse
   them. Custom row measurements receive zero available width when squeezed
   beyond the list insets, and reflow when the space returns.

@@ -345,7 +345,9 @@ compact regions with `cui_bridge_sidebar_slot_create_v1`. Put one decorative
 Icon child in each Item and set the Item text for its accessible name. Nest
 Items for expandable branches and use the same selected-item API for all
 descendants. Carets queue disclosure changes and pinned Buttons keep ordinary
-Click records. The language builders expose flat Items.
+Click records. A pinned Menu owns its action Items and queues the usual
+Menu Change independently of Sidebar selection. The language builders expose
+flat Sidebar Items and standalone Menus.
 For multiple visible Carousel slides, use `cui_carousel_with_basis` and pass
 one fraction per slide. In the retained C bridge, set the fraction on each
 Carousel Item with `cui_bridge_set_carousel_slide_basis_v1`. In the language
@@ -1476,8 +1478,9 @@ Pass a `scrollbar_style` to configure the lane. In retained C, check
 `docs/SCROLLBAR_APPEARANCE.md` for supported kinds. See `docs/SIDEBAR.md` for scroll,
 focus and virtualization behavior. In retained C, create pinned Columns with
 `cui_bridge_sidebar_slot_create_v1` and fill them with ordinary children. Match
-Button Click records after stepping to handle workspace or account actions.
-Icon collapse omits the slots and retains their handles. See the
+Button Click or Menu Change records after stepping to handle account actions.
+Footer Menus prefer to open upward. Switching rail modes retains pinned node
+handles and closes omitted popups. See the
 `bindings/bridge/examples/sidebar_workspace.c` workspace and its build commands
 in `docs/SIDEBAR.md`. For the verified Linux AT-SPI actions and limits of the
 pinned adapter, see `docs/NATIVE_ACCESSIBILITY.md#sidebar-actions`.

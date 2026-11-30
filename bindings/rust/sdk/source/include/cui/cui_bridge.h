@@ -755,11 +755,14 @@ enum {
     CUI_BRIDGE_SIDEBAR_COMPACT_FOOTER_V1 = 4
 };
 /* Create one pinned Column per role in an existing Sidebar. Add Row, Column,
- * Label, Icon, Avatar or Button descendants. Slots have their own handles and
+ * Label, Icon, Avatar, Button or Menu descendants. A Menu owns direct Item
+ * leaves and emits its ordinary Change when one is confirmed. Footers prefer
+ * to open the Menu upward. An omitted slot closes its popup.
+ * Slots have their own handles and
  * do not count toward the 64 top-level Items. Icon collapse uses the compact
  * roles. Empty and inactive slots are omitted and keep their live handles.
  * Buttons emit ordinary Click records independently of the selected Item.
- * Disabling the Sidebar or slot disables its Buttons.
+ * Disabling the Sidebar or slot disables its Buttons and Menus.
  *
  * Sidebar Items accept child Items and one decorative Icon via node_create.
  * A Sidebar supports 64 Items per sibling list and up to 32 Item levels within

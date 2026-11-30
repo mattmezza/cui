@@ -16,11 +16,12 @@ own the same Menu used elsewhere in a retained app.
 
 Prefer above the trigger in either Footer and below it in either Header.
 Use the existing viewport clamping and side fallback. The popup uses the
-ordinary portal, so it can overlay the scrolling body. Its anchor is the
-pinned trigger. Body scrolling preserves the trigger and does not dismiss
-the Menu. An item or Escape closes it through the existing reducer and
-returns focus to the mounted trigger. Disable and omission retire the
-popup using the existing bridge rules for bounded choices. An inactive
+ordinary portal in nonmodal mode, so it can overlay the scrolling body
+while wheel input outside it still reaches that body. Its anchor is the
+pinned trigger. An item or Escape closes it through the existing reducer and
+returns focus to the mounted trigger. The trigger itself can toggle the popup.
+An outside press closes it and keeps the pointer's focus target. Disable and
+omission retire the popup using the existing bridge rules for bounded choices. An inactive
 slot keeps its handles and last confirmed Item, and its Menu opens only
 on fresh activation when mounted again. Disabling, omitting or removing
 the region never confirms an option.

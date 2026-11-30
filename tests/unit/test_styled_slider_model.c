@@ -262,6 +262,123 @@ static void transport(void) {
     assert(cui_last_error(m->ui) == CUI_ERROR_LIFECYCLE);
     destroy(m);
 }
+typedef struct {
+    machine *m;
+    cui_background working, replacement;
+} palette_fixture;
+
+static void accept_and_recolor(void *user, const cui_slider_model_request_v1 *event) {
+    palette_fixture *fixture = user;
+    request(fixture->m, event);
+    if (event->phase == CUI_SLIDER_MODEL_UPDATE)
+        fixture->working = fixture->replacement;
+}
+
+static cui_draw_list_v2 palette_frame(palette_fixture *fixture,
+                                      const cui_styled_slider_backgrounds *backgrounds,
+                                      unsigned rejected[CUI_SLIDER_BACKGROUND_COUNT],
+                                      bool enabled) {
+    machine *m = fixture->m;
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support(),
+                                        .required_features =
+                                            enabled ? CUI_DRAW_V2_FEATURE_BACKGROUNDS : 0};
+    assert(cui_begin_frame_v2(m->ui, 400, 300, .016f, &frame));
+    cui_begin_box(
+        m->ui, 900,
+        (cui_box){.width = m->length, .height = 24, .fixed_width = true, .fixed_height = true});
+    okay(cui_styled_slider_model_events_v2(
+        m->ui, 100, m->value, &m->model, &m->options, &m->motion, &m->style,
+        (cui_slider_model_handler_v1){accept_and_recolor, fixture}, backgrounds, rejected));
+    cui_end_box(m->ui);
+    cui_draw_list_v2 list;
+    assert(cui_end_frame_v2(m->ui, &list));
+    return list;
+}
+
+static const cui_background *background_at(machine *m, const cui_draw_list_v2 *list, cui_id id) {
+    cui_rect box = cui_bounds(m->ui, id);
+    for (size_t i = 0; i < list->count; ++i)
+        if (list->commands[i].kind == CUI_DRAW_V2_BACKGROUND) {
+            const cui_background_draw_v2 *b = &list->commands[i].payload.background;
+            if (box.x == b->bounds.x && box.y == b->bounds.y && box.w == b->bounds.w &&
+                box.h == b->bounds.h)
+                return &b->brush;
+        }
+    return NULL;
+}
+
+static void state_backgrounds(void) {
+    machine *m = create();
+    m->accept = true;
+    m->style.flags = CUI_STYLED_SLIDER_REDUCED_MOTION;
+    palette_fixture fixture = {.m = m};
+    cui_background track, focus, pressed, disabled;
+    assert(cui_background_make_solid((cui_background_color){.25f, .25f, .25f, 1}, &track));
+    assert(cui_background_make_solid((cui_background_color){.5f, 0, 0, 1}, &focus));
+    assert(cui_background_make_solid((cui_background_color){0, .5f, 0, 1}, &pressed));
+    assert(cui_background_make_solid((cui_background_color){0, 0, 0, 0}, &disabled));
+    assert(cui_background_make_solid((cui_background_color){0, 0, 1, 1}, &fixture.replacement));
+    assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                      (cui_background_stop){{1, 0, 0, 1}, 0},
+                                      (cui_background_stop){{0, 1, 0, 1}, 1}, &fixture.working));
+    cui_background invalid = {.kind = (cui_background_kind)99};
+    const cui_styled_slider_backgrounds backgrounds = {
+        .parts = {[CUI_SLIDER_BACKGROUND_TRACK] = {.normal = &track, .disabled = &disabled},
+                  [CUI_SLIDER_BACKGROUND_FILL] = {.normal = &fixture.working, .selected = &track},
+                  [CUI_SLIDER_BACKGROUND_START_THUMB] = {.hovered = &pressed, .pressed = &focus},
+                  [CUI_SLIDER_BACKGROUND_END_THUMB] = {.focused = &focus, .normal = &invalid}}};
+    unsigned rejected[CUI_SLIDER_BACKGROUND_COUNT];
+    const cui_id track_id = part(CUI_SLIDER_MODEL_TRACK), fill_id = part(CUI_SLIDER_MODEL_FILL);
+    const cui_id start_surface = decor(CUI_SLIDER_MODEL_START, CUI_STYLED_SLIDER_SURFACE);
+    const cui_id end_surface = decor(CUI_SLIDER_MODEL_END, CUI_STYLED_SLIDER_SURFACE);
+    cui_draw_list_v2 list = palette_frame(&fixture, &backgrounds, rejected, true);
+    assert(rejected[CUI_SLIDER_BACKGROUND_FILL] == 1u << CUI_STATE_BACKGROUND_SELECTED);
+    assert(rejected[CUI_SLIDER_BACKGROUND_END_THUMB] == 1u << CUI_STATE_BACKGROUND_NORMAL);
+    const cui_background *brush = background_at(m, &list, fill_id);
+    assert(brush && brush->kind == CUI_BACKGROUND_LINEAR);
+    assert(!background_at(m, &list, start_surface) && !background_at(m, &list, end_surface));
+
+    over(m, CUI_SLIDER_MODEL_START);
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    brush = background_at(m, &list, start_surface);
+    assert(brush && brush->solid.g == .5f && !background_at(m, &list, end_surface));
+    cui_rect start = cui_bounds(m->ui, start_surface);
+    pointer(m, CUI_EVENT_POINTER_DOWN, start.x + start.w * .5f, start.y + start.h * .5f, false);
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    brush = background_at(m, &list, start_surface);
+    assert(brush && brush->solid.r == .5f);
+    brush = background_at(m, &list, fill_id);
+    assert(brush && brush->kind == CUI_BACKGROUND_LINEAR);
+    assert(fixture.working.kind == CUI_BACKGROUND_SOLID && m->count == 2);
+    assert(m->requests[0].phase == CUI_SLIDER_MODEL_BEGIN &&
+           m->requests[1].phase == CUI_SLIDER_MODEL_UPDATE);
+
+    pointer(m, CUI_EVENT_POINTER_UP, start.x + start.w * .5f, start.y + start.h * .5f, false);
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    brush = background_at(m, &list, fill_id);
+    assert(brush && brush->kind == CUI_BACKGROUND_SOLID && brush->solid.b == 1);
+    assert(m->count == 4 && m->requests[3].phase == CUI_SLIDER_MODEL_COMMIT);
+
+    cui_focus(m->ui, part(CUI_SLIDER_MODEL_END_THUMB));
+    key(m, CUI_KEY_LEFT);
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    brush = background_at(m, &list, end_surface);
+    assert(brush && brush->solid.r == .5f && m->value.end == .625 && m->count == 7);
+    m->style.flags |= CUI_STYLED_SLIDER_HIDE_FOCUS;
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    assert(!background_at(m, &list, end_surface));
+
+    m->options.flags |= CUI_SLIDER_MODEL_DISABLED_BIT;
+    list = palette_frame(&fixture, &backgrounds, rejected, true);
+    brush = background_at(m, &list, track_id);
+    assert(brush && brush->solid.a == 0);
+    assert(!background_at(m, &list, fill_id) && cui_bounds(m->ui, start_surface).w == 0);
+    list = palette_frame(&fixture, &backgrounds, rejected, false);
+    assert(!background_at(m, &list, track_id) && !rejected[CUI_SLIDER_BACKGROUND_FILL]);
+    destroy(m);
+}
+
 static void modes_and_modal(void) {
     machine *m = create();
     m->style.flags = CUI_STYLED_SLIDER_REDUCED_MOTION;
@@ -440,6 +557,7 @@ int main(void) {
     invalid_records();
     color_quantization();
     transport();
+    state_backgrounds();
     modes_and_modal();
     interaction();
     suppression();

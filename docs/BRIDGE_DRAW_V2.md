@@ -202,6 +202,33 @@ setters are available in retained C. The language builders use the ordinary
 indicator fills.
 [Immediate C example](RADIO_GROUP.md#style-the-indicators-by-state)
 
+## Style retained Sliders
+
+Set a phase for any of the typed Slider's `TRACK`, `FILL`, `START_THUMB`
+and `END_THUMB` parts with `cui_bridge_slider_set_background_v1`. Create
+the control with `cui_bridge_slider_model_create_v1`. Thumb paint goes on
+the inner surfaces. The setter copies the brush and `NULL` clears one
+phase. Setting paint leaves pending requests and acceptance receipts intact.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+cui_bridge_status style_delivery_slider(cui_bridge_app *app, cui_bridge_node slider) {
+    cui_background accent;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.04f, 0.48f, 0.83f, 1}, 0},
+            (cui_background_stop){{0.64f, 0.12f, 0.84f, 1}, 1}, &accent))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return cui_bridge_slider_set_background_v1(
+        app, slider, CUI_BRIDGE_SLIDER_FILL, CUI_STATE_BACKGROUND_NORMAL, &accent);
+}
+```
+
+Use the existing versioned request API to poll and accept values after
+stepping the app. The setter is retained C only.
+[Immediate C example](STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state)
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

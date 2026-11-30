@@ -12,8 +12,8 @@ extern "C" {
  * reducer state/handler and external acceptance use the existing Base contract.
  * Exact version1/sizeof, reserved=0, known tags/masks. style.flags must be0;
  * actual drag/disabled policy derives it. See docs/STYLED_SLIDER_MODEL.md.
- * No current adapter supports V2 backgrounds; a copied host declaration is a
- * caller contract, never proof of real rendering or physical AT support. */
+ * V2 requires support from the initialized renderer and an admitted frame.
+ * A copied declaration alone does not establish rendering or native AT support. */
 typedef enum {
     CUI_STYLED_SLIDER_SOLID_V1 = 0,
     CUI_STYLED_SLIDER_BACKGROUND_V2 = 1
@@ -64,6 +64,30 @@ cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v1(
     cui_context *, cui_id owner, cui_slider_model_value_v1 confirmed, cui_slider_model_state_v1 *,
     const cui_slider_model_options_v1 *, cui_styled_slider_model_state_v1 *,
     const cui_styled_slider_model_options_v1 *, cui_slider_model_handler_v1);
+
+enum {
+    CUI_SLIDER_BACKGROUND_TRACK,
+    CUI_SLIDER_BACKGROUND_FILL,
+    CUI_SLIDER_BACKGROUND_START_THUMB,
+    CUI_SLIDER_BACKGROUND_END_THUMB,
+    CUI_SLIDER_BACKGROUND_COUNT
+};
+typedef struct {
+    cui_state_backgrounds parts[CUI_SLIDER_BACKGROUND_COUNT];
+} cui_styled_slider_backgrounds;
+
+/* Copy optional palettes before reduction and callbacks. They apply only when
+ * the frame enables Draw V2 backgrounds and never change the input policy.
+ * Thumb palettes replace the inner visible surface. Single omits START_THUMB
+ * and disabled sliders retain their existing omitted thumbs. Track and fill
+ * share slider-wide hover, admitted drag and visible focus. Each thumb follows
+ * its own interaction. SELECTED has no Slider meaning. It and invalid brushes
+ * set their phase bit in the optional per-part output. V1 ignores the palettes. */
+cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v2(
+    cui_context *, cui_id owner, cui_slider_model_value_v1 confirmed, cui_slider_model_state_v1 *,
+    const cui_slider_model_options_v1 *, cui_styled_slider_model_state_v1 *,
+    const cui_styled_slider_model_options_v1 *, cui_slider_model_handler_v1,
+    const cui_styled_slider_backgrounds *, unsigned rejected_phases[CUI_SLIDER_BACKGROUND_COUNT]);
 
 /* Options constructor snapshots theme palette/full-radius/spring; horizontal
  * parent fill, vertical fixed120, SOLID_V1. Pure/atomic, no borrowed lifetime.

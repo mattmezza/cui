@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 // Complete callback + initialization + composition; no borrowed request retained.
-export function sliderUsage(kind=0,vertical=0,reverse=0,logarithmic=0,accept=1,disabled=false,shadows=false) {
+export function sliderUsage(kind=0,vertical=0,reverse=0,logarithmic=0,accept=1,disabled=false,shadows=false,gradient=false) {
  return `#include "cui/cui_styled_slider_model.h"
 #include <math.h>
 
@@ -34,10 +34,10 @@ bool slider_initialize(slider_application *app) {
         cui_styled_slider_model_state_init_v1(sizeof app->presentation, &app->presentation);
 }
 
-/* Call inside an admitted ordinary frame. Render after end_frame, then wait
+${gradient?`/* Begin a frame with Draw V2 backgrounds and renderer support before composing.
+ * Render the matching Draw V2 list and schedule the reported Core clock deadline. */`:`/* Call inside an admitted ordinary frame. Render after end_frame, then wait
  * until next_wake_seconds in absolute cui_frame_time units (zero means idle).
- * Changing mode/domain should explicitly synchronize the owned value/state.
- * This V1 example rejects actual visible gradient paint; no V2 host is claimed. */
+ * Changing mode/domain should explicitly synchronize the owned value/state. */`}
 bool slider_compose(cui_context *ui, const cui_theme *theme, slider_application *app,
                     float width, bool reduced_motion) {
     cui_styled_slider_model_options_v1 paint;
@@ -52,14 +52,27 @@ bool slider_compose(cui_context *ui, const cui_theme *theme, slider_application 
         .domain = {${logarithmic?1:0}, 100, 1, ${logarithmic?'CUI_SLIDER_MODEL_LOGARITHMIC':'CUI_SLIDER_MODEL_LINEAR'}, 0},
         .name = cui_string("Selection"), .start_name = cui_string("Selection start"),
         .end_name = cui_string("Selection end")};
-    cui_id owner = cui_id_from(ui, "controlled-slider");
+${gradient?`    cui_background track, fill, start, end;
+    if (!cui_background_make_solid((cui_background_color){.10f, .13f, .25f, 1}, &track) ||
+        !cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, ${vertical?0:90},
+            (cui_background_stop){{.04f, .48f, .83f, 1}, 0},
+            (cui_background_stop){{.64f, .12f, .84f, 1}, 1}, &fill) ||
+        !cui_background_make_solid((cui_background_color){.30f, .79f, .97f, 1}, &start) ||
+        !cui_background_make_solid((cui_background_color){.80f, .48f, .98f, 1}, &end))
+        return false;
+    const cui_styled_slider_backgrounds backgrounds = {
+        .parts = {[CUI_SLIDER_BACKGROUND_TRACK] = {.normal = &track},
+                  [CUI_SLIDER_BACKGROUND_FILL] = {.normal = &fill, .focused = &fill},
+                  [CUI_SLIDER_BACKGROUND_START_THUMB] = {.normal = &start},
+                  [CUI_SLIDER_BACKGROUND_END_THUMB] = {.normal = &end}}};
+`:''}    cui_id owner = cui_id_from(ui, "controlled-slider");
     cui_begin_box(ui, cui_id_from(ui, "slider-area"),
         (cui_box){.width = ${vertical?'48':'fmaxf(1, width)'}, .height = ${vertical?'180':'40'},
                   .fixed_width = true, .fixed_height = true});
     (void)width;
-    cui_styled_slider_model_result_v1 result = cui_styled_slider_model_events_v1(
+    cui_styled_slider_model_result_v1 result = cui_styled_slider_model_events_v${gradient?2:1}(
         ui, owner, app->confirmed, &app->model, &options, &app->presentation, &paint,
-        (cui_slider_model_handler_v1){slider_request, app});
+        (cui_slider_model_handler_v1){slider_request, app}${gradient?', &backgrounds, NULL':''});
 ${shadows?`    if (result.render_status == CUI_STYLED_SLIDER_RENDER_OK &&
         !(options.flags & CUI_SLIDER_MODEL_DISABLED_BIT)) {
         cui_slider_style_plan_v1 plan;

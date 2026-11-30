@@ -1419,6 +1419,9 @@ static void bridge_apply_shadows(cui_bridge_app *app, cui_bridge_node_record *no
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 
+static cui_state_backgrounds bridge_state_backgrounds(const cui_state_background_snapshot *shared,
+                                                      const cui_state_background_snapshot *local);
+
 // clang-format off: same-TU owner helper is defined by Slider first.
 #include "cui_bridge_slider_internal.h"
 #include "cui_bridge_time_internal.h"
@@ -9110,7 +9113,11 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
                                                      cui_bridge_node_record *node, uint32_t part,
                                                      uint32_t phase,
                                                      const cui_background *background) {
-    const size_t count = node->kind == CUI_BRIDGE_SWITCH ? 2 : 1;
+    size_t count = 1;
+    if (node->kind == CUI_BRIDGE_SWITCH)
+        count = 2;
+    else if (node->kind == CUI_BRIDGE_SLIDER_MODEL)
+        count = CUI_SLIDER_BACKGROUND_COUNT;
     if (part >= count || phase >= BRIDGE_BUTTON_PAINT_PHASE_COUNT)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_state_background_snapshot *snapshot = node->state_backgrounds;
@@ -9156,7 +9163,10 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
         if (!snapshot || !(snapshot[part].present & bit))
             return CUI_BRIDGE_OK;
         snapshot[part].present &= ~bit;
-        if (!snapshot[0].present && (count == 1 || !snapshot[1].present)) {
+        unsigned present = 0;
+        for (size_t i = 0; i < count; ++i)
+            present |= snapshot[i].present;
+        if (!present) {
             free(snapshot);
             node->state_backgrounds = NULL;
         }
@@ -9229,6 +9239,20 @@ cui_bridge_status cui_bridge_radio_group_set_background_v1(cui_bridge_app *app,
     if (node->kind != CUI_BRIDGE_RADIO_GROUP)
         return CUI_BRIDGE_INVALID_STATE;
     return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t part, uint32_t phase,
+                                                      const cui_background *background) {
+    bridge_slider_owned *slider;
+    cui_bridge_status status = bridge_slider_get(app, handle, &slider);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (part < CUI_BRIDGE_SLIDER_TRACK || part > CUI_BRIDGE_SLIDER_END_THUMB ||
+        phase == CUI_STATE_BACKGROUND_SELECTED)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_set_state_background(app, &app->nodes[slider->slot],
+                                       part - CUI_BRIDGE_SLIDER_TRACK, phase, background);
 }
 
 static cui_state_backgrounds bridge_state_backgrounds(const cui_state_background_snapshot *shared,

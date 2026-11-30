@@ -481,6 +481,11 @@ takes a palette per item and a reusable caller-owned workspace. Retained C
 copies a shared phase with `cui_bridge_radio_group_set_background_v1` and an
 option phase with `cui_bridge_radio_set_background_v1`. Foreign builders omit
 these setters. See `docs/RADIO_GROUP.md#style-the-indicators-by-state`.
+Use `cui_styled_slider_model_events_v2` to set Draw V2 palettes for a typed
+Slider's track, fill and individual thumb surfaces. Retained C copies each
+part and phase with `cui_bridge_slider_set_background_v1`. The current value
+request and acceptance contracts stay in force. See
+`docs/STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

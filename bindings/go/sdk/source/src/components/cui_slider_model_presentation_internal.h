@@ -2,6 +2,7 @@
 #ifndef CUI_SLIDER_MODEL_PRESENTATION_INTERNAL_H
 #define CUI_SLIDER_MODEL_PRESENTATION_INTERNAL_H
 #include "../base/cui_base_slider_model_internal.h"
+#include "cui/cui_draw_v2.h"
 #include "cui/cui_slider_style.h"
 /* Geometry seam only; caller validates/snapshots a resolver plan and appearance
  * before reduction. No renderer conversion/support is implied. Decoration is
@@ -14,6 +15,7 @@ typedef void (*cui_slider_source_decoration_internal)(cui_context *, cui_id, uin
 typedef struct {
     cui_slider_style_plan_v1 plan;
     cui_box track, fill, outer;
+    const cui_background *track_background, *fill_background;
     cui_slider_source_decoration_internal decorate;
     void *user;
 } cui_slider_source_presentation_internal;
@@ -88,6 +90,8 @@ static inline void cui_slider_source_compose_internal(cui_context *ui, const cui
     bar.fixed_width = vertical;
     bar.fixed_height = !vertical;
     cui_begin_box(ui, ids[CUI_SLIDER_MODEL_TRACK], bar);
+    if (p->track_background)
+        (void)cui_set_background(ui, p->track_background);
     cui_begin_box(ui, 0,
                   (cui_box){.row = !vertical,
                             .width = vertical ? track : -1,
@@ -109,7 +113,10 @@ static inline void cui_slider_source_compose_internal(cui_context *ui, const cui
     fill.height_percent = vertical;
     fill.fixed_width = vertical;
     fill.fixed_height = !vertical;
-    cui_slider_source_box(ui, ids[CUI_SLIDER_MODEL_FILL], fill);
+    cui_begin_box(ui, ids[CUI_SLIDER_MODEL_FILL], fill);
+    if (p->fill_background)
+        (void)cui_set_background(ui, p->fill_background);
+    cui_end_box(ui);
     cui_end_box(ui);
     bool disabled = (o->flags & CUI_SLIDER_MODEL_DISABLED_BIT) != 0;
     if (range)

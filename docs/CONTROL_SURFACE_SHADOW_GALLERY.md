@@ -24,8 +24,11 @@ sets a different selected fill for each group option and also works with the
 controlled standalone Radio. Use the arrow keys to move the selected fill
 between group options. [Radio fill example](RADIO_GROUP.md#style-the-indicators-by-state)
 Switch uses the public track/thumb
-IDs; thumb DROP remains clipped by the track. Slider uses its public legacy
-track ID and an INSET layer; it does not acquire a named thumb or fill. Indicator
+IDs; thumb DROP remains clipped by the track. Slider places an INSET layer on
+its track. **Gradient fills** uses the typed Slider's separate part palettes.
+Choose Range to see both independently styled thumbs.
+[Slider fill example](STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state)
+Indicator
 radii follow current size/design metrics and actual shape; shadow radii are
 clamped by Core to the current caster bounds. Identity is not a presence check:
 submit first, then check the current-frame setter before end_frame.

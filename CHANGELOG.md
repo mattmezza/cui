@@ -11,6 +11,8 @@
 - Radio and RadioGroup support Draw V2 indicator fills in immediate and retained
   C. A retained group can share a palette with per-option overrides. The WASM
   gallery demonstrates grouped and controlled standalone Radio.
+- Typed Slider supports Draw V2 state fills on the track, fill and both thumb
+  surfaces in immediate and retained C. The WASM gallery demonstrates both axes.
 
 ## 0.1.0-alpha.21
 

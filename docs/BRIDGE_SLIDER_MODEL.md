@@ -85,9 +85,9 @@ Part bounds report actual completed geometry, not ID-derived presence; absent
 parts return EMPTY unchanged. Thumb bounds describe the outer rem-sized
 interaction/layout box, not the inner `rem-2` surface or outward rings. Disabled
 thumb paint is omitted, while disabled track/fill bounds remain available.
-Neither observation certifies renderer/native AT
-success. The current bridge uses V1 solid presentation; no V2 gradient adapter,
-typed-part shadow authoring or native numeric AT delivery is added.
+These observations describe composition and scheduling. Retained C can set
+copied part fills in Draw V2 frames. These setters leave issued receipts and
+event ordering intact. [Part styling](BRIDGE_DRAW_V2.md#style-retained-sliders)
 
 ## Target policy
 

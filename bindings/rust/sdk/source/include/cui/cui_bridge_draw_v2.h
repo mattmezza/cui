@@ -72,6 +72,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_radio_group_set_background_v1(cui_br
                                                                           cui_bridge_node group,
                                                                           uint32_t phase,
                                                                           const cui_background *);
+/* Copy a phase for a typed Slider's TRACK, FILL, START_THUMB or END_THUMB.
+ * The part uses CUI_BRIDGE_SLIDER_* from cui_bridge.h. Thumb paint targets the
+ * inner surface. NULL clears a phase. ROOT and SELECTED are invalid here.
+ * Call on the owner thread between steps. V1 frames use the ordinary style.
+ * Styling leaves the controlled request queue and issued receipts unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_app *,
+                                                                     cui_bridge_node slider,
+                                                                     uint32_t part, uint32_t phase,
+                                                                     const cui_background *);
 #ifdef __cplusplus
 }
 #endif

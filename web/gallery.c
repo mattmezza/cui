@@ -4665,7 +4665,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
     bool background_frame =
-        ((story >= 0 && story <= 2) || story == 4) && gallery_backgrounds_enabled;
+        ((story >= 0 && story <= 2) || story == 4 || story == 5) && gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
@@ -6067,10 +6067,30 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                 .height = typed_slider.vertical ? 180 : 40,
                                 .fixed_width = true,
                                 .fixed_height = true});
-        cui_styled_slider_model_result_v1 result = cui_styled_slider_model_events_v1(
-            ui, owner, typed_slider.confirmed, &typed_slider.model, &options,
-            &typed_slider.presentation, &paint,
-            (cui_slider_model_handler_v1){gallery_slider_request, NULL});
+        cui_slider_model_handler_v1 handler = {gallery_slider_request, NULL};
+        cui_styled_slider_model_result_v1 result;
+        if (background_frame) {
+            cui_background track, fill, start, end;
+            (void)cui_background_make_solid((cui_background_color){.10f, .13f, .25f, 1}, &track);
+            (void)cui_background_make_linear(
+                CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, typed_slider.vertical ? 0 : 90,
+                (cui_background_stop){{.04f, .48f, .83f, 1}, 0},
+                (cui_background_stop){{.64f, .12f, .84f, 1}, 1}, &fill);
+            (void)cui_background_make_solid((cui_background_color){.30f, .79f, .97f, 1}, &start);
+            (void)cui_background_make_solid((cui_background_color){.80f, .48f, .98f, 1}, &end);
+            const cui_styled_slider_backgrounds backgrounds = {
+                .parts = {[CUI_SLIDER_BACKGROUND_TRACK] = {.normal = &track},
+                          [CUI_SLIDER_BACKGROUND_FILL] = {.normal = &fill, .focused = &fill},
+                          [CUI_SLIDER_BACKGROUND_START_THUMB] = {.normal = &start},
+                          [CUI_SLIDER_BACKGROUND_END_THUMB] = {.normal = &end}}};
+            result = cui_styled_slider_model_events_v2(
+                ui, owner, typed_slider.confirmed, &typed_slider.model, &options,
+                &typed_slider.presentation, &paint, handler, &backgrounds, NULL);
+        } else {
+            result = cui_styled_slider_model_events_v1(ui, owner, typed_slider.confirmed,
+                                                       &typed_slider.model, &options,
+                                                       &typed_slider.presentation, &paint, handler);
+        }
         typed_slider.render_status = result.render_status;
         typed_slider.wake = result.next_wake_seconds;
         if (control_surface_shadows && !disabled &&

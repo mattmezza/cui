@@ -4,9 +4,10 @@ Development source only: these APIs were added after v0.1.0-alpha.3 and are
 absent from its published packages. Use matching headers and implementation.
 
 `include/cui/cui_slider_palette.h` supplies context-free C values. It does not
-change existing Slider rendering, input, state, semantics or theme ABI. There is
-no presenter setter, brush sampler, renderer transport or Python/JS/TS/Go/Rust
-builder authoring in this slice. Disabled/theme presentation remains incomplete.
+change existing Slider rendering, input, state, semantics or theme ABI. Use it as a
+pure value API for inspecting and copying palettes. To paint with a palette,
+assign it to `style.palette` on the [typed Styled Slider options](STYLED_SLIDER_MODEL.md).
+A gradient thumb requires Draw V2 backgrounds.
 
 ```c
 #include <cui/cui_slider_palette.h>

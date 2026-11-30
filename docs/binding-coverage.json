@@ -878,7 +878,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange."
+        "Retained C and all five bindings support typed scalar polling. Python, JavaScript, TypeScript and Rust support on_scalar_change. Go supports OnScalarChange.",
+        "Typed Slider Draw V2 track, fill and thumb state fills are available in immediate and retained C. The language builders omit these setters."
       ]
     },
     {

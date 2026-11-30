@@ -115,12 +115,55 @@ BACKGROUND_V2 requires a copied declaration from an actual initialized consumer
 queried before begin and a matching feature-admitted Core V2 frame. The facade
 checks known size/ABI/output/features/budgets, then uses the checked Core setter
 inside each inner surface. It cannot inspect remaining frame capacity or verify
-a host's claim through a fictional Core capability query. Current software/SDL/
-GPU/Sokol/Canvas adapters do not support this transport; tests with fabricated
-support prove Core transport only. A lying host or later capacity/layout/renderer
+a host's claim through a Core capability query. Query an initialized
+[Draw V2 renderer](BRIDGE_DRAW_V2.md). Software, SDL_Renderer and the WASM
+gallery support backgrounds. A later capacity, layout or renderer
 failure can occur after callbacks: no already delivered request/input/owner effect
 is rolled back. CORE_FAILURE returns no wake and does not publish staged motion;
 a later end failure cannot roll back earlier state. Rebuild from a healthy frame.
+
+## Style the track, fill and thumbs by state
+
+In a frame that enables Draw V2 backgrounds, call
+`cui_styled_slider_model_events_v2` with a `cui_styled_slider_backgrounds`
+record. Each part can use the shared normal, hovered, pressed, focused or
+disabled phase. Use the ordinary theme options for geometry and ring paint.
+
+```c
+#include <cui/cui_styled_slider_model.h>
+
+cui_styled_slider_model_result_v1 draw_delivery_range(
+    cui_context *ui, cui_id id, cui_slider_model_value_v1 value,
+    cui_slider_model_state_v1 *model, const cui_slider_model_options_v1 *options,
+    cui_styled_slider_model_state_v1 *motion,
+    const cui_styled_slider_model_options_v1 *style, cui_slider_model_handler_v1 handler) {
+    const cui_background fill = {
+        .kind = CUI_BACKGROUND_LINEAR,
+        .model = CUI_BACKGROUND_CSS,
+        .space = CUI_BACKGROUND_SRGB,
+        .angle_degrees = 90,
+        .stops = {{{0.04f, 0.48f, 0.83f, 1}, 0}, {{0.64f, 0.12f, 0.84f, 1}, 1}}};
+    const cui_styled_slider_backgrounds backgrounds = {
+        .parts = {[CUI_SLIDER_BACKGROUND_FILL] = {.normal = &fill}}};
+    return cui_styled_slider_model_events_v2(
+        ui, id, value, model, options, motion, style, handler, &backgrounds, NULL);
+}
+```
+
+Track and fill share the Slider's hover, active drag and visible thumb focus.
+A thumb uses its own hover and focus, and its pressed phase applies during its
+own drag. When authored, visible focus takes precedence over pressed and hover.
+The normal phase is the fallback for eligible controls. Disabled track and fill
+use their disabled phase or the theme. Custom thumb fills replace the inner
+surfaces. Single mode omits the start thumb, and disabled mode omits both thumb
+surfaces. Keep the existing rings and reduction to communicate focus and capture.
+`SELECTED` has no Slider meaning. If supplied, it sets that phase bit in the
+optional rejection array. Invalid brushes are also reported there per part.
+
+Brush values are copied before the synchronous handler runs. The handler
+continues to receive the same proposals and the submitted value still controls
+the idle paint. Draw V1 and V2 frames without backgrounds fall back to the
+ordinary style. [Retained C example](BRIDGE_DRAW_V2.md#style-retained-sliders)
 
 ## Browser gallery authoring
 
@@ -136,9 +179,10 @@ The copy panel is a complete C initialization/callback/composition example:
 render the completed draw list, then schedule its absolute Core-clock deadline.
 The browser maps that deadline to its monotonic host clock and coalesces it with
 other wakes; reduced motion and settled state return zero. No manual animation
-loop is required. V1 reports unsupported only when actual resolved visible paint
-is linear. The gallery uses V1 and does not offer vertical registered-scroll
-admission. The separate Python and Node/TypeScript bridge subsets do not
+loop is required. With **Gradient fills**, the gallery opts into Draw V2 and
+offers a copyable example that paints separate track, fill and thumb surfaces
+in either orientation. The gallery supports vertical layout outside registered
+scroll views. The separate Python and Node/TypeScript bridge subsets do not
 expose arbitrary C Styled style/state objects. The [Rust subset](RUST_SLIDER_MODEL.md)
 uses copied bridge records with the same limitation; dynamic and matching
 bundled-static Linux1.99.1 checks passed, with MSRV1.85.1 pending.

@@ -128,9 +128,19 @@ for(const [key,label,choices,initial] of [
  for(const [value,text] of choices){const option=document.createElement('option');option.value=value;option.textContent=text;input.append(option);}
  input.value=initial;input.addEventListener('change',requestFrame);wrapper.append(input);sliderControls.append(wrapper,' ');
 }
+const sliderBackgroundLabel=document.createElement('label');
+const sliderBackgroundControl=document.createElement('input');
+sliderBackgroundControl.id='slider-gradient';sliderBackgroundControl.type='checkbox';
+sliderBackgroundControl.addEventListener('change',requestFrame);
+sliderBackgroundLabel.append(sliderBackgroundControl,' Gradient fills');
+sliderBackgroundLabel.hidden=typeof OffscreenCanvas!=='function';
+sliderControls.append(sliderBackgroundLabel);
 $('control-size').after(sliderControls);
 function sliderValues(){return ['kind','axis','reverse','scale','accept'].map(k=>Number($('slider-'+k).value));}
-function resetSliderControls(){for(const [k,v] of Object.entries({kind:0,axis:0,reverse:0,scale:0,accept:1}))$('slider-'+k).value=String(v);}
+function resetSliderControls(){
+ for(const [k,v] of Object.entries({kind:0,axis:0,reverse:0,scale:0,accept:1}))$('slider-'+k).value=String(v);
+ sliderBackgroundControl.checked=false;
+}
 const badgeInboxExample='__CUI_BADGE_INBOX__';
 const plotWeeklyExample='__CUI_PLOT_WEEKLY_DEPLOYMENTS__';
 const settingsAlertDescriptionExample='__CUI_SETTINGS_ALERT_DESCRIPTION__';
@@ -1733,8 +1743,10 @@ function render(){
  const checkboxGradient=story===stories.Checkbox&&checkboxBackgroundControl.checked;
  const switchGradient=story===stories.Switch&&switchBackgroundControl.checked;
  const radioGradient=story===stories.Radio&&radioBackgroundControl.checked;
+ const sliderGradient=story===stories.Slider&&sliderBackgroundControl.checked&&
+   !wasm.gallery_slider_stats(12);
  const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||
-   checkboxGradient||switchGradient||radioGradient;
+   checkboxGradient||switchGradient||radioGradient||sliderGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1849,7 +1861,7 @@ function render(){
     $('disabled').checked,$('choice-required').checked,$('choice-invalid').checked,$('choice-skip-tab').checked);
  else if(switchGradient)
   $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
- else if(backgroundFrame&&!radioGradient)
+ else if(story===stories.Button&&backgroundFrame)
   $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
       designScale,$('disabled').checked,Number(buttonFocusControl.value));
  if(selected.name==='Radio') {
@@ -1865,7 +1877,7 @@ function render(){
     $('disabled').checked,$('radio-mode').value==='1',$('radio-accept').checked);
  else if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
   controlShadowsEnabled()?controlShadowUsage('Radio',Number($('control-size').value),designScale):snippets.Radio;
- if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
+ if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled(),sliderGradient);
  if(selected.name==='Tabs')$('snippet').textContent=$('tabs-reorder').checked?tabsReorderUsage:snippets.Tabs;
  if(selected.name==='Spinner')$('snippet').textContent=spinnerUsage(...['size','icon','color','easing','sizing','rem'].map(k=>Number($('spinner-'+k).value)));
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);

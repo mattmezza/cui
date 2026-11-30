@@ -675,10 +675,20 @@ static void bridge_slider_render(cui_bridge_app *app, uint32_t slot) {
         .name = cui_string(name),
         .start_name = cui_string(start),
         .end_name = cui_string(end)};
-    cui_styled_slider_model_result_v1 result = cui_styled_slider_model_events_v1(
-        app->ui, node->id, bridge_slider_value(owned->value), &owned->model, &options,
-        &owned->presentation, &paint,
-        (cui_slider_model_handler_v1){requests ? bridge_slider_request : NULL, owned});
+    cui_slider_model_handler_v1 handler = {requests ? bridge_slider_request : NULL, owned};
+    cui_slider_model_value_v1 value = bridge_slider_value(owned->value);
+    cui_styled_slider_model_result_v1 result;
+    if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
+        cui_styled_slider_backgrounds backgrounds;
+        for (unsigned i = 0; i < CUI_SLIDER_BACKGROUND_COUNT; ++i)
+            backgrounds.parts[i] = bridge_state_backgrounds(NULL, &node->state_backgrounds[i]);
+        result = cui_styled_slider_model_events_v2(app->ui, node->id, value, &owned->model,
+                                                   &options, &owned->presentation, &paint, handler,
+                                                   &backgrounds, NULL);
+    } else {
+        result = cui_styled_slider_model_events_v1(app->ui, node->id, value, &owned->model,
+                                                   &options, &owned->presentation, &paint, handler);
+    }
     uint32_t render_status;
     switch (result.render_status) {
     case CUI_STYLED_SLIDER_RENDER_OK:

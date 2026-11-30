@@ -2,6 +2,7 @@
 #include "cui/cui_styled_slider_model.h"
 #include "cui_slider_model_presentation_internal.h"
 #include "cui_spring_internal.h"
+#include "cui_state_backgrounds_internal.h"
 #include <math.h>
 #include <string.h>
 static bool cui_styled_slider_spring_valid(cui_spring_settings p) {
@@ -99,8 +100,9 @@ typedef struct {
     cui_styled_slider_model_options_v1 options;
     cui_styled_slider_model_state_v1 staged;
     const cui_slider_model_state_v1 *model;
+    const cui_state_background_snapshot *backgrounds;
     bool eligible, admitted;
-    bool focus[2];
+    cui_interaction thumbs[2];
     float progress[2];
 } cui_styled_slider_submission;
 static void cui_styled_slider_ring(cui_context *ui, cui_id id, float rem, float inset, float stroke,
@@ -129,7 +131,7 @@ static void cui_styled_slider_decorate(cui_context *ui, cui_id outer, uint32_t t
             ui, cui_styled_slider_model_part_id_v1(s->owner, thumb, CUI_STYLED_SLIDER_POINTER_RING),
             p->thumb_extent, width, width, square ? 0 : p->thumb_extent * .5f + width,
             cui_styled_slider_color(ring));
-        if (s->focus[thumb])
+        if (s->thumbs[thumb].focus_visible)
             cui_styled_slider_ring(
                 ui,
                 cui_styled_slider_model_part_id_v1(s->owner, thumb, CUI_STYLED_SLIDER_FOCUS_RING),
@@ -147,8 +149,16 @@ static void cui_styled_slider_decorate(cui_context *ui, cui_id outer, uint32_t t
         ui, cui_styled_slider_model_part_id_v1(s->owner, thumb, CUI_STYLED_SLIDER_SURFACE),
         (cui_box){.background = color, .radius = p->full_radius},
         (cui_rect){p->padding, p->padding, p->surface_extent, p->surface_extent});
-    if (s->options.render_mode == CUI_STYLED_SLIDER_BACKGROUND_V2 && cui_frame_paint_enabled(ui))
-        (void)cui_set_background(ui, &p->thumb);
+    const cui_background *background = NULL;
+    if (s->backgrounds)
+        background = cui_state_background_for_state(
+            &s->backgrounds[CUI_SLIDER_BACKGROUND_START_THUMB + thumb], s->thumbs[thumb], false,
+            false);
+    if (!background && s->options.render_mode == CUI_STYLED_SLIDER_BACKGROUND_V2 &&
+        cui_frame_paint_enabled(ui))
+        background = &p->thumb;
+    if (background)
+        (void)cui_set_background(ui, background);
     cui_end_box(ui);
 }
 static void cui_styled_slider_motion(cui_context *ui, cui_styled_slider_submission *s,
@@ -209,8 +219,10 @@ static void cui_styled_slider_motion(cui_context *ui, cui_styled_slider_submissi
             (!state->next_wake_seconds || sample.next_wake_seconds < state->next_wake_seconds))
             state->next_wake_seconds = sample.next_wake_seconds;
         s->progress[i] = (float)fmin(1, fmax(0, m->position));
-        s->focus[i] = !(s->options.flags & CUI_STYLED_SLIDER_HIDE_FOCUS) && interaction.focused &&
-                      interaction.focus_visible;
+        interaction.pressed = pressed;
+        interaction.focus_visible &=
+            interaction.focused && !(s->options.flags & CUI_STYLED_SLIDER_HIDE_FOCUS);
+        s->thumbs[i] = interaction;
     }
 }
 static void cui_styled_slider_compose(cui_context *ui, const cui_id ids[5],
@@ -234,6 +246,18 @@ static void cui_styled_slider_compose(cui_context *ui, const cui_id ids[5],
                             .radius = source.plan.full_radius};
     source.outer = (cui_box){.background = cui_styled_slider_color(source.plan.outer),
                              .radius = source.plan.full_radius};
+    if (s->backgrounds) {
+        cui_interaction slider =
+            s->admitted ? cui_interaction_state(ui, s->owner) : (cui_interaction){0};
+        slider.hovered |= s->thumbs[0].hovered || s->thumbs[1].hovered;
+        slider.pressed = s->thumbs[0].pressed || s->thumbs[1].pressed;
+        slider.focus_visible = s->thumbs[0].focus_visible || s->thumbs[1].focus_visible;
+        bool disabled = (o->flags & CUI_SLIDER_MODEL_DISABLED_BIT) != 0;
+        source.track_background = cui_state_background_for_state(
+            &s->backgrounds[CUI_SLIDER_BACKGROUND_TRACK], slider, false, disabled);
+        source.fill_background = cui_state_background_for_state(
+            &s->backgrounds[CUI_SLIDER_BACKGROUND_FILL], slider, false, disabled);
+    }
     cui_slider_source_compose_internal(ui, ids, paint, o, l, &source);
 }
 static bool cui_styled_slider_support(cui_draw_v2_support s, size_t backgrounds) {
@@ -243,11 +267,11 @@ static bool cui_styled_slider_support(cui_draw_v2_support s, size_t backgrounds)
            s.max_backgrounds >= backgrounds && s.max_pixels && s.max_pixels_per_background &&
            s.cpu_bytes && s.texture_bytes && s.transfer_bytes && s.metadata_bytes;
 }
-cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v1(
+static cui_styled_slider_model_result_v1 cui_styled_slider_model_present(
     cui_context *ui, cui_id owner, cui_slider_model_value_v1 confirmed,
     cui_slider_model_state_v1 *model, const cui_slider_model_options_v1 *options,
     cui_styled_slider_model_state_v1 *presentation, const cui_styled_slider_model_options_v1 *style,
-    cui_slider_model_handler_v1 handler) {
+    cui_slider_model_handler_v1 handler, const cui_state_background_snapshot *backgrounds) {
     cui_styled_slider_model_result_v1 result = {
         .version = 1,
         .struct_size = sizeof result,
@@ -314,6 +338,7 @@ cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v1(
                                                .options = *style,
                                                .staged = *presentation,
                                                .model = model,
+                                               .backgrounds = backgrounds,
                                                .eligible = cui_frame_sequence(ui) != 0 &&
                                                            cui_frame_input_snapshot_ready(ui) &&
                                                            cui_pointer_scope_allowed(ui, 0)};
@@ -334,4 +359,37 @@ cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v1(
         result.next_wake_seconds = presentation->next_wake_seconds;
     }
     return result;
+}
+
+cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v1(
+    cui_context *ui, cui_id owner, cui_slider_model_value_v1 confirmed,
+    cui_slider_model_state_v1 *model, const cui_slider_model_options_v1 *options,
+    cui_styled_slider_model_state_v1 *presentation, const cui_styled_slider_model_options_v1 *style,
+    cui_slider_model_handler_v1 handler) {
+    return cui_styled_slider_model_present(ui, owner, confirmed, model, options, presentation,
+                                           style, handler, NULL);
+}
+
+cui_styled_slider_model_result_v1 cui_styled_slider_model_events_v2(
+    cui_context *ui, cui_id owner, cui_slider_model_value_v1 confirmed,
+    cui_slider_model_state_v1 *model, const cui_slider_model_options_v1 *options,
+    cui_styled_slider_model_state_v1 *presentation, const cui_styled_slider_model_options_v1 *style,
+    cui_slider_model_handler_v1 handler, const cui_styled_slider_backgrounds *backgrounds,
+    unsigned rejected_phases[CUI_SLIDER_BACKGROUND_COUNT]) {
+    cui_state_background_snapshot snapshot[CUI_SLIDER_BACKGROUND_COUNT];
+    bool enabled = backgrounds && cui_frame_backgrounds_enabled(ui);
+    for (unsigned part = 0; part < CUI_SLIDER_BACKGROUND_COUNT; ++part) {
+        unsigned rejected = 0;
+        if (enabled) {
+            cui_state_backgrounds layers = backgrounds->parts[part];
+            if (layers.selected)
+                rejected |= 1u << CUI_STATE_BACKGROUND_SELECTED;
+            layers.selected = NULL;
+            rejected |= cui_copy_state_backgrounds(&snapshot[part], layers);
+        }
+        if (rejected_phases)
+            rejected_phases[part] = rejected;
+    }
+    return cui_styled_slider_model_present(ui, owner, confirmed, model, options, presentation,
+                                           style, handler, enabled ? snapshot : NULL);
 }

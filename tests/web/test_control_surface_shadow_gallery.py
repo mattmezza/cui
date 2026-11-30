@@ -166,6 +166,53 @@ def check_radio_gradients(a, compile_usage):
     page.emulate_media(reduced_motion='no-preference')
 
 
+def check_slider_gradients(a, compile_usage):
+    a.route('Slider')
+    page = a.page
+    page.emulate_media(reduced_motion='reduce')
+    a.configure('slider-kind', 1)
+    a.configure('slider-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    probe = '''vertical=>{const e=cuiGallery.exports,c=document.querySelector('canvas');
+      const bounds=Array.from({length:4},(_,i)=>e.gallery_slider_part_bounds(2,i));
+      const rects=Array.from({length:e.gallery_count()},(_,i)=>i)
+        .filter(i=>e.gallery_command(i,0)===9).map(i=>[1,2,3,4].map(k=>e.gallery_command(i,k)));
+      if(rects.length!==4||!rects.some(r=>r.every((v,i)=>v===bounds[i])))return null;
+      const [x,y,w,h]=bounds,ctx=c.getContext('2d'),s=ctx.getTransform().a;
+      if((vertical ? h : w)<40)return null;
+      const points=[.25,.75].map(f=>ctx.getImageData(
+        Math.floor((x+w*(vertical?.5:f))*s),Math.floor((y+h*(vertical?f:.5))*s),1,1).data);
+      if(Math.abs(points[0][0]-points[1][0])<25)return null;
+      return bounds;
+    }'''
+    before = page.evaluate(probe, False)
+    assert before
+    a.configure('control-shadows', True)
+    assert len(page.evaluate(SHADOWS)) == 1 and page.evaluate(probe, False)
+    if compile_usage:
+        check_copyable_c(page, 'cui_styled_slider_model_events_v2')
+    a.configure('control-shadows', False)
+    end = a.point(a.target('Selection end'))
+    page.mouse.click(end['x'], end['y'])
+    value = page.evaluate('cuiGallery.exports.gallery_slider_stats(1)')
+    page.keyboard.press('ArrowLeft')
+    page.wait_for_function('value=>cuiGallery.exports.gallery_slider_stats(1)<value', arg=value)
+    page.wait_for_function('size=>cuiGallery.exports.gallery_slider_part_bounds(2,2)<size',
+                           arg=before[2])
+    assert page.evaluate(probe, False)
+    a.configure('slider-axis', 1)
+    assert page.evaluate(probe, True)
+    if compile_usage:
+        check_copyable_c(page, 'cui_styled_slider_model_events_v2')
+    a.configure('disabled', True)
+    assert page.evaluate('''()=>{const e=cuiGallery.exports;
+      return Array.from({length:e.gallery_count()},(_,i)=>i).every(i=>e.gallery_command(i,0)!==9);
+    }''')
+    a.configure('slider-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    page.emulate_media(reduced_motion='no-preference')
+
+
 def check_control_cursors(a):
     page = a.page
     selector = page.get_by_role('combobox', name='Pointer cursor')
@@ -368,10 +415,14 @@ def main():
                     a.configure('control-shadows', False)
                     assert shadows() == []
                     clean()
+                    if name == 'Slider':
+                        page.evaluate('cuiGallery.exports.gallery_slider_legacy_fixture(0)')
                 check_checkbox_gradients(a, args.compile_usage)
                 results.append({'name': 'Checkbox indicator fills', 'width': width, 'dpr': dpr})
                 check_radio_gradients(a, args.compile_usage)
                 results.append({'name': 'Radio indicator fills', 'width': width, 'dpr': dpr})
+                check_slider_gradients(a, args.compile_usage)
+                results.append({'name': 'Slider part fills', 'width': width, 'dpr': dpr})
                 if width == 1280:
                     check_switch_gradients(a, args.compile_usage)
                     check_control_cursors(a)

@@ -7145,7 +7145,10 @@
       "public_header": "include/cui/cui_components.h",
       "sample": "gallery/main.c",
       "tests": [
-        "tests/unit/test_components.c"
+        "tests/unit/test_components.c",
+        "tests/unit/test_styled_slider_model.c",
+        "tests/integration/test_bridge_draw_v2.c",
+        "tests/web/test_control_surface_shadow_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -7154,7 +7157,7 @@
       },
       "limitations": [
         "Capture drag, keyboard step/clamp and disabled tests pass; tick/handle geometry and touch pending.",
-        "The C-only owned palette resolver exposes 4 CUI builtin adaptations and 38 pinned source palettes, including the Aurora Light gradient thumb. It does not apply these values to Slider painting or bindings; disabled/theme presentation remains incomplete. See docs/SLIDER_PALETTE.md."
+        "The C-only owned palette resolver exposes 4 CUI builtin adaptations and 38 pinned source palettes, including the Aurora Light gradient thumb. The typed Styled presenter can use these values. Visible gradient thumbs require Draw V2. Palette selection in the language builders remains open. See docs/SLIDER_PALETTE.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -7230,6 +7233,21 @@
           ],
           "limitations": [
             "Pure C values only; no renderer, sampler, presenter setter or language binding authoring."
+          ]
+        },
+        {
+          "name": "typed Slider part state fills",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_styled_slider_model.c",
+            "tests/integration/test_bridge_draw_v2.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/STYLED_SLIDER_MODEL.md",
+            "docs/BRIDGE_DRAW_V2.md"
+          ],
+          "scope": "Copied Draw V2 track, fill and thumb palettes in immediate and retained C. Keyboard and pointer requests keep their existing contracts. The WASM demo paints independent parts on both axes.",
+          "limitations": [
+            "Requires a typed Slider and Draw V2 backgrounds. Disabled Slider thumbs keep their omitted paint. Language builders omit these setters."
           ]
         }
       ],

@@ -482,7 +482,8 @@ static void test_composition(void) {
     cui_context *ui = cui_create((cui_config){.max_elements = 256});
     assert(ui);
     cui_theme t = cui_theme_light();
-    context_state context_value = {.state = {.overlay = {.id = 430}}};
+    context_state context_value = {0};
+    cui_menu_tree_init(&context_value.state, 430);
     unsigned suffix_clicks = 0;
     cui_sidebar_item_state item_state = {0};
     cui_sidebar_menu_item child = {.id = 411, .label = cui_string("Child")};

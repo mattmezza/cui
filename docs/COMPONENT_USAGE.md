@@ -1180,7 +1180,7 @@ Additional event includes: `cui/cui_toolbar_events.h`.
 
 **State:** Caller retains model/state, selected cui_id and borrowed node/expansion arrays until next successful rebuild.
 
-**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.
+**Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. cui_tree_present_interactions adds optional context request callbacks and a frame result. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. Retained C can also opt into queued Item context requests. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.
 
 **Usage:** Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item. Tap a row or chevron to select or expand, and drag to pan an overflowing Tree.
 

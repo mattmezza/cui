@@ -687,7 +687,10 @@ the language builders use the built-in label.
 Use `cui_tree_present_interactions` or `cui_tree_reduce_interactions` for
 optional synchronous row context requests and a copied frame result. Open an
 owner-managed menu after Tree submission. Read `docs/TREE_EVENTS.md`, Request
-row context actions. Retained C and the language builders omit this request.
+row context actions. Retained C uses `cui_bridge_tree_set_context_requests_v1`
+and negotiates `CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2` on the shared wide poll.
+See `docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests` for the
+C file-actions example. The language builders omit this request.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

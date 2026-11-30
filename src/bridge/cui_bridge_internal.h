@@ -240,6 +240,7 @@ typedef struct {
     cui_scrollbar_style *scrollbar_style;
     bridge_tabs_owned *tabs;
     uint32_t list_visible_rows;
+    bool tree_context_requests;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;
@@ -266,6 +267,10 @@ typedef struct {
 typedef struct {
     uint32_t slot, source, flags, event_index;
 } bridge_tree_invocation;
+typedef struct {
+    cui_bridge_tree_context_notice_v1 notice;
+    uint32_t slot, invocations_before;
+} bridge_tree_context;
 struct cui_bridge_app {
     cui_context *ui;
     cui_theme theme;
@@ -307,6 +312,7 @@ struct cui_bridge_app {
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
     size_t data_table_selection_bytes; /* Mutable sets plus undrained snapshots. */
+    bridge_tree_context *tree_contexts; /* Shared scratch for context-enabled Trees. */
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

@@ -172,9 +172,11 @@ subsets keep their compatibility checks and documented limitations.
    requests support right-click, Menu and Shift+F10. The gallery offers a
    File actions button for touch and assistive technology. Opening the docs
    branch lets touch users pan the overflowing viewport, and the short Tree
-   yields drags to the browser page. Drag/drop and
-   retained row composition and requests remain open.
+   yields drags to the browser page. Retained C can opt into queued row context
+   requests, and its file-actions example opens a dialog for the requested
+   Item. Drag/drop and retained row composition remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
+   · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    Retained C Sheet supports all four edges, explicit thickness, dismissal
    policy and motion. Headless checks verify drag resizing, disabled resizing,
    reduced motion and one Close after exit. [Drawer guide](docs/SURFACES.md#configure-a-retained-sheet-in-c)

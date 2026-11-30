@@ -428,10 +428,198 @@ static void accessibility_actions(void) {
     empty(f);
     cui_bridge_destroy(f.app);
 }
+
+static cui_rect secondary_press(tree_fixture f, cui_bridge_node item, bool toggle) {
+    cui_rect bounds = cui_bounds(f.app->ui, part(f, item, toggle));
+    assert(bounds.w > 0 && bounds.h > 0);
+    float x = bounds.x + bounds.w * .5f, y = bounds.y + bounds.h * .5f;
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_DOWN,
+                                              CUI_BRIDGE_POINTER_SECONDARY, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_UP,
+                                              CUI_BRIDGE_POINTER_SECONDARY, x, y) == CUI_BRIDGE_OK);
+    return (cui_rect){x, y, 0, 0};
+}
+
+static cui_bridge_status poll_tree_context(tree_fixture f,
+                                           cui_bridge_collection_notification_v1 *out) {
+    char text[1] = {'x'};
+    uint32_t required_text = 0, required_selection = 0;
+    cui_bridge_status status = cui_bridge_poll_collection_notification_v2(
+        f.app, sizeof *out,
+        CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 | CUI_BRIDGE_VALUE_TREE_V1 |
+            CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1,
+        out, text, sizeof text, &required_text, NULL, 0, &required_selection, NULL);
+    if (status == CUI_BRIDGE_OK)
+        assert(!text[0] && required_text == 1 && required_selection == 0);
+    return status;
+}
+
+static cui_bridge_tree_context_notice_v1 requested(tree_fixture f, cui_bridge_node item,
+                                                   uint16_t index) {
+    cui_bridge_collection_notification_v1 record;
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 *out = &record.notification;
+    assert(out->kind == CUI_BRIDGE_NOTIFY_REQUEST && out->legacy.type == CUI_BRIDGE_EVENT_REQUEST);
+    assert(out->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT &&
+           out->node_kind == CUI_BRIDGE_ITEM);
+    assert(same(out->node, item) && same(out->legacy.node, item));
+    assert(out->flags == CUI_BRIDGE_NOTIFY_HAS_FRAME && out->frame_sequence &&
+           out->legacy.frame_sequence == out->frame_sequence && !out->text_length);
+    cui_bridge_tree_context_notice_v1 notice = out->payload.tree_context;
+    assert(same(notice.tree, f.tree));
+    assert(notice.flags & CUI_BRIDGE_TREE_CONTEXT_HAS_INDEX_V1);
+    assert(notice.event_index == index);
+    return notice;
+}
+
+static void context_request_order_and_inputs(void) {
+    tree_fixture f = create(8);
+    cui_bridge_collection_notification_v1 record;
+    assert(!f.app->tree_contexts && !f.app->tree_invocations);
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.alpha, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, (cui_bridge_node){0}, 1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_id alpha = part(f, f.alpha, false);
+    cui_focus(f.app->ui, alpha);
+    secondary_press(f, f.beta, false);
+    key(f, CUI_BRIDGE_KEY_CONTEXT_MENU);
+    step(f);
+    assert(!f.app->tree_contexts && poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    assert(f.app->tree_contexts && !f.app->tree_invocations);
+    cui_rect pointer = secondary_press(f, f.beta, true);
+    step(f);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(f.app, f.tree, &selected) == CUI_BRIDGE_OK &&
+           same(selected, f.alpha));
+    assert(cui_focused(f.app->ui) == alpha && f.app->nodes[f.beta.slot].checked);
+    cui_bridge_tree_context_notice_v1 snapshot = requested(f, f.beta, 0);
+    unsigned anchor_and_index =
+        CUI_BRIDGE_TREE_CONTEXT_HAS_ANCHOR_V1 | CUI_BRIDGE_TREE_CONTEXT_HAS_INDEX_V1;
+    assert(snapshot.flags == (anchor_and_index | CUI_BRIDGE_TREE_CONTEXT_POINTER_V1));
+    assert(snapshot.input.pointer_type == CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1);
+    assert(snapshot.anchor_x == pointer.x && snapshot.anchor_y == pointer.y);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    secondary_press(f, f.leaf, false);
+    click(f, f.beta, false);
+    key(f, CUI_BRIDGE_KEY_CONTEXT_MENU);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_F10,
+                                CUI_BRIDGE_MOD_SHIFT, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_key(f.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_F10,
+                                CUI_BRIDGE_MOD_SHIFT, 1) == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_F10);
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    cui_rect bounds = cui_bounds(f.app->ui, part(f, f.beta, false));
+    step(f);
+    assert(same(next(f, true).legacy.selected, f.beta));
+    requested(f, f.leaf, 0);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.beta,
+              CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3);
+    cui_bridge_tree_context_notice_v1 menu = requested(f, f.beta, 4);
+    assert(menu.flags == anchor_and_index && menu.input.key == CUI_BRIDGE_KEY_CONTEXT_MENU);
+    assert(menu.anchor_x == bounds.x && menu.anchor_y == bounds.y + bounds.h);
+    cui_bridge_tree_context_notice_v1 f10 = requested(f, f.beta, 5);
+    assert(f10.flags == (anchor_and_index | CUI_BRIDGE_MOD_SHIFT) &&
+           f10.input.key == CUI_BRIDGE_KEY_F10);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.beta,
+              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 8);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_set_disabled(f.app, f.leaf, 1) == CUI_BRIDGE_OK);
+    step(f);
+    secondary_press(f, f.leaf, false);
+    step(f);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_disabled(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    key(f, CUI_BRIDGE_KEY_CONTEXT_MENU);
+    secondary_press(f, f.beta, false);
+    step(f);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+    assert(snapshot.anchor_x == pointer.x && same(snapshot.tree, f.tree));
+}
+
+static void context_queue_capacity_and_compatibility(void) {
+    tree_fixture f = create(3);
+    cui_bridge_collection_notification_v1 record;
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    secondary_press(f, f.leaf, false);
+    click(f, f.beta, false);
+    secondary_press(f, f.beta, false);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(same(next(f, true).legacy.selected, f.beta));
+    requested(f, f.leaf, 0);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.beta,
+              CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 3);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    secondary_press(f, f.beta, false);
+    click(f, f.beta, false);
+    step(f);
+    cui_bridge_event_ex legacy;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(f.app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CLICK && same(legacy.node, f.beta));
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    secondary_press(f, f.beta, false);
+    click(f, f.beta, false);
+    step(f);
+    activated(f, 0, f.beta, 0, 0);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    secondary_press(f, f.beta, false);
+    step(f);
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 0) == CUI_BRIDGE_OK);
+    requested(f, f.beta, 0);
+    secondary_press(f, f.beta, false);
+    step(f);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    secondary_press(f, f.leaf, false);
+    step(f);
+    assert(cui_bridge_node_remove(f.app, f.leaf) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Replacement");
+    assert(replacement.slot == f.leaf.slot && replacement.generation != f.leaf.generation);
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+}
+
+static void context_omitted_tree(void) {
+    tree_fixture f = create(8);
+    cui_bridge_node panel = child(f.app, f.root, CUI_BRIDGE_COLLAPSIBLE, "Files panel");
+    f.tree = child(f.app, panel, CUI_BRIDGE_TREE, "Nested files");
+    cui_bridge_node item = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Notes");
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(f.app, panel, 1) == CUI_BRIDGE_OK);
+    step(f);
+    secondary_press(f, item, false);
+    assert(cui_bridge_set_open(f.app, panel, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bridge_set_open(f.app, panel, 1) == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_collection_notification_v1 record;
+    assert(poll_tree_context(f, &record) == CUI_BRIDGE_EMPTY);
+    secondary_press(f, item, false);
+    step(f);
+    requested(f, item, 0);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1);
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2);
     preorder_and_legacy();
     aggregate_and_typeahead();
     capacity_and_historical_handles();
@@ -442,4 +630,7 @@ int main(void) {
     omitted_tree_does_not_replay_invocation();
     two_trees_reuse_workspace();
     accessibility_actions();
+    context_request_order_and_inputs();
+    context_queue_capacity_and_compatibility();
+    context_omitted_tree();
 }

@@ -1089,6 +1089,54 @@ same poll.
 The [shared stream examples below](#read-one-typed-interaction-stream) mount
 a document Tree and use the new selection to update a status label.
 
+## Retained Tree context requests
+
+Enable `cui_bridge_tree_set_context_requests_v1(app, tree, 1)` between steps.
+Include `CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2` in the mask for
+`cui_bridge_poll_collection_notification_v2`. Dynamic hosts can resolve these
+optional functions and query `cui_bridge_collection_notification_payloads_v2`
+before enabling capture. The producer is off by default.
+
+Secondary press, Menu, and Shift+F10 can queue a Request on the target Item.
+The payload identifies the owner Tree. The next user action is yours to define.
+For example, open a menu or show an inspector for `notification.node`. The
+request leaves selection, expansion and focus alone. To offer the same actions
+to touch and assistive technology, add a button for the selected Item.
+
+`payload.tree_context` is pointer-free. Test `CUI_BRIDGE_TREE_CONTEXT_POINTER_V1`
+before reading `input.pointer_type`. For keyboard requests read `input.key`.
+The low four bits of `flags` are the usual `CUI_BRIDGE_MOD_*` bits. Test the
+`HAS_ANCHOR` bit before reading `anchor_x` and `anchor_y`. These coordinates
+identify the press or the lower left edge of the last laid-out row. Use
+`cui_bridge_node_bounds` on the Item or Tree for a fallback. Test `HAS_INDEX`
+before reading the input index in the enclosing frame. Immediate C also
+provides the full row anchor rectangle and pointer identity.
+
+Net selection and expansion are queued first. Context Requests and Item
+Clicks follow in input order within the Tree. Disabling capture leaves queued
+requests intact. Polling skips removed Items, and copied handles can become
+stale if the application delays acting on them. Older or unnegotiated polls
+skip the Request. A full queue retains its prefix, and Step returns
+`CUI_BRIDGE_CAPACITY`. Admitted input and applied state survive overflow.
+These requests are currently exposed through the retained C API.
+
+The [file-actions example](../bindings/bridge/examples/tree_context_actions.c)
+opens a CUI dialog for the row under the secondary press even when another
+row is selected. **File actions** opens it for the selected row.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_tree_context_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_tree_context_example$'
+```
+
+With the optional SDL3 backend built, launch the same example in a native
+window.
+
+```sh
+./build/bridge_tree_context_example --native third_party/inter/Inter-Regular.otf
+```
+
 ## Tree row activation
 
 Enable capture for a Tree with `cui_bridge_tree_set_row_activation_v1(app,

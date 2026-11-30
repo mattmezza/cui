@@ -1,0 +1,136 @@
+/* SPDX-License-Identifier: MIT */
+#include "cui/cui_bridge.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node tree, workspace, readme, actions, dialog, target_label, inspect, status;
+    cui_bridge_node target, inspected;
+} explorer;
+
+static int same(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
+
+static void require(cui_bridge_status status) {
+    if (status != CUI_BRIDGE_OK) {
+        fprintf(stderr, "%s\n", cui_bridge_status_message(status));
+        exit(EXIT_FAILURE);
+    }
+}
+
+static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
+                           const char *key, const char *label) {
+    cui_bridge_node node;
+    require(cui_bridge_node_create(app, parent, kind, key, &node));
+    if (label)
+        require(cui_bridge_set_text(app, node, label));
+    return node;
+}
+
+static void open_actions(explorer *files, cui_bridge_node item) {
+    if (!same(item, files->readme) && !same(item, files->workspace))
+        return;
+    files->target = item;
+    require(cui_bridge_set_text(files->app, files->target_label,
+                                same(item, files->readme) ? "README.md" : "Workspace"));
+    require(cui_bridge_set_open(files->app, files->dialog, 1));
+}
+
+static cui_bridge_status handle_events(void *user) {
+    explorer *files = user;
+    cui_bridge_collection_notification_v1 record;
+    uint32_t required_text, required_items;
+    char text[1];
+    cui_bridge_status status;
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                files->app, sizeof record, CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2, &record, text,
+                sizeof text, &required_text, NULL, 0, &required_items, NULL)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 *event = &record.notification;
+        if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT &&
+            same(event->payload.tree_context.tree, files->tree)) {
+            open_actions(files, event->node);
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE) {
+            if (same(event->node, files->actions)) {
+                cui_bridge_node selected;
+                require(cui_bridge_get_selected(files->app, files->tree, &selected));
+                open_actions(files, selected);
+            } else if (same(event->node, files->inspect)) {
+                files->inspected = files->target;
+                require(cui_bridge_set_text(files->app, files->status,
+                                            same(files->target, files->readme)
+                                                ? "Inspected README.md"
+                                                : "Inspected Workspace"));
+                require(cui_bridge_set_open(files->app, files->dialog, 0));
+            }
+        }
+    }
+    return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static void click(explorer *files, cui_bridge_node node, cui_bridge_pointer_button button) {
+    cui_bridge_rect bounds;
+    require(cui_bridge_node_bounds(files->app, node, &bounds));
+    float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    require(cui_bridge_queue_pointer_button_v1(files->app, CUI_BRIDGE_POINTER_DOWN, button, x, y));
+    require(cui_bridge_queue_pointer_button_v1(files->app, CUI_BRIDGE_POINTER_UP, button, x, y));
+    require(cui_bridge_step(files->app, .016f));
+    require(handle_events(files));
+}
+
+int main(int argc, char **argv) {
+    const char *font = NULL;
+    if (argc == 3 && !strcmp(argv[1], "--native"))
+        font = argv[2];
+    else if (argc != 1) {
+        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .backend =
+                                      font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
+                                  .title_utf8 = "File actions",
+                                  .font_path_utf8 = font,
+                                  .width = 520,
+                                  .height = 360};
+    cui_bridge_status status;
+    explorer files = {.app = cui_bridge_create(&options, &status)};
+    require(status);
+    cui_bridge_app *app = files.app;
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
+    require(cui_bridge_set_root_padding(app, root, 24));
+    add(app, root, CUI_BRIDGE_LABEL, "title", "Project files");
+    files.tree = add(app, root, CUI_BRIDGE_TREE, "files", NULL);
+    files.workspace = add(app, files.tree, CUI_BRIDGE_ITEM, "workspace", "Workspace");
+    files.readme = add(app, files.tree, CUI_BRIDGE_ITEM, "readme", "README.md");
+    require(cui_bridge_set_step_status(app, files.readme, 1));
+    require(cui_bridge_set_checked(app, files.workspace, 1));
+    require(cui_bridge_set_selected(app, files.tree, files.workspace));
+    require(cui_bridge_tree_set_context_requests_v1(app, files.tree, 1));
+    files.actions = add(app, root, CUI_BRIDGE_BUTTON, "actions", "File actions");
+    files.status = add(app, root, CUI_BRIDGE_LABEL, "status", "Choose a file to inspect.");
+    files.dialog = add(app, root, CUI_BRIDGE_DIALOG, "dialog", "File actions");
+    files.target_label = add(app, files.dialog, CUI_BRIDGE_LABEL, "target", NULL);
+    files.inspect = add(app, files.dialog, CUI_BRIDGE_BUTTON, "inspect", "Inspect entry");
+
+    if (font)
+        status = cui_bridge_run(app, handle_events, &files);
+    else {
+        require(cui_bridge_step(app, .016f));
+        click(&files, files.readme, CUI_BRIDGE_POINTER_SECONDARY);
+        require(cui_bridge_step(app, .016f));
+        click(&files, files.inspect, CUI_BRIDGE_POINTER_PRIMARY);
+        cui_bridge_node selected;
+        require(cui_bridge_get_selected(app, files.tree, &selected));
+        status = same(selected, files.workspace) && same(files.inspected, files.readme)
+                     ? CUI_BRIDGE_OK
+                     : CUI_BRIDGE_INVALID_STATE;
+    }
+    cui_bridge_destroy(app);
+    if (status != CUI_BRIDGE_CLOSED)
+        require(status);
+    return EXIT_SUCCESS;
+}

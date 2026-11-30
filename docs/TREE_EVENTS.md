@@ -116,8 +116,9 @@ Reduce and paint the open menu with `cui_base_menu_tree` and
 action if the model can change while the menu is open. The Tree gallery's
 copyable C example includes this menu composition. Its File actions button
 opens the same commands for the selected entry via touch or assistive technology.
-Retained C, the language builders, and long-press gestures remain open for
-row context requests.
+Retained C can opt into queued requests with the wide collection poll.
+The language builders and long-press gestures remain open.
+[Retained context requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
 
 ## Row activation
 

@@ -138,6 +138,11 @@ add_executable(bridge_popover_panel_example ${CUI_BRIDGE_ROOT}/bindings/bridge/e
 target_link_libraries(bridge_popover_panel_example PRIVATE cui_bridge)
 cui_warnings(bridge_popover_panel_example)
 add_test(NAME bridge_popover_panel_example COMMAND bridge_popover_panel_example)
+add_executable(bridge_tree_context_example
+ ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/tree_context_actions.c)
+target_link_libraries(bridge_tree_context_example PRIVATE cui_bridge)
+cui_warnings(bridge_tree_context_example)
+add_test(NAME bridge_tree_context_example COMMAND bridge_tree_context_example)
 add_executable(bridge_hover_card_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/hover_card.c)
 target_link_libraries(bridge_hover_card_example PRIVATE cui_bridge)
 cui_warnings(bridge_hover_card_example)

@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition and typed row context requests. Variable row heights, drag/drop, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Retained row context events and long-press requests remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition and typed row context requests. Retained C can opt into queued row context requests. Variable row heights, drag/drop, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language row context APIs and long-press requests remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10218,6 +10218,16 @@
             "tests/web/test_choice_panel_width.py"
           ],
           "scope": "Opt-in immediate C supports secondary pointer input, Menu and Shift+F10 with ordered requests and no selection mutation. SDL3 verifies injected keys on private X11. Chromium verifies row-specific menu actions, restored focus and the explicit touch and semantic action button."
+        },
+        {
+          "name": "Retained C row context request queue",
+          "status": "tested",
+          "evidence": [
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_context_actions.c"
+          ],
+          "scope": "Retained C opts into the same secondary press, Menu and Shift+F10 behavior and polls typed Item requests from the existing wide FIFO. Headless checks verify mixed Click and Request order, the copied anchor, saturation, removed Items and the legacy layout. The C example opens and uses a file-actions dialog without changing selection."
         },
         {
           "name": "SDL3 keyboard typeahead outside an editor",

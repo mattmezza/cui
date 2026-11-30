@@ -2456,6 +2456,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     free(app->event_payloads);
     free(app->events);
     free(app->tree_invocations);
+    free(app->tree_contexts);
     free(app->notification_entries);
     free(app->notifications);
     free(app->nodes);
@@ -6864,6 +6865,25 @@ cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridge_app *app, cui
     tree->tree_row_activation = enabled != 0;
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *app,
+                                                          cui_bridge_node handle,
+                                                          uint32_t enabled) {
+    cui_bridge_node_record *tree;
+    cui_bridge_status status = bridge_valid_node(app, handle, &tree);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tree->kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (enabled && !app->tree_contexts) {
+        app->tree_contexts = calloc(app->max_events, sizeof(*app->tree_contexts));
+        if (!app->tree_contexts)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    tree->tree_context_requests = enabled != 0;
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_attachment_set_actions_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t actions) {
     cui_bridge_node_record *node;
@@ -8637,10 +8657,13 @@ cui_bridge_status cui_bridge_queue_key(cui_bridge_app *app, cui_bridge_key_phase
     if (status != CUI_BRIDGE_OK)
         return status;
     if (phase < CUI_BRIDGE_KEY_DOWN || phase > CUI_BRIDGE_KEY_UP || key < CUI_BRIDGE_KEY_TAB ||
-        key > CUI_BRIDGE_KEY_PAGE_DOWN || (modifiers & ~15u) || repeat > 1)
+        key > CUI_BRIDGE_KEY_CONTEXT_MENU || (modifiers & ~15u) || repeat > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_key core_key = key == CUI_BRIDGE_KEY_CONTEXT_MENU ? CUI_KEY_CONTEXT_MENU
+                       : key == CUI_BRIDGE_KEY_F10        ? CUI_KEY_F10
+                                                          : (cui_key)key;
     cui_event e = {.type = phase == CUI_BRIDGE_KEY_DOWN ? CUI_EVENT_KEY_DOWN : CUI_EVENT_KEY_UP,
-                   .key = (cui_key)key,
+                   .key = core_key,
                    .modifiers = modifiers,
                    .repeat = repeat != 0};
     return cui_queue_event(app->ui, e) ? CUI_BRIDGE_OK : CUI_BRIDGE_CAPACITY;
@@ -10273,13 +10296,19 @@ _Static_assert(sizeof(cui_bridge_tree_activation_notice_v1) <=
                    _Alignof(cui_bridge_tree_activation_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Tree activation must preserve the V1 payload union");
+_Static_assert(sizeof(cui_bridge_tree_context_notice_v1) <=
+                       sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_tree_context_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Tree context must preserve the V1 payload union");
 typedef struct {
     uint64_t frame;
     cui_id selected_key;
     cui_bridge_tree_notice_v1 selection, expansions[64];
     const uint32_t *slots;
     bridge_tree_invocation *invocations;
-    size_t invocation_count, invocation_capacity;
+    bridge_tree_context *requests;
+    size_t invocation_count, request_count, capacity;
 } bridge_tree_observations;
 
 static cui_bridge_tree_notice_v1 bridge_tree_evidence(const bridge_tree_observations *observations,
@@ -10304,7 +10333,7 @@ static void bridge_tree_observe_expansion(void *user, const cui_tree_expansion_c
 }
 static void bridge_tree_observe_activation(void *user, const cui_tree_activation *activation) {
     bridge_tree_observations *observations = user;
-    if (observations->invocation_count == observations->invocation_capacity)
+    if (observations->invocation_count + observations->request_count == observations->capacity)
         return;
     cui_bridge_tree_notice_v1 evidence = bridge_tree_evidence(observations, &activation->event);
     observations->invocations[observations->invocation_count++] =
@@ -10313,15 +10342,63 @@ static void bridge_tree_observe_activation(void *user, const cui_tree_activation
                                  .flags = evidence.flags,
                                  .event_index = evidence.event_index};
 }
-static void bridge_tree_publish_activations(cui_bridge_app *app, cui_bridge_node tree,
-                                            const bridge_tree_observations *observations,
-                                            size_t total) {
-    size_t available = app->max_events - app->event_count;
-    size_t count = observations->invocation_count;
-    if (count > available)
-        count = available;
-    for (size_t i = 0; i < count; ++i) {
-        bridge_tree_invocation invoked = observations->invocations[i];
+static void bridge_tree_observe_context(void *user, const cui_tree_context_request *request) {
+    bridge_tree_observations *observations = user;
+    if (observations->invocation_count + observations->request_count == observations->capacity)
+        return;
+    bool pointer = request->event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER;
+    cui_bridge_tree_context_notice_v1 notice = {.flags = (uint8_t)(request->modifiers & 15u)};
+    if (pointer) {
+        notice.flags |= CUI_BRIDGE_TREE_CONTEXT_POINTER_V1;
+        switch (request->pointer_type) {
+        case CUI_POINTER_MOUSE:
+            notice.input.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1;
+            break;
+        case CUI_POINTER_TOUCH:
+            notice.input.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1;
+            break;
+        case CUI_POINTER_PEN:
+            notice.input.pointer_type = CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1;
+            break;
+        }
+    } else {
+        notice.input.key =
+            request->key == CUI_KEY_CONTEXT_MENU ? CUI_BRIDGE_KEY_CONTEXT_MENU : CUI_BRIDGE_KEY_F10;
+    }
+    if (request->event.flags & CUI_COMPONENT_EVENT_HAS_INDEX &&
+        request->event.frame_sequence == observations->frame &&
+        request->event.event_index <= UINT16_MAX) {
+        notice.flags |= CUI_BRIDGE_TREE_CONTEXT_HAS_INDEX_V1;
+        notice.event_index = (uint16_t)request->event.event_index;
+    }
+    float anchor_y = request->anchor.y + request->anchor.h;
+    if (request->has_anchor && isfinite(anchor_y)) {
+        notice.flags |= CUI_BRIDGE_TREE_CONTEXT_HAS_ANCHOR_V1;
+        notice.anchor_x = request->anchor.x;
+        notice.anchor_y = anchor_y;
+    }
+    observations->requests[observations->request_count++] =
+        (bridge_tree_context){.notice = notice,
+                              .slot = observations->slots[request->node_index],
+                              .invocations_before = (uint32_t)observations->invocation_count};
+}
+static void bridge_tree_publish_interactions(cui_bridge_app *app, cui_bridge_node tree,
+                                             const bridge_tree_observations *observations,
+                                             size_t activation_count, size_t request_count) {
+    size_t invocation = 0, context = 0;
+    while (app->event_count < app->max_events &&
+           (invocation < observations->invocation_count || context < observations->request_count)) {
+        if (context < observations->request_count &&
+            observations->requests[context].invocations_before == invocation) {
+            bridge_tree_context request = observations->requests[context++];
+            request.notice.tree = tree;
+            bridge_enqueue_event(
+                app, request.slot, observations->frame, CUI_BRIDGE_EVENT_REQUEST,
+                (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_TREE_CONTEXT,
+                                           .notification.tree_context = request.notice});
+            continue;
+        }
+        bridge_tree_invocation invoked = observations->invocations[invocation++];
         cui_bridge_event_payload payload = {
             .payload_kind = CUI_BRIDGE_PAYLOAD_TREE_ACTIVATION,
             .notification.tree_activation = {.tree = tree,
@@ -10330,7 +10407,8 @@ static void bridge_tree_publish_activations(cui_bridge_app *app, cui_bridge_node
                                              .event_index = invoked.event_index}};
         bridge_enqueue_click(app, invoked.slot, observations->frame, payload);
     }
-    if (total > count && app->frame_error == CUI_BRIDGE_OK)
+    if ((activation_count > invocation || request_count > context) &&
+        app->frame_error == CUI_BRIDGE_OK)
         app->frame_error = CUI_BRIDGE_CAPACITY;
 }
 static void bridge_tree_change(cui_bridge_app *app, uint32_t slot, uint64_t frame, uint32_t reason,
@@ -10394,15 +10472,28 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
     bridge_tree_observations observations = {.frame = cui_frame_sequence(app->ui),
                                              .slots = slots,
                                              .invocations = app->tree_invocations,
-                                             .invocation_capacity =
-                                                 app->max_events - app->event_count};
+                                             .requests = app->tree_contexts,
+                                             .capacity = app->max_events - app->event_count};
     cui_tree_handler handler = {
         .on_selection_change = bridge_tree_observe_selection,
         .on_expansion_change = bridge_tree_observe_expansion,
         .on_activate = node->tree_row_activation ? bridge_tree_observe_activation : NULL,
         .user = &observations};
-    cui_tree_event_result events = cui_tree_events(app->ui, node->id, &app->theme, node->tree_model,
-                                                   &node->tree_state, &selected, options, handler);
+    cui_tree_event_result events;
+    size_t request_count = 0;
+    if (node->tree_context_requests) {
+        cui_tree_interaction_result interactions = cui_tree_present_interactions(
+            app->ui, node->id, &app->theme, node->tree_model, &node->tree_state, &selected, options,
+            (cui_tree_presentation){0},
+            (cui_tree_interaction_handler){.events = handler,
+                                           .on_context_request = bridge_tree_observe_context,
+                                           .user = &observations});
+        events = interactions.events;
+        request_count = interactions.context_count;
+    } else {
+        events = cui_tree_events(app->ui, node->id, &app->theme, node->tree_model,
+                                 &node->tree_state, &selected, options, handler);
+    }
     cui_tree_result result = events.result;
     if (result.error != CUI_TREE_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
@@ -10429,9 +10520,9 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
             }
         }
     }
-    if (events.activation_count)
-        bridge_tree_publish_activations(app, (cui_bridge_node){slot, node->generation},
-                                        &observations, events.activation_count);
+    if (events.activation_count || request_count)
+        bridge_tree_publish_interactions(app, (cui_bridge_node){slot, node->generation},
+                                         &observations, events.activation_count, request_count);
 }
 static void bridge_render_message_slot(cui_context *ui, cui_id id, void *user,
                                        cui_message_style style) {
@@ -15232,7 +15323,8 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_POPOVER_DISMISS ||
            payload_kind == CUI_BRIDGE_PAYLOAD_DIALOG_DISMISS ||
            payload_kind == CUI_BRIDGE_PAYLOAD_SHEET_DISMISS ||
-           payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST;
+           payload_kind == CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT;
 }
 
 cui_bridge_status cui_bridge_poll_event(cui_bridge_app *app, cui_bridge_event *out_event) {
@@ -15460,7 +15552,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
     CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
     CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 |
-    CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

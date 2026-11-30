@@ -531,9 +531,9 @@ record contract. The exact SDK revision must also provide the typed modules
 empty lists suppress defaults; reset restores defaults. The separate
 `docs/BRIDGE_PART_SHADOWS.md` API covers bounded targets such as
 Checkbox/Radio indicators, Switch track/thumb, Slider track and popup panels.
-Retained C choice controls support ROOT and POPUP under Rows and Columns.
-A dedicated keyed DataTable Select supports both roles too. Query before
-styling the control and its menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no
+Retained C choice controls support ROOT and POPUP in supported layouts,
+dialog bodies and Item panels. A Settings Select or keyed DataTable Select
+uses the same roles. Query before styling the trigger and menu independently. ROOT and MAIN are distinct concepts; this builder Slider target has no
 thumb (the separate C-only typed Base route is not mapped). A RadioGroup
 with any authored ITEM indicator names all peers until last reset/removal. Query
 reports capability, never current presence; unsupported owner paths reject.

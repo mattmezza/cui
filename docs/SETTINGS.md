@@ -261,7 +261,10 @@ default and freezes the field topology and titles. Call
 or pass an empty handle to clear it. `cui_bridge_get_selected` reads the
 current option. `cui_bridge_settings_field_bounds` reads the trigger bounds
 after a layout that shows the field. An open menu closes when the field is
-filtered out or left off the active page.
+filtered out or left off the active page. Use the field handle with
+`cui_bridge_set_target_box_shadows_v1` to style its ROOT trigger and POPUP
+menu independently. Both styles survive filtering and page switches.
+[Choice shadow guide](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels)
 
 Enable `CUI_BRIDGE_VALUE_SELECTION_V1` to observe copied option handles in
 the retained event queue. User selection and reset record the applied value.

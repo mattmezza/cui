@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained choice shadow targets now follow controls into dialogs, scrolling
+  regions, tab panels and other composed C layouts. Settings Select supports
+  separate trigger and popup shadows through the same field handle.
+
 - Retained C can shadow the control and popup independently for Select,
   Combobox, Menu and DropdownButton. The keyed Workflow Select in the
   inbox uses the same popup style API.

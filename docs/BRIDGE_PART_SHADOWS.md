@@ -1,12 +1,9 @@
 # Typed semantic part shadows
 
-Development additions after alpha.3: use a matching current source checkout and
-headers/facades. These APIs are absent from the published alpha.3 packages.
-
-The additive target V1 API styles a bounded set of existing component surfaces.
-It does not expand the old six-root `box_shadows` allowlist, name every component
-part, or provide a style cascade. Focused portable implementation checks pass; integration remains pending. See the
-[review checkpoint](design/BRIDGE_PART_SHADOW_AUTHORING.md) for decisions.
+The target V1 API styles individual component surfaces. Use matching headers
+and runtime libraries and query the mounted node to check its supported roles.
+The legacy six-root `box_shadows` API keeps its original scope. See the
+[review checkpoint](design/BRIDGE_PART_SHADOW_AUTHORING.md) for the initial contract.
 
 | Direct bridge node | ROOT | MAIN alias | Additional roles |
 | --- | --- | --- | --- |
@@ -20,17 +17,14 @@ part, or provide a style cascade. Focused portable implementation checks pass; i
 | Select, Combobox and Menu | Trigger or text-entry frame | ROOT | POPUP, conditional |
 | DropdownButton | Outer split box | ROOT | Main POPUP, conditional |
 | Keyed DataTable Select | Fitted trigger | ROOT | POPUP, conditional |
+| Settings Select | Field trigger | ROOT | Checked menu POPUP, conditional |
 | Popover | Unsupported | Unsupported | POPUP, conditional |
 | Composed Dialog and AlertDialog | Unsupported | Unsupported | POPUP, conditional |
 
-The target API accepts ordinary Row/Column ancestor paths. Notification and
-Popover may also live under the app's Root View. A RadioGroup ITEM permits its immediate
-group parent and Row/Column ancestors above that.
-Settings-owned fields, other ITEM owners, panel callbacks and unlisted
-kinds remain unsupported. A semantic handle with the same component name is not
-proof that its owner uses the direct painter. Query the mounted node's capability.
-This topology check applies only to the new target operations; old six-root
-setters retain their existing contract.
+Row and Column ancestry works for the listed nodes. Notification, Popover
+and Sheet also support Root View ancestry. RadioGroup Item targets use their
+immediate group and Row or Column ancestors above it. Composed choice paths
+are listed below. Query a node's capabilities to check which renderer owns it.
 
 ROOT never silently selects an indicator. MAIN aliases exactly one physical slot;
 setting/resetting either spelling changes that same slot. ROOT and each other
@@ -59,13 +53,18 @@ is introduced.
 
 ## Choice controls and their popup panels
 
-Retained C can style an ordinary Select, Combobox, Menu or DropdownButton
-under Rows and Columns, or a dedicated Select in a keyed DataTable cell.
-Set ROOT to shadow the control box and POPUP to shadow the open panel.
-MAIN aliases ROOT. DropdownButton ROOT uses the envelope of the split
-control, while POPUP uses the main menu panel. Individual split halves and
-nested submenu panels have separate paint owners. Settings-owned Select
-fields use a separate renderer.
+Set ROOT to shadow the control box and POPUP to shadow the open panel of
+a Select, Combobox, Menu or DropdownButton. MAIN aliases ROOT.
+DropdownButton ROOT uses the box around the split control, while POPUP uses
+the main menu. Individual split halves and submenu panels remain separate
+paint owners.
+
+The same calls work in Rows, Columns, Root View, Scrollable, Focus Trap,
+Collapsible and GroupBox, and in the content of Dialog, AlertDialog, Popover,
+HoverCard and Sheet. Item panels in Tabs, Accordion, Form, Toolbar, Dock,
+Resizable and VirtualList also forward ordinary choice controls. A keyed
+DataTable Select and a Settings-owned Select resolve their own trigger and
+popup, using the field handle just as an ordinary Select does.
 
 This function sets the popup style before the panel opens. The capability
 query also works with an older C bridge that implements the target API.
@@ -96,15 +95,18 @@ cui_bridge_status shadow_choice_panel(cui_bridge_app *app, cui_bridge_node choic
 ```
 
 The shadow caster radius is independent of the control or panel corner
-style. The popup retains its shadow across close and reopen. A keyed
-Select keeps the style while its cell is suspended. The two roles reset
-independently with `cui_bridge_reset_target_box_shadows_v1`. Opening, focus
-return and choice notifications follow the usual control contract.
+style. Shadows apply to boxes submitted in the current frame. Authored
+values survive hiding a panel, switching tabs, filtering a Settings field,
+or scrolling a virtual row out of view. Reset either role with
+`cui_bridge_reset_target_box_shadows_v1`. Opening, focus return and choice
+notifications follow the usual control contract.
 
-The [C inbox example](BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell)
-uses this style for its Workflow popup. The choice targets have headless
-C coverage. Language-builder authoring and renderer-specific visual
-acceptance remain open for these targets.
+Run the [C preferences example](SETTINGS.md#add-a-dropdown-to-retained-settings)
+or the [C inbox](BRIDGE_COMPONENTS.md#choose-a-value-in-a-keyed-datatable-cell)
+to see the options panel styling. Headless checks cover the dialog and its
+scrolling body, Tabs, Settings navigation and virtualization, and the keyed
+Select. Language-builder authoring and renderer-specific visual acceptance
+remain open for these targets.
 
 ## Popover panel
 

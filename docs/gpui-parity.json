@@ -7085,6 +7085,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained shadows in composed views",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c",
+            "tests/unit/test_bridge_settings_select.c"
+          ],
+          "scope": "The retained C trigger and popup roles follow Select into a scrolling Dialog body and a virtualized Settings field. Existing focus return and typed change behavior are preserved."
+        },
+        {
           "name": "retained choice control and popup shadow targets",
           "status": "tested",
           "evidence": [
@@ -8682,6 +8691,14 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "retained pane-aware shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_dialog_composition.c"
+          ],
+          "scope": "A retained C Menu in a Tab panel can retain a control shadow while the panel is omitted. The shadow reappears when the tab is selected."
+        },
+        {
           "name": "retained choice control and popup shadow targets",
           "status": "tested",
           "evidence": [
@@ -9375,6 +9392,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained dropdown shadow targets",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md"
+          ],
+          "scope": "Retained C authors separate trigger and popup shadows by field handle. Scope tests cover active pages, filtering, omission and virtualized reveal, including unchanged selection and reset."
+        },
         {
           "name": "retained C checked Settings dropdown fields",
           "status": "tested",

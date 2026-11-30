@@ -985,7 +985,118 @@ static void test_guarded_alert_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static void choice_shadow(cui_bridge_app *app, cui_bridge_node node, uint32_t role,
+                          uint32_t color) {
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, role, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, node, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    uint32_t flags = CUI_BRIDGE_SHADOW_SUPPORTED;
+    if (role == CUI_BRIDGE_SHADOW_POPUP)
+        flags |= CUI_BRIDGE_SHADOW_CONDITIONAL_SUBMISSION;
+    assert(info.flags == flags);
+    const cui_bridge_box_shadows_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .count = 1,
+        .layers = {{.offset_y = 2, .sigma = 3, .rgba = color}},
+    };
+    assert(cui_bridge_set_target_box_shadows_v1(app, node, sizeof target, &target, sizeof style,
+                                                &style) == CUI_BRIDGE_OK);
+}
+
+static void painted_choice_shadow(cui_context *ui, cui_id id, uint8_t color) {
+    size_t count = 0;
+    for (size_t i = 0; i < submitted.count; i++) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        if (draw->type != CUI_DRAW_DROP_SHADOW || draw->shadow.layer.color.r != color ||
+            draw->shadow.layer.color.g != 0x33)
+            continue;
+        assert(id);
+        cui_rect bounds = cui_bounds(ui, id);
+        cui_rect caster = draw->shadow.caster;
+        assert(bounds.x == caster.x && bounds.y == caster.y && bounds.w == caster.w &&
+               bounds.h == caster.h);
+        count++;
+    }
+    assert(count == (id != 0));
+}
+
+static void test_composed_choice_shadows(void) {
+    cui_bridge_app *app = create_app(0);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "Workspace");
+    cui_bridge_node launch = make_node(app, root, CUI_BRIDGE_BUTTON, "Open Preferences");
+    cui_bridge_node dialog = make_node(app, root, CUI_BRIDGE_DIALOG, "Preferences");
+    const cui_bridge_dialog_config_v1 config = {.width = 340, .height = 230};
+    assert(cui_bridge_dialog_configure_v1(app, dialog, sizeof config, &config) == CUI_BRIDGE_OK);
+    cui_bridge_node body = make_slot(app, dialog, CUI_BRIDGE_DIALOG_BODY_V1, "Options");
+    cui_bridge_node scrolling = make_node(app, body, CUI_BRIDGE_SCROLLABLE, "Options scroller");
+    assert(cui_bridge_set_visual_size(app, scrolling, 240, 100) == CUI_BRIDGE_OK);
+    cui_bridge_node choice = make_node(app, scrolling, CUI_BRIDGE_SELECT, "Notifications");
+    cui_bridge_node item = make_node(app, choice, CUI_BRIDGE_ITEM, "Important only");
+    assert(cui_bridge_set_detail_text(app, choice, "Choose notifications") == CUI_BRIDGE_OK);
+    choice_shadow(app, choice, CUI_BRIDGE_SHADOW_MAIN, 0x213344ff);
+    choice_shadow(app, choice, CUI_BRIDGE_SHADOW_POPUP, 0x473344ff);
+    cui_id choice_id = app->nodes[choice.slot].id;
+    cui_id popup_id = app->nodes[choice.slot].choice_popup.overlay.id;
+
+    step(app);
+    painted_choice_shadow(app->ui, 0, 0x21);
+    painted_choice_shadow(app->ui, 0, 0x47);
+    click(app, launch);
+    next_event(app, launch, CUI_BRIDGE_EVENT_CLICK);
+    set_open(app, dialog, true);
+    painted_choice_shadow(app->ui, choice_id, 0x21);
+    painted_choice_shadow(app->ui, 0, 0x47);
+    click(app, choice);
+    painted_choice_shadow(app->ui, popup_id, 0x47);
+    click(app, item);
+    assert(same_node(next_event(app, choice, CUI_BRIDGE_EVENT_CHANGE).selected, item));
+    painted_choice_shadow(app->ui, 0, 0x47);
+    click(app, choice);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(is_open(app, dialog) && cui_focused(app->ui) == choice_id);
+    painted_choice_shadow(app->ui, choice_id, 0x21);
+    painted_choice_shadow(app->ui, 0, 0x47);
+    expect_empty(app);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    expect_close(app, dialog, CUI_BRIDGE_SURFACE_CANCELLED);
+    assert(cui_focused(app->ui) == app->nodes[launch.slot].id);
+    painted_choice_shadow(app->ui, 0, 0x21);
+
+    cui_bridge_node tabs = make_node(app, root, CUI_BRIDGE_TABS, "Views");
+    cui_bridge_node primary = make_node(app, tabs, CUI_BRIDGE_ITEM, "Overview");
+    cui_bridge_node secondary = make_node(app, tabs, CUI_BRIDGE_ITEM, "Status");
+    cui_bridge_node menu = make_node(app, secondary, CUI_BRIDGE_MENU, "Status actions");
+    (void)make_node(app, menu, CUI_BRIDGE_ITEM, "Review");
+    choice_shadow(app, menu, CUI_BRIDGE_SHADOW_ROOT, 0x543344ff);
+    assert(cui_bridge_set_selected(app, tabs, primary) == CUI_BRIDGE_OK);
+    step(app);
+    painted_choice_shadow(app->ui, 0, 0x54);
+    assert(cui_bridge_set_selected(app, tabs, secondary) == CUI_BRIDGE_OK);
+    step(app);
+    painted_choice_shadow(app->ui, app->nodes[menu.slot].id, 0x54);
+    assert(cui_bridge_set_selected(app, tabs, primary) == CUI_BRIDGE_OK);
+    step(app);
+    painted_choice_shadow(app->ui, 0, 0x54);
+
+    cui_bridge_node list = make_node(app, primary, CUI_BRIDGE_LIST, "Unread messages");
+    cui_bridge_node option = make_node(app, list, CUI_BRIDGE_ITEM, "A message");
+    cui_bridge_node ignored = make_node(app, option, CUI_BRIDGE_COLUMN, "Unrendered children");
+    cui_bridge_node hidden = make_node(app, ignored, CUI_BRIDGE_SELECT, "Unrendered choice");
+    const cui_bridge_shadow_target_v1 panel = {sizeof panel, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, hidden, sizeof panel, &panel, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.flags == 0);
+    assert(cui_bridge_reset_target_box_shadows_v1(app, hidden, sizeof panel, &panel) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
+    test_composed_choice_shadows();
     cui_bridge_app *app = create_app(0);
     cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Open settings");

@@ -371,8 +371,9 @@ the caller's enclosing surface scope.
 ## Shadow a choice control and its menu
 
 In retained C, use the shared shadow target API to style a Select, Combobox,
-Menu or DropdownButton. ROOT addresses the control box, while POPUP
-independently follows the painted list or menu. See the
+Menu or DropdownButton, including in supported dialog bodies and Item
+panels. ROOT addresses the control box, while POPUP independently follows
+the painted list or menu. See the
 [style and runnable inbox](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels).
 
 ## Multiple selection

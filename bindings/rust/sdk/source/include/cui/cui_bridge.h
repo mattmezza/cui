@@ -2678,10 +2678,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_preset_v1(uint32_t preset, fl
  * replaces the default in-app card shadow and follows its transition opacity.
  * Popover and composed Dialog/AlertDialog expose POPUP for the panel portal.
  * These owners have no ROOT target. Select, Combobox, Menu and DropdownButton
- * in the ordinary Row/Column tree expose ROOT (also MAIN) and POPUP. A keyed
- * DataTable Select also supports those roles. DropdownButton ROOT is the
- * split box and POPUP is the main menu. CARD and POPUP may be authored while
- * closed. See docs/BRIDGE_PART_SHADOWS.md for exact scope. */
+ * expose ROOT (also MAIN) and POPUP in supported layouts, surface bodies and
+ * Item panels. Settings fields and keyed DataTable Select use the same roles.
+ * DropdownButton ROOT is the split box and POPUP is the main menu. CARD and
+ * POPUP may be authored while closed. See docs/BRIDGE_PART_SHADOWS.md. */
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_v1_size(void);
 CUI_BRIDGE_API uint32_t cui_bridge_shadow_target_info_v1_size(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_shadow_target_query_v1(

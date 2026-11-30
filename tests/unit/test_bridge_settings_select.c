@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
 #include <assert.h>
+
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                            const char *key) {
@@ -81,6 +90,51 @@ static void owner_page_change(cui_bridge_app *app, cui_bridge_node settings, cui
     assert(e.type == CUI_BRIDGE_EVENT_CHANGE && same(e.node, settings) && same(e.selected, page));
 }
 
+static void set_choice_shadow(cui_bridge_app *app, cui_bridge_node field, uint32_t role,
+                              uint32_t color) {
+    const cui_bridge_shadow_target_v1 target = {sizeof target, 1, role, 0};
+    const cui_bridge_box_shadows_v1 style = {
+        .struct_size = sizeof style,
+        .schema_version = 1,
+        .count = 1,
+        .layers = {{.offset_y = 2, .sigma = 4, .rgba = color}},
+    };
+    cui_bridge_shadow_target_info_v1 info;
+    assert(cui_bridge_shadow_target_query_v1(app, field, sizeof target, &target, sizeof info,
+                                             &info) == CUI_BRIDGE_OK);
+    assert(info.canonical_role == role && (info.flags & CUI_BRIDGE_SHADOW_SUPPORTED));
+    assert(cui_bridge_set_target_box_shadows_v1(app, field, sizeof target, &target, sizeof style,
+                                                &style) == CUI_BRIDGE_OK);
+}
+
+static void choice_shadows(cui_bridge_app *app, cui_bridge_node handle, cui_bridge_node field,
+                           bool trigger, bool popup) {
+    size_t trigger_count = 0, popup_count = 0;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        if (draw->type != CUI_DRAW_DROP_SHADOW || draw->shadow.layer.color.g != 0x31)
+            continue;
+        const cui_rect caster = draw->shadow.caster;
+        if (draw->shadow.layer.color.r == 0x27) {
+            cui_bridge_rect box;
+            assert(trigger &&
+                   cui_bridge_settings_field_bounds(app, handle, field, &box) == CUI_BRIDGE_OK);
+            assert(caster.x == box.x && caster.y == box.y && caster.w == box.width &&
+                   caster.h == box.height);
+            trigger_count++;
+        } else if (draw->shadow.layer.color.r == 0x48) {
+            const bridge_settings_owned *owner = bridge_node(app, handle)->settings;
+            const cui_overlay *menu = &owner->selects[0]->dropdown.menu.overlay;
+            assert(popup && menu->open);
+            cui_rect box = cui_bounds(app->ui, menu->id);
+            assert(caster.x == box.x && caster.y == box.y && caster.w == box.w &&
+                   caster.h == box.h);
+            popup_count++;
+        }
+    }
+    assert(trigger_count == trigger && popup_count == popup);
+}
+
 static void run(void) {
     const cui_bridge_options config = {.struct_size = sizeof config,
                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -104,6 +158,8 @@ static void run(void) {
     cui_bridge_node advanced = add(app, other, CUI_BRIDGE_ITEM, "Advanced options");
     (void)add(app, advanced, CUI_BRIDGE_CHECKBOX, "Logs");
     assert(cui_bridge_set_visual_size(app, settings, 752, 520) == CUI_BRIDGE_OK);
+    set_choice_shadow(app, scheme, CUI_BRIDGE_SHADOW_ROOT, 0x273144ff);
+    set_choice_shadow(app, scheme, CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
     assert(cui_bridge_set_open(app, region, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_selected(app, scheme, light) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_disabled(app, high_contrast, 1) == CUI_BRIDGE_OK);
@@ -128,6 +184,7 @@ static void run(void) {
     }
     step(app);
     step(app);
+    choice_shadows(app, settings, scheme, true, false);
     empty(app);
     expect_current(app, scheme, light);
     assert(cui_bridge_node_remove(app, light) == CUI_BRIDGE_INVALID_STATE);
@@ -135,12 +192,14 @@ static void run(void) {
     assert(cui_bridge_node_create(app, scheme, CUI_BRIDGE_ITEM, "Late item", &invalid) ==
            CUI_BRIDGE_INVALID_STATE);
     show(app, settings, scheme);
+    choice_shadows(app, settings, scheme, true, true);
     cui_id id = bridge_node(app, high_contrast)->id;
     assert(!cui_accessibility_action_supported(app->ui, id, CUI_ACCESSIBILITY_ACTIVATE));
     click(app, bounds(app, high_contrast));
     expect_current(app, scheme, light);
     empty(app);
     click(app, bounds(app, dark));
+    choice_shadows(app, settings, scheme, true, false);
     expect_current(app, scheme, dark);
 
     /* An owner write must leave the already copied user record untouched. */
@@ -164,6 +223,7 @@ static void run(void) {
     assert(cui_bridge_settings_set_page(app, settings, other) == CUI_BRIDGE_OK);
     step(app);
     owner_page_change(app, settings, other);
+    choice_shadows(app, settings, scheme, false, false);
     empty(app);
     assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
     assert(cui_bridge_settings_set_page(app, settings, appearance) == CUI_BRIDGE_OK);
@@ -173,6 +233,7 @@ static void run(void) {
     assert(cui_bridge_settings_set_query(app, settings, "Logs") == CUI_BRIDGE_OK);
     step(app);
     owner_page_change(app, settings, other);
+    choice_shadows(app, settings, scheme, false, false);
     empty(app);
     assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
     assert(cui_bridge_settings_set_query(app, settings, "") == CUI_BRIDGE_OK);
@@ -180,10 +241,13 @@ static void run(void) {
     owner_page_change(app, settings, appearance);
     step(app);
     show(app, settings, scheme);
+    choice_shadows(app, settings, scheme, true, true);
     assert(cui_bridge_set_open(app, region, 0) == CUI_BRIDGE_OK);
     step(app);
+    choice_shadows(app, settings, scheme, false, false);
     assert(cui_bridge_set_open(app, region, 1) == CUI_BRIDGE_OK);
     step(app);
+    choice_shadows(app, settings, scheme, true, false);
     assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
     empty(app);
 
@@ -413,6 +477,8 @@ static void virtual_settings(void) {
     cui_bridge_node diagnostics = add(app, advanced, CUI_BRIDGE_ITEM, "Diagnostics");
     (void)add(app, diagnostics, CUI_BRIDGE_CHECKBOX, "Logs");
     assert(cui_bridge_set_selected(app, fields[0], light) == CUI_BRIDGE_OK);
+    set_choice_shadow(app, fields[0], CUI_BRIDGE_SHADOW_ROOT, 0x273144ff);
+    set_choice_shadow(app, fields[0], CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
     assert(cui_bridge_set_visual_size(app, settings, 788, 400) == CUI_BRIDGE_OK);
     assert(cui_bridge_settings_set_virtualization_v1(app, settings, 2, 1) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
@@ -429,9 +495,11 @@ static void virtual_settings(void) {
     assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
            CUI_BRIDGE_INVALID_STATE);
     show(app, settings, fields[0]);
+    choice_shadows(app, settings, fields[0], true, true);
     assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[GROUPS - 1]) ==
            CUI_BRIDGE_OK);
     step(app);
+    choice_shadows(app, settings, fields[0], false, false);
     assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
     key(app, CUI_BRIDGE_KEY_ENTER);
     expect_current(app, fields[0], light);
@@ -454,6 +522,7 @@ static void virtual_settings(void) {
 
     assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[0]) == CUI_BRIDGE_OK);
     step(app);
+    choice_shadows(app, settings, fields[0], true, false);
     assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
            CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);

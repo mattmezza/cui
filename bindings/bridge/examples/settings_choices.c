@@ -99,6 +99,19 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_text(p.app, four, "Four spaces"));
     check(cui_bridge_set_text(p.app, tabs, "Tabs"));
     check(cui_bridge_set_selected(p.app, p.field, two));
+    const cui_bridge_shadow_target_v1 menu = {sizeof menu, 1, CUI_BRIDGE_SHADOW_POPUP, 0};
+    const cui_bridge_box_shadows_v1 shadow = {
+        .struct_size = sizeof shadow,
+        .schema_version = 1,
+        .count = 1,
+        .top_left = 6,
+        .top_right = 6,
+        .bottom_left = 6,
+        .bottom_right = 6,
+        .layers = {{.offset_y = 5, .sigma = 7, .spread = -2, .rgba = 0x00000060}},
+    };
+    check(cui_bridge_set_target_box_shadows_v1(p.app, p.field, sizeof menu, &menu, sizeof shadow,
+                                               &shadow));
 
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));

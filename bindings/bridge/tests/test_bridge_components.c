@@ -3032,6 +3032,19 @@ static void test_dock(void) {
     uint32_t before_required = 0;
     assert(cui_bridge_dock_serialize(app, dock, before_model, sizeof before_model,
                                      &before_required) == CUI_BRIDGE_OK);
+    cui_bridge_node toolbar, action;
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, first, "Tools", &toolbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, toolbar, CUI_BRIDGE_BUTTON, "Refresh", &action) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, action, "Refresh") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, action, &bounds) == CUI_BRIDGE_OK && bounds.width > 0);
+    char with_toolbar[4096];
+    uint32_t toolbar_required;
+    assert(cui_bridge_dock_serialize(app, dock, with_toolbar, sizeof with_toolbar,
+                                     &toolbar_required) == CUI_BRIDGE_OK);
+    assert(toolbar_required == before_required && !strcmp(with_toolbar, before_model));
+    assert(cui_bridge_node_remove(app, toolbar) == CUI_BRIDGE_OK);
     assert(cui_bridge_dock_move_split(app, dock, second, first, 2, .5, 0) ==
            CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_dock_move_split(app, dock, second, first, 0, .4, 0) == CUI_BRIDGE_OK);

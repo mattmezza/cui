@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Dock panels can mount a live toolbar above their body. The
+  workspace example refreshes a report summary through the ordinary Button
+  notification. The toolbar follows its panel through tab moves and splits.
+
 - Retained typed C Slider can copy a named or app-defined palette for the
   bar, thumb and ring. Draw V2 backgrounds preserve a gradient thumb while
   ordinary frames use its first stop. Palette edits keep pending requests valid.

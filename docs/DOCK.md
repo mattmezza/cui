@@ -164,8 +164,9 @@ C. The direct Styled C menu, operation policy and restore APIs are documented
 above and in [Dock model](DOCK_MODEL.md).
 
 Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
-from the repository root. The default run opens two reports, tests cancelling
-and confirming close, then restores its split layout in a fresh app. Pass
+from the repository root. The default run refreshes the Overview from its
+toolbar, opens two reports, tests cancelling and confirming close, then
+restores its split layout in a fresh app. Pass
 `--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
@@ -173,6 +174,41 @@ cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_dock_workspace_example
 ./build/bridge_dock_workspace_example
 ```
+
+## Add actions to a retained panel toolbar
+
+Create one named Row on a direct Dock Item. It sits above the body and
+shares the 32-pixel toolbar strip with the built-in zoom button. Set small
+control sizes when space is tight.
+
+```c
+cui_bridge_node toolbar, refresh;
+cui_bridge_status status =
+    cui_bridge_dock_panel_toolbar_create_v1(app, overview, "overview-tools", &toolbar);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_gap(app, toolbar, 8);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_node_create(app, toolbar, CUI_BRIDGE_BUTTON, "refresh", &refresh);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_text(app, refresh, "Refresh summary");
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_design_size(app, refresh, CUI_BRIDGE_SIZE_SM);
+```
+
+Handle `CUI_BRIDGE_NOTIFY_ACTIVATE` for the Refresh Button in the ordinary
+notification loop after each step. ButtonGroup, Checkbox, Switch and Toggle
+also keep their own events and state. The Row may contain passive labels,
+icons, images, badges, avatars, tags and key hints, as well as nested Rows and
+Columns. Editable fields and popup controls need separate composition support.
+
+Each visible group submits its active panel's toolbar. A split or tab move
+keeps the toolbar and all its handles attached to the same Item. Disabled
+ancestors suppress toolbar input. Fully clipped children leave the focus and
+accessibility order. Removing the Row drops the toolbar without touching the
+body or layout. Removing the Item also removes its toolbar descendants. Create
+or remove toolbars on the owner thread between steps, with either roster mode.
+Recreate their nodes alongside the panel body when loading a saved layout.
+The factory is available in the retained C bridge.
 
 ## Confirm before closing a retained tab
 
@@ -250,19 +286,16 @@ IDs. The versioned save and restore pair is the retained C cross-session API.
 
 The headless styled test exercises active-only callbacks, stable keys including zero/`UINT64_MAX`, disabled controls, keyboard focus/navigation, close shortcuts, collapse, same-group pointer reorder, nested pointer/keyboard resize, infeasible minima, restore/reset and capacity rejection. The model unit test checks split geometry against leaf layout and transactional validation failures. Cross-group and all four edge drops are tested with queued pointer events, including cancellation, outside drops, disabled/reorder-off and full-capacity rejection. Draw-command tests verify accepted/rejected custom preview palettes, preview suppression, motion settings and cancellation cleanup. Host veto tests cover close buttons/shortcuts, reorder, move and split. Toolbar/zoom tests cover active callbacks, controls, focus, persistence and removal recovery. Edge-region tests cover independent geometry, real pointer/keyboard resize, callbacks, hide/reopen, model minima, disabled controls, constrained viewport preference retention and rejected snapshot restoration. Two-model transfer tests cover queued region/edge gestures, callback ownership/focus, empty closed destinations, cancellation/modal blocking, duplicate keys, disabled/missing metadata, policy veto and full model capacities, with serialized/snapshot equality on rejection. Menu tests cover SVG draw commands, custom and disabled actions, all four zoom placements, restore, atomic bulk vetoes, protected tabs and split/balance actions. Collapsed-bottom tests exercise real pointer/keyboard opening and snapping, same-tab reopening, protected close shortcuts, no content/actions while closed, disabled gestures and snapshot rollback on cancellation or a blocking modal. No native window or browser-specific behavior was tested for this adapter.
 
-Until the integrator wires the new component source and test into CMake, reproduce from the repository root:
+Run the focused Dock checks from the repository root on Linux.
 
 ```sh
-cmake -S . -B build -G Ninja
-cmake --build build
-ctest --test-dir build --output-on-failure
-cc -std=c11 -Wall -Wextra -Wpedantic -Werror \
-  -Iinclude -Ithird_party/clay src/components/cui_dock.c \
-  tests/unit/test_dock_styled.c build/libcui.a -lm -o build/test_dock_styled
-./build/test_dock_styled
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target test_dock test_dock_styled test_bridge_dock_close bridge_dock_workspace_example
+python scripts/test_local.py --build-dir build -- -R '^(dock|dock_styled|bridge_dock_close|bridge_dock_workspace_example)$'
 ```
 
-After integration, applications link the usual CUI library containing the styled adapter; no added dependencies are required.
+C applications link the CUI library for the Styled Dock API or the bridge
+library for the retained API.
 
 ## Remaining reference work
 

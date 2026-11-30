@@ -8585,6 +8585,17 @@
             "bindings/bridge/examples/dock_workspace.c",
             "docs/DOCK.md"
           ]
+        },
+        {
+          "name": "retained C toolbar actions on active Dock panels",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/tests/test_bridge_components.c",
+            "bindings/bridge/examples/dock_workspace.c"
+          ],
+          "scope": "A retained Row belongs to a direct Dock Item. Headless tests cover visible active tabs, splits, focus, clipping, ordinary Click and Change notifications, disabled content, removal and fixed roster serialization. Editable fields and popup controls remain open."
         }
       ],
       "upstream_doc": {

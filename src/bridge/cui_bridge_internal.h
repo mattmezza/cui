@@ -255,6 +255,8 @@ typedef struct {
     bridge_speech_owned *speech;
     bridge_questionnaire_owned *questionnaire;
     bridge_dock_owned *dock;
+    uint32_t dock_toolbar;
+    bool in_dock_toolbar;
     bridge_settings_owned *settings;
     uint32_t settings_description;
     uint8_t settings_description_content;

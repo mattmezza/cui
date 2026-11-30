@@ -628,6 +628,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_enable_live_panels_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_set_panel_closable_v1(cui_bridge_app *,
                                                                        cui_bridge_node panel,
                                                                        uint32_t closable);
+/* Create the one toolbar Row for a direct Dock Item, including a fixed roster.
+ * Use ordinary Buttons, ButtonGroup, Checkbox, Switch, Toggle or passive
+ * display children. Only visible active panels submit their toolbar. Children
+ * keep ordinary event records. Remove the Row to clear it; removing the Item
+ * removes the Row and its descendants. Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_panel_toolbar_create_v1(
+    cui_bridge_app *, cui_bridge_node panel, const char *key_utf8, cui_bridge_node *out_toolbar);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_activate(cui_bridge_app *, cui_bridge_node dock,
                                                           cui_bridge_node panel);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_dock_move_split(

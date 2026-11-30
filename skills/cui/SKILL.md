@@ -584,6 +584,9 @@ For guarded tab close, set `cui_bridge_dock_set_panel_closable_v1` and poll
 with `CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2`. Remove the copied Item
 handle between steps only after approval. The [Dock guide](docs/DOCK.md#confirm-before-closing-a-retained-tab)
 shows a retained C confirmation dialog.
+Mount report actions with `cui_bridge_dock_panel_toolbar_create_v1`. Put
+ordinary Buttons and toggles in that Row and handle their usual notifications.
+See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
 
 ## Compose and verify
 

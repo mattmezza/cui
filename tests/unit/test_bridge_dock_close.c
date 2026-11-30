@@ -204,8 +204,107 @@ static void test_modal_blocks_requests(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_toolbar_event(workspace *w, cui_bridge_node node, uint32_t kind,
+                                 uint32_t payload_kind) {
+    cui_bridge_collection_notification_v1 record;
+    assert(poll(w, &record) == CUI_BRIDGE_OK);
+    const cui_bridge_notification_v1 event = record.notification;
+    assert(same(event.node, node) && event.kind == kind && event.payload_kind == payload_kind);
+    assert(event.flags & CUI_BRIDGE_NOTIFY_HAS_FRAME);
+    if (payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN)
+        assert(event.payload.boolean_value == 1);
+    assert(poll(w, &record) == CUI_BRIDGE_EMPTY);
+}
+
+static void test_panel_toolbar(void) {
+    workspace w = mount(16);
+    cui_bridge_app *app = w.app;
+    assert(cui_bridge_set_visual_size(app, w.dock, 420, 320) == CUI_BRIDGE_OK);
+    cui_bridge_node toolbar, other_toolbar, result;
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.dock, "Invalid", &result) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "Draft tools", &toolbar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "Duplicate", &result) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, toolbar, CUI_BRIDGE_SELECT, "Popup", &result) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.issues, "Issue tools", &other_toolbar) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node save = add(app, toolbar, CUI_BRIDGE_BUTTON, "Save draft");
+    cui_bridge_node pin = add(app, toolbar, CUI_BRIDGE_CHECKBOX, "Pin draft");
+    cui_bridge_node body = add(app, w.draft, CUI_BRIDGE_BUTTON, "Edit draft");
+    cui_bridge_node triage = add(app, other_toolbar, CUI_BRIDGE_BUTTON, "Triage issue");
+    assert(cui_bridge_set_text(app, body, "Edit draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Save draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, pin, "Pin draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, triage, "Triage issue") == CUI_BRIDGE_OK);
+    const cui_id save_id = bridge_node(app, save)->id, pin_id = bridge_node(app, pin)->id;
+    const cui_id triage_id = bridge_node(app, triage)->id;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_rect tools = cui_bounds(app->ui, bridge_node(app, toolbar)->id);
+    assert(tools.w > 0 && tools.h == 32);
+    assert(cui_bounds(app->ui, bridge_node(app, body)->id).y >= tools.y + tools.h);
+    assert(cui_accessibility_action_supported(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bounds(app->ui, triage_id).w == 0);
+    click(app, save_id);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_event(&w, save, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_focused(app->ui) == save_id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_event(&w, save, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_queue_accessibility_action(app->ui, pin_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_toolbar_event(&w, pin, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_BOOLEAN);
+
+    assert(cui_bridge_set_gap(app, toolbar, 500) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, pin_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, toolbar, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    cui_bridge_collection_notification_v1 record;
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_set_disabled(app, toolbar, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(app, toolbar, 4) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+
+    assert(cui_queue_accessibility_action(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_activate(app, w.dock, w.issues) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(poll(&w, &record) == CUI_BRIDGE_OK && same(record.notification.node, w.dock) &&
+           record.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    assert(cui_bounds(app->ui, save_id).w == 0 && cui_focused(app->ui) != save_id);
+    assert(cui_accessibility_action_supported(app->ui, triage_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_dock_move_split(app, w.dock, w.draft, w.issues, 0, .5, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_accessibility_action_supported(app->ui, save_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_accessibility_action_supported(app->ui, triage_id, CUI_ACCESSIBILITY_ACTIVATE));
+    uint32_t checked;
+    assert(cui_bridge_get_checked(app, pin, &checked) == CUI_BRIDGE_OK && checked == 1);
+
+    assert(cui_bridge_node_remove(app, toolbar) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, save, "Stale") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_text(app, body, "Still mounted") == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_panel_toolbar_create_v1(app, w.draft, "New tools", &toolbar) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, w.issues) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, other_toolbar) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_text(app, triage, "Stale") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bounds(app->ui, triage_id).w == 0);
+    assert(poll(&w, &record) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_close_requests();
     test_suppression_and_capacity();
     test_modal_blocks_requests();
+    test_panel_toolbar();
 }

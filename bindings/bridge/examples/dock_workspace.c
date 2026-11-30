@@ -8,8 +8,9 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
+    cui_bridge_node refresh_button, refresh_status;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
-    unsigned sequence;
+    unsigned sequence, refreshes;
     bool split;
 } workspace;
 
@@ -42,7 +43,7 @@ static cui_bridge_status create_panel(workspace *view, const char *title, const 
 
 static cui_bridge_status build(workspace *view) {
     cui_bridge_app *app = view->app;
-    cui_bridge_node root, actions, footer;
+    cui_bridge_node root, actions, footer, overview_tools;
     cui_bridge_status status;
     const cui_bridge_dialog_config_v1 dialog = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
                                                 .width = 340};
@@ -58,6 +59,15 @@ static cui_bridge_status build(workspace *view) {
         (status = cui_bridge_set_visual_size(app, view->dock, 580, 344)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Overview", "Reports and workspace activity",
                                &view->overview)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_dock_panel_toolbar_create_v1(app, view->overview, "Overview tools",
+                                                          &overview_tools)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_gap(app, overview_tools, 8)) != CUI_BRIDGE_OK ||
+        (status = add(app, overview_tools, CUI_BRIDGE_BUTTON, "Refresh summary",
+                      &view->refresh_button)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->refresh_button, CUI_BRIDGE_SIZE_SM)) !=
+            CUI_BRIDGE_OK ||
+        (status = add(app, overview_tools, CUI_BRIDGE_LABEL, "Summary ready",
+                      &view->refresh_status)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Activity", "Your latest workspace activity",
                                &view->activity)) != CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_DIALOG, "Close report", &view->close_dialog)) !=
@@ -146,6 +156,11 @@ static cui_bridge_status after_step(void *user) {
             status = cui_bridge_dock_get_active(app, view->dock, &current);
             if (status == CUI_BRIDGE_OK)
                 status = begin_close(view, current);
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+                   same(event.node, view->refresh_button)) {
+            char text[48];
+            snprintf(text, sizeof text, "Refreshed %u times", ++view->refreshes);
+            status = cui_bridge_set_text(app, view->refresh_status, text);
         }
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -173,6 +188,10 @@ static void click(workspace *view, cui_bridge_node button) {
 static cui_bridge_status test_workspace(workspace *view) {
     require(cui_bridge_step(view->app, .016f));
     require(after_step(view));
+    require(cui_bridge_step(view->app, .016f));
+    click(view, view->refresh_button);
+    if (view->refreshes != 1)
+        return CUI_BRIDGE_INVALID_STATE;
     click(view, view->open_button);
     require(cui_bridge_step(view->app, .016f));
 

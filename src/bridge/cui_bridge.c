@@ -2900,7 +2900,8 @@ enum {
     BRIDGE_COMMAND_SLOT_BASE = BRIDGE_SETTINGS_DESCRIPTION,
     BRIDGE_PASSIVE_ITEM_CONTENT = BRIDGE_COMMAND_SLOT_BASE + CUI_BRIDGE_COMMAND_EMPTY_V1 + 1,
     BRIDGE_DATA_TABLE_LIVE_CONTENT,
-    BRIDGE_SETTINGS_LIVE_DESCRIPTION
+    BRIDGE_SETTINGS_LIVE_DESCRIPTION,
+    BRIDGE_DOCK_TOOLBAR
 };
 enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
 enum { BRIDGE_MESSAGE_ROWS = 64 };
@@ -2911,6 +2912,12 @@ static bool bridge_settings_description_kind(cui_bridge_kind kind, uint8_t mode)
             (kind == CUI_BRIDGE_BUTTON || kind == CUI_BRIDGE_CHECKBOX ||
              kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE || kind == CUI_BRIDGE_INPUT ||
              bridge_bounded_choice_kind(kind)));
+}
+
+static bool bridge_dock_toolbar_kind(cui_bridge_kind kind) {
+    return bridge_passive_content_kind(kind) || kind == CUI_BRIDGE_BUTTON ||
+           kind == CUI_BRIDGE_BUTTON_GROUP || kind == CUI_BRIDGE_CHECKBOX ||
+           kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE;
 }
 
 static bool bridge_table_section(const cui_bridge_node_record *part) {
@@ -2986,6 +2993,7 @@ static void bridge_node_initialize(cui_bridge_app *app, uint32_t slot, uint32_t 
         .kind = kind,
         .in_command_slot = parent->in_command_slot,
         .in_passive_item_content = parent->in_passive_item_content,
+        .in_dock_toolbar = parent->in_dock_toolbar,
         .settings_description_content = parent->settings_description_content,
         .table_content = parent->table_content,
         .owner = app,
@@ -3042,7 +3050,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             ? slot_tag - BRIDGE_COMMAND_SLOT_BASE
             : 0;
     bool passive_item_content = slot_tag == BRIDGE_PASSIVE_ITEM_CONTENT;
-    bool owned_attachment = settings_description || command_role || passive_item_content;
+    bool dock_toolbar = slot_tag == BRIDGE_DOCK_TOOLBAR;
+    bool owned_attachment =
+        settings_description || command_role || passive_item_content || dock_toolbar;
     bool data_table_live = slot_tag == BRIDGE_DATA_TABLE_LIVE_CONTENT;
     bool data_table_content = slot_tag == BRIDGE_DATA_TABLE_CONTENT || data_table_live;
     uint8_t table_content =
@@ -3102,7 +3112,8 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
               (bridge_description_choice(p)
                    ? kind != CUI_BRIDGE_ITEM
                    : !bridge_settings_description_kind(kind, p->settings_description_content)))) ||
-            (p->in_passive_item_content && !bridge_passive_content_kind(kind)))
+            (p->in_passive_item_content && !bridge_passive_content_kind(kind)) ||
+            (p->in_dock_toolbar && !bridge_dock_toolbar_kind(kind)))
             return CUI_BRIDGE_INVALID_STATE;
         if (bridge_dock_panels_frozen(p))
             return CUI_BRIDGE_INVALID_STATE;
@@ -3368,6 +3379,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
     node->message_slot_role = message_role;
     node->in_command_slot |= command_role != 0;
     node->in_passive_item_content |= passive_item_content;
+    node->in_dock_toolbar |= dock_toolbar;
     if (description_mode)
         node->settings_description_content = description_mode;
     node->sidebar_slot_role = (uint8_t)sidebar_role;
@@ -3540,6 +3552,8 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         p->command_content_slots[command_role - 1] = slot;
     else if (passive_item_content)
         p->item_content = slot;
+    else if (dock_toolbar)
+        p->dock_toolbar = slot;
     else if (p->last_child)
         app->nodes[p->last_child].next_sibling = slot;
     else
@@ -3551,7 +3565,7 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         table_part || node->sheet_slot || sheet_slot_descendant ||
         bridge_static_table_row(app, node) || bridge_is_static_table_cell(app, node) ||
         node->settings_description_content || node->in_command_slot ||
-        node->in_passive_item_content || bridge_in_message(node))
+        node->in_passive_item_content || node->in_dock_toolbar || bridge_in_message(node))
         cui_invalidate(app->ui);
     *out_node = (cui_bridge_node){slot, generation};
     return CUI_BRIDGE_OK;
@@ -3565,6 +3579,21 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
                                          cui_bridge_kind kind, const char *key_utf8,
                                          cui_bridge_node *out_node) {
     return bridge_node_create(app, parent, kind, key_utf8, 0, out_node);
+}
+
+cui_bridge_status cui_bridge_dock_panel_toolbar_create_v1(cui_bridge_app *app,
+                                                          cui_bridge_node panel,
+                                                          const char *key_utf8,
+                                                          cui_bridge_node *out_toolbar) {
+    cui_bridge_node_record *item;
+    cui_bridge_status status = bridge_valid_node(app, panel, &item);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_DOCK ||
+        item->dock_toolbar)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_node_create(app, panel, CUI_BRIDGE_ROW, key_utf8, BRIDGE_DOCK_TOOLBAR,
+                              out_toolbar);
 }
 
 static bool bridge_direct_settings_field(const cui_bridge_app *app,
@@ -3846,6 +3875,10 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
         bridge_remove_subtree(app, node->item_content);
         node->item_content = 0;
     }
+    if (node->dock_toolbar) {
+        bridge_remove_subtree(app, node->dock_toolbar);
+        node->dock_toolbar = 0;
+    }
     for (size_t i = 0; i < CUI_BRIDGE_COMMAND_EMPTY_V1; i++)
         if (node->command_content_slots[i]) {
             bridge_remove_subtree(app, node->command_content_slots[i]);
@@ -3902,6 +3935,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
             parent->settings_description = 0;
         if (parent->item_content == handle.slot)
             parent->item_content = 0;
+        if (parent->dock_toolbar == handle.slot)
+            parent->dock_toolbar = 0;
         for (size_t i = 0; i < CUI_BRIDGE_COMMAND_EMPTY_V1; i++)
             if (parent->command_content_slots[i] == handle.slot)
                 parent->command_content_slots[i] = 0;
@@ -3938,7 +3973,8 @@ cui_bridge_status cui_bridge_node_remove(cui_bridge_app *app, cui_bridge_node ha
         node->table_content || node->sidebar_slot_role || sidebar_descendant || node->table_part ||
         sheet_slot_descendant || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node) || node->settings_description_content ||
-        node->in_command_slot || node->in_passive_item_content || bridge_in_message(node))
+        node->in_command_slot || node->in_passive_item_content || node->in_dock_toolbar ||
+        bridge_in_message(node))
         cui_invalidate(app->ui);
     bridge_remove_subtree(app, handle.slot);
     return CUI_BRIDGE_OK;
@@ -4203,7 +4239,7 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         node->table_part == BRIDGE_TABLE_CAPTION || bridge_static_table_row(app, node) ||
         bridge_is_static_table_cell(app, node) || node->settings_description_content ||
         node->in_command_slot || node->in_passive_item_content || node->item_content ||
-        bridge_in_message(node))
+        node->in_dock_toolbar || bridge_in_message(node))
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -6413,8 +6449,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
-         node->kind == CUI_BRIDGE_COMBOBOX || node->plot_viewport ||
-         node->in_passive_item_content ||
+         node->kind == CUI_BRIDGE_COMBOBOX || node->dock || node->plot_viewport ||
+         node->in_passive_item_content || node->in_dock_toolbar ||
          node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height))
@@ -8149,7 +8185,8 @@ cui_bridge_status cui_bridge_set_checked(cui_bridge_app *app, cui_bridge_node ha
         return CUI_BRIDGE_INVALID_STATE;
     if (checked > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    if (node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE &&
+    if ((node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
+         node->in_dock_toolbar) &&
         node->checked != (checked != 0))
         cui_invalidate(app->ui);
     node->checked = checked != 0;
@@ -8175,6 +8212,8 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
             return CUI_BRIDGE_INVALID_STATE;
     if (!node->attachment_role && !node->dialog_slot_role && !node->notification_slot_role &&
         !node->sidebar_slot_role && !node->dialog && !node->plot_viewport &&
+        !(node->in_dock_toolbar &&
+          (node->kind == CUI_BRIDGE_ROW || node->kind == CUI_BRIDGE_COLUMN)) &&
         (node->kind < CUI_BRIDGE_BUTTON ||
          (node->kind > CUI_BRIDGE_SLIDER && node->kind != CUI_BRIDGE_INPUT &&
           node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT &&
@@ -8215,14 +8254,13 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         node->notification_slot_role || node->sidebar_slot_role ||
         node->kind == CUI_BRIDGE_SIDEBAR || node->dialog || node->data_table ||
         bridge_data_table_choice(app, node) || bridge_data_table_choice_item(app, node) ||
-        bridge_dock_panels_live(node) ||
-        (node->parent && bridge_dock_panels_live(&app->nodes[node->parent])) ||
+        node->dock || app->nodes[node->parent].dock ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE || node->in_command_slot ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
         (node->settings_description &&
          app->nodes[node->settings_description].settings_description_content ==
              BRIDGE_SETTINGS_DESCRIPTION_LIVE) ||
-        node->kind == CUI_BRIDGE_COMMAND || bridge_in_message(node))
+        node->kind == CUI_BRIDGE_COMMAND || node->in_dock_toolbar || bridge_in_message(node))
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table)
         bridge_data_table_clear_load_more(node->data_table);
@@ -10372,6 +10410,7 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->gap = gap;
     if (node->table_content || node->sheet_slot || node->in_passive_item_content ||
+        node->in_dock_toolbar ||
         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
@@ -11916,6 +11955,17 @@ static void bridge_render_passive_item_content(cui_bridge_node_record *slot, flo
 static void bridge_dock_content(cui_context *ui, uint64_t panel, void *user) {
     (void)panel;
     bridge_item_content(ui, user);
+}
+
+static void bridge_dock_toolbar(cui_context *ui, uint64_t panel, void *user) {
+    (void)ui;
+    (void)panel;
+    const cui_bridge_node_record *item = user;
+    cui_bridge_app *app = item->owner;
+    const bool previous = app->render_disabled;
+    app->render_disabled = previous || item->disabled || app->nodes[item->parent].disabled;
+    bridge_render_node(app, item->dock_toolbar);
+    app->render_disabled = previous;
 }
 typedef struct {
     cui_bridge_app *app;
@@ -17166,8 +17216,11 @@ static void bridge_render_dock(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         owned->initialized = true;
         owned->refresh_panels = false;
     }
-    for (uint32_t i = 0; i < owned->count; i++)
-        owned->panels[i].disabled = app->nodes[owned->slots[i]].disabled;
+    for (uint32_t i = 0; i < owned->count; i++) {
+        const cui_bridge_node_record *item = &app->nodes[owned->slots[i]];
+        owned->panels[i].disabled = item->disabled;
+        owned->panels[i].toolbar = item->dock_toolbar ? bridge_dock_toolbar : NULL;
+    }
     cui_dock_view_options options = cui_dock_view_options_default();
     options.width = node->visual_width > 0 ? node->visual_width : app->width - 32;
     options.height = node->visual_height > 0 ? node->visual_height : app->height - 32;
@@ -19294,8 +19347,9 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
             cui_end_box(app->ui);
         return;
     }
-    bool previous_disabled = node->disabled;
-    node->disabled = node->disabled || app->render_disabled;
+    const bool previous_disabled = node->disabled;
+    const bool previous_render_disabled = app->render_disabled;
+    node->disabled = node->disabled || previous_render_disabled;
     cui_box box = {.row = node->kind == CUI_BRIDGE_ROW, .gap = node->gap};
     if (slot == app->root) {
         box.width = -1;
@@ -19307,7 +19361,21 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
         box.width = -1;
         box.align_x = CUI_ALIGN_CENTER;
     }
+    const bool dock_toolbar =
+        node->in_dock_toolbar && app->nodes[node->parent].dock_toolbar == slot;
+    if (dock_toolbar) {
+        box.width = -1;
+        box.height = -1;
+        box.clip = true;
+        box.align_y = CUI_ALIGN_CENTER;
+    }
+    if (node->in_dock_toolbar) {
+        box.inert = node->disabled;
+        app->render_disabled = node->disabled;
+    }
     cui_begin_box(app->ui, node->id, box);
+    if (dock_toolbar)
+        cui_core_clip_semantic_descendants(app->ui, node->id, true);
     if (node->text_defaults.font_size || node->text_defaults.custom_color)
         (void)cui_set_text_defaults(app->ui, node->text_defaults);
     for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
@@ -19315,6 +19383,7 @@ static void bridge_render_node(cui_bridge_app *app, uint32_t slot) {
     cui_end_box(app->ui);
     bridge_apply_shadows(app, node);
     node->disabled = previous_disabled;
+    app->render_disabled = previous_render_disabled;
 }
 cui_bridge_status cui_bridge_run(cui_bridge_app *app, cui_bridge_run_callback callback,
                                  void *user) {

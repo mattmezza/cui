@@ -1656,8 +1656,9 @@ cui_table_set_event_result cui_table_reduce_set_events(cui_context *ui, cui_id i
                                 handler.on_selection ? &handler : NULL, workspace);
     return result;
 }
-void cui_table_submit_root(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
-                           cui_table_options o) {
+void cui_table_submit_root_internal(cui_context *ui, cui_id id, cui_table_model *m,
+                                    cui_table_state *s, cui_table_options o, unsigned extra_rows,
+                                    unsigned extra_cols) {
     o = view_options(m, o);
     if (!ui || !m || !s)
         return;
@@ -1667,17 +1668,23 @@ void cui_table_submit_root(cui_context *ui, cui_id id, cui_table_model *m, cui_t
                  o.accessible_name.length ? o.accessible_name : cui_string("Data table"),
                  o.disabled || o.loading, false, sort_direction);
     cui_set_tab_stop(ui, id, false);
-    cui_set_semantic_details(ui, id,
-                             (cui_semantic_details){.row_count = (unsigned)m->count,
-                                                    .column_count = (unsigned)m->columns,
-                                                    .multiselectable = o.multiple_selection,
-                                                    .busy = o.loading,
-                                                    .scrollable = true,
-                                                    .scroll_x = s->scroll_x,
-                                                    .scroll_max_x = cui_table_scroll_max_x(m, o)});
+    cui_set_semantic_details(
+        ui, id,
+        (cui_semantic_details){.row_count = (unsigned)m->count + extra_rows,
+                               .column_count = (unsigned)m->columns + extra_cols,
+                               .multiselectable = o.multiple_selection,
+                               .busy = o.loading,
+                               .scrollable = true,
+                               .scroll_x = s->scroll_x,
+                               .scroll_max_x = cui_table_scroll_max_x(m, o)});
 }
-void cui_table_submit_header_column(cui_context *ui, cui_id id, cui_table_model *m,
-                                    cui_table_state *s, cui_table_options o, size_t c) {
+void cui_table_submit_root(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
+                           cui_table_options o) {
+    cui_table_submit_root_internal(ui, id, m, s, o, 0, 0);
+}
+void cui_table_submit_header_internal(cui_context *ui, cui_id id, cui_table_model *m,
+                                      cui_table_state *s, cui_table_options o, size_t c,
+                                      cui_id parent, unsigned row_index, unsigned column_offset) {
     o = view_options(m, o);
     if (!ui || !m || !s || c >= m->columns)
         return;
@@ -1702,8 +1709,9 @@ void cui_table_submit_header_column(cui_context *ui, cui_id id, cui_table_model 
     cui_set_tab_stop(ui, cid, c == tab);
     cui_set_semantic_details(
         ui, cid,
-        (cui_semantic_details){.parent = id,
-                               .column_index = (unsigned)c + 1,
+        (cui_semantic_details){.parent = parent,
+                               .row_index = row_index,
+                               .column_index = (unsigned)c + 1 + column_offset,
                                .pointer_activatable = !disabled && header_activatable(m, o, c),
                                .touch_drag_priority = !disabled && m->cols[c].movable,
                                .cursor = disabled ? CUI_CURSOR_NOT_ALLOWED : CUI_CURSOR_POINTER,
@@ -1721,6 +1729,10 @@ void cui_table_submit_header_column(cui_context *ui, cui_id id, cui_table_model 
                                    .minimum = fmaxf(16, m->cols[c].minimum),
                                    .maximum = m->cols[c].maximum ? m->cols[c].maximum : 65536});
     }
+}
+void cui_table_submit_header_column(cui_context *ui, cui_id id, cui_table_model *m,
+                                    cui_table_state *s, cui_table_options o, size_t c) {
+    cui_table_submit_header_internal(ui, id, m, s, o, c, id, 0, 0);
 }
 void cui_table_submit_header(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
                              cui_table_options o) {
@@ -1751,8 +1763,9 @@ void cui_table_submit_body_root(cui_context *ui, cui_id id, cui_table_model *m, 
                                                     .scroll_max_y = cui_table_scroll_max_y(m, o),
                                                     .scroll_max_x = cui_table_scroll_max_x(m, o)});
 }
-void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
-                          cui_table_options o, size_t r) {
+void cui_table_submit_row_internal(cui_context *ui, cui_id id, cui_table_model *m,
+                                   cui_table_state *s, cui_table_options o, size_t r,
+                                   unsigned row_offset) {
     o = view_options(m, o);
     if (!ui || !m || !s || r >= m->count)
         return;
@@ -1764,7 +1777,7 @@ void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_ta
     cui_set_semantic_details(
         ui, rid,
         (cui_semantic_details){.parent = body,
-                               .row_index = (unsigned)r + 1,
+                               .row_index = (unsigned)r + 1 + row_offset,
                                .selected = o.selection_mode == CUI_TABLE_SELECT_ROW &&
                                            cui_table_is_selected(s, o, m->rows[r].key, 0)});
     if (o.row_header) {
@@ -1778,14 +1791,19 @@ void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_ta
             (cui_semantic_details){.parent = rid,
                                    .pointer_activatable = !disabled,
                                    .readonly = o.row_selection_disabled,
-                                   .row_index = (unsigned)r + 1,
+                                   .column_index = row_offset ? 1 : 0,
+                                   .row_index = (unsigned)r + 1 + row_offset,
                                    .selected = o.selection_mode == CUI_TABLE_SELECT_ROW &&
                                                cui_table_is_selected(s, o, m->rows[r].key, 0)});
     }
 }
-void cui_table_submit_cell(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
-                           cui_table_options o, size_t r, size_t c, cui_table_label_fn label,
-                           void *data) {
+void cui_table_submit_row(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
+                          cui_table_options o, size_t r) {
+    cui_table_submit_row_internal(ui, id, m, s, o, r, 0);
+}
+void cui_table_submit_cell_internal(cui_context *ui, cui_id id, cui_table_model *m,
+                                    cui_table_state *s, cui_table_options o, size_t r, size_t c,
+                                    cui_table_label_fn label, void *data, unsigned row_offset) {
     o = view_options(m, o);
     if (!ui || !m || !s || r >= m->count || c >= m->columns)
         return;
@@ -1804,8 +1822,13 @@ void cui_table_submit_cell(cui_context *ui, cui_id id, cui_table_model *m, cui_t
                                .pointer_activatable = !disabled,
                                .selected = selected,
                                .readonly = !selection_allowed(m, o, m->cols[c].key),
-                               .row_index = (unsigned)r + 1,
-                               .column_index = (unsigned)c + 1});
+                               .row_index = (unsigned)r + 1 + row_offset,
+                               .column_index = (unsigned)c + 1 + (row_offset && o.row_header)});
+}
+void cui_table_submit_cell(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
+                           cui_table_options o, size_t r, size_t c, cui_table_label_fn label,
+                           void *data) {
+    cui_table_submit_cell_internal(ui, id, m, s, o, r, c, label, data, 0);
 }
 void cui_table_submit_body(cui_context *ui, cui_id id, cui_table_model *m, cui_table_state *s,
                            cui_table_options o, cui_table_label_fn label, void *data) {

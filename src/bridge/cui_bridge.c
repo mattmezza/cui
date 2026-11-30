@@ -319,6 +319,8 @@ enum {
     BRIDGE_DATA_TABLE_EMPTY_CONTENT = BRIDGE_DATA_TABLE_MAX_COLUMNS + 1,
     BRIDGE_DATA_TABLE_LOADING_CONTENT,
     BRIDGE_DATA_TABLE_GROUP_CONTENT,
+    BRIDGE_DATA_TABLE_SUMMARY_FOOTER = BRIDGE_DATA_TABLE_GROUP_CONTENT +
+        BRIDGE_DATA_TABLE_MAX_GROUP_LEVELS * BRIDGE_DATA_TABLE_MAX_COLUMNS,
     BRIDGE_DATA_TABLE_MAX_TEXT = 128,
     BRIDGE_DATA_TABLE_MAX_SELECTION = 4096
 };
@@ -3781,6 +3783,21 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
             app->nodes[ancestor].questionnaire &&
             app->nodes[ancestor].questionnaire->state.initialized)
             return CUI_BRIDGE_INVALID_STATE;
+    if (node->data_table_region == BRIDGE_DATA_TABLE_SUMMARY_FOOTER) {
+        size_t length;
+        if (!bridge_utf8(text_utf8, &length))
+            return CUI_BRIDGE_INVALID_UTF8;
+        if (length > BRIDGE_DATA_TABLE_MAX_TEXT)
+            return CUI_BRIDGE_CAPACITY;
+        char *copy = NULL;
+        status = bridge_copy(text_utf8, &copy);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        free(node->text);
+        node->text = copy;
+        cui_invalidate(app->ui);
+        return CUI_BRIDGE_OK;
+    }
     if (node->kind < CUI_BRIDGE_LABEL && !node->carousel_slot_role)
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_NOTIFICATION && bridge_notification_entry(app, node->id))
@@ -4516,6 +4533,11 @@ cui_bridge_status cui_bridge_data_table_region_content_create_v1(
             region->group >= table->groups->levels[region->level].count)
             return CUI_BRIDGE_INVALID_ARGUMENT;
         address = bridge_data_table_group_region(region->level, region->group);
+        break;
+    case CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1:
+        if (region->row_key || region->level || region->group)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        address = BRIDGE_DATA_TABLE_SUMMARY_FOOTER;
         break;
     case CUI_BRIDGE_DATA_TABLE_EMPTY_CONTENT_V1:
     case CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1:
@@ -13360,6 +13382,7 @@ typedef struct {
     bridge_data_table_owned *table;
     cui_table_options options;
     bridge_data_table_content *contents;
+    const cui_bridge_node_record *footer;
     size_t count;
     bool custom_cells, custom_headers, custom_rows, custom_groups, custom_empty, custom_loading;
 } bridge_data_table_presentation;
@@ -13382,6 +13405,10 @@ static void bridge_data_table_collect_content(bridge_data_table_presentation *pr
         const cui_bridge_node_record *slot = &app->nodes[i];
         uint32_t row = slot->data_table_row_key;
         uint16_t region = slot->data_table_region;
+        if (region == BRIDGE_DATA_TABLE_SUMMARY_FOOTER) {
+            presentation->footer = slot;
+            continue;
+        }
         if ((!slot->first_child && slot->kind == CUI_BRIDGE_ROW) ||
             (row && (!table->keyed || table->loading)))
             continue;
@@ -13720,6 +13747,15 @@ static void bridge_data_table_paint_group(cui_context *ui, const cui_theme *them
         presentation->options.disabled ? theme->muted : theme->text, true);
 }
 
+static void bridge_data_table_paint_footer(cui_context *ui, const cui_theme *theme, void *user) {
+    (void)ui;
+    const bridge_data_table_presentation *presentation = user;
+    bridge_render_table_content(presentation->app, presentation->footer, CUI_ALIGN_START,
+                                presentation->options.disabled || presentation->options.loading
+                                    ? theme->muted
+                                    : theme->text);
+}
+
 static void bridge_data_table_paint_status(cui_context *ui, const cui_theme *theme, void *user) {
     const bridge_data_table_presentation *presentation = user;
     const bool loading = presentation->options.loading;
@@ -13944,6 +13980,15 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
         .app = app, .table = table, .options = options, .contents = contents};
     if (node->first_child)
         bridge_data_table_collect_content(&presentation, node);
+    cui_data_table_parts_v1 parts = {0};
+    const cui_bridge_node_record *footer = presentation.footer;
+    if (footer) {
+        parts.footer_height = options.row_height > 0 ? options.row_height : 32;
+        parts.footer_label =
+            cui_string(footer->text && footer->text[0] ? footer->text : "Table summary");
+        parts.render_footer = footer->first_child ? bridge_data_table_paint_footer : NULL;
+    }
+    const cui_data_table_parts_v1 *view = footer ? &parts : NULL;
     options.render_userdata = &presentation;
     if (presentation.custom_headers)
         options.render_header = bridge_data_table_paint_header;
@@ -13988,18 +14033,19 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
                 .on_column_move = handler.on_column_move,
                 .user = handler.user,
             };
-            result = cui_data_table_set_events(app->ui, node->id, &app->theme, table->model,
-                                               &table->state, options, bridge_data_table_label,
-                                               paint, &presentation, workspace, set_handler)
+            result = cui_data_table_set_events_with_parts_v1(
+                         app->ui, node->id, &app->theme, table->model, &table->state, options, view,
+                         bridge_data_table_label, paint, &presentation, workspace, set_handler)
                          .events.control;
         } else
-            result = cui_data_table_events(app->ui, node->id, &app->theme, table->model,
-                                           &table->state, options, bridge_data_table_label, paint,
-                                           &presentation, handler)
+            result = cui_data_table_events_with_parts_v1(
+                         app->ui, node->id, &app->theme, table->model, &table->state, options, view,
+                         bridge_data_table_label, paint, &presentation, handler)
                          .control;
     } else {
-        result = cui_data_table(app->ui, node->id, &app->theme, table->model, &table->state,
-                                options, bridge_data_table_label, paint, &presentation);
+        result = cui_data_table_with_parts_v1(app->ui, node->id, &app->theme, table->model,
+                                              &table->state, options, view, bridge_data_table_label,
+                                              paint, &presentation);
     }
     if (result.load_more && !table->load_more.frame) {
         table->load_more = (cui_bridge_data_table_load_more_v1){

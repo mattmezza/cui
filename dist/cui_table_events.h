@@ -168,6 +168,16 @@ cui_table_set_event_result cui_data_table_set_events(cui_context *, cui_id, cons
                                                      cui_table_cell_fn, void *,
                                                      cui_table_selection_workspace,
                                                      cui_table_set_event_handler);
+cui_table_event_result cui_data_table_events_with_parts_v1(cui_context *, cui_id, const cui_theme *,
+                                                           cui_table_model *, cui_table_state *,
+                                                           cui_table_options,
+                                                           const cui_data_table_parts_v1 *,
+                                                           cui_table_label_fn, cui_table_cell_fn,
+                                                           void *userdata, cui_table_event_handler);
+cui_table_set_event_result cui_data_table_set_events_with_parts_v1(
+    cui_context *, cui_id, const cui_theme *, cui_table_model *, cui_table_state *,
+    cui_table_options, const cui_data_table_parts_v1 *, cui_table_label_fn, cui_table_cell_fn,
+    void *userdata, cui_table_selection_workspace, cui_table_set_event_handler);
 #ifdef __cplusplus
 }
 #endif

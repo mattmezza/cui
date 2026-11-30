@@ -26,6 +26,10 @@
   rows by request ID. Cancellation and snapshot replacement retire stale
   responses while live rows keep their keyed selection and scroll position.
 
+- DataTable can opt into semantic header rows and spans and a fixed summary
+  footer in immediate and retained C. The WASM gallery shows the summary
+  below the scrollable rows.
+
 ## 0.1.0-alpha.21
 
 - Immediate C Settings can mount a variable-height window of matching groups.

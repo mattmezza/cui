@@ -1093,7 +1093,8 @@ enum {
     CUI_BRIDGE_DATA_TABLE_ROW_HEADING_V1 = 1,
     CUI_BRIDGE_DATA_TABLE_GROUP_HEADING_V1,
     CUI_BRIDGE_DATA_TABLE_EMPTY_CONTENT_V1,
-    CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1
+    CUI_BRIDGE_DATA_TABLE_LOADING_CONTENT_V1,
+    CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1
 };
 typedef struct {
     uint32_t kind, row_key, level, group;
@@ -1101,9 +1102,12 @@ typedef struct {
 /* Same ownership and total slot limit as content_create_v1. A row heading
  * uses a nonzero key in a bound keyed matrix. A group heading uses zero-based
  * level and group indices in the applied layout. All unused fields must be
- * zero. Status regions use kind only. Slots keep the existing accessible
- * names and actions. Removing a slot or its children restores default
- * numbering, label or status paint. Output is unchanged on failure. */
+ * zero. Status and footer regions use kind only. The passive footer opts the
+ * table into header/body/footer Grid semantics. Its text (set_text, up to
+ * 128 bytes) names the summary and paints it if the slot has no children.
+ * Removing the footer restores legacy indexing. Other slots keep their
+ * original names and actions and revert to default paint when empty.
+ * Output is unchanged on failure. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_region_content_create_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_region_v1 *region,
     uint32_t region_size, const char *key_utf8, cui_bridge_node *out_slot);

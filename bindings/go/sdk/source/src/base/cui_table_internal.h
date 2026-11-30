@@ -22,4 +22,14 @@ bool cui_table_body_padding_internal(const cui_table_model *, size_t column, flo
 
 /* Sort caller-owned scratch by row and source column key without allocating. */
 void cui_table_selection_sort_internal(cui_table_selection *items, size_t count);
+void cui_table_submit_root_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                    cui_table_options, unsigned extra_rows, unsigned extra_cols);
+void cui_table_submit_header_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                      cui_table_options, size_t column, cui_id semantic_parent,
+                                      unsigned row_index, unsigned column_offset);
+void cui_table_submit_row_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                   cui_table_options, size_t row, unsigned row_offset);
+void cui_table_submit_cell_internal(cui_context *, cui_id, cui_table_model *, cui_table_state *,
+                                    cui_table_options, size_t row, size_t column,
+                                    cui_table_label_fn, void *userdata, unsigned row_offset);
 #endif

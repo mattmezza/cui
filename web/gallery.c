@@ -3119,7 +3119,8 @@ typedef enum {
     TABLE_LOADING,
     TABLE_EMPTY,
     TABLE_LIVE,
-    TABLE_PAGED
+    TABLE_PAGED,
+    TABLE_SUMMARY
 } table_story;
 enum {
     TABLE_INITIAL_ROWS = 1000,
@@ -7659,7 +7660,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     case 45: {
         table_story_disabled = disabled != 0;
         bool live = table_mode == TABLE_LIVE, composed = table_mode == TABLE_COMPOSED;
-        bool paged = table_mode == TABLE_PAGED;
+        bool paged = table_mode == TABLE_PAGED, summary = table_mode == TABLE_SUMMARY;
         cui_begin_box(ui, cui_id_from(ui, "table-contract-controls"),
                       (cui_box){.row = true, .width = width - 48, .gap = 4});
         const cui_button_options toggle_options = {
@@ -7701,13 +7702,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .bordered = true,
                                      .multiple_selection = multiple_mode,
                                      .selection_mode = table_selection_mode,
-                                     .row_header = composed,
+                                     .row_header = composed || summary,
                                      .row_header_width = 52,
-                                     .scrollbars = composed || live || paged,
+                                     .scrollbars = composed || live || paged || summary,
                                      .scrollbar_style = live || paged ? &t.scrollbar : NULL,
                                      .load_more_threshold = 2,
                                      .group_headers = table_pinned ? &pinned_group_row : &group_row,
-                                     .group_header_count = composed ? 1 : 0,
+                                     .group_header_count = composed || summary ? 1 : 0,
                                      .render_row = composed ? table_row_hook : NULL,
                                      .render_trailing = composed ? table_trailing : NULL,
                                      .trailing_width = 80,
@@ -7726,9 +7727,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             gallery_table_finish_page(options);
             options.load_more = !options.disabled && cui_table_rows(table) < TABLE_PAGED_ROWS;
         }
-        cui_table_result result =
-            cui_data_table(ui, cui_id_from(ui, "data-table"), &t, table, &table_state, options,
-                           table_label, table_actions ? table_action_cell : NULL, NULL);
+        char summary_text[48];
+        snprintf(summary_text, sizeof summary_text, "%zu files in this workspace",
+                 cui_table_rows(table));
+        const cui_data_table_parts_v1 parts = {.custom_header_background = true,
+                                               .header_background = t.muted_background,
+                                               .footer_height = 36,
+                                               .footer_label = cui_string(summary_text)};
+        cui_table_result result = cui_data_table_with_parts_v1(
+            ui, cui_id_from(ui, "data-table"), &t, table, &table_state, options,
+            summary ? &parts : NULL, table_label, table_actions ? table_action_cell : NULL, NULL);
         if (result.selection_mode_requested) {
             table_selection_mode = result.requested_selection_mode;
             redraw = true;
@@ -9653,7 +9661,7 @@ void gallery_table_pin(int pinned) {
         table_pinned = pinned != 0;
 }
 void gallery_table_mode(int mode) {
-    if (!table || mode == (int)table_mode || mode < TABLE_BASIC || mode > TABLE_PAGED)
+    if (!table || mode == (int)table_mode || mode < TABLE_BASIC || mode > TABLE_SUMMARY)
         return;
     cui_table_row *rows = table_rows;
     unsigned buffer = 0;

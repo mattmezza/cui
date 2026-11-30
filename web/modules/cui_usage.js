@@ -387,6 +387,25 @@ cui_table_result draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
     return cui_data_table(ui, id, theme, model, state, options, NULL, NULL, NULL);
 }`;
 
+export const summaryDataTableUsage = `#include <cui/cui_table.h>
+#include <stdio.h>
+
+/* The footer stays visible when the body scrolls. Its label names the
+ * read-only summary in the accessibility tree. */
+cui_table_result draw_file_summary(cui_context *ui, cui_id id, const cui_theme *theme,
+    cui_table_model *model, cui_table_state *state, cui_table_options options) {
+    char summary[64];
+    snprintf(summary, sizeof summary, "%zu files in this workspace", cui_table_rows(model));
+    const cui_data_table_parts_v1 presentation = {
+        .custom_header_background = true,
+        .header_background = theme->muted_background,
+        .footer_height = 36,
+        .footer_label = cui_string(summary),
+    };
+    return cui_data_table_with_parts_v1(ui, id, theme, model, state, options,
+        &presentation, NULL, NULL, NULL);
+}`;
+
 export const liveDataTableUsage = `#include <cui/cui_table.h>
 
 /* On the UI thread, before drawing. Keep the new rows and columns alive

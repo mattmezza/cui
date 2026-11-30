@@ -294,7 +294,8 @@ bool cui_table_caption_styled_v1(cui_context *ui, cui_id id, const cui_theme *t,
     return true;
 }
 static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
-                        cui_table_state *s, cui_table_options o, size_t c, float header) {
+                        cui_table_state *s, cui_table_options o, size_t c, float header,
+                        cui_id parent, unsigned row_index) {
     cui_table_column col;
     if (!cui_table_get_column(m, c, &col))
         return;
@@ -325,7 +326,8 @@ static void header_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_tabl
                             .background = t->background,
                             .border = t->focus,
                             .border_width = cui_focused(ui) == cid ? 2 : 0});
-    cui_table_submit_header_column(ui, id, m, s, o, c);
+    cui_table_submit_header_internal(ui, id, m, s, o, c, parent, row_index,
+                                     row_index && o.row_header);
     cui_begin_box(ui, style_id(cid, 1),
                   (cui_box){.width = fmaxf(1, width),
                             .height = fmaxf(1, height),
@@ -383,7 +385,7 @@ static cui_color table_stripe_color(const cui_theme *t) {
 static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                       cui_table_state *s, cui_table_options o, size_t r, size_t c, float row,
                       cui_color background, cui_table_label_fn label, cui_table_cell_fn render,
-                      void *data) {
+                      void *data, unsigned row_offset) {
     cui_table_row rr;
     cui_table_column col;
     if (!cui_table_get_row(m, r, &rr))
@@ -410,7 +412,7 @@ static void body_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_
                                             : o.bordered           ? 1
                                                                    : 0});
     cui_str name = label ? label(data, r, col.key) : rr.label;
-    cui_table_submit_cell(ui, id, m, s, o, r, c, cached_cell_label, &name);
+    cui_table_submit_cell_internal(ui, id, m, s, o, r, c, cached_cell_label, &name, row_offset);
     if (render)
         render(ui, t, data, r, col.key);
     else
@@ -437,14 +439,18 @@ static float group_width(cui_table_model *m, size_t start, size_t span) {
 }
 static void group_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_table_options o,
                        size_t level, size_t group, size_t column, cui_table_column_group spec,
-                       float width) {
+                       float width, cui_id parent, unsigned row_index) {
     cui_id gid = cui_table_group_header_id(id, level, group);
     cui_interact(ui, gid, CUI_ROLE_COLUMNHEADER, spec.label, o.disabled || o.loading, false, 0);
     cui_set_tab_stop(ui, gid, false);
-    cui_set_semantic_details(ui, gid,
-                             (cui_semantic_details){.parent = id,
-                                                    .readonly = true,
-                                                    .column_index = (unsigned)column + 1});
+    cui_set_semantic_details(
+        ui, gid,
+        (cui_semantic_details){.parent = parent,
+                               .readonly = true,
+                               .row_index = row_index,
+                               .column_index = (unsigned)column + 1 + (row_index && o.row_header)});
+    if (row_index && spec.span > 1)
+        cui_set_semantic_column_span_v1(ui, gid, (unsigned)spec.span);
     cui_begin_box(
         ui, gid,
         (cui_box){.width = width,
@@ -476,12 +482,25 @@ static void trailing_cell(cui_context *ui, cui_id id, const cui_theme *t, cui_ta
     o.render_trailing(ui, t, o.render_userdata, header, row);
     cui_end_box(ui);
 }
+static void table_structure(cui_context *ui, cui_id id, cui_role role, cui_id parent, cui_str label,
+                            bool disabled, unsigned row_index) {
+    cui_interact(ui, id, role, label, disabled, false, 0);
+    cui_set_tab_stop(ui, id, false);
+    cui_set_semantic_details(ui, id,
+                             (cui_semantic_details){.parent = parent, .row_index = row_index});
+}
+
 static void group_header_row(cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m,
                              cui_table_state *s, cui_table_options o, size_t level, float width,
                              float header, float row_header, size_t fixed, float pin,
-                             float available) {
+                             float available, cui_id header_group) {
     const cui_table_group_row *groups = o.group_headers + level;
-    cui_begin_box(ui, style_id(id, 20 + (unsigned)level),
+    cui_id row_id = style_id(id, 20 + (unsigned)level);
+    unsigned row_index = header_group ? (unsigned)level + 1 : 0;
+    if (header_group)
+        table_structure(ui, row_id, CUI_ROLE_ROW, header_group, (cui_str){0},
+                        o.disabled || o.loading, row_index);
+    cui_begin_box(ui, row_id,
                   (cui_box){.width = width,
                             .height = header,
                             .row = true,
@@ -507,7 +526,8 @@ static void group_header_row(cui_context *ui, cui_id id, const cui_theme *t, cui
             cui_table_column_group spec = groups->groups[group];
             if (column >= pane_begin && column + spec.span <= pane_end)
                 group_cell(ui, id, t, o, level, group, column, spec,
-                           group_width(m, column, spec.span));
+                           group_width(m, column, spec.span), header_group ? row_id : id,
+                           row_index);
             column += spec.span;
         }
         if (pane && pane_end == cui_table_columns(m))
@@ -517,13 +537,53 @@ static void group_header_row(cui_context *ui, cui_id id, const cui_theme *t, cui
     }
     cui_end_box(ui);
 }
+static void table_summary(cui_context *ui, cui_id id, const cui_theme *t, cui_table_options o,
+                          const cui_data_table_parts_v1 *parts, float width, unsigned row_index,
+                          unsigned column_count) {
+    cui_id group = style_id(id, 75), row = style_id(id, 76), cell = style_id(id, 77);
+    bool disabled = o.disabled || o.loading;
+    float height = parts->footer_height;
+    cui_begin_box(ui, group, (cui_box){.width = width, .height = height});
+    table_structure(ui, group, CUI_ROLE_ROWGROUP, id, cui_string("Table footer"), disabled, 0);
+    cui_begin_box(ui, row, (cui_box){.width = width, .height = height});
+    table_structure(ui, row, CUI_ROLE_ROW, group, (cui_str){0}, disabled, row_index);
+    cui_begin_box(ui, cell,
+                  (cui_box){.width = width,
+                            .height = height,
+                            .padding = 4,
+                            .align_y = CUI_ALIGN_CENTER,
+                            .background = t->background,
+                            .border = t->border,
+                            .border_width = 1,
+                            .clip = true});
+    cui_interact(ui, cell, CUI_ROLE_GRIDCELL, parts->footer_label, disabled, false, 0);
+    cui_set_tab_stop(ui, cell, false);
+    cui_set_semantic_details(
+        ui, cell,
+        (cui_semantic_details){
+            .parent = row, .readonly = true, .row_index = row_index, .column_index = 1});
+    if (column_count > 1)
+        cui_set_semantic_column_span_v1(ui, cell, column_count);
+    if (parts->render_footer)
+        parts->render_footer(ui, t, o.render_userdata);
+    else
+        cui_text(ui, parts->footer_label, t->font_size, disabled ? t->muted : t->text);
+    cui_end_box(ui);
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+
 static cui_table_result cui_data_table_common(
     cui_context *ui, cui_id id, const cui_theme *t, cui_table_model *m, cui_table_state *s,
-    cui_table_options o, cui_table_label_fn label, cui_table_cell_fn render, void *data,
-    const cui_table_event_handler *handler, cui_table_event_result *events,
-    const cui_table_set_event_handler *set_handler, cui_table_selection_workspace workspace,
-    cui_table_set_event_result *set_events) {
-    if (!ui || !t || !m || !s)
+    cui_table_options o, const cui_data_table_parts_v1 *parts, cui_table_label_fn label,
+    cui_table_cell_fn render, void *data, const cui_table_event_handler *handler,
+    cui_table_event_result *events, const cui_table_set_event_handler *set_handler,
+    cui_table_selection_workspace workspace, cui_table_set_event_result *set_events) {
+    if (!ui || !t || !m || !s ||
+        (parts && (!isfinite(parts->footer_height) || parts->footer_height < 0 ||
+                   parts->footer_height > 4096 ||
+                   (parts->footer_height > 0 &&
+                    (!parts->footer_label.length || !table_name_valid(parts->footer_label))))))
         return (cui_table_result){.error = CUI_TABLE_INVALID};
     if (!o.scrollbar_style)
         o.scrollbar_style = &t->scrollbar;
@@ -563,38 +623,57 @@ static cui_table_result cui_data_table_common(
                    rows = cui_table_viewport(m, s->scroll_y, h, row, o.overscan);
     float span = cols.total - cols.before - cols.after;
     cui_color stripe = table_stripe_color(t);
-    cui_begin_box(
-        ui, id,
-        (cui_box){.width =
-                      original.scrollbars
-                          ? (isfinite(original.width) && original.width > 0 ? original.width : 480)
-                          : width,
-                  .background = t->surface,
-                  .border = t->border,
-                  .border_width = 1,
-                  .radius = t->radius});
-    cui_table_submit_root(ui, id, m, s, o);
+    float table_width = isfinite(original.width) && original.width > 0 ? original.width : 480;
+    unsigned header_rows = parts ? 1 + (groups_valid ? (unsigned)o.group_header_count : 0) : 0;
+    unsigned column_offset = parts && o.row_header;
+    bool footer = parts && parts->footer_height > 0;
+    cui_id header_group = parts ? style_id(id, 74) : 0;
+    cui_id leaf_row = style_id(id, 1);
+    cui_theme styled_header;
+    const cui_theme *header_theme = t;
+    if (parts && parts->custom_header_background) {
+        styled_header = *t;
+        styled_header.background = parts->header_background;
+        header_theme = &styled_header;
+    }
+    cui_begin_box(ui, id,
+                  (cui_box){.width = table_width,
+                            .background = t->surface,
+                            .border = t->border,
+                            .border_width = 1,
+                            .radius = t->radius});
+    cui_table_submit_root_internal(ui, id, m, s, o, header_rows + footer, column_offset);
+    if (header_group) {
+        cui_begin_box(ui, header_group, (cui_box){.width = width});
+        table_structure(ui, header_group, CUI_ROLE_ROWGROUP, id, cui_string("Column headings"),
+                        o.disabled || o.loading, 0);
+    }
     if (groups_valid)
         for (size_t level = 0; level < o.group_header_count; level++)
-            group_header_row(ui, id, t, m, s, o, level, width, header, row_header, fixed, pin,
-                             available);
-    cui_begin_box(ui, style_id(id, 1),
+            group_header_row(ui, id, header_theme, m, s, o, level, width, header, row_header, fixed,
+                             pin, available, header_group);
+    if (header_group)
+        table_structure(ui, leaf_row, CUI_ROLE_ROW, header_group, (cui_str){0},
+                        o.disabled || o.loading, header_rows);
+    cui_begin_box(ui, leaf_row,
                   (cui_box){.width = width,
                             .height = header,
                             .row = true,
                             .clip = true,
-                            .background = t->background});
+                            .background = header_theme->background});
     if (row_header) {
-        cui_begin_box(
-            ui, style_id(id, 5),
-            (cui_box){.width = row_header, .height = header, .background = t->background});
+        cui_begin_box(ui, style_id(id, 5),
+                      (cui_box){.width = row_header,
+                                .height = header,
+                                .background = header_theme->background});
         cui_end_box(ui);
     }
     if (fixed) {
         cui_begin_box(ui, style_id(id, 3),
                       (cui_box){.width = pin, .height = header, .row = true, .clip = true});
         for (size_t c = 0; c < fixed; c++)
-            header_cell(ui, id, t, m, s, o, c, header);
+            header_cell(ui, id, header_theme, m, s, o, c, header, header_group ? leaf_row : id,
+                        header_rows);
         cui_end_box(ui);
     }
     cui_begin_box(ui, style_id(id, 4),
@@ -604,12 +683,15 @@ static cui_table_result cui_data_table_common(
                             .offset_x = cols.before - s->scroll_x});
     cui_begin_box(ui, style_id(id, 2), (cui_box){.width = span, .height = header, .row = true});
     for (size_t c = cols.begin; c < cols.end; c++)
-        header_cell(ui, id, t, m, s, o, c, header);
+        header_cell(ui, id, header_theme, m, s, o, c, header, header_group ? leaf_row : id,
+                    header_rows);
     if (cols.end == cui_table_columns(m))
-        trailing_cell(ui, id, t, o, true, SIZE_MAX, 0, header);
+        trailing_cell(ui, id, header_theme, o, true, SIZE_MAX, 0, header);
     cui_end_box(ui);
     cui_end_box(ui);
     cui_end_box(ui);
+    if (header_group)
+        cui_end_box(ui);
     if (original.scrollbars)
         cui_begin_box(ui, style_id(id, 6),
                       (cui_box){.width = isfinite(original.width) && original.width > 0
@@ -652,7 +734,7 @@ static cui_table_result cui_data_table_common(
         cui_id rid = cui_table_row_id(id, rr.key);
         cui_color background = o.striped && (r & 1) ? stripe : t->surface;
         cui_begin_box(ui, rid, (cui_box){.width = width, .height = row, .row = true});
-        cui_table_submit_row(ui, id, m, s, o, r);
+        cui_table_submit_row_internal(ui, id, m, s, o, r, header_rows);
         if (o.render_row) {
             cui_begin_box(ui, style_id(rid, 8), (cui_box){.width = 0, .height = row});
             o.render_row(ui, t, o.render_userdata, r);
@@ -681,7 +763,8 @@ static cui_table_result cui_data_table_common(
             cui_begin_box(ui, style_id(rid, 3),
                           (cui_box){.width = pin, .height = row, .row = true, .clip = true});
             for (size_t c = 0; c < fixed; c++)
-                body_cell(ui, id, t, m, s, o, r, c, row, background, label, render, data);
+                body_cell(ui, id, t, m, s, o, r, c, row, background, label, render, data,
+                          header_rows);
             cui_end_box(ui);
         }
         cui_begin_box(ui, style_id(rid, 4),
@@ -691,7 +774,7 @@ static cui_table_result cui_data_table_common(
                                 .offset_x = cols.before - s->scroll_x});
         cui_begin_box(ui, style_id(rid, 2), (cui_box){.width = span, .height = row, .row = true});
         for (size_t c = cols.begin; c < cols.end; c++)
-            body_cell(ui, id, t, m, s, o, r, c, row, background, label, render, data);
+            body_cell(ui, id, t, m, s, o, r, c, row, background, label, render, data, header_rows);
         if (cols.end == cui_table_columns(m))
             trailing_cell(ui, id, t, o, false, r, rr.key, row);
         cui_end_box(ui);
@@ -712,6 +795,10 @@ static cui_table_result cui_data_table_common(
         if (geometry.maximum_x > 0)
             cui_scrollbar(ui, id, t, &s->scrollbar, geometry, bars, false);
     }
+    if (footer)
+        table_summary(ui, id, t, o, parts, table_width,
+                      (unsigned)cui_table_rows(m) + header_rows + 1,
+                      (unsigned)cui_table_columns(m) + column_offset);
     cui_end_box(ui);
     return result;
 }
@@ -720,18 +807,39 @@ cui_table_result cui_data_table(cui_context *ui, cui_id id, const cui_theme *the
                                 cui_table_model *model, cui_table_state *state,
                                 cui_table_options options, cui_table_label_fn label,
                                 cui_table_cell_fn render, void *user) {
-    return cui_data_table_common(ui, id, theme, model, state, options, label, render, user, NULL,
-                                 NULL, NULL, (cui_table_selection_workspace){0}, NULL);
+    return cui_data_table_with_parts_v1(ui, id, theme, model, state, options, NULL, label, render,
+                                        user);
 }
+
+cui_table_result cui_data_table_with_parts_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                              cui_table_model *model, cui_table_state *state,
+                                              cui_table_options options,
+                                              const cui_data_table_parts_v1 *parts,
+                                              cui_table_label_fn label, cui_table_cell_fn render,
+                                              void *user) {
+    return cui_data_table_common(ui, id, theme, model, state, options, parts, label, render, user,
+                                 NULL, NULL, NULL, (cui_table_selection_workspace){0}, NULL);
+}
+
 cui_table_event_result cui_data_table_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                              cui_table_model *model, cui_table_state *state,
                                              cui_table_options options, cui_table_label_fn label,
                                              cui_table_cell_fn render, void *user,
                                              cui_table_event_handler handler) {
+    return cui_data_table_events_with_parts_v1(ui, id, theme, model, state, options, NULL, label,
+                                               render, user, handler);
+}
+
+cui_table_event_result
+cui_data_table_events_with_parts_v1(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    cui_table_model *model, cui_table_state *state,
+                                    cui_table_options options, const cui_data_table_parts_v1 *parts,
+                                    cui_table_label_fn label, cui_table_cell_fn render, void *user,
+                                    cui_table_event_handler handler) {
     cui_table_event_result result = {0};
     result.control =
-        cui_data_table_common(ui, id, theme, model, state, options, label, render, user, &handler,
-                              &result, NULL, (cui_table_selection_workspace){0}, NULL);
+        cui_data_table_common(ui, id, theme, model, state, options, parts, label, render, user,
+                              &handler, &result, NULL, (cui_table_selection_workspace){0}, NULL);
     return result;
 }
 
@@ -741,10 +849,19 @@ cui_data_table_set_events(cui_context *ui, cui_id id, const cui_theme *theme,
                           cui_table_label_fn label, cui_table_cell_fn render, void *user,
                           cui_table_selection_workspace workspace,
                           cui_table_set_event_handler handler) {
+    return cui_data_table_set_events_with_parts_v1(ui, id, theme, model, state, options, NULL,
+                                                   label, render, user, workspace, handler);
+}
+
+cui_table_set_event_result cui_data_table_set_events_with_parts_v1(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_table_model *model,
+    cui_table_state *state, cui_table_options options, const cui_data_table_parts_v1 *parts,
+    cui_table_label_fn label, cui_table_cell_fn render, void *user,
+    cui_table_selection_workspace workspace, cui_table_set_event_handler handler) {
     cui_table_set_event_result result = {0};
     result.preflight = CUI_TABLE_SET_PREFLIGHT_INVALID;
     result.events.control =
-        cui_data_table_common(ui, id, theme, model, state, options, label, render, user, NULL, NULL,
-                              &handler, workspace, &result);
+        cui_data_table_common(ui, id, theme, model, state, options, parts, label, render, user,
+                              NULL, NULL, &handler, workspace, &result);
     return result;
 }

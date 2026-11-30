@@ -1956,6 +1956,14 @@ cmake --build build --target bridge_data_table_interactions_example
 With the SDL backend enabled, add `--native /path/to/font.ttf` to try the
 same inbox in a window. The keyed Select factory is a retained C API.
 
+### Keep a summary visible below retained DataTable rows
+
+Use the [C summary region](TABLE.md#add-a-fixed-datatable-summary) for a
+read-only count or total below the scrollbars. It does not participate in
+selection or paging. Creating the region also projects grouped and leaf
+headings under explicit semantic rows. Use model keys and indices when
+handling the usual copied interaction records.
+
 ### Load another DataTable page
 
 Bind the initial rows, or an empty matrix with column headers, then call

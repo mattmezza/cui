@@ -11695,13 +11695,16 @@
         },
         {
           "name": "header/footer/table semantics",
-          "status": "not_started",
+          "status": "tested",
           "evidence": [
-            "tests/unit/test_table.c"
+            "docs/TABLE.md",
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "tests/web/test_table_selection_contracts.py"
           ],
           "limitations": [
-            "DataTable header/table and row-header semantics have scoped coverage in tests/unit/test_table.c. Its static Table footer fixture does not establish a dedicated DataTable footer contract; this bundled feature remains incomplete."
-          ]
+            "Dedicated summary footer is a CUI extension. Core spans and the WASM mirror are verified. Native screen-reader validation of the revised hierarchy and rich interactive footer content remain open."
+          ],
+          "scope": "Opt-in C Grid has grouped and leaf header rows, model-relative body positions offset by headers, numbered row-header columns and a full-width pinned summary. Headless native and WASM checks cover structure and preserve the legacy presentation."
         },
         {
           "name": "independent headless reducers and actual themed rendering",

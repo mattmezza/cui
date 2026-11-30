@@ -1635,6 +1635,11 @@ after binding column headers. Python, JS/TS and Rust use `table_loading`; Go
 uses `TableLoading` or `SetDataTableLoading`. Loading replaces body rows with a
 busy status and pauses paging. Keyed replacement keeps the state until cleared.
 The app owns its fetch and stale-response policy. See `docs/BRIDGE_COMPONENTS.md`.
+For semantic header groups and a fixed DataTable summary, use
+`cui_data_table_with_parts_v1` in immediate C. Set a positive footer height and
+an accessible label. Retained C uses the passive `CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1`
+region and a copied label. Grid indices include the headings and footer while
+results still use model rows and columns. See `docs/TABLE.md`.
 For passive retained DataTable content in C, use
 `cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
 addresses a body cell and zero addresses a column heading. The zero-based

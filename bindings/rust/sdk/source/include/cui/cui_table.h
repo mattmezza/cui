@@ -210,6 +210,25 @@ cui_table_result cui_base_data_table(cui_context *, cui_id, cui_table_model *, c
 cui_table_result cui_data_table(cui_context *, cui_id, const cui_theme *, cui_table_model *,
                                 cui_table_state *, cui_table_options, cui_table_label_fn,
                                 cui_table_cell_fn, void *userdata);
+/* Opt in to a structured Grid projection with header rows and model-relative
+ * body positions offset by the header count. The optional numbered lane is
+ * semantic column one. Reducer results still describe model rows and columns.
+ * A positive footer height (up to 4096) requires a nonempty accessible label.
+ * It adds a passive summary below the scrollbars, outside the model viewport.
+ * NULL render_footer paints the label. Callback and userdata are borrowed
+ * during submission. NULL parts preserves the original presentation. */
+typedef struct {
+    bool custom_header_background;
+    cui_color header_background;
+    float footer_height;
+    cui_str footer_label;
+    cui_table_placeholder_fn render_footer;
+} cui_data_table_parts_v1;
+cui_table_result cui_data_table_with_parts_v1(cui_context *, cui_id, const cui_theme *,
+                                              cui_table_model *, cui_table_state *,
+                                              cui_table_options, const cui_data_table_parts_v1 *,
+                                              cui_table_label_fn, cui_table_cell_fn,
+                                              void *userdata);
 #define CUI_TABLE_GRID_MAX_COLUMNS_V1 64u
 #define CUI_TABLE_GRID_MAX_WIDTH_V1 65536.0f
 typedef struct {

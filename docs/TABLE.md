@@ -576,3 +576,72 @@ both layout and reducer.
 Remaining DataTable features include composed menus, cell Tab traversal, double-click events, language binding helpers for column padding, per-column default sort configuration, and variable row heights. Selection defaults to a single controlled keyed item in each dimension. An opt-in multiple-selection mode uses a caller-provided buffer of at most 4096 keyed items, with Ctrl/Meta toggles and Shift row/column/rectangular ranges. Disabled rows and columns are excluded from ranges. Capacity failures preserve the prior selection and keep the table rendered; callers may enlarge the buffer and retry. The anchor and buffer are controlled state, and callers must retain unique normalized keys in the buffer. Caller
 sorting/filtering is supported but this module does not provide a comparator or
 filter engine. Native accessibility adapters must map the portable grid roles.
+
+### Add a fixed DataTable summary
+
+Pass `cui_data_table_parts_v1` to group the column headings under semantic
+rows and add a full-width summary below the body and its scrollbars. The
+summary stays fixed while the virtual body scrolls. Give it a nonempty label
+and a height in logical pixels. A zero height keeps the grouped semantics
+and omits the footer. The gallery's **Summary footer** example shows both
+the structure and a custom header background.
+
+```c
+#include <cui/cui_table.h>
+#include <stdio.h>
+
+cui_table_result draw_file_summary(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    cui_table_model *model, cui_table_state *state,
+                                    cui_table_options options) {
+    char label[64];
+    snprintf(label, sizeof label, "%zu files in this workspace", cui_table_rows(model));
+    const cui_data_table_parts_v1 parts = {
+        .custom_header_background = true,
+        .header_background = theme->muted_background,
+        .footer_height = 36,
+        .footer_label = cui_string(label),
+    };
+    return cui_data_table_with_parts_v1(ui, id, theme, model, state, options,
+                                        &parts, NULL, NULL, NULL);
+}
+```
+
+Pass the same options to the viewport and anchoring helpers. The footer adds
+height below the existing viewport. The Grid count includes the header rows,
+model rows and optional footer. A numbered row-header lane counts as the
+first column when enabled. Header spans and virtual rows use one-based
+indices within the full Grid. Result indices, sort and typed events keep
+their existing model-relative contract. Use
+`cui_data_table_events_with_parts_v1` or
+`cui_data_table_set_events_with_parts_v1` to observe those same interactions
+synchronously. Existing presenters and a null parts pointer keep the original
+counts and indexing.
+
+Use `render_footer` with `options.render_userdata` for passive content in the
+clipped summary. The label remains its accessible name. Callbacks and their
+userdata are borrowed during submission. When the table is disabled or
+loading the summary still renders with disabled semantics. The Core snapshot
+and gallery accessibility tree carry the updated structure and spans.
+Screen-reader handling of footer and grouped spans depends on the host adapter.
+
+For a retained C DataTable, bind the columns and create a summary region before
+stepping the app. Update the text when the totals change. The region uses the
+table's row height and can own passive children, such as an Icon or Label.
+The summary text is copied and limited to 128 UTF-8 bytes. Removing the region
+restores legacy indexing.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_file_summary(cui_bridge_app *app, cui_bridge_node table,
+                                    cui_bridge_node *summary) {
+    const cui_bridge_data_table_region_v1 region = {
+        .kind = CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1,
+    };
+    cui_bridge_status result = cui_bridge_data_table_region_content_create_v1(
+        app, table, &region, sizeof region, "files-summary", summary);
+    if (result != CUI_BRIDGE_OK)
+        return result;
+    return cui_bridge_set_text(app, *summary, "12 files loaded");
+}
+```

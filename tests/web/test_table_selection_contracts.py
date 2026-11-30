@@ -457,6 +457,39 @@ def check_paged_data_table(audit):
     assert rows() == 32 and wake() == 0
 
 
+def check_data_table_footer(audit):
+    audit.page.set_viewport_size({'width': 1280, 'height': 900})
+    audit.route('DataTable')
+    audit.configure('table-mode', 6)
+    page = audit.page
+    grid = page.locator('#accessible [role="grid"][aria-label="Workspace files"]')
+    assert grid.get_attribute('aria-rowcount') == '1003'
+    assert grid.get_attribute('aria-colcount') == '4'
+    headings = grid.locator(':scope > [role="rowgroup"][aria-label="Column headings"]')
+    details = headings.locator('[role="row"][aria-rowindex="1"] [aria-label="File details"]')
+    assert details.get_attribute('aria-colspan') == '2'
+    assert details.get_attribute('aria-colindex') == '2'
+    name = headings.locator('[role="row"][aria-rowindex="2"] [aria-label="Name"]')
+    assert name.get_attribute('aria-colindex') == '2'
+    assert grid.locator('[role="row"][aria-rowindex="3"] [role="rowheader"]').get_attribute(
+        'aria-colindex') == '1'
+    footer = grid.locator(':scope > [role="rowgroup"][aria-label="Table footer"]')
+    summary = footer.locator('[role="row"][aria-rowindex="1003"] [role="gridcell"]')
+    assert summary.get_attribute('aria-colspan') == '4'
+    assert summary.get_attribute('aria-label') == '1000 files in this workspace'
+    before = audit.target('1000 files in this workspace', 30)['f'][1:5]
+    rows = audit.target('Rows', 34)
+    point = audit.point(rows)
+    page.mouse.move(point['x'], point['y'])
+    page.mouse.wheel(0, 720)
+    page.wait_for_timeout(100)
+    assert audit.target('Rows', 34)['f'][19] > 0
+    assert audit.target('1000 files in this workspace', 30)['f'][1:5] == before
+    assert 'cui_data_table_with_parts_v1' in page.locator('#snippet').text_content()
+    audit.configure('table-mode', 0)
+    assert grid.get_attribute('aria-rowcount') == '1000' and footer.count() == 0
+
+
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--directory',type=Path,default=Path('build/web'));p.add_argument('--chromium');args=p.parse_args()
  class Handler(SimpleHTTPRequestHandler):
@@ -519,6 +552,7 @@ def main():
    check_loading_data_table(appearance)
    check_live_data_table(appearance)
    check_paged_data_table(appearance)
+   check_data_table_footer(appearance)
    assert appearance.page.evaluate('cuiGallery.exports.gallery_error()') == 0
    assert not appearance.errors, appearance.errors
    browser.close()

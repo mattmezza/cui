@@ -1620,6 +1620,99 @@ static void grouped_and_status_regions(void) {
     cui_bridge_destroy(f.app);
 }
 
+static const cui_semantic *summary_semantic(fixture f, unsigned expected_index) {
+    size_t count;
+    const cui_semantic *items = cui_semantics(f.app->ui, &count);
+    for (size_t i = 0; i < count; ++i) {
+        const cui_semantic *cell = &items[i];
+        if (cell->role != CUI_ROLE_GRIDCELL || cell->details.row_index != expected_index)
+            continue;
+        const cui_semantic *row = semantic(f, cell->details.parent);
+        assert(row && row->role == CUI_ROLE_ROW && row->details.row_index == expected_index);
+        const cui_semantic *group = semantic(f, row->details.parent);
+        assert(group && group->role == CUI_ROLE_ROWGROUP && group->details.parent == f.id);
+        assert(cell->details.readonly && cell->details.column_index == 1 &&
+               cui_semantic_column_span_v1(f.app->ui, i) == 4);
+        assert(
+            !cui_accessibility_action_supported(f.app->ui, cell->id, CUI_ACCESSIBILITY_ACTIVATE));
+        return cell;
+    }
+    return NULL;
+}
+
+static void structured_grid_with_footer(void) {
+    fixture f = create(16);
+    const cui_bridge_data_table_group_v1 groups[] = {{0, 2, "Details"}, {0, 1, "People"}};
+    assert(cui_bridge_data_table_configure_groups_v1(f.app, f.table, groups, 2, sizeof *groups) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_row_header_events_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    const cui_bridge_data_table_region_v1 region = {.kind =
+                                                        CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1};
+    cui_bridge_node footer, child;
+    assert(cui_bridge_data_table_region_content_create_v1(f.app, f.table, &region, sizeof region,
+                                                          "summary", &footer) == CUI_BRIDGE_OK);
+    assert(text_paint(draw(f), "Table summary"));
+    char label[] = "12 loaded files";
+    assert(cui_bridge_set_text(f.app, footer, label) == CUI_BRIDGE_OK);
+    label[0] = 'x';
+    assert(cui_bridge_set_text(f.app, footer, "\xc0") == CUI_BRIDGE_INVALID_UTF8);
+    cui_draw_list list = draw(f);
+    assert(text_paint(list, "12 loaded files"));
+    assert(semantic(f, f.id)->details.row_count == 15 &&
+           semantic(f, f.id)->details.column_count == 4);
+    const cui_semantic *leaf = semantic(f, cui_table_header_id(f.id, 1));
+    assert(leaf && leaf->details.column_index == 2 && leaf->details.row_index == 2);
+    const cui_semantic *leaf_row = semantic(f, leaf->details.parent);
+    assert(leaf_row && leaf_row->role == CUI_ROLE_ROW && leaf_row->details.row_index == 2);
+    const cui_semantic *header_group = semantic(f, leaf_row->details.parent);
+    assert(header_group && header_group->role == CUI_ROLE_ROWGROUP &&
+           header_group->details.parent == f.id);
+    const cui_semantic *group = semantic(f, cui_table_group_header_id(f.id, 0, 0));
+    assert(group && group->details.column_index == 2 && group->details.row_index == 1);
+    size_t count;
+    const cui_semantic *items = cui_semantics(f.app->ui, &count);
+    assert(cui_semantic_column_span_v1(f.app->ui, (size_t)(group - items)) == 2);
+    const cui_semantic *first = semantic(f, cui_table_row_header_id(f.id, keys[0]));
+    assert(first && first->details.row_index == 3 && first->details.column_index == 1);
+    const cui_semantic *summary = summary_semantic(f, 15);
+    assert(summary && summary->name.length == strlen("12 loaded files"));
+    const cui_rect original = summary->bounds;
+    cui_bridge_rect hit = bounds(f, keys[0]);
+    click(f, hit, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    row_notice(f, CUI_BRIDGE_DATA_TABLE_ROW_HEADER_ACTIVATE_V1, keys[0],
+               CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_TABLE);
+    empty(f);
+    selected(f, keys[0], 0);
+
+    assert(cui_bridge_node_create(f.app, footer, CUI_BRIDGE_BUTTON, "interactive", &child) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(f.app, footer, CUI_BRIDGE_LABEL, "more", &child) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, child, "Painted summary") == CUI_BRIDGE_OK);
+    list = draw(f);
+    assert(text_paint(list, "Painted summary") && !text_paint(list, "12 loaded files"));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    summary = summary_semantic(f, 15);
+    assert(summary && summary->disabled && summary->bounds.y == original.y &&
+           summary->bounds.w == original.w && summary->bounds.h == original.h);
+    assert(!semantic(f, cui_table_row_header_id(f.id, keys[0])));
+    empty(f);
+
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, footer) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, f.id)->details.row_count == 12 &&
+           semantic(f, f.id)->details.column_count == 3 && !summary_semantic(f, 15));
+    assert(semantic(f, cui_table_header_id(f.id, 1))->details.parent == f.id);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     geometry_and_input();
     compatibility_and_capacity();
@@ -1633,4 +1726,5 @@ int main(void) {
     column_padding();
     sparse_content_limit();
     grouped_and_status_regions();
+    structured_grid_with_footer();
 }

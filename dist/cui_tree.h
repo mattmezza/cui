@@ -167,7 +167,12 @@ cui_tree_result cui_tree_present(cui_context *, cui_id, const cui_theme *, cui_t
 bool cui_core_keep_virtual_capture(cui_context *, cui_id row, cui_id viewport,
                                    const cui_pointer_activation_sample *, cui_cursor);
 bool cui_core_virtual_capture_position(cui_context *, cui_id row, float *x, float *y);
+bool cui_core_captured_pointer(cui_context *, cui_id row, const cui_pointer_activation_sample *,
+                               float *x, float *y);
 bool cui_core_pointer_over(cui_context *, cui_id, float x, float y, cui_rect *clip);
+cui_id cui_core_previous_child_at(cui_context *, cui_id owner, cui_role, float x, float y);
+bool cui_core_completed_hit(cui_context *, cui_id, cui_role);
+size_t cui_core_dispatch_capacity(void);
 #endif
 
 
@@ -1312,16 +1317,21 @@ static inline bool cui_search_contains(cui_str s, cui_str q, bool ascii_query) {
 #ifndef CUI_TREE_DROP_INTERNAL_H
 #define CUI_TREE_DROP_INTERNAL_H
 
-/* Retained Tree enables context and drop capture independently. */
+/* Retained Tree enables context and drop capture independently. A transfer
+ * hook observes an admitted release for which no local row accepted placement. */
+typedef void (*cui_tree_transfer_release)(void *, const cui_tree_drop_request *);
+float cui_tree_drop_scroll_delta(cui_context *, cui_rect clip, float y);
 cui_tree_drop_result cui_tree_reduce_drop_internal(cui_context *, cui_id, cui_tree_model *,
                                                    cui_tree_state *, cui_id *selected,
                                                    cui_tree_options, cui_tree_interaction_handler,
                                                    bool context_requests, bool allow_start,
-                                                   cui_tree_drop_options);
+                                                   cui_tree_drop_options,
+                                                   cui_tree_transfer_release);
 cui_tree_multi_drop_result
 cui_tree_reduce_multi_drop_internal(cui_context *, cui_id, cui_tree_model *, cui_tree_state *,
                                     cui_tree_selection *, cui_tree_options, cui_tree_multi_handler,
-                                    bool allow_start, cui_tree_drop_options);
+                                    bool allow_start, cui_tree_drop_options,
+                                    cui_tree_transfer_release);
 #endif
 
 #include <math.h>
@@ -1913,6 +1923,7 @@ typedef struct {
     size_t *count;
     cui_tree_drop_request *last;
     bool allow_start;
+    cui_tree_transfer_release transfer;
 } cui_tree_drop_dispatch;
 
 static bool cui_tree_drop_node(const cui_tree_model *model, cui_id key, size_t *index) {
@@ -1977,6 +1988,14 @@ static void cui_tree_drop_preview(cui_context *ui, cui_tree_drop_state *state,
     }
 }
 
+float cui_tree_drop_scroll_delta(cui_context *ui, cui_rect clip, float y) {
+    float dt = cui_frame_delta(ui), zone = fminf(32, clip.h / 3);
+    if (!isfinite(dt) || dt <= 0 || zone <= 0)
+        return 0;
+    float pressure = (fmaxf(0, y - (clip.y + clip.h - zone)) - fmaxf(0, clip.y + zone - y)) / zone;
+    return pressure * 480 * fminf(dt, .05f);
+}
+
 static void cui_tree_drop_scroll(cui_context *ui, cui_id id, const cui_tree_model *model,
                                  cui_tree_state *view, cui_tree_options options,
                                  cui_tree_drop_state *drag, float previous_scroll, float maximum) {
@@ -1994,13 +2013,8 @@ static void cui_tree_drop_scroll(cui_context *ui, cui_id id, const cui_tree_mode
     cui_tree_drop_target preview = {0};
     if (cui_core_virtual_capture_position(ui, row, &x, &y) &&
         cui_core_pointer_over(ui, id, x, y, &clip)) {
-        float zone = fminf(32, clip.h / 3);
-        float pressure =
-            (fmaxf(0, y - (clip.y + clip.h - zone)) - fmaxf(0, clip.y + zone - y)) / zone;
-        float dt = cui_frame_delta(ui);
-        if (isfinite(dt) && dt > 0)
-            view->scroll =
-                fminf(maximum, fmaxf(0, view->scroll + pressure * 480 * fminf(dt, .05f)));
+        view->scroll =
+            fminf(maximum, fmaxf(0, view->scroll + cui_tree_drop_scroll_delta(ui, clip, y)));
         if (view->scroll == previous_scroll)
             preview = cui_tree_drop_at(ui, id, model, view, options, SIZE_MAX, x, y, source);
     }
@@ -2026,6 +2040,10 @@ static void cui_tree_drop_emit(cui_context *ui, cui_id id, cui_tree_drop_dispatc
                                   CUI_COMPONENT_EVENT_SOURCE_POINTER) ||
         !cui_component_event_set_frame_index(&request.event, cui_frame_sequence(ui), index))
         return;
+    if (!target.anchor) {
+        drop->transfer(drop->options.user, &request);
+        return;
+    }
     *drop->last = request;
     ++*drop->count; /* Bounded by this frame's dispatched event count. */
     if (drop->options.on_request)
@@ -2103,8 +2121,9 @@ static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model 
         return false;
 
     bool suppress = state->dragging || state->cancelled;
+    bool admitted = state->dragging && !consumed && finite && target == source_row && valid_source;
     cui_tree_drop_target destination = {0};
-    if (state->dragging && !consumed && finite && target == source_row && valid_source)
+    if (admitted)
         destination =
             cui_tree_drop_at(ui, id, model, view, options, index, input->x, input->y, source);
     if (suppress) {
@@ -2114,6 +2133,9 @@ static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model 
             cui_consume_event(ui, index);
         if (destination.anchor)
             cui_tree_drop_emit(ui, id, drop, index, input, destination);
+        else if (admitted && drop->transfer)
+            cui_tree_drop_emit(ui, id, drop, index, input,
+                               (cui_tree_drop_target){.source = state->source});
     }
     cui_tree_drop_reset(ui, state);
     return suppress && target == source_row;
@@ -2467,13 +2489,13 @@ cui_tree_multi_result cui_tree_reduce_multi(cui_context *ui, cui_id id, cui_tree
     return cui_tree_reduce_multi_common(ui, id, model, state, selection, options, handler, NULL);
 }
 
-cui_tree_multi_drop_result
-cui_tree_reduce_multi_drop_internal(cui_context *ui, cui_id id, cui_tree_model *model,
-                                    cui_tree_state *state, cui_tree_selection *selection,
-                                    cui_tree_options options, cui_tree_multi_handler handler,
-                                    bool allow_start, cui_tree_drop_options drop) {
+cui_tree_multi_drop_result cui_tree_reduce_multi_drop_internal(
+    cui_context *ui, cui_id id, cui_tree_model *model, cui_tree_state *state,
+    cui_tree_selection *selection, cui_tree_options options, cui_tree_multi_handler handler,
+    bool allow_start, cui_tree_drop_options drop, cui_tree_transfer_release transfer) {
     cui_tree_multi_drop_result out = {0};
-    cui_tree_drop_dispatch dispatch = {drop, &out.drop_count, &out.last_drop, allow_start};
+    cui_tree_drop_dispatch dispatch = {drop, &out.drop_count, &out.last_drop, allow_start,
+                                       transfer};
     out.multi =
         cui_tree_reduce_multi_common(ui, id, model, state, selection, options, handler, &dispatch);
     return out;
@@ -2485,21 +2507,20 @@ cui_tree_reduce_multi_with_drop(cui_context *ui, cui_id id, cui_tree_model *mode
                                 cui_tree_options options, cui_tree_multi_handler handler,
                                 cui_tree_drop_options drop) {
     return cui_tree_reduce_multi_drop_internal(ui, id, model, state, selection, options, handler,
-                                               true, drop);
+                                               true, drop, NULL);
 }
 
-cui_tree_drop_result cui_tree_reduce_drop_internal(cui_context *ui, cui_id id,
-                                                   cui_tree_model *model, cui_tree_state *state,
-                                                   cui_id *selected, cui_tree_options options,
-                                                   cui_tree_interaction_handler handler,
-                                                   bool context_requests, bool allow_start,
-                                                   cui_tree_drop_options drop) {
+cui_tree_drop_result cui_tree_reduce_drop_internal(
+    cui_context *ui, cui_id id, cui_tree_model *model, cui_tree_state *state, cui_id *selected,
+    cui_tree_options options, cui_tree_interaction_handler handler, bool context_requests,
+    bool allow_start, cui_tree_drop_options drop, cui_tree_transfer_release transfer) {
     cui_tree_drop_result result = {0};
     if (!ui || !id || !model || !state || !selected || !cui_frame_is_submitting(ui)) {
         result.interactions.events.result.error = CUI_TREE_INVALID;
         return result;
     }
-    cui_tree_drop_dispatch dispatch = {drop, &result.drop_count, &result.last_drop, allow_start};
+    cui_tree_drop_dispatch dispatch = {drop, &result.drop_count, &result.last_drop, allow_start,
+                                       transfer};
     result.interactions.events.result = cui_tree_reduce_common(
         ui, id, model, state, selected, options, handler, &result.interactions.events,
         context_requests ? &result.interactions : NULL, NULL, &dispatch);
@@ -2512,7 +2533,7 @@ cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *ui, cui_id id, cui_t
                                                cui_tree_interaction_handler handler,
                                                cui_tree_drop_options drop) {
     return cui_tree_reduce_drop_internal(ui, id, model, state, selected, options, handler, true,
-                                         true, drop);
+                                         true, drop, NULL);
 }
 
 void cui_tree_submit_drop_targets(cui_context *ui, cui_id id, const cui_tree_model *m,
@@ -2625,7 +2646,8 @@ typedef bool (*cui_tree_row_content_predicate)(size_t node_index, void *user);
 void cui_tree_paint_internal(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                              cui_tree_state *, cui_id selected, const cui_tree_selection *,
                              cui_tree_options, cui_tree_presentation,
-                             cui_tree_row_content_predicate, cui_tree_drop_options);
+                             cui_tree_row_content_predicate, cui_tree_drop_options,
+                             const cui_tree_drop_target *incoming);
 #endif
 
 #include <math.h>
@@ -2636,8 +2658,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                              cui_tree_state *state, cui_id selected,
                              const cui_tree_selection *multiple, cui_tree_options options,
                              cui_tree_presentation presentation,
-                             cui_tree_row_content_predicate has_content,
-                             cui_tree_drop_options drop) {
+                             cui_tree_row_content_predicate has_content, cui_tree_drop_options drop,
+                             const cui_tree_drop_target *incoming) {
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
                     : 32;
@@ -2661,8 +2683,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                             .clip = true,
                             .offset_y = view.before - view.scroll,
                             .background = t->surface,
-                            .border = t->border,
-                            .border_width = 1,
+                            .border = incoming && incoming->anchor == id ? t->focus : t->border,
+                            .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
     if (multiple)
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
@@ -2670,8 +2692,12 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         cui_tree_submit(ui, id, model, state, selected, options);
     cui_tree_submit_drop_targets(ui, id, model, state, options, drop);
     cui_tree_drop_target preview = {0};
-    if (drop.state && !bar_changed)
-        preview = drop.state->preview;
+    if (!bar_changed) {
+        if (incoming && incoming->anchor)
+            preview = *incoming;
+        else if (drop.state)
+            preview = drop.state->preview;
+    }
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -2809,7 +2835,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
     cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL,
-                            (cui_tree_drop_options){0});
+                            (cui_tree_drop_options){0}, NULL);
     return result;
 }
 
@@ -2868,7 +2894,7 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, (cui_tree_drop_options){0});
+                                NULL, (cui_tree_drop_options){0}, NULL);
     return result;
 }
 
@@ -2884,7 +2910,7 @@ cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, cons
         cui_tree_reduce_with_drop(ui, id, model, state, selected, options, handler, drop);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, *selected, NULL, options, presentation,
-                                NULL, drop);
+                                NULL, drop, NULL);
     return result;
 }
 
@@ -2901,7 +2927,7 @@ cui_tree_present_multi_with_drop(cui_context *ui, cui_id id, const cui_theme *th
         cui_tree_reduce_multi_with_drop(ui, id, model, state, selection, options, handler, drop);
     if (result.multi.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, drop);
+                                NULL, drop, NULL);
     return result;
 }
 

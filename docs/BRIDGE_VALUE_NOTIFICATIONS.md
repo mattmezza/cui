@@ -1207,6 +1207,40 @@ with an explicit list of handles. Transfer preserves queued records with
 their original Tree and Item handles. The application decides whether a
 historical proposal is still applicable.
 
+## Retained Tree transfer requests
+
+Configure both Trees via `cui_bridge_tree_set_drop_requests_v1`, then set a
+shared nonzero group through `cui_bridge_tree_set_drop_group_v1` between
+steps. Use group zero to leave the group. Turning the drop mode off also
+clears the group. Changing either configuration can cancel an active drag.
+Touch requires touch-drop mode on both Trees. The destination must be
+enabled, visible through its viewport and eligible for pointer input.
+
+Dynamically loaded providers can resolve the group setter and probe
+`CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2` with
+`cui_bridge_collection_notification_payloads_v2`. Enable that bit on the
+wide collection poll. `CUI_BRIDGE_PAYLOAD_TREE_TRANSFER` uses the existing
+V1-sized union. This REQUEST targets the dragged Item as
+`notification.node`. The `payload.tree_transfer` value copies the historical
+destination Tree and anchor Item, placement, release pointer type, and
+frame-local release event index. A root drop copies the Tree for the anchor
+and Into for the placement. The handles need revalidation before applying the
+request. Removing the dragged Item discards its unread records at poll.
+
+The provider checks the release against the last completed geometry and
+requires the anchor and destination to participate in the release frame.
+It appends eligible transfers after ordinary frame records, in raw release
+order. Rejected targets consume no queue capacity. Step reports
+`CUI_BRIDGE_CAPACITY` when the queue fills and keeps the available prefix.
+Prior polling interfaces skip transfer requests. Ordinary same-Tree drops
+continue to use `CUI_BRIDGE_PAYLOAD_TREE_DROP`.
+
+Capture, cancellation and input consumption follow the existing Tree drag
+rules. The request leaves topology and selection for the app to manage. Apply
+it between steps with `cui_bridge_tree_items_move_v1`, or copy the value to
+inspect later. The Python, JavaScript, TypeScript, Go, and Rust builders omit
+the group setter and payload decoder. [File picker example](TREE.md#drag-between-retained-c-trees).
+
 ## Tree row activation
 
 Enable capture for a Tree with `cui_bridge_tree_set_row_activation_v1(app,

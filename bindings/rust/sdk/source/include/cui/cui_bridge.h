@@ -1517,6 +1517,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP 40u
 #define CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL 41u
 #define CUI_BRIDGE_PAYLOAD_TREE_DROP 42u
+#define CUI_BRIDGE_PAYLOAD_TREE_TRANSFER 43u
+#define CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_TRANSFER)
 #define CUI_BRIDGE_COLLECTION_TREE_DROP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_DROP)
 #define CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL)
 #define CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP)
@@ -1726,6 +1728,14 @@ typedef struct {
     uint16_t event_index;
     uint8_t pointer_type, placement;
 } cui_bridge_tree_drop_notice_v1;
+/* Item REQUEST. node is the dragged Item. destination and anchor are
+ * copied handles at dispatch. A root drop uses the Tree for both.
+ * Release index and pointer evidence use the same vocabulary as TREE_DROP. */
+typedef struct {
+    cui_bridge_node destination, anchor;
+    uint16_t event_index;
+    uint8_t pointer_type, placement;
+} cui_bridge_tree_transfer_notice_v1;
 #define CUI_BRIDGE_INPUT_SUBMIT_HAS_TEXT_V1 (1u << 3)
 /* An Input or InputGroup SUBMIT. Source and event_index use the
  * CUI_BRIDGE_ACTIVATION_HAS_* flags. Modifiers are the CUI_BRIDGE_MOD_*
@@ -1924,6 +1934,7 @@ typedef union {
     cui_bridge_tree_context_notice_v1 tree_context;
     cui_bridge_tree_membership_notice_v1 tree_membership;
     cui_bridge_tree_drop_notice_v1 tree_drop;
+    cui_bridge_tree_transfer_notice_v1 tree_transfer;
     cui_bridge_input_submit_notice_v1 input_submit;
     cui_bridge_disclosure_notice_v1 disclosure;
     cui_bridge_data_table_interaction_v1 data_table_interaction;
@@ -2093,6 +2104,16 @@ enum {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_drop_requests_v1(cui_bridge_app *,
                                                                       cui_bridge_node tree,
                                                                       uint32_t mode);
+/* Opt into transfer requests between enabled Trees in the same app with a
+ * shared nonzero group. Enable drop requests first for each Tree. A touch
+ * transfer requires touch mode at both ends. Group zero leaves local drops
+ * enabled. Changing the group cancels an active drag and keeps queued records.
+ * Poll TREE_TRANSFER_V2. Confirmed transfers follow ordinary frame records
+ * in release order. Applications can apply them with tree_items_move_v1.
+ * Call between steps on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_drop_group_v1(cui_bridge_app *,
+                                                                   cui_bridge_node tree,
+                                                                   uint32_t group);
 enum { CUI_BRIDGE_TREE_SINGLE_SELECTION_V1 = 0, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1 = 1 };
 /* Set mode and selected Items atomically between steps on the owner thread.
  * Single permits zero or one Item. Multiple permits up to 64 distinct live

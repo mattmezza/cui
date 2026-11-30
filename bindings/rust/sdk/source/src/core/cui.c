@@ -6341,15 +6341,20 @@ static bool cui_core_event_hover_descendant(const cui_context *ui, size_t child,
     }
     return false;
 }
-bool cui_core_keep_virtual_capture(cui_context *ui, cui_id row, cui_id viewport,
-                                   const cui_pointer_activation_sample *press, cui_cursor cursor) {
-    if (!row || !viewport || !cui_frame_sequence(ui) || !cui_frame_input_snapshot_ready(ui) ||
-        ui->capture != row || !ui->capture_start_valid || !cui_core_mutation(ui))
+static bool cui_core_matches_capture(cui_context *ui, cui_id row,
+                                     const cui_pointer_activation_sample *press) {
+    if (!row || !cui_frame_sequence(ui) || !cui_frame_input_snapshot_ready(ui) ||
+        ui->capture != row || !ui->capture_start_valid)
         return false;
     const cui_pointer_activation_sample *start = &ui->capture_start;
-    if (press->type != start->type || press->button != start->button ||
-        press->contact != start->contact || press->device != start->device ||
-        press->x != start->x || press->y != start->y)
+    return press->type == start->type && press->button == start->button &&
+           press->contact == start->contact && press->device == start->device &&
+           press->x == start->x && press->y == start->y;
+}
+
+bool cui_core_keep_virtual_capture(cui_context *ui, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *press, cui_cursor cursor) {
+    if (!viewport || !cui_core_matches_capture(ui, row, press) || !cui_core_mutation(ui))
         return false;
     size_t owner = SIZE_MAX, source = SIZE_MAX;
     for (size_t i = 0; i < ui->previous_count; ++i) {
@@ -6375,15 +6380,54 @@ bool cui_core_keep_virtual_capture(cui_context *ui, cui_id row, cui_id viewport,
     return true;
 }
 
-bool cui_core_virtual_capture_position(cui_context *ui, cui_id row, float *x, float *y) {
-    if (!cui_core_pointer_available(ui) || ui->capture != row || !ui->virtual_capture.renewed ||
-        ui->pointer_source != ui->capture_start.type ||
-        ui->pointer_contact != ui->capture_start.contact ||
-        ui->pointer_device != ui->capture_start.device)
+bool cui_core_captured_pointer(cui_context *ui, cui_id row,
+                               const cui_pointer_activation_sample *press, float *x, float *y) {
+    if (!cui_core_matches_capture(ui, row, press) || !cui_core_pointer_available(ui) ||
+        ui->pointer_source != press->type || ui->pointer_contact != press->contact ||
+        ui->pointer_device != press->device)
         return false;
     *x = ui->pointer_x;
     *y = ui->pointer_y;
     return true;
+}
+
+bool cui_core_virtual_capture_position(cui_context *ui, cui_id row, float *x, float *y) {
+    return ui && ui->virtual_capture.renewed &&
+           cui_core_captured_pointer(ui, row, &ui->capture_start, x, y);
+}
+
+bool cui_core_completed_hit(cui_context *ui, cui_id id, cui_role role) {
+    if (!ui || !id || ui->in_frame || !ui->semantic_snapshot_ready || ui->error != CUI_OK)
+        return false;
+    for (size_t i = 0; i < ui->previous_count; ++i)
+        if (ui->previous[i].id == id && ui->previous[i].role == role && !ui->previous[i].disabled &&
+            ui->previous_hits[i].w > 0 && ui->previous_hits[i].h > 0 &&
+            cui_core_previous_allowed(ui, i))
+            return true;
+    return false;
+}
+
+cui_id cui_core_previous_child_at(cui_context *ui, cui_id owner, cui_role role, float x, float y) {
+    size_t parent = SIZE_MAX;
+    for (size_t i = 0; i < ui->previous_count; ++i)
+        if (ui->previous[i].id == owner) {
+            parent = i;
+            break;
+        }
+    if (parent == SIZE_MAX)
+        return 0;
+    size_t hit = SIZE_MAX;
+    for (size_t i = 0; i < ui->previous_count; ++i) {
+        bool valid = true;
+        if (ui->previous[i].role == role && cui_core_inside(ui->previous_hits[i], x, y) &&
+            cui_core_above(ui, i, hit) && cui_core_event_hover_descendant(ui, i, parent, &valid))
+            hit = i;
+    }
+    return hit == SIZE_MAX ? 0 : ui->previous[hit].id;
+}
+
+size_t cui_core_dispatch_capacity(void) {
+    return CUI_CORE_DISPATCH_MAX;
 }
 
 bool cui_core_pointer_over(cui_context *ui, cui_id id, float x, float y, cui_rect *clip) {

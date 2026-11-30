@@ -10,5 +10,6 @@ typedef bool (*cui_tree_row_content_predicate)(size_t node_index, void *user);
 void cui_tree_paint_internal(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                              cui_tree_state *, cui_id selected, const cui_tree_selection *,
                              cui_tree_options, cui_tree_presentation,
-                             cui_tree_row_content_predicate, cui_tree_drop_options);
+                             cui_tree_row_content_predicate, cui_tree_drop_options,
+                             const cui_tree_drop_target *incoming);
 #endif

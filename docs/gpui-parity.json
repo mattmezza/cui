@@ -10216,7 +10216,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Immediate and retained C support opt-in drag/drop proposals. Variable row heights, cross-tree and batch drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Immediate and retained C support opt-in drag/drop proposals. Grouped retained C Trees propose cross-Tree transfers with typed destination evidence. Variable row heights, immediate cross-model drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10391,7 +10391,7 @@
             "web/gallery.c",
             "docs/TREE_EVENTS.md"
           ],
-          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies single and batch sibling reordering and exposes accessible Move up, Move down and Move selection to end actions. Headless C and WASM mouse and touch checks verify stationary edge scrolling, virtualized source capture and release over a newly visible row. Binding wrappers and cross-Tree drag gestures remain open."
+          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies single and batch sibling reordering and exposes accessible Move up, Move down and Move selection to end actions. Headless C and WASM mouse and touch checks verify stationary edge scrolling, virtualized source capture and release over a newly visible row. Binding wrappers and immediate cross-model drag gestures remain open."
         },
         {
           "name": "atomic batch subtree moves and cross-Tree transfers in retained C",
@@ -10401,7 +10401,17 @@
             "bindings/bridge/examples/tree_multi_selection.c",
             "docs/TREE.md#move-selected-subtrees-together-in-retained-c"
           ],
-          "scope": "Retained C moves subtrees in original preorder and preserves Item handles, expanded state and queued drop history. Tests verify selected ancestor normalization, both Trees' selection, malformed depth and capacity rollback. The retained file picker moves the selection with an accessible action. Pointer gestures across Trees and foreign builders remain open."
+          "scope": "Retained C moves subtrees in original preorder and preserves Item handles, expanded state and queued drop history. Tests verify selected ancestor normalization, both Trees' selection, malformed depth and capacity rollback. The retained file picker moves the selection with an accessible action or by dragging to Archive. Foreign builders remain open."
+        },
+        {
+          "name": "grouped retained Tree cross-Tree drag proposals",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_multi_selection.c",
+            "docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-transfer-requests"
+          ],
+          "scope": "Headless retained C exercises root and row placement, mouse, pen and opted-in touch evidence, optional FIFO negotiation, raw release order, capacity, omission, disabled rows, cancellation, explicit acceptance and stationary destination scrolling. Physical touch and foreign builders remain open."
         },
         {
           "name": "retained Tree drop proposals ordered with existing typed notifications",

@@ -80,7 +80,7 @@ typedef struct {
 
 typedef struct {
     cui_tree_drop_state state;
-    uint32_t mode;
+    uint32_t mode, group;
 } bridge_tree_drag;
 typedef struct {
     uint32_t generation;
@@ -300,6 +300,16 @@ typedef struct {
     size_t order;
 } bridge_tree_drop;
 typedef struct {
+    cui_bridge_node item;
+    cui_bridge_tree_transfer_notice_v1 notice;
+} bridge_tree_transfer;
+typedef struct {
+    uint32_t tree;
+    cui_id item;
+    cui_pointer_type type;
+    float x, y;
+} bridge_tree_transfer_motion;
+typedef struct {
     cui_bridge_tree_membership_notice_v1 notice;
     uint32_t item_slot;
     size_t order;
@@ -347,6 +357,9 @@ struct cui_bridge_app {
     bridge_tree_membership *tree_memberships; /* Shared scratch for multiple selection. */
     bridge_tree_context *tree_contexts;       /* Shared scratch for context-enabled Trees. */
     bridge_tree_drop *tree_drops;             /* Shared scratch for drop-enabled Trees. */
+    bridge_tree_transfer *tree_transfers;     /* Indexed by the Core dispatch position. */
+    size_t tree_transfer_count;
+    bridge_tree_transfer_motion tree_transfer_motion;
     cui_platform edit_clipboard;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */

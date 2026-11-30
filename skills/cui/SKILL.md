@@ -772,7 +772,12 @@ negotiate `CUI_BRIDGE_COLLECTION_TREE_DROP_V2` on the wide poll and
 validate the proposed source, historical anchor and placement before an
 explicit move between steps. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests`.
-The foreign builders omit this capture and payload.
+To drag across retained Trees, enable drop mode on both, assign a shared
+nonzero group with `cui_bridge_tree_set_drop_group_v1`, and poll
+`CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2`. Its copied destination and anchor
+can be revalidated for `cui_bridge_tree_items_move_v1` between steps. Touch
+requires opt-in on both. See `docs/TREE.md#drag-between-retained-c-trees`.
+The foreign builders omit both drag request APIs.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

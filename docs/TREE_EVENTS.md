@@ -290,6 +290,7 @@ names only the captured row and leaves all membership intact. The returned
 can opt into [queued drop requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
 Retained C owners can use the
 [batch move operation](TREE.md#move-selected-subtrees-together-in-retained-c)
-when accepting a proposal. A gesture still names one captured Item and
-targets its own Tree. Cross-Tree gestures and language binding support
-remain open.
+when accepting a proposal. Retained C Trees in an opt-in group also offer
+[cross-Tree transfer requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-transfer-requests).
+Each request names one captured Item. A public immediate cross-model drag
+API and language binding support remain open.

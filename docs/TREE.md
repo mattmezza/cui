@@ -281,11 +281,39 @@ for a transferred source Item is cleared. The operation allocates no memory
 and generates no notifications. Use the app's action to refresh any labels
 that summarize the selection.
 
+## Drag between retained C Trees
+
+Enable drop requests on both Trees and assign an application-defined nonzero
+group ID. Use the same group ID for destinations the app wants to offer.
+Mouse and pen work with either enabled mode. Touch requires drag priority
+on both Trees.
+
+```c
+/* Configure between steps. */
+require(cui_bridge_tree_set_drop_requests_v1(app, files, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
+require(cui_bridge_tree_set_drop_requests_v1(app, archive, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
+require(cui_bridge_tree_set_drop_group_v1(app, files, 1));
+require(cui_bridge_tree_set_drop_group_v1(app, archive, 1));
+
+/* Poll using CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2. */
+if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_TRANSFER) {
+    cui_bridge_tree_transfer_notice_v1 drop = event->payload.tree_transfer;
+    /* Check destination permissions and handle stale handles. */
+    status = cui_bridge_tree_items_move_v1(app, &event->node, 1,
+                                           drop.anchor, drop.placement);
+}
+```
+
+A drop on empty viewport space proposes appending to the destination's root.
+A drop on a row proposes Before, After, or Into. The destination previews
+the placement and edge-scrolls while the pointer is held. The request names
+one captured row. The app may move its selection when the captured row is
+selected.
+
 The [complete file picker](../bindings/bridge/examples/tree_multi_selection.c)
-uses a keyboard-accessible **Move selected to Archive** button and runs the
-same operation in its headless test. The existing drag request names one
-captured source row in its own Tree. An app can use its selection when it
-accepts an in-Tree request.
+accepts drags into Archive and offers a keyboard-accessible
+**Move selected to Archive** action. Its headless run checks both paths.
+[Request contract](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-transfer-requests).
 
 ## Load children on demand
 

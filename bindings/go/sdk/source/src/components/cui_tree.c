@@ -11,8 +11,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                              cui_tree_state *state, cui_id selected,
                              const cui_tree_selection *multiple, cui_tree_options options,
                              cui_tree_presentation presentation,
-                             cui_tree_row_content_predicate has_content,
-                             cui_tree_drop_options drop) {
+                             cui_tree_row_content_predicate has_content, cui_tree_drop_options drop,
+                             const cui_tree_drop_target *incoming) {
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
                     : 32;
@@ -36,8 +36,8 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
                             .clip = true,
                             .offset_y = view.before - view.scroll,
                             .background = t->surface,
-                            .border = t->border,
-                            .border_width = 1,
+                            .border = incoming && incoming->anchor == id ? t->focus : t->border,
+                            .border_width = incoming && incoming->anchor == id ? 2 : 1,
                             .radius = t->radius});
     if (multiple)
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
@@ -45,8 +45,12 @@ void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui
         cui_tree_submit(ui, id, model, state, selected, options);
     cui_tree_submit_drop_targets(ui, id, model, state, options, drop);
     cui_tree_drop_target preview = {0};
-    if (drop.state && !bar_changed)
-        preview = drop.state->preview;
+    if (!bar_changed) {
+        if (incoming && incoming->anchor)
+            preview = *incoming;
+        else if (drop.state)
+            preview = drop.state->preview;
+    }
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -184,7 +188,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
     cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL,
-                            (cui_tree_drop_options){0});
+                            (cui_tree_drop_options){0}, NULL);
     return result;
 }
 
@@ -243,7 +247,7 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, (cui_tree_drop_options){0});
+                                NULL, (cui_tree_drop_options){0}, NULL);
     return result;
 }
 
@@ -259,7 +263,7 @@ cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, cons
         cui_tree_reduce_with_drop(ui, id, model, state, selected, options, handler, drop);
     if (result.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, *selected, NULL, options, presentation,
-                                NULL, drop);
+                                NULL, drop, NULL);
     return result;
 }
 
@@ -276,6 +280,6 @@ cui_tree_present_multi_with_drop(cui_context *ui, cui_id id, const cui_theme *th
         cui_tree_reduce_multi_with_drop(ui, id, model, state, selection, options, handler, drop);
     if (result.multi.interactions.events.result.error == CUI_TREE_OK)
         cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
-                                NULL, drop);
+                                NULL, drop, NULL);
     return result;
 }

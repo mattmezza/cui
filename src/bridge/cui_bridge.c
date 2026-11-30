@@ -20,6 +20,7 @@
 #include "../core/cui_focus_entry_internal.h"
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
+#include "../core/cui_virtual_capture_internal.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_date_time_picker.h"
 #include "cui/cui_dialog_composition_styled.h"
@@ -2479,6 +2480,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     free(app->tree_contexts);
     free(app->tree_memberships);
     free(app->tree_drops);
+    free(app->tree_transfers);
     free(app->notification_entries);
     free(app->notifications);
     free(app->nodes);
@@ -7072,6 +7074,7 @@ cui_bridge_status cui_bridge_tree_set_drop_requests_v1(cui_bridge_app *app, cui_
     if (mode == (drag ? drag->mode : CUI_BRIDGE_TREE_DROP_OFF_V1))
         return CUI_BRIDGE_OK;
     if (mode == CUI_BRIDGE_TREE_DROP_OFF_V1) {
+        drag->group = 0;
         if (drag->state.dragging || drag->state.cancelled) {
             /* Drain the captured release without emitting or starting a gesture. */
             drag->state.cancelled = true;
@@ -7098,6 +7101,34 @@ cui_bridge_status cui_bridge_tree_set_drop_requests_v1(cui_bridge_app *app, cui_
         }
         drag->mode = mode;
     }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_tree_set_drop_group_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t group) {
+    cui_bridge_node_record *tree;
+    cui_bridge_status status = bridge_valid_node(app, handle, &tree);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tree->kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    bridge_tree_drag *drag = tree->tree_drag;
+    if (!drag || drag->mode == CUI_BRIDGE_TREE_DROP_OFF_V1)
+        return group ? CUI_BRIDGE_INVALID_STATE : CUI_BRIDGE_OK;
+    if (drag->group == group)
+        return CUI_BRIDGE_OK;
+    if (group && !app->tree_transfers) {
+        app->tree_transfers = calloc(cui_core_dispatch_capacity(), sizeof *app->tree_transfers);
+        if (!app->tree_transfers)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    if (drag->state.source) {
+        drag->state.cancelled = true;
+        drag->state.dragging = false;
+        drag->state.preview = (cui_tree_drop_target){0};
+    }
+    drag->group = group;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -10938,6 +10969,11 @@ _Static_assert(sizeof(cui_bridge_tree_drop_notice_v1) <= sizeof(cui_bridge_attac
                    _Alignof(cui_bridge_tree_drop_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Tree drop must preserve the V1 payload union");
+_Static_assert(sizeof(cui_bridge_tree_transfer_notice_v1) <=
+                       sizeof(cui_bridge_attachment_action_v1) &&
+                   _Alignof(cui_bridge_tree_transfer_notice_v1) <=
+                       _Alignof(cui_bridge_attachment_action_v1),
+               "Tree transfer must preserve the V1 payload union");
 typedef struct {
     uint64_t frame;
     cui_id selected_key;
@@ -10948,6 +10984,8 @@ typedef struct {
     bridge_tree_membership *memberships;
     bridge_tree_drop *drops;
     const cui_tree_model *model;
+    cui_bridge_app *app;
+    uint32_t source_tree;
     size_t invocation_count, request_count, membership_count, drop_count, capacity;
 } bridge_tree_observations;
 
@@ -11013,6 +11051,168 @@ static uint8_t bridge_tree_pointer_type(cui_pointer_type type) {
         return CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1;
     }
     return CUI_BRIDGE_ACTIVATION_POINTER_UNKNOWN_V1;
+}
+
+static bool bridge_tree_transfer_enabled(const cui_bridge_app *app, uint32_t slot) {
+    const cui_bridge_node_record *tree = &app->nodes[slot];
+    if (!tree->live || tree->kind != CUI_BRIDGE_TREE || !tree->tree_drag ||
+        !tree->tree_drag->group || tree->tree_drag->mode == CUI_BRIDGE_TREE_DROP_OFF_V1)
+        return false;
+    for (uint32_t owner = slot; owner; owner = app->nodes[owner].parent)
+        if (app->nodes[owner].disabled)
+            return false;
+    return true;
+}
+
+static bool bridge_tree_transfer_pair(const cui_bridge_app *app, uint32_t source,
+                                      uint32_t destination, cui_pointer_type type) {
+    if (source == destination || !bridge_tree_transfer_enabled(app, destination))
+        return false;
+    const bridge_tree_drag *from = app->nodes[source].tree_drag;
+    const bridge_tree_drag *to = app->nodes[destination].tree_drag;
+    return from->group == to->group &&
+           (type != CUI_POINTER_TOUCH || (from->mode == CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1 &&
+                                          to->mode == CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1));
+}
+
+static uint32_t bridge_tree_transfer_anchor(cui_bridge_app *app, uint32_t slot, float x, float y,
+                                            cui_tree_drop_placement *placement, cui_rect *clip) {
+    const cui_bridge_node_record *tree = &app->nodes[slot];
+    if (!cui_core_pointer_over(app->ui, tree->id, x, y, clip))
+        return 0;
+    cui_id row = cui_core_previous_child_at(app->ui, tree->id, CUI_ROLE_TREEITEM, x, y);
+    if (!row) {
+        *placement = CUI_TREE_DROP_INTO;
+        return slot;
+    }
+    if (!cui_core_pointer_over(app->ui, row, x, y, NULL))
+        return 0;
+    for (uint32_t i = tree->first_child; i; i = app->nodes[i].next_sibling) {
+        const cui_bridge_node_record *item = &app->nodes[i];
+        if (cui_tree_row_id(tree->id, item->id) != row)
+            continue;
+        cui_rect bounds = cui_bounds(app->ui, row);
+        if (item->disabled || bounds.h <= 0)
+            return 0;
+        float fraction = (y - bounds.y) / bounds.h;
+        bool branch =
+            item->tree_branch_state != CUI_TREE_BRANCH_AUTO ||
+            (item->next_sibling && app->nodes[item->next_sibling].step_status > item->step_status);
+        if (branch)
+            *placement = fraction >= 2.f / 3.f   ? CUI_TREE_DROP_AFTER
+                         : fraction >= 1.f / 3.f ? CUI_TREE_DROP_INTO
+                                                 : CUI_TREE_DROP_BEFORE;
+        else
+            *placement = fraction >= .5f ? CUI_TREE_DROP_AFTER : CUI_TREE_DROP_BEFORE;
+        return i;
+    }
+    return 0;
+}
+
+static void bridge_tree_transfer_begin(cui_bridge_app *app) {
+    (void)cui_frame_events(app->ui, &app->tree_transfer_count);
+    memset(app->tree_transfers, 0, app->tree_transfer_count * sizeof *app->tree_transfers);
+    app->tree_transfer_motion = (bridge_tree_transfer_motion){0};
+    uint64_t previous = app->last_core_frame == 1 ? UINT64_MAX : app->last_core_frame - 1;
+    for (uint32_t slot = 1; slot <= app->max_nodes; ++slot) {
+        if (!bridge_tree_transfer_enabled(app, slot))
+            continue;
+        const cui_bridge_node_record *node = &app->nodes[slot];
+        const cui_tree_drop_state *drag = &node->tree_drag->state;
+        float x, y;
+        if (drag->dragging && drag->frame == previous &&
+            cui_core_captured_pointer(app->ui, cui_tree_row_id(node->id, drag->source),
+                                      &drag->press, &x, &y)) {
+            app->tree_transfer_motion =
+                (bridge_tree_transfer_motion){slot, drag->source, drag->press.type, x, y};
+            return;
+        }
+    }
+}
+
+static cui_tree_drop_target bridge_tree_transfer_preview(cui_bridge_app *app, uint32_t slot,
+                                                         cui_tree_options options) {
+    bridge_tree_transfer_motion motion = app->tree_transfer_motion;
+    if (!motion.tree || options.disabled ||
+        !bridge_tree_transfer_pair(app, motion.tree, slot, motion.type))
+        return (cui_tree_drop_target){0};
+    cui_tree_drop_placement placement;
+    cui_rect clip;
+    uint32_t anchor = bridge_tree_transfer_anchor(app, slot, motion.x, motion.y, &placement, &clip);
+    if (!anchor)
+        return (cui_tree_drop_target){0};
+    cui_bridge_node_record *tree = &app->nodes[slot];
+    cui_tree_view view = cui_tree_viewport(tree->tree_model, tree->tree_state.scroll,
+                                           options.height, options.row_height, options.overscan);
+    float maximum = fmaxf(0, view.total - options.height);
+    float offset =
+        fminf(maximum, fmaxf(0, view.scroll + cui_tree_drop_scroll_delta(app->ui, clip, motion.y)));
+    if (offset != view.scroll) {
+        tree->tree_state.scroll = offset;
+        cui_invalidate(app->ui);
+        return (cui_tree_drop_target){0};
+    }
+    return (cui_tree_drop_target){motion.item, app->nodes[anchor].id, placement};
+}
+
+static void bridge_tree_stage_transfer(void *user, const cui_tree_drop_request *request) {
+    bridge_tree_observations *observations = user;
+    cui_bridge_app *app = observations->app;
+    size_t index = request->event.event_index, source;
+    if (!(request->event.flags & CUI_COMPONENT_EVENT_HAS_INDEX) ||
+        request->event.frame_sequence != observations->frame || index >= app->tree_transfer_count ||
+        index >= UINT16_MAX ||
+        !cui_tree_node_index(observations->model, request->target.source, &source))
+        return;
+    bridge_tree_transfer *pending = &app->tree_transfers[index];
+    uint32_t item = observations->slots[source];
+    for (uint32_t slot = 1; slot <= app->max_nodes; ++slot) {
+        if (!bridge_tree_transfer_pair(app, observations->source_tree, slot, request->release.type))
+            continue;
+        cui_tree_drop_placement placement;
+        uint32_t anchor = bridge_tree_transfer_anchor(app, slot, request->release.x,
+                                                      request->release.y, &placement, NULL);
+        if (!anchor)
+            continue;
+        if (pending->item.slot) {
+            /* Overlapping passive targets must never pick a destination by slot order. */
+            *pending = (bridge_tree_transfer){0};
+            return;
+        }
+        uint8_t move = CUI_BRIDGE_TREE_MOVE_BEFORE_V1;
+        if (placement == CUI_TREE_DROP_AFTER)
+            move = CUI_BRIDGE_TREE_MOVE_AFTER_V1;
+        else if (placement == CUI_TREE_DROP_INTO)
+            move = CUI_BRIDGE_TREE_MOVE_INTO_V1;
+        *pending = (bridge_tree_transfer){
+            .item = {item, app->nodes[item].generation},
+            .notice = {.destination = {slot, app->nodes[slot].generation},
+                       .anchor = {anchor, app->nodes[anchor].generation},
+                       .event_index = (uint16_t)index,
+                       .pointer_type = bridge_tree_pointer_type(request->release.type),
+                       .placement = move}};
+    }
+}
+
+static void bridge_tree_publish_transfers(cui_bridge_app *app) {
+    for (size_t i = 0; i < app->tree_transfer_count; ++i) {
+        const bridge_tree_transfer *pending = &app->tree_transfers[i];
+        if (!pending->item.slot)
+            continue;
+        const cui_bridge_tree_transfer_notice_v1 *notice = &pending->notice;
+        const cui_bridge_node_record *tree = bridge_node(app, notice->destination);
+        const cui_bridge_node_record *anchor = bridge_node(app, notice->anchor);
+        if (!tree || !anchor || !cui_core_completed_hit(app->ui, tree->id, CUI_ROLE_TREE) ||
+            (anchor != tree &&
+             !cui_core_completed_hit(app->ui, cui_tree_row_id(tree->id, anchor->id),
+                                     CUI_ROLE_TREEITEM)))
+            continue;
+        if (!bridge_enqueue_event(
+                app, pending->item.slot, app->last_core_frame, CUI_BRIDGE_EVENT_REQUEST,
+                (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_TREE_TRANSFER,
+                                           .notification.tree_transfer = *notice}))
+            return;
+    }
 }
 
 static void bridge_tree_observe_context(void *user, const cui_tree_context_request *request) {
@@ -11230,6 +11430,8 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                              .memberships = app->tree_memberships,
                                              .drops = app->tree_drops,
                                              .model = node->tree_model,
+                                             .app = app,
+                                             .source_tree = slot,
                                              .capacity = app->max_events - app->event_count};
     cui_tree_handler handler = {
         .on_selection_change = bridge_tree_observe_selection,
@@ -11243,6 +11445,8 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                       drag && drag->mode == CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1,
                                   .on_request = allow_drop ? bridge_tree_observe_drop : NULL,
                                   .user = &observations};
+    cui_tree_transfer_release transfer =
+        allow_drop && drag->group ? bridge_tree_stage_transfer : NULL;
     cui_tree_event_result events;
     size_t request_count = 0, membership_count = 0, drop_count = 0;
     if (node->tree_selection) {
@@ -11257,7 +11461,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                                                : NULL,
                                      .user = &observations,
                                      .skip_context_requests = !node->tree_context_requests},
-            allow_drop, drop);
+            allow_drop, drop, transfer);
         events = result.multi.interactions.events;
         request_count = result.multi.interactions.context_count;
         membership_count = result.multi.membership_changes;
@@ -11270,7 +11474,7 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                                                      ? bridge_tree_observe_context
                                                                      : NULL,
                                            .user = &observations},
-            node->tree_context_requests, allow_drop, drop);
+            node->tree_context_requests, allow_drop, drop, transfer);
         events = result.interactions.events;
         request_count = result.interactions.context_count;
         drop_count = result.drop_count;
@@ -11287,13 +11491,14 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
+    cui_tree_drop_target incoming = bridge_tree_transfer_preview(app, slot, options);
     bridge_tree_presentation presentation = {app, slots};
     cui_tree_paint_internal(
         app->ui, node->id, &app->theme, node->tree_model, &node->tree_state, selected,
         node->tree_selection ? &node->tree_selection->set : NULL, options,
         (cui_tree_presentation){.content = has_row_content ? bridge_tree_render_row_content : NULL,
                                 .user = &presentation},
-        bridge_tree_has_row_content, allow_drop ? drop : (cui_tree_drop_options){0});
+        bridge_tree_has_row_content, allow_drop ? drop : (cui_tree_drop_options){0}, &incoming);
     if (result.selection_changed) {
         for (size_t i = 0; i < count; ++i)
             if (node->tree_nodes[i].key == selected)
@@ -16158,6 +16363,8 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
         goto done;
     }
     app->last_core_frame = cui_frame_sequence(app->ui);
+    if (app->tree_transfers)
+        bridge_tree_transfer_begin(app);
     app->popover_anchor_requested = false;
     app->presentation_wake_seconds = 0;
     if (app->icons)
@@ -16204,6 +16411,8 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
     if (status == CUI_BRIDGE_OK) {
         bridge_measure_popover_anchors(app);
         bridge_finish_data_table_selects(app);
+        if (app->tree_transfers && app->frame_error == CUI_BRIDGE_OK)
+            bridge_tree_publish_transfers(app);
     }
     if (status == CUI_BRIDGE_OK && app->backend == CUI_BRIDGE_BACKEND_SDL)
         status = cui_bridge_native_render(app, &list);
@@ -16248,6 +16457,7 @@ static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_CONTEXT ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP ||
            payload_kind == CUI_BRIDGE_PAYLOAD_TREE_DROP ||
+           payload_kind == CUI_BRIDGE_PAYLOAD_TREE_TRANSFER ||
            payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND_CANCEL;
 }
 
@@ -16478,7 +16688,7 @@ static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 |
     CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 |
     CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2 |
-    CUI_BRIDGE_COLLECTION_TREE_DROP_V2;
+    CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;

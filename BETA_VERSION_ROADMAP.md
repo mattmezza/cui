@@ -213,11 +213,12 @@ subsets keep their compatibility checks and documented limitations.
    without dropping capture when the source scrolls out of view.
    Retained C can atomically move selected subtrees within one Tree or transfer
    them to a second Tree while preserving Item handles. The file picker uses
-   the same operation through Move selected to Archive. The WASM gallery can
-   reorder a selection by drag or through Move selection to end.
-   [Batch moves](docs/TREE.md#move-selected-subtrees-together-in-retained-c)
-   Variable-height rows, pointer gestures across Trees and
-   wider language coverage remain open.
+   the same operation for a drag into Archive and a keyboard-accessible action.
+   The WASM gallery can reorder a selection by drag or through Move selection to end.
+   [Batch moves](docs/TREE.md#move-selected-subtrees-together-in-retained-c) ·
+   [Retained transfers](docs/TREE.md#drag-between-retained-c-trees)
+   Variable-height rows, immediate cross-model gestures and wider language
+   coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

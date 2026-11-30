@@ -1466,7 +1466,8 @@ static cui_bridge_notification_v1 poll_drop(tree_fixture f, uint32_t tag) {
     uint32_t text_count = 0, selection_count = 99;
     char text[1] = {'x'};
     uint64_t mask = CUI_BRIDGE_COLLECTION_TREE_DROP_V2 | CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 |
-                    CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1;
+                    CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2 | CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1 |
+                    CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2;
     assert(cui_bridge_poll_collection_notification_v2(f.app, sizeof record, mask, &record, text,
                                                       sizeof text, &text_count, NULL, 0,
                                                       &selection_count, NULL) == CUI_BRIDGE_OK);
@@ -1825,6 +1826,185 @@ static void batch_move_validates_both_trees_before_writing(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void configure_transfer(tree_fixture f, uint32_t mode, uint32_t group) {
+    assert(cui_bridge_set_visual_size(f.app, f.tree, 240, 100) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_drop_requests_v1(f.app, f.tree, mode) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_drop_group_v1(f.app, f.tree, group) == CUI_BRIDGE_OK);
+}
+
+static void drag_between(tree_fixture from, cui_bridge_node item, cui_id target, float fraction,
+                         cui_pointer_type pointer, uint64_t contact) {
+    drag_point(from, CUI_EVENT_POINTER_DOWN, part(from, item, false), .5f, 100, pointer, contact);
+    drag_point(from, CUI_EVENT_POINTER_MOVE, target, fraction, 100, pointer, contact);
+    drag_point(from, CUI_EVENT_POINTER_UP, target, fraction, 100, pointer, contact);
+}
+
+static cui_bridge_tree_transfer_notice_v1 transfer_notice(tree_fixture from, cui_bridge_node item,
+                                                          cui_bridge_node destination,
+                                                          cui_bridge_node anchor, uint8_t placement,
+                                                          uint8_t pointer, uint16_t index) {
+    cui_bridge_notification_v1 event = poll_drop(from, CUI_BRIDGE_PAYLOAD_TREE_TRANSFER);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_REQUEST &&
+           event.legacy.type == CUI_BRIDGE_EVENT_REQUEST);
+    assert(event.node_kind == CUI_BRIDGE_ITEM && same(event.node, item));
+    assert(same(event.legacy.node, item) && event.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME &&
+           event.frame_sequence == from.app->last_core_frame);
+    cui_bridge_tree_transfer_notice_v1 transfer = event.payload.tree_transfer;
+    assert(same(transfer.destination, destination) && same(transfer.anchor, anchor));
+    assert(transfer.placement == placement && transfer.pointer_type == pointer &&
+           transfer.event_index == index);
+    return transfer;
+}
+
+static void retained_cross_tree_transfer_requests(void) {
+    tree_fixture f = create(8), other = f;
+    other.tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Archive");
+    other.alpha = child(f.app, other.tree, CUI_BRIDGE_ITEM, "Archived item");
+    cui_id row = part(other, other.alpha, false), area = bridge_node(f.app, other.tree)->id;
+    assert(cui_bridge_tree_set_drop_group_v1(f.app, f.tree, 4) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_tree_set_drop_group_v1(f.app, f.alpha, 4) == CUI_BRIDGE_INVALID_STATE);
+    assert(!f.app->tree_transfers);
+    configure_transfer(f, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1, 4);
+    configure_transfer(other, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1, 3);
+    step(f);
+    drag_between(f, f.child, row, .8f, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(!f.app->event_count);
+
+    assert(cui_bridge_tree_set_drop_group_v1(f.app, other.tree, 4) == CUI_BRIDGE_OK);
+    drag_between(f, f.child, row, .8f, CUI_POINTER_TOUCH, 2);
+    step(f);
+    assert(!f.app->event_count);
+    configure_transfer(other, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1, 4);
+    drag_between(f, f.child, row, .8f, CUI_POINTER_TOUCH, 3);
+    step(f);
+    transfer_notice(f, f.child, other.tree, other.alpha, CUI_BRIDGE_TREE_MOVE_AFTER_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_TOUCH_V1, 2);
+    assert(bridge_node(f.app, f.child)->parent == f.tree.slot);
+
+    /* The destination rendered first. Its branch center accepts Into. */
+    drag_between(other, other.alpha, part(f, f.beta, false), .5f, CUI_POINTER_PEN, 1);
+    step(f);
+    transfer_notice(other, other.alpha, f.tree, f.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_PEN_V1, 2);
+
+    /* Disabled rows do not become root targets. Empty space can accept Into. */
+    assert(cui_bridge_set_disabled(f.app, other.alpha, 1) == CUI_BRIDGE_OK);
+    step(f);
+    drag_between(f, f.child, row, .5f, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(!f.app->event_count);
+    drag_point(f, CUI_EVENT_POINTER_DOWN, part(f, f.child, false), .5f, 100, CUI_POINTER_MOUSE, 0);
+    drag_point(f, CUI_EVENT_POINTER_MOVE, area, .52f, 100, CUI_POINTER_MOUSE, 0);
+    step(f);
+    step(f);
+    cui_rect bounds = cui_bounds(f.app->ui, area);
+    bool highlighted = false;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        highlighted |= draw->type == CUI_DRAW_BORDER && draw->stroke == 2 &&
+                       draw->bounds.x == bounds.x && draw->bounds.y == bounds.y &&
+                       draw->bounds.w == bounds.w && draw->bounds.h == bounds.h;
+    }
+    assert(highlighted && !f.app->event_count);
+    drag_point(f, CUI_EVENT_POINTER_UP, area, .52f, 100, CUI_POINTER_MOUSE, 0);
+    step(f);
+    cui_bridge_tree_transfer_notice_v1 request =
+        transfer_notice(f, f.child, other.tree, other.tree, CUI_BRIDGE_TREE_MOVE_INTO_V1,
+                        CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 0);
+    assert(cui_bridge_tree_items_move_v1(f.app, &f.child, 1, request.anchor, request.placement) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(bridge_node(f.app, f.child)->parent == other.tree.slot && !f.app->event_count);
+
+    drag_between(f, f.alpha, area, .75f, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(f.app->event_count == 1);
+    empty(f);
+    assert(!f.app->event_count);
+
+    drag_between(other, f.child, part(f, f.beta, false), .5f, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(cui_bridge_node_remove(f.app, f.leaf) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, f.beta) == CUI_BRIDGE_OK);
+    transfer_notice(other, f.child, f.tree, f.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+
+    drag_between(other, f.child, bridge_node(f.app, f.tree)->id, .9f, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(f.app->event_count == 1);
+    assert(cui_bridge_node_remove(f.app, f.child) == CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 record;
+    uint32_t text_count, item_count;
+    char text[1];
+    assert(cui_bridge_poll_collection_notification_v2(
+               f.app, sizeof record, CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2, &record, text,
+               sizeof text, &text_count, NULL, 0, &item_count, NULL) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(f.app);
+}
+
+static void retained_cross_tree_capacity_and_omission(void) {
+    tree_fixture f = create(2), other = f;
+    cui_bridge_node panel = child(f.app, f.root, CUI_BRIDGE_COLLAPSIBLE, "Archive panel");
+    other.tree = child(f.app, panel, CUI_BRIDGE_TREE, "Archive");
+    other.alpha = child(f.app, other.tree, CUI_BRIDGE_ITEM, "Archived item");
+    assert(cui_bridge_set_open(f.app, panel, 1) == CUI_BRIDGE_OK);
+    configure_transfer(f, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1, 4);
+    configure_transfer(other, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1, 4);
+    step(f);
+    cui_id origin = part(f, f.child, false), target = part(other, other.alpha, false);
+    drag_between(f, f.child, target, .5f, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_set_open(f.app, panel, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!f.app->event_count);
+    assert(cui_bridge_set_open(f.app, panel, 1) == CUI_BRIDGE_OK);
+    step(f);
+
+    drag_point(f, CUI_EVENT_POINTER_DOWN, origin, .5f, 100, CUI_POINTER_MOUSE, 0);
+    drag_point(f, CUI_EVENT_POINTER_MOVE, target, .5f, 100, CUI_POINTER_MOUSE, 0);
+    step(f);
+    key(f, CUI_BRIDGE_KEY_ESCAPE);
+    drag_point(f, CUI_EVENT_POINTER_UP, target, .5f, 100, CUI_POINTER_MOUSE, 0);
+    step(f);
+    assert(!f.app->event_count);
+
+    drag_between(other, other.alpha, origin, .8f, CUI_POINTER_MOUSE, 0);
+    drag_between(f, f.child, target, .2f, CUI_POINTER_MOUSE, 0);
+    drag_between(f, f.child, target, .8f, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(f.app, .016f) == CUI_BRIDGE_CAPACITY);
+    transfer_notice(other, other.alpha, f.tree, f.child, CUI_BRIDGE_TREE_MOVE_AFTER_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    transfer_notice(f, f.child, other.tree, other.alpha, CUI_BRIDGE_TREE_MOVE_BEFORE_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 5);
+    assert(!f.app->event_count);
+    cui_bridge_destroy(f.app);
+}
+
+static void retained_cross_tree_edge_scroll(void) {
+    tree_fixture f = create(8), other = f;
+    other.tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Scrollable Archive");
+    cui_bridge_node last = {0};
+    for (unsigned i = 0; i < 6; ++i) {
+        char label[16];
+        snprintf(label, sizeof label, "Item %u", i);
+        last = child(f.app, other.tree, CUI_BRIDGE_ITEM, label);
+    }
+    configure_transfer(f, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1, 4);
+    configure_transfer(other, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1, 4);
+    step(f);
+    cui_bridge_node_record *tree = bridge_node(f.app, other.tree);
+    drag_point(f, CUI_EVENT_POINTER_DOWN, part(f, f.alpha, false), .5f, 100, CUI_POINTER_MOUSE, 0);
+    drag_point(f, CUI_EVENT_POINTER_MOVE, tree->id, .97f, 100, CUI_POINTER_MOUSE, 0);
+    for (unsigned i = 0; i < 24; ++i)
+        step(f);
+    assert(tree->tree_state.scroll == 68 && !f.app->event_count);
+    drag_point(f, CUI_EVENT_POINTER_UP, part(other, last, false), .8f, 100, CUI_POINTER_MOUSE, 0);
+    step(f);
+    transfer_notice(f, f.alpha, other.tree, last, CUI_BRIDGE_TREE_MOVE_AFTER_V1,
+                    CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 0);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -1869,4 +2049,9 @@ int main(void) {
     move_selected_subtrees_as_one_batch();
     transfer_subtrees_preserves_handles_and_history();
     batch_move_validates_both_trees_before_writing();
+    assert(cui_bridge_collection_notification_payloads_v2() &
+           CUI_BRIDGE_COLLECTION_TREE_TRANSFER_V2);
+    retained_cross_tree_transfer_requests();
+    retained_cross_tree_capacity_and_omission();
+    retained_cross_tree_edge_scroll();
 }

@@ -1601,6 +1601,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     cui_tree_destroy(node->tree_model);
     free(node->tree_nodes);
     free(node->tree_expanded);
+    free(node->tree_branches);
     free(node->otp_buffer);
     free(node->message_style);
     cui_message_scroller_destroy(node->message_scroller);
@@ -1675,6 +1676,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->tree_model = NULL;
     node->tree_nodes = NULL;
     node->tree_expanded = NULL;
+    node->tree_branches = NULL;
     node->otp_buffer = NULL;
     node->message_scroller = NULL;
     node->carousel_geometry = NULL;
@@ -6884,6 +6886,50 @@ cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *app,
     tree->tree_context_requests = enabled != 0;
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle,
+                                                           cui_bridge_tree_branch_state_v1 state) {
+    cui_bridge_node_record *item;
+    cui_bridge_status status = bridge_valid_node(app, handle, &item);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    static const cui_tree_branch_state hints[] = {
+        [CUI_BRIDGE_TREE_BRANCH_AUTO_V1] = CUI_TREE_BRANCH_AUTO,
+        [CUI_BRIDGE_TREE_BRANCH_UNLOADED_V1] = CUI_TREE_BRANCH_UNLOADED,
+        [CUI_BRIDGE_TREE_BRANCH_LOADING_V1] = CUI_TREE_BRANCH_LOADING,
+    };
+    if (state >= sizeof hints / sizeof hints[0])
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (item->tree_branch_state != hints[state]) {
+        item->tree_branch_state = hints[state];
+        cui_invalidate(app->ui);
+    }
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_tree_item_append_child_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       const char *key_utf8,
+                                                       cui_bridge_node *out_child) {
+    cui_bridge_node_record *item;
+    cui_bridge_status status = bridge_valid_node(app, handle, &item);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (item->step_status == 63)
+        return CUI_BRIDGE_CAPACITY;
+    cui_bridge_node tree = {item->parent, app->nodes[item->parent].generation};
+    uint32_t before = item->next_sibling;
+    while (before && app->nodes[before].step_status > item->step_status)
+        before = app->nodes[before].next_sibling;
+    status = bridge_node_create_at(app, tree, CUI_BRIDGE_ITEM, key_utf8, 0, before, out_child);
+    if (status == CUI_BRIDGE_OK) {
+        app->nodes[out_child->slot].step_status = item->step_status + 1;
+        cui_invalidate(app->ui);
+    }
+    return status;
+}
 cui_bridge_status cui_bridge_attachment_set_actions_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t actions) {
     cui_bridge_node_record *node;
@@ -10426,16 +10472,19 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         cui_tree_model *model = cui_tree_create(64);
         cui_tree_node *nodes = calloc(64, sizeof *nodes);
         bool *expanded = calloc(64, sizeof *expanded);
-        if (!model || !nodes || !expanded) {
+        cui_tree_branch_state *branches = calloc(64, sizeof *branches);
+        if (!model || !nodes || !expanded || !branches) {
             cui_tree_destroy(model);
             free(nodes);
             free(expanded);
+            free(branches);
             app->frame_error = CUI_BRIDGE_OUT_OF_MEMORY;
             return;
         }
         node->tree_model = model;
         node->tree_nodes = nodes;
         node->tree_expanded = expanded;
+        node->tree_branches = branches;
     }
     uint32_t slots[64];
     size_t count = 0;
@@ -10447,10 +10496,11 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                                   .depth = item->step_status,
                                                   .disabled = item->disabled};
         node->tree_expanded[count] = item->checked;
+        node->tree_branches[count] = item->tree_branch_state;
         count++;
     }
-    cui_tree_error error =
-        cui_tree_rebuild(node->tree_model, node->tree_nodes, node->tree_expanded, count);
+    cui_tree_error error = cui_tree_rebuild_branches(
+        node->tree_model, node->tree_nodes, node->tree_expanded, node->tree_branches, count);
     if (error != CUI_TREE_OK) {
         app->frame_error = CUI_BRIDGE_INVALID_STATE;
         return;

@@ -166,6 +166,7 @@ typedef struct {
     cui_tree_model *tree_model;
     cui_tree_node *tree_nodes;
     bool *tree_expanded;
+    cui_tree_branch_state *tree_branches;
     cui_tree_state tree_state;
     bool tree_row_activation, date_picker_popup_events, date_picker_range,
         date_picker_range_refocus;
@@ -241,6 +242,7 @@ typedef struct {
     bridge_tabs_owned *tabs;
     uint32_t list_visible_rows;
     bool tree_context_requests;
+    cui_tree_branch_state tree_branch_state;
 } cui_bridge_node_record;
 typedef struct {
     cui_bridge_button_group_change_v1 change;

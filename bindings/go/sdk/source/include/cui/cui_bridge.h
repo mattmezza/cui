@@ -1993,6 +1993,29 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_row_activation_v1(cui_bridg
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_context_requests_v1(cui_bridge_app *,
                                                                          cui_bridge_node tree,
                                                                          uint32_t enabled);
+/* Tree Item branch hints. Auto (default) infers an expandable branch from
+ * authored descendants. Unloaded and Loading are expandable without children.
+ * An expanded Loading Item is busy. The setter preserves checked state and
+ * emits no notification. Call between steps on the owning UI thread. */
+typedef uint32_t cui_bridge_tree_branch_state_v1;
+enum {
+    CUI_BRIDGE_TREE_BRANCH_AUTO_V1 = 0,
+    CUI_BRIDGE_TREE_BRANCH_UNLOADED_V1,
+    CUI_BRIDGE_TREE_BRANCH_LOADING_V1
+};
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(
+    cui_bridge_app *, cui_bridge_node item, cui_bridge_tree_branch_state_v1 state);
+/* Append a logical child after its parent's last descendant. The returned
+ * Item is still a direct retained child of the Tree, with depth set to the
+ * parent's depth plus one. Up to 64 Items and depth 63. Uses the ordinary
+ * copied, unique keys. Other handles and state are unchanged. Call between
+ * steps on the owning UI thread. Errors leave out_child and the Tree unchanged.
+ * To remove a logical subtree, remove its descendants before the parent. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_append_child_v1(cui_bridge_app *,
+                                                                      cui_bridge_node item,
+                                                                      const char *key_utf8,
+                                                                      cui_bridge_node *out_child);
+
 /* Enable exact DataTable interaction capture between steps on the owner thread.
  * Accepts 0 or 1. Default is off. Requires bound columns. Successful matrix
  * replacement preserves the setting. Disabling leaves queued records readable.

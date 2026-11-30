@@ -175,10 +175,12 @@ subsets keep their compatibility checks and documented limitations.
    loads children. The gallery loads the docs branch on demand, then touch
    users can pan the overflowing viewport. Retained C can opt into queued row context
    requests, and its file-actions example opens a dialog for the requested
-   Item. Drag/drop, retained lazy loading and retained row composition remain open.
+   Item. Retained C can also append loaded children while preserving existing
+   handles. Drag/drop, retained row composition and language binding support
+   for the new authoring calls remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
-   · [Lazy loading](docs/TREE.md#load-children-on-demand)
+   · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder)
    Retained C Sheet supports all four edges, explicit thickness, dismissal
    policy and motion. Headless checks verify drag resizing, disabled resizing,
    reduced motion and one Close after exit. [Drawer guide](docs/SURFACES.md#configure-a-retained-sheet-in-c)

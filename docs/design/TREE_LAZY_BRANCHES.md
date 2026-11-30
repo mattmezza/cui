@@ -35,7 +35,7 @@ Native headless tests cover transactional rebuild, enabled and disabled
 branches, repeated Right, keyboard and targeted expansion, loaded and empty
 results, and legacy rebuilds. Real data loading stays application-owned.
 
-Retained C and language builders keep the existing authored Item hierarchy and
-net expansion events. Retained lazy loading needs insertion in preorder or an
-equivalent subtree update API that preserves Item handles. It is a separate
-slice. Filter projection and multiple selected keys are separate parity gaps.
+[Retained C lazy branches](RETAINED_TREE_LAZY_BRANCHES.md) use the same model
+with additive Item authoring. Language builders keep the existing authored
+Item hierarchy and net expansion events. Filter projection and multiple
+selected keys are separate parity gaps.

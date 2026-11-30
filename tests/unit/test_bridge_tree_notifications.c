@@ -614,6 +614,138 @@ static void context_omitted_tree(void) {
     cui_bridge_destroy(f.app);
 }
 
+static const cui_semantic *row_semantic(tree_fixture f, cui_bridge_node item) {
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(f.app->ui, &count);
+    cui_id id = part(f, item, false);
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == id)
+            return &semantics[i];
+    return NULL;
+}
+
+static void lazy_branches(void) {
+    tree_fixture f = create(8);
+    assert(cui_bridge_node_remove(f.app, f.child) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.alpha, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.alpha, CUI_BRIDGE_TREE_BRANCH_UNLOADED_V1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.alpha)->details.expanded);
+    empty(f);
+
+    click(f, f.alpha, true);
+    step(f);
+    cui_bridge_notification_v1 opened = next(f, true);
+    assert(same(opened.node, f.alpha) && opened.legacy.checked);
+    evidence(opened.payload.tree, CUI_BRIDGE_TREE_EXPANSION_V1, f.tree,
+             CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(f);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.alpha, CUI_BRIDGE_TREE_BRANCH_LOADING_V1) == CUI_BRIDGE_OK);
+    cui_id alpha = part(f, f.alpha, false);
+    assert(cui_queue_accessibility_action(f.app->ui, alpha, CUI_ACCESSIBILITY_FOCUS));
+    step(f);
+    assert(row_semantic(f, f.alpha)->details.expanded && row_semantic(f, f.alpha)->details.busy);
+    assert(cui_focused(f.app->ui) == alpha);
+    empty(f);
+
+    key(f, CUI_BRIDGE_KEY_LEFT);
+    step(f);
+    cui_bridge_notification_v1 closed = next(f, true);
+    assert(same(closed.node, f.alpha) && !closed.legacy.checked);
+    evidence(closed.payload.tree, CUI_BRIDGE_TREE_EXPANSION_V1, f.tree,
+             CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(!row_semantic(f, f.alpha)->details.busy);
+    assert(cui_queue_accessibility_action(f.app->ui, part(f, f.alpha, true),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    opened = next(f, true);
+    assert(same(opened.node, f.alpha) && opened.legacy.checked);
+    evidence(opened.payload.tree, CUI_BRIDGE_TREE_EXPANSION_V1, f.tree,
+             CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+
+    cui_bridge_node readme, images, logo, selected;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, opened.node, "readme", &readme) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, readme, "README.md") == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, "images", &images) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, images, "logo", &logo) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, images, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.alpha, CUI_BRIDGE_TREE_BRANCH_AUTO_V1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_focused(f.app->ui) == alpha);
+    assert(cui_bridge_get_selected(f.app, f.tree, &selected) == CUI_BRIDGE_OK &&
+           same(selected, f.alpha));
+    assert(row_semantic(f, f.alpha)->details.expanded && !row_semantic(f, f.alpha)->details.busy);
+    const cui_semantic *row = row_semantic(f, readme);
+    assert(row && row->details.parent == alpha && row->details.pos_in_set == 1 &&
+           row->details.set_size == 2 && row->details.level == 2);
+    assert(row_semantic(f, images)->details.pos_in_set == 2);
+    row = row_semantic(f, logo);
+    assert(row && row->details.parent == part(f, images, false) && row->details.level == 3);
+    assert(row_semantic(f, f.beta)->details.pos_in_set == 2);
+    assert(row_semantic(f, f.leaf)->details.parent == part(f, f.beta, false));
+    empty(f);
+    key(f, CUI_BRIDGE_KEY_RIGHT);
+    step(f);
+    assert(cui_focused(f.app->ui) == part(f, readme, false));
+    assert(same(next(f, true).legacy.selected, readme));
+    empty(f);
+
+    assert(cui_bridge_node_remove(f.app, logo) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, images) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, readme) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(f.app, f.alpha, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bounds(f.app->ui, part(f, f.alpha, true)).w == 0);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void lazy_authoring_errors(void) {
+    tree_fixture f = create(8);
+    cui_bridge_node saved = f.beta, out = saved;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.tree, "bad", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, "Beta", &out) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, "bad", NULL) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_set_branch_state_v1(f.app, f.alpha, UINT32_MAX) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.tree, CUI_BRIDGE_TREE_BRANCH_AUTO_V1) == CUI_BRIDGE_INVALID_STATE);
+    assert(same(out, saved));
+    cui_bridge_node tail;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.beta, "tail", &tail) == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, tail)->details.parent == part(f, f.beta, false));
+    assert(row_semantic(f, tail)->details.pos_in_set == 2);
+    assert(cui_bridge_node_remove(f.app, tail) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, tail, "bad", &out) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_tree_item_set_branch_state_v1(f.app, tail, CUI_BRIDGE_TREE_BRANCH_AUTO_V1) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_step_status(f.app, f.child, 63) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.child, "too-deep", &out) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_set_step_status(f.app, f.child, 1) == CUI_BRIDGE_OK);
+    for (unsigned i = 4; i < 64; ++i) {
+        char name[16];
+        snprintf(name, sizeof name, "file-%u", i);
+        assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, name, &tail) == CUI_BRIDGE_OK);
+    }
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.beta, "overflow", &out) ==
+           CUI_BRIDGE_CAPACITY);
+    assert(same(out, saved));
+    step(f);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -633,4 +765,6 @@ int main(void) {
     context_request_order_and_inputs();
     context_queue_capacity_and_compatibility();
     context_omitted_tree();
+    lazy_branches();
+    lazy_authoring_errors();
 }

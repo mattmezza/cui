@@ -139,8 +139,61 @@ its parent. For an empty result, publish just the folder with `AUTO` to remove
 its expand control. Validation failures preserve the previous model and
 borrowed array references. The gallery loads its local docs fixture on a host
 deadline, cancels a pending load on collapse, and caches loaded children.
-The retained C bridge and language builders expose ordinary authored Items
-and expansion events. Their lazy authoring support remains open.
+For retained C, use the Item-based API below. Python, JavaScript, TypeScript,
+Go and Rust still require authored children for branch controls.
+
+## Load a retained C folder
+
+Create a Tree and its top-level folder with `cui_bridge_node_create`. For a
+folder whose children are unknown, set its branch state to
+`CUI_BRIDGE_TREE_BRANCH_UNLOADED_V1`. After each step, poll the
+[typed expansion changes](BRIDGE_VALUE_NOTIFICATIONS.md#tree-selection-and-expansion)
+with `CUI_BRIDGE_VALUE_TREE_V1`. A matching Item expansion has
+`payload.tree.reason == CUI_BRIDGE_TREE_EXPANSION_V1`. The Item handle is in
+`node`, and `legacy.checked` gives the new open state. On open, set
+`CUI_BRIDGE_TREE_BRANCH_LOADING_V1` and schedule work. On close, cancel or
+invalidate the pending request and restore Unloaded if the data remains
+unknown. The application owns request identities and applies only current
+completions on the UI thread.
+
+```c
+#include "cui/cui_bridge.h"
+
+/* Apply one current completion between steps. A NULL key is an empty result.
+ * The caller must check its request identity before calling this function. */
+cui_bridge_status publish_folder(cui_bridge_app *app, cui_bridge_node folder,
+                                 const char *file_key, const char *label) {
+    uint32_t open;
+    cui_bridge_status status = cui_bridge_get_checked(app, folder, &open);
+    if (status != CUI_BRIDGE_OK || !open)
+        return status;
+    if (file_key) {
+        cui_bridge_node file;
+        status = cui_bridge_tree_item_append_child_v1(app, folder, file_key, &file);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        status = cui_bridge_set_text(app, file, label);
+        if (status != CUI_BRIDGE_OK) {
+            (void)cui_bridge_node_remove(app, file);
+            return status;
+        }
+    } else {
+        status = cui_bridge_set_checked(app, folder, 0);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+    }
+    return cui_bridge_tree_item_set_branch_state_v1(app, folder,
+                                                    CUI_BRIDGE_TREE_BRANCH_AUTO_V1);
+}
+```
+
+A logical child is still an Item owned directly by the Tree. Insertion derives
+its depth from the folder and places it after that folder's existing descendants.
+Retain the returned handle to style, select or remove that Item. The existing
+64-Item limit and app-wide key uniqueness apply. Remove descendants before
+removing a logical parent. Edits and branch-state changes are silent. An
+expanded Loading Item is busy and shows loading feedback. Auto returns to
+inferring branch controls from authored descendants.
 
 ## Callback delivery
 

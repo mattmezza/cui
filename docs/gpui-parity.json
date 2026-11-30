@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C can opt into queued row context requests. Variable row heights, drag/drop, interactive row content, filtering, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Retained lazy loading, foreign-language row context APIs and long-press requests remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, filtering, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10196,6 +10196,15 @@
             "web/gallery.c"
           ],
           "scope": "Base and Styled C expand a childless folder with supplied unloaded or loading state. The owner applies the next snapshot. Headless checks cover invalid, loaded and empty snapshots, stable focus, disabled branches and targeted expansion. Chromium verifies that the gallery loads a local fixture on demand, publishes busy state, cancels on collapse and reopens cached children."
+        },
+        {
+          "name": "Retained C lazy authoring with stable Item handles",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#load-a-retained-c-folder",
+            "tests/unit/test_bridge_tree_notifications.c"
+          ],
+          "scope": "Opening a childless folder queues typed expansion and Loading publishes busy semantics. Headless tests cover pointer, keyboard and accessibility expansion, focus and selection preservation, nested and sibling order, stale and invalid handles, capacity and empty results. The five language builders keep the authored Item API."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

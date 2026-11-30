@@ -183,3 +183,48 @@ input separately. The gallery exposes the multiselectable Tree and selected
 row states.
 [Set ownership and example](TREE.md#select-multiple-rows)
 [Retained C records](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-membership-changes)
+
+## Design checkpoint for pointer drop requests
+
+| Path | State and current results | Dispatch and lifetime |
+| --- | --- | --- |
+| Immediate single selection | The application owns the model, expansion, selection and view state. Legacy results report net selection, applied expansion and last activation. The typed entry points add per-input observers and optionally summarize context requests. | Reduction processes input in order before publishing new row semantics. Borrowed callbacks see applied writes immediately and receive copyable records. Structure edits wait until submission and rendering finish. |
+| Immediate multiple selection | The application also owns the bounded membership set. Frame results count applied deltas and report capacity rejection. | Membership notifications precede activation. Context handling remains optional. |
+| Retained | The bridge owns Item handles, row storage and the topology. Between steps, C can atomically move an Item by handle. | The queue exposes typed activation and context observations. Structural moves are explicit mutations between steps. |
+| Python, JavaScript, TypeScript, Go and Rust | Builders keep their documented constructor and selection support. | This slice adds no drop gesture or retained queue payload to the bindings. |
+
+Add an opt-in immediate single-selection path that shares the existing reducer
+with activation and context requests. A caller-owned, zero-initialized workspace
+holds one pending gesture, the source's stable key, one destination preview and
+pointer identity. A primary press on an enabled row arms it, and an eight
+logical pixel move starts it. Mouse and pen use the row capture. With explicit
+touch opt-in, row drags take priority over touch panning in this mode. Ordinary
+taps, branch disclosure and assistive technology keep their existing behavior.
+Applications can provide the same move command through a menu or button.
+
+Use prior completed, clipped row bounds to resolve the actual pointer coordinates
+behind capture. A leaf splits into halves, and a branch splits into thirds to
+offer Before, Into and After. Reject the source itself, descendants, disabled
+and occluded rows. Release produces a typed request with stable source and
+anchor keys, actual release evidence and frame/index. There is no accepted
+activation snapshot on a drop. Escape, host cancellation and contact loss
+terminate the gesture. A handled drag release suppresses pending activation
+and consumes input independently of the application accepting the move.
+A drop request cannot edit the borrowed hierarchy. The application copies
+the payload and applies a validated move after the frame. The aggregate
+counts requests without replay and also works with an absent callback.
+
+No general input dispatcher or new accessibility role is needed. A separate
+drag-handle semantic was considered. Core's current pointer-activation
+metadata would give that handle an accessibility Activate action with no
+equivalent operation. Row gesture opt-in preserves the established semantics
+and gives the owner an explicit choice about touch panning. Reusing the
+programmatic move in the reducer would change state ownership and timing.
+Unconditionally adding fields to existing by-value public structs would
+change their ABI.
+
+The independent first slice adds immediate C requests and a styled preview,
+along with headless gesture and compatibility checks. Retained queueing and
+compound placement validation belong after the immediate behavior is verified.
+Cross-tree drag, edge auto-scroll, long-press-to-drag and a keyboard-specific
+drag protocol are outside this first slice.

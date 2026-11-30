@@ -2157,7 +2157,6 @@ function selectComponent(){
  $('control-size').disabled=false;
  $('plot-mode').hidden=selected.name!=='Plot';$('plot-mode').value='0';
  $('plot-pan-axes').hidden=selected.name!=='Plot';$('plot-pan-axes').value='0';
- $('disabled').parentElement.hidden=false;
  $('virtual-axis').hidden=selected.name!=='VirtualList';$('virtual-axis').value='0';
  $('pagination-custom-control').hidden=selected.name!=='Pagination';$('pagination-custom').checked=false;
  $('pagination-height-control').hidden=true;$('pagination-height').value='52';$('pagination-height').disabled=true;

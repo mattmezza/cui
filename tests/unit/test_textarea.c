@@ -551,6 +551,88 @@ static void test_flexible_row_rewrap(void) {
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
+static void test_capped_grow_column_rewrap(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+    cui_set_reduced_motion(ui, true);
+    assert(cui_edit_select(edit, 20, 20) == CUI_EDIT_OK);
+
+    const float widths[] = {380, 380, 162, 162, 360};
+    const float caps[] = {250, 180, 250, 250, 250};
+    const float viewports[] = {220, 150, 210, 210, 220};
+    const float wraps[] = {220, 150, 150, 210, 220};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        assert(cui_begin_frame(ui, 400, 300, .016f));
+        cui_begin_box(ui, 20, (cui_box){.width = widths[i], .padding = 5});
+        cui_begin_box(ui, 21, (cui_box){.width = -1, .max_width = caps[i], .padding = 4});
+        assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
+                            (cui_textarea_options){.width = -1, .auto_grow = true})
+                   .error == CUI_TEXTAREA_OK);
+        /* The later sibling can determine the pane width if the cap is above
+         * the available width. The field must then use the tracked fallback. */
+        cui_begin_box(ui, 22, (cui_box){.width = 232, .height = 12});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(state.viewport.w == viewports[i] && state.wrap_width == wraps[i]);
+        size_t rows = wraps[i] < 200 ? 2 : 1;
+        assert(state.count == rows && cui_bounds(ui, 10).h == rows * 20 + 18);
+        if (i == 0) {
+            cui_focus(ui, 10);
+        } else {
+            cui_rect ime;
+            assert(cui_text_input_rect(ui, &ime));
+            assert(ime.y == state.viewport.y + (rows - 1) * 20);
+        }
+        if (i == 2)
+            assert(cui_needs_redraw(ui));
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
+static void test_grow_clipped_ancestor_rewrap(void) {
+    cui_context *ui = cui_create((cui_config){.measure = exact_width});
+    const cui_theme theme = cui_theme_light();
+    char buffer[64] = "01234567890123456789";
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_textarea_line lines[32];
+    cui_textarea_state state;
+    assert(cui_textarea_state_init(&state, lines, 32));
+
+    const float widths[] = {340, 220, 320};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        assert(cui_begin_frame(ui, widths[i], 300, .016f));
+        cui_begin_box(ui, 20, (cui_box){.width = 1, .width_percent = true, .padding = 5});
+        cui_begin_box(ui, 21, (cui_box){.width = -1, .clip = true, .padding = 4});
+        cui_begin_box(ui, 22, (cui_box){.width = .75f, .width_percent = true});
+        assert(cui_textarea(ui, 10, &theme, cui_string("Notes"), edit, &state,
+                            (cui_textarea_options){.width = -1, .auto_grow = true})
+                   .error == CUI_TEXTAREA_OK);
+        cui_end_box(ui);
+        cui_begin_box(ui, 23, (cui_box){.width = 360, .height = 12});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(cui_bounds(ui, 21).w == widths[i] - 10);
+        assert(state.viewport.w == (widths[i] - 18) * .75f - 22);
+        assert(state.wrap_width == state.viewport.w);
+        size_t rows = i == 1 ? 2 : 1;
+        assert(state.count == rows && cui_bounds(ui, 10).h == rows * 20 + 18);
+    }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
 static void test_percentage_column_rewrap(void) {
     cui_context *ui = cui_create((cui_config){.measure = exact_width});
     char buffer[64] = "01234567890123456789";
@@ -1545,6 +1627,8 @@ static void test_overlay_scrollbars(void) {
 int main(void) {
     test_resolved_viewport_width();
     test_flexible_row_rewrap();
+    test_capped_grow_column_rewrap();
+    test_grow_clipped_ancestor_rewrap();
     test_percentage_column_rewrap();
     test_percentage_row_gap_follows_completed_layout();
     test_resize_uses_displayed_rows_for_pointer_input();

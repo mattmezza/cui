@@ -197,8 +197,9 @@ uses the column's current inner width after padding when that width is fixed
 or resolves through percentage widths back to a fixed width or the viewport.
 For example, a two-pane row with no column gap can use `.width_percent = true`
 and widths of `.75f` and `.25f`. Use padding inside the panes for spacing.
-Visual rows, auto-grow height, selection, caret and IME position update
-in the same frame as the width.
+The width can also resolve through a [grow column whose cap fits or a clipped
+ancestor](RESPONSIVE_LAYOUT.md). Visual rows, auto-grow height, selection,
+caret and IME position update in the same frame as the width.
 For a row with a sidebar and a gap, declare
 [fixed and flexible columns](RESPONSIVE_LAYOUT.md#fixed-and-flexible-columns)
 and pass the Textarea pane's planned width. The gallery's **With details panel**

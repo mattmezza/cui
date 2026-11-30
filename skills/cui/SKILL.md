@@ -368,7 +368,8 @@ The retained bridge and language builders keep their existing selection queue.
 Read `docs/CAROUSEL.md` for layout and examples.
 For a Command palette inside a dialog, set `cui_command_options.width = -1` to fit
 the body. Custom rows measure at the current width in an unclipped column
-with a fixed or resolvable percentage width. Reflow keeps
+with a resolvable allocation, including fixed and percentage widths and a
+grow column whose cap fits. Reflow keeps
 a fully visible selection in view. Short custom lists retain the measured row
 width as the scrollbar track narrows. Default Command search matches Unicode
 lowercase substrings in labels and keywords. The immediate C API supports a
@@ -572,7 +573,9 @@ the viewport. Growing single-line Input uses the current layout width. Set
 rewraps in the same frame with an explicit width or with `width = -1` inside
 an unclipped column with a fixed or resolvable percentage width. Percentage
 widths can use the viewport or a fixed ancestor across nested columns and
-rows with zero gap. During a width-only resize, Textarea resolves pointer
+rows with zero gap. A grow column whose width cap fits also resolves, as does
+a grow clipping ancestor inside a known, unclipped column when padding fits.
+During a width-only resize, Textarea resolves pointer
 selection against the displayed rows before reflowing. If layout still needs
 to allocate width, Textarea visual rows and Command custom heights update on
 the following redraw. Width zero

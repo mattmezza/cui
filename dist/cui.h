@@ -11223,21 +11223,36 @@ static float cui_core_open_element_width(Clay_Context *clay, const Clay_LayoutEl
     if (width.type == CLAY__SIZING_TYPE_FIXED && isfinite(width.size.minMax.min) &&
         width.size.minMax.min == width.size.minMax.max)
         return width.size.minMax.min;
-    if (width.type != CLAY__SIZING_TYPE_PERCENT || index <= 1 ||
-        element->config.floating.attachTo != CLAY_ATTACH_TO_NONE)
+    if ((width.type != CLAY__SIZING_TYPE_PERCENT && width.type != CLAY__SIZING_TYPE_GROW) ||
+        index <= 1 || element->config.floating.attachTo != CLAY_ATTACH_TO_NONE)
         return 0;
 
     int32_t parent_index = Clay__int32_tArray_GetValue(&clay->openLayoutElementStack, index - 1);
     const Clay_LayoutElement *parent =
         Clay_LayoutElementArray_Get(&clay->layoutElements, parent_index);
     const Clay_LayoutConfig *layout = &parent->config.layout;
-    /* A row subtracts all child gaps before assigning percentage widths.
-       Later siblings can add gaps, so the available width is still unknown. */
-    if (layout->layoutDirection == CLAY_LEFT_TO_RIGHT && layout->childGap)
-        return 0;
+    if (layout->layoutDirection == CLAY_LEFT_TO_RIGHT &&
+        (layout->childGap || width.type == CLAY__SIZING_TYPE_GROW))
+        return 0; /* The row's final sibling allocations or gap count are unknown. */
     float inner =
         cui_core_open_element_width(clay, parent, index - 1) - cui_core_layout_padding_x(layout);
-    return inner > 0 ? inner * width.size.percent : 0;
+    if (inner <= 0)
+        return 0;
+    if (width.type == CLAY__SIZING_TYPE_PERCENT)
+        return inner * width.size.percent;
+
+    /* Column children grow across the layout axis. A fitting cap wins over
+     * both the available width and any intrinsic minimum from later children. */
+    float cap = width.size.minMax.max;
+    if (cap > 0 && cap <= inner)
+        return cap;
+    /* A clipping child can shrink without its children's intrinsic widths.
+     * Its own padding still matters, and a clipping parent can grow children
+     * to match wider siblings instead of its viewport. */
+    if (element->config.clip.horizontal && !parent->config.clip.horizontal &&
+        cui_core_layout_padding_x(&element->config.layout) <= inner)
+        return inner;
+    return 0;
 }
 float cui_core_definite_column_inner_width(cui_context *ui) {
     if (!cui_frame_is_submitting(ui) || !ui->depth || ui->overflow_depth ||

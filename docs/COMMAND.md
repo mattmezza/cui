@@ -111,10 +111,10 @@ space as well.
 Built-in labels use a clipped single line. For custom wrapping or variable
 heights, supply `measure` and `content` callbacks. The measure callback receives
 the available row width and font size and returns the complete outer height.
-Inside an unclipped column with a fixed width or a percentage width that can
-be resolved during submission, a growing palette measures against the current
-width on opening and resizing. A Dialog body with a fixed width and a
-percentage-width pane in a row with no gap are two examples. The
+Inside an unclipped column whose width can be resolved during submission, a
+growing palette measures against the current width on opening and resizing.
+Examples include a fixed-width Dialog body, a percentage pane in a row with no
+gap, and a [grow column whose width cap fits](RESPONSIVE_LAYOUT.md). The
 scrollbar gutter and list insets still apply. When a short viewport narrows the
 scrollbar track, the custom row keeps its measured width by reserving the gutter
 at `max_height`. The viewport still fits its content up to that maximum. A hidden

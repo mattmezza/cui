@@ -63,6 +63,15 @@ viewport, [Textarea wrapping](TEXTAREA.md#resize-with-the-container) and
 same frame. Keep horizontal gaps at zero along that chain and use padding
 inside panes to space their contents.
 
+For a pane that fills its column up to a maximum, use `.width = -1` and set
+`.max_width`. Textarea and Command can measure against that cap as soon as the
+parent column's inner width is known and can accommodate it. A grow box with
+`.clip = true` also has a resolvable width inside a known, unclipped column
+when the box's horizontal padding fits. Put a percentage-width column inside
+that clipped box to pass a known width to its contents. When sizing still
+depends on later siblings, declare the widths using the helper below if you
+need the reflow on the first frame.
+
 The `examples/responsive_dashboard` fixture keeps one `dashboard_app` state while
 resizing: navigation stays beside content at LG, becomes a Menu disclosure below
 LG, and the cards stack when their minimum widths no longer fit. The disclosure

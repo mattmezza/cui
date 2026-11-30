@@ -546,6 +546,21 @@ static void test_grow_custom_measure(void) {
         assert(row.w == measured_width && row.h == (i == 1 ? 60 : 32));
         assert(!cui_needs_redraw(ui));
     }
+    const float caps[] = {480, 260, 400};
+    for (size_t i = 0; i < sizeof caps / sizeof *caps; ++i) {
+        assert(cui_begin_frame(ui, 640, 400, .016f));
+        cui_begin_box(ui, 43, (cui_box){.width = 620, .padding = 8});
+        cui_begin_box(ui, 41, (cui_box){.width = -1, .max_width = caps[i], .padding = 6});
+        assert(cui_command(ui, 42, &theme, &state, &entry, 1, options));
+        cui_end_box(ui);
+        cui_end_box(ui);
+        cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        assert(cui_bounds(ui, 42).w == caps[i] - 12);
+        row = cui_bounds(ui, row_id);
+        assert(row.w == measured_width && row.h == (i == 1 ? 60 : 32));
+        assert(!cui_needs_redraw(ui));
+    }
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }

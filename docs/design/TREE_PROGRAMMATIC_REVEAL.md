@@ -37,3 +37,27 @@ Qualify immediate C first with headless model tests and existing platform-free
 Base and Styled Tree regression tests. Retained C needs a separate handle-based
 entry point that resolves after snapshot preparation. The five language
 builders have no reveal setter in this slice.
+
+## Retained C and the gallery
+
+Retained C queues one reveal per Tree. Accept a live handle for an Item
+authored by that Tree and store its generation. A later valid request
+replaces it. Apply the request once after rebuilding a valid snapshot and
+applying the current filter, before input reduction. If the Tree is absent
+from the frame or snapshot preparation fails, keep the request pending. If
+the Item was removed or the active projection cannot show it, consume the
+request silently. Success here means the request was accepted for later
+application. No notification or asynchronous completion record is added.
+
+Reuse the immediate alignment and expansion logic against the Tree's actual
+submission metrics. Copy any programmatic ancestor flags back to the authored
+Items before reducing input so the observer baseline reflects the mutation.
+User expansion and activation retain their existing order and evidence.
+The request owns no external data and adds one fixed-size record per bridge
+node. The five language builders omit this retained C extension.
+
+The gallery offers a jump to a file deep in the local docs fixture. The
+example owns the load request and waits for its matching snapshot, then calls
+the same immediate API. Search and selection remain under their usual
+application controls. Desktop and touch tests qualify the centered row,
+selection preservation, lazy loading, and the filtered-out outcome.

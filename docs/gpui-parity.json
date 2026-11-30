@@ -10940,6 +10940,12 @@
           "scope": "Two retained palettes with nearby IDs keep distinct search layouts, visible row bounds and confirmation origins."
         },
         {
+          "name": "retained Header, Footer and Empty content with a busy state",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md"],
+          "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Retained custom result content, cancellation, and language authoring remain open."
+        },
+        {
           "name": "complete source layout and host Action lifecycle parity",
           "status": "not_started",
           "evidence": []

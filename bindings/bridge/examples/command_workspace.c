@@ -6,7 +6,7 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node command, status;
+    cui_bridge_node command, status, clear;
     unsigned activations;
 } workspace;
 
@@ -21,7 +21,7 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
                            const char *title) {
     cui_bridge_node node;
     require(cui_bridge_node_create(app, parent, kind, title, &node));
-    if (kind == CUI_BRIDGE_LABEL || kind == CUI_BRIDGE_ITEM)
+    if (kind == CUI_BRIDGE_LABEL || kind == CUI_BRIDGE_ITEM || kind == CUI_BRIDGE_BUTTON)
         require(cui_bridge_set_text(app, node, title));
     return node;
 }
@@ -39,6 +39,13 @@ static cui_bridge_status after_step(void *user) {
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
             return status;
+        if (event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && event.node.slot == view->clear.slot &&
+            event.node.generation == view->clear.generation) {
+            status = cui_bridge_set_text(view->app, view->command, "");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (event.payload_kind != CUI_BRIDGE_PAYLOAD_COMMAND ||
             event.payload.command.reason != CUI_BRIDGE_COMMAND_ACTIVATE_V1)
             continue;
@@ -53,6 +60,14 @@ static cui_bridge_status after_step(void *user) {
         puts(label);
         view->activations++;
     }
+}
+
+static void click(workspace *view, cui_bridge_rect bounds) {
+    float x = bounds.x + .8f * bounds.width, y = bounds.y + .5f * bounds.height;
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    require(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
+    require(cui_bridge_step(view->app, .016f));
+    require(after_step(view));
 }
 
 int main(int argc, char **argv) {
@@ -74,9 +89,18 @@ int main(int argc, char **argv) {
     workspace view = {.app = cui_bridge_create(&options, &status)};
     require(status);
     cui_bridge_node root = add(view.app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
-    (void)add(view.app, root, CUI_BRIDGE_LABEL, "Find a workspace action");
     view.command = add(view.app, root, CUI_BRIDGE_COMMAND, "Workspace actions");
     require(cui_bridge_set_visual_size(view.app, view.command, -1, 300));
+    cui_bridge_node header, footer, empty;
+    require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_HEADER_V1,
+                                              "Workspace header", &header));
+    (void)add(view.app, header, CUI_BRIDGE_LABEL, "Find a workspace action");
+    require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_FOOTER_V1,
+                                              "Search tools", &footer));
+    view.clear = add(view.app, footer, CUI_BRIDGE_BUTTON, "Clear search");
+    require(cui_bridge_command_slot_create_v1(view.app, view.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
+                                              "Empty results", &empty));
+    (void)add(view.app, empty, CUI_BRIDGE_LABEL, "Try searching for reports or preferences.");
     (void)add(view.app, view.command, CUI_BRIDGE_ITEM, "Open dashboard");
 
     cui_bridge_node reports, account;
@@ -98,12 +122,16 @@ int main(int argc, char **argv) {
         require(cui_bridge_step(view.app, .016f));
         cui_bridge_rect row;
         require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
-        float x = row.x + .9f * row.width, y = row.y + .5f * row.height;
-        require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_DOWN, x, y));
-        require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_UP, x, y));
+        click(&view, row);
+        require(cui_bridge_set_text(view.app, view.command, "no such action"));
         require(cui_bridge_step(view.app, .016f));
-        require(after_step(&view));
-        if (row.width <= 380 || view.activations != 1)
+        cui_bridge_rect button;
+        require(cui_bridge_node_bounds(view.app, view.clear, &button));
+        click(&view, button);
+        char query[32];
+        uint32_t needed;
+        require(cui_bridge_get_text(view.app, view.command, query, sizeof query, &needed));
+        if (row.width <= 380 || view.activations != 1 || query[0])
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

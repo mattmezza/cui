@@ -386,6 +386,9 @@ static void grouped_user_events_and_layout(void) {
 static void grouped_capacity(void) {
     palette p = create(8);
     cui_bridge_node group = command_group(&p, "Tools");
+    cui_bridge_node footer;
+    assert(cui_bridge_command_slot_create_v1(p.app, p.command, CUI_BRIDGE_COMMAND_FOOTER_V1,
+                                             "Capacity footer", &footer) == CUI_BRIDGE_OK);
     for (size_t i = 0; i < BRIDGE_GROUP_MAX_ITEMS - 3; i++) {
         char label[32];
         snprintf(label, sizeof label, "Tool %zu", i);
@@ -404,6 +407,147 @@ static void grouped_capacity(void) {
     cui_bridge_destroy(p.app);
 }
 
+static cui_bridge_node command_slot(const palette *p, uint32_t role, const char *label) {
+    cui_bridge_node slot;
+    assert(cui_bridge_command_slot_create_v1(p->app, p->command, role, label, &slot) ==
+           CUI_BRIDGE_OK);
+    return slot;
+}
+
+static const cui_semantic *command_semantic(const palette *p, cui_id id) {
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(p->app->ui, &count);
+    for (size_t i = 0; i < count; i++)
+        if (semantics[i].id == id)
+            return &semantics[i];
+    return NULL;
+}
+
+static void slots_loading_and_input(void) {
+    palette p = create(12);
+    cui_bridge_node header = command_slot(&p, CUI_BRIDGE_COMMAND_HEADER_V1, "Header");
+    cui_bridge_node footer = command_slot(&p, CUI_BRIDGE_COMMAND_FOOTER_V1, "Footer");
+    cui_bridge_node no_results = command_slot(&p, CUI_BRIDGE_COMMAND_EMPTY_V1, "Empty");
+    cui_bridge_node input, help, retry, out = p.first;
+    assert(cui_bridge_command_slot_create_v1(p.app, p.command, CUI_BRIDGE_COMMAND_EMPTY_V1,
+                                             "Duplicate", &out) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_slot_create_v1(p.app, p.first, CUI_BRIDGE_COMMAND_FOOTER_V1,
+                                             "Not a palette", &out) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_slot_create_v1(p.app, p.command, 0, "Invalid", &out) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(same(out, p.first));
+    assert(cui_bridge_node_create(p.app, header, CUI_BRIDGE_INPUT, "Reference", &input) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, footer, CUI_BRIDGE_BUTTON, "Help", &help) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, no_results, CUI_BRIDGE_BUTTON, "Retry", &retry) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, help, "Help") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, retry, "Retry") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(p.app, p.command, -1, 180) == CUI_BRIDGE_OK);
+    cui_bridge_node_record *command = bridge_node(p.app, p.command);
+    cui_id help_id = bridge_node(p.app, help)->id, retry_id = bridge_node(p.app, retry)->id;
+    cui_id input_id = bridge_node(p.app, input)->id;
+    cui_id list_id = cui_command_list_id(command->id);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(command_semantic(&p, help_id) && !command_semantic(&p, retry_id));
+    selected_item(&p, p.first);
+    empty(&p);
+
+    cui_bridge_rect top, bottom, row;
+    assert(cui_bridge_node_bounds(p.app, input, &top) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, help, &bottom) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.first, &row) == CUI_BRIDGE_OK);
+    assert(top.y + top.height < row.y && row.y + row.height < bottom.y);
+    float wide_row = row.width;
+    p.app->width = 420;
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_bounds(p.app, p.command, p.first, &row) == CUI_BRIDGE_OK);
+    assert(row.width < wide_row && row.width > 350);
+
+    /* The authored Input's keys do not move, submit or clear the search. */
+    cui_focus(p.app->ui, input_id);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_DOWN_ARROW);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(p.app->ui) == input_id);
+    selected_item(&p, p.first);
+    empty(&p);
+
+    focus_query(&p);
+    key(&p, CUI_BRIDGE_KEY_DOWN_ARROW);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            p.second, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.second,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 1);
+    key(&p, CUI_BRIDGE_KEY_TAB);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_focused(p.app->ui) == help_id);
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 event = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "");
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(event.node, help));
+    empty(&p);
+
+    assert(cui_bridge_command_set_loading_v1(p.app, p.command, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_set_loading_v1(p.app, help, 1) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_set_loading_v1(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    const cui_semantic *panel = command_semantic(&p, command->id);
+    const cui_semantic *list = command_semantic(&p, list_id);
+    assert(panel && panel->details.busy && list && list->details.busy);
+    assert(command->command_state.row_count == 2);
+    empty(&p);
+    click_item(&p, p.second);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, p.second,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+
+    assert(cui_bridge_set_text(p.app, p.command, "missing") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    event = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "missing");
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_COMMAND);
+    assert(event.payload.command.reason == CUI_BRIDGE_COMMAND_QUERY_V1);
+    assert(!event.payload.command.related.slot && same(event.legacy.selected, p.second));
+    assert(!command_semantic(&p, retry_id));
+    cui_focus(p.app->ui, input_id);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    key(&p, CUI_BRIDGE_KEY_ESCAPE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_edit_get_text(command->edit).length == sizeof "missing" - 1);
+    empty(&p);
+    assert(cui_bridge_command_set_loading_v1(p.app, p.command, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    list = command_semantic(&p, list_id);
+    assert(list && !list->details.busy && command_semantic(&p, retry_id));
+    assert(cui_queue_accessibility_action(p.app->ui, retry_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    event = next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, "");
+    assert(event.kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(event.node, retry));
+    empty(&p);
+
+    assert(cui_bridge_set_disabled(p.app, p.command, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(p.app->ui, retry_id, CUI_ACCESSIBILITY_ACTIVATE));
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+
+    assert(cui_bridge_node_remove(p.app, no_results) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, retry, &row) == CUI_BRIDGE_STALE_HANDLE);
+    (void)command_slot(&p, CUI_BRIDGE_COMMAND_EMPTY_V1, "Replacement empty");
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(!command_semantic(&p, retry_id));
+    assert(cui_bridge_node_remove(p.app, p.command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, help, &row) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_node_bounds(p.app, header, &row) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(p.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COMMAND_V1);
@@ -414,4 +558,5 @@ int main(void) {
     two_palettes_keep_independent_layout_and_events();
     grouped_user_events_and_layout();
     grouped_capacity();
+    slots_loading_and_input();
 }

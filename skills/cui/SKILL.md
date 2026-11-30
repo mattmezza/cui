@@ -679,6 +679,10 @@ A confirmation originates on its Item. Restore the corresponding legacy
 callback with Python `None`, JS/TS `null`, Go's handler setters with `nil`,
 or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. See
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
+In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
+Empty content. Slot controls keep their own events. Set busy state with
+`cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.
+See `docs/COMMAND.md#compose-header-footer-and-empty-content-in-retained-c`.
 
 Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Touch taps select or expand.

@@ -661,6 +661,27 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_a
                                                                     cui_bridge_node command,
                                                                     const char *key_utf8,
                                                                     cui_bridge_node *out_group);
+enum {
+    CUI_BRIDGE_COMMAND_HEADER_V1 = 1,
+    CUI_BRIDGE_COMMAND_FOOTER_V1,
+    CUI_BRIDGE_COMMAND_EMPTY_V1
+};
+/* Create one owned Column per role. Header precedes search and results.
+ * Footer follows results. Empty replaces the default message when there are
+ * no visible results and loading is off. Children keep their ordinary events.
+ * While a slot exists, list shortcuts are reserved for focus on the search
+ * field or palette. Slot nodes do not use action/group capacity. Removing
+ * a slot or palette frees its descendant nodes. Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_slot_create_v1(cui_bridge_app *,
+                                                                   cui_bridge_node command,
+                                                                   uint32_t role,
+                                                                   const char *key_utf8,
+                                                                   cui_bridge_node *out_slot);
+/* Set busy state and the loading indicator between steps. Suppress the empty
+ * message or slot while busy. Existing results remain usable. Queues no event. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *,
+                                                                   cui_bridge_node command,
+                                                                   uint32_t loading);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_bounds(cui_bridge_app *,
                                                                 cui_bridge_node command,
                                                                 cui_bridge_node item,

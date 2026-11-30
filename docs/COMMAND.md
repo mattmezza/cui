@@ -187,8 +187,9 @@ fill-width authoring are exposed in retained C. The five language builders
 continue to support flat actions and typed records.
 
 The [workspace example](../bindings/bridge/examples/command_workspace.c)
-opens a Reports workspace, filters a grouped action, and displays the
-last action after confirmation. Run the default headless mode with:
+opens a Reports workspace, filters a grouped action, and displays the last
+action after confirmation. It also has a custom empty state and a Clear
+search button. Run the default headless mode with:
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -198,3 +199,39 @@ cmake --build build --target bridge_command_workspace_example
 
 With the SDL backend enabled, run the same binary with
 `--native /path/to/font.ttf` to interact with the window.
+
+## Compose header, footer and empty content in retained C
+
+Create a Column with `cui_bridge_command_slot_create_v1` for each role you
+need. Add ordinary nodes to the Column. Header appears before search and
+results. Footer appears after results. Empty replaces “No results found”
+inside the bounded result viewport.
+
+```c
+cui_bridge_node footer, clear_search;
+require(cui_bridge_command_slot_create_v1(
+    app, command, CUI_BRIDGE_COMMAND_FOOTER_V1, "Search tools", &footer));
+require(cui_bridge_node_create(
+    app, footer, CUI_BRIDGE_BUTTON, "Clear search", &clear_search));
+require(cui_bridge_set_text(app, clear_search, "Clear search"));
+```
+
+The workspace example handles the button's own activation after step and
+clears the query with `cui_bridge_set_text`. Slot controls participate in Tab
+navigation. Command's list keys are reserved for the search field or palette
+while a slot exists, so an Input in Header keeps its own editing keys. A
+disabled palette disables interaction throughout its slots.
+
+Call `cui_bridge_command_set_loading_v1(app, command, 1)` while the app
+fetches results. The search field shows a spinner and the palette and list
+expose busy semantics. Empty is hidden during loading. Existing results
+remain selectable. Call again with `0` when the app finishes the work.
+Both setters and slot lifecycle operations run on the owner thread between
+steps. They queue no interactions themselves.
+
+Create one Column per role. Remove a Column to restore the default for that
+role. Removing a palette frees all slots and descendants. Slot nodes count
+toward bridge capacity, independently of the 64 action and group slots.
+Python, JavaScript, TypeScript, Go and Rust still use the existing flat
+authoring path. Retained custom result rows and cancellation requests remain
+open.

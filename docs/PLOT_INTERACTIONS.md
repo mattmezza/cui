@@ -115,13 +115,21 @@ Ctrl-scroll event for authoritative Core dispatch. Touch remains in the shared
 Core contact/gesture path. The gallery uses the vertical touch-yield policy
 and offers both-axis or horizontal-only pan. A single-finger drag over the
 disabled Plot scrolls the page and preserves the Plot domains. Native callers
-use the same reducer with adapter input. Physical touch-device coverage remains
-open.
+use the same reducer with adapter input. The SDL_Renderer host forwards the
+last modifier snapshot in key-event order, so Shift-drag and Ctrl-wheel reach
+the same reducer in a native window. Ctrl keeps wheel axes even when Shift is
+held. Focus loss clears the snapshot. If a modifier is already held at focus
+gain, the adapter waits for a key event reporting it. The retained Plot builder
+continues to offer the dot presentation subset. Physical touch-device
+coverage remains open.
 
 `tests/unit/test_plot.c` checks exact two-axis anchors, pan/pinch composition,
 reset, span/domain limits, logarithmic reversed ranges, transactional overflow,
 disabled and zero-option behavior, actual Core contact dispatch, mouse capture
 cancellation, plain-wheel preservation, and modal rejection.
+`tests/integration/test_sdl_plot_gestures.c` sends ordered SDL events through
+a hidden native software window. It checks pointer modifiers, anchored
+Ctrl-wheel, Shift-drag without activation, focus reset and finger pinch.
 `tests/web/test_plot_interactions.py` uses real Chromium mouse input and CDP
 touch contacts. It verifies exact projected mouse/touch deltas and wheel anchors,
 two-contact pinch, capture loss, cancellation and next tap, disabled behavior,

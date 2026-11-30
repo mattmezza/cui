@@ -12160,7 +12160,8 @@
       "tests": [
         "tests/unit/test_plot.c",
         "tests/unit/test_plot_styled.c",
-        "tests/web/test_plot_interactions.py"
+        "tests/web/test_plot_interactions.py",
+        "tests/integration/test_sdl_plot_gestures.c"
       ],
       "status": "tested",
       "platforms": {
@@ -12231,6 +12232,16 @@
             "docs/PLOT_INTERACTIONS.md"
           ],
           "scope": "Shift-primary drag, Ctrl-wheel and two-contact zoom anchors, slow single-contact pan through the tap threshold, cancellation, and browser page scroll when a disabled, horizontal-only or vertically bounded Plot yields a drag. C tests check consumption and the measured contact count. Physical touch and native ancestor scrolling remain open."
+        },
+        {
+          "name": "native SDL wheel, mouse drag and touch pinch routing for direct C Plot",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_sdl_plot_gestures.c",
+            "tests/integration/test_sdl_tabs_wheel.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Linux private-display SDL software host with injected key, mouse, wheel and finger records. Verifies event order, Plot wheel anchor and pan, no activation from the gesture, focus-loss reset and ordinary or Shift-only wheel compatibility. Physical devices and retained Plot viewport authoring remain open."
         },
         {
           "name": "complete zoom/hover/selection composition",

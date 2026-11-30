@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- SDL_Renderer forwards ordered pointer modifiers to the C Plot reducer.
+  Shift-drag pans and Ctrl-wheel zooms around the pointer in native windows.
+
 - Retained C Chart accepts a typed pointer tooltip builder and copied
   appearance. The C dashboard shows sales and the difference from target.
 

@@ -61,7 +61,7 @@ struct cui_sdl3 {
     char *clipboard;
     SDL_Cursor *cursors[CUI_CURSOR_HELP + 1];
     bool v2_busy, v2_faulted;
-    bool wheel_shift;
+    uint8_t pointer_modifiers;
     bool timed_frame;
 };
 static bool sdl_v2_blocked(const cui_sdl3 *s) {
@@ -357,6 +357,7 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             v.type = CUI_EVENT_POINTER_MOVE;
             v.x = e.motion.x;
             v.y = e.motion.y;
+            v.modifiers = s->pointer_modifiers;
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -377,6 +378,7 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             v.click_count = e.button.clicks;
             v.x = e.button.x;
             v.y = e.button.y;
+            v.modifiers = s->pointer_modifiers;
             break;
         case SDL_EVENT_MOUSE_WHEEL:
             v.type = CUI_EVENT_SCROLL;
@@ -384,12 +386,10 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
             v.y = e.wheel.mouse_y;
             v.dx = e.wheel.x;
             v.dy = e.wheel.y;
-            if (s->wheel_shift) {
-                v.modifiers = CUI_MOD_SHIFT;
-                if (v.dx == 0) {
-                    v.dx = v.dy;
-                    v.dy = 0;
-                }
+            v.modifiers = s->pointer_modifiers;
+            if ((v.modifiers & CUI_MOD_SHIFT) && !(v.modifiers & CUI_MOD_CTRL) && v.dx == 0) {
+                v.dx = v.dy;
+                v.dy = 0;
             }
             break;
         case SDL_EVENT_KEY_DOWN:
@@ -406,9 +406,9 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
                 !s->input_suspended && !s->ime_composing && !s->ime_commit_pending &&
                 !SDL_TextInputActive(s->window))
                 navigation_key_text(&e.key, &v);
-            /* SDL wheel events have no modifier snapshot. Use ordered key
-             * events so a later Shift release cannot affect an earlier wheel. */
-            s->wheel_shift = !s->input_suspended && (v.modifiers & CUI_MOD_SHIFT);
+            /* SDL mouse and wheel records omit modifiers. A later key release
+             * must not change the snapshot attached to earlier pointer input. */
+            s->pointer_modifiers = s->input_suspended ? 0 : v.modifiers;
             break;
         case SDL_EVENT_TEXT_EDITING:
             if (s->input_suspended || reset_input) {
@@ -472,7 +472,7 @@ static bool poll_events(cui_sdl3 *s, cui_context *ui, const SDL_Event *provided,
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             s->input_suspended = true;
             cui_core_set_edit_caret_suspended(ui, true);
-            s->wheel_shift = false;
+            s->pointer_modifiers = 0;
             s->ime_composing = s->ime_commit_pending = false;
             s->ime_uses_input_state = false;
             v.type = CUI_EVENT_CANCEL;

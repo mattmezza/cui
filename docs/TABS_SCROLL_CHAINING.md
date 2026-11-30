@@ -31,17 +31,16 @@ The warning-enabled native build completed without warnings. Full CTest passed 1
 ## Native SDL_Renderer Shift-wheel
 
 The SDL3 adapter routes a vertical-only wheel delta horizontally while its
-window has observed Shift held. It uses keyboard snapshots in dispatch order
-and clears the retained Shift state when the window loses focus. SDL supplies
-no modifier snapshot with a wheel event. If Shift is already held when the
-window gains focus, remapping starts after the adapter receives a key event
-reporting Shift. The adapter preserves simultaneous axes, fractional ticks,
-and the signs supplied by SDL, including natural scrolling.
+window has observed Shift held without Ctrl. The adapter uses key snapshots
+in dispatch order and clears them on focus loss. SDL wheel records have no
+modifier snapshot. When Shift is already held at focus gain, redirection
+starts after a key event reports it. The adapter preserves both axes for
+diagonal wheel input, and preserves fractional steps and SDL's signs.
+Ctrl keeps the vertical axis for Plot zoom.
 
-The Shift flag is appended after the SDL V2 guards. Compile-only Linux x86_64
-and WASM32 probes preserve the 37 original field offsets, guard offsets,
-alignment and constructor allocation size of the
-[measured guard layout](validation/sdl-v2-guard-layout.json).
+The adapter stores the modifier mask in one byte after the SDL V2 guards.
+See the [measured guard layout](validation/sdl-v2-guard-layout.json) for the
+original private layout and constructor baseline.
 
 `tests/integration/test_sdl_tabs_wheel.c` passes window-addressed SDL events
 through the wait/poll path on private X11. It verifies that Shift-wheel moves

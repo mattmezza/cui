@@ -66,7 +66,59 @@ and opt-in semantic container focus.
 Compose Image, TextView and Attachment through a slot callback in immediate C.
 Font weight inheritance and rounded image clipping remain limited. Avatar
 background uses the available surface token, and the body uses Bubble spacing.
-Jump tooltips and configurable jump-button variants remain open.
+Jump tooltips remain open.
+
+## Style the built-in jump button
+
+Supply a `cui_message_scroller_jump_style` to keep the existing jump action and
+customize its appearance. The accessible name and visible label are independent.
+Supply an embedded icon key alongside a label, or leave both empty for the
+default down arrow. An immediate custom content callback owns its content,
+including its colors.
+
+```c
+cui_message_scroller_options options = cui_message_scroller_options_default();
+options.now_seconds = now_seconds;
+options.jump_width = 136;
+options.jump_height = 34;
+options.jump_label = cui_string("Jump to latest message");
+options.jump_content.text = cui_string("Latest");
+
+const cui_message_scroller_jump_style jump = {
+    .surface = {.focus_mode = CUI_BUTTON_FOCUS_OUTER_RING},
+    .icon = cui_string("arrow-down"),
+};
+cui_message_scroller_result result = cui_message_scroller_with_jump_style(
+    ui, history_id, &theme, history, draw_message_row, user, options, &jump);
+```
+
+Use the [Button surface conventions](BUTTON_STYLES.md#set-backgrounds-for-button-states)
+for per-state paint, shadows, focus and Draw V2 solid or gradient fills. The
+whole button fades together. Pointer, keyboard and accessibility activation
+use the existing jump behavior. Pass `result.next_wake_seconds` to the host
+scheduler. The event variant preserves the same offset-then-following order.
+[Observer guide](MESSAGE_EVENTS.md)
+
+In retained C, configure the scroller between steps on the owner thread.
+
+```c
+const cui_bridge_message_jump_v1 jump = {
+    .width = 136, .height = 34,
+    .text = "Latest", .label = "Jump to latest message", .icon_key = "arrow-down",
+    .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1,
+};
+check(cui_bridge_message_scroller_configure_jump_v1(app, scroller, sizeof jump, &jump));
+```
+
+Use `cui_bridge_message_scroller_set_jump_paint_v1` for ordinary Button paint
+phases, and `cui_bridge_message_scroller_set_jump_background_v1` for brushes in
+[Draw V2 frames with backgrounds enabled](BRIDGE_DRAW_V2.md). Use
+`cui_bridge_set_control_cursor_v1` on the scroller to set the jump cursor.
+The bridge copies each setting. Clear each separately to restore its default,
+or use `CUI_BRIDGE_MESSAGE_JUMP_HIDDEN_V1` to suppress the action for one scroller.
+The jump continues to use the scroller's offset and following notification.
+The C conversation example uses the copied configuration. Language builders
+currently expose their existing text-based scroller. [Example source](../bindings/bridge/examples/message_conversation.c)
 
 ## Compose a conversation in retained C
 

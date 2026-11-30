@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- MessageScroller's jump-to-latest Button supports a custom label and icon,
+  focus and state paint, and Draw V2 fills in immediate and retained C. Its
+  scroll events and behavior stay the same. The gallery shows a touchable
+  Latest button when the reader scrolls into history.
+
 - Retained C MessageScroller can insert a page, replace a range or trim
   history in one operation. Surviving rows keep their identity and the
   viewport anchor remains stable. The conversation example loads a page of

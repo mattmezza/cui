@@ -192,12 +192,61 @@ static void cui_message_component_jump_content(cui_context *ui, void *user) {
                                           .custom_color = true,
                                           .color = j->style.color});
 }
-cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, const cui_theme *t,
-                                                 cui_message_scroller_state *s,
-                                                 cui_message_row_render_fn render, void *user,
-                                                 cui_message_scroller_options o) {
+static void cui_message_component_paint_jump(cui_context *ui, cui_id id, const cui_theme *theme,
+                                             cui_message_scroller_options o,
+                                             const cui_message_scroller_jump_style *style,
+                                             cui_size size, bool disabled) {
+    float font_size = style->font_size > 0 ? style->font_size : theme->font_size;
+    cui_message_component_jump custom = {
+        .slot = o.jump_content,
+        .theme = theme,
+        .style = {size.width, font_size, theme->text, CUI_MESSAGE_START},
+        .id = cui_message_private_paint_id(id, 601),
+    };
+    bool icon_only = !o.jump_content.text.length || o.jump_content.render;
+    cui_str icon = style->icon;
+    if (o.jump_content.render)
+        icon = (cui_str){0};
+    else if (icon_only && !icon.length)
+        icon = cui_string("arrow-down");
+    const cui_id target = cui_message_scroller_jump_id(id);
+    (void)cui_set_cursor(ui, target, style->custom_cursor ? style->cursor : CUI_CURSOR_POINTER);
+    float extent = fminf(size.width, size.height);
+    cui_button_surface_paint_only_v2(
+        ui, target, theme, o.jump_content.text,
+        (cui_button_options){
+            .variant = CUI_BUTTON_DEFAULT,
+            .width = size.width,
+            .height = size.height,
+            .font_size = font_size,
+            .icon_size = fminf(font_size, extent),
+            .icon = icon,
+            .icon_only = icon_only,
+            .disabled = disabled,
+            .rounding = CUI_BUTTON_ROUNDED_CUSTOM,
+            .radius = fminf(extent * .5f, 16384),
+            .content = o.jump_content.render ? cui_message_component_jump_content : NULL,
+            .content_user = &custom,
+        },
+        style->surface, NULL);
+}
+static bool cui_message_component_jump_style_valid(const cui_message_scroller_jump_style *s) {
+    return !s || (isfinite(s->font_size) && s->font_size >= 0 && s->font_size <= 4096 &&
+                  (!s->icon.length || s->icon.data) &&
+                  (!s->custom_cursor ||
+                   (s->cursor >= CUI_CURSOR_DEFAULT && s->cursor <= CUI_CURSOR_HELP)) &&
+                  s->surface.focus_mode >= CUI_BUTTON_FOCUS_LEGACY &&
+                  s->surface.focus_mode <= CUI_BUTTON_FOCUS_OUTER_RING);
+}
+
+cui_message_scroller_result cui_message_scroller_with_jump_style(
+    cui_context *ui, cui_id id, const cui_theme *t, cui_message_scroller_state *s,
+    cui_message_row_render_fn render, void *user, cui_message_scroller_options o,
+    const cui_message_scroller_jump_style *jump_style) {
     cui_message_scroller_result r = {0};
-    if (!ui || !t || !s || !render || !cui_message_scroller_validate_options(o))
+    if (!ui || !t || !s || !render || !cui_message_scroller_validate_options(o) ||
+        !cui_message_component_jump_style_valid(jump_style) ||
+        (jump_style && (o.jump_width > 4096 || o.jump_height > 4096)))
         return r;
     cui_scrollbar_style scrollbar_skin = o.scrollbar_style ? *o.scrollbar_style : t->scrollbar;
     scrollbar_skin.reduced_motion |= o.reduced_motion;
@@ -285,38 +334,47 @@ cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, con
             float jump_width = fminf(o.jump_width, width),
                   jump_height = fminf(o.jump_height, o.height), bottom = 8 + 8 * s->jump_opacity;
             cui_begin_portal(ui, cui_message_private_paint_id(id, 600),
-                             (cui_box){.width = jump_width, .height = jump_height},
+                             (cui_box){.width = jump_width,
+                                       .height = jump_height,
+                                       .custom_opacity = jump_style != NULL,
+                                       .opacity = r.jump_opacity},
                              (cui_rect){s->viewport.x + (width - jump_width) / 2,
                                         s->viewport.y + o.height - bottom - jump_height, jump_width,
                                         jump_height},
                              3);
-            cui_theme theme = *t;
-            theme.control_height = jump_height;
-            theme.radius = 100000;
-            theme.surface = t->background;
-            theme.border.a = (uint8_t)(theme.border.a * s->jump_opacity);
-            theme.text.a = (uint8_t)(theme.text.a * s->jump_opacity);
-            theme.background.a = (uint8_t)(theme.background.a * s->jump_opacity);
-            cui_message_component_jump jump = {
-                .slot = o.jump_content,
-                .theme = &theme,
-                .style = {jump_width, t->font_size, theme.text, CUI_MESSAGE_START},
-                .id = cui_message_private_paint_id(id, 601)};
-            cui_begin_box(ui, cui_message_scroller_jump_id(id),
-                          (cui_box){.width = jump_width,
-                                    .height = jump_height,
-                                    .fixed_width = true,
-                                    .fixed_height = true,
-                                    .radius = 100000,
-                                    .background = theme.background,
-                                    .border = cui_focused(ui) == cui_message_scroller_jump_id(id)
-                                                  ? theme.focus
-                                                  : theme.border,
-                                    .border_width = 1,
-                                    .align_x = CUI_ALIGN_CENTER,
-                                    .align_y = CUI_ALIGN_CENTER});
-            cui_message_component_jump_content(ui, &jump);
-            cui_end_box(ui);
+            if (jump_style) {
+                cui_message_component_paint_jump(
+                    ui, id, t, o, jump_style, (cui_size){jump_width, jump_height}, r.jump_disabled);
+            } else {
+                cui_theme theme = *t;
+                theme.control_height = jump_height;
+                theme.radius = 100000;
+                theme.surface = t->background;
+                theme.border.a = (uint8_t)(theme.border.a * s->jump_opacity);
+                theme.text.a = (uint8_t)(theme.text.a * s->jump_opacity);
+                theme.background.a = (uint8_t)(theme.background.a * s->jump_opacity);
+                cui_message_component_jump jump = {
+                    .slot = o.jump_content,
+                    .theme = &theme,
+                    .style = {jump_width, t->font_size, theme.text, CUI_MESSAGE_START},
+                    .id = cui_message_private_paint_id(id, 601)};
+                cui_begin_box(
+                    ui, cui_message_scroller_jump_id(id),
+                    (cui_box){.width = jump_width,
+                              .height = jump_height,
+                              .fixed_width = true,
+                              .fixed_height = true,
+                              .radius = 100000,
+                              .background = theme.background,
+                              .border = cui_focused(ui) == cui_message_scroller_jump_id(id)
+                                            ? theme.focus
+                                            : theme.border,
+                              .border_width = 1,
+                              .align_x = CUI_ALIGN_CENTER,
+                              .align_y = CUI_ALIGN_CENTER});
+                cui_message_component_jump_content(ui, &jump);
+                cui_end_box(ui);
+            }
             cui_end_box(ui);
         }
     }
@@ -324,14 +382,20 @@ cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, con
     return r;
 }
 
+cui_message_scroller_result cui_message_scroller(cui_context *ui, cui_id id, const cui_theme *t,
+                                                 cui_message_scroller_state *s,
+                                                 cui_message_row_render_fn render, void *user,
+                                                 cui_message_scroller_options options) {
+    return cui_message_scroller_with_jump_style(ui, id, t, s, render, user, options, NULL);
+}
+
 /* Internal read-only snapshot; no layout, allocation or model mutation. */
 void cui_message_private_event_snapshot(const cui_message_scroller_state *, double *, bool *);
 
-cui_message_scroller_event_result
-cui_message_scroller_events(cui_context *ui, cui_id id, const cui_theme *theme,
-                            cui_message_scroller_state *state, cui_message_row_render_fn render,
-                            void *user, cui_message_scroller_options options,
-                            cui_message_scroller_handler handler) {
+cui_message_scroller_event_result cui_message_scroller_events_with_jump_style(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_message_scroller_state *state,
+    cui_message_row_render_fn render, void *user, cui_message_scroller_options options,
+    const cui_message_scroller_jump_style *jump_style, cui_message_scroller_handler handler) {
     cui_message_scroller_event_result result = {0};
     if (!ui || !id || !state || !theme || !render || !cui_frame_is_submitting(ui))
         return result;
@@ -339,7 +403,8 @@ cui_message_scroller_events(cui_context *ui, cui_id id, const cui_theme *theme,
     bool previous_tail, tail;
     cui_message_private_event_snapshot(state, &previous, &previous_tail);
     uint64_t frame = cui_frame_sequence(ui);
-    result.control_result = cui_message_scroller(ui, id, theme, state, render, user, options);
+    result.control_result = cui_message_scroller_with_jump_style(ui, id, theme, state, render, user,
+                                                                 options, jump_style);
     cui_message_private_event_snapshot(state, &value, &tail);
     if (!result.control_result.valid || !isfinite(previous) || !isfinite(value))
         return result;
@@ -364,4 +429,13 @@ cui_message_scroller_events(cui_context *ui, cui_id id, const cui_theme *theme,
         }
     }
     return result;
+}
+
+cui_message_scroller_event_result
+cui_message_scroller_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                            cui_message_scroller_state *state, cui_message_row_render_fn render,
+                            void *user, cui_message_scroller_options options,
+                            cui_message_scroller_handler handler) {
+    return cui_message_scroller_events_with_jump_style(ui, id, theme, state, render, user, options,
+                                                       NULL, handler);
 }

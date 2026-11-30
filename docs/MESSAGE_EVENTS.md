@@ -6,6 +6,10 @@ the old arguments. Their result carries the exact old return in `control_result`
 `valid`, independent `offset_changed`/`tail_changed`, delivered zero/one
 `offset_change_count`/`tail_change_count`, and `count_overflow` (always false).
 
+Use `cui_message_scroller_events_with_jump_style` when styling the built-in jump
+button. It accepts the same handler and uses the same observer order and result.
+[Immediate and retained jump styling](MESSAGE.md#style-the-built-in-jump-button)
+
 Offset payload `cui_message_offset_change` contains metadata and double
 `previous,value`. Tail payload `cui_message_tail_change` contains metadata and bool
 `previous,value`; tail means the model's following policy, not proximity, rendered

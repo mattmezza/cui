@@ -2609,6 +2609,23 @@ bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme
                              surface.focus_mode, snapshot.present ? &snapshot : NULL);
 }
 
+void cui_button_surface_paint_only_v2(cui_context *ui, cui_id id, const cui_theme *theme,
+                                      cui_str name, cui_button_options options,
+                                      cui_button_surface_v2_options surface,
+                                      cui_button_surface_status *status) {
+    if (status)
+        *status = (cui_button_surface_status){0};
+    if (!cui_frame_is_submitting(ui) || !cui_button_focus_mode_valid(surface.focus_mode))
+        return;
+    cui_button_background_snapshot snapshot;
+    cui_button_copy_backgrounds(&snapshot, surface.backgrounds, status);
+    cui_interaction state = cui_interaction_state(ui, id);
+    if (options.disabled || options.loading)
+        state.hovered = state.pressed = false;
+    cui_button_paint_state(ui, id, theme, name, options, state, NULL, &surface.styles, status,
+                           surface.focus_mode, 0, snapshot.present ? &snapshot : NULL);
+}
+
 typedef struct {
     const cui_button_group_styled_item *child;
     cui_button_click_event event;

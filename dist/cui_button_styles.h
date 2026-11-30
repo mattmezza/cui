@@ -161,6 +161,11 @@ typedef struct {
  * (normal is INSTANCE). This does not suppress activation or valid styles. */
 bool cui_button_surface_ex_v2(cui_context *, cui_id, const cui_theme *, cui_str, cui_button_options,
                               cui_button_surface_v2_options, cui_button_surface_status *);
+/* Paint an independently registered Button with surface styles and Draw V2
+ * brushes. This submits no semantics and does not reduce events. */
+void cui_button_surface_paint_only_v2(cui_context *, cui_id, const cui_theme *, cui_str,
+                                      cui_button_options, cui_button_surface_v2_options,
+                                      cui_button_surface_status *);
 /* Shared focus treatment for the joined children of cui_button_group_ex.
  * Existing edge widths are preserved in opt-in modes. The outside band paints
  * in sibling order and uses ancestor clipping. A one-child group uses the

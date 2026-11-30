@@ -6356,9 +6356,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.fade_color = t.background;
         options.now_seconds = host_seconds;
         options.reduced_motion = reduced_motion;
+        options.jump_width = 148;
+        options.jump_content.text = cui_string("Latest");
+        cui_background hover = {0};
+        const bool has_hover = cui_background_make_solid(
+            cui_background_color_from_srgba8(t.buttons[CUI_THEME_BUTTON_SECONDARY].hover), &hover);
+        const cui_message_scroller_jump_style jump = {
+            .surface = {.backgrounds = {.hovered = has_hover ? &hover : NULL},
+                        .focus_mode = CUI_BUTTON_FOCUS_OUTER_RING},
+            .icon = cui_string("arrow-down"),
+        };
         conversation_rendered = 0;
-        conversation_result = cui_message_scroller(ui, cui_id_from(ui, "conversation"), &t,
-                                                   conversation, conversation_row, NULL, options);
+        conversation_result = cui_message_scroller_with_jump_style(
+            ui, cui_id_from(ui, "conversation"), &t, conversation, conversation_row, NULL, options,
+            &jump);
         next_wake = conversation_result.next_wake_seconds;
         break;
     }

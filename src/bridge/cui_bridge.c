@@ -1748,6 +1748,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->tree_drag);
     free(node->otp_buffer);
     free(node->message_style);
+    free(node->message_jump);
     cui_message_scroller_destroy(node->message_scroller);
     free(node->carousel_geometry);
     free(node->carousel_state);
@@ -6468,7 +6469,7 @@ cui_bridge_status cui_bridge_set_control_cursor_v1(cui_bridge_app *app, cui_brid
     if (status != CUI_BRIDGE_OK)
         return status;
     if (node->kind != CUI_BRIDGE_BUTTON && node->kind != CUI_BRIDGE_RADIO &&
-        !bridge_binary_control_kind(node->kind) &&
+        node->kind != CUI_BRIDGE_MESSAGE_SCROLLER && !bridge_binary_control_kind(node->kind) &&
         !(node->kind == CUI_BRIDGE_ITEM && node->parent &&
           app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP))
         return CUI_BRIDGE_INVALID_STATE;
@@ -8320,6 +8321,53 @@ cui_bridge_status cui_bridge_message_scroller_splice_rows_v1(
     return CUI_BRIDGE_OK;
 }
 
+static bool bridge_message_jump_string(const char *value, size_t capacity, size_t *length) {
+    return memchr(value, 0, capacity) &&
+           bridge_utf8_limit(value, capacity - 1, length) == CUI_BRIDGE_OK;
+}
+
+static bool bridge_message_jump_valid(const cui_bridge_message_jump_v1 *config) {
+    if ((config->flags & ~CUI_BRIDGE_MESSAGE_JUMP_HIDDEN_V1) ||
+        config->focus_mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1 || !isfinite(config->width) ||
+        config->width < 0 || config->width > 4096 || !isfinite(config->height) ||
+        config->height < 0 || config->height > 4096 || !isfinite(config->font_size) ||
+        config->font_size < 0 || config->font_size > 4096)
+        return false;
+    size_t length;
+    if (!bridge_message_jump_string(config->text, sizeof config->text, &length) ||
+        !bridge_message_jump_string(config->label, sizeof config->label, &length) ||
+        !bridge_message_jump_string(config->icon_key, sizeof config->icon_key, &length))
+        return false;
+    return !length || cui_icon_query((cui_str){config->icon_key, length}) == CUI_ICON_EMBEDDED;
+}
+
+cui_bridge_status
+cui_bridge_message_scroller_configure_jump_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                              uint32_t size,
+                                              const cui_bridge_message_jump_v1 *config) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (size != (config ? sizeof *config : 0) || (config && !bridge_message_jump_valid(config)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!config) {
+        free(node->message_jump);
+        node->message_jump = NULL;
+    } else {
+        if (!node->message_jump) {
+            node->message_jump = malloc(sizeof *config);
+            if (!node->message_jump)
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+        }
+        *node->message_jump = *config;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_message_scroller_scroll_to_v1(cui_bridge_app *app,
                                                            cui_bridge_node handle,
                                                            cui_bridge_node row) {
@@ -9665,6 +9713,21 @@ cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *app, cui_bridge
     return status == CUI_BRIDGE_OK ? bridge_button_set_paint(app, node, phase, paint) : status;
 }
 
+cui_bridge_status
+cui_bridge_message_scroller_set_jump_paint_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                              uint32_t phase,
+                                              const cui_bridge_button_paint_v1 *paint) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (phase == CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_button_set_paint(app, node, phase, paint);
+}
+
 static cui_bridge_status bridge_button_group(cui_bridge_app *app, cui_bridge_node handle,
                                              cui_bridge_node_record **out) {
     cui_bridge_status status = bridge_valid_node(app, handle, out);
@@ -9756,6 +9819,19 @@ cui_bridge_status cui_bridge_button_set_background_v1(cui_bridge_app *app, cui_b
     cui_bridge_status status = bridge_button(app, handle, &node);
     return status == CUI_BRIDGE_OK ? bridge_set_state_background(app, node, 0, phase, background)
                                    : status;
+}
+
+cui_bridge_status cui_bridge_message_scroller_set_jump_background_v1(
+    cui_bridge_app *app, cui_bridge_node handle, uint32_t phase, const cui_background *background) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (phase == CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return bridge_set_state_background(app, node, 0, phase, background);
 }
 
 cui_bridge_status cui_bridge_button_group_set_background_v1(cui_bridge_app *app,
@@ -12652,6 +12728,11 @@ static void bridge_observe_message_scroll(cui_bridge_node_record *node,
     }
 }
 
+static void bridge_schedule_presentation(cui_bridge_app *, double);
+static void bridge_button_paint_layer(void *, const cui_button_style_info *,
+                                      const cui_button_surface_paint *, cui_button_surface_patch *);
+static cui_button_surface_styles bridge_button_styles(uint32_t, cui_button_surface_fn, void *);
+
 static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node) {
     bridge_message_binding binding = {.app = app};
     uint32_t count = 0;
@@ -12681,13 +12762,39 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
     options.width = node->visual_width > 0 ? node->visual_width : 320;
     options.height = node->visual_height > 0 ? node->visual_height : 200;
     options.now_seconds = app->now_seconds;
-    cui_message_scroller_result result =
-        cui_message_scroller(app->ui, node->id, &app->theme, node->message_scroller,
-                             bridge_message_row, &binding, options);
+    options.reduced_motion = cui_reduced_motion(app->ui);
+    cui_message_scroller_jump_style style = {0};
+    const cui_bridge_message_jump_v1 *jump = node->message_jump;
+    if (jump) {
+        options.jump_button = !(jump->flags & CUI_BRIDGE_MESSAGE_JUMP_HIDDEN_V1);
+        if (jump->width > 0)
+            options.jump_width = jump->width;
+        if (jump->height > 0)
+            options.jump_height = jump->height;
+        if (jump->label[0])
+            options.jump_label = cui_string(jump->label);
+        options.jump_content.text = cui_string(jump->text);
+        style.icon = cui_string(jump->icon_key);
+        style.font_size = jump->font_size;
+        style.surface.focus_mode = (cui_button_focus_mode)jump->focus_mode;
+    }
+    if (node->button_paints)
+        style.surface.styles = bridge_button_styles(node->button_paints->mask,
+                                                    bridge_button_paint_layer, node->button_paints);
+    style.surface.backgrounds = bridge_state_backgrounds(node->state_backgrounds, NULL);
+    style.custom_cursor = node->control_cursor != 0;
+    if (style.custom_cursor)
+        style.cursor = (cui_cursor)(node->control_cursor - 1);
+    bool styled = jump || node->button_paints || node->state_backgrounds || style.custom_cursor;
+    cui_message_scroller_result result = cui_message_scroller_with_jump_style(
+        app->ui, node->id, &app->theme, node->message_scroller, bridge_message_row, &binding,
+        options, styled ? &style : NULL);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
-    else
+    else {
         bridge_observe_message_scroll(node, result.view);
+        bridge_schedule_presentation(app, result.next_wake_seconds);
+    }
 }
 typedef struct {
     cui_bridge_app *app;

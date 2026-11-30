@@ -147,7 +147,14 @@ def run(a, directory):
         before=a.page.evaluate('cuiGallery.exports.gallery_conversation(0)')
         a.tap(a.target('Add message',1))
         assert a.page.evaluate('cuiGallery.exports.gallery_conversation(0)')==before+1
-    a.case('MessageScroller','virtual conversation uses portraits/delivery, touch scrolling and append model',scroller)
+        a.page.wait_for_function('cuiGallery.exports.gallery_conversation(5)>.99')
+        jump=a.target('Jump to latest',1)
+        assert 147<jump['f'][3]<149 and 'Latest' in a.texts(), (jump,a.texts())
+        a.tap(jump)
+        a.page.wait_for_function('cuiGallery.exports.gallery_conversation(3)===1')
+        a.page.wait_for_function('cuiGallery.exports.gallery_conversation(5)===0')
+        assert not any(s['name']=='Jump to latest' for s in a.snapshot())
+    a.case('MessageScroller','portraits, touch scrolling and styled return to latest',scroller)
 
     def mobile(family):
         a.page.set_viewport_size({'width':390,'height':844});a.route(family)

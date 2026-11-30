@@ -1275,6 +1275,10 @@ to set alignment, Bubble appearance and body width. Children keep their own
 events. MessageScroller accepts Message and legacy Item rows up to 64 combined.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
+Style Jump to latest with `cui_message_scroller_with_jump_style` or
+`cui_bridge_message_scroller_configure_jump_v1`. Use the shared Button phase
+and Draw V2 fill conventions. Keep visible text and accessible name separate.
+See `docs/MESSAGE.md#style-the-built-in-jump-button`.
 For history edits, call
 `cui_bridge_message_scroller_enable_anchor_edits_v1` before first submission.
 Retained C can insert, remove, move and navigate by row handle. For a page

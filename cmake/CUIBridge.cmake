@@ -187,7 +187,7 @@ target_link_libraries(bridge_dock_workspace_example PRIVATE cui_bridge)
 cui_warnings(bridge_dock_workspace_example)
 add_test(NAME bridge_dock_workspace_example COMMAND bridge_dock_workspace_example)
 add_executable(test_bridge_message ${CUI_BRIDGE_ROOT}/tests/unit/test_bridge_message.c)
-target_link_libraries(test_bridge_message PRIVATE cui)
+target_link_libraries(test_bridge_message PRIVATE cui_software)
 cui_warnings(test_bridge_message)
 add_test(NAME bridge_message COMMAND test_bridge_message)
 add_executable(bridge_message_conversation_example

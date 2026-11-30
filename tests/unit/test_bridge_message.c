@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui.h"
+#include "cui/cui_software.h"
 #undef NDEBUG
 #include <assert.h>
 #include <math.h>
@@ -828,8 +829,152 @@ static void test_scroll_notification_capacity_and_inert(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_jump_style(void) {
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node scroller = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node first = add(app, scroller, CUI_BRIDGE_ITEM, "first", "First message");
+    const cui_id jump = cui_message_scroller_jump_id(app->nodes[scroller.slot].id);
+    for (unsigned i = 0; i < 15; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "later-%u", i);
+        add(app, scroller, CUI_BRIDGE_ITEM, key, "A later message");
+    }
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+
+    const cui_bridge_message_jump_v1 style = {
+        .width = 148,
+        .height = 34,
+        .font_size = 13,
+        .text = "Newest",
+        .label = "Return to live conversation",
+        .icon_key = "arrow-down",
+        .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1,
+    };
+    fail_allocation = true;
+    assert(cui_bridge_message_scroller_configure_jump_v1(app, scroller, sizeof style, &style) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(!app->nodes[scroller.slot].message_jump);
+    cui_bridge_message_jump_v1 copy = style;
+    assert(cui_bridge_message_scroller_configure_jump_v1(app, scroller, sizeof copy, &copy) ==
+           CUI_BRIDGE_OK);
+    memset(copy.text, 'x', sizeof copy.text);
+    assert(cui_bridge_message_scroller_configure_jump_v1(app, scroller, sizeof copy, &copy) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    const uint32_t instance = CUI_BRIDGE_BUTTON_PAINT_INSTANCE_V1;
+    const cui_bridge_button_paint_v1 paint = {
+        .struct_size = sizeof paint,
+        .schema_version = 1,
+        .fields = CUI_BRIDGE_BUTTON_PAINT_BACKGROUND_V1 | CUI_BRIDGE_BUTTON_PAINT_RADIUS_V1,
+        .background_rgba = UINT32_C(0x3d5167ff),
+        .radius = 7,
+    };
+    assert(cui_bridge_message_scroller_set_jump_paint_v1(app, scroller,
+                                                         CUI_BRIDGE_BUTTON_PAINT_SELECTED_V1,
+                                                         &paint) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_message_scroller_set_jump_paint_v1(app, scroller, instance, &paint) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, scroller, CUI_BRIDGE_CURSOR_CROSSHAIR_V1) ==
+           CUI_BRIDGE_OK);
+
+    settle(app);
+    assert(!cui_bounds(app->ui, jump).w);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    step(app);
+    assert(app->presentation_wake_seconds > 0);
+    for (unsigned i = 0; i < 15; ++i)
+        step(app);
+    const cui_rect box = cui_bounds(app->ui, jump);
+    assert(box.w == style.width && box.h == style.height && text(style.text));
+    unsigned painted = 0;
+    for (size_t i = 0; i < draw.count; ++i) {
+        const cui_draw_command *cmd = &draw.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && cmd->bounds.w == box.w && cmd->bounds.h == box.h &&
+            same_color(cmd->color, (cui_color){61, 81, 103, 255}))
+            ++painted;
+    }
+    assert(painted == 1);
+
+    cui_software *renderer = cui_software_create(640, 640, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support.draw,
+                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_background brush;
+    const cui_color accent = {77, 85, 110, 255};
+    assert(cui_background_make_solid(cui_background_color_from_srgba8(accent), &brush));
+    assert(cui_bridge_message_scroller_set_jump_background_v1(app, scroller, instance, &brush) ==
+           CUI_BRIDGE_OK);
+    brush.kind = UINT32_MAX; /* Authored V2 value is held by the node. */
+    assert(cui_bridge_message_scroller_set_jump_background_v1(app, scroller, instance, &brush) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, box.x + box.w / 2,
+                                    box.y + box.h / 2) == CUI_BRIDGE_OK);
+    cui_draw_list_v2 v2;
+    assert(cui_bridge_step_draw_v2(app, .016f, &frame, &v2) == CUI_BRIDGE_OK);
+    assert(cui_pointer_cursor(app->ui) == CUI_CURSOR_CROSSHAIR);
+    unsigned fills = 0;
+    for (size_t i = 0; i < v2.count; ++i) {
+        if (v2.commands[i].kind != CUI_DRAW_V2_BACKGROUND)
+            continue;
+        const cui_background_draw_v2 *fill = &v2.commands[i].payload.background;
+        cui_color sampled;
+        assert(fill->bounds.w == box.w && fill->bounds.h == box.h &&
+               cui_background_sample_srgba8(&fill->brush, fill->bounds, fill->bounds.x,
+                                            fill->bounds.y, &sampled) &&
+               same_color(sampled, accent));
+        ++fills;
+    }
+    assert(fills == 1);
+
+    size_t count, matched = 0;
+    const cui_semantic *semantics = cui_semantics(app->ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == jump) {
+            ++matched;
+            assert(semantics[i].role == CUI_ROLE_BUTTON && !semantics[i].disabled &&
+                   semantics[i].name.length == strlen(style.label) &&
+                   !memcmp(semantics[i].name.data, style.label, strlen(style.label)));
+        }
+    assert(matched == 1 && !clicks(app, (cui_bridge_node){0}, scroller));
+    assert(cui_queue_accessibility_action(app->ui, jump, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    cui_bridge_collection_notification_v1 event;
+    char payload;
+    uint32_t required;
+    assert(poll_scroll(app, mask, &event, &payload, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.payload.message_scroll.following == 1 &&
+           event.notification.payload.message_scroll.previous_following == 0);
+    assert(poll_scroll(app, mask, &event, &payload, 1, &required) == CUI_BRIDGE_EMPTY);
+
+    copy = style;
+    copy.flags = CUI_BRIDGE_MESSAGE_JUMP_HIDDEN_V1;
+    assert(cui_bridge_message_scroller_configure_jump_v1(app, scroller, sizeof copy, &copy) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(!cui_bounds(app->ui, jump).w && !text(style.text));
+    assert(cui_bridge_message_scroller_configure_jump_v1(app, scroller, 0, NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_jump_paint_v1(app, scroller, instance, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_jump_background_v1(app, scroller, instance, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_control_cursor_v1(app, scroller, CUI_BRIDGE_CURSOR_INHERIT_V1) ==
+           CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 16; ++i)
+        step(app);
+    assert(cui_bounds(app->ui, jump).w == 32 && !text(style.text));
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_slots_and_events();
+    test_jump_style();
     test_mixed_capacity();
     test_row_anchor(true);
     test_row_anchor(false);

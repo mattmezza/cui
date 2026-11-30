@@ -135,6 +135,15 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_visual_size(app, history, 504, 420));
     check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
     check(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1));
+    const cui_bridge_message_jump_v1 jump = {
+        .width = 136,
+        .height = 34,
+        .focus_mode = CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1,
+        .text = "Latest",
+        .label = "Jump to latest message",
+        .icon_key = "arrow-down",
+    };
+    check(cui_bridge_message_scroller_configure_jump_v1(app, history, sizeof jump, &jump));
     const cui_bridge_node first =
         child(app, history, CUI_BRIDGE_ITEM, "first", "The release candidate is ready.");
     child(app, history, CUI_BRIDGE_ITEM, "second", "The Linux smoke tests passed.");

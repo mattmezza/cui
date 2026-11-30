@@ -172,8 +172,12 @@ outer band. [Reference Button paint](https://github.com/longbridge/gpui-kit/blob
 Pass the same mode to `cui_button_styled_focus_ex` for scalar styles or
 `cui_button_surface_focus_ex` for scalar styles and shadows. Use
 `cui_button_styled_focus_paint` or `cui_button_surface_focus_paint_only` when the
-owner has already registered interaction. The callback order ends with the
-built-in focus treatment and then `.focused`. The callback receives the
+owner has already registered interaction. For the same paint-only route with optional Draw V2
+brushes, use `cui_button_surface_paint_only_v2`. The built-in MessageScroller
+jump button uses this route. [Jump styling](MESSAGE.md#style-the-built-in-jump-button)
+
+The callback order ends with the built-in focus treatment and then `.focused`.
+The callback receives the
 resolved box and, in the surface API, the shadow list from the preceding phases.
 All phases receive the actual focus-visible flag. `hide_focus_ring` suppresses
 focus decoration and the focused callback.

@@ -47,6 +47,11 @@ cui_message_scroller_event_result
 cui_message_scroller_events(cui_context *, cui_id, const cui_theme *, cui_message_scroller_state *,
                             cui_message_row_render_fn, void *, cui_message_scroller_options,
                             cui_message_scroller_handler);
+/* Same call-local observer contract with optional shared jump-button paint. */
+cui_message_scroller_event_result cui_message_scroller_events_with_jump_style(
+    cui_context *, cui_id, const cui_theme *, cui_message_scroller_state *,
+    cui_message_row_render_fn, void *, cui_message_scroller_options,
+    const cui_message_scroller_jump_style *, cui_message_scroller_handler);
 #ifdef __cplusplus
 }
 #endif

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_MESSAGE_H
 #define CUI_MESSAGE_H
+#include "cui_button_styles.h"
 #include "cui_content.h"
 #include "cui_scroll.h"
 #include "cui_virtual.h"
@@ -147,6 +148,25 @@ cui_message_scroller_result cui_message_scroller(cui_context *, cui_id, const cu
                                                  cui_message_scroller_state *,
                                                  cui_message_row_render_fn, void *,
                                                  cui_message_scroller_options);
+typedef struct {
+    cui_button_surface_v2_options surface;
+    cui_str icon;    /* Empty with no content uses arrow-down. */
+    float font_size; /* Zero inherits the theme. */
+    bool custom_cursor;
+    cui_cursor cursor; /* The styled default is POINTER. */
+} cui_message_scroller_jump_style;
+/* Paint the existing conditional jump action with the shared Button surface.
+ * Style and its borrowed data expire on return. Geometry and accessible name
+ * use options.jump_width/height/label. jump_content.text supplies visible text.
+ * A custom jump_content.render owns its content and ignores the configured icon.
+ * Styled jump dimensions and font size are bounded to 4096 logical pixels.
+ * Invalid size, cursor or focus mode rejects submission. Invalid surface
+ * patches keep Button fallback rules. NULL keeps the legacy painter. */
+cui_message_scroller_result
+cui_message_scroller_with_jump_style(cui_context *, cui_id, const cui_theme *,
+                                     cui_message_scroller_state *, cui_message_row_render_fn,
+                                     void *, cui_message_scroller_options,
+                                     const cui_message_scroller_jump_style *);
 #ifdef __cplusplus
 }
 #endif

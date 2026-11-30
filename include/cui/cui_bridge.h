@@ -2487,7 +2487,8 @@ typedef enum {
 } cui_bridge_cursor_v1;
 #define CUI_BRIDGE_CURSOR_INHERIT_V1 UINT32_MAX
 /* Set a cursor override for Button, Checkbox, Switch, Toggle,
- * standalone Radio or Item owned by a RadioGroup. Cursor values use
+ * standalone Radio, Item owned by a RadioGroup, or MessageScroller jump
+ * Button. Cursor values use
  * cui_bridge_cursor_v1. DEFAULT explicitly requests the arrow; INHERIT restores
  * the component's ordinary cursor. The setting survives omission and applies
  * when an enabled control's semantic is hit or captured. Focus, activation,
@@ -3444,6 +3445,21 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_splice_rows_v1(
     cui_bridge_app *, cui_bridge_node scroller, cui_bridge_node first, cui_bridge_node past_last,
     uint32_t row_size, const cui_bridge_message_scroller_row_v1 *rows, uint32_t count,
     cui_bridge_node *out_rows);
+enum { CUI_BRIDGE_MESSAGE_JUMP_HIDDEN_V1 = 1u << 0 };
+typedef struct {
+    uint32_t flags, focus_mode;
+    float width, height, font_size;
+    char text[96], label[96], icon_key[64];
+} cui_bridge_message_jump_v1;
+/* Customize the built-in jump Button. Zero geometry inherits the current
+ * defaults. text is visible, label is accessible ("Jump to latest" when
+ * empty), and icon_key optionally names embedded artwork. Strings must be
+ * terminated UTF-8. Focus uses CUI_BRIDGE_BUTTON_FOCUS_*_V1. NULL with size
+ * zero clears this descriptor. Jump paint, brushes and cursor are independent.
+ * Calls copy inputs, preserve existing options on failure and emit no events. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_configure_jump_v1(
+    cui_bridge_app *, cui_bridge_node scroller, uint32_t config_size,
+    const cui_bridge_message_jump_v1 *);
 /* Anchor mode only. Scroll to the direct row, or pass a zero handle to follow
  * the latest messages. Works before the first step after enabling. Calls
  * do not dispatch. The next frame retains normal scroll Change delivery. */
@@ -4003,6 +4019,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_button_set_paint_v1(cui_bridge_app *
  * This does not paint a separate group shell. Owner thread, between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_paint_v1(
     cui_bridge_app *, cui_bridge_node group, uint32_t phase, const cui_bridge_button_paint_v1 *);
+/* Copy a Button paint phase for the embedded MessageScroller jump. SELECTED
+ * is invalid for this action. NULL clears the phase. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_set_jump_paint_v1(
+    cui_bridge_app *, cui_bridge_node scroller, uint32_t phase, const cui_bridge_button_paint_v1 *);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *app,
                                                                cui_bridge_node node,
                                                                cui_bridge_button_variant variant);

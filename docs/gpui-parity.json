@@ -2949,20 +2949,35 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_message.c",
+        "tests/unit/test_message_events.c",
+        "tests/web/test_avatar_message.py",
         "tests/unit/test_bridge_message.c",
         "tests/unit/test_compound_shadow_parts.c",
         "tests/unit/test_compound_shadow_legacy.c"
       ],
       "status": "tested",
       "platforms": {
-        "headless": "tested_partial"
+        "headless": "tested_partial",
+        "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Immediate C composes custom content through callbacks. Retained C supports up to 64 mixed Message and legacy Item rows, including opt-in anchor preservation on insertion, removal, moves and batch splicing. Richer language builders and more jump-button styling remain open."
+        "Immediate C composes custom content through callbacks. Retained C supports up to 64 mixed Message and legacy Item rows, including opt-in anchor preservation on insertion, removal, moves and batch splicing. Immediate and retained C can style the jump Button. Jump tooltips, richer language builders and physical screen reader checks remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "styleable MessageScroller jump Button in immediate and retained C",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_message_events.c",
+            "tests/unit/test_bridge_message.c",
+            "tests/web/test_avatar_message.py",
+            "bindings/bridge/examples/message_conversation.c",
+            "docs/MESSAGE.md"
+          ],
+          "scope": "Headless C covers shared paint phases, Draw V2 fills, cursor, fade, copied retained settings and pointer, keyboard and accessibility activation. Headless Chromium exercises the styled jump by touch. The scroll observer remains the owner of offset and following notices."
+        },
         {
           "name": "retained C rich Message rows alongside legacy text Items",
           "status": "tested",

@@ -11789,9 +11789,19 @@
             "tests/web/test_table_selection_contracts.py"
           ],
           "limitations": [
-            "Dedicated summary footer is a CUI extension. Core spans and the WASM mirror are verified. Native screen-reader validation of the revised hierarchy and rich interactive footer content remain open."
+            "Dedicated summary footer is a CUI extension. Core spans and the WASM mirror are verified. Native screen-reader validation of the revised hierarchy remains open."
           ],
           "scope": "Opt-in C Grid has grouped and leaf header rows, model-relative body positions offset by headers, numbered row-header columns and a full-width pinned summary. Headless native and WASM checks cover structure and preserve the legacy presentation."
+        },
+        {
+          "name": "retained live summary footer",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "docs/TABLE.md"
+          ],
+          "scope": "A retained C Row in the optional summary footer composes passive content and the bounded static Table live-cell controls. The footer stays pinned through body scroll, and the children use independent focus and notices. Headless tests cover clipping, disabled and loading state, and recursive removal."
         },
         {
           "name": "independent headless reducers and actual themed rendering",

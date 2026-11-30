@@ -645,3 +645,56 @@ cui_bridge_status add_file_summary(cui_bridge_app *app, cui_bridge_node table,
     return cui_bridge_set_text(app, *summary, "12 files loaded");
 }
 ```
+
+### Keep DataTable actions in the footer
+
+After binding the columns, create a retained live footer with
+`cui_bridge_data_table_footer_live_content_create_v1`. Pass a height in logical
+pixels or zero for 48. The footer shares the existing summary address and
+counts toward the 64-slot limit. It adds height below the body and both
+scrollbars. Use its text as the accessible summary name and empty fallback.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status add_archive_action(cui_bridge_app *app, cui_bridge_node table,
+                                      cui_bridge_node *archive) {
+    if (!archive)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_node footer, button;
+    cui_bridge_status status = cui_bridge_data_table_footer_live_content_create_v1(
+        app, table, 0, "selection-actions", &footer);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = cui_bridge_set_text(app, footer, "Selection actions");
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_node_create(app, footer, CUI_BRIDGE_BUTTON, "archive", &button);
+    if (status == CUI_BRIDGE_OK)
+        status = cui_bridge_set_text(app, button, "Archive selected");
+    if (status == CUI_BRIDGE_OK)
+        *archive = button;
+    else
+        (void)cui_bridge_node_remove(app, footer);
+    return status;
+}
+```
+
+Poll the ordinary retained activation for the Button after each step and
+perform the action using the table's current selection. The footer's controls
+have their own handles, tab stops and notifications. Nested Rows and Columns
+can combine Buttons, Checkbox, Switch, Toggle, Slider, Input, NumberInput,
+Rating and passive content. Use the usual child setters. Loading or disabling
+the table disables the controls and preserves their values. A completed
+layout excludes fully clipped children from focus and accessibility.
+Removing the footer also removes its descendants.
+
+The [retained inbox](../bindings/bridge/examples/data_table_interactions.c)
+shows a status label and an Archive selected button in the footer. From the
+repository root, build and exercise the example with the private test display.
+For an interactive native run, pass `--footer --native FONT_PATH` to the
+resulting executable.
+
+```sh
+cmake --build build --target bridge_data_table_interactions_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_live_footer_example$'
+```

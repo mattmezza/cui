@@ -21,7 +21,7 @@ typedef struct {
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
         watch_count, save_count;
     uint32_t sort_column, sort_direction;
-    bool multiple, pinned, custom_content, checked_workflow;
+    bool multiple, pinned, custom_content, checked_workflow, live_footer;
 } inbox;
 
 static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
@@ -322,9 +322,6 @@ static cui_bridge_status build_inbox(inbox *view) {
                                          &root)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_node_create(app, root, CUI_BRIDGE_DATA_TABLE, "Messages",
                                          &view->table)) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_node_create(app, root, CUI_BRIDGE_LABEL, "current", &view->status)) !=
-            CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_text(app, view->status, "Open a message")) != CUI_BRIDGE_OK ||
         (status = show_rows(view, 0, 0)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_configure_row_headers_v1(app, view->table, 1, 0)) !=
             CUI_BRIDGE_OK ||
@@ -333,6 +330,17 @@ static cui_bridge_status build_inbox(inbox *view) {
         (status = cui_bridge_data_table_configure_columns_v1(app, view->table, layouts, 2,
                                                              sizeof layouts[0])) != CUI_BRIDGE_OK ||
         (status = cui_bridge_data_table_set_column_events_v1(app, view->table, 1)) != CUI_BRIDGE_OK)
+        return status;
+    cui_bridge_node actions = root;
+    if (view->live_footer &&
+        ((status = cui_bridge_data_table_footer_live_content_create_v1(
+              app, view->table, 0, "actions", &actions)) != CUI_BRIDGE_OK ||
+         (status = cui_bridge_set_text(app, actions, "Selection actions")) != CUI_BRIDGE_OK ||
+         (status = cui_bridge_set_gap(app, actions, 12)) != CUI_BRIDGE_OK))
+        return status;
+    if ((status = cui_bridge_node_create(app, actions, CUI_BRIDGE_LABEL, "current",
+                                         &view->status)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->status, "Open a message")) != CUI_BRIDGE_OK)
         return status;
     if (view->custom_content && (status = build_content(view)) != CUI_BRIDGE_OK)
         return status;
@@ -355,7 +363,7 @@ static cui_bridge_status build_inbox(inbox *view) {
             CUI_BRIDGE_OK ||
         (status = cui_bridge_set_text(
              app, view->status, "Shift selects a range. Ctrl toggles a row.")) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_node_create(app, root, CUI_BRIDGE_BUTTON, "archive",
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "archive",
                                          &view->archive)) != CUI_BRIDGE_OK)
         return status;
     return cui_bridge_set_text(app, view->archive, "Archive selected");
@@ -523,6 +531,7 @@ static cui_bridge_status headless(inbox *view) {
 int main(int argc, char **argv) {
     const char *font = NULL;
     bool multiple = false, pinned = false, custom_content = false, checked_workflow = false;
+    bool live_footer = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--multi") && !multiple)
             multiple = true;
@@ -532,11 +541,14 @@ int main(int argc, char **argv) {
             custom_content = true;
         else if (!strcmp(argv[i], "--select") && !checked_workflow)
             checked_workflow = true;
+        else if (!strcmp(argv[i], "--footer") && !live_footer)
+            live_footer = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
             fprintf(stderr,
-                    "Usage: %s [--multi] [--pin] [--content] [--select] [--native FONT_PATH]\n",
+                    "Usage: %s [--multi] [--pin] [--content] [--select] [--footer] "
+                    "[--native FONT_PATH]\n",
                     argv[0]);
             return EXIT_FAILURE;
         }
@@ -553,10 +565,11 @@ int main(int argc, char **argv) {
                                         .height = 340};
     cui_bridge_status result;
     inbox view = {.app = cui_bridge_create(&options, &result),
-                  .multiple = multiple,
+                  .multiple = multiple || live_footer,
                   .pinned = pinned,
                   .custom_content = custom_content || checked_workflow,
                   .checked_workflow = checked_workflow,
+                  .live_footer = live_footer,
                   .saved_workflow = "Unread"};
     if (view.app) {
         if ((result = build_inbox(&view)) == CUI_BRIDGE_OK)

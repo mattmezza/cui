@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C DataTable can mount live controls in its pinned summary footer.
+  The inbox example keeps Archive selected visible while the body scrolls.
+
 - Immediate and retained C ColorPicker popups support arrow and Home/End
   navigation, scroll focused swatches into view and confirm with Enter or Space.
 

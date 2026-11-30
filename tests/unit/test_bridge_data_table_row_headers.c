@@ -1453,6 +1453,8 @@ static void sparse_content_limit(void) {
     cui_bridge_node unchanged = {99, 98};
     assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 0, 0, "heading", &unchanged) ==
            CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(f.app, f.table, 0, "footer",
+                                                               &unchanged) == CUI_BRIDGE_CAPACITY);
     assert(unchanged.slot == 99 && unchanged.generation == 98);
     assert(cui_bridge_node_remove(f.app, first) == CUI_BRIDGE_OK);
     assert(cui_bridge_data_table_content_create_v1(f.app, f.table, 0, 0, "heading", &unchanged) ==
@@ -1652,6 +1654,8 @@ static void structured_grid_with_footer(void) {
     cui_bridge_node footer, child;
     assert(cui_bridge_data_table_region_content_create_v1(f.app, f.table, &region, sizeof region,
                                                           "summary", &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(f.app, f.table, 0, "live", &child) ==
+           CUI_BRIDGE_INVALID_STATE);
     assert(text_paint(draw(f), "Table summary"));
     char label[] = "12 loaded files";
     assert(cui_bridge_set_text(f.app, footer, label) == CUI_BRIDGE_OK);
@@ -1713,6 +1717,133 @@ static void structured_grid_with_footer(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void live_footer_notice(fixture f, cui_bridge_node child, uint32_t kind, uint32_t payload) {
+    cui_bridge_notification_v1 notice;
+    assert(poll(f, full_mask, &notice) == CUI_BRIDGE_OK);
+    assert(notice.kind == kind && notice.payload_kind == payload &&
+           notice.node.slot == child.slot && notice.node.generation == child.generation);
+    if (payload == CUI_BRIDGE_PAYLOAD_BOOLEAN)
+        assert(notice.payload.boolean_value == 1);
+}
+
+static void live_footer(void) {
+    fixture f = create(16);
+    const cui_bridge_node unchanged = {99, 98};
+    cui_bridge_node footer = unchanged, duplicate = unchanged, button, options, checkbox;
+    const cui_bridge_data_table_region_v1 region = {.kind =
+                                                        CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1};
+    assert(cui_bridge_data_table_footer_live_content_create_v1(
+               f.app, f.table, NAN, "invalid", &footer) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(
+               f.app, f.table, 4097, "invalid", &footer) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(f.app, unchanged, 0, "missing",
+                                                               &footer) == CUI_BRIDGE_STALE_HANDLE);
+    assert(footer.slot == unchanged.slot && footer.generation == unchanged.generation);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(f.app, f.table, 0, "summary",
+                                                               &footer) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_region_content_create_v1(f.app, f.table, &region, sizeof region,
+                                                          "passive",
+                                                          &duplicate) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(f.app, footer, CUI_BRIDGE_SELECT, "popup", &duplicate) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(duplicate.slot == unchanged.slot && duplicate.generation == unchanged.generation);
+    assert(cui_bridge_data_table_configure_row_headers_v1(f.app, f.table, 1, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_set_interactions_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, footer, "Inbox actions") == CUI_BRIDGE_OK);
+    assert(text_paint(draw(f), "Inbox actions"));
+    const cui_semantic *summary = summary_semantic(f, 14);
+    assert(summary && summary->bounds.h == 48);
+    const cui_id summary_id = summary->id;
+    const cui_rect fixed = summary->bounds;
+
+    assert(cui_bridge_node_create(f.app, footer, CUI_BRIDGE_BUTTON, "archive", &button) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, button, "Archive") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, footer, CUI_BRIDGE_COLUMN, "options", &options) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(f.app, options, CUI_BRIDGE_CHECKBOX, "details", &checkbox) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, checkbox, "Details") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(f.app, footer, 8) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_id button_id = bridge_node(f.app, button)->id;
+    const cui_id checkbox_id = bridge_node(f.app, checkbox)->id;
+    assert(semantic(f, button_id)->role == CUI_ROLE_BUTTON &&
+           semantic(f, checkbox_id)->role == CUI_ROLE_CHECKBOX);
+    assert(cui_semantic_parent(f.app->ui, button_id) == summary_id &&
+           cui_semantic_parent(f.app->ui, checkbox_id) == summary_id);
+    cui_bridge_rect cell, action;
+    assert(cui_bridge_data_table_cell_bounds(f.app, f.table, 1, 1, &cell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_scroll(f.app, cell.x + 6, cell.y + 6, -3, -3) == CUI_BRIDGE_OK);
+    step(f);
+    assert(bridge_node(f.app, f.table)->data_table->state.scroll_x > 0 &&
+           bridge_node(f.app, f.table)->data_table->state.scroll_y > 0);
+    summary = summary_semantic(f, 14);
+    assert(summary && summary->bounds.x == fixed.x && summary->bounds.y == fixed.y);
+    assert(cui_bridge_node_bounds(f.app, button, &action) == CUI_BRIDGE_OK);
+
+    click(f, action, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    live_footer_notice(f, button, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_focused(f.app->ui) == button_id);
+    const float x = action.x + action.width / 2, y = action.y + action.height / 2;
+    cell_button_touch(f, CUI_EVENT_POINTER_DOWN, x, y);
+    cell_button_touch(f, CUI_EVENT_POINTER_UP, x, y);
+    step(f);
+    live_footer_notice(f, button, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    key(f, CUI_BRIDGE_KEY_TAB);
+    step(f);
+    assert(cui_focused(f.app->ui) == checkbox_id);
+    key(f, CUI_BRIDGE_KEY_SPACE);
+    assert(cui_queue_accessibility_action(f.app->ui, button_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    live_footer_notice(f, button, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    live_footer_notice(f, checkbox, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_BOOLEAN);
+    empty(f);
+    selected(f, 0, 0);
+
+    assert(cui_bridge_set_gap(f.app, footer, 240) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, checkbox_id) && !cui_focused(f.app->ui));
+    assert(!cui_accessibility_action_supported(f.app->ui, checkbox_id, CUI_ACCESSIBILITY_FOCUS));
+    assert(cui_bridge_set_gap(f.app, footer, 8) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, checkbox_id)->checked);
+
+    click(f, action, CUI_BRIDGE_POINTER_PRIMARY);
+    assert(cui_bridge_set_disabled(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, button_id)->disabled && semantic(f, checkbox_id)->disabled);
+    empty(f);
+    assert(cui_bridge_set_disabled(f.app, f.table, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_queue_accessibility_action(f.app->ui, checkbox_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(semantic(f, checkbox_id)->disabled && semantic(f, checkbox_id)->checked);
+    assert(!cui_accessibility_action_supported(f.app->ui, checkbox_id, CUI_ACCESSIBILITY_ACTIVATE));
+    empty(f);
+    assert(cui_bridge_data_table_set_loading_v1(f.app, f.table, 0) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_data_table_set_keyed(f.app, f.table, columns, 3, NULL, NULL, 0) ==
+           CUI_BRIDGE_OK);
+    step(f);
+    assert(summary_semantic(f, 2)->bounds.y == fixed.y && semantic(f, checkbox_id)->checked);
+    assert(cui_bridge_node_remove(f.app, button) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, options) == CUI_BRIDGE_OK);
+    assert(text_paint(draw(f), "Inbox actions"));
+    assert(cui_bridge_node_remove(f.app, footer) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!semantic(f, summary_id));
+    assert(cui_bridge_set_disabled(f.app, checkbox, 0) == CUI_BRIDGE_STALE_HANDLE);
+    empty(f);
+    assert(cui_bridge_data_table_footer_live_content_create_v1(f.app, f.table, 60, "large",
+                                                               &footer) == CUI_BRIDGE_OK);
+    step(f);
+    assert(summary_semantic(f, 2)->bounds.h == 60);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     geometry_and_input();
     compatibility_and_capacity();
@@ -1727,4 +1858,5 @@ int main(void) {
     sparse_content_limit();
     grouped_and_status_regions();
     structured_grid_with_footer();
+    live_footer();
 }

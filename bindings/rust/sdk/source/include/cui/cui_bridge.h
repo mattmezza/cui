@@ -1111,6 +1111,17 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_region_content_create_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_data_table_region_v1 *region,
     uint32_t region_size, const char *key_utf8, cui_bridge_node *out_slot);
+/* Create a live Row in the fixed DataTable summary footer. It shares the
+ * passive footer address and content slot limit. Height is in logical pixels
+ * from 0 through 4096. Zero uses 48. The returned Row supports the passive
+ * display kinds and the controls admitted by a live static Table cell.
+ * Children use their ordinary values, events and focus. Loading and disabled
+ * tables disable them. Clipped descendants leave the completed semantic
+ * snapshot. The Row text is the summary cell name and the empty fallback.
+ * Call on the owner thread between steps. Output is unchanged on failure. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_footer_live_content_create_v1(
+    cui_bridge_app *, cui_bridge_node table, float height, const char *key_utf8,
+    cui_bridge_node *out_slot);
 
 /* Retained near-end demand, copied after a successful step. The visible
  * window is [visible_begin, visible_end) in the supplied matrix, without

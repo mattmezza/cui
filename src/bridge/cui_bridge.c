@@ -2647,7 +2647,8 @@ enum {
     BRIDGE_MESSAGE_SLOT_BASE = BRIDGE_SHEET_HEADER,
     BRIDGE_SETTINGS_DESCRIPTION = BRIDGE_MESSAGE_SLOT_BASE + CUI_BRIDGE_MESSAGE_FOOTER_V1 + 1,
     BRIDGE_COMMAND_SLOT_BASE = BRIDGE_SETTINGS_DESCRIPTION,
-    BRIDGE_PASSIVE_ITEM_CONTENT = BRIDGE_COMMAND_SLOT_BASE + CUI_BRIDGE_COMMAND_EMPTY_V1 + 1
+    BRIDGE_PASSIVE_ITEM_CONTENT = BRIDGE_COMMAND_SLOT_BASE + CUI_BRIDGE_COMMAND_EMPTY_V1 + 1,
+    BRIDGE_DATA_TABLE_LIVE_FOOTER
 };
 enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
 enum { BRIDGE_MESSAGE_ROWS = 64 };
@@ -2733,11 +2734,12 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
             : 0;
     bool passive_item_content = slot_tag == BRIDGE_PASSIVE_ITEM_CONTENT;
     bool owned_attachment = settings_description || command_role || passive_item_content;
-    bool data_table_content = slot_tag == BRIDGE_DATA_TABLE_CONTENT;
-    uint8_t table_content = slot_tag == BRIDGE_TABLE_LIVE_CELL_CONTENT ? BRIDGE_TABLE_CONTENT_LIVE
-                            : data_table_content || slot_tag == BRIDGE_TABLE_CELL_CONTENT
-                                ? BRIDGE_TABLE_CONTENT_PASSIVE
-                                : 0;
+    bool live_footer = slot_tag == BRIDGE_DATA_TABLE_LIVE_FOOTER;
+    bool data_table_content = slot_tag == BRIDGE_DATA_TABLE_CONTENT || live_footer;
+    uint8_t table_content =
+        live_footer || slot_tag == BRIDGE_TABLE_LIVE_CELL_CONTENT     ? BRIDGE_TABLE_CONTENT_LIVE
+        : data_table_content || slot_tag == BRIDGE_TABLE_CELL_CONTENT ? BRIDGE_TABLE_CONTENT_PASSIVE
+                                                                      : 0;
     uint32_t sidebar_role =
         slot_tag > BRIDGE_SIDEBAR_SLOT_BASE && slot_tag <= BRIDGE_TABLE_PART_BASE
             ? slot_tag - BRIDGE_SIDEBAR_SLOT_BASE
@@ -4371,7 +4373,7 @@ cui_bridge_data_table_configure_groups_v1(cui_bridge_app *app, cui_bridge_node h
 static cui_bridge_status bridge_data_table_content_create(cui_bridge_app *app,
                                                           cui_bridge_node handle, uint32_t row_key,
                                                           uint16_t region, cui_bridge_kind kind,
-                                                          const char *key_utf8,
+                                                          uint32_t slot_tag, const char *key_utf8,
                                                           cui_bridge_node *out_slot) {
     cui_bridge_node_record *node = bridge_node(app, handle);
     uint32_t count = 0;
@@ -4383,8 +4385,7 @@ static cui_bridge_status bridge_data_table_content_create(cui_bridge_app *app,
     }
     if (count >= CUI_BRIDGE_DATA_TABLE_MAX_CONTENT_SLOTS_V1)
         return CUI_BRIDGE_CAPACITY;
-    cui_bridge_status status =
-        bridge_node_create(app, handle, kind, key_utf8, BRIDGE_DATA_TABLE_CONTENT, out_slot);
+    cui_bridge_status status = bridge_node_create(app, handle, kind, key_utf8, slot_tag, out_slot);
     if (status == CUI_BRIDGE_OK) {
         cui_bridge_node_record *slot = &app->nodes[out_slot->slot];
         slot->data_table_row_key = row_key;
@@ -4419,7 +4420,8 @@ cui_bridge_status cui_bridge_data_table_content_create_v1(cui_bridge_app *app,
             return status;
     }
     return bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1),
-                                            CUI_BRIDGE_ROW, key_utf8, out_slot);
+                                            CUI_BRIDGE_ROW, BRIDGE_DATA_TABLE_CONTENT, key_utf8,
+                                            out_slot);
 }
 
 static bool bridge_binary_control_kind(cui_bridge_kind kind) {
@@ -4439,8 +4441,9 @@ bridge_data_table_cell_control_create(cui_bridge_app *app, cui_bridge_node handl
     status = bridge_data_table_validate_content_row(table, row_key);
     if (status != CUI_BRIDGE_OK)
         return status;
-    status = bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1),
-                                              kind, key_utf8, out_control);
+    status =
+        bridge_data_table_content_create(app, handle, row_key, (uint16_t)(source_column + 1), kind,
+                                         BRIDGE_DATA_TABLE_CONTENT, key_utf8, out_control);
     if (status == CUI_BRIDGE_OK)
         app->nodes[out_control->slot].size = CUI_BRIDGE_SIZE_XS;
     return status;
@@ -4551,7 +4554,26 @@ cui_bridge_status cui_bridge_data_table_region_content_create_v1(
         return CUI_BRIDGE_INVALID_ARGUMENT;
     }
     return bridge_data_table_content_create(app, handle, region->row_key, address, CUI_BRIDGE_ROW,
-                                            key_utf8, out_slot);
+                                            BRIDGE_DATA_TABLE_CONTENT, key_utf8, out_slot);
+}
+
+cui_bridge_status cui_bridge_data_table_footer_live_content_create_v1(cui_bridge_app *app,
+                                                                      cui_bridge_node handle,
+                                                                      float height,
+                                                                      const char *key_utf8,
+                                                                      cui_bridge_node *out_slot) {
+    if (!out_slot || !isfinite(height) || height < 0 || height > 4096)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_data_table_owned *table;
+    cui_bridge_status status = bridge_valid_data_table(app, handle, &table);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = bridge_data_table_content_create(app, handle, 0, BRIDGE_DATA_TABLE_SUMMARY_FOOTER,
+                                              CUI_BRIDGE_ROW, BRIDGE_DATA_TABLE_LIVE_FOOTER,
+                                              key_utf8, out_slot);
+    if (status == CUI_BRIDGE_OK)
+        app->nodes[out_slot->slot].visual_height = height > 0 ? height : 48;
+    return status;
 }
 
 cui_bridge_status cui_bridge_data_table_set_loading_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -13085,6 +13107,8 @@ static void bridge_render_table_content(cui_bridge_app *app, const cui_bridge_no
                             .align_x = alignment,
                             .align_y = CUI_ALIGN_CENTER,
                             .gap = slot->gap});
+    if (live && slot->data_table_region == BRIDGE_DATA_TABLE_SUMMARY_FOOTER)
+        cui_core_clip_semantic_descendants(app->ui, slot->id);
     if (slot->text_defaults.font_size || slot->text_defaults.custom_color)
         (void)cui_set_text_defaults(app->ui, slot->text_defaults);
     for (uint32_t child = slot->first_child; child; child = app->nodes[child].next_sibling)
@@ -13753,10 +13777,14 @@ static void bridge_data_table_paint_group(cui_context *ui, const cui_theme *them
 static void bridge_data_table_paint_footer(cui_context *ui, const cui_theme *theme, void *user) {
     (void)ui;
     const bridge_data_table_presentation *presentation = user;
-    bridge_render_table_content(presentation->app, presentation->footer, CUI_ALIGN_START,
-                                presentation->options.disabled || presentation->options.loading
-                                    ? theme->muted
-                                    : theme->text);
+    cui_bridge_app *app = presentation->app;
+    const bool disabled = presentation->options.disabled || presentation->options.loading;
+    const bool live = presentation->footer->table_content == BRIDGE_TABLE_CONTENT_LIVE;
+    const bool previous = app->render_disabled;
+    app->render_disabled = previous || (live && disabled);
+    bridge_render_table_content(app, presentation->footer, CUI_ALIGN_START,
+                                disabled ? theme->muted : theme->text);
+    app->render_disabled = previous;
 }
 
 static void bridge_data_table_paint_status(cui_context *ui, const cui_theme *theme, void *user) {
@@ -13986,7 +14014,8 @@ static void bridge_render_data_table(cui_bridge_app *app, uint32_t slot,
     cui_data_table_parts_v1 parts = {0};
     const cui_bridge_node_record *footer = presentation.footer;
     if (footer) {
-        parts.footer_height = options.row_height > 0 ? options.row_height : 32;
+        parts.footer_height =
+            footer->visual_height > 0 ? footer->visual_height : options.row_height;
         parts.footer_label =
             cui_string(footer->text && footer->text[0] ? footer->text : "Table summary");
         parts.render_footer = footer->first_child ? bridge_data_table_paint_footer : NULL;

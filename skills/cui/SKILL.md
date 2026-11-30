@@ -1659,6 +1659,10 @@ For semantic header groups and a fixed DataTable summary, use
 an accessible label. Retained C uses the passive `CUI_BRIDGE_DATA_TABLE_SUMMARY_FOOTER_V1`
 region and a copied label. Grid indices include the headings and footer while
 results still use model rows and columns. See `docs/TABLE.md`.
+For live footer controls in retained C, use
+`cui_bridge_data_table_footer_live_content_create_v1` after binding. The Row
+shares the summary address and slot budget. Children use ordinary events and
+are disabled during load. See `docs/TABLE.md#keep-datatable-actions-in-the-footer`.
 For passive retained DataTable content in C, use
 `cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
 addresses a body cell and zero addresses a column heading. The zero-based

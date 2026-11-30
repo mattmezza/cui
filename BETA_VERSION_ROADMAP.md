@@ -195,8 +195,11 @@ subsets keep their compatibility checks and documented limitations.
    and optional ancestor expansion. The gallery loads and centers a file
    while preserving selection and the current filter.
    [Reveal a row](docs/TREE.md#reveal-a-row-by-key) · [Retained C](docs/TREE.md#reveal-a-retained-c-item)
-   Drag/drop, retained row composition and language wrappers for newer Tree
-   operations remain open.
+   Retained C Tree Items can show a file icon, type badge or other passive
+   content. Selection, branch toggles and actions still belong to the Item.
+   The file explorer opens its context actions from the type badge.
+   [Retained row guide](docs/TREE.md#compose-a-retained-c-tree-row)
+   Drag/drop, variable-height rows and wider language coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

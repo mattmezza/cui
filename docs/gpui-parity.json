@@ -10216,7 +10216,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests, label filtering and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, language multi-selection and broader native accessibility remain open. Retained C can compose passive row content. Retained C and all five bindings support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10323,6 +10323,16 @@
             "tests/web/test_example_polish.py"
           ],
           "scope": "Immediate C composes a clipped row lane after input reduction. Headless tests cover overscan, branch state, retained semantic labels and pointer routing. The WASM file tree shows folder and file icons and secondary labels."
+        },
+        {
+          "name": "Passive Tree row composition in retained C",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#compose-a-retained-c-tree-row",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_context_actions.c"
+          ],
+          "scope": "Retained Items own clipped passive Rows. Plain peers preserve their original geometry and loading paint. Headless checks cover real pointer, keyboard, accessibility, context and membership actions, filtering, virtualization and removal. Foreign builders use the built-in row label."
         },
         {
           "name": "Typed row context requests and file actions",

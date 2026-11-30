@@ -2123,6 +2123,14 @@ enum {
 };
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_set_branch_state_v1(
     cui_bridge_app *, cui_bridge_node item, cui_bridge_tree_branch_state_v1 state);
+/* Attach one passive Row to a retained Tree Item. Use Row, Column, Label,
+ * Badge, Avatar, Kbd, Tag, Icon or Image as decoration. Its children stay
+ * inside the fixed-height content lane. The Item still owns its name,
+ * selection, expansion and events. Remove the Row to restore default paint.
+ * This uses bridge node capacity independently of the Tree's Item limit.
+ * Call between steps on the owner thread. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_item_content_create_v1(
+    cui_bridge_app *, cui_bridge_node item, const char *key_utf8, cui_bridge_node *out_content);
 /* Append a logical child after its parent's last descendant. The returned
  * Item is still a direct retained child of the Tree, with depth set to the
  * parent's depth plus one. Up to 64 Items and depth 63. Uses the ordinary

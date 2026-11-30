@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_TREE_PAINT_INTERNAL_H
+#define CUI_TREE_PAINT_INTERNAL_H
+#include "cui/cui_tree.h"
+
+/* Submit semantics and paint after input reduction. A predicate lets the
+ * retained bridge substitute content on individual rows. NULL applies
+ * presentation to every row, as the public Styled entry points do. */
+typedef bool (*cui_tree_row_content_predicate)(size_t node_index, void *user);
+void cui_tree_paint_internal(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
+                             cui_tree_state *, cui_id selected, const cui_tree_selection *,
+                             cui_tree_options, cui_tree_presentation,
+                             cui_tree_row_content_predicate);
+#endif

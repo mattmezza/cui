@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
 #include <assert.h>
+
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 typedef struct {
     cui_bridge_app *app;
@@ -1138,6 +1147,180 @@ static void multiple_selection_capacity(void) {
     cui_bridge_destroy(f.app);
 }
 
+static const cui_draw_command *tree_painted_text(const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < submitted.count; i++) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        if (draw->type == CUI_DRAW_TEXT && draw->text.length == length &&
+            !memcmp(draw->text.data, text, length))
+            return draw;
+    }
+    return NULL;
+}
+
+static cui_bridge_rect decoration_bounds(tree_fixture f, cui_bridge_node node) {
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(f.app, node, &bounds) == CUI_BRIDGE_OK);
+    return bounds;
+}
+
+static void click_decoration(tree_fixture f, cui_bridge_node node,
+                             cui_bridge_pointer_button button) {
+    cui_bridge_rect rect = decoration_bounds(f, node);
+    float x = rect.x + rect.width * .5f, y = rect.y + rect.height * .5f;
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_DOWN, button, x, y) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer_button_v1(f.app, CUI_BRIDGE_POINTER_UP, button, x, y) ==
+           CUI_BRIDGE_OK);
+}
+
+static void composed_items_keep_tree_interactions(void) {
+    tree_fixture f = create(16);
+    assert(cui_bridge_tree_set_row_activation_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_set_branch_state_v1(
+               f.app, f.beta, CUI_BRIDGE_TREE_BRANCH_LOADING_V1) == CUI_BRIDGE_OK);
+    step(f);
+    const cui_draw_command *loading = tree_painted_text("Loading…");
+    const cui_draw_command *title = tree_painted_text("Beta");
+    assert(loading && title);
+    cui_rect plain_loading = loading->bounds, plain_title = title->bounds;
+
+    cui_bridge_node content, out = {400, 180};
+    assert(cui_bridge_tree_item_content_create_v1(f.app, f.tree, "Wrong kind", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(same(out, (cui_bridge_node){400, 180}));
+    assert(cui_bridge_tree_item_content_create_v1(f.app, f.child, "File content", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_item_content_create_v1(f.app, f.child, "Duplicate content", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(f.app, f.child, CUI_BRIDGE_LABEL, "Direct label", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_gap(f.app, content, 8) == CUI_BRIDGE_OK);
+    cui_bridge_node nested = child(f.app, content, CUI_BRIDGE_ROW, "File name group");
+    assert(cui_bridge_node_create(f.app, nested, CUI_BRIDGE_BUTTON, "Interactive", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node label = child(f.app, nested, CUI_BRIDGE_LABEL, "File name label");
+    cui_bridge_node badge = child(f.app, content, CUI_BRIDGE_BADGE, "File type badge");
+    assert(cui_bridge_set_text(f.app, label, "Display name") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, badge, "MD") == CUI_BRIDGE_OK);
+    step(f);
+    empty(f);
+    assert(tree_painted_text("Display name") && !tree_painted_text("Child"));
+    assert(tree_painted_text("MD"));
+    loading = tree_painted_text("Loading…");
+    title = tree_painted_text("Beta");
+    assert(loading && title);
+    assert(!memcmp(&title->bounds, &plain_title, sizeof plain_title));
+    assert(!memcmp(&loading->bounds, &plain_loading, sizeof plain_loading));
+    assert(row_semantic(f, f.beta)->details.busy);
+    const cui_semantic *semantic = row_semantic(f, f.child);
+    assert(semantic && semantic->name.length == strlen("Child") &&
+           !memcmp(semantic->name.data, "Child", semantic->name.length));
+    assert(semantic->details.parent == part(f, f.alpha, false) && semantic->details.level == 2);
+    assert(!cui_accessibility_action_supported(f.app->ui, f.app->nodes[badge.slot].id,
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+
+    cui_bridge_rect row = decoration_bounds(f, f.child);
+    cui_bridge_rect inside = decoration_bounds(f, content);
+    cui_bridge_rect mark = decoration_bounds(f, badge);
+    assert(inside.x > row.x + 20 && inside.height == 20 && row.height == 28);
+    assert(inside.x + inside.width <= row.x + row.width);
+    assert(fabsf(mark.y + mark.height * .5f - row.y - row.height * .5f) < .01f);
+    click_decoration(f, badge, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(same(next(f, true).legacy.selected, f.child));
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.child,
+              CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    const cui_draw_command *selected_label = tree_painted_text("Display name");
+    assert(selected_label &&
+           !memcmp(&selected_label->color, &f.app->theme.on_primary, sizeof selected_label->color));
+    assert(cui_focused(f.app->ui) == part(f, f.child, false));
+
+    key(f, CUI_BRIDGE_KEY_ENTER);
+    step(f);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.child,
+              CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(cui_queue_accessibility_action(f.app->ui, part(f, f.child, false),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    step(f);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.child,
+              CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+
+    assert(cui_bridge_tree_set_context_requests_v1(f.app, f.tree, 1) == CUI_BRIDGE_OK);
+    click_decoration(f, badge, CUI_BRIDGE_POINTER_SECONDARY);
+    step(f);
+    cui_bridge_tree_context_notice_v1 context = requested(f, f.child, 0);
+    assert(context.flags & CUI_BRIDGE_TREE_CONTEXT_POINTER_V1);
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1,
+                                            &f.alpha, 1) == CUI_BRIDGE_OK);
+    step(f);
+    click_decoration(f, badge, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    membership(f, f.child, false, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    activated(f, CUI_BRIDGE_VALUE_TREE_ACTIVATION_V1, f.child,
+              CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    const cui_bridge_node both[] = {f.alpha, f.child};
+    retained_selection(f, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1, both, 2);
+    empty(f);
+
+    assert(cui_bridge_set_disabled(f.app, f.child, 1) == CUI_BRIDGE_OK);
+    step(f);
+    click_decoration(f, badge, CUI_BRIDGE_POINTER_PRIMARY);
+    step(f);
+    assert(row_semantic(f, f.child)->disabled);
+    empty(f);
+
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "Display name") == CUI_BRIDGE_OK);
+    step(f);
+    assert(cui_bridge_node_bounds(f.app, content, &inside) == CUI_BRIDGE_INVALID_STATE);
+    assert(!tree_painted_text("Display name"));
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "Child") == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, f.child) && tree_painted_text("Display name"));
+    assert(cui_bridge_tree_set_filter_v1(f.app, f.tree, "") == CUI_BRIDGE_OK);
+    step(f);
+    click(f, f.alpha, true);
+    step(f);
+    cui_bridge_notification_v1 closed = next(f, true);
+    assert(same(closed.node, f.alpha) && !closed.legacy.checked);
+    assert(cui_bridge_node_bounds(f.app, content, &inside) == CUI_BRIDGE_INVALID_STATE);
+
+    assert(cui_bridge_node_remove(f.app, content) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, badge, "Removed") == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_checked(f.app, f.alpha, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(tree_painted_text("Child") && !tree_painted_text("MD"));
+    assert(cui_bridge_tree_item_content_create_v1(f.app, f.child, "File content", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(f.app, f.child) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, content, &inside) == CUI_BRIDGE_STALE_HANDLE);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void composing_does_not_mount_offscreen_tree_rows(void) {
+    tree_fixture f = create(8);
+    assert(cui_bridge_set_visual_size(f.app, f.tree, 240, 56) == CUI_BRIDGE_OK);
+    cui_bridge_node row;
+    assert(cui_bridge_tree_item_content_create_v1(f.app, f.leaf, "Virtualized detail", &row) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node label = child(f.app, row, CUI_BRIDGE_LABEL, "Virtualized label");
+    assert(cui_bridge_set_text(f.app, label, "Leaf detail") == CUI_BRIDGE_OK);
+    step(f);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(f.app, row, &bounds) == CUI_BRIDGE_INVALID_STATE);
+    assert(!tree_painted_text("Leaf detail"));
+    assert(cui_bridge_tree_reveal_item_v1(f.app, f.tree, f.leaf, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          0) == CUI_BRIDGE_OK);
+    step(f);
+    bounds = decoration_bounds(f, row);
+    assert(bounds.height == 20 && tree_painted_text("Leaf detail"));
+    assert(cui_bridge_node_remove(f.app, f.tree) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(f.app, row, &bounds) == CUI_BRIDGE_STALE_HANDLE);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -1169,4 +1352,6 @@ int main(void) {
     multiple_selection_api();
     multiple_selection_order();
     multiple_selection_capacity();
+    composed_items_keep_tree_interactions();
+    composing_does_not_mount_offscreen_tree_rows();
 }

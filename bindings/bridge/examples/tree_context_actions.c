@@ -123,6 +123,14 @@ int main(int argc, char **argv) {
     files.workspace = add(app, files.tree, CUI_BRIDGE_ITEM, "workspace", "Workspace");
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "readme", &files.readme));
     require(cui_bridge_set_text(app, files.readme, "README.md"));
+    cui_bridge_node readme_row;
+    require(
+        cui_bridge_tree_item_content_create_v1(app, files.readme, "Readme content", &readme_row));
+    require(cui_bridge_set_gap(app, readme_row, 8));
+    cui_bridge_node icon = add(app, readme_row, CUI_BRIDGE_ICON, "Readme icon", "file-text");
+    require(cui_bridge_set_visual_size(app, icon, 14, 14));
+    (void)add(app, readme_row, CUI_BRIDGE_LABEL, "Readme label", "README.md");
+    cui_bridge_node type = add(app, readme_row, CUI_BRIDGE_BADGE, "Readme type", "MD");
     cui_bridge_node license;
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "license", &license));
     require(cui_bridge_set_text(app, license, "LICENSE"));
@@ -153,7 +161,7 @@ int main(int argc, char **argv) {
         cui_bridge_rect hidden;
         if (cui_bridge_node_bounds(app, license, &hidden) != CUI_BRIDGE_INVALID_STATE)
             require(CUI_BRIDGE_INVALID_STATE);
-        click(&files, files.readme, CUI_BRIDGE_POINTER_SECONDARY);
+        click(&files, type, CUI_BRIDGE_POINTER_SECONDARY);
         require(cui_bridge_step(app, .016f));
         click(&files, files.inspect, CUI_BRIDGE_POINTER_PRIMARY);
         cui_bridge_node selected;

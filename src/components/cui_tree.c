@@ -2,14 +2,16 @@
 #include "cui/cui_icon.h"
 #include "cui/cui_scroll.h"
 #include "cui/cui_tree_events.h"
+#include "cui_tree_paint_internal.h"
 #include <math.h>
 static cui_id cui_tree_style_id(cui_id id, unsigned index) {
     return id ^ (UINT64_C(0x18d9f87aab972b61) + UINT64_C(0x9e3779b97f4a7c15) * index);
 }
-static void cui_tree_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
-                           cui_tree_state *state, const cui_id *selected,
-                           const cui_tree_selection *multiple, cui_tree_options options,
-                           cui_tree_presentation presentation) {
+void cui_tree_paint_internal(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *model,
+                             cui_tree_state *state, cui_id selected,
+                             const cui_tree_selection *multiple, cui_tree_options options,
+                             cui_tree_presentation presentation,
+                             cui_tree_row_content_predicate has_content) {
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
                     : 32;
@@ -39,7 +41,7 @@ static void cui_tree_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_t
     if (multiple)
         cui_tree_submit_multi(ui, id, model, state, multiple, options);
     else
-        cui_tree_submit(ui, id, model, state, *selected, options);
+        cui_tree_submit(ui, id, model, state, selected, options);
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t index;
         cui_tree_node node;
@@ -48,7 +50,7 @@ static void cui_tree_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_t
         cui_id row_id = cui_tree_row_id(id, node.key);
         bool disabled = options.disabled || node.disabled;
         bool active =
-            multiple ? cui_tree_selection_contains(multiple, node.key) : *selected == node.key;
+            multiple ? cui_tree_selection_contains(multiple, node.key) : selected == node.key;
         bool focused = cui_focused(ui) == row_id;
         bool branch = cui_tree_is_branch(model, index);
         bool expanded = cui_tree_effectively_expanded(model, index);
@@ -111,7 +113,7 @@ static void cui_tree_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_t
             cui_end_box(ui);
             cui_end_box(ui);
         }
-        if (presentation.content) {
+        if (presentation.content && (!has_content || has_content(index, presentation.user))) {
             cui_tree_row_info info = {.node = node,
                                       .node_index = index,
                                       .row_id = row_id,
@@ -164,7 +166,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
     } else {
         result = cui_tree_reduce(ui, id, model, state, selected, options);
     }
-    cui_tree_paint(ui, id, t, model, state, selected, NULL, options, presentation);
+    cui_tree_paint_internal(ui, id, t, model, state, *selected, NULL, options, presentation, NULL);
     return result;
 }
 
@@ -222,6 +224,7 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *ui, cui_id id, const c
     cui_tree_multi_result result =
         cui_tree_reduce_multi(ui, id, model, state, selection, options, handler);
     if (result.interactions.events.result.error == CUI_TREE_OK)
-        cui_tree_paint(ui, id, theme, model, state, NULL, selection, options, presentation);
+        cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
+                                NULL);
     return result;
 }

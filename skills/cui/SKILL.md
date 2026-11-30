@@ -692,6 +692,11 @@ Opt into retained Command cancel requests with
 Dialog, set `CUI_BRIDGE_DIALOG_NO_ESCAPE_DISMISS_V1` and decide after the
 request. See `docs/COMMAND.md#handle-escape-in-a-retained-command-dialog`.
 
+Use `cui_bridge_tree_item_content_create_v1` to attach a passive Row to a
+retained C Tree Item. Use the Item title for the accessible name, filter
+and typeahead. Events still report the Item. See
+`docs/TREE.md#compose-a-retained-c-tree-row`.
+
 Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Touch taps select or expand.
 Touch pans move overflowing trees and can yield at the scroll boundary. Use manual selection to move focus while

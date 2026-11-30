@@ -152,9 +152,51 @@ model mutations and portal submission to the owner outside the callback.
 
 Descendants paint but expose no input targets or semantic nodes. Clicking a
 decorative child activates the row. Use `cui_tree_present_events` when you need
-synchronous typed observers as well as the row callback. Retained C and the five
-language builders continue to use the built-in label. Open **Tree** in the WASM
-gallery for the file explorer and its copyable C example.
+synchronous typed observers as well as the row callback. Open **Tree** in
+the WASM gallery for the file explorer and its copyable C example.
+
+## Compose a retained C Tree row
+
+Keep the file name on the Item for accessibility, filtering and typeahead.
+Attach one passive Row and use it to lay out the visible content. The file
+explorer opens the same item-specific actions when you right-click its
+file name, icon, or type badge.
+
+```c
+cui_bridge_node content, icon, name, type;
+require(cui_bridge_set_text(app, readme, "README.md"));
+require(cui_bridge_tree_item_content_create_v1(app, readme, "readme-row", &content));
+require(cui_bridge_set_gap(app, content, 8));
+
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_ICON, "readme-icon", &icon));
+require(cui_bridge_set_text(app, icon, "file-text"));
+require(cui_bridge_set_visual_size(app, icon, 14, 14));
+
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_LABEL, "readme-name", &name));
+require(cui_bridge_set_text(app, name, "README.md"));
+
+require(cui_bridge_node_create(app, content, CUI_BRIDGE_BADGE, "readme-type", &type));
+require(cui_bridge_set_text(app, type, "MD"));
+```
+
+The Row fills the clipped content lane beside the indentation, branch toggle
+and optional multi-select indicator. The Tree uses its usual fixed row height.
+Use Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image as decoration.
+Labels inherit the current row foreground unless you set a text color.
+A plain row still paints its built-in label and loading indicator. For an
+authored row, supply its visual loading feedback when you set the branch
+state to Loading. The Tree still exposes that branch's busy state.
+
+The owner can add or remove content between steps. Remove the Row to restore
+default painting. Removing the Item frees its Row and descendants. A collapsed
+or filtered-out Item keeps its live handles and omits its content. Decoration
+uses bridge node capacity independently of the Tree's Item limit. Existing
+selection, context and invocation records continue to report the Item.
+Python, JavaScript, TypeScript, Go and Rust builders use the built-in label.
+
+The [runnable file explorer](../bindings/bridge/examples/tree_context_actions.c)
+is built as `bridge_tree_context_example` with `CUI_BUILD_BRIDGE=ON`. Run it
+without arguments for the headless scenario, or use the native launch above.
 
 ## Load children on demand
 

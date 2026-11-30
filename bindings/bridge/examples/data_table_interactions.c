@@ -21,7 +21,7 @@ typedef struct {
     unsigned count, geometry_count, row_header_count, set_count, archived, review_count,
         watch_count, save_count;
     uint32_t sort_column, sort_direction;
-    bool multiple, pinned, custom_content, checked_workflow, live_footer;
+    bool multiple, pinned, custom_content, checked_workflow, live_footer, cell_layout;
 } inbox;
 
 static const char *message_cell(const inbox *view, unsigned row, unsigned column) {
@@ -112,9 +112,9 @@ static cui_bridge_status after_frame(void *user) {
     const uint32_t mask =
         notification_mask | (view->multiple ? CUI_BRIDGE_COLLECTION_DATA_TABLE_SET_V1 : 0) |
         (view->checked_workflow ? CUI_BRIDGE_VALUE_SELECTION_V1 : 0) |
-        (view->custom_content
-             ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1
-             : 0);
+        (view->custom_content || view->cell_layout ? CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1
+                                                   : 0) |
+        (view->custom_content ? CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 : 0);
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v1(
                 view->app, sizeof collection, mask, &collection, text, sizeof text, &needed, NULL,
@@ -123,8 +123,10 @@ static cui_bridge_status after_frame(void *user) {
         if (event.payload_kind == CUI_BRIDGE_PAYLOAD_DATA_TABLE_CELL_BUTTON) {
             const cui_bridge_data_table_cell_button_notice_v1 *action =
                 &event.payload.data_table_cell_button;
-            if (action->row == keys[0] && action->column == 2) {
-                status = cui_bridge_set_text(view->app, view->status, "Release notes opened");
+            if (action->row == keys[view->cell_layout ? 1 : 0] && action->column == 2) {
+                status = cui_bridge_set_text(view->app, view->status,
+                                             view->cell_layout ? "Incident review opened"
+                                                               : "Release notes opened");
                 if (status != CUI_BRIDGE_OK)
                     return status;
                 ++view->review_count;
@@ -310,6 +312,25 @@ static cui_bridge_status build_content(inbox *view) {
     return cui_bridge_input_set_submit_notifications_v1(app, view->workflow, 1);
 }
 
+static cui_bridge_status build_cell_layout(inbox *view) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node actions;
+    cui_bridge_status status;
+    if ((status = cui_bridge_data_table_cell_live_content_create_v1(
+             app, view->table, keys[1], 1, "incident actions", &actions)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_gap(app, actions, 8)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "open", &view->review)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->review, "Open")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, view->review, CUI_BRIDGE_SIZE_XS)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_CHECKBOX, "watch",
+                                         &view->watch)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->watch, "Watch")) != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_set_design_size(app, view->watch, CUI_BRIDGE_SIZE_XS);
+}
+
 static cui_bridge_status build_inbox(inbox *view) {
     cui_bridge_node root;
     cui_bridge_app *app = view->app;
@@ -343,6 +364,8 @@ static cui_bridge_status build_inbox(inbox *view) {
         (status = cui_bridge_set_text(app, view->status, "Open a message")) != CUI_BRIDGE_OK)
         return status;
     if (view->custom_content && (status = build_content(view)) != CUI_BRIDGE_OK)
+        return status;
+    if (view->cell_layout && (status = build_cell_layout(view)) != CUI_BRIDGE_OK)
         return status;
     if (view->pinned) {
         status = cui_bridge_data_table_set_pinned_column_count_v1(app, view->table, 1);
@@ -428,7 +451,7 @@ static cui_bridge_status headless(inbox *view) {
         return result;
     if (view->custom_content && (result = verify_content(view, 2)) != CUI_BRIDGE_OK)
         return result;
-    if (view->custom_content && !view->pinned) {
+    if ((view->custom_content || view->cell_layout) && !view->pinned) {
         if ((result = cui_bridge_node_bounds(app, view->review, &bounds)) != CUI_BRIDGE_OK ||
             (result = queue_click(app, bounds)) != CUI_BRIDGE_OK ||
             (result = cui_bridge_step(app, .016f)) != CUI_BRIDGE_OK ||
@@ -445,6 +468,8 @@ static cui_bridge_status headless(inbox *view) {
             return result;
         if (view->watch_count != 1 || checked != 1 || view->count != 0)
             return CUI_BRIDGE_INVALID_STATE;
+    }
+    if (view->custom_content && !view->pinned) {
         if ((result = cui_bridge_node_bounds(app, view->workflow, &bounds)) != CUI_BRIDGE_OK ||
             (result = queue_click(app, bounds)) != CUI_BRIDGE_OK)
             return result;
@@ -531,7 +556,7 @@ static cui_bridge_status headless(inbox *view) {
 int main(int argc, char **argv) {
     const char *font = NULL;
     bool multiple = false, pinned = false, custom_content = false, checked_workflow = false;
-    bool live_footer = false;
+    bool live_footer = false, cell_layout = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--multi") && !multiple)
             multiple = true;
@@ -543,15 +568,21 @@ int main(int argc, char **argv) {
             checked_workflow = true;
         else if (!strcmp(argv[i], "--footer") && !live_footer)
             live_footer = true;
+        else if (!strcmp(argv[i], "--cell-layout") && !cell_layout)
+            cell_layout = true;
         else if (!strcmp(argv[i], "--native") && !font && i + 1 < argc)
             font = argv[++i];
         else {
             fprintf(stderr,
-                    "Usage: %s [--multi] [--pin] [--content] [--select] [--footer] "
+                    "Usage: %s [--multi] [--pin] [--content] [--select] [--cell-layout] [--footer] "
                     "[--native FONT_PATH]\n",
                     argv[0]);
             return EXIT_FAILURE;
         }
+    }
+    if (cell_layout && (custom_content || checked_workflow)) {
+        fputs("--cell-layout uses the same cell as --content and --select\n", stderr);
+        return EXIT_FAILURE;
     }
     if ((cui_bridge_notification_value_payloads_v1() & notification_mask) != notification_mask)
         return EXIT_FAILURE;
@@ -570,6 +601,7 @@ int main(int argc, char **argv) {
                   .custom_content = custom_content || checked_workflow,
                   .checked_workflow = checked_workflow,
                   .live_footer = live_footer,
+                  .cell_layout = cell_layout,
                   .saved_workflow = "Unread"};
     if (view.app) {
         if ((result = build_inbox(&view)) == CUI_BRIDGE_OK)

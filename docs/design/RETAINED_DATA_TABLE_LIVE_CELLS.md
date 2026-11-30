@@ -33,7 +33,8 @@ Children keep the existing bridge queue and timing. An action on a child
 does not change the table selection or produce a cell action. The GridCell
 keeps its matrix name and position. Extend the existing live address query
 through the composed Row while the node is alive. Copied Button addresses
-survive node destruction. Removing a Row removes its descendants, and
+survive node destruction once polled. Unread notices follow the existing
+removal policy. Removing a Row removes its descendants, and
 missing source rows or columns suspend their nodes until they return.
 
 Extending the passive factory in place would change existing event and

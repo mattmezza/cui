@@ -342,6 +342,7 @@ add_test(NAME bridge_data_table_pinned_columns_example COMMAND bridge_data_table
 add_test(NAME bridge_data_table_content_example COMMAND bridge_data_table_interactions_example --content)
 add_test(NAME bridge_data_table_select_example COMMAND bridge_data_table_interactions_example --select)
 add_test(NAME bridge_data_table_live_footer_example COMMAND bridge_data_table_interactions_example --footer)
+add_test(NAME bridge_data_table_live_cell_example COMMAND bridge_data_table_interactions_example --cell-layout)
 add_test(NAME bridge_python
  COMMAND ${CMAKE_COMMAND} -E env
   PYTHONPATH=${CUI_BRIDGE_ROOT}/bindings/python

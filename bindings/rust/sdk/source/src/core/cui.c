@@ -62,7 +62,7 @@ typedef struct {
     bool hover_hitbox;
     size_t prepaint;
     bool clip, layout_only, inert, scrollbar_hidden;
-    bool semantic_clip_root, within_semantic_clip;
+    bool semantic_clip_root, semantic_clip_ancestors, within_semantic_clip;
     int16_t layer;
     float opacity;
     uint32_t paint_root;
@@ -2653,13 +2653,15 @@ float cui_core_prior_scroll_x(const cui_context *ui, cui_id id, float fallback) 
     const cui_core_scroll_x *scroll = cui_core_scroll_x_find(ui, id);
     return scroll && scroll->plan.submitted == fallback ? scroll->applied : fallback;
 }
-void cui_core_clip_semantic_descendants(cui_context *ui, cui_id id) {
+void cui_core_clip_semantic_descendants(cui_context *ui, cui_id id, bool ancestor_clips) {
     if (!cui_core_mutation(ui) || !cui_frame_is_submitting(ui) || !ui->depth ||
         ui->overflow_depth || !ui->opened[ui->depth - 1] || !id)
         return;
     cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
-    if (node->id == id && node->clip)
+    if (node->id == id && node->clip) {
         node->semantic_clip_root = true;
+        node->semantic_clip_ancestors = ancestor_clips;
+    }
 }
 
 void cui_core_project_scroll_x(cui_context *ui, cui_id id, cui_scroll_x_projection plan) {
@@ -5168,7 +5170,8 @@ cui_core_commands_done:
                     area = cui_core_rect_intersection(
                         area, (cui_rect){clip.x, clip.y, clip.width, clip.height});
                 }
-                if (current->semantic_clip_root && !current->within_semantic_clip)
+                if (current->semantic_clip_root && !current->semantic_clip_ancestors &&
+                    !current->within_semantic_clip)
                     break;
             }
             if (!(area.w > 0 && area.h > 0))

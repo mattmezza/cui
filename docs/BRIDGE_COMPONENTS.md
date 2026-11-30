@@ -1956,6 +1956,68 @@ cmake --build build --target bridge_data_table_interactions_example
 With the SDL backend enabled, add `--native /path/to/font.ttf` to try the
 same inbox in a window. The keyed Select factory is a retained C API.
 
+### Compose controls in a keyed DataTable cell
+
+Bind the keyed rows first. Create a live Row at the stable row key and
+zero-based source column. Add controls with the ordinary retained builders.
+
+```c
+#include "cui/cui_bridge.h"
+
+cui_bridge_status add_incident_actions(cui_bridge_app *app, cui_bridge_node inbox,
+                                       uint32_t incident_key) {
+    cui_bridge_node actions, open, watch;
+    cui_bridge_status status = cui_bridge_data_table_cell_live_content_create_v1(
+        app, inbox, incident_key, 1, "Incident actions", &actions);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if ((status = cui_bridge_set_gap(app, actions, 8)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_BUTTON, "open", &open)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, open, "Open")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, open, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_node_create(app, actions, CUI_BRIDGE_CHECKBOX, "watch", &watch)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, watch, "Watch")) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_design_size(app, watch, CUI_BRIDGE_SIZE_XS)) != CUI_BRIDGE_OK)
+        cui_bridge_node_remove(app, actions);
+    return status;
+}
+```
+
+The Row shares the 64-slot budget and one-slot-per-address rule with passive
+and dedicated content. It accepts the same children as a live static Table
+cell. Use the dedicated Select factory when a keyed cell needs a popup.
+The matrix label stays available to assistive technology and is displayed
+when the Row is empty.
+
+The children retain their handles and values through sorting, column
+reordering and temporary omission. The Row is suspended while its address is
+hidden or the table is loading. Completed layout removes fully clipped
+children from focus and accessibility order. A child action leaves table
+selection alone.
+
+After each step, poll ordinary child notifications. Opt in to
+`CUI_BRIDGE_VALUE_DATA_TABLE_CELL_BUTTON_V1` to receive the copied row key,
+one-based source column and input evidence with the Open activation. For other
+children, use `cui_bridge_data_table_cell_control_address_v1` on the live
+event handle to get the table, row key and zero-based source column. Drain
+events before removing their source if you need to handle them.
+
+Run the included [C inbox](../bindings/bridge/examples/data_table_interactions.c)
+with the cell layout enabled. The automated test exercises both child actions
+and the table's sort and row headings.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_data_table_interactions_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_data_table_live_cell_example$'
+```
+
+With the SDL backend enabled, run
+`./build/bridge_data_table_interactions_example --cell-layout --native /path/to/font.ttf`
+to try it in a window.
+
 ### Keep a summary visible below retained DataTable rows
 
 Use the [C summary region](TABLE.md#add-a-fixed-datatable-summary) for a

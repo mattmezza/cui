@@ -1663,6 +1663,11 @@ For live footer controls in retained C, use
 `cui_bridge_data_table_footer_live_content_create_v1` after binding. The Row
 shares the summary address and slot budget. Children use ordinary events and
 are disabled during load. See `docs/TABLE.md#keep-datatable-actions-in-the-footer`.
+Use `cui_bridge_data_table_cell_live_content_create_v1` to compose ordinary
+controls in a keyed retained body cell. Child events stay independent.
+Resolve a descendant's address while its handle is live. Use the dedicated
+Select factory for popup choices. See
+`docs/BRIDGE_COMPONENTS.md#compose-controls-in-a-keyed-datatable-cell`.
 For passive retained DataTable content in C, use
 `cui_bridge_data_table_content_create_v1` after binding. A nonzero row key
 addresses a body cell and zero addresses a column heading. The zero-based

@@ -1067,8 +1067,18 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_input_create_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_select_create_v1(
     cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
     const char *key_utf8, cui_bridge_node *out_select);
-/* Resolve a live keyed Button, Checkbox, Switch, Toggle, Input or Select to its
- * original table, row key and zero-based source column, including while suspended.
+/* Create a live retained Row in an existing keyed body cell. It shares the
+ * address and capacity limits with the passive slot and dedicated controls.
+ * The Row accepts the same children as a live static Table cell. Children
+ * use ordinary focus and events. The slot is omitted when the cell is fully
+ * hidden or unavailable. Completely clipped descendants leave the completed
+ * semantic snapshot. Empty content restores the matrix label. The output is
+ * unchanged on failure. Call on the owner thread between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_live_content_create_v1(
+    cui_bridge_app *, cui_bridge_node table, uint32_t row_key, uint32_t source_column,
+    const char *key_utf8, cui_bridge_node *out_slot);
+/* Resolve a dedicated keyed control, a live cell Row or any of its descendants
+ * to its table, row key and zero-based source column, including while suspended.
  * All three outputs are required and stay unchanged on failure. Call on the
  * owner thread between steps. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_data_table_cell_control_address_v1(

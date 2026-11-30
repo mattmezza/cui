@@ -11794,6 +11794,16 @@
           "scope": "Opt-in C Grid has grouped and leaf header rows, model-relative body positions offset by headers, numbered row-header columns and a full-width pinned summary. Headless native and WASM checks cover structure and preserve the legacy presentation."
         },
         {
+          "name": "retained live composition in keyed body cells",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_data_table_row_headers.c",
+            "bindings/bridge/examples/data_table_interactions.c",
+            "docs/BRIDGE_COMPONENTS.md"
+          ],
+          "scope": "A retained C Row composes ordinary controls in one keyed body cell. Child state and address survive keyed data changes and column reorder. Headless checks cover axis clipping, independent input and copied Button evidence. Nested popup authoring and physical assistive technology checks remain open."
+        },
+        {
           "name": "retained live summary footer",
           "status": "tested",
           "evidence": [

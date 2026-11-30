@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C DataTable can compose several live controls in one keyed body
+  cell. The inbox example adds independent Open and Watch actions while
+  preserving table selection and stable row identity.
+
 - Retained C DataTable can mount live controls in its pinned summary footer.
   The inbox example keeps Archive selected visible while the body scrolls.
 

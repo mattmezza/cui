@@ -1067,6 +1067,11 @@ to set alignment, Bubble appearance and body width. Children keep their own
 events. MessageScroller accepts Message and legacy Item rows up to 64 combined.
 Language builders expose text content. See the runnable conversation in
 `docs/MESSAGE.md#compose-a-conversation-in-retained-c`.
+For history insertion and removal, call
+`cui_bridge_message_scroller_enable_anchor_edits_v1` before first submission.
+Retained C can then insert before a live row, remove normally and navigate by
+handle. Use immediate C for range splice. See
+`docs/MESSAGE.md#preserve-the-readers-position-when-editing-history`.
 
 For grapheme-safe one-line Attachment labels, use `cui_attachment_with_metadata`
 or `cui_attachment_events_with_metadata` in immediate C. Zero typography options

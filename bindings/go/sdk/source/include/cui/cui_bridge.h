@@ -2995,6 +2995,24 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_slot_create_v1(cui_bridge_ap
                                                                    const char *key_utf8,
                                                                    cui_bridge_node *out_slot);
 
+/* Opt in before first submission. After enabling, ordinary append and removal
+ * preserve the first visible surviving row and its offset, within viewport
+ * limits. Removing the anchor selects the next row or the preceding last row.
+ * A tail-following reader keeps following. Repeated enable calls are safe. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_message_scroller_enable_anchor_edits_v1(cui_bridge_app *, cui_bridge_node scroller);
+/* Anchor mode only. The reference must be a direct live row of the scroller.
+ * New rows may be Message or Item, within the shared 64-row capacity. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_insert_row_v1(
+    cui_bridge_app *, cui_bridge_node scroller, cui_bridge_node before, cui_bridge_kind kind,
+    const char *key_utf8, cui_bridge_node *out_row);
+/* Anchor mode only. Scroll to the direct row, or pass a zero handle to follow
+ * the latest messages. Works before the first step after enabling. Calls
+ * do not dispatch. The next frame retains normal scroll Change delivery. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_scroll_to_v1(cui_bridge_app *,
+                                                                          cui_bridge_node scroller,
+                                                                          cui_bridge_node row);
+
 /* A Command width of -1 fills its parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);

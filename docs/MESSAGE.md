@@ -99,16 +99,14 @@ uses `cui_bridge_set_visual_size` for its total width. A scroller supplies its
 inner row width to every Message.
 
 The scroller accepts legacy text Item rows and rich Message rows in the same
-64-row tree. It retains its existing scroll Change event and tail-following
-behavior on append. Exact anchor preservation for arbitrary retained row edits
-is open. Use the immediate C scroller's range operations when that guarantee is
-required. The Python, JavaScript, TypeScript, Go and Rust builders expose their
-existing text-based Message and MessageScroller APIs.
+64-row tree. It retains its existing scroll Change event and follows the end on
+append while the reader is at the end. Python, JavaScript, TypeScript, Go and
+Rust expose their text-based Message and MessageScroller APIs.
 
 The [conversation example](../bindings/bridge/examples/message_conversation.c)
-combines a legacy history row, an incoming message with an avatar and attachment,
-and an outgoing reply that updates after approval. Run its deterministic
-headless interaction from your checkout:
+combines history loading, an incoming message with an avatar and attachment,
+and an outgoing reply that updates after approval. From your checkout, run the
+deterministic headless example with these commands.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -119,3 +117,36 @@ cmake --build build --target bridge_message_conversation_example
 For a native window, configure with `-DCUI_REQUIRE_NATIVE=ON` and run
 `./build/bridge_message_conversation_example --native /path/to/font.ttf`.
 [Native prerequisites](NATIVE_APP_STARTER.md#prerequisites)
+
+## Preserve the reader's position when editing history
+
+Enable anchor edits before the first submission of a retained scroller. Use
+`cui_bridge_message_scroller_insert_row_v1` to insert before a live direct row.
+Pass the earliest row when loading older history. Ordinary node creation appends
+and ordinary removal erases the row with its descendants. In anchor mode these
+operations can be combined between steps, including removal and insertion with
+no net change in count.
+
+```c
+check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
+/* first and unread are direct children of history. */
+check(cui_bridge_message_scroller_scroll_to_v1(app, history, unread));
+/* In a later Load earlier action, with history and first still alive. */
+cui_bridge_node older;
+check(cui_bridge_message_scroller_insert_row_v1(
+    app, history, first, CUI_BRIDGE_ITEM, "history-42", &older));
+check(cui_bridge_set_text(app, older, "The release checklist is ready."));
+```
+
+While reading history, the first visible row keeps its intra-row offset within
+the scroll limits. If you remove that row, the row at the same index takes its
+place, or the preceding row at the end. Rows begin with estimated heights and
+refine them when measured. To return to the live end, call
+`cui_bridge_message_scroller_scroll_to_v1` with `(cui_bridge_node){0}`. Navigation
+can set an initial position before the first frame. Calls run between steps and
+the ordinary queued Change reports the final scroll offset after submission.
+
+Without opt-in, row count decreases reset the view to follow the tail as before.
+Moving an existing row or applying a retained range splice are open. Use the
+immediate C scroller for range operations and explicit remeasurement. The
+anchor mode is exposed in retained C.

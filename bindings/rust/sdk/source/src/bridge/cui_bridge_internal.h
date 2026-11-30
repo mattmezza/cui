@@ -187,7 +187,7 @@ typedef struct {
     cui_input_group_state input_group_state;
     cui_bridge_message_style_v1 *message_style;
     cui_message_scroller_state *message_scroller;
-    uint32_t message_count;
+    bool message_anchor_edits;
     cui_carousel_state *carousel_state;
     cui_carousel_geometry *carousel_geometry;
     cui_carousel_fit *carousel_fit;

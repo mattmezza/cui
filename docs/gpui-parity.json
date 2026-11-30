@@ -2875,7 +2875,7 @@
         "headless": "tested_partial"
       },
       "limitations": [
-        "Immediate C composes custom content through callbacks. Retained C supports up to 64 mixed Message and legacy Item rows. Exact anchor preservation for arbitrary retained row edits, richer language builders and more jump-button styling remain open."
+        "Immediate C composes custom content through callbacks. Retained C supports up to 64 mixed Message and legacy Item rows, including opt-in anchor preservation on insertion and removal. Retained range splice, moving existing rows, richer language builders and more jump-button styling remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2888,7 +2888,17 @@
             "bindings/bridge/examples/message_conversation.c",
             "docs/MESSAGE.md"
           ],
-          "scope": "Headless C covers mixed row capacity, rendering and activation of child actions. Retained splicing and language wrappers remain open."
+          "scope": "Headless C covers mixed row capacity, rendering and activation of child actions. Retained range splice and language wrappers remain open."
+        },
+        {
+          "name": "opt-in retained C history insertion, row removal and navigation with stable anchors",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_message.c",
+            "bindings/bridge/examples/message_conversation.c",
+            "docs/MESSAGE.md"
+          ],
+          "scope": "Headless C covers measured viewport position and stable keys, deletion fallback, staged insertion, focus, capacity and legacy behavior. Immediate C provides multi-row splice."
         },
         {
           "name": "measured variable-height virtualization and 10000-row coverage",

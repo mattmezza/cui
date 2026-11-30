@@ -436,11 +436,13 @@ API: `cui_message`, `cui_bridge_message_slot_create_v1`, `cui_bridge_message_set
 
 **Interaction:** Row render callbacks compose visible messages; optional cui_message_scroller_handler observes final double offsets and following-tail policy, offset before tail, after legacy composition.
 
-**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, add legacy Item or rich Message rows directly, up to 64 combined.
+**Usage:** Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert before a row, preserve the reader position on removal and jump to a row by handle.
 
 API: `cui_message_scroller_create`, `cui_message_scroller_destroy`, `cui_message_scroller`, `cui_base_message_scroller_events`, `cui_message_scroller_events`. [Public header](../include/cui/cui_message.h); [guide](MESSAGE.md).
 
 Additional event includes: `cui/cui_message_events.h`; [observer guide](MESSAGE_EVENTS.md).
+
+Retained history edits use `cui_bridge_message_scroller_enable_anchor_edits_v1`, `cui_bridge_message_scroller_insert_row_v1` and `cui_bridge_message_scroller_scroll_to_v1`. [Anchor guide](MESSAGE.md#preserve-the-readers-position-when-editing-history)
 
 ## Notification
 

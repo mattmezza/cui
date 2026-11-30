@@ -30,9 +30,13 @@ static cui_bridge_node slot(cui_bridge_app *app, cui_bridge_node message, uint32
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node review, reply;
-    bool reviewed;
+    cui_bridge_node history, first, load, review, reply;
+    bool loaded, reviewed;
 } conversation;
+
+static bool same_node(cui_bridge_node left, cui_bridge_node right) {
+    return left.slot == right.slot && left.generation == right.generation;
+}
 
 static cui_bridge_status update(void *user) {
     conversation *view = user;
@@ -42,13 +46,33 @@ static cui_bridge_status update(void *user) {
     uint32_t required;
     while ((status = cui_bridge_poll_event_ex(view->app, &event, text, sizeof text, &required)) ==
            CUI_BRIDGE_OK) {
-        if (event.type == CUI_BRIDGE_EVENT_CLICK && event.node.slot == view->review.slot &&
-            event.node.generation == view->review.generation) {
+        if (event.type != CUI_BRIDGE_EVENT_CLICK)
+            continue;
+        if (same_node(event.node, view->review)) {
             view->reviewed = true;
             check(cui_bridge_set_text(view->app, view->reply, "The release notes are approved."));
         }
+        if (same_node(event.node, view->load) && !view->loaded) {
+            cui_bridge_node older;
+            check(cui_bridge_message_scroller_insert_row_v1(view->app, view->history, view->first,
+                                                            CUI_BRIDGE_ITEM, "older", &older));
+            check(cui_bridge_set_text(view->app, older, "The release checklist is ready."));
+            check(cui_bridge_set_text(view->app, view->load, "Earlier history loaded"));
+            check(cui_bridge_set_disabled(view->app, view->load, 1));
+            view->loaded = true;
+        }
     }
     return status == CUI_BRIDGE_EMPTY ? CUI_BRIDGE_OK : status;
+}
+
+static void press(conversation *view, cui_bridge_node button) {
+    cui_bridge_rect bounds;
+    check(cui_bridge_node_bounds(view->app, button, &bounds));
+    const float x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    check(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_DOWN, x, y));
+    check(cui_bridge_queue_pointer(view->app, CUI_BRIDGE_POINTER_UP, x, y));
+    check(cui_bridge_step(view->app, .016f));
+    check(update(view));
 }
 
 int main(int argc, char **argv) {
@@ -73,9 +97,16 @@ int main(int argc, char **argv) {
     check(status);
 
     const cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node load =
+        child(app, root, CUI_BRIDGE_BUTTON, "load", "Load earlier history");
     const cui_bridge_node history = child(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
-    check(cui_bridge_set_visual_size(app, history, 504, 450));
-    child(app, history, CUI_BRIDGE_ITEM, "previous", "Release review started");
+    check(cui_bridge_set_visual_size(app, history, 504, 420));
+    check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
+    const cui_bridge_node first =
+        child(app, history, CUI_BRIDGE_ITEM, "first", "The release candidate is ready.");
+    child(app, history, CUI_BRIDGE_ITEM, "second", "The Linux smoke tests passed.");
+    child(app, history, CUI_BRIDGE_ITEM, "third", "The changelog is up to date.");
+    child(app, history, CUI_BRIDGE_ITEM, "previous", "Release review started.");
     const cui_bridge_node draft =
         child(app, history, CUI_BRIDGE_MESSAGE, "draft", "Draft release notes");
     const cui_bridge_message_style_v1 incoming = {
@@ -99,6 +130,9 @@ int main(int argc, char **argv) {
     const cui_bridge_node footer = slot(app, draft, CUI_BRIDGE_MESSAGE_FOOTER_V1, "actions");
     conversation view = {
         .app = app,
+        .history = history,
+        .first = first,
+        .load = load,
         .review = child(app, footer, CUI_BRIDGE_BUTTON, "approve", "Approve"),
         .reply = child(app, history, CUI_BRIDGE_MESSAGE, "reply", "I’ll review it now."),
     };
@@ -115,14 +149,10 @@ int main(int argc, char **argv) {
     } else {
         check(cui_bridge_step(app, .016f));
         check(cui_bridge_step(app, .016f));
-        cui_bridge_rect button;
-        check(cui_bridge_node_bounds(app, view.review, &button));
-        const float x = button.x + button.width / 2, y = button.y + button.height / 2;
-        check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_DOWN, x, y));
-        check(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, x, y));
+        press(&view, load);
         check(cui_bridge_step(app, .016f));
-        check(update(&view));
-        status = view.reviewed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+        press(&view, view.review);
+        status = view.loaded && view.reviewed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

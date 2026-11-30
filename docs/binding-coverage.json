@@ -373,7 +373,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The language builders expose text Item rows. Retained C accepts rich Message rows alongside Item rows within its fixed capacity. Immediate C provides splice, anchor and exact aggregate scroll observer APIs."
+        "The language builders expose text Item rows with legacy count-based reconciliation. Retained C accepts rich Message rows and opt-in anchor-preserving insertion, removal and row navigation. Immediate C also provides range splice and exact aggregate scroll observers."
       ]
     },
     {

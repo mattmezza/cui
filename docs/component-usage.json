@@ -775,7 +775,10 @@
         "cui_base_message_scroller_events",
         "cui_message_scroller_events",
         "cui_message_scroller_part_id",
-        "cui_message_scroller_row_id"
+        "cui_message_scroller_row_id",
+        "cui_bridge_message_scroller_enable_anchor_edits_v1",
+        "cui_bridge_message_scroller_insert_row_v1",
+        "cui_bridge_message_scroller_scroll_to_v1"
       ],
       "state_types": [
         "cui_message_scroller_state",
@@ -783,7 +786,7 @@
       ],
       "state_ownership": "Caller retains allocated cui_message_scroller_state and message data; destroy model after use.",
       "interaction": "Row render callbacks compose visible messages; optional cui_message_scroller_handler observes final double offsets and following-tail policy, offset before tail, after legacy composition.",
-      "usage": "Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, add legacy Item or rich Message rows directly, up to 64 combined.",
+      "usage": "Retain state and records through frame completion. Use cui_message_scroller_events for aggregate applied notifications. In retained C, enable anchor edits before first submission to insert before a row, preserve the reader position on removal and jump to a row by handle.",
       "docs": [
         "docs/MESSAGE.md",
         "docs/AVATAR_MESSAGE_EXAMPLES.md",

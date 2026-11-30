@@ -1,7 +1,16 @@
 /* SPDX-License-Identifier: MIT */
-#define CUI_BRIDGE_BUILD 1
-#include "../../src/bridge/cui_bridge.c"
+#include "cui/cui.h"
 #include <assert.h>
+
+static cui_draw_list submitted;
+static cui_draw_list capture_frame(cui_context *ui) {
+    submitted = cui_end_frame(ui);
+    return submitted;
+}
+#define CUI_BRIDGE_BUILD 1
+#define cui_end_frame capture_frame
+#include "../../src/bridge/cui_bridge.c"
+#undef cui_end_frame
 
 typedef struct {
     cui_bridge_app *app;
@@ -383,16 +392,187 @@ static void grouped_user_events_and_layout(void) {
     cui_bridge_destroy(p.app);
 }
 
+static const cui_draw_command *painted_text(const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < submitted.count; i++) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        if (draw->type == CUI_DRAW_TEXT && draw->text.length == length &&
+            !memcmp(draw->text.data, text, length))
+            return draw;
+    }
+    return NULL;
+}
+
+static bool paint_clipped_to(const cui_draw_command *text, cui_bridge_rect bounds) {
+    size_t depth = 0, clip_depth = 0;
+    for (size_t i = 0; i < submitted.count; i++) {
+        const cui_draw_command *draw = &submitted.commands[i];
+        if (draw == text)
+            return clip_depth != 0;
+        if (draw->type == CUI_DRAW_CLIP_PUSH) {
+            depth++;
+            cui_rect rect = draw->bounds;
+            if (rect.x == bounds.x && rect.y == bounds.y && rect.w == bounds.width &&
+                rect.h == bounds.height)
+                clip_depth = depth;
+        } else if (draw->type == CUI_DRAW_CLIP_POP) {
+            if (depth == clip_depth)
+                clip_depth = 0;
+            depth--;
+        }
+    }
+    return false;
+}
+
+static void flat_item_content_preserves_legacy_click(void) {
+    palette p = create(8);
+    cui_bridge_node content, label;
+    assert(cui_bridge_command_item_content_create_v1(p.app, p.first, 0, "flat result", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, content, CUI_BRIDGE_LABEL, "flat label", &label) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, label, "Open file") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text("Open file") && !painted_text("Open"));
+    click_item(&p, p.first);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 click = next(&p, 0, "");
+    assert(click.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+           click.legacy.type == CUI_BRIDGE_EVENT_CLICK && same(click.node, p.first));
+    empty(&p);
+    assert(cui_bridge_node_remove(p.app, p.command) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, label, "Removed") == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(p.app);
+}
+
+static void custom_item_content(void) {
+    palette p = create(16);
+    cui_bridge_node group = command_group(&p, "Report exports");
+    cui_bridge_node item = action(&p, group, "Export report");
+    assert(cui_bridge_set_detail_text(p.app, item, "spreadsheet") == CUI_BRIDGE_OK);
+    cui_bridge_node content, column, label, badge, out;
+    assert(cui_bridge_command_item_content_create_v1(p.app, group, 0, "bad group", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_command_item_content_create_v1(p.app, item, NAN, "bad height", &out) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_content_create_v1(p.app, item, 4097, "too tall", &out) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_command_item_content_create_v1(p.app, item, 42, "report content", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_command_item_content_create_v1(p.app, item, 0, "second slot", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(p.app, content, CUI_BRIDGE_COLUMN, "report labels", &column) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, column, CUI_BRIDGE_BUTTON, "not passive", &out) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(p.app, column, CUI_BRIDGE_LABEL, "subtitle", &label) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, label, "Local download") == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(p.app, content, CUI_BRIDGE_BADGE, "report format", &badge) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, badge, "CSV") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_gap(p.app, content, 10) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(p.app, p.command, -1, 250) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    cui_bridge_rect row, inside, decoration;
+    assert(cui_bridge_command_item_bounds(p.app, p.command, item, &row) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, content, &inside) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, badge, &decoration) == CUI_BRIDGE_OK);
+    assert(row.height == 54 && inside.height == 42 && inside.width < row.width);
+    assert(fabsf(inside.y + inside.height * .5f - row.y - row.height * .5f) < .01f);
+    assert(fabsf(decoration.y + decoration.height * .5f - row.y - row.height * .5f) < .01f);
+    assert(paint_clipped_to(painted_text("CSV"), inside));
+    assert(paint_clipped_to(painted_text("Local download"), inside));
+    assert(!painted_text("Export report"));
+
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(p.app->ui, &count);
+    cui_id row_id = bridge_node(p.app, item)->id;
+    size_t options = 0;
+    for (size_t i = 0; i < count; i++) {
+        assert(nodes[i].id != bridge_node(p.app, badge)->id &&
+               nodes[i].id != bridge_node(p.app, label)->id);
+        if (nodes[i].role == CUI_ROLE_OPTION && nodes[i].id == row_id) {
+            assert(nodes[i].name.length == strlen("Export report"));
+            assert(!memcmp(nodes[i].name.data, "Export report", nodes[i].name.length));
+            assert(nodes[i].tab_stop_disabled);
+            options++;
+        }
+    }
+    assert(options == 1);
+    assert(cui_accessibility_action_supported(p.app->ui, row_id, CUI_ACCESSIBILITY_ACTIVATE));
+
+    float x = decoration.x + decoration.width * .5f, y = decoration.y + decoration.height * .5f;
+    assert(cui_bridge_queue_pointer(p.app, CUI_BRIDGE_POINTER_DOWN, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(p.app, CUI_BRIDGE_POINTER_UP, x, y) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_SELECTION_V1, p.command,
+            item, CUI_BRIDGE_ACTIVATION_SOURCE_UNKNOWN_V1, UINT32_MAX);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, item,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(&p);
+    const cui_draw_command *highlight = painted_text("Local download");
+    assert(highlight &&
+           !memcmp(&highlight->color, &p.app->theme.accent_foreground, sizeof highlight->color));
+
+    key(&p, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, item,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 0);
+    assert(cui_queue_accessibility_action(p.app->ui, row_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    payload(next(&p, CUI_BRIDGE_VALUE_COMMAND_V1, ""), CUI_BRIDGE_COMMAND_ACTIVATE_V1, item,
+            p.command, CUI_BRIDGE_ACTIVATION_SOURCE_ACCESSIBILITY_V1, 0);
+    empty(&p);
+
+    assert(cui_bridge_set_disabled(p.app, group, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(!cui_accessibility_action_supported(p.app->ui, row_id, CUI_ACCESSIBILITY_ACTIVATE));
+    highlight = painted_text("Local download");
+    assert(highlight && !memcmp(&highlight->color, &p.app->theme.muted, sizeof highlight->color));
+    click_item(&p, item);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    empty(&p);
+    assert(cui_bridge_set_disabled(p.app, group, 0) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_set_text(p.app, p.command, "Local download") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(!painted_text("CSV"));
+    assert(cui_bridge_node_bounds(p.app, content, &inside) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_set_text(p.app, p.command, "spreadsheet") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text("Local download"));
+    assert(cui_bridge_command_item_bounds(p.app, p.command, item, &row) == CUI_BRIDGE_OK);
+    p.app->width = 300;
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, content, &inside) == CUI_BRIDGE_OK);
+    assert(inside.width < row.width - 200 && inside.width > 220);
+
+    assert(cui_bridge_node_remove(p.app, content) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, badge, &decoration) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(painted_text("Export report") && !painted_text("CSV"));
+    assert(cui_bridge_command_item_bounds(p.app, p.command, item, &row) == CUI_BRIDGE_OK);
+    assert(row.height == 32);
+    assert(cui_bridge_command_item_content_create_v1(p.app, item, 0, "report content", &content) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(p.app, group) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, content, &inside) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(p.app);
+}
+
 static void grouped_capacity(void) {
     palette p = create(8);
     cui_bridge_node group = command_group(&p, "Tools");
     cui_bridge_node footer;
     assert(cui_bridge_command_slot_create_v1(p.app, p.command, CUI_BRIDGE_COMMAND_FOOTER_V1,
                                              "Capacity footer", &footer) == CUI_BRIDGE_OK);
+    cui_bridge_node last = {0};
+    char last_label[32];
     for (size_t i = 0; i < BRIDGE_GROUP_MAX_ITEMS - 3; i++) {
-        char label[32];
-        snprintf(label, sizeof label, "Tool %zu", i);
-        (void)action(&p, group, label);
+        snprintf(last_label, sizeof last_label, "Tool %zu", i);
+        last = action(&p, group, last_label);
     }
     cui_bridge_node out = {12, 3};
     assert(cui_bridge_node_create(p.app, p.command, CUI_BRIDGE_ITEM, "Too many", &out) ==
@@ -402,8 +582,21 @@ static void grouped_capacity(void) {
     assert(cui_bridge_command_group_create_v1(p.app, p.command, "Too many headings", &out) ==
            CUI_BRIDGE_CAPACITY);
     assert(same(out, (cui_bridge_node){12, 3}));
+    assert(cui_bridge_command_item_content_create_v1(p.app, last, 0, "Capacity content", &out) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_node label;
+    assert(cui_bridge_node_create(p.app, out, CUI_BRIDGE_LABEL, "Last presentation", &label) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(p.app, label, "Final row") == CUI_BRIDGE_OK);
     assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
     assert(bridge_node(p.app, p.command)->command_state.row_count == BRIDGE_GROUP_MAX_ITEMS);
+    cui_bridge_rect content;
+    assert(cui_bridge_node_bounds(p.app, out, &content) == CUI_BRIDGE_INVALID_STATE);
+    assert(!painted_text("Final row"));
+    assert(cui_bridge_set_text(p.app, p.command, last_label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(p.app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(p.app, out, &content) == CUI_BRIDGE_OK && content.height == 20);
+    assert(painted_text("Final row"));
     cui_bridge_destroy(p.app);
 }
 
@@ -736,6 +929,8 @@ int main(void) {
     full_queue_and_stale_origin();
     two_palettes_keep_independent_layout_and_events();
     grouped_user_events_and_layout();
+    flat_item_content_preserves_legacy_click();
+    custom_item_content();
     grouped_capacity();
     slots_loading_and_input();
     cancel_order_and_compatibility();

@@ -677,6 +677,15 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_command_slot_create_v1(cui_bridge_ap
                                                                    uint32_t role,
                                                                    const char *key_utf8,
                                                                    cui_bridge_node *out_slot);
+/* Attach one passive Row to a direct or grouped Command action Item.
+ * The Item's text and detail still determine the option name and filtering.
+ * Content height is 0 for the default or up to 4096 logical pixels, before
+ * standard result padding. Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon
+ * and Image may be added below the slot. Remove the slot to restore default
+ * painting. Owner thread, between steps. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_command_item_content_create_v1(
+    cui_bridge_app *, cui_bridge_node item, float content_height, const char *key_utf8,
+    cui_bridge_node *out_content);
 /* Set busy state and the loading indicator between steps. Suppress the empty
  * message or slot while busy. Existing results remain usable. Queues no event. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_command_set_loading_v1(cui_bridge_app *,

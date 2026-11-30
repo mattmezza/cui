@@ -192,8 +192,9 @@ continue to support flat actions and typed records.
 
 The [workspace example](../bindings/bridge/examples/command_workspace.c)
 opens a command palette from a Reports workspace, filters a grouped action,
-and displays the last action after confirmation. It also has a custom empty
-state and a Clear search button. Run the default headless mode with:
+and displays the last action after confirmation. The export result has a
+subtitle and a format badge. The palette also has a custom empty state and
+a Clear search button. Run the default headless mode with:
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -237,7 +238,43 @@ Create one Column per role. Remove a Column to restore the default for that
 role. Removing a palette frees all slots and descendants. Slot nodes count
 toward bridge capacity, independently of the 64 action and group slots.
 Python, JavaScript, TypeScript, Go and Rust still use the existing flat
-authoring path. Retained custom result rows remain open.
+authoring path.
+
+## Compose a retained Command result
+
+Keep the action's title on its Item and put the visible layout in a passive
+Row. In the Reports example the result can be found by its title or by
+“spreadsheet”. Clicking any part of the result confirms the same Item.
+
+```c
+cui_bridge_node item, result, title, format;
+require(cui_bridge_node_create(app, reports, CUI_BRIDGE_ITEM, "export", &item));
+require(cui_bridge_set_text(app, item, "Export monthly report"));
+require(cui_bridge_set_detail_text(app, item, "CSV spreadsheet"));
+
+require(cui_bridge_command_item_content_create_v1(app, item, 42, "export-result", &result));
+require(cui_bridge_set_gap(app, result, 16));
+require(cui_bridge_node_create(app, result, CUI_BRIDGE_LABEL, "export-title", &title));
+require(cui_bridge_set_text(app, title, "Export monthly report"));
+require(cui_bridge_node_create(app, result, CUI_BRIDGE_BADGE, "export-format", &format));
+require(cui_bridge_set_text(app, format, "CSV"));
+```
+
+The factory accepts flat and grouped action Items, with one Row per action.
+The height controls the space inside the standard row padding in logical
+pixels. Pass zero for the default, or set a height that fits your children.
+A Column within the Row can hold a subtitle under the visible title. The
+Row centers its children vertically, clips them to the result, and uses the
+result foreground for Labels unless you set a text color.
+
+Use Row, Column, Label, Badge, Avatar, Kbd, Tag, Icon or Image for decorative
+content. Put separate interactive controls in the palette's Header or Footer.
+The Item supplies the accessible name and remains the option for pointer,
+keyboard and accessibility activation. The Row only renders while the
+result is visible. Removing it restores the default label. Removing the
+Item releases the Row and its descendants. These nodes use bridge capacity
+independently of the 64 action and group slots. The five language builders
+still author plain results.
 
 ## Handle Escape in a retained Command dialog
 

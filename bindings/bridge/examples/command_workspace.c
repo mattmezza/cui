@@ -136,6 +136,18 @@ int main(int argc, char **argv) {
     (void)add(view.app, reports, CUI_BRIDGE_ITEM, "Open scheduled reports");
     cui_bridge_node export = add(view.app, reports, CUI_BRIDGE_ITEM, "Export monthly report");
     require(cui_bridge_set_detail_text(view.app, export, "CSV spreadsheet"));
+    cui_bridge_node export_content;
+    require(cui_bridge_command_item_content_create_v1(view.app, export, 42, "Export result",
+                                                      &export_content));
+    require(cui_bridge_set_gap(view.app, export_content, 16));
+    cui_bridge_node labels = add(view.app, export_content, CUI_BRIDGE_COLUMN, "Export labels");
+    cui_bridge_node label = add(view.app, labels, CUI_BRIDGE_LABEL, "Export title");
+    require(cui_bridge_set_text(view.app, label, "Export monthly report"));
+    cui_bridge_node detail = add(view.app, labels, CUI_BRIDGE_COLUMN, "Export detail");
+    require(cui_bridge_set_text_defaults_v1(view.app, detail, 12, 0, 0));
+    (void)add(view.app, detail, CUI_BRIDGE_LABEL, "Download the current month's report");
+    cui_bridge_node format = add(view.app, export_content, CUI_BRIDGE_BADGE, "Export format");
+    require(cui_bridge_set_text(view.app, format, "CSV"));
     require(cui_bridge_command_group_create_v1(view.app, view.command, "Account", &account));
     (void)add(view.app, account, CUI_BRIDGE_ITEM, "Open preferences");
     cui_bridge_node billing = add(view.app, account, CUI_BRIDGE_ITEM, "Manage billing");
@@ -160,7 +172,8 @@ int main(int argc, char **argv) {
         advance(&view);
         cui_bridge_rect row;
         require(cui_bridge_command_item_bounds(view.app, view.command, export, &row));
-        click(&view, row);
+        require(cui_bridge_node_bounds(view.app, format, &button));
+        click(&view, button);
         escape(&view);
         uint32_t open;
         require(cui_bridge_get_open(view.app, view.dialog, &open));
@@ -169,7 +182,8 @@ int main(int argc, char **argv) {
         escape(&view);
         advance(&view);
         require(cui_bridge_get_open(view.app, view.dialog, &open));
-        if (row.width <= 380 || view.activations != 1 || view.cancel_requests != 1 || open)
+        if (row.width <= 380 || row.height <= 42 || view.activations != 1 ||
+            view.cancel_requests != 1 || open)
             status = CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(view.app);

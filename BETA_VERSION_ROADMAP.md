@@ -304,8 +304,10 @@ subsets keep their compatibility checks and documented limitations.
    A retained C regression verifies independent row bounds and pointer
    confirmation for two Command palettes in one view. Working source adds
    [grouped, fill-width Command palettes](docs/COMMAND.md#group-a-retained-c-command-palette)
-   in retained C, with a runnable workspace example. Foreign builders still
-   author flat palettes.
+   in retained C, with a runnable workspace example. Retained results can
+   show a subtitle and a format badge while the Item keeps its accessible
+   name, search matching and typed activation. [Custom results](docs/COMMAND.md#compose-a-retained-command-result)
+   Foreign builders still author flat palettes.
    Retained C and all five language bindings expose typed Tree selection
    and expansion and can opt into typed Tree row invocation. Existing Item
    Click delivery uses the same queue.

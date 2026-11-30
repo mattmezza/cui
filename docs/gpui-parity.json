@@ -10943,7 +10943,13 @@
           "name": "retained Header, Footer and Empty content with a busy state",
           "status": "tested",
           "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md"],
-          "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Retained custom result content and language authoring remain open."
+          "scope": "Retained C mounts ordinary child controls with independent activation and Tab behavior, keeps the search shortcuts on its own input target and exposes loading without hiding existing results. The headless regressions cover capacity, resize, loading, inert controls, removal and legacy events. Language authoring remains open."
+        },
+        {
+          "name": "passive result composition in retained C",
+          "status": "tested",
+          "evidence": ["tests/unit/test_bridge_command_notifications.c", "bindings/bridge/examples/command_workspace.c", "docs/COMMAND.md#compose-a-retained-command-result"],
+          "scope": "Flat and grouped source Items can own a clipped, virtualized Row. Item title and keywords still drive filtering. Headless checks cover decoration paint, row height, resize, stable activation by pointer, keyboard and accessibility, capacity and cleanup. The retained language wrappers continue to author plain result rows."
         },
         {
           "name": "opt-in cancellation requests in retained C",

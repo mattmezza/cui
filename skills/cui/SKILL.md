@@ -683,6 +683,9 @@ In retained C, call `cui_bridge_command_slot_create_v1` for Header, Footer or
 Empty content. Slot controls keep their own events. Set busy state with
 `cui_bridge_command_set_loading_v1` between steps. Existing results stay usable.
 See `docs/COMMAND.md#compose-header-footer-and-empty-content-in-retained-c`.
+Use `cui_bridge_command_item_content_create_v1` to compose a passive retained
+result in C. The Item title and keywords still determine filtering and
+accessibility. See `docs/COMMAND.md#compose-a-retained-command-result`.
 Opt into retained Command cancel requests with
 `cui_bridge_command_set_cancel_requests_v1` and
 `CUI_BRIDGE_COLLECTION_COMMAND_CANCEL_V2` in the wide poll. For a composed

@@ -6,6 +6,8 @@ legacy calls. They edit the same caller-owned selected key. A missing observer
 still permits editing; its user pointer is ignored. No request/rejection API is
 implied. Required pointers and nonzero compound ID are checked before admission;
 invalid arguments return `result.error = CUI_TREE_INVALID` without legacy work.
+`cui_tree_present_events` uses the same observer timing and then runs the
+[passive row composition](TREE.md#compose-a-file-tree-row) with the final state.
 
 ```c
 static void selection_changed(void *user, const cui_tree_selection_change *change) {

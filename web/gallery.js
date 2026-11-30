@@ -958,7 +958,27 @@ cui_table_end(ui); /* Table */`,
  AlertDialog:'cui_alert_dialog(ui, &theme, &alert, title,\n    description, confirm, cancel, options);',
  Sheet:sheetUsage(),
  Popover:'options.anchor = cui_bounds(ui, trigger);\nif (cui_surface_begin(ui, &theme, &popover, title,\n    description, options)) {\n    draw_profile(ui);\n    cui_surface_end(ui);\n}',
- Tree:'cui_tree(ui, id, &theme, model, &state,\n    &selection, options);',
+ Tree:`#include "cui/cui_icon.h"
+#include "cui/cui_tree.h"
+
+static void file_row(cui_context *ui, const cui_theme *theme,
+                     const cui_tree_row_info *row, void *user) {
+    (void)user;
+    const char *icon = row->branch ? (row->expanded ? "folder-open" : "folder")
+                                   : "file-text";
+    cui_id icon_id = row->row_id ^ cui_id_from(ui, "file-icon");
+    cui_icon_named(ui, icon_id, theme, cui_string(icon), (cui_icon_options){
+        .size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
+    cui_text(ui, row->node.label, theme->font_size, row->text_color);
+}
+
+/* Reuse a model and state across frames. Rebuild when the preorder data changes. */
+cui_tree_result draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
+                           cui_tree_model *model, cui_tree_state *state,
+                           cui_id *selected, cui_tree_options options) {
+    return cui_tree_present(ui, id, theme, model, state, selected, options,
+                            (cui_tree_presentation){.content = file_row});
+}`,
  Label:'cui_label_source(ui, &theme, (cui_label_options){\n    .primary = cui_string("Workspace"),\n    .secondary = cui_string("Ready to collaborate"), .has_secondary = true,\n    .highlight = cui_string("workspace"),\n    .semantic_id = cui_id_from(ui, "workspace-label")});',
  Badge:`#include "cui/cui_components.h"
 

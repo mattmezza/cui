@@ -59,6 +59,19 @@ typedef struct {
     cui_id activated;
     cui_tree_error error;
 } cui_tree_result;
+typedef struct {
+    cui_tree_node node;
+    size_t node_index;
+    cui_id row_id;
+    bool branch, expanded, selected, focused, disabled;
+    cui_color text_color;
+} cui_tree_row_info;
+typedef void (*cui_tree_row_content_fn)(cui_context *, const cui_theme *, const cui_tree_row_info *,
+                                        void *user);
+typedef struct {
+    cui_tree_row_content_fn content;
+    void *user;
+} cui_tree_presentation;
 cui_id cui_tree_row_id(cui_id container, cui_id node_key);
 cui_id cui_tree_toggle_id(cui_id container, cui_id node_key);
 /* Applied input observers: see cui_tree_events.h. */
@@ -73,6 +86,15 @@ cui_tree_result cui_base_tree(cui_context *, cui_id, cui_tree_model *, cui_tree_
                               cui_id *selected, cui_tree_options);
 cui_tree_result cui_tree(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                          cui_tree_state *, cui_id *selected, cui_tree_options);
+/* Replaces the visible label with passive content in each submitted row,
+ * including overscan. Tree keeps its label for semantics and typeahead, and
+ * owns indentation, the branch control and all row interactions. NULL content
+ * uses the ordinary label. The callback runs after reduction; row info and
+ * userdata are borrowed during submission. Keep submitted paint data valid
+ * through rendering. Use normal child layout, with no portals or input work. */
+cui_tree_result cui_tree_present(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
+                                 cui_tree_state *, cui_id *selected, cui_tree_options,
+                                 cui_tree_presentation);
 #ifdef __cplusplus
 }
 #endif

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui_icon.h"
 #include "cui/cui_tree_events.h"
 #include <assert.h>
 #include <string.h>
@@ -557,6 +558,122 @@ static void admission(void) {
     assert(!memcmp(&before, &f.state, sizeof before));
     done(&f);
 }
+
+typedef struct {
+    fixture input;
+    cui_tree_row_info rows[5];
+    size_t count;
+} file_tree;
+
+static cui_id file_icon_id(cui_context *ui, cui_id row_id) {
+    return row_id ^ cui_id_from(ui, "test-file-icon");
+}
+
+static void file_row(cui_context *ui, const cui_theme *theme, const cui_tree_row_info *row,
+                     void *user) {
+    file_tree *files = user;
+    fixture *f = &files->input;
+    assert(files->count < 5 && row->node.key == f->nodes[row->node_index].key);
+    assert(row->selected == (f->selected == row->node.key));
+    cui_color color = row->disabled   ? theme->muted
+                      : row->selected ? theme->on_primary
+                                      : theme->text;
+    assert(!memcmp(&row->text_color, &color, sizeof color));
+    files->rows[files->count++] = *row;
+    f->order[f->order_count++] = 'P';
+    assert(cui_icon_named(ui, file_icon_id(ui, row->row_id), theme,
+                          cui_string(row->branch ? "folder-open" : "file-text"),
+                          (cui_icon_options){.size = CUI_ICON_SMALL,
+                                             .custom_color = true,
+                                             .color = row->text_color,
+                                             .accessible_name = cui_string("file decoration")}) ==
+           CUI_ICON_OK);
+    cui_text(ui, row->node.label, theme->font_size, row->text_color);
+    cui_text(ui, cui_string("Additional file information"), theme->font_size, row->text_color);
+}
+
+static cui_tree_event_result file_tree_frame(file_tree *files) {
+    fixture *f = &files->input;
+    files->count = 0;
+    f->order_count = 0;
+    assert(cui_begin_frame(f->ui, 160, 100, .016f));
+    cui_theme theme = cui_theme_light();
+    cui_tree_event_result out =
+        cui_tree_present_events(f->ui, 10, &theme, f->model, &f->state, &f->selected, f->options,
+                                (cui_tree_presentation){.content = file_row, .user = files},
+                                (cui_tree_handler){.on_selection_change = selected,
+                                                   .on_expansion_change = expanded,
+                                                   .on_activate = activated,
+                                                   .user = f});
+    f->draw = cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK && out.result.error == CUI_TREE_OK);
+    return out;
+}
+
+static void decorated_rows(void) {
+    file_tree files = {0};
+    fixture *f = &files.input;
+    init(f, false, false);
+    cui_theme theme = cui_theme_light();
+    cui_tree_presentation painter = {.content = file_row, .user = &files};
+    cui_tree_result invalid =
+        cui_tree_present(f->ui, 10, &theme, f->model, &f->state, &f->selected, f->options, painter);
+    assert(invalid.error == CUI_TREE_INVALID && !files.count);
+    cui_tree_event_result invalid_events =
+        cui_tree_present_events(f->ui, 10, &theme, f->model, &f->state, &f->selected, f->options,
+                                painter, (cui_tree_handler){0});
+    assert(invalid_events.result.error == CUI_TREE_INVALID && !files.count);
+    f->options.width = 120;
+    f->options.height = 64;
+    f->options.overscan = 1;
+    file_tree_frame(&files);
+    assert(files.count == 3 && files.rows[0].branch && files.rows[0].expanded &&
+           files.rows[0].selected && files.rows[0].focused);
+    assert(files.rows[1].node.key == 2 && !files.rows[1].branch && files.rows[2].disabled);
+    cui_id row_id = cui_tree_row_id(10, 2), icon_id = file_icon_id(f->ui, row_id);
+    size_t count;
+    const cui_semantic *sem = cui_semantics(f->ui, &count);
+    bool found_row = false;
+    for (size_t i = 0; i < count; ++i) {
+        assert(sem[i].role != CUI_ROLE_IMAGE && sem[i].id != icon_id);
+        if (sem[i].id == row_id) {
+            found_row = true;
+            assert(sem[i].role == CUI_ROLE_TREEITEM && sem[i].name.length == 5 &&
+                   !memcmp(sem[i].name.data, "Alpha", 5));
+        }
+    }
+    assert(found_row &&
+           !cui_accessibility_action_supported(f->ui, icon_id, CUI_ACCESSIBILITY_FOCUS));
+
+    bool painted_in_lane = false;
+    for (size_t i = 1; i < f->draw.count; ++i) {
+        const cui_draw_command *paint = &f->draw.commands[i], *clip = paint - 1;
+        if (paint->type == CUI_DRAW_IMAGE && paint->bounds.y > 32 &&
+            clip->type == CUI_DRAW_CLIP_PUSH)
+            painted_in_lane |= clip->bounds.x >= 44 && clip->bounds.x + clip->bounds.w <= 120;
+    }
+    cui_rect icon = cui_bounds(f->ui, icon_id);
+    assert(painted_in_lane && icon.w > 0 && icon.x > 40);
+    assert(cui_queue_event(f->ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN,
+                                              .x = icon.x + icon.w / 2,
+                                              .y = icon.y + icon.h / 2}));
+    assert(cui_queue_event(f->ui, (cui_event){.type = CUI_EVENT_POINTER_UP,
+                                              .x = icon.x + icon.w / 2,
+                                              .y = icon.y + icon.h / 2}));
+    cui_tree_event_result out = file_tree_frame(&files);
+    assert(out.selection_count == 1 && out.activation_count == 1 && out.result.activated == 2);
+    assert(f->order_count == 5 && !memcmp(f->order, "SAPPP", 5));
+    assert(files.rows[1].selected && files.rows[1].focused);
+
+    assert(cui_queue_accessibility_action(f->ui, cui_tree_toggle_id(10, 1),
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    out = file_tree_frame(&files);
+    assert(out.expansion_count == 1 && !out.activation_count && files.count == 2);
+    assert(f->order_count == 3 && !memcmp(f->order, "EPP", 3));
+    assert(files.rows[0].branch && !files.rows[0].expanded && files.rows[1].node.key == 5);
+    done(f);
+}
+
 int main(void) {
     localized_typeahead(false);
     localized_typeahead(true);
@@ -574,5 +691,6 @@ int main(void) {
     accessibility(true);
     accessibility_focus_and_invoke_order();
     stable_keys();
+    decorated_rows();
     return 0;
 }

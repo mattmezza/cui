@@ -670,7 +670,7 @@ Its typed events track opening, terminal commits and live HSLA batches.
 
 **Interaction:** cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. All five language bindings can handle both reasons after step with optional typed callbacks.
 
-**Usage:** Retain the query editor and popup; filter application choices using the query and process returned changes.
+**Usage:** Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query.
 
 API: `cui_combobox`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 
@@ -818,7 +818,7 @@ Geometry: `cui/cui_questionnaire_geometry.h`; [metrics, precedence and minimum b
 
 **State:** Caller retains cui_choice_popup, selected cui_id and item array.
 
-**Interaction:** Returns selection change; choice content/render callbacks customize presentation.
+**Interaction:** Returns selection change; choice content/render callbacks customize presentation. UTF-8 typeahead moves option focus without changing selection.
 
 **Usage:** Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.
 
@@ -981,7 +981,7 @@ API: `cui_dock_view_create`, `cui_dock_view_render`, `cui_dock_view_destroy`. [P
 
 **State:** Caller retains cui_list_state, selected cui_id and item array.
 
-**Interaction:** Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction.
+**Interaction:** Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction. UTF-8 typeahead moves the option cursor without changing selection.
 
 **Usage:** Keep item keys stable. In immediate C, submit items and selection and handle activation callbacks synchronously. In retained C, use cui_bridge_list_set_visible_rows_v1 to bound the number of visible rows. The optional per-node scrollbar style leaves selection unchanged. In retained apps, observe the selected Item after step.
 
@@ -997,7 +997,7 @@ Set a [shared size](DESIGN_SIZES.md#retained-c-controls) with `cui_bridge_set_de
 
 **State:** Caller retains menu entries and popup/menu-tree state.
 
-**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.
+**Interaction:** Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. UTF-8 typeahead moves focus within the current menu level. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.
 
 **Usage:** Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.
 
@@ -1182,9 +1182,9 @@ Additional event includes: `cui/cui_toolbar_events.h`.
 
 **Interaction:** cui_tree_result separates selection_changed, expansion_changed and activated key. Immediate C provides synchronous observers for each transition and invocation. Retained C and all five bindings can poll typed net selection and expansion changes and opt into Item invocation records on the shared queue. All five bindings also dispatch typed change and activation handlers on the Tree. Ordinary Change and Item Click delivery remain available.
 
-**Usage:** Rebuild preorder data when it changes; submit visible rows each frame and open the activated application item from the result.
+**Usage:** Rebuild preorder data when it changes. Submit visible rows every frame. Use cui_tree_present for passive icons or other file row content. Tree keeps its node label for semantics and UTF-8 typeahead. Use the activated key to open the application item.
 
-API: `cui_tree_create`, `cui_tree_rebuild`, `cui_tree`, `cui_tree_destroy`. [Public header](../include/cui/cui_tree.h); [guide](TREE.md).
+API includes `cui_tree_create`, `cui_tree_rebuild`, `cui_tree`, `cui_tree_present` and `cui_tree_destroy`. [Public header](../include/cui/cui_tree.h) · [Guide](TREE.md)
 
 Event API includes: `cui/cui_tree_events.h`.
 

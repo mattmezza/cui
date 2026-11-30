@@ -60,6 +60,19 @@ typedef struct {
     cui_id activated;
     cui_tree_error error;
 } cui_tree_result;
+typedef struct {
+    cui_tree_node node;
+    size_t node_index;
+    cui_id row_id;
+    bool branch, expanded, selected, focused, disabled;
+    cui_color text_color;
+} cui_tree_row_info;
+typedef void (*cui_tree_row_content_fn)(cui_context *, const cui_theme *, const cui_tree_row_info *,
+                                        void *user);
+typedef struct {
+    cui_tree_row_content_fn content;
+    void *user;
+} cui_tree_presentation;
 cui_id cui_tree_row_id(cui_id container, cui_id node_key);
 cui_id cui_tree_toggle_id(cui_id container, cui_id node_key);
 /* Applied input observers: see cui_tree_events.h. */
@@ -74,6 +87,15 @@ cui_tree_result cui_base_tree(cui_context *, cui_id, cui_tree_model *, cui_tree_
                               cui_id *selected, cui_tree_options);
 cui_tree_result cui_tree(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                          cui_tree_state *, cui_id *selected, cui_tree_options);
+/* Replaces the visible label with passive content in each submitted row,
+ * including overscan. Tree keeps its label for semantics and typeahead, and
+ * owns indentation, the branch control and all row interactions. NULL content
+ * uses the ordinary label. The callback runs after reduction; row info and
+ * userdata are borrowed during submission. Keep submitted paint data valid
+ * through rendering. Use normal child layout, with no portals or input work. */
+cui_tree_result cui_tree_present(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
+                                 cui_tree_state *, cui_id *selected, cui_tree_options,
+                                 cui_tree_presentation);
 #ifdef __cplusplus
 }
 #endif
@@ -1835,8 +1857,10 @@ static cui_id cui_tree_style_id(cui_id id, unsigned index) {
 static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t,
                                        cui_tree_model *model, cui_tree_state *state,
                                        cui_id *selected, cui_tree_options options,
-                                       cui_tree_handler handler, cui_tree_event_result *out) {
-    if (!ui || !t || !state || !model || !selected)
+                                       cui_tree_presentation presentation, cui_tree_handler handler,
+                                       cui_tree_event_result *out) {
+    if (!ui || !t || !state || !model || !selected ||
+        (presentation.content && !cui_frame_active(ui)))
         return (cui_tree_result){.error = CUI_TREE_INVALID};
     float row = isfinite(options.row_height) && options.row_height > 0
                     ? fminf(options.row_height, 4096)
@@ -1879,6 +1903,10 @@ static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_the
             continue;
         cui_id row_id = cui_tree_row_id(id, node.key);
         bool disabled = options.disabled || node.disabled, active = *selected == node.key;
+        bool focused = cui_focused(ui) == row_id;
+        bool branch = cui_tree_is_branch(model, index);
+        bool expanded = branch && cui_tree_expanded(model, index);
+        cui_color color = disabled ? t->muted : active ? t->on_primary : t->text;
         cui_begin_box(ui, row_id,
                       (cui_box){.width = width,
                                 .height = row,
@@ -1886,14 +1914,14 @@ static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_the
                                 .gap = 4,
                                 .padding = 4,
                                 .background = active ? t->primary : t->surface,
-                                .border = cui_focused(ui) == row_id ? t->focus : t->border,
-                                .border_width = cui_focused(ui) == row_id ? 2 : 0});
+                                .border = focused ? t->focus : t->border,
+                                .border_width = focused ? 2 : 0});
         if (node.depth) {
             cui_begin_box(ui, cui_tree_style_id(id, 100 + (unsigned)index),
                           (cui_box){.width = node.depth * 16.f});
             cui_end_box(ui);
         }
-        if (cui_tree_is_branch(model, index)) {
+        if (branch) {
             cui_begin_box(ui, cui_tree_toggle_id(id, node.key),
                           (cui_box){.width = 20, .height = fmaxf(1, row - 8)});
             (void)cui_icon_named(
@@ -1901,23 +1929,39 @@ static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_the
                 cui_string("chevron-right"),
                 (cui_icon_options){.size = CUI_ICON_MEDIUM,
                                    .custom_color = true,
-                                   .color = disabled ? t->muted
-                                            : active ? t->on_primary
-                                                     : t->text,
+                                   .color = color,
                                    .custom_transform = true,
-                                   .transform = cui_icon_rotation(cui_tree_expanded(model, index)
-                                                                      ? 1.57079632679489661923f
-                                                                      : 0)});
+                                   .transform =
+                                       cui_icon_rotation(expanded ? 1.57079632679489661923f : 0)});
             cui_end_box(ui);
         } else {
             cui_begin_box(ui, cui_tree_style_id(id, 200000 + (unsigned)index),
                           (cui_box){.width = 20});
             cui_end_box(ui);
         }
-        cui_text(ui, node.label, t->font_size,
-                 disabled ? t->muted
-                 : active ? t->on_primary
-                          : t->text);
+        if (presentation.content) {
+            cui_tree_row_info info = {.node = node,
+                                      .node_index = index,
+                                      .row_id = row_id,
+                                      .branch = branch,
+                                      .expanded = expanded,
+                                      .selected = active,
+                                      .focused = focused,
+                                      .disabled = disabled,
+                                      .text_color = color};
+            cui_begin_box(ui, 0,
+                          (cui_box){.width = -1,
+                                    .height = fmaxf(1, row - 8),
+                                    .align_y = CUI_ALIGN_CENTER,
+                                    .gap = 6,
+                                    .row = true,
+                                    .clip = true,
+                                    .inert = true});
+            presentation.content(ui, t, &info, presentation.user);
+            cui_end_box(ui);
+        } else {
+            cui_text(ui, node.label, t->font_size, color);
+        }
         cui_end_box(ui);
     }
     cui_scrollbar_overlay_paint(ui, id, t, 0, state->scroll, (cui_rect){0, 0, width, height},
@@ -1928,19 +1972,34 @@ static cui_tree_result cui_tree_common(cui_context *ui, cui_id id, const cui_the
 
 cui_tree_result cui_tree(cui_context *ui, cui_id id, const cui_theme *theme, cui_tree_model *model,
                          cui_tree_state *state, cui_id *selected, cui_tree_options options) {
-    return cui_tree_common(ui, id, theme, model, state, selected, options, (cui_tree_handler){0},
-                           NULL);
+    return cui_tree_present(ui, id, theme, model, state, selected, options,
+                            (cui_tree_presentation){0});
 }
 cui_tree_event_result cui_tree_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                       cui_tree_model *model, cui_tree_state *state,
                                       cui_id *selected, cui_tree_options options,
                                       cui_tree_handler handler) {
+    return cui_tree_present_events(ui, id, theme, model, state, selected, options,
+                                   (cui_tree_presentation){0}, handler);
+}
+cui_tree_result cui_tree_present(cui_context *ui, cui_id id, const cui_theme *theme,
+                                 cui_tree_model *model, cui_tree_state *state, cui_id *selected,
+                                 cui_tree_options options, cui_tree_presentation presentation) {
+    return cui_tree_common(ui, id, theme, model, state, selected, options, presentation,
+                           (cui_tree_handler){0}, NULL);
+}
+cui_tree_event_result cui_tree_present_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                              cui_tree_model *model, cui_tree_state *state,
+                                              cui_id *selected, cui_tree_options options,
+                                              cui_tree_presentation presentation,
+                                              cui_tree_handler handler) {
     cui_tree_event_result out = {0};
     if (!ui || !id || !theme || !model || !state || !selected) {
         out.result.error = CUI_TREE_INVALID;
         return out;
     }
-    (void)cui_tree_common(ui, id, theme, model, state, selected, options, handler, &out);
+    out.result = cui_tree_common(ui, id, theme, model, state, selected, options, presentation,
+                                 handler, &out);
     return out;
 }
 

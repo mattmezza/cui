@@ -184,12 +184,18 @@ def main():
                 cdp.send('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': key})
 
             story('Tree')
+            wait_text('C source')
+            assert page.locator('#accessible [role="img"]').count() == 0
+            assert page.evaluate('''()=>{const e=cuiGallery.exports;
+                return Array.from({length:e.gallery_count()},(_,i)=>e.gallery_command(i,0))
+                    .filter(type=>type===5).length===8;}''')
             click('docs')
             wait_focused('docs')
             page.keyboard.press('ArrowRight')
             draft = page.locator('#accessible').get_by_role('treeitem', name='Ébauche.md')
             draft.wait_for(state='attached')
             assert draft.get_attribute('aria-selected') == 'false'
+            wait_text('Markdown')
             press_character('é')
             wait_focused('Ébauche.md')
             page.wait_for_function("""()=>document.querySelector(

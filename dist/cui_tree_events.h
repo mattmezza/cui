@@ -55,6 +55,11 @@ cui_tree_event_result cui_base_tree_events(cui_context *, cui_id, cui_tree_model
 cui_tree_event_result cui_tree_events(cui_context *, cui_id, const cui_theme *, cui_tree_model *,
                                       cui_tree_state *, cui_id *selected, cui_tree_options,
                                       cui_tree_handler);
+/* Same synchronous observers as cui_tree_events, followed by row composition. */
+cui_tree_event_result cui_tree_present_events(cui_context *, cui_id, const cui_theme *,
+                                              cui_tree_model *, cui_tree_state *, cui_id *selected,
+                                              cui_tree_options, cui_tree_presentation,
+                                              cui_tree_handler);
 #ifdef __cplusplus
 }
 #endif

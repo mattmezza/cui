@@ -3387,6 +3387,19 @@ static cui_tree_state tree_state;
 static cui_id tree_selected;
 static cui_tree_node tree_nodes[6];
 static bool tree_expanded[6] = {true, true, false, false, false, false};
+static void gallery_tree_file(cui_context *context, const cui_theme *theme,
+                              const cui_tree_row_info *row, void *user) {
+    (void)user;
+    const char *icon = row->branch ? (row->expanded ? "folder-open" : "folder") : "file-text";
+    cui_id icon_id = row->row_id ^ cui_id_from(context, "file-icon");
+    (void)cui_icon_named(
+        context, icon_id, theme, cui_string(icon),
+        (cui_icon_options){.size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
+    cui_text(context, row->node.label, theme->font_size, row->text_color);
+    if (!row->branch)
+        cui_text(context, cui_string(row->node.key == 6 ? "Markdown" : "C source"),
+                 theme->font_size * .8f, row->selected ? row->text_color : theme->muted);
+}
 static cui_size measure(void *user, cui_str text, float size) {
     (void)user;
     return (cui_size){host_measure(text.data, text.length, size), size * 1.25f};
@@ -7711,12 +7724,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 43: {
-        cui_tree(ui, cui_id_from(ui, "tree"), &t, tree, &tree_state, &tree_selected,
-                 (cui_tree_options){.disabled = disabled,
-                                    .width = width - 48,
-                                    .height = 192,
-                                    .row_height = 32,
-                                    .dt = host_dt});
+        cui_tree_present(ui, cui_id_from(ui, "tree"), &t, tree, &tree_state, &tree_selected,
+                         (cui_tree_options){.disabled = disabled,
+                                            .width = width - 48,
+                                            .height = 192,
+                                            .row_height = 32,
+                                            .dt = host_dt},
+                         (cui_tree_presentation){.content = gallery_tree_file});
         break;
     }
     case 32:

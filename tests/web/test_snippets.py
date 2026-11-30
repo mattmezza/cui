@@ -35,6 +35,7 @@ const inline = {
 };
 const standalone = {
     Sheet: [sheetUsage(1, 1, true, false, true)],
+    Tree: [snippets.Tree],
     Carousel: [snippets.Carousel, carouselBasisUsage(2), carouselBasisUsage(3, true, true, 14),
                carouselBasisUsage(4), carouselBasisUsage(4, true)],
     ColorPicker: [snippets.ColorPicker, colorPickerPopupUsage('CUI_DESIGN_2XL')],
@@ -54,6 +55,7 @@ const standalone = {
                  paginationUsage(14, false, 2, 5, true, 512)],
 };
 delete snippets.TimeField; // Compile complete sources as separate translation units.
+delete snippets.Tree;
 delete snippets.Rating;
 delete snippets.Carousel;
 delete snippets.ColorPicker;

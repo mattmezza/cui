@@ -678,6 +678,11 @@ For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.
 For targeted row Focus/Activate and branch buttons, read
 `docs/TREE_EVENTS.md`, Targeted accessibility actions. Linux X11 row Click
 uses the optional SDL shared provider and the same typed queue.
+For icons and passive custom rows in immediate C, use `cui_tree_present` or
+`cui_tree_present_events`. Tree owns input and uses the model label for semantics
+and typeahead. The callback runs for submitted rows after reduction. The C
+file explorer is in `docs/TREE.md`, Compose a file tree row. Retained C and
+the language builders use the built-in label.
 The shared C poll delivers the Tree's final selected Item before expansion
 changes in branch order. Historical handles and optional input evidence are
 copied. Python and JS/TS expose `tree-change` through the shared interaction

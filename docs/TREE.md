@@ -19,11 +19,11 @@ On SDL3, printable keys use the active keyboard layout outside a text-input
 session. Confirm a row with Enter or Space to invoke it.
 [Host text and typeahead](IME.md#keyboard-typeahead-outside-an-editor)
 
-Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Native accessibility bridges and set-size/position metadata remain pending.
+Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Retained row activation is verified through the optional Linux X11 AT-SPI adapter. Physical screen readers and other native adapters remain open.
 
 Fixed-height virtualization computes the visible/overscan range arithmetically and emits only that window. Scroll state accepts fractional logical pixels. The styled renderer uses clipped child translation, preserving both the tree clip and its ancestor clips. Overscan rows above/below the viewport cannot receive pointer activation. Keyboard navigation scrolls the active cursor into view; wheel events update controlled scroll state. Separate reduce/submit APIs let custom renderers apply the final scroll offset before registering semantics inside their clipping ancestor. The combined base function emits no draw commands. Variable row heights, automatic tree scrollbar chrome and retained scroll anchoring across arbitrary external reorders remain pending.
 
-The styled Tree paints indented theme-colored rows, textual expand/collapse affordances, selected surfaces and focus borders. Its base model and public node accessors support application-specific row painting. Icons, custom row callback convenience, context menus and drag/drop are not implemented; none are claimed by the parity manifest.
+The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The base model and public node accessors also support application-specific row painting. Context actions, drag/drop, and variable-height row content remain open.
 
 Tests cover transactional rejection and preserved models, parent/subtree structure, expand/collapse, a 10,000-node viewport and 1,000 deterministic expansion rebuilds compared with an independent ancestor scan. Routed keyboard/pointer tests run all four themes and verify multiple navigation events, disabled skipping, direct-child/parent behavior, expansion controls, typeahead/repeated letters, activation, manual selection and semantic hierarchy. Fractional-scroll tests verify measured row positions and reject overscan pointer targets. The same event suite builds with `CUI_TREE_BASE_ONLY`, links only core/base Tree and emits no draw commands. Strict C11 warnings, fully instrumented ASan/UBSan and existing CTest pass before submission. Build/distribution registration belongs to the integrator.
 
@@ -37,6 +37,51 @@ including disabled siblings and siblings outside the virtual window. Parents
 remain logical keyed relations even when their row is unmounted by virtualization;
 a DOM adapter cannot resolve an unmounted parent element directly. Sibling metadata
 is computed during rebuild, without rescanning the hierarchy during rendering.
+
+## Compose a file tree row
+
+Use `cui_tree_present` for icons, labels and other passive content. The callback
+replaces the visual label in a clipped horizontal lane with vertically centered
+children. Tree draws the indentation, branch control, selection and focus border.
+It also keeps the original `cui_tree_node.label` for accessibility and typeahead.
+Keep any information required to identify the row in that label.
+
+```c
+#include "cui/cui_icon.h"
+#include "cui/cui_tree.h"
+
+static void file_row(cui_context *ui, const cui_theme *theme,
+                     const cui_tree_row_info *row, void *user) {
+    (void)user;
+    const char *name = row->branch ? (row->expanded ? "folder-open" : "folder")
+                                   : "file-text";
+    cui_id icon = row->row_id ^ cui_id_from(ui, "file-icon");
+    cui_icon_named(ui, icon, theme, cui_string(name), (cui_icon_options){
+        .size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
+    cui_text(ui, row->node.label, theme->font_size, row->text_color);
+}
+
+cui_tree_result draw_files(cui_context *ui, cui_id id, const cui_theme *theme,
+                           cui_tree_model *model, cui_tree_state *state,
+                           cui_id *selected, cui_tree_options options) {
+    return cui_tree_present(ui, id, theme, model, state, selected, options,
+                            (cui_tree_presentation){.content = file_row});
+}
+```
+
+Each submitted row runs the callback once, including overscan. The callback sees
+the row after input reduction. `row->node.key` and `row->row_id` are stable for
+the row in this Tree. `node_index` is the current model position. The callback,
+row-info pointer and user pointer are borrowed for submission. Keep text and
+other referenced paint resources valid through rendering. Callers keep ownership
+of the Tree model and selection. Use ordinary child layout and leave interaction,
+model mutations and portal submission to the owner outside the callback.
+
+Descendants paint but expose no input targets or semantic nodes. Clicking a
+decorative child activates the row. Use `cui_tree_present_events` when you need
+synchronous typed observers as well as the row callback. Retained C and the five
+language builders continue to use the built-in label. Open **Tree** in the WASM
+gallery for the file explorer and its copyable C example.
 
 ## Callback delivery
 

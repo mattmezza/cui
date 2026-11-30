@@ -2736,10 +2736,19 @@ enum {
     BRIDGE_SETTINGS_DESCRIPTION = BRIDGE_MESSAGE_SLOT_BASE + CUI_BRIDGE_MESSAGE_FOOTER_V1 + 1,
     BRIDGE_COMMAND_SLOT_BASE = BRIDGE_SETTINGS_DESCRIPTION,
     BRIDGE_PASSIVE_ITEM_CONTENT = BRIDGE_COMMAND_SLOT_BASE + CUI_BRIDGE_COMMAND_EMPTY_V1 + 1,
-    BRIDGE_DATA_TABLE_LIVE_CONTENT
+    BRIDGE_DATA_TABLE_LIVE_CONTENT,
+    BRIDGE_SETTINGS_LIVE_DESCRIPTION
 };
 enum { BRIDGE_TABLE_CONTENT_PASSIVE = 1, BRIDGE_TABLE_CONTENT_LIVE };
+enum { BRIDGE_SETTINGS_DESCRIPTION_PASSIVE = 1, BRIDGE_SETTINGS_DESCRIPTION_LIVE };
 enum { BRIDGE_MESSAGE_ROWS = 64 };
+
+static bool bridge_settings_description_kind(cui_bridge_kind kind, uint8_t mode) {
+    return bridge_passive_content_kind(kind) ||
+           (mode == BRIDGE_SETTINGS_DESCRIPTION_LIVE &&
+            (kind == CUI_BRIDGE_BUTTON || kind == CUI_BRIDGE_CHECKBOX ||
+             kind == CUI_BRIDGE_SWITCH || kind == CUI_BRIDGE_TOGGLE));
+}
 
 static bool bridge_table_section(const cui_bridge_node_record *part) {
     return part->table_part && part->table_part < BRIDGE_TABLE_CAPTION;
@@ -2814,7 +2823,11 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
          kind != CUI_BRIDGE_DATE_TIME_PICKER))
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bool root = parent.slot == 0 && parent.generation == 0;
-    bool settings_description = slot_tag == BRIDGE_SETTINGS_DESCRIPTION;
+    uint8_t description_mode =
+        slot_tag == BRIDGE_SETTINGS_DESCRIPTION        ? BRIDGE_SETTINGS_DESCRIPTION_PASSIVE
+        : slot_tag == BRIDGE_SETTINGS_LIVE_DESCRIPTION ? BRIDGE_SETTINGS_DESCRIPTION_LIVE
+                                                       : 0;
+    bool settings_description = description_mode != 0;
     uint32_t command_role =
         slot_tag > BRIDGE_COMMAND_SLOT_BASE &&
                 slot_tag <= BRIDGE_COMMAND_SLOT_BASE + CUI_BRIDGE_COMMAND_EMPTY_V1
@@ -2876,8 +2889,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
              !(bridge_data_table_choice_kind(kind) && bridge_data_table_cell_slot(app, p))))
             return CUI_BRIDGE_INVALID_STATE;
         if (kind == CUI_BRIDGE_ROOT_VIEW ||
-            ((p->settings_description_content || p->in_passive_item_content) &&
-             !bridge_passive_content_kind(kind)))
+            (p->settings_description_content &&
+             !bridge_settings_description_kind(kind, p->settings_description_content)) ||
+            (p->in_passive_item_content && !bridge_passive_content_kind(kind)))
             return CUI_BRIDGE_INVALID_STATE;
         if (bridge_dock_panels_frozen(p))
             return CUI_BRIDGE_INVALID_STATE;
@@ -3148,8 +3162,9 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
         .message_slot_role = message_role,
         .in_command_slot = command_role || (p && p->in_command_slot),
         .in_passive_item_content = passive_item_content || (p && p->in_passive_item_content),
-        .settings_description_content =
-            settings_description || (p && p->settings_description_content),
+        .settings_description_content = description_mode ? description_mode
+                                        : p              ? p->settings_description_content
+                                                         : 0,
         .sidebar_slot_role = (uint8_t)sidebar_role,
         .table_part = (uint8_t)table_part,
         .table_content = table_content ? table_content
@@ -3361,24 +3376,47 @@ cui_bridge_status cui_bridge_node_create(cui_bridge_app *app, cui_bridge_node pa
     return bridge_node_create(app, parent, kind, key_utf8, 0, out_node);
 }
 
-cui_bridge_status cui_bridge_settings_description_create_v1(cui_bridge_app *app,
+static bool bridge_direct_settings_field(const cui_bridge_app *app,
+                                         const cui_bridge_node_record *field) {
+    const cui_bridge_node_record *group = &app->nodes[field->parent];
+    const cui_bridge_node_record *page = &app->nodes[group->parent];
+    return group->kind == CUI_BRIDGE_ITEM && page->kind == CUI_BRIDGE_ITEM &&
+           app->nodes[page->parent].kind == CUI_BRIDGE_SETTINGS;
+}
+
+static cui_bridge_status bridge_settings_description_create(cui_bridge_app *app,
                                                             cui_bridge_node handle,
                                                             cui_bridge_kind kind,
-                                                            const char *key_utf8,
+                                                            const char *key_utf8, bool live,
                                                             cui_bridge_node *out_description) {
     cui_bridge_node_record *field;
     cui_bridge_status status = bridge_valid_node(app, handle, &field);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (!bridge_passive_content_kind(kind) && kind != CUI_BRIDGE_TEXT_VIEW)
+    uint8_t mode = live ? BRIDGE_SETTINGS_DESCRIPTION_LIVE : BRIDGE_SETTINGS_DESCRIPTION_PASSIVE;
+    if (!bridge_settings_description_kind(kind, mode) && (live || kind != CUI_BRIDGE_TEXT_VIEW))
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    const cui_bridge_node_record *group = &app->nodes[field->parent];
-    const cui_bridge_node_record *page = &app->nodes[group->parent];
-    if (group->kind != CUI_BRIDGE_ITEM || page->kind != CUI_BRIDGE_ITEM ||
-        app->nodes[page->parent].kind != CUI_BRIDGE_SETTINGS || field->settings_description)
+    if (!bridge_direct_settings_field(app, field) || field->settings_description)
         return CUI_BRIDGE_INVALID_STATE;
-    return bridge_node_create(app, handle, kind, key_utf8, BRIDGE_SETTINGS_DESCRIPTION,
+    return bridge_node_create(app, handle, kind, key_utf8,
+                              live ? BRIDGE_SETTINGS_LIVE_DESCRIPTION : BRIDGE_SETTINGS_DESCRIPTION,
                               out_description);
+}
+
+cui_bridge_status cui_bridge_settings_description_create_v1(cui_bridge_app *app,
+                                                            cui_bridge_node field,
+                                                            cui_bridge_kind kind,
+                                                            const char *key_utf8,
+                                                            cui_bridge_node *out_description) {
+    return bridge_settings_description_create(app, field, kind, key_utf8, false, out_description);
+}
+
+cui_bridge_status cui_bridge_settings_live_description_create_v1(cui_bridge_app *app,
+                                                                 cui_bridge_node field,
+                                                                 cui_bridge_kind kind,
+                                                                 const char *key_utf8,
+                                                                 cui_bridge_node *out_description) {
+    return bridge_settings_description_create(app, field, kind, key_utf8, true, out_description);
 }
 
 cui_bridge_status cui_bridge_command_group_create_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -5497,7 +5535,9 @@ cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_MESSAGE && node->kind != CUI_BRIDGE_ATTACHMENT &&
         node->kind != CUI_BRIDGE_INPUT_GROUP && node->kind != CUI_BRIDGE_NOTIFICATION &&
         node->kind != CUI_BRIDGE_EDITOR && node->kind != CUI_BRIDGE_INPUT &&
-        node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT)
+        node->kind != CUI_BRIDGE_TEXTAREA && node->kind != CUI_BRIDGE_NUMBER_INPUT &&
+        !((node->kind == CUI_BRIDGE_CHECKBOX || node->kind == CUI_BRIDGE_SWITCH) &&
+          bridge_direct_settings_field(app, node)))
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_NOTIFICATION && bridge_notification_entry(app, node->id))
         return CUI_BRIDGE_INVALID_STATE;
@@ -5551,6 +5591,7 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_INVALID_STATE;
     if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
          node->kind == CUI_BRIDGE_COMBOBOX || node->in_passive_item_content ||
+         node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
          bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height))
         cui_invalidate(app->ui);
@@ -5563,6 +5604,8 @@ _Static_assert(sizeof(cui_bridge_input_layout_v1) == 32 &&
                    offsetof(cui_bridge_input_layout_v1, reserved) == 28,
                "Input layout V1 ABI");
 static bool bridge_inside_settings(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    if (node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE)
+        return false;
     for (uint32_t p = node->parent; p; p = app->nodes[p].parent)
         if (app->nodes[p].kind == CUI_BRIDGE_SETTINGS)
             return true;
@@ -7281,6 +7324,9 @@ cui_bridge_status cui_bridge_set_checked(cui_bridge_app *app, cui_bridge_node ha
         return CUI_BRIDGE_INVALID_STATE;
     if (checked > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE &&
+        node->checked != (checked != 0))
+        cui_invalidate(app->ui);
     node->checked = checked != 0;
     return CUI_BRIDGE_OK;
 }
@@ -7339,6 +7385,10 @@ cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *app, cui_bridge_node h
         bridge_dock_panels_live(node) ||
         (node->parent && bridge_dock_panels_live(&app->nodes[node->parent])) ||
         node->table_content == BRIDGE_TABLE_CONTENT_LIVE || node->in_command_slot ||
+        node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE ||
+        (node->settings_description &&
+         app->nodes[node->settings_description].settings_description_content ==
+             BRIDGE_SETTINGS_DESCRIPTION_LIVE) ||
         node->kind == CUI_BRIDGE_COMMAND || bridge_in_message(node))
         cui_invalidate(app->ui);
     if (node->disabled && node->data_table)
@@ -9253,7 +9303,8 @@ cui_bridge_status cui_bridge_set_gap(cui_bridge_app *app, cui_bridge_node handle
         gap < 0 || gap > 4096)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     node->gap = gap;
-    if (node->table_content || node->sheet_slot || node->in_passive_item_content)
+    if (node->table_content || node->sheet_slot || node->in_passive_item_content ||
+        node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE)
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -9805,6 +9856,9 @@ cui_bridge_status cui_bridge_set_button_variant(cui_bridge_app *app, cui_bridge_
     if (variant < CUI_BRIDGE_BUTTON_PRIMARY || variant > CUI_BRIDGE_BUTTON_GHOST ||
         (variant == CUI_BRIDGE_BUTTON_GHOST && node->custom_hover))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE &&
+        node->variant != variant)
+        cui_invalidate(app->ui);
     node->variant = variant;
     return CUI_BRIDGE_OK;
 }
@@ -15316,12 +15370,22 @@ static bool bridge_render_settings_description(cui_context *ui, cui_id id, const
         return true;
     }
 
+    const bool live = description->settings_description_content == BRIDGE_SETTINGS_DESCRIPTION_LIVE;
+    if (live && !description->first_child &&
+        (description->kind == CUI_BRIDGE_ROW || description->kind == CUI_BRIDGE_COLUMN))
+        return false;
+    const bool previous_disabled = app->render_disabled;
+    if (live)
+        app->render_disabled = previous_disabled || place->item.disabled;
     cui_begin_box(ui, id, (cui_box){.width = -1, .clip = true});
+    if (live)
+        cui_core_clip_semantic_descendants(ui, id, true);
     (void)cui_set_text_defaults(ui, (cui_text_defaults){.font_size = theme->font_size,
                                                         .color = theme->text,
                                                         .custom_color = true});
     bridge_render_node(app, slot);
     cui_end_box(ui);
+    app->render_disabled = previous_disabled;
     return true;
 }
 

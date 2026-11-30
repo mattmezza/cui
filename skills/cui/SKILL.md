@@ -1481,6 +1481,10 @@ See `docs/SETTINGS.md#add-a-dropdown-to-retained-settings`.
 Use `cui_bridge_settings_description_create_v1` for a fitted Markdown TextView
 or passive retained content beside a field. Set plain detail for search
 and fallback. See `docs/SETTINGS.md#add-a-rich-description-in-retained-c`.
+Use `cui_bridge_settings_live_description_create_v1` for a retained C help
+Button or Boolean controls beside a standard field. Poll each child's ordinary
+event after stepping. Set the field's plain detail before the first step for
+search and fallback. See `docs/SETTINGS.md#add-a-help-action-to-a-retained-field`.
 For an immediate C Settings item, `cui_settings_with_content` can mount a TextView
 description before its built-in field. Supply plain description text for search
 and fallback. See `docs/SETTINGS.md#compose-an-item-description`.

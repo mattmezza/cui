@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Settings descriptions can mount Buttons, Checkboxes, Switches and
+  Toggles with ordinary child events. The preferences example uses a Button to
+  show a word-wrap preview.
+
 - A focused TextView inside a surface clears its selection on Escape. After
   that frame, another Escape reaches the surface. Escape also reaches the
   surface when focus is on an embedded link or action.

@@ -2697,6 +2697,7 @@
         "cui_settings_reset_page_events",
         "cui_bridge_settings_reset_page",
         "cui_bridge_settings_field_bounds",
+        "cui_bridge_settings_live_description_create_v1",
         "cui_bridge_settings_set_virtualization_v1",
         "cui_bridge_settings_jump_to_group_v1",
         "cui_bridge_settings_get_viewport_v1",
@@ -2715,7 +2716,7 @@
       ],
       "state_ownership": "Immediate C retains page state, descriptors and values. The Settings node owns its retained C workspace.",
       "interaction": "cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.",
-      "usage": "Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to mount a TextView or other description before a standard field. The plain item description remains searchable and is the fallback. For a long immediate page, allocate a cui_settings_virtual workspace and call cui_settings_virtualized. Retained C enables the same viewport with cui_bridge_settings_set_virtualization_v1. Search and reset still use the full model. Style a retained Select's trigger and checked menu independently through the field handle.",
+      "usage": "Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to compose a description in immediate C. In retained C, cui_bridge_settings_live_description_create_v1 mounts a help action or Boolean controls. Description controls use their own events. The plain item detail remains searchable and is the fallback. For a long immediate page, allocate a cui_settings_virtual workspace and call cui_settings_virtualized. Retained C enables the same viewport with cui_bridge_settings_set_virtualization_v1. Search and reset still use the full model. Style a retained Select's trigger and checked menu independently through the field handle.",
       "docs": [
         "docs/BRIDGE_PART_SHADOWS.md",
         "docs/SETTINGS.md",

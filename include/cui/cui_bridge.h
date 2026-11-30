@@ -604,6 +604,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_jump_to_group_v1(cui_bridge
 CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_description_create_v1(
     cui_bridge_app *, cui_bridge_node field, cui_bridge_kind kind, const char *key_utf8,
     cui_bridge_node *out_description);
+/* Create a live description in the same slot. Use a passive display kind,
+ * Button, Checkbox, Switch or Toggle as the root or within Rows and Columns.
+ * Children keep their own values and ordinary queue events. Disabling the
+ * field disables the live controls. Fully clipped controls leave the focus
+ * and accessibility snapshot. Plain detail supplies search and fallback.
+ * Reset applies to the standard field. Lifetime and thread rules are the
+ * same as the passive factory. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_live_description_create_v1(
+    cui_bridge_app *, cui_bridge_node field, cui_bridge_kind kind, const char *key_utf8,
+    cui_bridge_node *out_description);
 /* Allow ordinary Item create, rename and remove after the first Dock step.
  * New panels append to the reported active panel's group. Removing the
  * reported active panel chooses the group's survivor or the first surviving
@@ -3030,6 +3040,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_get_text(cui_bridge_app *, cui_bridg
                                                      char *destination, uint32_t capacity,
                                                      uint32_t *required_capacity);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_queue_text(cui_bridge_app *, const char *text_utf8);
+/* Set copied detail before the first step on direct Settings fields, including
+ * Checkbox and Switch. Settings uses it for search and plain description. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_detail_text(cui_bridge_app *, cui_bridge_node,
                                                             const char *text_utf8);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_open(cui_bridge_app *, cui_bridge_node,

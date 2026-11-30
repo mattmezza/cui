@@ -9421,7 +9421,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Interactive retained descriptions, unconstrained oversized Menu layout, full host styling and language wrappers for virtualization remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Retained descriptions support live action and Boolean controls. Popup and editing descendants, unconstrained oversized Menu layout, full host styling and language wrappers for descriptions and virtualization remain open; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9514,6 +9514,16 @@
             "docs/SETTINGS.md#add-a-rich-description-in-retained-c"
           ],
           "scope": "Retained C owns a passive description slot per field. Fitted TextView wraps Markdown without a nested scroll region. Ordinary layout and visual nodes can compose a description. Live edits, filtering and removal keep typed field events, selection capacity and reset defaults independent. Browser and language wrappers for this retained route remain open."
+        },
+        {
+          "name": "live retained description actions and Boolean controls",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#add-a-help-action-to-a-retained-field"
+          ],
+          "scope": "Retained C mounts Button, Checkbox, Switch and Toggle beside standard fields. Headless checks cover child events and ownership, filtering, disabled inheritance, virtual omission and overscan clipping."
         },
         {
           "name": "source field sizes, checked Menu dropdown and reset tooltip",

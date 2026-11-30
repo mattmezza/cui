@@ -319,6 +319,126 @@ static const cui_semantic *description_semantic(cui_bridge_app *app, cui_id id) 
     return result;
 }
 
+static cui_bridge_notification_v1 description_notice(cui_bridge_app *app, cui_bridge_node node,
+                                                     uint32_t kind, uint32_t payload_kind) {
+    cui_bridge_notification_v1 notice;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_notification_v1(app, sizeof notice, &notice, text, sizeof text,
+                                           &required) == CUI_BRIDGE_OK);
+    assert(same(notice.node, node) && notice.kind == kind && notice.payload_kind == payload_kind);
+    assert(required == 1 && !text[0]);
+    empty(app);
+    return notice;
+}
+
+static void live_settings_description(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 800,
+                                       .height = 520};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Email");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Messages");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_CHECKBOX, "Show summaries");
+    assert(cui_bridge_set_detail_text(app, field, "Applies to new messages") == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_bridge_node description, invalid = root;
+    assert(cui_bridge_settings_live_description_create_v1(app, group, CUI_BRIDGE_BUTTON,
+                                                          "Invalid owner",
+                                                          &invalid) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_INPUT,
+                                                          "Invalid editor",
+                                                          &invalid) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(same(invalid, root));
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, field, CUI_BRIDGE_COLUMN, "Summary options", &description) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_description_create_v1(app, field, CUI_BRIDGE_LABEL, "Duplicate slot",
+                                                     &invalid) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node row = add(app, description, CUI_BRIDGE_ROW, "Actions");
+    cui_bridge_node help = add(app, row, CUI_BRIDGE_BUTTON, "Show an example");
+    cui_bridge_node preview = add(app, row, CUI_BRIDGE_SWITCH, "Preview summaries");
+    cui_bridge_node details = add(app, description, CUI_BRIDGE_CHECKBOX, "Show preview details");
+    cui_bridge_node theme = add(app, description, CUI_BRIDGE_TOGGLE, "Dark preview");
+    assert(cui_bridge_set_gap(app, row, 12) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, help, "Show an example") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, preview, "Preview summaries") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, details, "Show preview details") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_SELECT, "Invalid popup", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    step(app);
+    cui_id help_id = bridge_node(app, help)->id;
+    cui_bridge_rect help_rect = bounds(app, help), field_rect;
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &field_rect) == CUI_BRIDGE_OK);
+    assert(help_rect.y + help_rect.height <= field_rect.y + 1);
+    click(app, help_rect);
+    assert(cui_focused(app->ui) == help_id);
+    assert(description_notice(app, help, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE)
+               .legacy.type == CUI_BRIDGE_EVENT_CLICK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    description_notice(app, help, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_queue_accessibility_action(app->ui, help_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    description_notice(app, help, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+
+    cui_bridge_node choices[] = {preview, details, theme};
+    for (size_t i = 0; i < sizeof choices / sizeof choices[0]; ++i) {
+        click(app, bounds(app, choices[i]));
+        cui_bridge_notification_v1 changed = description_notice(
+            app, choices[i], CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_BOOLEAN);
+        assert(changed.payload.boolean_value && changed.legacy.checked);
+    }
+    uint32_t value;
+    assert(cui_bridge_get_checked(app, field, &value) == CUI_BRIDGE_OK && !value);
+    assert(cui_bridge_set_checked(app, field, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);
+    assert(!description_notice(app, field, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_BOOLEAN)
+                .payload.boolean_value);
+    assert(cui_bridge_get_checked(app, preview, &value) == CUI_BRIDGE_OK && value);
+
+    assert(cui_queue_accessibility_action(app->ui, help_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    const cui_semantic *semantic = description_semantic(app, help_id);
+    assert(semantic && semantic->disabled && !semantic->details.focusable);
+    empty(app);
+    assert(cui_bridge_set_disabled(app, field, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_settings_set_query(app, settings, "Show an example") == CUI_BRIDGE_OK);
+    assert(cui_queue_accessibility_action(app->ui, help_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    assert(!description_semantic(app, help_id));
+    empty(app);
+    assert(cui_bridge_settings_set_query(app, settings, "new messages") == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, help_id));
+    assert(cui_bridge_get_checked(app, preview, &value) == CUI_BRIDGE_OK && value);
+
+    click(app, bounds(app, help));
+    assert(cui_bridge_node_remove(app, description) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, help, &help_rect) == CUI_BRIDGE_STALE_HANDLE);
+    empty(app);
+    step(app);
+    assert(!description_semantic(app, help_id));
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &field_rect) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, field, CUI_BRIDGE_BUTTON, "Replacement help", &replacement) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, replacement, "Help") == CUI_BRIDGE_OK);
+    step(app);
+    click(app, bounds(app, replacement));
+    description_notice(app, replacement, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    cui_bridge_destroy(app);
+}
+
 static void rich_settings_description(void) {
     const cui_bridge_options config = {.struct_size = sizeof config,
                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
@@ -477,6 +597,11 @@ static void virtual_settings(void) {
     cui_bridge_node diagnostics = add(app, advanced, CUI_BRIDGE_ITEM, "Diagnostics");
     (void)add(app, diagnostics, CUI_BRIDGE_CHECKBOX, "Logs");
     assert(cui_bridge_set_selected(app, fields[0], light) == CUI_BRIDGE_OK);
+    cui_bridge_node help;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, fields[0], CUI_BRIDGE_BUTTON, "Workspace sync help", &help) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, help, "About sync") == CUI_BRIDGE_OK);
+    cui_id help_id = bridge_node(app, help)->id;
     set_choice_shadow(app, fields[0], CUI_BRIDGE_SHADOW_ROOT, 0x273144ff);
     set_choice_shadow(app, fields[0], CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
     assert(cui_bridge_set_visual_size(app, settings, 788, 400) == CUI_BRIDGE_OK);
@@ -494,6 +619,23 @@ static void virtual_settings(void) {
     cui_bridge_rect rect;
     assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
            CUI_BRIDGE_INVALID_STATE);
+
+    click(app, bounds(app, help));
+    description_notice(app, help, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    assert(cui_focused(app->ui) == help_id);
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[2]) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    /* The overscan group still lays out the button above the visible pane. */
+    assert(cui_bridge_node_bounds(app, help, &rect) == CUI_BRIDGE_OK);
+    assert(!description_semantic(app, help_id) && cui_focused(app->ui) != help_id);
+    assert(!cui_accessibility_action_supported(app->ui, help_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    empty(app);
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[0]) == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, help_id));
+
     show(app, settings, fields[0]);
     choice_shadows(app, settings, fields[0], true, true);
     assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[GROUPS - 1]) ==
@@ -506,6 +648,7 @@ static void virtual_settings(void) {
     empty(app);
     assert(cui_bridge_settings_field_bounds(app, settings, fields[0], &rect) ==
            CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_bounds(app, help, &rect) == CUI_BRIDGE_INVALID_STATE);
     assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
            CUI_BRIDGE_OK);
     assert(rect.height > 0 && rect.y + rect.height <= 401);
@@ -576,5 +719,6 @@ int main(void) {
     run();
     grow_settings();
     rich_settings_description();
+    live_settings_description();
     virtual_settings();
 }

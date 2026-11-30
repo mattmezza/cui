@@ -221,6 +221,43 @@ Removing the Settings owner also removes its description nodes. The Python,
 JavaScript, TypeScript, Go and Rust builders currently expose the plain
 description path.
 
+## Add a help action to a retained field
+
+Create a live description when a field needs its own help or preview controls.
+Use a Button directly or compose a Row or Column with visual nodes, Buttons,
+Checkboxes, Switches and Toggles. The field has one slot shared by both
+description factories.
+
+```c
+/* wrap_field is a Checkbox already added to a Settings group. */
+cui_bridge_node description, help;
+check(cui_bridge_set_detail_text(app, wrap_field, "Word wrapping affects the editor view."));
+check(cui_bridge_settings_live_description_create_v1(
+    app, wrap_field, CUI_BRIDGE_COLUMN, "Word wrap description", &description));
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_BUTTON, "Show wrap preview", &help));
+check(cui_bridge_set_text(app, help, "Show preview"));
+check(cui_bridge_set_button_variant(app, help, CUI_BRIDGE_BUTTON_SECONDARY));
+```
+
+Set plain detail before the first step for search and fallback. You can create,
+edit or remove the live slot between steps, even after defaults are captured.
+Poll `cui_bridge_poll_notification_v1` after stepping and match the Button's
+handle with `CUI_BRIDGE_NOTIFY_ACTIVATE`. A Checkbox, Switch or Toggle emits its
+own `CUI_BRIDGE_PAYLOAD_BOOLEAN` when changed. The standard field retains its own
+value and reset behavior.
+
+Disabling the field disables its description controls. Filtering or leaving a
+virtual group hides its children and keeps their values for a later visit.
+Fully clipped controls leave the focus and accessibility snapshot even when
+their group is mounted for overscan. The slot uses the existing bridge node
+capacity and runs only on the owner thread. C provides the live factory. Use the
+passive factory for fitted Markdown. Popup and text-editing descendants remain
+outside the supported live set.
+
+The runnable preferences example handles the Button's event by updating the
+preview text. Build `bridge_settings_choices_example` and run it headlessly or
+use the native launch command below. [Example source](../bindings/bridge/examples/settings_choices.c)
+
 ## Checked Menu dropdown composition
 
 Use caller-owned, per-field workspace for the source outline Button and checked Menu:
@@ -277,18 +314,19 @@ available through retained C.
 Build the runnable preferences app with
 `cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON` and
 `cmake --build build --target bridge_settings_choices_example`. Run
-`./build/bridge_settings_choices_example` to exercise selection and reset
-headlessly. To open a window manually with an SDL-enabled build, pass
+`./build/bridge_settings_choices_example` to exercise selection, reset and the
+preview action headlessly. To open a window manually with an SDL-enabled build, pass
 `--native /path/to/font.ttf`. [Example source](../bindings/bridge/examples/settings_choices.c)
 
 ## Remaining source gaps
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. Set `theme.scrollbar` to show a shared scrollbar in an overflowing checked Menu. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.
 
-Immediate C can virtualize matching groups with the bounded workspace above.
-Retained and ordinary submissions compose every matching group in the selected
-page. Application and core capacities still bound large pages. Sibling-dependent
+Immediate and retained C can opt into virtualized matching groups with the
+bounded workspace above. Ordinary submissions compose every matching group in
+the selected page. Application and core capacities still bound large pages. Sibling-dependent
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
-provide custom style, labels and icons. Interactive retained descriptions remain
-open. Named and path icons use the theme provider.
+provide custom style, labels and icons. Live retained descriptions support action
+and Boolean controls. Support for popup and editing controls remains open. Named
+and path icons use the theme provider.

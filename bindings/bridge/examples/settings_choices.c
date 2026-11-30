@@ -6,8 +6,8 @@
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node field;
-    unsigned changes;
+    cui_bridge_node field, preview_button, preview_text;
+    unsigned changes, previews;
 } preferences;
 
 static void check(cui_bridge_status status) {
@@ -37,6 +37,16 @@ static cui_bridge_status after_step(void *user) {
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
             return status;
+        if (notice.kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
+            notice.node.slot == p->preview_button.slot &&
+            notice.node.generation == p->preview_button.generation) {
+            p->previews++;
+            status = cui_bridge_set_text(p->app, p->preview_text,
+                                         "Preview: long lines wrap at the editor edge.");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
         if (notice.node.slot != p->field.slot || notice.node.generation != p->field.generation ||
             notice.payload_kind != CUI_BRIDGE_PAYLOAD_SELECTION)
             continue;
@@ -112,13 +122,27 @@ int main(int argc, char **argv) {
     };
     check(cui_bridge_set_target_box_shadows_v1(p.app, p.field, sizeof menu, &menu, sizeof shadow,
                                                &shadow));
+    cui_bridge_node wrap = add(p.app, group, CUI_BRIDGE_CHECKBOX, "Wrap long lines");
+    check(cui_bridge_set_detail_text(p.app, wrap, "Word wrapping affects the editor view."));
+    cui_bridge_node wrap_description;
+    check(cui_bridge_settings_live_description_create_v1(p.app, wrap, CUI_BRIDGE_COLUMN,
+                                                         "Wrap preview", &wrap_description));
+    check(cui_bridge_set_gap(p.app, wrap_description, 6));
+    p.preview_button = add(p.app, wrap_description, CUI_BRIDGE_BUTTON, "Show word wrap preview");
+    p.preview_text = add(p.app, wrap_description, CUI_BRIDGE_LABEL, "Word wrap preview text");
+    check(cui_bridge_set_text(p.app, p.preview_button, "Show preview"));
+    check(cui_bridge_set_button_variant(p.app, p.preview_button, CUI_BRIDGE_BUTTON_SECONDARY));
+    check(
+        cui_bridge_set_text(p.app, p.preview_text, "Preview how the editor displays long lines."));
 
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));
     } else {
         check(cui_bridge_step(p.app, .016f));
         check(cui_bridge_step(p.app, .016f));
-        cui_bridge_rect trigger, option;
+        cui_bridge_rect preview, trigger, option;
+        check(cui_bridge_node_bounds(p.app, p.preview_button, &preview));
+        click(&p, preview);
         check(cui_bridge_settings_field_bounds(p.app, settings, p.field, &trigger));
         click(&p, trigger);
         check(cui_bridge_node_bounds(p.app, four, &option));
@@ -127,7 +151,10 @@ int main(int argc, char **argv) {
         check(after_step(&p));
         cui_bridge_node selected;
         check(cui_bridge_get_selected(p.app, p.field, &selected));
-        if (p.changes != 2 || selected.slot != two.slot || selected.generation != two.generation)
+        uint32_t wrapped;
+        check(cui_bridge_get_checked(p.app, wrap, &wrapped));
+        if (p.previews != 1 || wrapped || p.changes != 2 || selected.slot != two.slot ||
+            selected.generation != two.generation)
             status = CUI_BRIDGE_CORE_ERROR;
     }
     cui_bridge_destroy(p.app);

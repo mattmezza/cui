@@ -43,3 +43,30 @@ lifetime, readonly/disabled/inert controls, reduced motion, preedit and the
 SDL suspended-caret path. With the real gallery and a controlled browser
 clock, count frames between transitions and verify that real editing input
 still requests a timely frame.
+
+## SDL3 manual host adoption
+
+Add `cui_sdl3_wait_redraw` for applications that own their main-thread SDL
+loop. The caller polls once after presenting to synchronize the latest IME
+state. The wait takes the earlier of the caller's timeout and Core's next
+edge. It subtracts time already spent composing and presenting, using the
+same timestamp as `cui_sdl3_frame_delta`. Round the wait upward to a whole
+millisecond and check the deadline again on return. IME, resize, input and
+application wake events continue through the existing SDL queue, where the
+host retains the first event for the next poll. Immediate demand skips the
+wait. A shorter caller timeout can return without requesting a Core frame.
+
+Preserve elapsed time across either type of timed wake and across input
+that interrupts a pending Core deadline. With no Core timer, reuse the old
+idle clock reset so waking a previously quiet host does not fast-forward
+new animation. The API returns readiness without running a callback or
+mutating Core. Keep `cui_sdl3_wait_events` for host-owned timekeeping and
+existing callers. Route the distributable manual loop through the new wait.
+Input and its blink transition are verified through the real SDL event loop
+on a headless software driver, alongside the previous wait contract.
+
+The SDL-owned `cui_sdl3_run` callback loop continues supporting callbacks
+that supply a fixed frame delta. A numeric SDL callback rate can delay
+input during sleep. Waiting inside an iteration can interfere with modal
+resize. Adopting Core deadlines in that runner needs a separate opt-in and
+a wake mechanism with a defined lifetime during callback shutdown.

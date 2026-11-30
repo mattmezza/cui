@@ -614,6 +614,103 @@ static void test_slider_backgrounds(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_toggle_backgrounds(void) {
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support.draw,
+                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node toggle = add_node(app, root, CUI_BRIDGE_TOGGLE, "Pin");
+    const uint32_t outline = CUI_BRIDGE_TOGGLE_OUTLINE_V1;
+    const uint32_t ring = CUI_BRIDGE_TOGGLE_FOCUS_RING_V1;
+    const uint32_t none = CUI_BRIDGE_TOGGLE_FOCUS_NONE_V1;
+    assert(cui_bridge_toggle_set_appearance_v1(app, root, outline, ring) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_toggle_set_appearance_v1(app, toggle, outline, ring) == CUI_BRIDGE_OK);
+    assert(cui_bridge_toggle_set_appearance_v1(app, toggle, 3, none) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+
+    cui_background brush = gradient();
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_NORMAL, &brush) ==
+           CUI_BRIDGE_OK);
+    brush.angle_degrees = 130;
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_FOCUSED, &brush) ==
+           CUI_BRIDGE_OK);
+    brush.angle_degrees = 170;
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_SELECTED,
+                                               &brush) == CUI_BRIDGE_OK);
+    brush.kind = (cui_background_kind)88;
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_NORMAL, &brush) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    const cui_background_draw_v2 *paint = linear_fill(&list, 90);
+    assert(paint && !linear_fill(&list, 130));
+    assert(cui_software_render_v2(renderer, &list, (cui_color){255, 255, 255, 255}, NULL) ==
+           CUI_OK);
+    const unsigned char *pixels = cui_software_pixels(renderer, NULL, NULL);
+    const unsigned y = (unsigned)(paint->bounds.y + paint->bounds.h / 2);
+    const unsigned x = (unsigned)(paint->bounds.x + paint->bounds.w * .8f);
+    assert(x < WIDTH && y < HEIGHT);
+    const unsigned char *pixel = pixels + (y * WIDTH + x) * 4;
+    assert(pixel[2] > 150 && pixel[0] < 90);
+    bool has_outline = false;
+    for (size_t i = 0; i < list.count; ++i)
+        has_outline |= list.commands[i].kind == CUI_DRAW_BORDER;
+    assert(has_outline);
+    expect_empty(app);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 90) && linear_fill(&list, 130));
+    assert(cui_bridge_toggle_set_appearance_v1(app, toggle, outline, none) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(linear_fill(&list, 90) && !linear_fill(&list, 130));
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 90) && linear_fill(&list, 170));
+    expect_boolean_change(app, toggle, CUI_BRIDGE_TOGGLE, 1, true);
+
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_SELECTED, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(linear_fill(&list, 90) && !linear_fill(&list, 170));
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    expect_empty(app);
+    assert(cui_bridge_node_remove(app, toggle) == CUI_BRIDGE_OK);
+
+    cui_bridge_node table = add_node(app, root, CUI_BRIDGE_DATA_TABLE, "Inbox");
+    const char *const columns[] = {"Pin"};
+    const char *const cells[] = {"Report"};
+    const uint32_t key = 11;
+    assert(cui_bridge_data_table_set_keyed(app, table, columns, 1, cells, &key, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, table, 240, 150) == CUI_BRIDGE_OK);
+    assert(cui_bridge_data_table_cell_boolean_create_v1(app, table, key, 0, CUI_BRIDGE_TOGGLE,
+                                                        "Pin report", &toggle) == CUI_BRIDGE_OK);
+    brush = gradient();
+    assert(cui_bridge_toggle_set_background_v1(app, toggle, CUI_STATE_BACKGROUND_SELECTED,
+                                               &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 90));
+    click(app, toggle);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && fabsf(paint->bounds.w - button_bounds(app, toggle).width) < .01f);
+    expect_boolean_change(app, toggle, CUI_BRIDGE_TOGGLE, 1, true);
+    assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 90));
+    expect_empty(app);
+    cui_bridge_destroy(app);
+    cui_software_destroy(renderer);
+}
+
 static void test_switch_backgrounds(void) {
     const uint32_t track = CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1;
     const uint32_t thumb = CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1;
@@ -857,6 +954,7 @@ int main(int argc, char **argv) {
         test_radio_backgrounds();
         test_slider_backgrounds();
         test_progress_backgrounds();
+        test_toggle_backgrounds();
         test_switch_backgrounds();
         test_nested_boolean_backgrounds(CUI_BRIDGE_SWITCH);
         test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);

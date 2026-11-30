@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,toggleGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -70,6 +70,13 @@ switchBackgroundControl.id='switch-gradient';switchBackgroundControl.type='check
 switchBackgroundControl.addEventListener('change',requestFrame);
 switchBackgroundLabel.append(switchBackgroundControl,' Gradient fills');
 $('switch-color-control').after(switchBackgroundLabel);
+const toggleBackgroundLabel=document.createElement('label');
+toggleBackgroundLabel.hidden=true;
+const toggleBackgroundControl=document.createElement('input');
+toggleBackgroundControl.id='toggle-gradient';toggleBackgroundControl.type='checkbox';
+toggleBackgroundControl.addEventListener('change',requestFrame);
+toggleBackgroundLabel.append(toggleBackgroundControl,' Gradient fills');
+$('toggle-selection').after(toggleBackgroundLabel);
 const radioBackgroundLabel=document.createElement('label');
 radioBackgroundLabel.hidden=true;
 const radioBackgroundControl=document.createElement('input');
@@ -1752,12 +1759,13 @@ function render(){
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
  const checkboxGradient=story===stories.Checkbox&&checkboxBackgroundControl.checked;
  const switchGradient=story===stories.Switch&&switchBackgroundControl.checked;
+ const toggleGradient=story===stories.Toggle&&toggleBackgroundControl.checked;
  const radioGradient=story===stories.Radio&&radioBackgroundControl.checked;
  const sliderGradient=story===stories.Slider&&sliderBackgroundControl.checked&&
    !wasm.gallery_slider_stats(12);
  const progressGradient=story===stories.Progress&&progressShape===0&&progressBackgroundControl.checked;
  const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||
-   checkboxGradient||switchGradient||radioGradient||sliderGradient||progressGradient;
+   checkboxGradient||switchGradient||toggleGradient||radioGradient||sliderGradient||progressGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1872,6 +1880,10 @@ function render(){
     $('disabled').checked,$('choice-required').checked,$('choice-invalid').checked,$('choice-skip-tab').checked);
  else if(switchGradient)
   $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
+ else if(toggleGradient)
+  $('snippet').textContent=toggleGradientUsage(designScale,Number($('control-size').value),
+    $('toggle-variant').value==='1',$('toggle-segmented').checked,$('toggle-selection').value==='1',
+    $('disabled').checked);
  else if(progressGradient)
   $('snippet').textContent=progressGradientUsage(designScale,Number($('control-size').value),
     $('progress-mode').value==='1');
@@ -2376,6 +2388,8 @@ function selectComponent(){
  checkboxBackgroundControl.checked=false;
  switchBackgroundLabel.hidden=selected.name!=='Switch'||typeof OffscreenCanvas!=='function';
  switchBackgroundControl.checked=false;
+ toggleBackgroundLabel.hidden=selected.name!=='Toggle'||typeof OffscreenCanvas!=='function';
+ toggleBackgroundControl.checked=false;
  radioBackgroundLabel.hidden=selected.name!=='Radio'||typeof OffscreenCanvas!=='function';
  radioBackgroundControl.checked=false;
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;

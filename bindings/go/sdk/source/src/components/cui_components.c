@@ -1994,8 +1994,9 @@ static bool cui_components_toggle_valid(cui_str label, cui_toggle_options o) {
            (!o.tooltip.length || o.tooltip.data);
 }
 
-void cui_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool value,
-                      cui_toggle_options o) {
+static void cui_components_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t,
+                                        cui_str label, bool value, cui_toggle_options o,
+                                        const cui_state_background_snapshot *backgrounds) {
     cui_design_metrics design;
     if (!ui || !id || !t || !cui_components_design(t, o.design_size, &design) ||
         !cui_components_toggle_valid(label, o) || !isfinite(t->font_size) || t->font_size <= 0 ||
@@ -2036,6 +2037,10 @@ void cui_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str la
     if (o.focus_ring && !o.disabled)
         cui_components_focus(ui, id, t, &box);
     cui_begin_box(ui, id, box);
+    const cui_background *fill =
+        cui_state_background_for_control(ui, id, backgrounds, value, o.disabled, !o.focus_ring);
+    if (fill)
+        (void)cui_set_background(ui, fill);
     /* A zero-height minimum spacer preserves min-width without constraining arbitrary children. */
     if (o.width == 0) {
         cui_begin_box(ui, 0, (cui_box){.width = side, .height = 0, .fixed_height = true});
@@ -2055,8 +2060,34 @@ void cui_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str la
     cui_end_box(ui);
     cui_end_box(ui);
 }
-bool cui_toggle_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
-                   cui_hover_state *tooltip_state, cui_toggle_options o) {
+void cui_toggle_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool value,
+                      cui_toggle_options options) {
+    cui_components_toggle_paint(ui, id, t, label, value, options, NULL);
+}
+
+static const cui_state_background_snapshot *
+cui_toggle_copy_backgrounds(cui_context *ui, cui_state_backgrounds backgrounds,
+                            cui_state_background_snapshot *snapshot, unsigned *rejected_phases) {
+    bool enabled = cui_frame_backgrounds_enabled(ui);
+    unsigned rejected = enabled ? cui_copy_state_backgrounds(snapshot, backgrounds) : 0;
+    if (rejected_phases)
+        *rejected_phases = rejected;
+    return enabled ? snapshot : NULL;
+}
+
+void cui_toggle_paint_v2(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool value,
+                         cui_toggle_options options, cui_state_backgrounds backgrounds,
+                         unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    const cui_state_background_snapshot *paint =
+        cui_toggle_copy_backgrounds(ui, backgrounds, &snapshot, rejected_phases);
+    cui_components_toggle_paint(ui, id, t, label, value, options, paint);
+}
+
+static bool cui_components_toggle_render(cui_context *ui, cui_id id, const cui_theme *t,
+                                         cui_str label, bool *value, cui_hover_state *tooltip_state,
+                                         cui_toggle_options o,
+                                         const cui_state_background_snapshot *backgrounds) {
     cui_design_metrics design;
     if (!ui || !id || !t || !value || !cui_components_design(t, o.design_size, &design) ||
         !cui_components_toggle_valid(label, o) || !isfinite(t->font_size) || t->font_size <= 0 ||
@@ -2075,7 +2106,7 @@ bool cui_toggle_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label
     }
     cui_update_semantic(ui, id, *value, *value ? 1 : 0);
     cui_set_tab_stop(ui, id, !o.skip_tab);
-    cui_toggle_paint(ui, id, t, label, *value, o);
+    cui_components_toggle_paint(ui, id, t, label, *value, o, backgrounds);
     if (tooltip_state && o.tooltip.length) {
         cui_hover_options tooltip = o.tooltip_options;
         tooltip.trigger = id;
@@ -2084,6 +2115,20 @@ bool cui_toggle_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label
     }
     return changed;
 }
+bool cui_toggle_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
+                   cui_hover_state *tooltip_state, cui_toggle_options options) {
+    return cui_components_toggle_render(ui, id, t, label, value, tooltip_state, options, NULL);
+}
+
+bool cui_toggle_ex_v2(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
+                      cui_hover_state *tooltip_state, cui_toggle_options options,
+                      cui_state_backgrounds backgrounds, unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    const cui_state_background_snapshot *paint =
+        cui_toggle_copy_backgrounds(ui, backgrounds, &snapshot, rejected_phases);
+    return cui_components_toggle_render(ui, id, t, label, value, tooltip_state, options, paint);
+}
+
 bool cui_toggle(cui_context *ui, cui_id id, const cui_theme *t, cui_str label, bool *value,
                 bool disabled) {
     return cui_toggle_ex(ui, id, t, label, value, NULL, (cui_toggle_options){.disabled = disabled});
@@ -2100,9 +2145,10 @@ static void cui_components_toggle_group_request(void *user, bool requested) {
     r->options->requested_values[r->index] = requested;
     r->options->on_change(r->options->change_user, r->options->requested_values, r->count);
 }
-bool cui_toggle_group_ex(cui_context *ui, cui_id id, const cui_theme *t,
-                         const cui_toggle_item *items, bool *values, size_t count,
-                         cui_toggle_group_style_options o) {
+static bool cui_components_toggle_group_render(cui_context *ui, cui_id id, const cui_theme *t,
+                                               const cui_toggle_item *items, bool *values,
+                                               size_t count, cui_toggle_group_style_options o,
+                                               const cui_state_background_snapshot *paint) {
     cui_design_metrics design;
     if (!ui || !id || !t || !cui_components_design(t, o.design_size, &design) ||
         (count && (!items || !values)) || o.size < CUI_CONTROL_MEDIUM ||
@@ -2164,8 +2210,8 @@ bool cui_toggle_group_ex(cui_context *ui, cui_id id, const cui_theme *t,
             child.on_change = cui_components_toggle_group_request;
             child.change_user = &request;
         }
-        changed |= cui_toggle_ex(ui, items[i].id, t, items[i].label, &values[i],
-                                 items[i].tooltip_state, child);
+        changed |= cui_components_toggle_render(ui, items[i].id, t, items[i].label, &values[i],
+                                                items[i].tooltip_state, child, paint);
     }
     cui_end_box(ui);
     if (changed && o.on_change) {
@@ -2176,6 +2222,22 @@ bool cui_toggle_group_ex(cui_context *ui, cui_id id, const cui_theme *t,
         cui_invalidate(ui);
     }
     return changed;
+}
+
+bool cui_toggle_group_ex(cui_context *ui, cui_id id, const cui_theme *t,
+                         const cui_toggle_item *items, bool *values, size_t count,
+                         cui_toggle_group_style_options options) {
+    return cui_components_toggle_group_render(ui, id, t, items, values, count, options, NULL);
+}
+
+bool cui_toggle_group_ex_v2(cui_context *ui, cui_id id, const cui_theme *t,
+                            const cui_toggle_item *items, bool *values, size_t count,
+                            cui_toggle_group_style_options options,
+                            cui_state_backgrounds backgrounds, unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    const cui_state_background_snapshot *paint =
+        cui_toggle_copy_backgrounds(ui, backgrounds, &snapshot, rejected_phases);
+    return cui_components_toggle_group_render(ui, id, t, items, values, count, options, paint);
 }
 
 static void cui_components_radio_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
@@ -3821,11 +3883,10 @@ cui_component_action_result cui_switch_events_v2(cui_context *ui, cui_id id, con
     return cui_components_switch_event_submit(ui, id, theme, label, value, state, options, handler,
                                               &snapshot);
 }
-cui_component_action_result cui_toggle_events(cui_context *ui, cui_id id, const cui_theme *theme,
-                                              cui_str label, bool value,
-                                              cui_hover_state *tooltip_state,
-                                              cui_toggle_options options,
-                                              cui_component_boolean_handler handler) {
+static cui_component_action_result cui_components_toggle_event_submit(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_str label, bool value,
+    cui_hover_state *tooltip_state, cui_toggle_options options,
+    cui_component_boolean_handler handler, const cui_state_background_snapshot *backgrounds) {
     cui_component_action_result result = {0};
     cui_design_metrics design;
     if (options.on_change || options.change_user || !ui || !id || !theme ||
@@ -3844,7 +3905,7 @@ cui_component_action_result cui_toggle_events(cui_context *ui, cui_id id, const 
         (cui_boolean_event_options){.disabled = options.disabled, .skip_tab = options.skip_tab},
         handler);
     cui_update_semantic(ui, id, value, value ? 1 : 0);
-    cui_toggle_paint(ui, id, theme, label, value, options);
+    cui_components_toggle_paint(ui, id, theme, label, value, options, backgrounds);
     if (result.submitted && tooltip_state && options.tooltip.length) {
         cui_hover_options tooltip = options.tooltip_options;
         tooltip.trigger = id;
@@ -3853,4 +3914,25 @@ cui_component_action_result cui_toggle_events(cui_context *ui, cui_id id, const 
                     tooltip);
     }
     return result;
+}
+
+cui_component_action_result cui_toggle_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                              cui_str label, bool value,
+                                              cui_hover_state *tooltip_state,
+                                              cui_toggle_options options,
+                                              cui_component_boolean_handler handler) {
+    return cui_components_toggle_event_submit(ui, id, theme, label, value, tooltip_state, options,
+                                              handler, NULL);
+}
+
+cui_component_action_result
+cui_toggle_events_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label, bool value,
+                     cui_hover_state *tooltip_state, cui_toggle_options options,
+                     cui_component_boolean_handler handler, cui_state_backgrounds backgrounds,
+                     unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    const cui_state_background_snapshot *paint =
+        cui_toggle_copy_backgrounds(ui, backgrounds, &snapshot, rejected_phases);
+    return cui_components_toggle_event_submit(ui, id, theme, label, value, tooltip_state, options,
+                                              handler, paint);
 }

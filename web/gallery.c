@@ -4664,8 +4664,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame = ((story >= 0 && story <= 2) || story == 4 || story == 5 ||
-                             (story == 9 && !progress_shape)) &&
+    bool background_frame = ((story >= 0 && story <= 5) || (story == 9 && !progress_shape)) &&
                             gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
@@ -5895,8 +5894,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         standalone.variant = (cui_toggle_variant)toggle_variant;
         standalone.disabled = disabled;
         standalone.focus_ring = true;
-        cui_toggle_ex(ui, cui_id_from(ui, "toggle"), &t, cui_string("Pin this item"), &toggled,
-                      NULL, standalone);
+        cui_background highlight;
+        if (background_frame) {
+            cui_color text = t.accent_foreground;
+            bool light_text = (unsigned)text.r + text.g + text.b > 384;
+            highlight = light_text ? gallery_button_gradient((cui_color){36, 53, 139, 255},
+                                                             (cui_color){111, 36, 111, 255})
+                                   : gallery_button_gradient((cui_color){153, 221, 247, 255},
+                                                             (cui_color){233, 175, 245, 255});
+        }
+        cui_state_backgrounds palette = background_frame
+                                            ? (cui_state_backgrounds){.selected = &highlight}
+                                            : (cui_state_backgrounds){0};
+        cui_toggle_ex_v2(ui, cui_id_from(ui, "toggle"), &t, cui_string("Pin this item"), &toggled,
+                         NULL, standalone, palette, NULL);
         cui_toggle_item items[3] = {
             {.id = cui_id_from(ui, "toggle-bold"), .label = cui_string("Bold")},
             {.id = cui_id_from(ui, "toggle-italic"), .label = cui_string("Italic")},
@@ -5911,8 +5922,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                                 .on_change = gallery_toggle_group_change,
                                                 .requested_values = toggle_group_requested,
                                                 .requested_capacity = 3};
-        cui_toggle_group_ex(ui, cui_id_from(ui, "toggle-group"), &t, items, toggle_group_values, 3,
-                            group);
+        for (size_t i = 0; i < 3; ++i)
+            items[i].options.focus_ring = true;
+        cui_toggle_group_ex_v2(ui, cui_id_from(ui, "toggle-group"), &t, items, toggle_group_values,
+                               3, group, palette, NULL);
         gallery_apply_control_cursor(cui_id_from(ui, "toggle"));
         for (size_t i = 0; i < 3; ++i)
             gallery_apply_control_cursor(items[i].id);

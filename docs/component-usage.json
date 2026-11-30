@@ -1323,6 +1323,12 @@
         "cui_toggle_ex",
         "cui_toggle_events",
         "cui_toggle_group_events",
+        "cui_toggle_paint_v2",
+        "cui_toggle_ex_v2",
+        "cui_toggle_events_v2",
+        "cui_toggle_group_ex_v2",
+        "cui_bridge_toggle_set_appearance_v1",
+        "cui_bridge_toggle_set_background_v1",
         "cui_bridge_set_design_size",
         "cui_bridge_set_control_cursor_v1"
       ],
@@ -1331,7 +1337,7 @@
       ],
       "state_ownership": "Caller retains bool pressed value.",
       "interaction": "Returns activation/change; optional cui_boolean_change_fn receives the requested value.",
-      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.",
+      "usage": "Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can choose Ghost or Outline paint, set a focus paint policy, copy Draw V2 brushes and override the pointer cursor between frames.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
@@ -1348,7 +1354,8 @@
       "composition": "immediate frame submission",
       "additional_public_headers": [
         "include/cui/cui_list_events.h",
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {

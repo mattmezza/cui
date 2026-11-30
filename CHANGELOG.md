@@ -18,6 +18,10 @@
   independently in Draw V2. The gallery demonstrates gradient fills.
   Retained C can animate value updates or show an indeterminate loading bar.
 
+- Toggle supports Draw V2 surface fills, including shared palettes for immediate
+  C groups and copied fills for retained Toggles in keyed DataTable cells.
+  Retained C exposes Ghost and Outline and a focus paint policy.
+
 ## 0.1.0-alpha.21
 
 - Immediate C Settings can mount a variable-height window of matching groups.

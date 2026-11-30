@@ -9265,6 +9265,36 @@ cui_bridge_status cui_bridge_checkbox_set_background_v1(cui_bridge_app *app, cui
     return bridge_set_state_background(app, control, 0, phase, background);
 }
 
+cui_bridge_status cui_bridge_toggle_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t phase,
+                                                      const cui_background *background) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TOGGLE)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+cui_bridge_status cui_bridge_toggle_set_appearance_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t variant, uint32_t focus) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_TOGGLE)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (variant > CUI_BRIDGE_TOGGLE_OUTLINE_V1 || focus > CUI_BRIDGE_TOGGLE_FOCUS_NONE_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->toggle_variant == variant && node->toggle_focus == focus)
+        return CUI_BRIDGE_OK;
+    node->toggle_variant = (uint8_t)variant;
+    node->toggle_focus = (uint8_t)focus;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_radio_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                      uint32_t phase,
                                                      const cui_background *background) {
@@ -13179,11 +13209,21 @@ static void bridge_render_boolean(cui_bridge_app *app, cui_bridge_node_record *n
                                     options);
         }
     } else {
-        const cui_toggle_options options = {.disabled = disabled,
-                                            .design_size = size,
-                                            .width = cell_width,
-                                            .focus_ring = cell_width > 0};
-        changed = cui_toggle_ex(app->ui, node->id, theme, label, &value, NULL, options);
+        const cui_toggle_options options = {
+            .variant = node->toggle_variant == CUI_BRIDGE_TOGGLE_OUTLINE_V1 ? CUI_TOGGLE_OUTLINE
+                                                                            : CUI_TOGGLE_GHOST,
+            .disabled = disabled,
+            .design_size = size,
+            .width = cell_width,
+            .focus_ring =
+                node->toggle_focus == CUI_BRIDGE_TOGGLE_FOCUS_RING_V1 ||
+                (node->toggle_focus == CUI_BRIDGE_TOGGLE_FOCUS_LEGACY_V1 && cell_width > 0)};
+        if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui))
+            changed =
+                cui_toggle_ex_v2(app->ui, node->id, theme, label, &value, NULL, options,
+                                 bridge_state_backgrounds(NULL, node->state_backgrounds), NULL);
+        else
+            changed = cui_toggle_ex(app->ui, node->id, theme, label, &value, NULL, options);
     }
     bridge_apply_control_cursor(app->ui, node);
     if (changed) {

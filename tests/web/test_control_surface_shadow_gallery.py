@@ -213,6 +213,53 @@ def check_slider_gradients(a, compile_usage):
     page.emulate_media(reduced_motion='no-preference')
 
 
+def check_toggle_gradients(a, compile_usage):
+    a.route('Toggle')
+    page = a.page
+    a.configure('toggle-variant', 1)
+    a.configure('toggle-segmented', True)
+    a.configure('toggle-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    pressed = lambda label: page.locator(f'#accessible button[aria-label="{label}"]')
+    probe = '''()=>{const e=cuiGallery.exports,c=document.querySelector("canvas"),ctx=c.getContext("2d"),
+      scale=ctx.getTransform().a;
+      return Array.from({length:e.gallery_count()},(_,i)=>i).filter(i=>e.gallery_command(i,0)===9)
+        .map(i=>{const [x,y,w,h]=[1,2,3,4].map(k=>e.gallery_command(i,k));
+          const [left,right]=[.15,.85].map(f=>ctx.getImageData(
+            Math.floor((x+w*f)*scale),Math.floor((y+h*.25)*scale),1,1).data[0]);
+          if(Math.abs(left-right)<25)throw Error("Toggle gradient is missing");
+          return {x,y,w,h};
+        });
+    }'''
+    initial = page.evaluate(probe)
+    assert len(initial) == 1 and pressed('Bold').get_attribute('aria-pressed') == 'true'
+    if compile_usage:
+        check_copyable_c(page, 'cui_toggle_group_ex_v2')
+
+    point = a.point(a.target('Italic'))
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('document.querySelector("#accessible button[aria-label=Italic]")'
+                           '.getAttribute("aria-pressed")==="true"')
+    assert pressed('Bold').get_attribute('aria-pressed') == 'false'
+    changed = page.evaluate(probe)
+    assert len(changed) == 1 and changed[0]['x'] > initial[0]['x']
+
+    a.configure('toggle-selection', 1)
+    page.keyboard.press('Tab')
+    page.keyboard.press('Enter')
+    page.wait_for_function('document.querySelector("#accessible button[aria-label=Underline]")'
+                           '.getAttribute("aria-pressed")==="true"')
+    assert pressed('Italic').get_attribute('aria-pressed') == 'true'
+    assert len(page.evaluate(probe)) == 2
+    if compile_usage:
+        check_copyable_c(page, 'cui_toggle_ex_v2')
+    a.configure('disabled', True)
+    assert page.evaluate(probe) == []
+    assert pressed('Underline').get_attribute('aria-pressed') == 'true'
+    a.configure('toggle-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+
+
 def check_progress_gradients(a, compile_usage):
     a.route('Progress')
     page = a.page
@@ -479,6 +526,9 @@ def main():
                 results.append({'name': 'Radio indicator fills', 'width': width, 'dpr': dpr})
                 check_slider_gradients(a, args.compile_usage)
                 results.append({'name': 'Slider part fills', 'width': width, 'dpr': dpr})
+                check_toggle_gradients(a, args.compile_usage)
+                clean()
+                results.append({'name': 'Toggle surface fills', 'width': width, 'dpr': dpr})
                 check_progress_gradients(a, args.compile_usage)
                 clean()
                 results.append({'name': 'Progress part fills and motion', 'width': width, 'dpr': dpr})

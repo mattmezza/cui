@@ -4835,7 +4835,9 @@
       "tests": [
         "tests/unit/test_components.c",
         "tests/unit/test_choice.c",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/integration/test_bridge_draw_v2.c",
+        "tests/web/test_control_surface_shadow_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -4899,6 +4901,17 @@
             "tests/unit/test_bridge_input_layout.c",
             "docs/DESIGN_SIZES.md"
           ]
+        },
+        {
+          "name": "state fills and retained surface appearance",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_components.c",
+            "tests/integration/test_bridge_draw_v2.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/CONTROLS.md"
+          ],
+          "scope": "Draw V2 fills cover immediate standalone and shared group palettes and retained standalone and keyed cell Toggles. Retained C can set the variant and focus paint policy."
         },
         {
           "name": "per-control pointer cursor override",

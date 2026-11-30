@@ -59,6 +59,13 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_checkbox_set_background_v1(cui_bridg
                                                                        cui_bridge_node control,
                                                                        uint32_t phase,
                                                                        const cui_background *);
+/* Copy a Toggle surface fill for one CUI_STATE_BACKGROUND_* phase. Same
+ * ownership, clear and frame rules as the Switch setter. Focus is gated by
+ * the Toggle appearance. Ordinary and keyed DataTable Toggles are supported. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_toggle_set_background_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     uint32_t phase,
+                                                                     const cui_background *);
 /* Copy a CUI_STATE_BACKGROUND_* phase for the indicator of a standalone
  * Radio or a direct RadioGroup Item. A local phase overrides the group
  * phase. NULL clears a phase and reveals the group value if present. */

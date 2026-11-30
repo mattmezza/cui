@@ -3902,6 +3902,20 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_button_size(cui_bridge_app *app,
  * children in Item slots keep their own configured sizes. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_design_size(cui_bridge_app *, cui_bridge_node,
                                                             cui_bridge_design_size);
+enum { CUI_BRIDGE_TOGGLE_GHOST_V1, CUI_BRIDGE_TOGGLE_OUTLINE_V1 };
+enum {
+    CUI_BRIDGE_TOGGLE_FOCUS_LEGACY_V1,
+    CUI_BRIDGE_TOGGLE_FOCUS_RING_V1,
+    CUI_BRIDGE_TOGGLE_FOCUS_NONE_V1
+};
+/* Configure a Toggle's surface. The default is Ghost with legacy focus paint
+ * (a ring for a DataTable cell). NONE suppresses only the paint. RING also
+ * enables an authored Draw V2 focus fill while focus is visible. Call on the
+ * owner thread between steps. Invalid arguments leave appearance unchanged. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_toggle_set_appearance_v1(cui_bridge_app *,
+                                                                     cui_bridge_node,
+                                                                     uint32_t variant,
+                                                                     uint32_t focus);
 /* Avatar only. Flags are 0/1; custom hue is 0..11. No other palette/ring API. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_avatar_identity(cui_bridge_app *, cui_bridge_node,
                                                                 uint32_t enabled,

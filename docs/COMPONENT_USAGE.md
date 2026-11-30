@@ -602,11 +602,11 @@ API: `cui_tag`, `cui_begin_tag`, `cui_end_tag`. [Public header](../include/cui/c
 
 **Interaction:** Returns activation/change; optional cui_boolean_change_fn receives the requested value.
 
-**Usage:** Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames.
+**Usage:** Keep the authoritative bool in application state; on_change may validate before accepting. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can choose Ghost or Outline paint, set a focus paint policy, copy Draw V2 brushes and override the pointer cursor between frames.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 
-API: `cui_toggle`, `cui_toggle_ex`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
+API: `cui_toggle`, `cui_toggle_ex`, `cui_toggle_paint_v2`, `cui_toggle_ex_v2`, `cui_toggle_events_v2`, `cui_toggle_group_ex_v2`. [Public header](../include/cui/cui_components.h); [guide](CONTROLS.md).
 
 Additional event includes: `cui/cui_list_events.h`.
 

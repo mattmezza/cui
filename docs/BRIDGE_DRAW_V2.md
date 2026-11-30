@@ -168,6 +168,38 @@ bool style_checkbox(cui_bridge_app *app, cui_bridge_node control) {
 }
 ```
 
+## Style retained Toggles
+
+Use `cui_bridge_toggle_set_appearance_v1` to choose Ghost or Outline and a
+focus paint policy. The legacy policy draws a ring in keyed DataTable cells.
+`CUI_BRIDGE_TOGGLE_FOCUS_RING_V1` also enables a visible-focus background.
+`CUI_BRIDGE_TOGGLE_FOCUS_NONE_V1` suppresses both focus treatments and keeps
+the Toggle keyboard-focusable. Appearance works on Draw V1.
+
+The Draw V2 setter copies one phase for an ordinary Toggle or a keyed
+DataTable cell Toggle. Pass `NULL` to clear a phase. The typed Boolean
+change queue still reports each applied change. Use the immediate C group
+presenter for joined Toggle segments.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+cui_bridge_status style_pin_toggle(cui_bridge_app *app, cui_bridge_node toggle) {
+    cui_bridge_status status = cui_bridge_toggle_set_appearance_v1(
+        app, toggle, CUI_BRIDGE_TOGGLE_OUTLINE_V1, CUI_BRIDGE_TOGGLE_FOCUS_RING_V1);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    cui_background fill;
+    if (!cui_background_make_solid((cui_background_color){0.70f, 0.84f, 1, 1}, &fill))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    return cui_bridge_toggle_set_background_v1(
+        app, toggle, CUI_STATE_BACKGROUND_SELECTED, &fill);
+}
+```
+
+The appearance and background setters are currently C APIs.
+[Immediate C Toggle guide](CONTROLS.md#style-the-toggle-surface-by-state)
+
 ## Style retained Radio indicators
 
 Use `cui_bridge_radio_group_set_background_v1` to set one phase for all

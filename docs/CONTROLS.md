@@ -140,3 +140,42 @@ IDs, malformed strings, and insufficient/overlapping request scratch suppress th
 
 Toggle labels use the source 1.25 line-height multiplier, subject to core integer layout
 quantization. Hosts provide icon content and font weight; these remain rendering gaps.
+
+### Style the Toggle surface by state
+
+Use `cui_toggle_ex_v2` for a bool owner or `cui_toggle_events_v2` to handle
+typed requests. `cui_toggle_paint_v2` only paints. A Draw V2 frame with
+backgrounds enabled accepts solid and gradient palettes. Draw V1 keeps the
+ordinary Ghost or Outline fill.
+
+Disabled uses its own brush or the theme. A visible focused brush wins when
+`focus_ring` is enabled, followed by selected, pressed, hovered and normal
+state. If the resolved state has no brush, normal is the fallback. Paint
+replaces the surface fill. The outline and text colors still come from the
+chosen variant and theme, so choose brushes with adequate text contrast.
+
+```c
+#include <cui/cui_components.h>
+
+bool draw_pin_toggle(cui_context *ui, const cui_theme *theme, bool *pinned) {
+    cui_background selected;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.60f, 0.87f, 0.97f, 1}, 0},
+            (cui_background_stop){{0.91f, 0.69f, 0.96f, 1}, 1}, &selected))
+        return false;
+    return cui_toggle_ex_v2(ui, cui_id_from(ui, "pinned"), theme,
+                            cui_string("Pin this item"), pinned, NULL,
+                            (cui_toggle_options){.variant = CUI_TOGGLE_OUTLINE,
+                                                 .focus_ring = true},
+                            (cui_state_backgrounds){.selected = &selected}, NULL);
+}
+```
+
+`cui_toggle_group_ex_v2` copies a shared palette before any group request
+or child callback runs. Each segment resolves its own phase and anchors its
+gradient to its own surface. Controlled requests and sibling repaint follow
+the ordinary ToggleGroup rules. Each entry point optionally reports malformed
+brushes as a bit mask indexed by `CUI_STATE_BACKGROUND_*` in Draw V2 frames.
+
+[Retained C appearance](BRIDGE_DRAW_V2.md#style-retained-toggles)

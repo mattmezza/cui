@@ -1269,14 +1269,7 @@ static void test_progress_source_style(void) {
             assert(draw.commands[i].radius == 0);
     cui_destroy(ui);
 }
-static void test_progress_backgrounds(void) {
-    enum { WIDTH = 200, HEIGHT = 80, ID = 91 };
-    cui_context *ui = cui_create((cui_config){.width = WIDTH, .height = HEIGHT});
-    cui_theme theme = cui_theme_light();
-    assert(ui);
-    const cui_id fill = cui_progress_part_id(ID, CUI_PROGRESS_FILL);
-    assert(fill == (ID ^ UINT64_C(0x7129d4cd19342f11)) &&
-           cui_progress_part_id(ID, CUI_PROGRESS_TRACK) == ID);
+static cui_frame_v2_options component_background_frame(void) {
     const cui_draw_v2_support support = {.size = sizeof support,
                                          .abi_version = CUI_DRAW_ABI_V2,
                                          .features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
@@ -1290,9 +1283,20 @@ static void test_progress_backgrounds(void) {
                                          .texture_bytes = 65536,
                                          .transfer_bytes = 65536,
                                          .metadata_bytes = 65536};
-    const cui_frame_v2_options frame = {.size = sizeof frame,
-                                        .support = support,
-                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    return (cui_frame_v2_options){.size = sizeof(cui_frame_v2_options),
+                                  .support = support,
+                                  .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+}
+
+static void test_progress_backgrounds(void) {
+    enum { WIDTH = 200, HEIGHT = 80, ID = 91 };
+    cui_context *ui = cui_create((cui_config){.width = WIDTH, .height = HEIGHT});
+    cui_theme theme = cui_theme_light();
+    assert(ui);
+    const cui_id fill = cui_progress_part_id(ID, CUI_PROGRESS_FILL);
+    assert(fill == (ID ^ UINT64_C(0x7129d4cd19342f11)) &&
+           cui_progress_part_id(ID, CUI_PROGRESS_TRACK) == ID);
+    const cui_frame_v2_options frame = component_background_frame();
     cui_background track, gradient;
     assert(cui_background_make_solid((cui_background_color){0}, &track));
     assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
@@ -1350,6 +1354,104 @@ static void test_progress_backgrounds(void) {
                                 (cui_progress_backgrounds){&invalid, &gradient});
     assert(result.track == ID && result.fill == fill && !result.rejected_backgrounds);
     assert(cui_end_frame(ui).count > 0 && cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
+
+typedef struct {
+    cui_background *brush;
+    unsigned calls;
+} toggle_brush_owner;
+
+static void reject_toggle_selection(void *user, const bool *requested, size_t count) {
+    toggle_brush_owner *owner = user;
+    assert(count == 2 && requested[0] && !requested[1]);
+    ++owner->calls;
+    owner->brush->kind = (cui_background_kind)77;
+}
+
+static size_t toggle_solid_count(const cui_draw_list_v2 *list, float red) {
+    size_t count = 0;
+    for (size_t i = 0; i < list->count; ++i)
+        if (list->commands[i].kind == CUI_DRAW_V2_BACKGROUND) {
+            const cui_background_draw_v2 *fill = &list->commands[i].payload.background;
+            if (fill->brush.kind == CUI_BACKGROUND_SOLID && fill->brush.solid.r == red)
+                ++count;
+        }
+    return count;
+}
+
+static void test_toggle_backgrounds(void) {
+    enum { WIDTH = 200, HEIGHT = 80, GROUP = 90, FIRST = 91, NEXT = 92 };
+    cui_context *ui = cui_create((cui_config){.width = WIDTH, .height = HEIGHT});
+    assert(ui);
+    const cui_theme theme = cui_theme_light();
+    const cui_frame_v2_options frame = component_background_frame();
+    cui_background normal, selected, disabled;
+    assert(cui_background_make_solid((cui_background_color){.25f, .5f, 0, 1}, &normal));
+    assert(cui_background_make_solid((cui_background_color){.75f, 0, 0, 1}, &selected));
+    assert(cui_background_make_solid((cui_background_color){.5f, 0, 0, 1}, &disabled));
+    const cui_toggle_item items[] = {{.id = FIRST, .label = {"Bold", 4}},
+                                     {.id = NEXT, .label = {"Italic", 6}}};
+    const cui_state_backgrounds brushes = {
+        .normal = &normal, .selected = &selected, .disabled = &disabled};
+    bool values[2] = {false, false}, requested[2];
+    toggle_brush_owner owner = {&normal, 0};
+    cui_toggle_group_style_options options = {.variant = CUI_TOGGLE_OUTLINE,
+                                              .segmented = true,
+                                              .on_change = reject_toggle_selection,
+                                              .change_user = &owner,
+                                              .requested_values = requested,
+                                              .requested_capacity = 2};
+    unsigned rejected = 99;
+    cui_draw_list_v2 list;
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    assert(
+        !cui_toggle_group_ex_v2(ui, GROUP, &theme, items, values, 2, options, brushes, &rejected));
+    assert(cui_end_frame_v2(ui, &list) && !rejected && toggle_solid_count(&list, .25f) == 2);
+
+    cui_rect bounds = cui_bounds(ui, FIRST);
+    cui_event input = {.type = CUI_EVENT_POINTER_DOWN,
+                       .pointer_button = CUI_POINTER_PRIMARY,
+                       .x = bounds.x + bounds.w / 2,
+                       .y = bounds.y + bounds.h / 2};
+    assert(cui_queue_event(ui, input));
+    input.type = CUI_EVENT_POINTER_UP;
+    assert(cui_queue_event(ui, input));
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    assert(
+        cui_toggle_group_ex_v2(ui, GROUP, &theme, items, values, 2, options, brushes, &rejected));
+    assert(cui_end_frame_v2(ui, &list) && !rejected && toggle_solid_count(&list, .25f) == 2);
+    assert(owner.calls == 1 && !values[0] && !values[1]);
+    size_t count = 0;
+    const cui_semantic *nodes = cui_semantics(ui, &count);
+    assert(count == 3 && !nodes[1].checked && !nodes[2].checked);
+
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    assert(
+        !cui_toggle_group_ex_v2(ui, GROUP, &theme, items, values, 2, options, brushes, &rejected));
+    assert(cui_end_frame_v2(ui, &list) && rejected == (1u << CUI_STATE_BACKGROUND_NORMAL));
+    assert(toggle_solid_count(&list, .25f) == 0 && owner.calls == 1);
+
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    cui_toggle_paint_v2(ui, FIRST, &theme, cui_string("Bold"), true,
+                        (cui_toggle_options){.disabled = true}, brushes, &rejected);
+    assert(cui_end_frame_v2(ui, &list) && toggle_solid_count(&list, .5f) == 1 &&
+           toggle_solid_count(&list, .75f) == 0);
+    (void)cui_semantics(ui, &count);
+    assert(count == 0); /* Paint-only entry point never registers a control. */
+
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    cui_component_action_result typed = cui_toggle_events_v2(
+        ui, FIRST, &theme, cui_string("Bold"), true, NULL, (cui_toggle_options){0},
+        (cui_component_boolean_handler){0}, brushes, &rejected);
+    assert(typed.valid && typed.submitted && cui_end_frame_v2(ui, &list));
+    assert(toggle_solid_count(&list, .75f) == 1);
+
+    assert(cui_begin_frame(ui, WIDTH, HEIGHT, 0));
+    assert(!cui_toggle_ex_v2(ui, FIRST, &theme, cui_string("Bold"), &values[0], NULL,
+                             (cui_toggle_options){.variant = CUI_TOGGLE_OUTLINE}, brushes,
+                             &rejected));
+    assert(cui_end_frame(ui).count > 0 && rejected == 0 && cui_last_error(ui) == CUI_OK);
     cui_destroy(ui);
 }
 
@@ -1698,6 +1800,7 @@ int main(void) {
     test_theme_list_tokens();
     test_toggle();
     test_toggle_controlled_sibling_state();
+    test_toggle_backgrounds();
     test_switch();
     test_checkbox_geometry();
     test_radio_geometry();

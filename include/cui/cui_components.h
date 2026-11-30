@@ -396,6 +396,20 @@ bool cui_toggle_ex(cui_context *, cui_id, const cui_theme *, cui_str, bool *,
 cui_component_action_result cui_toggle_events(cui_context *, cui_id, const cui_theme *, cui_str,
                                               bool, cui_hover_state *, cui_toggle_options,
                                               cui_component_boolean_handler);
+/* Draw V2 fills replace the resolved box fill. Each call copies its palette
+ * before invoking legacy or typed callbacks. Precedence is disabled, visible
+ * focus if focus_ring is set, selected, pressed, hovered, then normal. If a
+ * disabled brush is absent, the disabled paint uses the theme. Draw V1 keeps
+ * the ordinary fill. Malformed brushes are omitted and reported as phase
+ * bits through the optional output. Events and content timing stay intact. */
+void cui_toggle_paint_v2(cui_context *, cui_id, const cui_theme *, cui_str, bool,
+                         cui_toggle_options, cui_state_backgrounds, unsigned *rejected_phases);
+bool cui_toggle_ex_v2(cui_context *, cui_id, const cui_theme *, cui_str, bool *, cui_hover_state *,
+                      cui_toggle_options, cui_state_backgrounds, unsigned *rejected_phases);
+cui_component_action_result cui_toggle_events_v2(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                 bool, cui_hover_state *, cui_toggle_options,
+                                                 cui_component_boolean_handler,
+                                                 cui_state_backgrounds, unsigned *rejected_phases);
 typedef struct {
     cui_id id;
     cui_str label;
@@ -418,6 +432,12 @@ typedef struct {
 } cui_toggle_group_style_options;
 bool cui_toggle_group_ex(cui_context *, cui_id, const cui_theme *, const cui_toggle_item *,
                          bool *values, size_t count, cui_toggle_group_style_options);
+/* Copy one palette before the first child callback. Each child resolves
+ * its own state and anchors the fill to its own segment bounds. The group
+ * preserves its existing controlled request and sibling repaint timing. */
+bool cui_toggle_group_ex_v2(cui_context *, cui_id, const cui_theme *, const cui_toggle_item *,
+                            bool *values, size_t count, cui_toggle_group_style_options,
+                            cui_state_backgrounds, unsigned *rejected_phases);
 bool cui_toggle(cui_context *, cui_id, const cui_theme *, cui_str, bool *, bool disabled);
 typedef cui_checkbox_options cui_radio_options;
 /* Radio root id includes its label/content row; indicator is anonymous. */

@@ -6,6 +6,62 @@ const sizes = ['CUI_DESIGN_INHERIT', 'CUI_DESIGN_XS', 'CUI_DESIGN_SM',
  'CUI_DESIGN_2XL', 'CUI_DESIGN_3XL', 'CUI_DESIGN_4XL', 'CUI_DESIGN_5XL',
  'CUI_DESIGN_6XL', 'CUI_DESIGN_7XL', 'CUI_DESIGN_8XL', 'CUI_DESIGN_9XL'];
 
+export function toggleGradientUsage(designScale=0,controlSize=0,outline=false,segmented=false,multiple=false,disabled=false){
+ const controls=['CUI_CONTROL_MEDIUM','CUI_CONTROL_SMALL','CUI_CONTROL_LARGE','CUI_CONTROL_XSMALL'];
+ const selection=multiple?'':`    for (size_t i = 0; i < count; ++i)
+        if (requested[i] && !values[i]) {
+            for (size_t j = 0; j < count; ++j)
+                values[j] = i == j;
+            return;
+        }
+    if (!requested[0] && !requested[1] && !requested[2])
+        return;
+`;
+ return `#include <cui/cui_components.h>
+
+/* Store pinned and the three format values in the application.
+ * Call from a frame with Draw V2 backgrounds enabled. */
+static void select_formats(void *user, const bool *requested, size_t count) {
+    bool *values = user;
+    if (count != 3)
+        return;
+${selection}    for (size_t i = 0; i < count; ++i)
+        values[i] = requested[i];
+}
+
+void draw_format_controls(cui_context *ui, const cui_theme *theme,
+                          bool *pinned, bool values[3]) {
+    const cui_color text = theme->accent_foreground;
+    const bool light_text = (unsigned)text.r + text.g + text.b > 384;
+    const cui_background_color start = light_text ? (cui_background_color){.14f, .21f, .55f, 1}
+                                                  : (cui_background_color){.60f, .87f, .97f, 1};
+    const cui_background_color end = light_text ? (cui_background_color){.44f, .14f, .44f, 1}
+                                                : (cui_background_color){.91f, .69f, .96f, 1};
+    cui_background highlight;
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+             (cui_background_stop){start, 0}, (cui_background_stop){end, 1}, &highlight))
+        return;
+    const cui_state_backgrounds palette = {.selected = &highlight};
+    const cui_toggle_options toggle = {.variant = CUI_TOGGLE_${outline?'OUTLINE':'GHOST'},
+        .size = ${controls[controlSize] || controls[0]}, .design_size = ${sizes[designScale] || sizes[0]},
+        .focus_ring = true, .disabled = ${disabled}};
+    cui_toggle_ex_v2(ui, cui_id_from(ui, "pin"), theme, cui_string("Pin this item"),
+                    pinned, NULL, toggle, palette, NULL);
+    const cui_toggle_item items[] = {
+        {.id = cui_id_from(ui, "bold"), .label = {"Bold", 4}, .options = {.focus_ring = true}},
+        {.id = cui_id_from(ui, "italic"), .label = {"Italic", 6}, .options = {.focus_ring = true}},
+        {.id = cui_id_from(ui, "underline"), .label = {"Underline", 9}, .options = {.focus_ring = true}},
+    };
+    bool requested[3];
+    cui_toggle_group_ex_v2(ui, cui_id_from(ui, "format"), theme, items, values, 3,
+        (cui_toggle_group_style_options){.variant = toggle.variant, .size = toggle.size,
+            .design_size = toggle.design_size, .disabled = toggle.disabled, .segmented = ${segmented},
+            .accessibility_label = {"Formatting options", 18}, .on_change = select_formats,
+            .change_user = values, .requested_values = requested, .requested_capacity = 3},
+        palette, NULL);
+}`;
+}
+
 export function progressGradientUsage(designScale=0,controlSize=0,indeterminate=false){
  const controlSizes=['CUI_CONTROL_MEDIUM','CUI_CONTROL_SMALL','CUI_CONTROL_LARGE','CUI_CONTROL_XSMALL'];
  return `#include <cui/cui_components.h>

@@ -299,6 +299,35 @@ static void observed_colors(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void palette_keyboard(void) {
+    picker_fixture f = setup(16);
+    const uint32_t green = UINT32_C(0x008866ff);
+    const uint32_t purple = UINT32_C(0x9e63f680);
+    assert(cui_bridge_set_color_rgba(f.app, f.picker, green) == CUI_BRIDGE_OK);
+    configure(&f, true);
+    step(&f);
+    open_a11y(&f);
+    key(&f, CUI_BRIDGE_KEY_TAB, 0);
+    step(&f);
+    const cui_semantic *first = semantic(&f, CUI_ROLE_RADIO, "#008866");
+    assert(first && first->id == cui_focused(f.app->ui));
+    key(&f, CUI_BRIDGE_KEY_RIGHT, 0);
+    key(&f, CUI_BRIDGE_KEY_ENTER, 0);
+    step(&f);
+    assert(color(&f) == purple && cui_focused(f.app->ui) == f.trigger);
+    assert(take(&f, CUI_BRIDGE_NOTIFY_CHANGE, CUI_BRIDGE_PAYLOAD_COLOR_RGBA, "#9E63F680")
+               .payload.color_rgba == purple);
+    notice(&f, CUI_BRIDGE_NOTIFY_LIFECYCLE, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+           CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 2);
+    cui_bridge_color_picker_popup_notice_v1 committed =
+        notice(&f, CUI_BRIDGE_NOTIFY_COMMIT, CUI_BRIDGE_COLOR_PICKER_POPUP_SWATCH_V1, false,
+               CUI_BRIDGE_ACTIVATION_SOURCE_KEYBOARD_V1, 2);
+    assert(committed.swatch_index == 1 && committed.previous_rgba == green &&
+           committed.rgba == purple);
+    empty(&f);
+    cui_bridge_destroy(f.app);
+}
+
 static void legacy_projection(bool capture) {
     picker_fixture f = setup(16);
     configure(&f, capture);
@@ -339,6 +368,7 @@ static void overflow(void) {
 int main(void) {
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_COLOR_PICKER_POPUP_V1);
     observed_colors();
+    palette_keyboard();
     legacy_projection(false);
     legacy_projection(true);
     overflow();

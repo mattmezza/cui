@@ -1025,6 +1025,7 @@ destroy its `.entry` with the HSLA entry functions. Set `.hsla_tab = true` for
 live normalized channel sliders. Use a copied result or synchronous callback
 per interaction. Channel changes leave the popup open. Retained C enables the
 popup with `cui_bridge_color_picker_set_popup_v1` and a copied RGBA palette.
+In the palette, Tab, arrows and Home/End move focus. Enter or Space confirms.
 Poll RGBA Change for live updates and opt in to COLOR_PICKER_POPUP for lifecycle
 and Commit. Language builders cover the inline picker.
 See `docs/COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c`.

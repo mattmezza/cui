@@ -315,6 +315,9 @@ subsets keep their compatibility checks and documented limitations.
    Retained C reuses the popup with copied swatches, byte-exact RGBA and
    separate queued Change, Lifecycle and Commit. The appearance preferences
    example exercises native authoring and headless confirmation.
+   Immediate and retained C navigate the swatch grid with arrows and Home/End,
+   reveal focus in a short panel and confirm with Enter or Space. Native
+   screen sampling and broader theme and validation parity remain open.
    [ColorPicker popup](docs/COLOR_PICKER_POPUP.md#add-a-palette-popup-in-retained-c)
    Retained C and all five bindings can poll for Menu and DropdownButton Item
    activations on the existing queue. All five builders also offer typed

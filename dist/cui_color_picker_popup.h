@@ -103,6 +103,11 @@ typedef struct {
  * queue order. Equal values can commit. Incomplete Enter keeps the panel open.
  * Failed swatch replacement reports an outcome and leaves the popup open.
  * The text editor skips queued input after that swatch for this submission.
+ * In the palette, Tab visits swatches. Plain arrows move within the grid and
+ * Home/End move to its endpoints. Focus moves reveal the swatch as space permits.
+ * Enter or Space confirms. In a queued move followed by confirmation, the
+ * commit target identifies the chosen swatch and the activation snapshot keeps
+ * the original routed input target. Only the first exact match is checked.
  * Closing returns focus to the enabled trigger. Input consumption is scoped;
  * hosts remain responsible for platform defaults.
  *
@@ -191,6 +196,29 @@ cui_color_hsla_entry_result cui_color_hsla_entry_private_begin(cui_context *, cu
 void cui_color_hsla_entry_private_finish(cui_color_hsla_entry_state *,
                                          cui_color_hsla_entry_result *,
                                          cui_color_hsla_entry_handler);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_FOCUS_ENTRY_INTERNAL_H
+#define CUI_FOCUS_ENTRY_INTERNAL_H
+
+/* Select among the current scope's eligible Tab stops submitted at or after
+ * first_semantic. Run after submitting the content and before layout. */
+bool cui_core_focus_enter(cui_context *, cui_id scope, size_t first_semantic);
+/* Remove current scope semantics without transferring focus. */
+bool cui_core_withdraw_focus_scope(cui_context *, cui_id scope);
+/* Align a held legacy Space with locally ordered keyboard focus. A zero
+ * replacement disarms it. Pointer and key-release-policy state stay separate. */
+void cui_core_retarget_space_capture(cui_context *, cui_id target, cui_id replacement);
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_SCROLL_FOCUS_INTERNAL_H
+#define CUI_SCROLL_FOCUS_INTERNAL_H
+
+/* Use the last completed semantic layout. Returns untrimmed bounds when
+ * visible focus newly enters a live layout descendant of this viewport. */
+bool cui_core_new_focus_bounds(const cui_context *, cui_id viewport, cui_rect *);
 #endif
 
 
@@ -369,6 +397,116 @@ static cui_color_popup_geometry cui_color_popup_layout(cui_rect anchor, cui_rect
     geometry.bounds =
         cui_popup_place(anchor, (cui_size){width, height}, viewport, CUI_POPUP_BELOW, gap).bounds;
     return geometry;
+}
+
+static size_t cui_color_popup_swatch_slot(const cui_id *swatches, size_t count, cui_id id) {
+    size_t i = 0;
+    while (i < count && swatches[i] != id)
+        ++i;
+    return i;
+}
+
+static size_t cui_color_popup_swatch_step(size_t slot, size_t count, size_t columns, cui_key key) {
+    switch (key) {
+    case CUI_KEY_LEFT:
+        return slot % columns ? slot - 1 : slot;
+    case CUI_KEY_RIGHT:
+        return slot + 1 < count && (slot + 1) % columns ? slot + 1 : slot;
+    case CUI_KEY_UP:
+        return slot >= columns ? slot - columns : slot;
+    case CUI_KEY_DOWN:
+        return slot + columns < count ? slot + columns : slot;
+    case CUI_KEY_HOME:
+        return 0;
+    case CUI_KEY_END:
+        return count - 1;
+    default:
+        return count;
+    }
+}
+
+static cui_color_picker_popup_commit_event
+cui_color_popup_swatch_input(cui_context *ui, const cui_id *swatches, size_t count, size_t columns,
+                             cui_id *focus) {
+    size_t events_count;
+    const cui_event *events = cui_frame_events(ui, &events_count);
+    size_t routed = count, cursor = count, space_press = count;
+    for (size_t i = 0; i < events_count; ++i) {
+        if (cui_event_consumed(ui, i))
+            continue;
+        const cui_event e = events[i];
+        const bool keyboard = e.type == CUI_EVENT_KEY_DOWN || e.type == CUI_EVENT_KEY_UP;
+        const size_t target = cui_color_popup_swatch_slot(swatches, count, cui_event_target(ui, i));
+        if ((keyboard && (target != routed || e.key == CUI_KEY_TAB)) ||
+            (e.type == CUI_EVENT_POINTER_DOWN && e.pointer_button == CUI_POINTER_PRIMARY) ||
+            (e.type == CUI_EVENT_ACCESSIBILITY_ACTION &&
+             (e.accessibility_action == CUI_ACCESSIBILITY_FOCUS ||
+              e.accessibility_action == CUI_ACCESSIBILITY_ACTIVATE)) ||
+            e.type == CUI_EVENT_CANCEL) {
+            routed = cursor = count;
+            space_press = count;
+        }
+        if (keyboard && (e.ime_composing || e.prefer_character_input))
+            continue;
+        if (e.type == CUI_EVENT_KEY_DOWN && target < count && !e.modifiers) {
+            const size_t start = routed == target ? cursor : target;
+            const size_t next = cui_color_popup_swatch_step(start, count, columns, e.key);
+            if (next < count) {
+                routed = target;
+                cursor = next;
+                if (next != start)
+                    space_press = SIZE_MAX;
+                (void)cui_consume_event(ui, i);
+                continue;
+            }
+        }
+        if (e.type == CUI_EVENT_KEY_DOWN && e.key == CUI_KEY_SPACE && !e.repeat && target < count)
+            space_press = routed == target ? cursor : target;
+        cui_color_picker_popup_commit_event commit = {0};
+        if (!cui_color_popup_activation(ui, i, &commit.event, CUI_COMPONENT_EVENT_COMMIT))
+            continue;
+        size_t slot = cui_color_popup_swatch_slot(swatches, count, commit.event.target);
+        if (slot == count)
+            continue;
+        if (keyboard && slot == routed) {
+            const size_t pressed = space_press != count ? space_press : slot;
+            if (e.key == CUI_KEY_SPACE && pressed != cursor) {
+                (void)cui_cancel_event_activation(ui, i);
+                (void)cui_consume_event(ui, i);
+                continue;
+            }
+            slot = cursor;
+            commit.event.target = swatches[slot];
+        }
+        commit.swatch = slot;
+        commit.cause = CUI_COLOR_PICKER_POPUP_SWATCH;
+        return commit;
+    }
+    if (routed < count && swatches[routed] == cui_focused(ui)) {
+        if (cursor != routed || space_press == SIZE_MAX)
+            cui_core_retarget_space_capture(ui, swatches[routed],
+                                            space_press == cursor ? swatches[cursor] : 0);
+        if (cursor != routed)
+            *focus = swatches[cursor];
+    }
+    return (cui_color_picker_popup_commit_event){0};
+}
+
+static void cui_color_popup_reveal_swatch(cui_context *ui, cui_color_picker_popup_state *state,
+                                          cui_color_popup_geometry geometry, const cui_id *swatches,
+                                          size_t count, bool moved) {
+    const float inner_height = geometry.bounds.h - 16;
+    if (geometry.natural_height <= inner_height)
+        return;
+    const size_t slot = cui_color_popup_swatch_slot(swatches, count, cui_focused(ui));
+    cui_rect previous;
+    if (slot == count || (!moved && !cui_core_new_focus_bounds(
+                                        ui, cui_color_popup_part(state->overlay.id, 1), &previous)))
+        return;
+    const size_t rows = (count + geometry.columns - 1) / geometry.columns;
+    const float stride = geometry.cell + 6;
+    const float top = geometry.natural_height - (rows - slot / geometry.columns) * stride + 6;
+    state->scroll.y = fminf(top, fmaxf(state->scroll.y, top + geometry.cell - inner_height));
 }
 
 static cui_id cui_color_popup_tabs(cui_context *ui, cui_color_picker_popup_state *state,
@@ -657,11 +795,13 @@ static void cui_color_popup_panel(cui_context *ui, const cui_theme *theme,
     cui_end_box(ui);
     size_t columns = geometry.columns;
     float cell = geometry.cell;
+    bool checked = false;
     for (size_t start = 0; start < count; start += columns) {
         cui_begin_box(ui, 0, (cui_box){.row = true, .gap = gap});
         for (size_t i = start; i < count && i < start + columns; ++i) {
             cui_color fill = cui_color_hsla_entry_private_color(palette[i], round_bytes);
-            bool selected = cui_color_popup_equal(state->entry.committed, palette[i]);
+            bool selected = !checked && cui_color_popup_equal(state->entry.committed, palette[i]);
+            checked |= selected;
             bool highlighted = selected || state->hovered_slot == i + 1;
             bool focused = cui_focused(ui) == swatches[i];
             cui_begin_box(ui, swatches[i],
@@ -724,12 +864,14 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
         count = 0;
     cui_id swatches[CUI_COLOR_PICKER_POPUP_MAX_SWATCHES];
     size_t hovered = 0;
+    bool checked = false;
     for (size_t i = 0; i < count; ++i) {
         swatches[i] = cui_color_popup_part(panel_id, 3 + i);
         char label[10] = {0};
         (void)cui_color_hsla_entry_private_format(palette[i], round_bytes, label);
-        cui_interact(ui, swatches[i], CUI_ROLE_RADIO, cui_string(label), false,
-                     cui_color_popup_equal(state->entry.committed, palette[i]), 0);
+        const bool selected = !checked && cui_color_popup_equal(state->entry.committed, palette[i]);
+        checked |= selected;
+        cui_interact(ui, swatches[i], CUI_ROLE_RADIO, cui_string(label), false, selected, 0);
         cui_set_semantic_details(ui, swatches[i],
                                  (cui_semantic_details){.parent = body ? body : panel_id,
                                                         .pos_in_set = (unsigned)(i + 1),
@@ -739,24 +881,19 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
         if (!fresh && cui_hovered(ui, swatches[i]))
             hovered = i + 1;
     }
-    size_t event_count;
-    (void)cui_frame_events(ui, &event_count);
-    cui_color_popup_text text = {.entry = &state->entry, .end_index = fresh ? 0 : event_count};
-    cui_color_picker_popup_commit_event swatch = {0};
-    for (size_t i = 0; i < event_count && !fresh && !swatch.cause; ++i) {
-        if (!cui_color_popup_activation(ui, i, &swatch.event, CUI_COMPONENT_EVENT_COMMIT))
-            continue;
-        for (size_t j = 0; j < count; ++j)
-            if (swatch.event.target == swatches[j]) {
-                swatch.swatch = j;
-                swatch.cause = CUI_COLOR_PICKER_POPUP_SWATCH;
-                text.end_index = i;
-                break;
-            }
-    }
     cui_color_popup_geometry geometry = cui_color_popup_layout(
         cui_bounds(ui, state->overlay.trigger), options.viewport, metrics.height, count, body != 0,
         state->tab == CUI_COLOR_PICKER_HSLA);
+    size_t event_count;
+    (void)cui_frame_events(ui, &event_count);
+    cui_color_popup_text text = {.entry = &state->entry, .end_index = fresh ? 0 : event_count};
+    cui_id focus = 0;
+    cui_color_picker_popup_commit_event swatch = {0};
+    if (!fresh && count) {
+        swatch = cui_color_popup_swatch_input(ui, swatches, count, geometry.columns, &focus);
+        if (swatch.cause)
+            text.end_index = swatch.event.event_index;
+    }
     input.width = geometry.bounds.w - 16;
     float preview_size = input.width >= 120 ? fminf(36, metrics.height) : 0;
     if (preview_size > 0)
@@ -789,6 +926,9 @@ static void cui_color_popup_contents(cui_context *ui, const cui_theme *theme, cu
         result->outcome = cui_color_hsla_entry_private_replace(
             &state->entry, (cui_color_hsla_value){true, palette[hovered - 1]}, false, round_bytes);
     state->hovered_slot = hovered;
+    if (focus)
+        cui_focus(ui, focus);
+    cui_color_popup_reveal_swatch(ui, state, geometry, swatches, count, focus != 0);
     cui_color_popup_panel(ui, theme, geometry, state, hex, input, palette, swatches, count,
                           preview_size, options.layer, body, tabs, result, round_bytes);
 }

@@ -58,6 +58,16 @@ hex field, and `clipboard` for the host's existing Input clipboard provider.
 Opening focuses the hex field. Enter on an incomplete draft leaves the panel
 open and increments `rejected_submits`.
 
+With a swatch focused, Left and Right move within its row and Up and Down
+stay in its column. Home and End jump to the first and last swatch. The
+popup scrolls to reveal a newly focused swatch as space permits. Use Enter or
+Space to apply the color. With duplicate colors, the first exact match is
+checked and every copy remains selectable.
+
+When navigation and confirmation are queued together, the commit's
+`event.target` and `swatch` identify the chosen recipient. The nested activation
+snapshot keeps the original routed target and input evidence.
+
 To clear the selection, call
 `cui_color_hsla_entry_sync(&prefs->picker.entry, (cui_color_hsla_value){0}, true)`
 between submissions, after consuming the previous draw list. Check the return

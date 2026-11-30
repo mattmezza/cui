@@ -17,7 +17,7 @@ typedef struct {
     size_t opens, closes, commits, channel_batches, ramps;
     uint64_t hue_revision;
     cui_edit *edit_during_callback;
-    bool omit, inert, layout;
+    bool omit, inert, layout, consume_first;
 } fixture;
 
 static const cui_semantic *node(fixture *f, cui_id id) {
@@ -85,6 +85,8 @@ static void init(fixture *f) {
 
 static cui_color_picker_popup_result frame(fixture *f) {
     assert(cui_begin_frame(f->ui, 420, 260, .016f));
+    if (f->consume_first)
+        assert(cui_consume_event(f->ui, 0));
     cui_begin_box(f->ui, 3, (cui_box){.padding = 12, .inert = f->inert, .layout_only = f->layout});
     cui_color_picker_popup_result r = {0};
     if (!f->omit)
@@ -205,10 +207,11 @@ static void mixed(bool swatch_first) {
     if (swatch_first) {
         activate(&f, TRIGGER);
         assert(frame(&f).open);
-        const cui_semantic *selected = node(&f, role(&f, CUI_ROLE_RADIO, 2));
-        assert(selected && selected->checked);
-        activate(&f, selected->id);
+        assert(node(&f, role(&f, CUI_ROLE_RADIO, 1))->checked);
+        assert(!node(&f, duplicate)->checked);
+        activate(&f, duplicate);
         assert(frame(&f).commit.cause == CUI_COLOR_PICKER_POPUP_SWATCH && f.commits == 2);
+        assert(f.choice.swatch == 1 && f.choice.event.target == duplicate);
         assert(f.choice.previous.present && f.choice.previous.color.h == f.choice.value.color.h);
     }
     assert(cui_color_hsla_entry_sync(&f.state.entry, (cui_color_hsla_value){0}, true) ==
@@ -217,6 +220,104 @@ static void mixed(bool swatch_first) {
     cui_color_hsla_entry_destroy(&f.state.entry);
     cui_destroy(f.ui);
     assert(copied.event.event_index == 2); /* Copied evidence outlives the context. */
+}
+
+static void palette_grid(bool narrow) {
+    fixture f = {0};
+    init(&f);
+    cui_color_hsla colors[10];
+    for (size_t i = 0; i < sizeof colors / sizeof colors[0]; ++i)
+        colors[i] = (cui_color_hsla){(float)i / 10, .7f, .45f, 1};
+    f.options.palette = colors;
+    f.options.palette_count = sizeof colors / sizeof colors[0];
+    if (narrow)
+        f.options.viewport = (cui_rect){0, 0, 180, 132};
+    frame(&f);
+    activate(&f, TRIGGER);
+    assert(frame(&f).open);
+    key(&f, CUI_KEY_TAB, 0);
+    assert(frame(&f).open);
+    const cui_id first = role(&f, CUI_ROLE_RADIO, 1);
+    const cui_id second = role(&f, CUI_ROLE_RADIO, 2);
+    const cui_id index = role(&f, CUI_ROLE_RADIO, narrow ? 6 : 8);
+    const cui_id last = role(&f, CUI_ROLE_RADIO, 10);
+    assert(first && second && index && last && cui_focused(f.ui) == first);
+
+    key(&f, CUI_KEY_RIGHT, CUI_MOD_CTRL);
+    send(&f, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_RIGHT, .ime_composing = true});
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+    f.consume_first = true;
+    key(&f, CUI_KEY_RIGHT, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+    f.consume_first = false;
+    key(&f, CUI_KEY_RIGHT, 0);
+    key(&f, CUI_KEY_DOWN, 0);
+    cui_color_picker_popup_result r = frame(&f);
+    assert(r.open && !r.commit.cause && !r.value.present && cui_focused(f.ui) == index);
+    if (narrow) {
+        key(&f, CUI_KEY_DOWN, 0);
+        key(&f, CUI_KEY_DOWN, 0);
+        key(&f, CUI_KEY_RIGHT, 0);
+        assert(frame(&f).open && cui_focused(f.ui) == last);
+        const cui_rect panel = cui_bounds(f.ui, f.state.overlay.id);
+        const cui_rect chip = cui_bounds(f.ui, last);
+        assert(chip.y >= panel.y + 7.9f && chip.y + chip.h <= panel.y + panel.h - 7.9f);
+        assert(f.state.scroll.y > 0);
+    }
+    key(&f, CUI_KEY_HOME, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+    key(&f, CUI_KEY_END, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == last);
+    key(&f, CUI_KEY_HOME, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+    if (narrow) {
+        for (unsigned position = 2; position <= 10; ++position) {
+            key(&f, CUI_KEY_TAB, 0);
+            assert(frame(&f).open && cui_focused(f.ui) == role(&f, CUI_ROLE_RADIO, position));
+        }
+        const cui_rect panel = cui_bounds(f.ui, f.state.overlay.id);
+        const cui_rect chip = cui_bounds(f.ui, last);
+        assert(chip.y >= panel.y + 7.9f && chip.y + chip.h <= panel.y + panel.h - 7.9f);
+        key(&f, CUI_KEY_HOME, 0);
+        assert(frame(&f).open && cui_focused(f.ui) == first);
+    }
+
+    key(&f, CUI_KEY_SPACE, 0);
+    key(&f, CUI_KEY_RIGHT, 0);
+    send(&f, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_SPACE});
+    assert(frame(&f).open && cui_focused(f.ui) == second && f.commits == 0);
+    key(&f, CUI_KEY_HOME, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+
+    key(&f, CUI_KEY_SPACE, 0);
+    assert(frame(&f).open);
+    key(&f, CUI_KEY_RIGHT, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == second);
+    key(&f, CUI_KEY_HOME, 0);
+    assert(frame(&f).open && cui_focused(f.ui) == first);
+    send(&f, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_SPACE});
+    assert(frame(&f).open && f.commits == 0);
+
+    key(&f, CUI_KEY_RIGHT, 0);
+    key(&f, CUI_KEY_DOWN, 0);
+    if (narrow) {
+        key(&f, CUI_KEY_SPACE, 0);
+        r = frame(&f);
+        assert(r.open && !r.commit.cause && cui_focused(f.ui) == index);
+        send(&f, (cui_event){.type = CUI_EVENT_KEY_UP, .key = CUI_KEY_SPACE});
+    } else {
+        key(&f, CUI_KEY_ENTER, 0);
+    }
+    r = frame(&f);
+    assert(!r.open && r.commit.cause == CUI_COLOR_PICKER_POPUP_SWATCH && f.commits == 1);
+    assert(r.commit.swatch == (narrow ? 5u : 7u) && r.commit.event.target == index);
+    assert(r.commit.event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION);
+    assert(r.commit.event.activation.target == (narrow ? index : first) &&
+           r.commit.event.event_index == (narrow ? 0u : 2u));
+    assert(r.value.color.h == colors[r.commit.swatch].h && cui_focused(f.ui) == TRIGGER);
+    assert(!frame(&f).commit.cause && f.commits == 1);
+    cui_color_hsla_entry_destroy(&f.state.entry);
+    cui_destroy(f.ui);
 }
 
 static void preview_and_dismiss(void) {
@@ -365,4 +466,6 @@ int main(void) {
     mixed(false);
     mixed(true);
     preview_and_dismiss();
+    palette_grid(false);
+    palette_grid(true);
 }

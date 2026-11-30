@@ -9083,9 +9083,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 42: {
-        const cui_color_hsla popup_palette[] = {{.62f, .8f, .56f, 1}, {.42f, .7f, .35f, 1},
-                                                {.08f, .9f, .54f, 1}, {.96f, .7f, .54f, 1},
-                                                {.76f, .6f, .52f, 1}, {.53f, .66f, .5f, .6f}};
+        const cui_color_hsla popup_palette[] = {{.62f, .8f, .56f, 1},  {.42f, .7f, .35f, 1},
+                                                {.08f, .9f, .54f, 1},  {.96f, .7f, .54f, 1},
+                                                {.76f, .6f, .52f, 1},  {.53f, .66f, .5f, .6f},
+                                                {.13f, .82f, .48f, 1}, {.55f, .24f, .39f, 1}};
         cui_color_picker_popup_result popup = cui_color_picker_popup(
             ui, cui_id_from(ui, "accent-picker"), &t, cui_string("Accent color"), &color_popup,
             (cui_color_picker_popup_options){.viewport = {0, 0, width, height},

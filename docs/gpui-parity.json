@@ -5328,9 +5328,19 @@
           ]
         },
         {
-          "name": "keyboard/validation/theme",
+          "name": "remaining picker validation and source theme parity",
           "status": "not_started",
           "evidence": []
+        },
+        {
+          "name": "popup palette keyboard grid and scroll reveal",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_color_picker_popup.c",
+            "tests/unit/test_bridge_color_picker_popup.c",
+            "tests/web/test_color_entry_gallery.py"
+          ],
+          "scope": "Immediate and retained C navigate with arrows and Home/End, reveal newly focused swatches, and confirm through Enter or Space. The chosen commit target and original activation evidence stay distinct in a batch. The browser exercises the real WASM palette with keyboard and touch."
         },
         {
           "name": "HSV and hex byte-exact round trips",

@@ -681,7 +681,7 @@
       },
       "limitations": [
         "Retained C and all five language builders can poll for typed RGBA changes with the final packed RRGGBBAA value. Python, JavaScript, TypeScript and Rust also dispatch typed colors through on_color_change. Go uses OnColorChange.",
-        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
+        "Retained C additionally configures a copied RGBA popup palette, HSLA tabs and typed lifecycle and Commit. Immediate and retained C share keyboard navigation and confirmation in the palette. Python, JavaScript, TypeScript, Go and Rust builders omit popup configuration and decoding."
       ]
     },
     {

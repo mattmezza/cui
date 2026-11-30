@@ -16,6 +16,7 @@ from test_touch_components import Audit
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
+    parser.add_argument('--chromium', type=Path, help='Path to a local Chromium executable')
     args = parser.parse_args()
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -24,7 +25,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(headless=True, executable_path=args.chromium)
             page = browser.new_page(viewport={'width': 1200, 'height': 1000}, device_scale_factor=2)
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -88,6 +89,38 @@ def main():
             page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
             compile_usage(page.locator('#snippet').inner_text())
 
+            click('Accent color')
+            page.wait_for_function('cuiGallery.exports.gallery_modal()===1 && cuiGallery.exports.gallery_text_config(0)')
+
+            def focused_swatch(position):
+                return page.wait_for_function('''position => {
+                    const w = cuiGallery.exports, decoder = new TextDecoder();
+                    for (let i = 0; i < w.gallery_semantic_count(); ++i) {
+                        if (w.gallery_semantic(i, 0) !== 4 || !w.gallery_semantic(i, 7)) continue;
+                        const wanted = position === -1 ? w.gallery_semantic(i, 32) : position;
+                        if (w.gallery_semantic(i, 31) !== wanted) continue;
+                        const label = new Uint8Array(w.memory.buffer, w.gallery_semantic_name(i), w.gallery_semantic_length(i));
+                        return decoder.decode(label);
+                    }
+                    return false;
+                }''', arg=position).json_value()
+
+            page.keyboard.press('Tab')
+            focused_swatch(1)
+            page.keyboard.press('ArrowRight')
+            focused_swatch(2)
+            page.keyboard.press('ArrowDown')
+            focused_swatch(8)
+            page.keyboard.press('Home')
+            focused_swatch(1)
+            page.keyboard.press('End')
+            color = focused_swatch(-1)
+            painted('Accent commits: 1')
+            page.keyboard.press('Enter')
+            painted('Accent commits: 2')
+            painted(color)
+            assert page.evaluate('cuiGallery.exports.gallery_modal()') == 0
+
             before = page.evaluate('cuiGallery.exports.gallery_color_rgba()>>>0')
             replace('#12')
             painted('incomplete draft')
@@ -145,7 +178,7 @@ def main():
                 assert mobile.page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             assert not mobile.errors, mobile.errors
             browser.close()
-            print('PASS: color popup tabs and live HSLA updates, keyboard and touch, C usage, and inline hex drafts')
+            print('PASS: color popup palette navigation, live HSLA, keyboard and touch, C usage, and inline hex drafts')
     finally:
         server.shutdown()
         server.server_close()

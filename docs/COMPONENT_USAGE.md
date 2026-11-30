@@ -650,7 +650,7 @@ Behavior extension: `cui/cui_calendar_behavior.h`; [independent selection and na
 
 **State:** Caller owns the inline HSV/RGBA state or the popup's address-stable HSLA entry, including optional selection and preview. Destroy the entry after consuming the last draw list. Retained C owns its popup and copied RGBA palette on the node.
 
-**Interaction:** The popup separates preview, applied commit and open state. Swatches and valid Enter commit. Optional HSLA sliders apply live channel batches while the popup stays open. Escape and an outside press dismiss and restore focus. Typed synchronous handlers and copied results describe the same interactions. Inline ColorEntry supports silent conflict-aware owner sync. The retained popup queues RGBA changes and optional lifecycle and commit notices.
+**Interaction:** The popup separates preview, applied commit and open state. Tab, arrows and Home/End move focus through swatches. Enter or Space confirms the focused swatch. Optional HSLA sliders apply live channel batches while the popup stays open. Escape and an outside press dismiss and restore focus. Typed synchronous handlers and copied results describe the same interactions. Inline ColorEntry supports silent conflict-aware owner sync. The retained popup queues RGBA changes and optional lifecycle and commit notices.
 
 **Usage:** Pass the viewport to the immediate popup and choose its copied result or callback. Retained C enables the popup with a copied RGBA palette. Poll COLOR_RGBA for applied color and COLOR_PICKER_POPUP for optional lifecycle and confirmation. The five language builders cover inline RGBA.
 

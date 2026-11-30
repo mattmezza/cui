@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Immediate and retained C ColorPicker popups support arrow and Home/End
+  navigation, scroll focused swatches into view and confirm with Enter or Space.
+
 - Escape now closes an open nonmodal Select or flat Menu while its trigger
   remains focused inside a dialog. Hierarchical Menu and DropdownButton
   ignore repeated Escape, and their root respects its dismissal setting.

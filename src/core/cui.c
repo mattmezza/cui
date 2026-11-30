@@ -5450,6 +5450,11 @@ cui_id cui_semantic_parent(cui_context *ui, cui_id id) {
 cui_id cui_focused(cui_context *ui) {
     return ui && !cui_core_inert(ui) ? ui->focus : 0;
 }
+void cui_core_retarget_space_capture(cui_context *ui, cui_id target, cui_id replacement) {
+    if (cui_core_mutation(ui) && target && ui->in_frame && !cui_core_inert(ui) &&
+        ui->space_capture == target)
+        ui->space_capture = replacement;
+}
 bool cui_core_new_focus_bounds(const cui_context *ui, cui_id viewport, cui_rect *out) {
     if (!ui || !ui->in_frame || !viewport || !out || !ui->focus || !ui->focus_visible ||
         cui_core_inert(ui) || cui_core_layout_only(ui))

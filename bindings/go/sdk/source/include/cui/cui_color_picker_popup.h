@@ -102,6 +102,11 @@ typedef struct {
  * queue order. Equal values can commit. Incomplete Enter keeps the panel open.
  * Failed swatch replacement reports an outcome and leaves the popup open.
  * The text editor skips queued input after that swatch for this submission.
+ * In the palette, Tab visits swatches. Plain arrows move within the grid and
+ * Home/End move to its endpoints. Focus moves reveal the swatch as space permits.
+ * Enter or Space confirms. In a queued move followed by confirmation, the
+ * commit target identifies the chosen swatch and the activation snapshot keeps
+ * the original routed input target. Only the first exact match is checked.
  * Closing returns focus to the enabled trigger. Input consumption is scoped;
  * hosts remain responsible for platform defaults.
  *

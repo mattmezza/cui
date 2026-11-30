@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../examples/settings_recipes/alert_description.h"
 #include "activation_assert.h"
 #include "cui/cui_settings_events.h"
 #include <assert.h>
@@ -1024,7 +1025,156 @@ static void styled_resets(void) {
     scalar_done(&b);
 }
 
+typedef struct {
+    settings_alert_description document;
+    bool checked, fallback, disabled;
+    float width;
+    size_t rendered, fallback_seen, custom_seen, changes;
+} description_fixture;
+
+static bool describe(cui_context *ui, cui_id id, const cui_theme *theme,
+                     const cui_settings_description_context *place, void *user) {
+    description_fixture *f = user;
+    assert(!place->item.page && !place->item.group && place->width > 0);
+    assert(!memcmp(&theme->text, &theme->muted, sizeof theme->text));
+    assert(theme->font_size == 14);
+    if (place->item.item == 1) {
+        assert(place->plain_text.length == 13);
+        f->fallback_seen++;
+        return false;
+    }
+    assert(place->item.item == 0 && place->item.vertical);
+    assert(place->plain_text.length == 24);
+    assert(id == cui_settings_part_id(11, 0, 0, 0, 50));
+    assert(place->item.disabled == f->disabled);
+    assert(!f->changes); /* Description submits before the built-in field and its Change. */
+    f->width = place->width;
+    f->rendered++;
+    assert(settings_alert_description_render(ui, id, theme, place, &f->document));
+    return true;
+}
+
+static void rich_change(void *user, const cui_settings_bool_change *event) {
+    description_fixture *f = user;
+    assert(f->rendered == 1 && f->checked && !event->previous && event->value);
+    assert(event->field_id == cui_settings_part_id(11, 0, 0, 0, 24));
+    f->changes++;
+}
+
+static void custom_row(cui_context *ui, cui_id id, const cui_theme *theme,
+                       cui_settings_render_options options, void *user) {
+    description_fixture *f = user;
+    assert(options.item == 2);
+    f->custom_seen++;
+    cui_begin_box(ui, id, (cui_box){.width = -1});
+    cui_text(ui, cui_string("Custom row"), 14, theme->text);
+    cui_end_box(ui);
+}
+
+static const cui_draw_command *description_draw(cui_draw_list draw, const char *text) {
+    size_t length = strlen(text);
+    for (size_t i = 0; i < draw.count; i++)
+        if (draw.commands[i].type == CUI_DRAW_TEXT && draw.commands[i].text.length == length &&
+            memcmp(draw.commands[i].text.data, text, length) == 0)
+            return &draw.commands[i];
+    return NULL;
+}
+
+static void composed_item_descriptions(void) {
+    description_fixture f = {0};
+    assert(settings_alert_description_init(&f.document));
+    cui_context *ui = cui_create((cui_config){.max_elements = 512, .max_commands = 1024});
+    assert(ui);
+    cui_theme theme = cui_theme_light();
+    cui_settings_state state;
+    cui_settings_page_state page_state[1];
+    assert(cui_settings_state_init(&state, page_state, 1, NULL));
+    cui_setting_item items[] = {{.title = {"Email alerts", 12},
+                                 .description = {"Receive updates by email", 24},
+                                 .vertical = true,
+                                 .kind = CUI_SETTING_CHECKBOX,
+                                 .boolean = &f.checked},
+                                {.title = {"Other alerts", 12},
+                                 .description = {"Ordinary help", 13},
+                                 .kind = CUI_SETTING_CHECKBOX,
+                                 .boolean = &f.fallback},
+                                {.custom_item = true, .render = custom_row, .user = &f}};
+    cui_setting_group group = {.title = {"General", 7}, .items = items, .count = 3};
+    cui_setting_page page = {.title = {"Preferences", 11}, .groups = &group, .count = 1};
+    const cui_id description = cui_settings_part_id(11, 0, 0, 0, 50);
+    const cui_id field = cui_settings_part_id(11, 0, 0, 0, 24);
+    const cui_settings_content content = {describe, &f};
+    const cui_settings_handler handler = {.on_boolean = rich_change, .user = &f};
+    float wide = 0;
+    /* Initial layout, pointer edit, search matches fallback and renders rich text, and omission. */
+    for (size_t frame = 0; frame < 4; ++frame) {
+        f.rendered = f.fallback_seen = f.custom_seen = f.changes = 0;
+        float window_width = frame < 2 ? 900 : 310;
+        cui_settings_options options = cui_settings_default();
+        options.width = window_width;
+        options.height = 550;
+        if (frame == 1) {
+            cui_rect bounds = cui_bounds(ui, field);
+            float x = bounds.x + bounds.w / 2, y = bounds.y + bounds.h / 2;
+            assert(
+                cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = x, .y = y}));
+            assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = x, .y = y}));
+        }
+        if (frame == 2) {
+            options.query = cui_string("receive updates by email");
+            items[0].disabled = f.disabled = true;
+        }
+        if (frame == 3)
+            options.query = cui_string("ordinary help");
+        assert(cui_begin_frame(ui, window_width, 550, .016f));
+        cui_settings_event_result result =
+            cui_settings_with_content(ui, 11, &theme, &page, 1, &state, options, content, handler);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK && !result.result.invalid);
+        assert(f.fallback_seen == (frame != 2) && f.custom_seen == (frame < 2));
+        assert(result.boolean_count == (frame == 1) && f.changes == result.boolean_count);
+        assert(f.checked == (frame > 0));
+        assert(f.rendered == (frame < 3));
+        assert((description_draw(draw, "Ordinary help") != NULL) == (frame != 2));
+        assert(!description_draw(draw, "Receive updates by email"));
+        if (frame == 3)
+            continue;
+        const cui_draw_command *bold = description_draw(draw, "email");
+        const cui_draw_command *code = description_draw(draw, "inbox");
+        assert(bold && bold->text_style.weight == CUI_TEXT_WEIGHT_BOLD);
+        assert(code && code->text_style.monospace);
+        cui_rect bounds = cui_bounds(ui, description);
+        assert(fabsf(bounds.w - f.width) < .01f && bounds.h > 0);
+        assert(cui_bounds(ui, field).y >= bounds.y + bounds.h - .01f);
+        if (!frame)
+            wide = f.width;
+        if (frame == 2)
+            assert(f.width < wide && result.result.visible_items == 1);
+        size_t count;
+        const cui_semantic *nodes = cui_semantics(ui, &count);
+        bool named = false, checked_field = false;
+        for (size_t i = 0; i < count; ++i) {
+            if (nodes[i].id == field) {
+                assert(nodes[i].disabled == f.disabled);
+                checked_field = true;
+            }
+            if (nodes[i].id == description) {
+                const char expected[] = "Receive updates by email in your inbox.";
+                assert(nodes[i].role == CUI_ROLE_GROUP && !nodes[i].details.focusable);
+                assert(nodes[i].name.length >= sizeof expected - 1);
+                for (size_t j = sizeof expected - 1; j < nodes[i].name.length; ++j)
+                    assert(nodes[i].name.data[j] == '\n');
+                assert(!memcmp(nodes[i].name.data, expected, sizeof expected - 1));
+                named = true;
+            }
+        }
+        assert(named && checked_field);
+    }
+    cui_destroy(ui);
+}
+
 int main(void) {
+    composed_item_descriptions();
     styled_resets();
     programmatic_resets();
     text_changes();

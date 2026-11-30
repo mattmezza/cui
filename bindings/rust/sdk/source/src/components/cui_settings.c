@@ -20,6 +20,7 @@ typedef struct {
     bool stacked;
     cui_settings_handler handler;
     cui_settings_event_result *events;
+    cui_settings_content content;
 } settings_frame;
 typedef struct {
     settings_frame *frame;
@@ -562,10 +563,27 @@ static bool field(settings_frame *f, const cui_setting_item *item, cui_id id,
     scalar_observe(f, item, id, render, before, observer_frame);
     return changed;
 }
+static void render_description(settings_frame *f, const cui_setting_item *item,
+                               cui_settings_render_options render, float font, float width) {
+    if (f->content.item_description) {
+        cui_theme theme = *f->theme;
+        theme.text = f->theme->muted;
+        theme.font_size = font;
+        cui_settings_description_context context = {render, item->description, width};
+        cui_id id = part(f, render.page, render.group, render.item, 50);
+        if (f->content.item_description(f->ui, id, &theme, &context, f->content.user))
+            return;
+    }
+    if (item->description.length)
+        cui_text_with_line_height(f->ui, item->description, font, f->theme->muted,
+                                  font * 1.618033988749895f);
+}
 static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
     const cui_setting_group *group = &f->pages[p].groups[g];
     cui_settings_variant variant = group->custom_variant ? group->variant : f->options.variant;
     float d = density(f), font = 14 * d;
+    float row_width =
+        fmaxf(0, f->content_width - 32 * d - (variant == CUI_SETTINGS_NORMAL ? 0 : 32 * d));
     cui_settings_render_options render = {.page = p,
                                           .group = g,
                                           .size = f->options.size,
@@ -613,21 +631,12 @@ static void render_group(settings_frame *f, size_t p, size_t g, bool stacked) {
             if (item->render)
                 item->render(f->ui, part(f, p, g, i, 24), f->theme, render, item->user);
         } else {
+            float description_width = render.vertical ? row_width : row_width * .6f;
             cui_begin_box(
                 f->ui, part(f, p, g, i, 25),
-                (cui_box){
-                    .width = -1,
-                    .max_width =
-                        render.vertical
-                            ? 0
-                            : fmaxf(0, fmaxf(0, f->content_width - 32 * d -
-                                                    (variant == CUI_SETTINGS_NORMAL ? 0 : 32 * d)) *
-                                           .6f),
-                    .gap = 0});
+                (cui_box){.width = -1, .max_width = render.vertical ? 0 : description_width});
             label(f, item->title, font, f->theme->group_box_foreground);
-            if (item->description.length)
-                cui_text_with_line_height(f->ui, item->description, font, f->theme->muted,
-                                          font * 1.618033988749895f);
+            render_description(f, item, render, font, description_width);
             cui_end_box(f->ui);
             cui_begin_box(f->ui, part(f, p, g, i, 26),
                           (cui_box){.width = render.vertical ? -1 : 0});
@@ -772,7 +781,8 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
                                            const cui_setting_page *pages, size_t count,
                                            cui_settings_state *state, cui_settings_options options,
                                            cui_settings_handler handler,
-                                           cui_settings_event_result *events) {
+                                           cui_settings_event_result *events,
+                                           cui_settings_content content_options) {
     if (!ui || !id || !theme || !state || !cui_design_valid(options.design_size) ||
         !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(options.width) ||
         !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
@@ -826,7 +836,8 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
                             control_theme,
                             false,
                             handler,
-                            events};
+                            events,
+                            content_options};
     if (!frame.options.search_placeholder.length)
         frame.options.search_placeholder = cui_string("Search settings");
     if (!frame.options.reset_label.length)
@@ -882,18 +893,28 @@ cui_settings_result cui_settings(cui_context *ui, cui_id id, const cui_theme *th
                                  const cui_setting_page *pages, size_t count,
                                  cui_settings_state *state, cui_settings_options options) {
     return settings_common(ui, id, theme, pages, count, state, options, (cui_settings_handler){0},
-                           NULL);
+                           NULL, (cui_settings_content){0});
 }
 cui_settings_event_result cui_settings_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               const cui_setting_page *pages, size_t count,
                                               cui_settings_state *state,
                                               cui_settings_options options,
                                               cui_settings_handler handler) {
+    return cui_settings_with_content(ui, id, theme, pages, count, state, options,
+                                     (cui_settings_content){0}, handler);
+}
+
+cui_settings_event_result
+cui_settings_with_content(cui_context *ui, cui_id id, const cui_theme *theme,
+                          const cui_setting_page *pages, size_t count, cui_settings_state *state,
+                          cui_settings_options options, cui_settings_content content_options,
+                          cui_settings_handler handler) {
     cui_settings_event_result out = {0};
     if (!ui || !id || !theme || !state || (!pages && count)) {
         out.result.invalid = true;
         return out;
     }
-    out.result = settings_common(ui, id, theme, pages, count, state, options, handler, &out);
+    out.result = settings_common(ui, id, theme, pages, count, state, options, handler, &out,
+                                 content_options);
     return out;
 }

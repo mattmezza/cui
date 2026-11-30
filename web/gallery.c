@@ -2,6 +2,7 @@
 #include "../examples/badge_recipes/inbox.h"
 #include "../examples/composed_apps/app.h"
 #include "../examples/plot_recipes/weekly_deployments.h"
+#include "../examples/settings_recipes/alert_description.h"
 #include "../examples/skeleton_recipes/scene.h"
 #include "../src/core/cui_ordered_input_internal.h"
 #include "gallery_avatars.h"
@@ -434,6 +435,8 @@ static unsigned carousel_changes;
 static cui_carousel_selection_event carousel_latest;
 static int carousel_axis, carousel_looping, carousel_visible = 1;
 static cui_settings_state settings_state;
+static settings_alert_description settings_email_description;
+static bool settings_email_description_ready;
 static cui_scroll_state settings_preview_scroll;
 static cui_settings_page_state settings_pages_state[2];
 static char settings_search_buffer[96], settings_name_buffer[96] = "Ada";
@@ -3932,6 +3935,7 @@ int gallery_init(void) {
         .buffer = settings_name_buffer, .capacity = sizeof(settings_name_buffer)});
     settings_number_state.edit = cui_edit_create((cui_edit_config){
         .buffer = settings_number_buffer, .capacity = sizeof(settings_number_buffer)});
+    settings_email_description_ready = settings_alert_description_init(&settings_email_description);
     if (!settings_search_edit || !settings_name_edit || !settings_number_state.edit ||
         !cui_settings_state_init(&settings_state, settings_pages_state, 2, settings_search_edit))
         return 0;
@@ -4909,6 +4913,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_setting_item general[] = {
             {.title = cui_string("Email alerts"),
              .description = cui_string("Receive updates by email"),
+             .vertical = true,
              .kind = CUI_SETTING_CHECKBOX,
              .boolean = &settings_email,
              .has_default = true,
@@ -4971,8 +4976,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         options.design_size = design_size;
         options.variant = (cui_settings_variant)settings_variant;
         cui_begin_box(ui, 0, (cui_box){.width = panel_width});
-        settings_result = cui_settings(ui, cui_id_from(ui, "settings-preview"), &t, pages, 2,
-                                       &settings_state, options);
+        settings_result =
+            settings_alerts(ui, cui_id_from(ui, "settings-preview"), &t, pages, 2, &settings_state,
+                            options,
+                            settings_email_description_ready ? &settings_email_description : NULL,
+                            (cui_settings_handler){0})
+                .result;
         cui_end_box(ui);
         if (pan)
             cui_scrollable_end(ui, pan_id, &t, &settings_preview_scroll, pan_options);

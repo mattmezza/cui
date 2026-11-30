@@ -9115,7 +9115,9 @@
         "tests/unit/test_bridge_settings_select.c",
         "tests/unit/test_settings.c",
         "tests/web/test_browser.py",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_settings_events.c",
+        "tests/web/test_example_polish.py"
       ],
       "status": "tested",
       "platforms": {
@@ -9123,7 +9125,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, rich descriptions, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, retained rich descriptions, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9180,6 +9182,17 @@
           "evidence": [
             "tests/unit/test_settings.c"
           ]
+        },
+        {
+          "name": "composed item descriptions and Markdown beside standard fields",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_settings_events.c",
+            "tests/web/test_example_polish.py",
+            "examples/settings_recipes/alert_description.h",
+            "docs/SETTINGS.md#compose-an-item-description"
+          ],
+          "scope": "Immediate C composes an item description with TextView or another renderer before the standard field. Search keeps using the plain description and keywords. Headless tests cover wrapping, focus semantics, event ordering and filtering."
         },
         {
           "name": "complete documented source behavior and visual parity",

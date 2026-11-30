@@ -62,6 +62,44 @@ width on a follow-up frame. A retained C Settings node opts in with
 handles during resize so the selection, values and reset defaults stay owned by
 the same Settings instance.
 
+## Compose an item description
+
+Use `cui_settings_with_content` from `cui_settings_events.h` to add Markdown
+or other CUI content under a standard item title. The field stays in the
+usual layout with the same state, reset behavior and typed events.
+
+The [alert preferences recipe](../examples/settings_recipes/alert_description.h)
+parses a short document once into caller-owned TextView storage. Set
+`.vertical = true` and a readable plain `.description` on the first item of
+the first group. Mount the recipe inside the Settings frame:
+
+```c
+/* Initialize doc in stable storage before the first frame. */
+settings_alert_description doc;
+bool ready = settings_alert_description_init(&doc);
+
+/* In the frame, pass the workspace only if initialization succeeded. */
+cui_settings_event_result status = settings_alerts(ui, id, &theme,
+    pages, page_count, &state, options, ready ? &doc : NULL, handler);
+```
+
+The description callback receives the source page, group and item indices,
+the plain description, a stable child ID and a copy of the theme with muted
+text defaults. Its width is the current stacked title column width or the
+maximum width for a horizontal item. Use a vertical item if the description
+needs a definite width to measure and wrap, as the recipe does. The row
+controls scrolling and dimming. Pass the supplied disabled flag to any
+interactive children.
+
+Return false before submitting content to use the plain description. The
+callback runs during submission, once for each matching standard item in
+the current page's content. Full custom items keep their own layout. Search
+matches the plain description and keywords. Use those fields to make
+information from a rich description searchable. The callback and its
+userdata are borrowed during submission. Keep widgets' state and text alive
+as required by the widget and renderer. Retained Settings uses its existing
+description support.
+
 ## Checked Menu dropdown composition
 
 Use caller-owned, per-field workspace for the source outline Button and checked Menu:
@@ -123,4 +161,4 @@ headlessly. To open a window manually with an SDL-enabled build, pass
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. Set `theme.scrollbar` to show a shared scrollbar in an overflowing checked Menu. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.
 
-This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, Markdown descriptions, translated default labels and custom Icon objects are represented by callbacks or explicit strings rather than source object APIs. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.
+This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, translated default labels and custom Icon objects are represented by callbacks or explicit strings. Retained rich descriptions remain open. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.

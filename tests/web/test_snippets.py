@@ -43,6 +43,7 @@ const standalone = {
     TextView: [snippets.TextView],
     Attachment: [readFileSync(join(dirname(process.argv[1]), 'attachment_slots_example.h'), 'utf8')],
     Plot: [readFileSync(join(dirname(process.argv[1]), '../examples/plot_recipes/weekly_deployments.h'), 'utf8')],
+    Settings: [readFileSync(join(dirname(process.argv[1]), '../examples/settings_recipes/alert_description.h'), 'utf8')],
     VirtualList: [virtualInboxUsage],
     Radio: [radioStyledUsage, radioControlledUsage],
     DataTable: [composedDataTableUsage, liveDataTableUsage, pagedDataTableUsage],

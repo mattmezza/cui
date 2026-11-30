@@ -1063,9 +1063,9 @@ API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_event
 
 **Interaction:** cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.
 
-**Usage:** Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default.
+**Usage:** Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to mount a TextView or other description before a standard field. The plain item description remains searchable and is the fallback.
 
-API: `cui_settings_state_init`, `cui_settings`. [Public header](../include/cui/cui_settings.h); [guide](SETTINGS.md).
+Functions include `cui_settings_state_init`, `cui_settings` and `cui_settings_with_content`. [Settings header](../include/cui/cui_settings.h) · [Events and composition header](../include/cui/cui_settings_events.h) · [Guide](SETTINGS.md)
 
 Additional event includes: `cui/cui_settings_events.h`.
 

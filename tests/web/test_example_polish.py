@@ -37,7 +37,7 @@ def main():
             def semantics():
                 return page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
                     return Array.from({length:e.gallery_semantic_count()},(_,i)=>({i,
-                        name:d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i))),
+                        name:d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i))).trim(),
                         role:e.gallery_semantic(i,0),disabled:e.gallery_semantic(i,5),
                         b:[1,2,3,4].map(f=>e.gallery_semantic(i,f))}));}''')
 
@@ -151,6 +151,49 @@ def main():
             page.locator('#disabled').uncheck()
             story('Settings')
             wait_text('Email alerts')
+            description_label = 'Receive updates by email in your inbox.'
+            description = page.get_by_role('group', name=description_label)
+            description.wait_for(state='attached')
+            recipe = Path(__file__).resolve().parents[2] / 'examples/settings_recipes/alert_description.h'
+            assert page.locator('#snippet').text_content() == recipe.read_text()
+
+            def verify_description():
+                left, top, width, height = semantic(description_label)['b']
+                assert width > 0 and height > 0
+                assert semantic('Email alerts')['b'][1] >= top + height - 0.1
+                commands = page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                    return Array.from({length:e.gallery_count()},(_,i)=>i).filter(i=>e.gallery_command(i,0)===2)
+                        .map(i=>({
+                            text:d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i))),
+                            box:[1,2,3,4].map(f=>e.gallery_command(i,f)),
+                            weight:e.gallery_command(i,22), mono:e.gallery_command(i,24)
+                        }));}''')
+                [emphasis] = [c for c in commands if c['text'] == 'email']
+                [code] = [c for c in commands if c['text'] == 'inbox']
+                assert emphasis['weight'] == 3 and code['mono'] == 1
+                for command in (emphasis, code):
+                    x, y, w, _ = command['box']
+                    assert left - 0.1 <= x <= x + w <= left + width + 0.1
+                    assert top - 0.1 <= y <= top + height + 0.1
+                return width
+
+            desktop_width = verify_description()
+            page.set_viewport_size({'width': 390, 'height': 900})
+            page.wait_for_function('''([name,width])=>{const e=cuiGallery.exports,d=new TextDecoder();
+                for(let i=0;i<e.gallery_semantic_count();i++)if(
+                    d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i))).trim()===name)
+                    return e.gallery_semantic(i,3)>0 && e.gallery_semantic(i,3)<width;return false;}''',
+                                   arg=[description_label, desktop_width])
+            assert verify_description() < desktop_width
+            page.set_viewport_size({'width': 1280, 'height': 900})
+            page.wait_for_function('document.querySelector("canvas").clientWidth>600')
+            checkbox = page.get_by_role('checkbox', name='Email alerts')
+            initial_value = checkbox.get_attribute('aria-checked')
+            page.locator('canvas').scroll_into_view_if_needed()
+            click('Email alerts')
+            page.wait_for_function('''(old)=>document.querySelector(
+                '#accessible [role=checkbox][aria-label="Email alerts"]')?.getAttribute('aria-checked')===old;''',
+                                   arg='false' if initial_value == 'true' else 'true')
             click('Search settings')
             wait_focused('Search settings')
             page.keyboard.insert_text('BÜRO')
@@ -158,6 +201,11 @@ def main():
                 && !document.querySelector('#accessible [aria-label="Email alerts"]')''')
             assert 'Desktop alerts' in text()
             assert 'Email alerts' not in text()
+            description.wait_for(state='detached')
+            page.keyboard.press('Control+a')
+            page.keyboard.insert_text('receive updates by email')
+            description.wait_for(state='attached')
+            assert 'Desktop alerts' not in text()
             page.keyboard.press('Control+a')
             page.keyboard.press('Backspace')
             wait_text('Email alerts')
@@ -233,7 +281,7 @@ def main():
             wait_text('Actions invoked: 1')
             wait_focused('Actions')
             browser.close()
-            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings, Combobox, Tree and Menu input')
+            print('PASS: HoverCard, window actions, Toolbar Find, rich and localized Settings, Combobox, Tree and Menu input')
     finally:
         server.shutdown()
         server.server_close()

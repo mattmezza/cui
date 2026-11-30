@@ -91,6 +91,27 @@ cui_settings_event_result cui_settings_events(cui_context *, cui_id, const cui_t
                                               const cui_setting_page *, size_t,
                                               cui_settings_state *, cui_settings_options,
                                               cui_settings_handler);
+typedef struct {
+    cui_settings_render_options item; /* Original page/group/item indices. */
+    cui_str plain_text;               /* Search/fallback text, borrowed during the call. */
+    float width;                      /* Stacked width, or upper limit for a horizontal row. */
+} cui_settings_description_context;
+typedef bool (*cui_settings_description_fn)(cui_context *, cui_id, const cui_theme *,
+                                            const cui_settings_description_context *, void *);
+typedef struct {
+    cui_settings_description_fn item_description;
+    void *user;
+} cui_settings_content;
+/* Optional standard-item description slot. Called within the row before the
+ * field, with a stable ID and muted text defaults. Return false before
+ * submitting anything to keep the plain description. Callbacks and userdata
+ * are borrowed for submission. Honor disabled for interactive children.
+ * Search, reset, field processing and event ordering are the same as
+ * cui_settings_events. Full custom items bypass this slot. */
+cui_settings_event_result cui_settings_with_content(cui_context *, cui_id, const cui_theme *,
+                                                    const cui_setting_page *, size_t,
+                                                    cui_settings_state *, cui_settings_options,
+                                                    cui_settings_content, cui_settings_handler);
 #ifdef __cplusplus
 }
 #endif

@@ -103,6 +103,7 @@ function sliderValues(){return ['kind','axis','reverse','scale','accept'].map(k=
 function resetSliderControls(){for(const [k,v] of Object.entries({kind:0,axis:0,reverse:0,scale:0,accept:1}))$('slider-'+k).value=String(v);}
 const badgeInboxExample='__CUI_BADGE_INBOX__';
 const plotWeeklyExample='__CUI_PLOT_WEEKLY_DEPLOYMENTS__';
+const settingsAlertDescriptionExample='__CUI_SETTINGS_ALERT_DESCRIPTION__';
 const badgeLayout=document.createElement('select');
 badgeLayout.id='badge-layout';
 badgeLayout.setAttribute('aria-label','Badge example');
@@ -1760,6 +1761,7 @@ function render(){
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
  if(selected.name==='Tooltip')$('snippet').textContent=tooltipUsage(Number($('tooltip-preview').value));
  if(selected.name==='HoverCard')$('snippet').textContent=hoverCardUsage(Number($('hover-policy').value),Number($('hover-preview').value),Number($('hover-appearance').value),Number($('hover-anchor').value));
+ if(selected.name==='Settings')$('snippet').textContent=settingsAlertDescriptionExample;
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
  if(selected.name==='VirtualList')$('snippet').textContent=

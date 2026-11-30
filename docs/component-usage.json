@@ -2602,6 +2602,7 @@
         "cui_settings_state_init",
         "cui_settings",
         "cui_settings_events",
+        "cui_settings_with_content",
         "cui_settings_reset_page_events",
         "cui_bridge_settings_reset_page",
         "cui_bridge_settings_field_bounds",
@@ -2611,11 +2612,13 @@
       ],
       "state_types": [
         "cui_settings_state",
-        "cui_settings_page_state"
+        "cui_settings_page_state",
+        "cui_settings_content",
+        "cui_settings_description_context"
       ],
       "state_ownership": "Caller retains page state/workspace, descriptors and actual setting values.",
       "interaction": "cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.",
-      "usage": "Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default.",
+      "usage": "Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to mount a TextView or other description before a standard field. The plain item description remains searchable and is the fallback.",
       "docs": [
         "docs/SETTINGS.md",
         "docs/SETTINGS_EVENTS.md",
@@ -2624,7 +2627,8 @@
       "callback_symbols": [
         "cui_setting_render_fn",
         "cui_setting_dirty_fn",
-        "cui_setting_reset_fn"
+        "cui_setting_reset_fn",
+        "cui_settings_description_fn"
       ],
       "scope": "styled frame component",
       "name": "Settings",

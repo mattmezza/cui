@@ -70,3 +70,33 @@ that supply a fixed frame delta. A numeric SDL callback rate can delay
 input during sleep. Waiting inside an iteration can interfere with modal
 resize. Adopting Core deadlines in that runner needs a separate opt-in and
 a wake mechanism with a defined lifetime during callback shutdown.
+
+## SDL3 callback host adoption
+
+Add an opt-in `cui_sdl3_run_with_options` entry point with
+`cui_sdl3_run_options.redraw_deadlines`. It leaves the existing application
+record and `cui_sdl3_run` dispatch unchanged. An opting-in application uses
+`cui_sdl3_frame_delta` immediately before submitting each frame. A caret
+alone can then keep the callback loop in SDL's event-wait mode. Immediate
+Core demand and existing private presentation-timer requests take their
+existing paths. Pure idle still resets the clock when the next event arrives.
+
+The main thread arms one SDL timer for the remaining interval after rendering.
+A one-shot callback posts a privately registered SDL event, retrying briefly
+if SDL cannot enqueue it. Use SDL's queue directly so application filters
+cannot discard this internal wake. The callback receives only the registered
+event number. It never keeps a reference to the host, Core, application,
+callback state or drawing resources. Cancel on the main thread when the loop
+wakes for any reason or quits. A private wake already queued during removal
+can cause an extra iteration. The next frame samples its actual time. The
+runner owns one active timer handle. It falls back to continuous redraw if
+it cannot register or arm a wake, and respects SDL hint overrides as before.
+
+SDL continues to dispatch all input, resize and application events. No event
+pump or sleep enters the frame callback. On platforms where SDL ignores the
+callback rate hint, correctness still comes from elapsed frame time and
+saving callbacks between transitions depends on the OS loop. Physical macOS
+and Windows can be checked separately. The responsive C starter opts in.
+Verify actual callback frequency, timer wakeups, early text input, disabling
+blink, pending-timer shutdown, and Linux live resize. Test the original
+runner alongside the new one.

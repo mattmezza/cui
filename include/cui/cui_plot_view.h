@@ -72,7 +72,7 @@ cui_plot_result cui_plot_axis_layout(cui_context *, const cui_plot_axis_options 
 cui_plot_result cui_plot_axis(cui_context *, cui_id, const cui_theme *,
                               const cui_plot_axis_options *);
 /* Caller storage for scale-generated numeric tick labels; remains live through
- * end_frame. No formatter callback, locales, category labels or auto-gutters. */
+ * end_frame. No formatter callback, locales or auto-gutters. */
 typedef struct {
     char text[32];
     double value;
@@ -80,6 +80,20 @@ typedef struct {
 } cui_plot_numeric_tick;
 cui_plot_result cui_plot_axis_ticks(const cui_plot_scale *, size_t desired, cui_plot_numeric_tick *,
                                     size_t capacity, size_t *required);
+/* Project caller-authored strings to centered labels with the default size
+ * and color. Supply one string per domain slot (<=CUI_PLOT_AXIS_LIMIT).
+ * Band labels follow deduplicated order and center on actual band widths;
+ * reserved slots are unlabeled. Point labels preserve duplicates and direction.
+ * Ticks must be within +/-16384. Strings are borrowed through rendering.
+ * Keep the string array, output array and required count disjoint. NULL/0
+ * queries capacity. CAPACITY reports required; other failures leave it intact.
+ * No failure writes the output array. */
+cui_plot_result cui_plot_band_axis_labels(const cui_plot_band_scale *, const cui_str *labels,
+                                          size_t count, cui_plot_axis_text *, size_t capacity,
+                                          size_t *required);
+cui_plot_result cui_plot_point_axis_labels(const cui_plot_point_scale *, const cui_str *labels,
+                                           size_t count, cui_plot_axis_text *, size_t capacity,
+                                           size_t *required);
 typedef struct {
     const cui_plot_path_command *commands;
     size_t count;

@@ -11515,6 +11515,9 @@
         "cui_plot_inverse",
         "cui_plot_ticks",
         "cui_plot_zoom",
+        "cui_plot_band_init",
+        "cui_plot_point_init",
+        "cui_plot_ordinal_init",
         "cui_plot_project_line",
         "cui_plot_project_bar"
       ],
@@ -11522,7 +11525,8 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_plot.c",
-        "tests/unit/test_plot_styled.c"
+        "tests/unit/test_plot_styled.c",
+        "tests/web/test_plot_interactions.py"
       ],
       "status": "tested",
       "platforms": {
@@ -11539,12 +11543,27 @@
       "last_verified_commit": null,
       "features": [
         {
-          "name": "linear/log/category/time scales",
-          "status": "not_started",
-          "evidence": []
+          "name": "numeric and categorical position and value scales",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_plot.c",
+            "docs/PLOT_MODEL.md"
+          ],
+          "scope": "The frozen module exports Linear, Band, Point and Ordinal. CUI also has Log as an extension. Calendar-aware time scales would be a separate extension."
         },
         {
-          "name": "axes/ticks/series/legend",
+          "name": "Band and Point axis labels and a data-backed Plot example",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_plot_styled.c",
+            "tests/web/test_plot_interactions.py",
+            "examples/plot_recipes/weekly_deployments.h",
+            "docs/PLOT.md"
+          ],
+          "scope": "Caller-localized C labels follow actual band widths and ordered point slots. The example shares the Band scale between bars and axis labels, supplies an accessible data summary and reflows without capturing page gestures."
+        },
+        {
+          "name": "integrated multi-series and legend composition",
           "status": "not_started",
           "evidence": []
         },

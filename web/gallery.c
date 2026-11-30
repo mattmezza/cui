@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../examples/badge_recipes/inbox.h"
 #include "../examples/composed_apps/app.h"
+#include "../examples/plot_recipes/weekly_deployments.h"
 #include "../examples/skeleton_recipes/scene.h"
 #include "../src/core/cui_ordered_input_internal.h"
 #include "gallery_avatars.h"
@@ -2359,7 +2360,7 @@ static unsigned plot_cached_width;
 static int plot_mode, plot_cached_mode = -1;
 static bool plot_horizontal_pan;
 void gallery_plot_mode(int mode, int horizontal_pan) {
-    plot_mode = mode >= 0 && mode <= 6 ? mode : 0;
+    plot_mode = mode >= 0 && mode <= 7 ? mode : 0;
     plot_horizontal_pan = horizontal_pan != 0;
 }
 static cui_overlay trap;
@@ -7054,6 +7055,11 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     }
     case 28: {
         float plot_width = fminf(640, fmaxf(80, width - 48));
+        if (plot_mode == 7) {
+            cui_text(ui, cui_string("Deployments by weekday"), 18, t.text);
+            plot_weekly_deployments(ui, cui_id_from(ui, "plot-week"), &t, plot_width);
+            break;
+        }
         if (!plot_viewport.initialized)
             cui_plot_viewport_init(
                 &plot_viewport,

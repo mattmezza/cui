@@ -1219,7 +1219,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The five retained builders expose Plot presentation. Viewport gesture policies and physical contact evidence use the direct C APIs."
+        "The five retained builders expose Plot presentation. Band and Point axis label projection, direct marks composition, viewport gesture policies and physical contact evidence use the direct C APIs."
       ]
     },
     {

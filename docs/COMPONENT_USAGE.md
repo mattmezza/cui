@@ -1249,13 +1249,13 @@ preserves the viewport during replacement. See the [keyed C bridge guide](BRIDGE
 
 ## Plot
 
-**Composition:** application model + frame composition. **Scope:** styled frame adapter + standalone numeric model; bounded software rasterizer.
+**Composition:** application model + frame composition. **Scope:** styled frame adapter for axes, marks and bitmap views; standalone numeric and categorical models; bounded software rasterizer.
 
 **State:** Caller retains scales, samples, path commands, RGBA pixels, tick labels and callback state; no retained widget tree.
 
 **Interaction:** cui_plot_activate_fn receives validated pointer positions. The optional viewport handles Shift-drag, Ctrl-wheel, touch pan and pinch. CUI_PLOT_TOUCH_YIELD_VERTICAL offers unconsumed vertical touch pan to the host when the Y domain cannot move.
 
-**Usage:** Reduce the optional viewport before projecting data and bind after submitting the view. Build paths and render into caller-owned pixels. Keep labels and pixels alive through renderer completion.
+**Usage:** For named categories, project explicit strings with the Band or Point axis helpers. The Weekly deployments recipe shares a Band scale with the bars. For a bitmap plot, reduce the optional viewport before projection, render into owner storage and bind after submission. Keep label text and pixels alive through rendering.
 
 API: `cui_plot_view`, `cui_plot_axis`, `cui_plot_raster`, `cui_plot_path`, `cui_plot_map`, `cui_plot_viewport_reduce_with_touch_policy`. [Public header](../include/cui/cui_plot_view.h) · [Guide](PLOT.md) · [Numeric model](PLOT_MODEL.md) · [Viewport interaction](PLOT_INTERACTIONS.md)
 

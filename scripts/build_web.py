@@ -116,6 +116,8 @@ def main():
     javascript = javascript.replace("'__CUI_ATTACHMENT_SLOTS__'", json.dumps(attachment_example))
     badge_example = (ROOT / 'examples/badge_recipes/inbox.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_BADGE_INBOX__'", json.dumps(badge_example))
+    plot_example = (ROOT / 'examples/plot_recipes/weekly_deployments.h').read_text(encoding='utf-8')
+    javascript = javascript.replace("'__CUI_PLOT_WEEKLY_DEPLOYMENTS__'", json.dumps(plot_example))
     (out / 'gallery.js').write_text(javascript, encoding='utf-8', newline='\n')
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out), '--profile', 'web-default-icons' + ('-regex' if args.regex_library else '')], check=True)

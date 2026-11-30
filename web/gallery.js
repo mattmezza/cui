@@ -102,6 +102,7 @@ $('control-size').after(sliderControls);
 function sliderValues(){return ['kind','axis','reverse','scale','accept'].map(k=>Number($('slider-'+k).value));}
 function resetSliderControls(){for(const [k,v] of Object.entries({kind:0,axis:0,reverse:0,scale:0,accept:1}))$('slider-'+k).value=String(v);}
 const badgeInboxExample='__CUI_BADGE_INBOX__';
+const plotWeeklyExample='__CUI_PLOT_WEEKLY_DEPLOYMENTS__';
 const badgeLayout=document.createElement('select');
 badgeLayout.id='badge-layout';
 badgeLayout.setAttribute('aria-label','Badge example');
@@ -1527,7 +1528,7 @@ function render(){
  const wideDisclosure=largeDisclosureHeadings&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  const wideField=fieldWidth>0&&canvasWrap.scrollWidth>canvasWrap.clientWidth;
  canvas.style.touchAction=wideTimeField||widePagination||wideDisclosure||wideField?'pan-x':'none';
- const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?440:selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?464:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
+ const width=canvas.clientWidth;let height=selected.name==='Slider'?($('slider-axis').value==='1'?420:300):timeField?Math.max(width<420?560:360,timeFieldHeight+240):selected.name==='Dialog'?480:selected.name==='AlertDialog'?320:selected.name==='Popover'?($('popover-mode').value==='1'?520:320):selected.name==='Avatar'?avatarDiameter+390:['Video','VideoPlayer'].includes(selected.name)?(document.fullscreenElement===$('video-player-stage')?innerHeight:Math.min(640,Math.max(160,width-48))*180/320+(selected.name==='VideoPlayer'?(width-48<268?240:width-48<488?200:144):48)):selected.example?840:selected.name==='Button'?buttonPreviewHeight(width,designScale?designHeights[designScale]*($('density').value==='1'?.875:1):40,designScale):selected.name==='Checkbox'?checkboxPreviewHeight(designScale):selected.name==='Alert'?540:selected.name==='Bubble'?540:selected.name==='Empty'?320:selected.name==='Toolbar'?460:selected.name==='Badge'?400:selected.name==='Editor'?560:selected.name==='Plot'?(plotViewportActive()?440:288):selected.name==='Dock'?520:selected.name==='VirtualList'?($('virtual-axis').value==='2'?390:360):selected.name==='Message'?500:selected.name==='MessageScroller'?550:selected.name==='Sidebar'?500:selected.name==='Textarea'?360:selected.name==='Carousel'?420:selected.name==='Command'?480:selected.name==='Root View'?520:selected.name==='TextView'?640:selected.name==='Chart'?440:selected.name==='Speech'?400:selected.name==='Questionnaire'?560:selected.name==='Settings'?settingsPreviewHeight(designScale,($('density').value==='1'?.875:1)):selected.name==='Image'?320:selected.name==='Attachment'?attachmentPreviewHeight(width,designScale):selected.name==='DescriptionList'?descriptionPreviewHeight(width,designScale,($('density').value==='1'?.875:1)):selected.name==='Resizable'?($('resizable-nested').checked?440:360):selected.name==='Theme'?1150:selected.name==='Accordion'?650:selected.name==='Collapsible'?380:selected.name==='Notification'?720:selected.name==='Form'?Math.max(360,designScale>0?designHeights[designScale]*6+180:360):selected.name==='Stepper'?Math.max(520,$('stepper-mode').value!=='0'?10*designHeights[Number($('stepper-design').value)]+240:520):selected.name==='Calendar'?560:selected.name==='DatePicker'?(wasm.gallery_control_stats(9)?Math.min(680,Math.max(300,innerHeight-180)):Math.min(520,Math.max(220,innerHeight-180))):selected.name==='ColorPicker'?(850+Math.max(0,designHeights[designScale]-designHeights[3])):selected.name==='DataTable'?420:selected.name==='Tree'?464:selected.name==='Table'?Math.max(320,designScale>0?5*designHeights[designScale]*($('density').value==='1'?.875:1)+112:320):['Menu','ContextMenu'].includes(selected.name)?420:260;const dpr=Math.min(devicePixelRatio||1,3);
  if(sizedField)height=Math.max(height,designHeights[designScale]+(selected.name==='OtpInput'?180:100));
  if(selected.name==='DatePicker'&&designScale>=8)
   height=Math.max(height,2*designHeights[designScale]+440);
@@ -1801,7 +1802,8 @@ function render(){
  const wake=wasm.gallery_next_wake();if(wake>0)wakeTimer=setTimeout(requestFrame,Math.max(1,Math.ceil(wake*1000-performance.now())));
  const reorderHelp=selected.name==='Tabs'&&$('tabs-reorder').checked
   ? ' · Reorder by dragging or with Alt+Shift+'+(Number($('tabs-mode').value)===2?'Up or Down':'Left or Right') : '';
- $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes · Mouse, Tab, Enter / Space and arrow keys${reorderHelp}`;
+ const inputHelp=selected.name==='Plot'&&!plotViewportActive()?'':' · Mouse, Tab, Enter / Space and arrow keys';
+ $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes${inputHelp}${reorderHelp}`;
 }
 async function clipboardAction(action){
  let okay=1,text;
@@ -2153,6 +2155,7 @@ function selectComponent(){
  $('control-size').disabled=false;
  $('plot-mode').hidden=selected.name!=='Plot';$('plot-mode').value='0';
  $('plot-pan-axes').hidden=selected.name!=='Plot';$('plot-pan-axes').value='0';
+ $('disabled').parentElement.hidden=false;
  $('virtual-axis').hidden=selected.name!=='VirtualList';$('virtual-axis').value='0';
  $('pagination-custom-control').hidden=selected.name!=='Pagination';$('pagination-custom').checked=false;
  $('pagination-height-control').hidden=true;$('pagination-height').value='52';$('pagination-height').disabled=true;
@@ -2451,7 +2454,8 @@ for(const [event,type] of [['mousedown',1],['mouseup',2]])canvas.addEventListene
  if(pointerOutsideCanvas(e,rect))pointerPresenceLeave();requestFrame();
 });
 let plotMouseDrag=false;
-canvas.addEventListener('mousedown',e=>{if(selected.name==='Plot'&&e.button===0&&e.shiftKey)plotMouseDrag=true;});
+function plotViewportActive(){return selected?.name==='Plot'&&$('plot-mode').value!=='7';}
+canvas.addEventListener('mousedown',e=>{if(plotViewportActive()&&e.button===0&&e.shiftKey)plotMouseDrag=true;});
 canvas.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')plotMouseDrag=false;});
 canvas.addEventListener('mouseup',()=>{plotMouseDrag=false;});
 function cancelPlotMouse(e){if(e.pointerType!=='touch'&&(plotMouseDrag||hoverPointerCapture===e.pointerId)){plotMouseDrag=false;hoverPointerCapture=null;wasm?.gallery_event(7,0,0,0,0,0,0,0);requestFrame();}}
@@ -2460,7 +2464,7 @@ canvas.addEventListener('pointercancel',cancelPlotMouse);
 canvas.addEventListener('wheel',e=>{
  if(!wasm)return;const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
  const scale=e.deltaMode===1?32:e.deltaMode===2?canvas.clientHeight:1;
- if(selected.name==='Plot'&&e.ctrlKey&&!$('disabled').checked&&!wasm.gallery_modal()){
+ if(plotViewportActive()&&e.ctrlKey&&!$('disabled').checked&&!wasm.gallery_modal()){
   const plot=Array.from({length:wasm.gallery_semantic_count()},(_,i)=>i).find(i=>wasm.gallery_semantic(i,0)===20&&!wasm.gallery_semantic(i,5)&&x>=wasm.gallery_semantic(i,1)&&y>=wasm.gallery_semantic(i,2)&&x<wasm.gallery_semantic(i,1)+wasm.gallery_semantic(i,3)&&y<wasm.gallery_semantic(i,2)+wasm.gallery_semantic(i,4));
   if(plot!==undefined){e.preventDefault();wasm.gallery_plot_wheel(x,y,e.deltaY*scale);requestFrame();return;}
  }
@@ -2582,7 +2586,14 @@ try{
 
 for(const id of ['effect-angle','effect-blur','effect-opacity','text-family','text-size','text-weight','text-italic'])$(id).addEventListener('change',requestFrame);
 
-$('plot-mode').addEventListener('change',requestFrame);
+$('plot-mode').addEventListener('change',()=>{
+ const viewport=plotViewportActive();
+ $('plot-pan-axes').hidden=!viewport;
+ $('disabled').parentElement.hidden=!viewport;
+ $('density').hidden=!viewport;
+ $('snippet').textContent=viewport?snippets.Plot:plotWeeklyExample;
+ requestFrame();
+});
 $('plot-pan-axes').addEventListener('change',requestFrame);
 $('virtual-axis').addEventListener('change',requestFrame);
 

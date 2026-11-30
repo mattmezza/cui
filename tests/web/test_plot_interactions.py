@@ -245,6 +245,70 @@ def run(a):
             assert before!=after, f'Plot mode {mode} viewport changed without changing painted data'
         a.case('Plot', f'actual touch pan updates painted shape mode {mode}', painted_pan)
 
+    def weekly_deployments():
+        a.route('Plot')
+        a.page.locator('#plot-mode').select_option(label='Weekly deployments')
+        graphic = a.page.get_by_role('img', name='Deployments by weekday')
+        graphic.wait_for(state='attached')
+        assert graphic.get_attribute('aria-description') == 'Mon 12, Tue 18, Wed 8, Thu 15, Fri 20.'
+        assert not a.page.locator('#plot-pan-axes').is_visible()
+        assert not a.page.locator('#disabled').is_visible()
+        recipe = Path(__file__).resolve().parents[2] / 'examples/plot_recipes/weekly_deployments.h'
+        assert a.page.locator('#snippet').text_content() == recipe.read_text()
+
+        def geometry():
+            return a.page.evaluate('''()=>{const e=cuiGallery.exports,d=new TextDecoder(), bars=[], labels={};
+              for(let i=0;i<e.gallery_count();++i){
+                const f=n=>e.gallery_command(i,n), bounds=[f(1),f(2),f(3),f(4)];
+                if(f(0)===0&&f(12)&&f(13)===4&&f(14)===4)bars.push(bounds);
+                if(f(0)===2){
+                  const text=d.decode(new Uint8Array(e.memory.buffer,e.gallery_command_text(i),e.gallery_command_length(i)));
+                  labels[text]=bounds;
+                }
+              }
+              return {bars,labels};
+            }''')
+
+        def check_anchors():
+            target = a.target('Deployments by weekday', 20)
+            graph_x, graph_y, graph_width = target['f'][1:4]
+            painted = geometry()
+            assert len(painted['bars']) == 5, painted
+            for bar, day, count in zip(painted['bars'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+                                       [12, 18, 8, 15, 20]):
+                x, y, width, height = bar
+                lx, ly, lw, _ = painted['labels'][day]
+                assert graph_x <= lx <= lx + lw <= graph_x + graph_width
+                assert abs(lx + lw / 2 - (x + width / 2)) < 1
+                near(height, count * (148 - 14) / 20)
+                near(y + height, graph_y + 148)
+                assert ly > y + height
+            return target, painted['bars'][0][2]
+
+        _, desktop_bar_width = check_anchors()
+        a.page.set_viewport_size({'width': 390, 'height': 900})
+        try:
+            a.page.wait_for_function('document.querySelector("canvas").clientWidth<380 &&'
+                                     'Array.from({length:cuiGallery.exports.gallery_semantic_count()},'
+                                     '(_,i)=>i).some(i=>cuiGallery.exports.gallery_semantic(i,0)===20 &&'
+                                     'cuiGallery.exports.gallery_semantic(i,3)<380)')
+            target, narrow_bar_width = check_anchors()
+            assert narrow_bar_width < desktop_bar_width
+            before = geometry()
+            a.point(target)
+            position_before = a.page.evaluate('window.scrollY')
+            a.drag(target, 0, -70)
+            a.page.wait_for_function('(before)=>window.scrollY > before', arg=position_before)
+            assert geometry() == before
+        finally:
+            a.page.set_viewport_size({'width': 1280, 'height': 900})
+        a.page.locator('#plot-mode').select_option('0')
+        assert a.page.locator('#plot-pan-axes').is_visible()
+        assert a.page.locator('#disabled').is_visible()
+        a.page.get_by_role('img', name='Projected sine wave').wait_for(state='attached')
+    a.case('Plot', 'weekday labels follow bars at both widths and the passive chart yields page scroll',
+           weekly_deployments)
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+#include "../../examples/plot_recipes/weekly_deployments.h"
 #include "cui/cui_plot_view.h"
 #include "cui/cui_software.h"
 #include <assert.h>
+#include <float.h>
 #include <math.h>
 #include <string.h>
 static cui_size measure(void *user, cui_str text, float size) {
@@ -12,6 +14,126 @@ static bool closef(float a, float b) {
     return fabsf(a - b) < .001f;
 }
 static const cui_color red = {255, 0, 0, 255}, green = {0, 255, 0, 255}, blue = {0, 0, 255, 255};
+static void category_axes(void) {
+    const uint64_t keys[] = {4, 2, 4, 3};
+    const cui_str labels[] = {{"Red", 3}, {"Green", 5}, {"other red", 9}, {"Blue", 4}};
+    const cui_str band_labels[] = {labels[0], labels[1], labels[3]};
+    cui_plot_band_options options = {.range_start = 120,
+                                     .range_end = 20,
+                                     .padding_inner = .25,
+                                     .padding_outer = .25,
+                                     .band_count = 5,
+                                     .max_band_width = 8,
+                                     .has_max_band_width = true};
+    uint64_t domain[4];
+    cui_plot_band_scale band;
+    size_t needed;
+    assert(cui_plot_band_init(&band, domain, 4, keys, 4, options, &needed) == CUI_PLOT_OK);
+    assert(needed == 3 && domain[0] == 4 && domain[1] == 2 && domain[2] == 3);
+    cui_plot_axis_text out[4], saved[4];
+    memset(out, 0x5a, sizeof out);
+    memcpy(saved, out, sizeof saved);
+    assert(cui_plot_band_axis_labels(&band, band_labels, 3, out, 2, &needed) == CUI_PLOT_CAPACITY);
+    assert(needed == 3 && memcmp(out, saved, sizeof out) == 0);
+    assert(cui_plot_band_axis_labels(&band, band_labels, 3, out, 4, &needed) == CUI_PLOT_OK);
+    assert(needed == 3 && closef(out[0].tick, 29) && out[0].color.a == 0);
+    assert(out[0].align == CUI_ALIGN_CENTER && out[0].font_size == 0);
+    assert(memcmp(out + 3, saved + 3, sizeof *out) == 0);
+    for (size_t i = 0; i < needed; i++) {
+        double left;
+        assert(cui_plot_band_at(&band, i, &left) == CUI_PLOT_OK);
+        assert(closef(out[i].tick, (float)(left + 4)));
+        assert(out[i].text.data == band_labels[i].data &&
+               out[i].text.length == band_labels[i].length);
+    }
+
+    cui_plot_point_scale point;
+    assert(cui_plot_point_init(&point, keys, 4, 80, 20) == CUI_PLOT_OK);
+    assert(cui_plot_point_axis_labels(&point, labels, 4, NULL, 0, &needed) == CUI_PLOT_CAPACITY);
+    assert(needed == 4);
+    assert(cui_plot_point_axis_labels(&point, labels, 4, out, 4, &needed) == CUI_PLOT_OK);
+    assert(out[0].tick == 80 && out[1].tick == 60 && out[2].tick == 40 && out[3].tick == 20);
+    assert(out[2].text.data == labels[2].data);
+    memcpy(saved, out, sizeof saved);
+    needed = 99;
+    const cui_str invalid[] = {labels[0], labels[1], {NULL, 1}};
+    assert(cui_plot_band_axis_labels(&band, invalid, 3, out, 4, &needed) == CUI_PLOT_INVALID);
+    assert(cui_plot_band_axis_labels(&band, labels, 4, out, 4, &needed) == CUI_PLOT_INVALID);
+    point.range_end = -16385;
+    assert(cui_plot_point_axis_labels(&point, labels, 4, out, 4, &needed) == CUI_PLOT_INVALID);
+    assert(needed == 99 && memcmp(out, saved, sizeof out) == 0);
+
+    assert(cui_plot_point_init(&point, keys, 1, -DBL_MAX, DBL_MAX) == CUI_PLOT_OK);
+    assert(cui_plot_point_axis_labels(&point, labels, 1, out, 4, &needed) == CUI_PLOT_OK);
+    assert(needed == 1 && out[0].tick == 0);
+    assert(cui_plot_point_init(&point, NULL, 0, 0, 10) == CUI_PLOT_OK);
+    assert(cui_plot_point_axis_labels(&point, NULL, 0, NULL, 0, &needed) == CUI_PLOT_OK &&
+           needed == 0);
+    point.range_end = NAN;
+    needed = 99;
+    assert(cui_plot_point_axis_labels(&point, NULL, 0, NULL, 0, &needed) == CUI_PLOT_INVALID &&
+           needed == 99);
+    assert(cui_plot_band_init(&band, NULL, 0, NULL, 0, options, &needed) == CUI_PLOT_OK);
+    assert(cui_plot_band_axis_labels(&band, NULL, 0, NULL, 0, &needed) == CUI_PLOT_OK &&
+           needed == 0);
+    band.options.band_count = CUI_PLOT_CATEGORY_LIMIT + 1;
+    needed = 99;
+    assert(cui_plot_band_axis_labels(&band, NULL, 0, NULL, 0, &needed) == CUI_PLOT_INVALID &&
+           needed == 99);
+    const uint64_t too_many[CUI_PLOT_AXIS_LIMIT + 1] = {0};
+    const cui_str too_many_labels[CUI_PLOT_AXIS_LIMIT + 1] = {0};
+    assert(cui_plot_point_init(&point, too_many, CUI_PLOT_AXIS_LIMIT + 1, 0, 10) == CUI_PLOT_OK);
+    assert(cui_plot_point_axis_labels(&point, too_many_labels, CUI_PLOT_AXIS_LIMIT + 1, NULL, 0,
+                                      &needed) == CUI_PLOT_INVALID &&
+           needed == 99);
+}
+
+static void category_recipe(cui_context *ui) {
+    cui_theme theme = cui_theme_dark();
+    theme.primary = blue;
+    const float widths[] = {440, 240};
+    float prior_width = 0;
+    const char *names[] = {"Mon", "Tue", "Wed", "Thu", "Fri"};
+    const float counts[] = {12, 18, 8, 15, 20};
+    for (size_t frame = 0; frame < 2; ++frame) {
+        assert(cui_begin_frame(ui, widths[frame], 200, .016f));
+        assert(plot_weekly_deployments(ui, 36, &theme, widths[frame]) == CUI_PLOT_OK);
+        cui_draw_list draw = cui_end_frame(ui);
+        assert(cui_last_error(ui) == CUI_OK);
+        size_t count;
+        const cui_semantic *image = cui_semantics(ui, &count);
+        assert(count == 1 && image->id == 36 && image->role == CUI_ROLE_IMAGE);
+        assert(!image->details.gesture_pan && !image->details.gesture_zoom);
+        const char description[] = "Mon 12, Tue 18, Wed 8, Thu 15, Fri 20.";
+        assert(image->details.description.length == strlen(description));
+        assert(memcmp(image->details.description.data, description, strlen(description)) == 0);
+        size_t bars = 0, labels = 0;
+        float centers[5];
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = draw.commands + i;
+            if (command->type != CUI_DRAW_RECT || memcmp(&command->color, &blue, sizeof blue))
+                continue;
+            assert(bars < 5 && closef(command->bounds.h, counts[bars] * (148 - 14) / 20));
+            if (!bars) {
+                if (frame)
+                    assert(command->bounds.w < prior_width);
+                prior_width = command->bounds.w;
+            }
+            centers[bars++] = command->bounds.x + command->bounds.w / 2;
+        }
+        assert(bars == 5);
+        for (size_t i = 0; i < draw.count; ++i) {
+            const cui_draw_command *command = draw.commands + i;
+            if (command->type != CUI_DRAW_TEXT || command->text.length != 3)
+                continue;
+            assert(labels < 5 && memcmp(command->text.data, names[labels], 3) == 0);
+            assert(closef(command->bounds.x + command->bounds.w / 2, centers[labels++]));
+            assert(command->bounds.y > 148);
+        }
+        assert(labels == 5);
+    }
+}
+
 static void axes(cui_context *ui) {
     cui_plot_axis_text x[] = {
         {.text = {"ten", 3}, .tick = 20, .align = CUI_ALIGN_CENTER},
@@ -1404,6 +1526,8 @@ int main(void) {
 #endif
     cui_context *ui = cui_create((cui_config){.width = 100, .height = 100, .measure = measure});
     assert(ui);
+    category_axes();
+    category_recipe(ui);
     general_labels(ui);
     source_axis_grid(ui);
     axes(ui);

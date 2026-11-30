@@ -73,7 +73,7 @@ cui_plot_result cui_plot_axis_layout(cui_context *, const cui_plot_axis_options 
 cui_plot_result cui_plot_axis(cui_context *, cui_id, const cui_theme *,
                               const cui_plot_axis_options *);
 /* Caller storage for scale-generated numeric tick labels; remains live through
- * end_frame. No formatter callback, locales, category labels or auto-gutters. */
+ * end_frame. No formatter callback, locales or auto-gutters. */
 typedef struct {
     char text[32];
     double value;
@@ -81,6 +81,20 @@ typedef struct {
 } cui_plot_numeric_tick;
 cui_plot_result cui_plot_axis_ticks(const cui_plot_scale *, size_t desired, cui_plot_numeric_tick *,
                                     size_t capacity, size_t *required);
+/* Project caller-authored strings to centered labels with the default size
+ * and color. Supply one string per domain slot (<=CUI_PLOT_AXIS_LIMIT).
+ * Band labels follow deduplicated order and center on actual band widths;
+ * reserved slots are unlabeled. Point labels preserve duplicates and direction.
+ * Ticks must be within +/-16384. Strings are borrowed through rendering.
+ * Keep the string array, output array and required count disjoint. NULL/0
+ * queries capacity. CAPACITY reports required; other failures leave it intact.
+ * No failure writes the output array. */
+cui_plot_result cui_plot_band_axis_labels(const cui_plot_band_scale *, const cui_str *labels,
+                                          size_t count, cui_plot_axis_text *, size_t capacity,
+                                          size_t *required);
+cui_plot_result cui_plot_point_axis_labels(const cui_plot_point_scale *, const cui_str *labels,
+                                           size_t count, cui_plot_axis_text *, size_t capacity,
+                                           size_t *required);
 typedef struct {
     const cui_plot_path_command *commands;
     size_t count;
@@ -673,6 +687,73 @@ cui_plot_result cui_plot_axis_ticks(const cui_plot_scale *scale, size_t desired,
             .text = cui_string(out[i].text), .tick = (float)pixels[i], .align = CUI_ALIGN_CENTER};
     }
     return CUI_PLOT_OK;
+}
+
+static bool category_axis_valid(const cui_str *labels, size_t count, const cui_plot_axis_text *out,
+                                size_t capacity, const size_t *required) {
+    if (!required || (capacity && !out) || (count && !labels) || count > CUI_PLOT_AXIS_LIMIT)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (!labels[i].data && labels[i].length)
+            return false;
+    return true;
+}
+
+static cui_plot_result category_axis_write(const cui_str *labels, const float *ticks, size_t count,
+                                           cui_plot_axis_text *out, size_t capacity,
+                                           size_t *required) {
+    *required = count;
+    if (capacity < count)
+        return CUI_PLOT_CAPACITY;
+    for (size_t i = 0; i < count; ++i)
+        out[i] =
+            (cui_plot_axis_text){.text = labels[i], .tick = ticks[i], .align = CUI_ALIGN_CENTER};
+    return CUI_PLOT_OK;
+}
+
+cui_plot_result cui_plot_band_axis_labels(const cui_plot_band_scale *scale, const cui_str *labels,
+                                          size_t count, cui_plot_axis_text *out, size_t capacity,
+                                          size_t *required) {
+    if (!scale || count != scale->count ||
+        !category_axis_valid(labels, count, out, capacity, required))
+        return CUI_PLOT_INVALID;
+    cui_plot_band_geometry bands;
+    cui_plot_result status = cui_plot_band_layout(scale, &bands);
+    if (status != CUI_PLOT_OK)
+        return status == CUI_PLOT_CAPACITY ? CUI_PLOT_INVALID : status;
+    float ticks[CUI_PLOT_AXIS_LIMIT];
+    for (size_t i = 0; i < count; ++i) {
+        long double center = bands.start + i * (long double)bands.step + bands.band_width / 2;
+        if (!isfinite(center) || fabsl(center) > 16384)
+            return CUI_PLOT_INVALID;
+        ticks[i] = (float)center;
+    }
+    return category_axis_write(labels, ticks, count, out, capacity, required);
+}
+
+cui_plot_result cui_plot_point_axis_labels(const cui_plot_point_scale *scale, const cui_str *labels,
+                                           size_t count, cui_plot_axis_text *out, size_t capacity,
+                                           size_t *required) {
+    if (!scale || count != scale->count ||
+        !category_axis_valid(labels, count, out, capacity, required))
+        return CUI_PLOT_INVALID;
+    float ticks[CUI_PLOT_AXIS_LIMIT];
+    if (!count) {
+        double unused;
+        cui_plot_result status = cui_plot_point_at(scale, 0, &unused);
+        if (status != CUI_PLOT_EMPTY)
+            return status;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        double position;
+        cui_plot_result status = cui_plot_point_at(scale, i, &position);
+        if (status != CUI_PLOT_OK)
+            return status;
+        if (fabs(position) > 16384)
+            return CUI_PLOT_INVALID;
+        ticks[i] = (float)position;
+    }
+    return category_axis_write(labels, ticks, count, out, capacity, required);
 }
 
 typedef cui_plot_path_segment plot_segment;

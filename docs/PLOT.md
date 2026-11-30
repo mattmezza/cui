@@ -55,8 +55,44 @@ keep them at their initialized addresses and copy only their `label` members
 into X/Y label arrays. Keep tick structs and label arrays live through
 `cui_end_frame` (and any renderer use of the draw list). Desired count is 2..256
 and advisory; actual count may differ. Capacity queries return the actual count.
-No locale, automatic category labels, formatter callback, collision avoidance,
-rotated labels, grid lines or tick marks are supplied.
+The numeric helper has no locale or formatter callback. Use explicit axis
+text for localized numeric labels. Axis layout leaves collisions and label
+rotation to the caller. The separate grid API draws grid lines.
+
+## Label categorical axes
+
+Use `cui_plot_band_axis_labels` for bars and `cui_plot_point_axis_labels`
+for ordered points. Pass one localized `cui_str` per scale domain slot.
+For Band, supply labels after deduplication, in first-occurrence order.
+Each label is centered on the actual bar width, including when a width cap
+narrowed the bar. Bands reserved beyond the domain are left unlabeled.
+Point preserves the range direction and keeps separate labels for repeated
+keys. Ordinal scales map keys to values and have no axis positions.
+
+Both helpers write centered labels with default size and color. Edit the
+resulting label styles before submitting the axis. A NULL output with zero
+capacity reports the number of populated labels. Failure leaves the output
+array untouched. Each helper supports up to 256 slots and coordinates within
+±16384. Label strings are borrowed through rendering. Keep the inputs and
+output buffers disjoint. Choose shorter labels, skip labels with an explicit
+axis array, or give the plot more width if labels would overlap.
+
+The gallery's **Weekly deployments** preset uses the same
+[copyable C recipe](../examples/plot_recipes/weekly_deployments.h) you can call
+from an existing CUI frame:
+
+```c
+#include "weekly_deployments.h"
+
+/* In your frame, pass the current available content width. */
+plot_weekly_deployments(ui, cui_id_from(ui, "weekly-deployments"), &theme, content_width);
+```
+
+The recipe builds bars and labels from the same Band scale, with a linear Y
+axis. It emits themed renderer rectangles and supplies the counts in the
+image's accessible description. The chart is passive. Use the other gallery
+presets to try viewport pan and zoom. The categorical helpers and the recipe
+use immediate C. The retained builders expose their existing Plot presentation.
 
 ## Caller-owned software output
 

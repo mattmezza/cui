@@ -122,7 +122,8 @@ typedef struct {
 typedef struct {
     cui_settings_size size;
     cui_settings_variant variant;
-    float width, height, sidebar_width, sidebar_minimum, sidebar_maximum;
+    float width; /* Negative fills the parent. Zero starts at the default extent. */
+    float height, sidebar_width, sidebar_minimum, sidebar_maximum;
     cui_str query; /* Used when state.search is NULL. */
     cui_str search_placeholder, reset_label;
     size_t default_page, default_group;

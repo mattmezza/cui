@@ -4985,8 +4985,9 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         node->kind != CUI_BRIDGE_QUESTIONNAIRE && node->kind != CUI_BRIDGE_DOCK &&
         node->kind != CUI_BRIDGE_SETTINGS)
         return CUI_BRIDGE_INVALID_STATE;
-    bool fill_command = node->kind == CUI_BRIDGE_COMMAND && width == -1;
-    if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_command) || height < 0 ||
+    bool fill_parent =
+        width == -1 && (node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS);
+    if (!isfinite(width) || !isfinite(height) || (width < 0 && !fill_parent) || height < 0 ||
         width > 4096 || height > 4096 ||
         (node->kind == CUI_BRIDGE_CHART && (width > 512 || height > 512)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
@@ -4996,7 +4997,8 @@ cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_INVALID_STATE;
     if (node->kind == CUI_BRIDGE_ICON && bridge_icon_node(app, handle.slot))
         return CUI_BRIDGE_INVALID_STATE;
-    if ((node->kind == CUI_BRIDGE_COMMAND || bridge_in_message(node)) &&
+    if ((node->kind == CUI_BRIDGE_COMMAND || node->kind == CUI_BRIDGE_SETTINGS ||
+         bridge_in_message(node)) &&
         (node->visual_width != width || node->visual_height != height))
         cui_invalidate(app->ui);
     node->visual_width = width;
@@ -13355,7 +13357,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
         owned->pages[p].no_reset = app->max_events - app->event_count < events_needed;
     }
     cui_settings_options options = cui_settings_default();
-    options.width = node->visual_width > 0 ? node->visual_width : app->width - 32;
+    options.width = node->visual_width != 0 ? node->visual_width : app->width - 32;
     options.height = node->visual_height > 0 ? node->visual_height : app->height - 32;
     options.query = cui_string(owned->query);
     options.design_size = (cui_design_size)node->size;

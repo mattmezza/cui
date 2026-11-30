@@ -9063,6 +9063,18 @@
           ]
         },
         {
+          "name": "responsive fill-width Settings panes",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_settings.c",
+            "tests/unit/test_bridge_settings_select.c",
+            "tests/web/test_responsive_gallery.py"
+          ],
+          "limitations": [
+            "Widths determined by later siblings use measured geometry on a follow-up frame."
+          ]
+        },
+        {
           "name": "grouped settings and filtered reset",
           "status": "tested",
           "evidence": [

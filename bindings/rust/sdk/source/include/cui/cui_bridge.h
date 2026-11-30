@@ -3038,7 +3038,7 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_set_scroll_notifica
 CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
     cui_bridge_app *, cui_bridge_node scroller, uint32_t *following);
 
-/* A Command width of -1 fills its parent. Zero retains component defaults. */
+/* Command and Settings width -1 fills the parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);
 /* Optional Carousel operation. Item must be a direct child of a Carousel.

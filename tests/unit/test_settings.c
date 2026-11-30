@@ -150,6 +150,67 @@ static void test_unicode_filter(void) {
     assert(cui_settings_reset_page(&page, options.query));
     assert(screen && !notifications);
 }
+static void grow_frame(cui_context *ui, const cui_setting_page *page, cui_settings_state *state,
+                       float host_width, float sibling_width) {
+    cui_settings_options options = cui_settings_default();
+    options.width = -1;
+    options.height = 560;
+    cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 1100, 620, .016f));
+    cui_begin_box(
+        ui, 12, (cui_box){.width = host_width, .padding = 8, .gap = 12, .row = sibling_width > 0});
+    assert(!cui_settings(ui, 11, &theme, page, 1, state, options).invalid);
+    if (sibling_width > 0) {
+        cui_begin_box(ui, 13, (cui_box){.width = sibling_width, .height = 20});
+        cui_end_box(ui);
+    }
+    cui_end_box(ui);
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+static void test_grow_width(void) {
+    cui_context *ui = cui_create((cui_config){0});
+    assert(ui);
+    cui_setting_item item = {.title = cui_string("Field"), .render = render};
+    cui_setting_group group = {.title = cui_string("General"), .items = &item, .count = 1};
+    cui_setting_page page = {.title = cui_string("Preferences"), .groups = &group, .count = 1};
+    cui_settings_page_state workspace[1];
+    cui_settings_state state;
+    assert(cui_settings_state_init(&state, workspace, 1, NULL));
+    cui_id navigation = cui_settings_part_id(11, 0, 0, 0, 40);
+    cui_id body = cui_settings_part_id(11, 0, 0, 0, 41);
+    const float widths[] = {356, 936, 356, 936, 666, 936};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        grow_frame(ui, &page, &state, widths[i], 0);
+        bool compact = widths[i] < 400;
+        cui_rect nav = cui_bounds(ui, navigation), pane = cui_bounds(ui, body);
+        assert(state.bounds.w == widths[i] - 16);
+        assert(rendered.vertical == (compact || widths[i] == 666));
+        if (compact) {
+            assert(state.sidebar_width == 250);
+            assert(nav.w == state.bounds.w && pane.w == nav.w && pane.y == nav.y + nav.h);
+        } else {
+            assert(fabsf(nav.w - state.sidebar_width) < .01f);
+            assert(fabsf(pane.w - (state.bounds.w - nav.w)) < .01f);
+            assert(fabsf(pane.x - (nav.x + nav.w)) < .01f);
+        }
+    }
+
+    /* In a row the later sibling can claim width, so settle from the finalized allocation. */
+    grow_frame(ui, &page, &state, 576, 200);
+    assert(state.bounds.w == 348 && cui_needs_redraw(ui));
+    grow_frame(ui, &page, &state, 576, 200);
+    assert(rendered.vertical && cui_bounds(ui, navigation).w == 348);
+    grow_frame(ui, &page, &state, 576, 200);
+    assert(!cui_needs_redraw(ui));
+    grow_frame(ui, &page, &state, 1048, 200);
+    assert(state.bounds.w == 820 && cui_needs_redraw(ui));
+    grow_frame(ui, &page, &state, 1048, 200);
+    assert(!rendered.vertical && cui_bounds(ui, navigation).w < state.bounds.w);
+    grow_frame(ui, &page, &state, 1048, 200);
+    assert(!cui_needs_redraw(ui));
+    cui_destroy(ui);
+}
 static void test_navigation_and_fields(void) {
     cui_context *ui = cui_create((cui_config){.width = 1000, .height = 600});
     assert(ui);
@@ -574,6 +635,7 @@ int main(void) {
     test_search_reset_resize_scroll();
     test_filter();
     test_unicode_filter();
+    test_grow_width();
     test_navigation_and_fields();
     test_dropdown_menu_and_reset_tooltip();
     return 0;

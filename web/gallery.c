@@ -4805,11 +4805,12 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             fmaxf(cui_measure_text(ui, cui_string("Preferences"), font).width,
                   cui_measure_text(ui, cui_string("Receive updates"), font * .875f).width);
         float inner_width = fmaxf(width, required + 48 + font * 4);
+        float panel_width = inner_width - 48;
         bool pan = inner_width > width + 1;
         cui_id pan_id = cui_id_from(ui, "settings-horizontal-preview");
         cui_scroll_options pan_options = {.width = width - 48,
                                           .height = height - 48,
-                                          .content_width = inner_width - 48,
+                                          .content_width = panel_width,
                                           .content_height = height - 48,
                                           .horizontal = true,
                                           .wheel_step = 32,
@@ -4879,14 +4880,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .groups = &privacy_group,
                                      .count = 1}};
         cui_settings_options options = cui_settings_default();
-        options.width = inner_width - 48;
+        options.width = -1;
         options.height = height - 48;
-        options.sidebar_width = options.width < 400 ? 160 : 220;
+        options.sidebar_width = panel_width < 400 ? 160 : 220;
         options.size = (cui_settings_size)settings_size;
         options.design_size = design_size;
         options.variant = (cui_settings_variant)settings_variant;
+        cui_begin_box(ui, 0, (cui_box){.width = panel_width});
         settings_result = cui_settings(ui, cui_id_from(ui, "settings-preview"), &t, pages, 2,
                                        &settings_state, options);
+        cui_end_box(ui);
         if (pan)
             cui_scrollable_end(ui, pan_id, &t, &settings_preview_scroll, pan_options);
         break;

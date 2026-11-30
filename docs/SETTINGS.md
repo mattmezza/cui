@@ -31,13 +31,36 @@ The caller owns descriptors, field values, editor handles and all state. Keep th
 
 Filtering matches item titles, descriptions and keywords. Custom whole-item renderers match only keywords unless their `matches` hook supplies another policy. Page and group titles, group footers and title suffixes do not independently match. The default matcher checks Unicode 17 lowercase substrings and keeps legacy literal byte matches. It preserves query whitespace and does not normalize accents or Unicode composition. For example, a keyword of `Bürobenachrichtigungen` matches `BÜRO`. Use `item.matches` to replace the default policy. It receives the original query, including whitespace. Filtered arrays retain original indices and IDs. A matching selected page/group remains selected; otherwise selection falls back to the first matching page and its page header. No-results filtering keeps selection but renders no stale page. Clearing search preserves the current selection.
 
-The sidebar starts at 250 pixels and resizes within 160–360 by default. Page trees start collapsed unless `default_open` is set. Groups become sidebar entries only when their titles exist and the page has more than one matching group. Page activation selects its header; group activation selects the group and reveals it after measurement. Layout switches to stacked items when the content panel is at most 480 pixels wide. A vertical item override also stacks that item. Text fields use 256 pixels horizontally; NumberInput uses the source 128 pixels. Both grow when stacked. Zero width defaults to 800; negative width grows using the previous measured bounds. Zero height uses a CUI fallback of 500 rather than an unconstrained host viewport.
+The sidebar starts at 250 pixels and resizes within 160–360 by default. Page trees start collapsed unless `default_open` is set. Groups become sidebar entries only when their titles exist and the page has more than one matching group. Page activation selects its header; group activation selects the group and reveals it after measurement. Layout switches to stacked items when the content panel is at most 480 pixels wide. A vertical item override also stacks that item. Text fields use 256 pixels horizontally; NumberInput uses the source 128 pixels. Both grow when stacked. Zero width starts at 800. A negative width fills the parent. A resolvable column lays out both panes at its current inner width, including on the first frame of a live resize. Zero height uses a CUI fallback of 500 rather than an unconstrained host viewport.
 
 Medium is the default. Zero-initialized options select a page; set `default_group_selected` to select `default_group` initially. Switch, Checkbox, Input, NumberInput and dropdown triggers honor XS/S/M/L. Input and NumberInput frame heights are 20/24/32/44; the source Button trigger heights are 20/24/32/32. Text glyphs are centered inside their fixed line boxes. Settings forwards its size to custom callbacks. Source item typography uses 14-pixel labels, muted descriptions and centered 20-pixel Label line boxes (plain item descriptions use the inherited golden-ratio line height), scaled by `theme.font_size / 16`. Group surfaces support Normal, Fill and Outline, including a per-group override. Fill uses independently configurable `theme.group_box`; item titles use `theme.group_box_foreground`. Card padding is 16, item gap 16, title gap Normal16/card12 and footer gap 8 at that density. Footer callbacks receive a theme copy with small muted text defaults and render outside the surface. Disabled items paint at half opacity. Built-in controls receive disabled state; custom callbacks must honor `options.disabled` themselves.
 
 Reset appears only when the active page permits reset and a matching item is dirty. The icon uses the named Undo2 SVG and the theme asset provider. The reset icon has a delayed hover/focus tooltip using `reset_label`, with state retained in each page workspace; Escape suppresses it until hover/focus leaves. Reset applies to every matching reset-capable item, including disabled items and unchanged matching defaults. `has_default` enables typed defaults; custom dirty/reset hooks take precedence. `on_change` runs after a built-in mutation or successful reset. Number fields keep out-of-range draft text while the setting value is clamped to the configured bounds; blur commits the clamped draft. `cui_settings_reset_page` exposes the same filtered reset policy without rendering. Text reset replaces the whole range atomically, so undo restores the original text and selection.
 
 The state workspace capacity bounds page count to at most 4096. The current sidebar composition supports at most 256 groups per page; groups support at most 65,536 items, each with at most 4096 keywords. Invalid descriptors or nonfinite dimensions return `invalid`. Actual layout is also bounded by the core context capacity. Text edit errors are reported through `edit_error`. `cui_settings_part_id` provides deterministic IDs for headless routing; current navigation parts are page5/group6, field24, reset34 and search4. Resize and scroll controls use their owning modules' part-ID helpers.
+
+## Fit Settings to a parent layout
+
+Use `options.width = -1` to fill a column inside a dashboard or preferences
+window. A resolvable width can come from a fixed column, a percentage of a
+known width or a fitting grow cap. The current allocation determines whether
+navigation is beside or above the fields. The narrow layout keeps the desktop
+splitter's state for when the panel widens again.
+
+```c
+cui_settings_options options = cui_settings_default();
+options.width = -1;
+options.height = 480;
+cui_begin_box(ui, panel_id, (cui_box){.width = panel_width, .padding = 12});
+cui_settings(ui, settings_id, &theme, pages, page_count, &state, options);
+cui_end_box(ui);
+```
+
+In a row where siblings determine the final allocation, CUI uses the measured
+width on a follow-up frame. A retained C Settings node opts in with
+`cui_bridge_set_visual_size(app, settings, -1, 480)`. Keep the node and field
+handles during resize so the selection, values and reset defaults stay owned by
+the same Settings instance.
 
 ## Checked Menu dropdown composition
 
@@ -100,4 +123,4 @@ headlessly. To open a window manually with an SDL-enabled build, pass
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. The scrollable Menu window does not yet paint a source scrollbar. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.
 
-This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Grow-width layout and group jumps depend on prior measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, Markdown descriptions, translated default labels and custom Icon objects are represented by callbacks or explicit strings rather than source object APIs. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.
+This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, Markdown descriptions, translated default labels and custom Icon objects are represented by callbacks or explicit strings rather than source object APIs. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.

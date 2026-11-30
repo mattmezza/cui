@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
+#include "../core/cui_column_width_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_settings_events.h"
 #include <math.h>
@@ -800,7 +801,10 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
     for (size_t p = 0; p < count; p++)
         if (pages[p].count > 256)
             return (cui_settings_result){.invalid = true};
-    float width = options.width > 0 ? options.width : state->bounds.w > 0 ? state->bounds.w : 800;
+    bool grow = options.width < 0;
+    float width = grow ? cui_core_definite_column_inner_width(ui) : options.width;
+    if (width <= 0)
+        width = state->bounds.w > 0 ? state->bounds.w : 800;
     float height = options.height > 0 ? options.height : 500;
     if (!state->resize.slots)
         cui_resizable_state_init(&state->resize, state->resize_slots, 2);
@@ -827,14 +831,16 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
         frame.options.search_placeholder = cui_string("Search settings");
     if (!frame.options.reset_label.length)
         frame.options.reset_label = cui_string("Reset All");
-    /* A narrow viewport needs a full-width content pane. Keep the desktop
-     * splitter state intact while presenting navigation above the content. */
-    if (width < minimum + fmaxf(240, theme->font_size * 12)) {
+    /* Keep the desktop splitter state intact while presenting navigation above the content. */
+    bool compact = width < minimum + fmaxf(240, theme->font_size * 12);
+    /* The grow owner must be able to shrink while children use the measured width. */
+    cui_begin_box(ui, id,
+                  (cui_box){.width = grow ? -1 : width, .height = height, .clip = grow || compact});
+    cui_track_bounds(ui, id, &state->bounds);
+    if (compact) {
         float sidebar_height = fminf(height * .4f, 220 * theme->font_size / 16);
         frame.stacked = true;
         frame.content_width = width;
-        cui_begin_box(ui, id, (cui_box){.width = width, .height = height, .clip = true});
-        cui_track_bounds(ui, id, &state->bounds);
         frame.height = sidebar_height;
         cui_begin_box(ui, part(&frame, 0, 0, 0, 40),
                       (cui_box){.width = width, .height = sidebar_height, .clip = true});
@@ -859,8 +865,6 @@ static cui_settings_result settings_common(cui_context *ui, cui_id id, const cui
          .content_user = &frame},
         {.id = part(&frame, 0, 0, 0, 41), .content = content, .content_user = &frame}};
     float old_width = state->sidebar_width;
-    cui_begin_box(ui, id, (cui_box){.width = options.width < 0 ? -1 : width, .height = height});
-    cui_track_bounds(ui, id, &state->bounds);
     cui_resizable_error error =
         cui_resizable(ui, part(&frame, 0, 0, 0, 42), theme, &state->resize, panels, 2,
                       (cui_resizable_options){.extent = width,

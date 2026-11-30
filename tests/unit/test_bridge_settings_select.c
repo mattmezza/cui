@@ -193,6 +193,53 @@ static void run(void) {
     cui_bridge_destroy(app);
 }
 
+static void grow_settings(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .backend = CUI_BRIDGE_BACKEND_NONE,
+                                       .width = 840,
+                                       .height = 600,
+                                       .max_nodes = 32,
+                                       .max_events = 8};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Appearance");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Interface");
+    cui_bridge_node select = add(app, group, CUI_BRIDGE_SELECT, "Color scheme");
+    cui_bridge_node light = add(app, select, CUI_BRIDGE_ITEM, "Light");
+    cui_bridge_node dark = add(app, select, CUI_BRIDGE_ITEM, "Dark");
+    assert(cui_bridge_set_selected(app, select, light) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, -2, 500) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_visual_size(app, settings, -1, 500) == CUI_BRIDGE_OK);
+    cui_id id = bridge_node(app, settings)->id;
+    cui_id navigation = cui_settings_part_id(id, 0, 0, 0, 40);
+    const float widths[] = {840, 356, 840};
+    cui_bridge_node expected = light;
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        app->width = widths[i]; /* Host viewport input, without opening a window. */
+        step(app);
+        step(app);
+        float width = widths[i] - 32;
+        assert(bounds(app, settings).width == width);
+        cui_rect nav = cui_bounds(app->ui, navigation);
+        assert((nav.w == width) == (i == 1));
+        expect_current(app, select, expected);
+        empty(app);
+        if (i == 1) {
+            show(app, settings, select);
+            click(app, bounds(app, dark));
+            expect_current(app, select, dark);
+            event(app, select, dark, true);
+            empty(app);
+            expected = dark;
+        }
+    }
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     run();
+    grow_settings();
 }

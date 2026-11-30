@@ -275,7 +275,7 @@ struct cui_context {
         cui_id owner;
         uint64_t frame, focus;
         cui_edit_caret_activity activity;
-        double started;
+        double started, redraw_delay;
         bool reduced, suspended, visible;
     } edit_caret;
     size_t measuring_depth;
@@ -2325,6 +2325,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
     if (!++ui->frame_sequence)
         ++ui->frame_sequence;
     ui->dirty = false;
+    ui->edit_caret.redraw_delay = 0;
     return true;
 }
 bool cui_core_begin_ordered_frame(cui_context *ui, float w, float h, float dt,
@@ -5308,8 +5309,10 @@ cui_core_commands_done:
         ui->composition_owner = 0;
     cui_core_finalize_text_input(ui);
     if (cui_core_edit_caret_current(ui) && !ui->edit_caret.reduced &&
-        !ui->edit_caret.activity.composing)
-        ui->dirty = true;
+        !ui->edit_caret.activity.composing) {
+        double elapsed = ui->frame_time - ui->edit_caret.started;
+        ui->edit_caret.redraw_delay = .5 - fmod(elapsed, .5);
+    }
     if (ui->ordered_frame && ui->ordered_data)
         memset(ui->ordered_data, 0, ui->ordered_bytes);
     ui->ordered_frame = false;
@@ -5476,8 +5479,13 @@ void cui_clear_error(cui_context *ui) {
         ui->latest_diagnostic = (cui_diagnostic){0};
     }
 }
+cui_redraw_schedule cui_get_redraw_schedule(const cui_context *ui) {
+    return ui ? (cui_redraw_schedule){ui->dirty, ui->edit_caret.redraw_delay}
+              : (cui_redraw_schedule){0};
+}
 bool cui_needs_redraw(cui_context *ui) {
-    return ui && ui->dirty;
+    cui_redraw_schedule schedule = cui_get_redraw_schedule(ui);
+    return schedule.immediate || schedule.delay_seconds > 0;
 }
 void cui_invalidate(cui_context *ui) {
     if (!cui_core_mutation(ui))

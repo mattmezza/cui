@@ -20,8 +20,9 @@ visible phase and preserves the field focus and selection. The same policy
 applies in the editable parts of Input Group, ComboBox, Command and NumberInput
 and to masked password fields. OtpInput uses the same blink defaults for its
 editable cells with a separate [host-clock deadline](OTP.md).
-Hosts that draw on demand should continue honoring `cui_needs_redraw()` while
-the caret is animating.
+A deadline-aware host can sleep between the two edges per second using
+`cui_get_redraw_schedule()`. Existing hosts can continue honoring
+`cui_needs_redraw()` to keep the caret animating. [Host scheduling](CORE.md#redraw-scheduling)
 
 ## Default keyboard editing
 

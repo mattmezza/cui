@@ -6256,6 +6256,17 @@
           "scope": "Direct Input and styled InputGroup share current-frame placement. Chromium covers the first frame at each changed width with and without active preedit. The read-only C query reports the completed viewport scroll."
         },
         {
+          "name": "Deadline-driven edit caret redraw",
+          "status": "tested",
+          "evidence": [
+            "docs/CORE.md#redraw-scheduling",
+            "tests/unit/test_edit_caret.c",
+            "tests/unit/test_sdl3.c",
+            "tests/web/test_ime.py"
+          ],
+          "scope": "The C host query separates immediate redraw from the shared Input, Textarea and Editor caret deadline. Headless tests check phase, editing, preedit and focus. Chromium counts zero WASM frames between three consecutive caret transitions, verifies editing wakeup and exercises steady reduced motion. Native hosts using the legacy redraw query retain continuous blinking demand."
+        },
+        {
           "name": "single-line pointer selection, caret painting and horizontal scroll",
           "status": "tested",
           "evidence": [

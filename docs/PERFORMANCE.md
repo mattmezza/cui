@@ -4,6 +4,21 @@ Development host: Intel Core Ultra 5 235U (14 logical CPUs), Arch Linux x86_64 k
 
 SDL_Renderer has bounded persistent glyph textures (256 LRU entries,4MiB coverage budget), text tint reuse tested. SDL_GPU has a1024×1024 grayscale atlas with4096 cached masks and32768 per-frame quad entries; uploads only after newly cached glyph masks. Atlas exhaustion returns failure instead of claiming successful output. GPU batching/regression thresholds and workload-specific measurement remain pending.
 
+## Quiet text fields
+
+A focused editable field changes its caret every 500 ms during normal idle
+blinking. The WASM gallery schedules those edges through
+`cui_get_redraw_schedule()`. Headless Chromium advances a controlled browser
+clock across three successive edges and counts one submitted frame at each
+edge and zero in between. Typing during the hidden phase repaints promptly
+and restarts the visible phase. With reduced motion the focused caret stays
+visible and submits zero frames over the subsequent 600 ms.
+
+This measures submitted frames. The scheduled host still runs composition,
+layout and paint on each frame it submits. Native hosts using the legacy
+redraw query retain their continuous demand.
+[Browser regression](../tests/web/test_ime.py) · [Host scheduling](CORE.md#redraw-scheduling)
+
 ## Retained bridge startup allocations
 
 On Linux x86-64 the bridge node record fell from 73,440 to 6,848 bytes.

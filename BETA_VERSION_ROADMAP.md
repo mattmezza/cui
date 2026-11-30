@@ -359,8 +359,11 @@ subsets keep their compatibility checks and documented limitations.
    OtpInput also honors reduced motion and keeps its editable cell caret
    steady during IME preedit.
    Injected SDL3 focus events verify that the caret hides while the window is
-   inactive and restarts immediately on reactivation. Scheduling redraws at
-   blink transitions remains part of the input performance work.
+   inactive and restarts immediately on reactivation. The C redraw schedule
+   and the WASM gallery sleep between caret transitions. Chromium verifies
+   repaint on typing and steady reduced motion. The SDL callback loop still
+   uses the legacy continuous redraw query.
+   [Caret scheduling](docs/CORE.md#redraw-scheduling)
    Native C can opt into placeholders when configured fonts lack coverage.
    The retained C bridge and all five language bindings expose the same policy
    on SDL with bidi text. Private X11 and software rendering verify that the

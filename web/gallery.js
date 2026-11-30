@@ -1658,7 +1658,7 @@ function render(){
  wasm.gallery_density(density);
  wasm.gallery_selection_mode(Number($('selection-mode').value));
  const frameReducedMotion=reducedMotion.matches;
- const now=performance.now();wasm.gallery_time(now/1000,Math.min((now-lastTime)/1000,.1),Number(frameReducedMotion));lastTime=now;
+ const now=performance.now();wasm.gallery_time(now/1000,(now-lastTime)/1000,Number(frameReducedMotion));lastTime=now;
  if(['Video','VideoPlayer'].includes(selected.name))videoHost.sync();
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
  if(!wasm.gallery_frame(story,theme,Number($('disabled').checked),width,height))throw Error(`CUI layout failed (error ${wasm.gallery_error()})`);
@@ -1798,7 +1798,7 @@ function render(){
  window.cuiGallery.renderedComponent=selected.name;window.cuiGallery.frame=(window.cuiGallery.frame||0)+1;
  const clipboard=wasm.gallery_clipboard_request();if(clipboard)void clipboardAction(clipboard);
  if(wasm.gallery_redraw())requestFrame();
- const wake=wasm.gallery_next_wake();if(wake>0)wakeTimer=setTimeout(requestFrame,Math.max(1,wake*1000-performance.now()));
+ const wake=wasm.gallery_next_wake();if(wake>0)wakeTimer=setTimeout(requestFrame,Math.max(1,Math.ceil(wake*1000-performance.now())));
  const reorderHelp=selected.name==='Tabs'&&$('tabs-reorder').checked
   ? ' · Reorder by dragging or with Alt+Shift+'+(Number($('tabs-mode').value)===2?'Up or Down':'Left or Right') : '';
  $('preview-note').textContent=`${modelStories.has(selected.name)?'Partial base model · ':''}${wasm.gallery_count()} draw commands · ${wasm.gallery_semantic_count()} semantic nodes · Mouse, Tab, Enter / Space and arrow keys${reorderHelp}`;

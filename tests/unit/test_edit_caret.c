@@ -59,6 +59,12 @@ static bool frame(fixture *f, float dt) {
     return count == 1;
 }
 
+static void deadline(fixture *f, double delay) {
+    cui_redraw_schedule schedule = cui_get_redraw_schedule(f->ui);
+    assert(schedule.delay_seconds == delay);
+    assert(cui_needs_redraw(f->ui) == (schedule.immediate || delay > 0));
+}
+
 static void run(control kind) {
     char value[128] = "abc";
     cui_textarea_line lines[16];
@@ -73,21 +79,33 @@ static void run(control kind) {
     if (kind == EDITOR)
         assert(cui_editor_state_init(&f.editor, f.edit, lines, 16));
     assert(!frame(&f, 0));
+    deadline(&f, 0);
     cui_focus(f.ui, 10);
+    assert(cui_get_redraw_schedule(f.ui).immediate);
     assert(frame(&f, 0));
+    deadline(&f, .5);
     assert(frame(&f, .375f));
+    deadline(&f, .125);
+    assert(!cui_get_redraw_schedule(f.ui).immediate);
+    cui_invalidate(f.ui);
+    cui_redraw_schedule invalidated = cui_get_redraw_schedule(f.ui);
+    assert(invalidated.immediate && invalidated.delay_seconds == .125);
     assert(!frame(&f, .125f));
-    assert(cui_needs_redraw(f.ui));
+    deadline(&f, .5);
     cui_rect hidden;
     assert(cui_text_input_rect(f.ui, &hidden) && hidden.w == 1 && hidden.h > 1);
     assert(frame(&f, .5f));
     cui_rect visible;
     assert(cui_text_input_rect(f.ui, &visible) && hidden.x == visible.x && hidden.y == visible.y);
     assert(!frame(&f, .5f));
+    assert(frame(&f, 1.875f)); /* Skip missed edges and use the current phase. */
+    deadline(&f, .125);
 
     assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_END}));
+    assert(cui_get_redraw_schedule(f.ui).immediate);
     assert(frame(&f, 0));
     assert(cui_edit_get_state(f.edit).cursor == 3);
+    deadline(&f, .5);
     assert(!frame(&f, .5f));
     assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "!"}));
     assert(frame(&f, 0) && !strcmp(value, "abc!"));
@@ -100,41 +118,49 @@ static void run(control kind) {
                                              .composition_cursor = 2}));
     assert(frame(&f, 0) && !strcmp(value, "abc!"));
     assert(frame(&f, .75f));
+    deadline(&f, 0);
     assert(cui_queue_event(f.ui, (cui_event){.type = CUI_EVENT_COMPOSITION_CANCEL}));
     assert(frame(&f, 0) && !strcmp(value, "abc!"));
+    deadline(&f, .5);
     assert(!frame(&f, .5f));
 
     cui_set_reduced_motion(f.ui, true);
     assert(frame(&f, .25f));
     assert(frame(&f, .75f));
-    assert(!cui_needs_redraw(f.ui));
+    deadline(&f, 0);
+    assert(!cui_get_redraw_schedule(f.ui).immediate);
     cui_set_reduced_motion(f.ui, false);
     assert(frame(&f, 0));
     assert(!frame(&f, .5f));
 
     f.readonly = true;
     assert(!frame(&f, 0) && cui_focused(f.ui) == 10);
-    assert(!frame(&f, .75f) && !cui_needs_redraw(f.ui));
+    assert(!frame(&f, .75f));
+    deadline(&f, 0);
     f.readonly = false;
     assert(frame(&f, 0));
     f.blur_after_submit = true;
     assert(!frame(&f, 0) && !cui_focused(f.ui));
+    deadline(&f, 0);
     f.blur_after_submit = false;
     cui_focus(f.ui, 10);
     assert(frame(&f, 0));
     f.disabled = true;
     assert(!frame(&f, 0));
+    deadline(&f, 0);
     f.disabled = false;
     assert(!frame(&f, 0));
     cui_focus(f.ui, 10);
     assert(frame(&f, 0));
     f.inert = true;
     assert(!frame(&f, 0));
+    deadline(&f, 0);
     f.inert = false;
     cui_focus(f.ui, 10);
     assert(frame(&f, 0));
     f.omitted = true;
     assert(!frame(&f, .75f));
+    deadline(&f, 0);
     f.omitted = false;
     cui_focus(f.ui, 10);
     assert(frame(&f, 0));

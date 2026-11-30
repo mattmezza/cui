@@ -316,11 +316,13 @@ static void inactive_window_caret(cui_sdl3 *s) {
     cui_focus(ui, 10);
     assert(input_caret_frame(ui, edit, &state, 0) && cui_needs_redraw(ui));
     assert(input_caret_frame(ui, edit, &state, .25f));
+    assert(cui_get_redraw_schedule(ui).delay_seconds == .25);
 
     SDL_Event focus = {.type = SDL_EVENT_WINDOW_FOCUS_LOST};
     assert(SDL_PushEvent(&focus) && cui_sdl3_poll(s, ui));
     assert(!input_caret_frame(ui, edit, &state, .125f));
     assert(!input_caret_frame(ui, edit, &state, .25f) && !cui_needs_redraw(ui));
+    assert(cui_get_redraw_schedule(ui).delay_seconds == 0);
     assert(cui_focused(ui) == 10);
     assert(cui_edit_get_state(edit).anchor == 1 && cui_edit_get_state(edit).cursor == 2);
 
@@ -328,6 +330,7 @@ static void inactive_window_caret(cui_sdl3 *s) {
     assert(SDL_PushEvent(&focus) && cui_sdl3_poll(s, ui));
     assert(cui_needs_redraw(ui));
     assert(input_caret_frame(ui, edit, &state, 0));
+    assert(cui_get_redraw_schedule(ui).delay_seconds == .5);
     assert(!input_caret_frame(ui, edit, &state, .5f));
     assert(input_caret_frame(ui, edit, &state, .5f));
     assert(cui_focused(ui) == 10);

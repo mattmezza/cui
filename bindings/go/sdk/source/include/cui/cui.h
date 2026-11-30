@@ -1190,6 +1190,14 @@ bool cui_hover_within(cui_context *ui, cui_id scope);
 const cui_event *cui_frame_events(cui_context *ui, size_t *count);
 cui_error cui_last_error(cui_context *ui);
 void cui_clear_error(cui_context *ui);
+typedef struct {
+    bool immediate;       /* Submit a frame on the next available presentation opportunity. */
+    double delay_seconds; /* From the last frame's timestamp. Zero means no Core deadline. */
+} cui_redraw_schedule;
+/* Query after submitting a frame. Combine the delay with host input and any
+ * component or application timers. Include elapsed wait time in the next
+ * frame's delta. The legacy query includes both kinds of demand. */
+cui_redraw_schedule cui_get_redraw_schedule(const cui_context *ui);
 bool cui_needs_redraw(cui_context *ui);
 void cui_invalidate(cui_context *ui);
 /* Stable zeroed context storage keyed by owner and namespace. Use only in-frame.

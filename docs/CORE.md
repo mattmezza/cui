@@ -236,3 +236,19 @@ width and complete text style. The context starts at generation1; a successful
 this generation. Calls inside a frame are ignored. Null returns0. Compare by
 equality: generations wrap while skipping0. Hosts must announce changes to font
 registries or measurement policy before the next frame. Contexts are independent.
+
+## Redraw scheduling
+
+After submitting a frame, read `cui_get_redraw_schedule(ui)`. If
+`immediate` is true, schedule the next presentation opportunity. A positive
+`delay_seconds` gives the focused edit caret's next edge relative to the
+host timestamp used for the last frame. Zero means Core has no timer.
+Choose the earliest deadline across Core, component results and application
+timers, and wake independently for input. Use elapsed time since the last
+submission as the next frame delta, including time spent asleep. If a timer
+is late, the frame samples the current phase.
+
+The older `cui_needs_redraw(ui)` includes both immediate and timed demand.
+Continuous loops and existing polling hosts can keep using it. The WASM
+gallery uses the schedule. A renderer or event loop that uses the boolean
+continues to present while the caret is blinking.

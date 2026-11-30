@@ -409,7 +409,8 @@ static bool gallery_spinner_icon(cui_context *context, cui_id id, const cui_them
     return cui_icon(context, id, theme, &artwork->icon, options) == CUI_ICON_OK;
 }
 
-static float host_seconds, host_dt = 1.0f / 60;
+static double host_seconds;
+static float host_dt = 1.0f / 60, host_frame_dt = 1.0f / 60;
 static cui_draw_list draw;
 static const cui_semantic *semantics;
 static size_t semantic_count;
@@ -4449,7 +4450,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     if (story == GALLERY_ORDERED_TIME) {
         if (!gallery_begin_ordered_time(width, height, disabled != 0))
             return 0;
-    } else if (!cui_begin_frame(ui, width, height, host_dt))
+    } else if (!cui_begin_frame(ui, width, height, host_frame_dt))
         return 0;
     float preview_padding = story == 40 && width < 400 ? 12 : 24;
     if (story != 75 && story != 80)
@@ -9291,7 +9292,9 @@ int gallery_otp_cursor(void) {
     return otp_state.cursor_visible;
 }
 double gallery_next_wake(void) {
-    return next_wake;
+    double delay = cui_get_redraw_schedule(ui).delay_seconds;
+    double caret_wake = host_seconds + delay;
+    return delay > 0 && (!next_wake || caret_wake < next_wake) ? caret_wake : next_wake;
 }
 void gallery_group_mode(int mode) {
     if (mode >= 0 && mode <= 4)
@@ -9381,7 +9384,7 @@ int gallery_clicks(void) {
 }
 
 int gallery_redraw(void) {
-    return redraw || cui_needs_redraw(ui);
+    return redraw || cui_get_redraw_schedule(ui).immediate;
 }
 float gallery_hover_state(unsigned field) {
     switch (field) {
@@ -9406,9 +9409,12 @@ float gallery_hover_state(unsigned field) {
     }
 }
 
-void gallery_time(float seconds, float dt, int reduced) {
+void gallery_time(double seconds, float dt, int reduced) {
     host_seconds = seconds;
-    host_dt = dt > 0 && dt < 1 ? dt : 1.0f / 60;
+    host_dt = isfinite(dt) && dt > 0 ? fminf(dt, .1f) : 1.0f / 60;
+    /* When waking for a caret timeout, keep the elapsed sleep on Core's clock. */
+    host_frame_dt =
+        cui_get_redraw_schedule(ui).delay_seconds > 0 && isfinite(dt) && dt >= 0 ? dt : host_dt;
     reduced_motion = reduced != 0;
 }
 

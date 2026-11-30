@@ -594,7 +594,10 @@ rewraps immediately at the 280-pixel default. Input, Textarea and Editor show
 their insertion caret only while focused and editable. Reduced motion and
 active IME composition keep it steady. Read-only fields can still select and
 copy text. SDL3 hides the caret while the window is inactive, preserving the
-field and selection. Ctrl+Left/Right or Option+Left/Right moves by word.
+field and selection. In a deadline-aware C host, use `cui_get_redraw_schedule`
+after a frame to separate immediate redraw from the next caret edge. Advance
+elapsed time after waking. `cui_needs_redraw` still supports legacy loops.
+See `docs/CORE.md#redraw-scheduling`. Ctrl+Left/Right or Option+Left/Right moves by word.
 Command+Left/Right goes to the value or visual row edges. Command+Up/Down
 goes to the value or document edges in plain text fields. Add Shift to extend
 selection. See `docs/INPUT.md` for the shared policy and compound-control keys.

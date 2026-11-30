@@ -12,6 +12,70 @@ import threading
 from playwright.sync_api import sync_playwright
 
 
+def check_caret_schedule(page, url):
+    page.emulate_media(reduced_motion='no-preference')
+    page.clock.install()
+    page.goto(url + '#Input')
+    page.wait_for_function('window.cuiGallery?.renderedComponent === "Input"')
+    canvas = page.locator('canvas')
+    canvas.scroll_into_view_if_needed()
+    box = canvas.bounding_box()
+    point = page.evaluate("""() => {
+        const e = cuiGallery.exports;
+        for (let i = 0; i < e.gallery_semantic_count(); ++i)
+            if (e.gallery_semantic(i, 0) === 6)
+                return [e.gallery_semantic(i, 1) + 8,
+                        e.gallery_semantic(i, 2) + e.gallery_semantic(i, 4) / 2];
+    }""")
+    assert point
+    page.clock.pause_at(page.evaluate('new Date(Date.now() + 100).toISOString()'))
+    page.mouse.click(box['x'] + point[0], box['y'] + point[1])
+
+    def snapshot():
+        return page.evaluate("""() => {
+            const g = cuiGallery, e = g.exports;
+            const [x, y, w, h] = [0, 1, 2, 3].map(n => e.gallery_ime_rect(n));
+            const caret = [x, y + h * .075, w, h * .85];
+            const visible = w === 1 &&
+                Array.from({length: e.gallery_count()}, (_, i) => i).some(i =>
+                    e.gallery_command(i, 0) === 0 &&
+                    caret.every((v, j) => Math.abs(e.gallery_command(i, j + 1) - v) < .05));
+            return {frame: g.frame, visible, redraw: e.gallery_redraw(),
+                    delay: Math.ceil(e.gallery_next_wake() * 1000 - performance.now()),
+                    length: e.gallery_input_selection(2)};
+        }""")
+
+    def transition(previous, visible):
+        assert 140 < previous['delay'] <= 500 and not previous['redraw'], previous
+        page.clock.run_for(previous['delay'] - 80)
+        assert snapshot()['frame'] == previous['frame']
+        page.clock.run_for(130)
+        current = snapshot()
+        assert current['frame'] == previous['frame'] + 1, (previous, current)
+        assert current['visible'] is visible, current
+        return current
+
+    page.clock.run_for(70)
+    initial = snapshot()
+    assert page.evaluate('document.activeElement.id === "cui-ime-input"') and initial['visible'], initial
+    first_hidden = transition(initial, False)
+    visible = transition(first_hidden, True)
+    hidden = transition(visible, False)
+
+    page.keyboard.insert_text('Z')
+    page.clock.run_for(70)
+    edited = snapshot()
+    assert hidden['frame'] < edited['frame'] <= hidden['frame'] + 2, (hidden, edited)
+    assert edited['visible'] and edited['length'] == hidden['length'] + 1, (hidden, edited)
+    transition(edited, False)
+    page.emulate_media(reduced_motion='reduce')
+    page.clock.run_for(100)
+    steady = snapshot()
+    assert steady['visible'] and steady['delay'] < 0 and not steady['redraw'], steady
+    page.clock.run_for(600)
+    assert snapshot()['frame'] == steady['frame']
+
+
 def check_input_resize(page, session):
     page.keyboard.press('Control+a')
     session.send('Input.insertText', {'text': 'W' * 120})
@@ -363,10 +427,15 @@ def main():
             page.wait_for_timeout(80)
             assert page.evaluate('cuiGallery.exports.gallery_input_selection(2)')==readonly_before
             assert not errors,errors
+            caret_page = browser.new_page(viewport={'width':1280,'height':900})
+            caret_page.on('pageerror', lambda e: errors.append(str(e)))
+            check_caret_schedule(caret_page, f'http://127.0.0.1:{server.server_port}/')
+            assert not errors,errors
             browser.close()
     finally:
         server.shutdown()
     print('Native browser IME preedit/commit/cancel/undo passed for Input, Textarea, Editor and Questionnaire.')
+    print('Idle Input repainted at each blink edge and reset promptly after editing.')
     print('Growing Input caret and IME preedit stayed aligned on each of five resize frames.')
     print('Textarea soft-wrap caret placement and Alt+Arrow word selection passed.')
     print('Growing Textarea updated wrapped rows, auto-grow height and IME caret on each resize frame.')

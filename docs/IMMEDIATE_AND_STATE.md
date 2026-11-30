@@ -73,4 +73,4 @@ Use [core lifecycle](CORE.md) for event ordering and [host interfaces](INTERFACE
 
 ## Schedule redraws
 
-After application state changes outside a component, call `cui_invalidate`. Hosts redraw when `cui_needs_redraw` is true and honor component-specific animation deadlines. Pass real elapsed time and system reduced-motion preferences through the host. Avoid rerunning application side effects solely because an animation paints another frame.
+After application state changes outside a component, call `cui_invalidate`. Hosts redraw when `cui_needs_redraw` is true and honor component-specific animation deadlines. Deadline-aware hosts can use `cui_get_redraw_schedule` to sleep between edit-caret transitions. [Host scheduling](CORE.md#redraw-scheduling) Pass real elapsed time and system reduced-motion preferences through the host. Avoid rerunning application side effects solely because an animation paints another frame.

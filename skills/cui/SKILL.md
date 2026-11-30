@@ -576,7 +576,8 @@ widths can use the viewport or a fixed ancestor across nested columns and
 rows with zero gap. A grow column whose width cap fits also resolves, as does
 a grow clipping ancestor inside a known, unclipped column when padding fits.
 During a width-only resize, Textarea resolves pointer
-selection against the displayed rows before reflowing. If layout still needs
+selection against the displayed rows before reflowing. No-wrap Textarea reuses
+plain-text row measurements across width changes. If layout still needs
 to allocate width, Textarea visual rows and Command custom heights update on
 the following redraw. Width zero
 rewraps immediately at the 280-pixel default. Input, Textarea and Editor show

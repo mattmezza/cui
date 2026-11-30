@@ -405,6 +405,16 @@ static void cui_textarea_preedit_save(cui_textarea_preedit_snapshot *snapshot, c
     snapshot->revision = c->revision;
     snapshot->valid = true;
 }
+static void cui_textarea_update_scroll_limits(cui_textarea_state *state) {
+    state->maximum_x =
+        state->layout_wrap ? 0 : fmaxf(0, state->widest_width + 1 - state->wrap_width);
+    state->maximum_y = fmaxf(0, state->count * state->line_height - fmaxf(0, state->viewport.h));
+    state->scroll_x =
+        isfinite(state->scroll_x) ? fminf(state->maximum_x, fmaxf(0, state->scroll_x)) : 0;
+    state->scroll_y =
+        isfinite(state->scroll_y) ? fminf(state->maximum_y, fmaxf(0, state->scroll_y)) : 0;
+}
+
 cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
                                           cui_textarea_state *state, cui_textarea_metrics metrics,
                                           float width, bool wrap, cui_text_style style) {
@@ -438,7 +448,7 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
         state->lines == state->layout_lines && state->capacity == state->layout_capacity &&
         state->text_metrics_revision == cui_text_metrics_revision(ui) &&
         state->font_size == metrics.font_size && state->line_height == metrics.line_height &&
-        state->wrap_width == width && state->layout_wrap == wrap &&
+        (!wrap || state->wrap_width == width) && state->layout_wrap == wrap &&
         state->text_style.family == style.family && state->text_style.weight == style.weight &&
         state->text_style.italic == style.italic &&
         state->text_style.monospace == style.monospace &&
@@ -447,12 +457,8 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
         state->caret_line = cui_textarea_cursor_line(state, selection.cursor);
         state->cursor = selection.cursor;
         state->anchor = selection.anchor;
-        state->maximum_y =
-            fmaxf(0, state->count * metrics.line_height - fmaxf(0, state->viewport.h));
-        state->scroll_y =
-            isfinite(state->scroll_y) ? fminf(state->maximum_y, fmaxf(0, state->scroll_y)) : 0;
-        state->scroll_x =
-            isfinite(state->scroll_x) ? fminf(state->maximum_x, fmaxf(0, state->scroll_x)) : 0;
+        state->wrap_width = width;
+        cui_textarea_update_scroll_limits(state);
         return CUI_TEXTAREA_OK;
     }
     if (composing && snapshot)
@@ -617,12 +623,7 @@ cui_textarea_error cui_textarea_layout_ex(cui_context *ui, cui_edit *edit,
     state->cursor = current.cursor;
     state->anchor = current.anchor;
     state->initialized = true;
-    state->maximum_x = wrap ? 0 : fmaxf(0, maximum + 1 - width);
-    state->maximum_y = fmaxf(0, state->count * metrics.line_height - fmaxf(0, state->viewport.h));
-    state->scroll_x =
-        isfinite(state->scroll_x) ? fminf(state->maximum_x, fmaxf(0, state->scroll_x)) : 0;
-    state->scroll_y =
-        isfinite(state->scroll_y) ? fminf(state->maximum_y, fmaxf(0, state->scroll_y)) : 0;
+    cui_textarea_update_scroll_limits(state);
     state->layout_model = edit;
     if (composing)
         cui_textarea_preedit_save(snapshot, edit, state->composition);

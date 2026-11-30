@@ -1485,6 +1485,38 @@ static void test_large_document_viewport(void) {
     initial_calls = probe.calls;
     assert(frame(ui, edit, &state, options).error == CUI_TEXTAREA_OK);
     assert(probe.calls - initial_calls > rows / 2 && probe.calls - initial_calls < rows * 2);
+
+    /* Width changes need not measure the entire document in no-wrap mode. */
+    size_t end = cui_edit_get_state(edit).length;
+    const cui_str tail = cui_string("012345678901234567890123456789012345678901234567");
+    assert(cui_edit_replace_range(edit, end, end, tail) == CUI_EDIT_OK);
+    end += tail.length;
+    assert(cui_edit_select(edit, end, end) == CUI_EDIT_OK);
+    options.no_wrap = true;
+    options.width = 180;
+    assert(frame(ui, edit, &state, options).error == CUI_TEXTAREA_OK);
+    assert(state.count == rows + 2 && state.widest_width == tail.length * probe.width);
+    assert(state.scroll_x == state.maximum_x && state.maximum_x > 0);
+    size_t caret_row = state.caret_line;
+    const float widths[] = {400, 130, 260, 160};
+    for (size_t i = 0; i < sizeof widths / sizeof *widths; ++i) {
+        options.width = widths[i];
+        initial_calls = probe.calls;
+        assert(frame(ui, edit, &state, options).error == CUI_TEXTAREA_OK);
+        assert(probe.calls - initial_calls < 1000);
+        assert(state.wrap_width == widths[i] - 22 && state.viewport.w == state.wrap_width);
+        assert(state.maximum_x == fmaxf(0, state.widest_width + 1 - state.viewport.w));
+        assert(state.scroll_x == state.maximum_x && state.caret_line == caret_row);
+        cui_rect caret;
+        assert(cui_text_input_rect(ui, &caret));
+        assert(caret.x + caret.w <= state.viewport.x + state.viewport.w);
+    }
+    options.width = 200;
+    initial_calls = probe.calls;
+    assert(cui_edit_replace_range(edit, end, end, cui_string("xyz")) == CUI_EDIT_OK);
+    assert(frame(ui, edit, &state, options).error == CUI_TEXTAREA_OK);
+    assert(state.widest_width == (tail.length + 3) * probe.width);
+    assert(probe.calls - initial_calls < 1000);
     cui_destroy(ui);
     cui_edit_destroy(edit);
     free(lines);

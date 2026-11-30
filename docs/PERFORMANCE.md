@@ -154,6 +154,24 @@ cmake --build build --target cui_bench_hover
 ./build/cui_bench_hover
 ```
 
+## Textarea width resize
+
+With wrapping off, a width-only resize can keep the measured rows and adjust
+the horizontal scroll limit from the cached widest row. A simultaneous edit
+can keep the rows before its paragraph. Font, metric and wrap-mode changes
+invalidate the row cache, and folds or inline tokens use the full layout path.
+
+The headless regression opens 200,000 lines and resizes across widths that
+both fit and clip the longest line. It checks that each resize calls the host
+text measurer fewer than 1,000 times, including a resize with a late edit. The
+previous width-sensitive cache caused measurements across the entire document
+on each width change. The same fixture checks scroll ranges and caret geometry.
+
+```sh
+cmake --build build --target test_textarea
+python scripts/test_local.py --build-dir build -- -R '^textarea$'
+```
+
 ## Hosted check scheduling
 
 Portable CI runs at most two CTest processes at once and sets

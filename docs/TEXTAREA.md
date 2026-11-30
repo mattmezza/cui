@@ -221,6 +221,12 @@ first submission. A changed viewport requests another frame through
 demand should honor the redraw request during resize.
 [Responsive layout guide](RESPONSIVE_LAYOUT.md)
 
+In no-wrap mode, resizing reuses plain-text row measurements while the font
+and other text metrics stay the same. It recalculates scroll limits for the
+new width. When a single edit arrives with the resize, rows before the edited
+paragraph can also keep their measurements. See the
+[large-document regression](PERFORMANCE.md#textarea-width-resize).
+
 ## Remaining source gaps
 
 Pointer hit testing and caret placement can use host-provided text geometry. Complete bidi caret and selection behavior, automatic wrapping context, multiple cursors, language features, rich paste interception and native context menus remain open. Numeric Tab ordering and external accessibility IDs require shared APIs.

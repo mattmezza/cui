@@ -11333,7 +11333,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Unresolved allocations still take a follow-up. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
+        "Grouped filtering, original item paths, wrapping keyboard selection, pointer confirmation, virtual rows, actual Input/Scroll and Dialog cancellation are tested. Custom heights use current width in unclipped columns with a resolvable width, including a fitting grow cap, and preserve a fully visible selection. Short lists keep custom widths consistent with measurement as the scrollbar track shrinks. Sibling-determined allocations take a follow-up, including collapse and reopen. The default filter supports Unicode lowercase substring matching. An optional immediate C host adapter shares action IDs with the keymap and leaves deferred work and owner lifetimes with the application. Retained C copies action IDs and resolved shortcut hints and exposes the same queued activation with the captured ID. Native window lifecycle, language authoring and source layout remain open; see docs/COMMAND.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11467,7 +11467,7 @@
           "name": "measure growing custom rows on the opening and resize frames of a Dialog",
           "status": "tested",
           "evidence": ["tests/unit/test_command.c", "docs/COMMAND.md"],
-          "scope": "Unclipped columns with fixed widths, resolvable percentages or fitting grow caps provide the allocation synchronously. Headless regressions cover resizing, visible and hidden gutters, oversized header clipping, same-frame selection anchoring and fallback for later siblings."
+          "scope": "Unclipped columns with fixed widths, resolvable percentages or fitting grow caps provide the allocation synchronously. Headless regressions cover resizing, visible and hidden gutters, oversized header clipping, same-frame selection anchoring, same-frame reflow beside explicitly sized siblings, and fallback that settles when a sibling squeezes the palette to zero."
         },
         {
           "name": "keep short custom row widths consistent with measurement",

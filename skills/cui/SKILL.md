@@ -382,8 +382,11 @@ Read `docs/CAROUSEL.md` for layout and examples.
 For a Command palette inside a dialog, set `cui_command_options.width = -1` to fit
 the body. Custom rows measure at the current width in an unclipped column
 with a resolvable allocation, including fixed and percentage widths and a
-grow column whose cap fits. Reflow keeps
-a fully visible selection in view. Short custom lists retain the measured row
+grow column whose cap fits. Resolve side-by-side panes up front with
+`cui_responsive_columns` for first-frame heights. Sibling-determined widths
+otherwise settle on a follow-up. A collapsed palette can pass zero width
+to the row measurement callback. Reflow keeps a fully visible selection in
+view. Short custom lists retain the measured row
 width as the scrollbar track narrows. Default Command search matches Unicode
 lowercase substrings in labels and keywords. The immediate C API supports a
 custom matcher. Query callbacks see the raw input. In retained C, call

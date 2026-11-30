@@ -2,6 +2,7 @@
 #include "cui/cui_command.h"
 #ifndef CUI_COMMAND_BASE_ONLY
 #include "cui/cui_components.h"
+#include "cui/cui_responsive.h"
 #include "cui/cui_surface.h"
 #endif
 #include <assert.h>
@@ -561,6 +562,27 @@ static void test_grow_custom_measure(void) {
         assert(row.w == measured_width && row.h == (i == 1 ? 60 : 32));
         assert(!cui_needs_redraw(ui));
     }
+    const cui_responsive_column columns[] = {{.minimum = 160, .grow = 1}, {.minimum = 180}};
+    const float app_widths[] = {720, 300, 420, 720};
+    for (size_t i = 0; i < sizeof app_widths / sizeof *app_widths; ++i) {
+        float app_width = app_widths[i], panes[2];
+        bool beside =
+            cui_responsive_columns(cui_responsive_query(app_width, NULL), columns, 2, 12, panes);
+        float palette_width = beside ? panes[0] : app_width;
+        assert(cui_begin_frame(ui, app_width, 400, .016f));
+        cui_begin_box(ui, 41, (cui_box){.width = app_width, .row = beside, .gap = 12});
+        options.width = palette_width;
+        assert(cui_command(ui, 42, &theme, &state, &entry, 1, options));
+        cui_begin_box(ui, 44, (cui_box){.width = beside ? panes[1] : app_width, .height = 40});
+        cui_end_box(ui);
+        cui_end_box(ui);
+        (void)cui_end_frame(ui);
+
+        row = cui_bounds(ui, row_id);
+        assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 42).w == palette_width);
+        assert(row.w == measured_width && row.h == (palette_width < 320 ? 60 : 32));
+        assert(!cui_needs_redraw(ui));
+    }
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -711,6 +733,62 @@ static void test_custom_height_with_later_sibling(bool short_row) {
         if (frame)
             assert(row.w == measured_width);
     }
+    cui_edit_destroy(edit);
+    cui_destroy(ui);
+}
+
+static void test_custom_height_with_collapsing_sibling(bool hide_scrollbar) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 256});
+    char buffer[32] = {0};
+    cui_edit *edit = editor(buffer, sizeof buffer);
+    cui_command_state state;
+    cui_command_row rows[8];
+    float measured_width = -1;
+    const cui_command_entry entry = {.kind = CUI_COMMAND_ITEM,
+                                     .item = {.label = cui_string("Wrapped entry"),
+                                              .measure = measure_width,
+                                              .content_user = &measured_width}};
+    cui_command_options options = cui_command_default();
+    options.width = -1;
+    options.searchable = false;
+    options.on_select = selection;
+    options.on_confirm = confirm;
+    options.user = order;
+    cui_theme theme = cui_theme_light();
+    if (hide_scrollbar)
+        theme.scrollbar.visibility = CUI_SCROLLBAR_HIDDEN;
+    order_count = 0;
+    assert(ui && edit && cui_command_init(&state, rows, 8, edit));
+
+    const float available[] = {0, 250, 6, 0, 400};
+    const cui_id row_id = cui_command_row_id(42, (cui_command_index){0, 0});
+    for (size_t i = 0; i < sizeof available / sizeof *available; ++i) {
+        for (unsigned frame = 0; frame < 3; ++frame) {
+            assert(cui_begin_frame(ui, 700, 400, .016f));
+            cui_begin_box(
+                ui, 41,
+                (cui_box){.width = 278 + available[i], .padding = 8, .gap = 12, .row = true});
+            assert(cui_command(ui, 42, &theme, &state, &entry, 1, options));
+            cui_begin_box(ui, 43, (cui_box){.width = 250, .height = 20});
+            cui_end_box(ui);
+            cui_end_box(ui);
+            (void)cui_end_frame(ui);
+
+            assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 42).w == available[i]);
+            assert(cui_get_redraw_schedule(ui).immediate == (frame == 0));
+            if (frame) {
+                if (available[i] <= 6) {
+                    assert(measured_width == 0 && cui_bounds(ui, row_id).w == 0);
+                } else {
+                    const cui_rect row = cui_bounds(ui, row_id);
+                    assert(row.w == available[i] - (hide_scrollbar ? 10 : 20));
+                    assert(measured_width == row.w && row.h == (available[i] == 250 ? 60 : 32));
+                }
+            }
+            assert(order_count == 0);
+        }
+    }
+
     cui_edit_destroy(edit);
     cui_destroy(ui);
 }
@@ -947,6 +1025,8 @@ int main(void) {
     test_custom_height_reflow_keeps_visible_selection();
     test_custom_height_with_later_sibling(false);
     test_custom_height_with_later_sibling(true);
+    test_custom_height_with_collapsing_sibling(false);
+    test_custom_height_with_collapsing_sibling(true);
     test_dialog();
     test_slots_and_loading();
 #endif

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Growing Command palettes stop requesting redraws when sibling panes collapse
+  them. Custom row measurements receive zero available width when squeezed
+  beyond the list insets, and reflow when the space returns.
+
 - Retained C Command Items can copy an app action ID and shortcut hint.
   The optional wide notification includes the action ID captured at
   confirmation while preserving the existing Item event for older polls.

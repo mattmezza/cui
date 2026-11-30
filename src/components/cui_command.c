@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_command_events_private.h"
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_prepaint_bounds_internal.h"
 #include "cui/cui_components.h"
 #include "cui/cui_content.h"
 #include "cui/cui_icon.h"
@@ -86,10 +87,26 @@ static bool cui_command_geometry(cui_context *ui, cui_command_state *s, float co
     *out = total;
     return true;
 }
+typedef struct {
+    cui_id palette;
+    float width, fallback_width;
+} cui_command_width_watch;
+
+static float cui_command_allocated_width(cui_rect bounds, float fallback) {
+    /* A width of zero can be the preceding allocation of a collapsed pane.
+     * An absent box returns an empty rectangle from cui_bounds. */
+    return bounds.w > 0 || bounds.h > 0 ? bounds.w : fallback;
+}
+
 static bool cui_command_remeasure_grow_width(const cui_prepaint_info *info, const void *payload,
                                              cui_prepaint_writer *writer) {
-    float measured_width = *(const float *)payload;
-    if (info->bounds.w > 0 && fabsf(info->bounds.w - measured_width) >= .01f)
+    (void)info;
+    const cui_command_width_watch *watch = payload;
+    cui_rect bounds;
+    /* Mandatory list insets can overflow a narrow clip. Compare the palette
+     * allocation used to derive the row width, not that of a list descendant. */
+    if (cui_core_prepaint_layout_bounds(writer, watch->palette, &bounds) &&
+        fabsf(cui_command_allocated_width(bounds, watch->fallback_width) - watch->width) >= .01f)
         cui_prepaint_request_frame(writer);
     return true;
 }
@@ -187,9 +204,10 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
     /* Below this width, the existing GROW layout can clip the row's insets
      * and scrollbar. Leave that layout to Core. */
     bool definite_width = parent_width >= frame_border + 2 * inset + 1;
-    float width = definite_width ? parent_width : grow_width ? cui_bounds(ui, id).w : o.width;
-    if (width <= 0)
-        width = 380 * density;
+    float fallback_width = 380 * density;
+    float width = definite_width ? parent_width
+                  : grow_width   ? cui_command_allocated_width(cui_bounds(ui, id), fallback_width)
+                                 : o.width;
     cui_scroll_options scroll = {.width = fmaxf(1, width - frame_border),
                                  .height = o.max_height,
                                  .vertical = true,
@@ -336,10 +354,11 @@ static bool cui_command_styled_events_common(cui_context *ui, cui_id id, const c
                                     .custom_padding = true,
                                     .padding_edges = {.left = inset, .right = inset}});
             if (allocation) {
+                const cui_command_width_watch watch = {id, width, fallback_width};
                 (void)cui_set_prepaint(
                     ui, (cui_prepaint_options){.callback = cui_command_remeasure_grow_width,
-                                               .payload = &viewport_width,
-                                               .payload_bytes = sizeof viewport_width,
+                                               .payload = &watch,
+                                               .payload_bytes = sizeof watch,
                                                .command_budget = 1});
             }
             cui_begin_box(ui, 0, (cui_box){.width = -1, .height = -1});

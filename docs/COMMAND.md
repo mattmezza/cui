@@ -179,7 +179,44 @@ the palette's clip.
 When a parent still needs to resolve the width, such as a row with growing
 siblings or percentage-width children separated by gaps, Command starts with
 its scaled default width and then uses the last allocation. The row width
-follows layout and a follow-up frame updates custom heights.
+follows layout and a follow-up frame updates custom heights. A pane that
+collapses to zero width measures its rows with zero available space after
+that follow-up. A stable pane stops requesting layout frames even if its
+insets or scrollbar extend beyond the clip. Measurement callbacks should
+accept zero width and return a positive outer height.
+
+If your app knows the width of a row before submission, use
+`cui_responsive_columns` to assign each pane explicitly. The palette can
+measure custom rows on the first frame beside a details pane, and stack
+when the combined minima and gap exceed the available space. Include
+`cui/cui_responsive.h` and pass the current width after outer padding:
+
+```c
+static void command_workspace(cui_context *ui, const cui_theme *theme,
+                              cui_command_state *state, const cui_command_entry *entries,
+                              size_t entry_count, float inner_width) {
+    if (inner_width <= 0)
+        return;
+    const float gap = 12;
+    const cui_responsive_column columns[] = {
+        {.minimum = 160, .grow = 1},
+        {.minimum = 180},
+    };
+    float widths[2];
+    bool beside = cui_responsive_columns(cui_responsive_query(inner_width, NULL),
+                                         columns, 2, gap, widths);
+    cui_command_options options = cui_command_default();
+    options.width = beside ? widths[0] : inner_width;
+    cui_begin_box(ui, cui_id_from(ui, "workspace"),
+                  (cui_box){.width = inner_width, .row = beside, .gap = gap});
+    cui_command(ui, cui_id_from(ui, "palette"), theme, state, entries, entry_count, options);
+    cui_begin_box(ui, cui_id_from(ui, "details"),
+                  (cui_box){.width = beside ? widths[1] : inner_width, .padding = 12});
+    cui_label(ui, theme, cui_string("Details"));
+    cui_end_box(ui);
+    cui_end_box(ui);
+}
+```
 
 Command fits an intrinsically sized composed Dialog when its width is fixed
 or resolves from the dialog's content column. Fixed result widths in that

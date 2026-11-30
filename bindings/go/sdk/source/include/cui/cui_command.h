@@ -26,7 +26,8 @@ typedef struct {
     void *action_user;
     cui_command_content_fn content;
     void *content_user;
-    /* Complete outer row height; zero uses default text measurement. */
+    /* Return a positive complete outer row height. NULL selects default text
+     * measurement. A collapsed palette can supply zero available width. */
     float (*measure)(float content_width, float font_size, void *);
 } cui_command_item;
 typedef struct {

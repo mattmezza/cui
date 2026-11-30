@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Exercise HoverCard, the simulated window host, Toolbar Find and localized Settings search."""
+"""Exercise HoverCard, window actions, Toolbar Find and localized keyboard input."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -63,6 +63,13 @@ def main():
                 page.wait_for_function('''({name,disabled})=>{const e=cuiGallery.exports,d=new TextDecoder();
                     for(let i=0;i<e.gallery_semantic_count();i++)if(d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),e.gallery_semantic_length(i)))===name)
                         return Boolean(e.gallery_semantic(i,5))===disabled;return false;}''', arg={'name': name, 'disabled': disabled})
+
+            def wait_focused(name):
+                page.wait_for_function("""(name)=>{const e=cuiGallery.exports,d=new TextDecoder();
+                    return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
+                        e.gallery_semantic(i,7)===1 &&
+                        d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
+                            e.gallery_semantic_length(i)))===name);}""", arg=name)
 
             story('HoverCard')
             click('Hover or focus here')
@@ -144,11 +151,7 @@ def main():
             story('Settings')
             wait_text('Email alerts')
             click('Search settings')
-            page.wait_for_function("""()=>{const e=cuiGallery.exports,d=new TextDecoder();
-                return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
-                    e.gallery_semantic(i,7)===1 &&
-                    d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
-                        e.gallery_semantic_length(i)))==='Search settings');}""")
+            wait_focused('Search settings')
             page.keyboard.insert_text('BÜRO')
             page.wait_for_function('''()=>document.querySelector('#accessible [aria-label="Desktop alerts"]')
                 && !document.querySelector('#accessible [aria-label="Email alerts"]')''')
@@ -157,8 +160,23 @@ def main():
             page.keyboard.press('Control+a')
             page.keyboard.press('Backspace')
             wait_text('Email alerts')
+            story('Menu')
+            click('Actions')
+            wait_focused('Standard')
+            page.keyboard.press('e')
+            wait_focused('Export')
+            page.keyboard.press('ArrowRight')
+            wait_focused('JSON')
+            cdp = page.context.new_cdp_session(page)
+            cdp.send('Input.dispatchKeyEvent', {'type': 'keyDown', 'key': 'é', 'text': 'é'})
+            cdp.send('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'é'})
+            wait_focused('Édition PDF')
+            wait_text('Actions invoked: 0')
+            page.keyboard.press('Enter')
+            wait_text('Actions invoked: 1')
+            wait_focused('Actions')
             browser.close()
-            print('PASS: HoverCard, simulated window actions, Toolbar Find and localized Settings search')
+            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings and Menu input')
     finally:
         server.shutdown()
         server.server_close()

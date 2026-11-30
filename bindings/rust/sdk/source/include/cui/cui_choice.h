@@ -140,7 +140,7 @@ bool cui_tabs(cui_context *, cui_id container, const cui_theme *, const cui_choi
 bool cui_toggle_group(cui_context *, cui_id container, const cui_theme *, const cui_choice_item *,
                       size_t count, bool *selected, cui_toggle_group_options);
 /* Flat selectable lists and anchored popup controls. App-owned state preserves
- * the active cursor, ASCII typeahead prefix and scroll window across frames. */
+ * the active cursor, UTF-8 typeahead prefix and scroll window across frames. */
 typedef struct {
     cui_id active;
     char search[64];

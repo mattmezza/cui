@@ -6889,6 +6889,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Unicode label prefix navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless C verifies UTF-8 typeahead moves option focus while the popup remains open. Enter commits the selection and restores trigger focus."
+        },
+        {
           "name": "retained C checked Settings dropdown fields",
           "status": "tested",
           "evidence": [
@@ -8275,6 +8284,15 @@
       "last_verified_commit": null,
       "features": [
         {
+          "name": "Unicode label prefix navigation",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless C verifies UTF-8 prefix matching, cycling past a disabled option, copied text, bounded input and committed selection. Physical keyboard and IME delivery depend on the host."
+        },
+        {
           "name": "bounded retained C List with shared scrollbar style",
           "status": "tested",
           "evidence": [
@@ -8412,6 +8430,16 @@
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Unicode label prefix navigation at each level",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_choice.c",
+            "tests/web/test_example_polish.py",
+            "docs/CHOICE.md"
+          ],
+          "scope": "Headless C verifies Unicode cycling and independent submenu prefixes. Chromium verifies case-insensitive navigation to an accented export command, activation with Enter and restored trigger focus. Physical IME acceptance remains open."
+        },
         {
           "name": "targeted accessibility focus and command",
           "status": "tested",

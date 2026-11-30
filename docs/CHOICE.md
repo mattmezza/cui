@@ -197,10 +197,17 @@ cui_select(ui, 79, &theme, cui_string("Account"), cui_string("Choose account"),
 
 `cui_list` accepts an application-owned `cui_list_state`. Activation updates the
 selected item ID; moving the active cursor does not commit selection. Up/Down,
-Home/End wrap through enabled options. Incremental typeahead matches label prefixes
-with ASCII case folding and byte-exact matching for other characters; a repeated
-single letter cycles matching labels. Pass elapsed seconds as `dt` to reset search
-after 750 ms of inactivity. No locale-dependent global state is changed.
+Home/End wrap through enabled options. Typeahead accepts UTF-8 from
+`CUI_EVENT_TEXT`. A label beginning with É matches é, and a repeated matching
+Unicode character cycles through enabled options. Comparisons use Unicode simple
+lowercase and treat both Greek lowercase sigmas alike. Canonical normalization and
+case expansions are outside this matching rule.
+
+Pass elapsed seconds as `dt` to reset the prefix after 750 ms of inactivity.
+The prefix holds up to 63 bytes. Longer input chunks are ignored. If a chunk
+fits on its own, it starts a new prefix when appending it would exceed the bound.
+Hosts must deliver text events for the focused option. Physical IME behavior
+depends on the host.
 
 Select and Menu use the same base list behavior with distinct semantic roles.
 The trigger has an accessible name, expanded state and a controlled popup ID;
@@ -257,7 +264,8 @@ labels follow the core's frame-copy lifetime. Initialize state once, not per fra
 
 The headless choice test verifies selection, repeated menu dispatch, clipping
 escape, synchronous focus restoration, outside/Escape dismissal, empty lists,
-ASCII typeahead and keyboard paging over forty items with disabled endpoints.
+ASCII and Unicode typeahead, copied text and keyboard paging over forty items
+with disabled endpoints.
 Scroll tests cover all six single/multi List/Select/Combobox paths, fractional
 wheel deltas, both clamps, out-of-bounds and nonfinite events, idle retention,
 disabled input, skipped disabled rows, focus transfer and subsequent selection.
@@ -387,9 +395,10 @@ Up/Down and Home/End skip labels, separators and disabled entries. Right or
 activation opens a submenu; Left returns to its parent. Escape closes the innermost
 focused submenu before the root. Keyboard navigation and activation are processed
 in event order, so Right followed by Enter in one batch activates the first child
-rather than the submenu trigger. Per-level ASCII prefix search follows the list
-behavior. Hovering a submenu opens it, and parent entries remain clickable while
-children are open. Secondary pointer buttons do not dispatch ordinary menu actions.
+rather than the submenu trigger. UTF-8 prefix matching follows the List rules,
+with independent search state at each menu level. Hovering a submenu opens it,
+and parent entries remain clickable while children are open. Secondary pointer
+buttons do not dispatch ordinary menu actions.
 
 Nested menus are separate floating portals with increasing paint layers. They
 place beside their parent item and flip/clamp against the supplied viewport. Each

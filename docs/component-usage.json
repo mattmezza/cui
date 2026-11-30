@@ -1950,7 +1950,7 @@
         "cui_choice_item"
       ],
       "state_ownership": "Caller retains cui_choice_popup, selected cui_id and item array.",
-      "interaction": "Returns selection change; choice content/render callbacks customize presentation.",
+      "interaction": "Returns selection change; choice content/render callbacks customize presentation. UTF-8 typeahead moves option focus without changing selection.",
       "usage": "Initialize popup once; submit trigger and selected value each frame. In retained apps, observe the selected Item after step with on_selection_change in Python, JavaScript, TypeScript and Rust or OnSelectionChange in Go. In retained C Settings, place the Select under a group with leaf Item options and set its default selection before the first frame.",
       "docs": [
         "docs/SETTINGS.md",
@@ -2389,7 +2389,7 @@
         "cui_choice_item"
       ],
       "state_ownership": "Caller retains cui_list_state, selected cui_id and item array.",
-      "interaction": "Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction.",
+      "interaction": "Returns changes; cui_choice_activation_fn / cui_choice_confirm_fn / cui_choice_cancel_fn handle list interaction. UTF-8 typeahead moves the option cursor without changing selection.",
       "usage": "Keep item keys stable. In immediate C, submit items and selection and handle activation callbacks synchronously. In retained C, use cui_bridge_list_set_visible_rows_v1 to bound the number of visible rows. The optional per-node scrollbar style leaves selection unchanged. In retained apps, observe the selected Item after step.",
       "docs": [
         "docs/BRIDGE_VALUE_NOTIFICATIONS_PYTHON.md",
@@ -2428,7 +2428,7 @@
         "cui_menu_entry"
       ],
       "state_ownership": "Caller retains menu entries and popup/menu-tree state.",
-      "interaction": "Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.",
+      "interaction": "Returns activation and writes the activated cui_id through the action pointer; check/radio entries update caller values. cui_menu_render_fn composes custom content. UTF-8 typeahead moves focus within the current menu level. Retained C and all five language builders can poll for typed Item activation, with the final Item and available input evidence captured for the step. All five language builders can dispatch these records through optional typed handlers, with a legacy Change fallback.",
       "usage": "Initialize menu-tree state once and submit stable entry IDs each frame; invoke application actions from the returned activation and action key.",
       "docs": [
         "docs/CHOICE.md",

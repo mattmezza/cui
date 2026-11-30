@@ -7724,7 +7724,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {.id = cui_id_from(ui, "export-json"),
              .label = cui_string("JSON"),
              .shortcut = cui_string("Ctrl+J")},
-            {.id = cui_id_from(ui, "export-text"), .label = cui_string("Plain text")}};
+            {.id = cui_id_from(ui, "export-text"), .label = cui_string("Plain text")},
+            {.id = cui_id_from(ui, "export-pdf"), .label = cui_string(u8"Édition PDF")}};
         const cui_menu_entry entries[] = {
             {.id = cui_id_from(ui, "menu-standard"), .label = cui_string("Standard")},
             {.id = cui_id_from(ui, "menu-priority"), .label = cui_string("Priority")},
@@ -7736,7 +7737,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
              .label = cui_string("Export"),
              .kind = CUI_MENU_SUBMENU,
              .children = children,
-             .child_count = 2},
+             .child_count = story == 32 ? 3 : 2},
             {.id = cui_id_from(ui, "menu-hidden"),
              .label = cui_string("Show hidden"),
              .kind = CUI_MENU_CHECK,

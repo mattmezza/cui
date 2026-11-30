@@ -596,6 +596,119 @@ static void test_menu_tree(void) {
     cui_destroy(ui);
 }
 
+static void test_unicode_list_typeahead(void) {
+    cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+    assert(ui);
+    const cui_choice_item localized[] = {
+        {10, cui_string("First"), false},
+        {20, cui_string(u8"\u00e9tape"), true},
+        {30, cui_string(u8"\u00c9dition"), false},
+        {40, cui_string(u8"\u00e9quipe"), false},
+        {50, cui_string(u8"\u03a3\u03af\u03b3\u03bc\u03b1"), false},
+    };
+    cui_id value = 10;
+    cui_list_state list = {0};
+    cui_list_options options = {0};
+    list_scene(ui, localized, 5, &value, &list, options);
+    cui_focus(ui, 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00c9"}));
+    assert(!list_scene(ui, localized, 5, &value, &list, options));
+    assert(list.active == 30 && cui_focused(ui) == 30 && value == 10);
+    char next[] = u8"\u00e9";
+    assert(cui_queue_event(
+        ui,
+        (cui_event){.type = CUI_EVENT_TEXT, .text_data = next, .text_length = sizeof next - 1}));
+    memset(next, 0, sizeof next);
+    assert(!list_scene(ui, localized, 5, &value, &list, options));
+    assert(list.active == 40 && cui_focused(ui) == 40 && value == 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "D"}));
+    assert(!list_scene(ui, localized, 5, &value, &list, options));
+    assert(list.active == 30 && cui_focused(ui) == 30 && value == 10);
+
+    char oversized[sizeof list.search];
+    memset(oversized, 'x', sizeof oversized);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT,
+                                           .text_data = oversized,
+                                           .text_length = sizeof oversized}));
+    assert(!list_scene(ui, localized, 5, &value, &list, options));
+    assert(list.active == 30 && list.search_length == sizeof u8"\u00c9D" - 1 && value == 10);
+
+    options.dt = .8f;
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u03c2"}));
+    assert(!list_scene(ui, localized, 5, &value, &list, options));
+    assert(list.active == 50 && cui_focused(ui) == 50 && value == 10);
+    key(ui, CUI_KEY_ENTER);
+    assert(list_scene(ui, localized, 5, &value, &list, options));
+    assert(value == 50);
+
+    cui_choice_popup popup;
+    cui_choice_popup_init(&popup, 500);
+    value = 10;
+    popup_scene(ui, &popup, &value, localized, 5, false);
+    click(ui, 2);
+    assert(!popup_scene(ui, &popup, &value, localized, 5, false));
+    assert(popup.overlay.open && cui_focused(ui) == 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00e9"}));
+    assert(!popup_scene(ui, &popup, &value, localized, 5, false));
+    assert(cui_focused(ui) == 30 && value == 10);
+    key(ui, CUI_KEY_ENTER);
+    assert(popup_scene(ui, &popup, &value, localized, 5, false));
+    assert(value == 30 && !popup.overlay.open && cui_focused(ui) == 2);
+    cui_destroy(ui);
+}
+
+static bool localized_menu_scene(cui_context *ui, cui_menu_tree_state *state, cui_id *action) {
+    cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, 640, 480, .016f));
+    const cui_menu_entry children[] = {
+        {.id = 31, .label = cui_string("JSON")},
+        {.id = 32, .label = cui_string(u8"\u00c9quipe")},
+        {.id = 33, .label = cui_string(u8"\u00e9v\u00e9nements"), .disabled = true},
+        {.id = 34, .label = cui_string(u8"\u00e9dition")},
+    };
+    const cui_menu_entry entries[] = {
+        {.id = 10, .label = cui_string("Open")},
+        {.id = 20,
+         .label = cui_string(u8"\u00c9xporter"),
+         .kind = CUI_MENU_SUBMENU,
+         .children = children,
+         .child_count = sizeof children / sizeof children[0]},
+    };
+    bool activated = cui_menu_tree(
+        ui, 2, &theme, cui_string("File menu"), entries, 2, action, state,
+        (cui_menu_tree_options){.popup = {.viewport = {0, 0, 640, 480}, .dt = .016f}});
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return activated;
+}
+
+static void test_unicode_menu_typeahead(void) {
+    cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
+    assert(ui);
+    cui_menu_tree_state state;
+    cui_menu_tree_init(&state, 500);
+    cui_id action = 0;
+    localized_menu_scene(ui, &state, &action);
+    cui_focus(ui, 2);
+    key(ui, CUI_KEY_DOWN);
+    assert(!localized_menu_scene(ui, &state, &action));
+    assert(state.depth == 1 && cui_focused(ui) == 10);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00e9"}));
+    assert(!localized_menu_scene(ui, &state, &action));
+    assert(state.depth == 1 && cui_focused(ui) == 20 && !action);
+    key(ui, CUI_KEY_RIGHT);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00c9"}));
+    assert(!localized_menu_scene(ui, &state, &action));
+    assert(state.depth == 2 && cui_focused(ui) == 32 && !action);
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00c9"}));
+    assert(!localized_menu_scene(ui, &state, &action));
+    assert(state.depth == 2 && cui_focused(ui) == 34 && !action);
+    key(ui, CUI_KEY_ENTER);
+    assert(localized_menu_scene(ui, &state, &action));
+    assert(action == 34 && !state.overlay.open && cui_focused(ui) == 2);
+    cui_destroy(ui);
+}
+
 static void test_menu_depth_bound(void) {
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 540});
     assert(ui);
@@ -4769,6 +4882,8 @@ int main(void) {
     test_multi_select();
     test_multi_combobox();
     test_menu_tree();
+    test_unicode_list_typeahead();
+    test_unicode_menu_typeahead();
     test_menu_depth_bound();
     test_context_menu();
     test_context_modal_guard();

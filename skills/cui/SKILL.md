@@ -630,6 +630,10 @@ compatibility. Restore ordinary Change with Python `None`, JS/TS `null`,
 Go `SetComboBoxChangeHandler(nil)` or Rust `clear_combobox_change_handler`.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md` for the deployment forms.
 
+List, Select and Menu typeahead matches UTF-8 label prefixes from host text
+events. It moves focus. Enter confirms the choice or invokes the command.
+See `docs/CHOICE.md` for matching and host details.
+
 An overflowing Menu level can show a shared scrollbar. Drag to the bottom or
 press End on the bar to reveal the last command. See `docs/SCROLLBAR_APPEARANCE.md`.
 

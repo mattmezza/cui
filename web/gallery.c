@@ -4664,7 +4664,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame = story >= 0 && story <= 2 && gallery_backgrounds_enabled;
+    bool background_frame =
+        ((story >= 0 && story <= 2) || story == 4) && gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
@@ -5917,21 +5918,34 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 4: {
+        cui_background standard, priority, hover;
+        if (background_frame) {
+            standard = gallery_button_gradient((cui_color){55, 48, 163, 255},
+                                               (cui_color){14, 116, 144, 255});
+            priority = gallery_button_gradient((cui_color){157, 32, 93, 255},
+                                               (cui_color){213, 92, 39, 255});
+            hover = gallery_button_gradient((cui_color){52, 67, 87, 255},
+                                            (cui_color){96, 114, 134, 255});
+        }
         if (radio_standalone) {
             if (cui_button(ui, cui_id_from(ui, "radio-clear"), &t, cui_string("Clear selection"),
                            disabled))
                 radio_checked = false;
             const bool before = radio_checked;
-            cui_radio_events(ui, cui_id_from(ui, "radio-controlled"), &t,
-                             cui_string("Standalone choice"), radio_checked,
-                             (cui_radio_options){.size = (cui_control_size)control_size,
-                                                 .design_size = design_size,
-                                                 .disabled = disabled,
-                                                 .required = choice_required != 0,
-                                                 .invalid = choice_invalid != 0,
-                                                 .skip_tab = choice_skip_tab != 0},
-                             (cui_radio_presentation){0}, (cui_radio_styles){0},
-                             (cui_component_boolean_handler){.callback = gallery_radio_request});
+            const cui_state_backgrounds fills =
+                background_frame ? (cui_state_backgrounds){.selected = &standard, .hovered = &hover}
+                                 : (cui_state_backgrounds){0};
+            cui_radio_events_v2(ui, cui_id_from(ui, "radio-controlled"), &t,
+                                cui_string("Standalone choice"), radio_checked,
+                                (cui_radio_options){.size = (cui_control_size)control_size,
+                                                    .design_size = design_size,
+                                                    .disabled = disabled,
+                                                    .required = choice_required != 0,
+                                                    .invalid = choice_invalid != 0,
+                                                    .skip_tab = choice_skip_tab != 0},
+                                (cui_radio_presentation){0}, (cui_radio_styles){0},
+                                (cui_component_boolean_handler){.callback = gallery_radio_request},
+                                fills, NULL);
             gallery_apply_control_cursor(cui_id_from(ui, "radio-controlled"));
             if (before != radio_checked)
                 cui_invalidate(ui);
@@ -5985,9 +5999,17 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .group = gallery_radio_group_style,
                 .group_user = &t,
                 .items = {.instance = gallery_radio_item_style, .user = &t}};
-        cui_radio_group_present_styled(
-            ui, cui_id_from(ui, "radio-group"), &t, items, 3, &radio_selected, &radio_group_state,
-            radio_options, presentation, content, 3, styles, (cui_selection_handler){0});
+        const cui_state_backgrounds fills[] = {{.selected = &standard, .hovered = &hover},
+                                               {.selected = &priority, .hovered = &hover},
+                                               {0}};
+        static cui_radio_group_background_workspace workspace;
+        cui_radio_group_backgrounds backgrounds =
+            background_frame ? (cui_radio_group_backgrounds){fills, 3, &workspace}
+                             : (cui_radio_group_backgrounds){0};
+        cui_radio_group_present_styled_v2(ui, cui_id_from(ui, "radio-group"), &t, items, 3,
+                                          &radio_selected, &radio_group_state, radio_options,
+                                          presentation, content, 3, styles,
+                                          (cui_selection_handler){0}, backgrounds);
         for (size_t i = 0; i < 3; ++i)
             gallery_apply_control_cursor(items[i].id);
         if (control_surface_shadows)

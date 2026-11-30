@@ -120,6 +120,52 @@ def check_switch_gradients(a, compile_usage):
     page.emulate_media(reduced_motion='no-preference')
 
 
+def check_radio_gradients(a, compile_usage):
+    a.route('Radio')
+    page = a.page
+    page.emulate_media(reduced_motion='reduce')
+    point = a.point(a.target('Standard'))
+    page.mouse.click(point['x'], point['y'])
+    page.mouse.move(1, 1)
+    a.configure('radio-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    sample = '''([rx,ry,rw,rh])=>{const e=cuiGallery.exports,c=document.querySelector('canvas');
+      const candidates=Array.from({length:e.gallery_count()},(_,i)=>i)
+        .filter(i=>e.gallery_command(i,0)===9).map(i=>[1,2,3,4].map(f=>e.gallery_command(i,f)));
+      const box=candidates.find(([x,y,w,h])=>x>=rx&&y>=ry&&x+w<=rx+rw+.01&&y+h<=ry+rh+.01);
+      if(!box)return null;
+      const [x,y,w,h]=box,s=c.width/c.clientWidth;
+      return Array.from(c.getContext('2d').getImageData(
+        Math.floor((x+w*.38)*s),Math.floor((y+h*.24)*s),1,1).data);
+    }'''
+    standard = a.target('Standard')['f']
+    color = page.evaluate(sample, standard[1:5])
+    assert standard[6] and color and color[2] > color[0]
+    page.keyboard.press('ArrowDown')
+    page.wait_for_function('''()=>Array.from(document.querySelectorAll('#accessible [role=radio]'))
+      .some(r=>r.getAttribute('aria-label')==='Priority'&&r.getAttribute('aria-checked')==='true')''')
+    priority = a.target('Priority')['f']
+    color = page.evaluate(sample, priority[1:5])
+    assert priority[6] and priority[7] and color and color[0] > color[2]
+    assert not a.target('Standard')['f'][6]
+    if compile_usage:
+        check_copyable_c(page, 'cui_radio_group_present_styled_v2')
+    a.configure('radio-mode', 1)
+    point = a.point(a.target('Standalone choice'))
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function('''()=>document.querySelector('#accessible [role=radio]')
+      .getAttribute('aria-checked')==='true' ''')
+    standalone = a.target('Standalone choice')['f']
+    color = page.evaluate(sample, standalone[1:5])
+    assert standalone[6] and color and color[2] > color[0]
+    if compile_usage:
+        check_copyable_c(page, 'cui_radio_events_v2')
+    a.configure('radio-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    assert not a.errors, a.errors
+    page.emulate_media(reduced_motion='no-preference')
+
+
 def check_control_cursors(a):
     page = a.page
     selector = page.get_by_role('combobox', name='Pointer cursor')
@@ -324,6 +370,8 @@ def main():
                     clean()
                 check_checkbox_gradients(a, args.compile_usage)
                 results.append({'name': 'Checkbox indicator fills', 'width': width, 'dpr': dpr})
+                check_radio_gradients(a, args.compile_usage)
+                results.append({'name': 'Radio indicator fills', 'width': width, 'dpr': dpr})
                 if width == 1280:
                     check_switch_gradients(a, args.compile_usage)
                     check_control_cursors(a)

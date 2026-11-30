@@ -139,6 +139,27 @@ cui_radio_group_present_styled(cui_context *, cui_id, const cui_theme *,
                                cui_radio_group_state *, cui_radio_group_options,
                                cui_radio_group_presentation, const cui_radio_group_content *,
                                size_t content_count, cui_radio_group_styles, cui_selection_handler);
+typedef struct {
+    unsigned rejected_phases[CUI_RADIO_GROUP_MAX];
+    cui_state_background_snapshot snapshots[CUI_RADIO_GROUP_MAX];
+} cui_radio_group_background_workspace;
+typedef struct {
+    const cui_state_backgrounds *items;
+    size_t count;
+    cui_radio_group_background_workspace *workspace;
+} cui_radio_group_backgrounds;
+/* All zero omits fills. Otherwise supply one palette per item in submission
+ * order and a disjoint scratch workspace kept through the call. Keep the
+ * workspace unchanged by callbacks. Read its rejected_phases[0..count) after
+ * a valid submission. Other fields are scratch. Palettes are copied before
+ * requests, observers or style/content
+ * callbacks. Draw V1 and V2 without backgrounds use the ordinary fills.
+ * Each option follows the same indicator paint rules as standalone Radio. */
+cui_radio_group_event_result cui_radio_group_present_styled_v2(
+    cui_context *, cui_id, const cui_theme *, const cui_radio_group_item *, size_t, cui_id *,
+    cui_radio_group_state *, cui_radio_group_options, cui_radio_group_presentation,
+    const cui_radio_group_content *, size_t content_count, cui_radio_group_styles,
+    cui_selection_handler, cui_radio_group_backgrounds);
 #ifdef __cplusplus
 }
 #endif

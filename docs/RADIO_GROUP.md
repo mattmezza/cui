@@ -118,6 +118,64 @@ for the group and its options.
 [Retained C](BRIDGE_COMPONENTS.md#style-retained-radio-states-from-c) ·
 [Language examples](BRIDGE_COMPONENTS.md#style-radio-states-in-language-builders)
 
+## Style the indicators by state
+
+Use `cui_radio_group_present_styled_v2` in a frame with Draw V2 backgrounds
+enabled. Pass one palette per item in submission order. The function copies
+the brushes into caller-owned scratch before it dispatches selection callbacks.
+Keep the scratch workspace separate from the brushes and available for the
+entire call. Callbacks must leave the workspace alone. Store it on the
+application model and reuse it across calls when those calls run sequentially.
+
+```c
+#include <cui/cui_radio_group.h>
+
+bool draw_delivery_options(cui_context *ui, const cui_theme *theme,
+                           cui_id *selected, cui_radio_group_state *state,
+                           cui_radio_group_background_workspace *scratch) {
+    const cui_radio_group_item options[] = {
+        {cui_id_from(ui, "standard"), cui_string("Standard"), false},
+        {cui_id_from(ui, "priority"), cui_string("Priority"), false},
+    };
+    cui_background standard, priority;
+    if (!cui_background_make_solid((cui_background_color){0.16f, 0.25f, 0.70f, 1},
+                                   &standard) ||
+        !cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.45f, 0.10f, 0.64f, 1}, 0},
+            (cui_background_stop){{0.78f, 0.18f, 0.25f, 1}, 1}, &priority))
+        return false;
+
+    const cui_state_backgrounds palettes[] = {
+        {.selected = &standard}, {.selected = &priority},
+    };
+    cui_radio_group_event_result result = cui_radio_group_present_styled_v2(
+        ui, cui_id_from(ui, "delivery-options"), theme, options, 2, selected, state,
+        (cui_radio_group_options){.vertical = true, .name = cui_string("Delivery")},
+        (cui_radio_group_presentation){0}, NULL, 0, (cui_radio_group_styles){0},
+        (cui_selection_handler){0},
+        (cui_radio_group_backgrounds){.items = palettes, .count = 2, .workspace = scratch});
+    return result.legacy.valid;
+}
+```
+
+For a standalone option, use `cui_radio_present_styled_v2` with the shared
+integer value or `cui_radio_events_v2` with a caller-owned Boolean.
+The fill applies to the indicator. An authored focus fill takes precedence
+while keyboard focus is visible and its ring is enabled. Otherwise the
+selected, pressed or hovered state determines the phase, with the normal
+entry as fallback. A disabled option uses the disabled entry or the built-in
+fill. Group acceptance updates the fill in the same submission. A controlled
+standalone request keeps the submitted Boolean for that frame. Invalidate
+after accepting a request so the next submission paints the new value.
+The mark keeps its motion settings.
+
+An invalid brush sets a bit at its `CUI_STATE_BACKGROUND_*` phase in the
+standalone output or the workspace's `rejected_phases[i]`. Draw V1 and Draw V2
+frames without backgrounds use the ordinary fills. In the WASM gallery,
+**Gradient fills** demonstrates both group and standalone use.
+[Retained C example](BRIDGE_DRAW_V2.md#style-retained-radio-indicators)
+
 ## Set keyboard tab order
 
 Set `.custom_tab_index = true` and a signed `.tab_index` on the immediate C

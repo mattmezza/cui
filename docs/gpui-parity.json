@@ -3640,7 +3640,10 @@
         "tests/unit/test_radio_events.c",
         "tests/unit/test_bridge_radio_motion.c",
         "tests/web/test_radio_group.py",
-        "tests/unit/test_bridge_input_layout.c"
+        "tests/unit/test_bridge_input_layout.c",
+        "tests/unit/test_radio_backgrounds.c",
+        "tests/integration/test_bridge_draw_v2.c",
+        "tests/web/test_control_surface_shadow_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -3897,6 +3900,21 @@
           ],
           "limitations": [
             "Retained C selects an existing portable cursor or restores component inheritance. The gallery demonstrates the corresponding immediate C path. Foreign builder wrappers, physical systems and custom cursor artwork are open."
+          ]
+        },
+        {
+          "name": "Draw V2 indicator state fills",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_radio_backgrounds.c",
+            "tests/integration/test_bridge_draw_v2.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/RADIO_GROUP.md",
+            "docs/BRIDGE_DRAW_V2.md"
+          ],
+          "scope": "Immediate C offers per-option indicator fills. Retained C copies shared and per-option fills. The WASM gallery shows gradients with group keyboard selection and standalone controlled requests.",
+          "limitations": [
+            "Requires Draw V2 backgrounds. Fill follows the selected value immediately and the mark retains its independent motion. The language builders omit these setters."
           ]
         }
       ],

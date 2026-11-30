@@ -197,10 +197,7 @@ typedef struct {
     cui_button_focus_mode focus_mode;
 } cui_button_group_surface_v2_options;
 /* Scratch storage for copied background values. */
-typedef struct {
-    unsigned present;
-    cui_background values[CUI_BUTTON_STYLE_FOCUS + 1];
-} cui_button_background_snapshot;
+typedef cui_state_background_snapshot cui_button_background_snapshot;
 /* Zero the group workspace before first use. Inspect surface.status[0..count)
  * after submission. All other fields are scratch storage. */
 typedef struct {

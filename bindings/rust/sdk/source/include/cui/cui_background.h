@@ -37,6 +37,11 @@ typedef enum {
 typedef struct {
     const cui_background *normal, *hovered, *pressed, *selected, *disabled, *focused;
 } cui_state_backgrounds;
+/* Owned scratch storage for copied phase fills. */
+typedef struct {
+    unsigned present;
+    cui_background values[CUI_STATE_BACKGROUND_FOCUSED + 1];
+} cui_state_background_snapshot;
 /* Float sampler output is premultiplied LINEAR sRGB. Oklab out-of-gamut RGB
  * remains unclamped (may be negative or exceed alpha); alpha stays [0,1]. */
 typedef struct {

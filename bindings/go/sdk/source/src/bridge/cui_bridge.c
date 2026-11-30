@@ -2593,6 +2593,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     free(app->radio_tooltips);
     free(app->button_group_workspace);
     free(app->button_group_draw_v2);
+    free(app->radio_group_draw_v2);
     free(app);
 }
 /* Tags used only by the versioned factories. Attachment owns values 1–4. */
@@ -8998,6 +8999,10 @@ struct bridge_button_group_draw_v2 {
     cui_button_group_surface_v2_workspace workspace;
     cui_button_backgrounds backgrounds[CUI_BUTTON_GROUP_MAX_ITEMS];
 };
+struct bridge_radio_group_draw_v2 {
+    cui_radio_group_background_workspace workspace;
+    cui_state_backgrounds items[CUI_RADIO_GROUP_MAX];
+};
 _Static_assert(sizeof(cui_bridge_button_paint_v1) == 248 &&
                    offsetof(cui_bridge_button_paint_v1, radius) == 32 &&
                    offsetof(cui_bridge_button_paint_v1, opacity) == 52 &&
@@ -9096,6 +9101,11 @@ cui_bridge_status cui_bridge_button_group_set_paint_v1(cui_bridge_app *app, cui_
     return status == CUI_BRIDGE_OK ? bridge_button_set_paint(app, group, phase, paint) : status;
 }
 
+static bool bridge_radio_group_item(const cui_bridge_app *app, const cui_bridge_node_record *node) {
+    return node->kind == CUI_BRIDGE_ITEM && node->parent &&
+           app->nodes[node->parent].kind == CUI_BRIDGE_RADIO_GROUP;
+}
+
 static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
                                                      cui_bridge_node_record *node, uint32_t part,
                                                      uint32_t phase,
@@ -9103,7 +9113,7 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
     const size_t count = node->kind == CUI_BRIDGE_SWITCH ? 2 : 1;
     if (part >= count || phase >= BRIDGE_BUTTON_PAINT_PHASE_COUNT)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    cui_button_background_snapshot *snapshot = node->state_backgrounds;
+    cui_state_background_snapshot *snapshot = node->state_backgrounds;
     const uint32_t bit = 1u << phase;
     if (background) {
         cui_background copy;
@@ -9126,6 +9136,14 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
             if (joined && !app->button_group_draw_v2) {
                 app->button_group_draw_v2 = calloc(1, sizeof *app->button_group_draw_v2);
                 if (!app->button_group_draw_v2) {
+                    free(snapshot);
+                    return CUI_BRIDGE_OUT_OF_MEMORY;
+                }
+            }
+            if ((node->kind == CUI_BRIDGE_RADIO_GROUP || bridge_radio_group_item(app, node)) &&
+                !app->radio_group_draw_v2) {
+                app->radio_group_draw_v2 = calloc(1, sizeof *app->radio_group_draw_v2);
+                if (!app->radio_group_draw_v2) {
                     free(snapshot);
                     return CUI_BRIDGE_OUT_OF_MEMORY;
                 }
@@ -9189,8 +9207,32 @@ cui_bridge_status cui_bridge_checkbox_set_background_v1(cui_bridge_app *app, cui
     return bridge_set_state_background(app, control, 0, phase, background);
 }
 
-static cui_state_backgrounds bridge_state_backgrounds(const cui_button_background_snapshot *shared,
-                                                      const cui_button_background_snapshot *local) {
+cui_bridge_status cui_bridge_radio_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                     uint32_t phase,
+                                                     const cui_background *background) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_RADIO && !bridge_radio_group_item(app, node))
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+cui_bridge_status cui_bridge_radio_group_set_background_v1(cui_bridge_app *app,
+                                                           cui_bridge_node handle, uint32_t phase,
+                                                           const cui_background *background) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_RADIO_GROUP)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+static cui_state_backgrounds bridge_state_backgrounds(const cui_state_background_snapshot *shared,
+                                                      const cui_state_background_snapshot *local) {
     const cui_background *values[BRIDGE_BUTTON_PAINT_PHASE_COUNT] = {0};
     for (unsigned phase = 0; phase < BRIDGE_BUTTON_PAINT_PHASE_COUNT; ++phase) {
         const uint32_t bit = 1u << phase;
@@ -10618,6 +10660,9 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_radio_group_content content[CUI_RADIO_GROUP_MAX] = {0};
         bool has_content = false, named = false, authored = node->shadows.schema_version != 0;
         bool has_tooltip = false, item_paint = false;
+        bool has_backgrounds = node->state_backgrounds != NULL;
+        bridge_radio_group_draw_v2 *draw_v2 =
+            cui_frame_backgrounds_enabled(app->ui) ? app->radio_group_draw_v2 : NULL;
         for (size_t i = 0; i < count; ++i) {
             cui_bridge_node_record *item = &app->nodes[scratch->binding.slots[i]];
             content[i].description = cui_string(item->detail);
@@ -10632,6 +10677,11 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             parts[i].indicator = bridge_indicator_id(item);
             named |= bridge_target_style(item, CUI_BRIDGE_SHADOW_INDICATOR) != NULL;
             authored |= item->shadows.schema_version != 0;
+            if (draw_v2) {
+                draw_v2->items[i] =
+                    bridge_state_backgrounds(node->state_backgrounds, item->state_backgrounds);
+                has_backgrounds |= item->state_backgrounds != NULL;
+            }
         }
         has_content |= has_tooltip;
         cui_radio_group_options options = {.vertical = true,
@@ -10649,14 +10699,18 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
             .group_user = node,
             .items = {.instance = item_paint ? bridge_radio_item_paint : NULL,
                       .user = &item_styles}};
+        cui_radio_group_backgrounds backgrounds = {0};
+        if (draw_v2 && has_backgrounds)
+            backgrounds = (cui_radio_group_backgrounds){draw_v2->items, count, &draw_v2->workspace};
         cui_radio_group_result result =
-            cui_radio_group_present_styled(
+            cui_radio_group_present_styled_v2(
                 app->ui, node->id, &app->theme, scratch->radios, count, &selected,
                 &node->radio_group_state, options, presentation, has_content ? content : NULL,
-                has_content ? count : 0, styles, (cui_selection_handler){0})
+                has_content ? count : 0, styles, (cui_selection_handler){0}, backgrounds)
                 .legacy;
         if (!result.valid &&
-            (named || authored || has_tooltip || item_paint || node->radio_paints) &&
+            (named || authored || has_tooltip || item_paint || node->radio_paints ||
+             backgrounds.items) &&
             app->frame_error == CUI_BRIDGE_OK)
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
         if (result.valid) {
@@ -16556,11 +16610,16 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             presentation.parts.indicator = bridge_indicator_id(node);
         cui_radio_styles styles = {
             .instance = node->radio_paints ? bridge_radio_option_paint : NULL, .user = node};
-        bool changed = cui_radio_present_styled(
-            app->ui, node->id, &app->theme, cui_string(node->text), &value, 1,
-            (cui_radio_options){.disabled = node->disabled,
-                                .design_size = (cui_design_size)node->size},
-            presentation, styles);
+        const cui_radio_options options = {.disabled = node->disabled,
+                                           .design_size = (cui_design_size)node->size};
+        cui_str label = cui_string(node->text);
+        bool changed =
+            node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)
+                ? cui_radio_present_styled_v2(
+                      app->ui, node->id, &app->theme, label, &value, 1, options, presentation,
+                      styles, bridge_state_backgrounds(NULL, node->state_backgrounds), NULL)
+                : cui_radio_present_styled(app->ui, node->id, &app->theme, label, &value, 1,
+                                           options, presentation, styles);
         bridge_apply_control_cursor(app->ui, node);
         if (changed) {
             node->checked = value == 1;

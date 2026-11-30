@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,radioGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -70,6 +70,13 @@ switchBackgroundControl.id='switch-gradient';switchBackgroundControl.type='check
 switchBackgroundControl.addEventListener('change',requestFrame);
 switchBackgroundLabel.append(switchBackgroundControl,' Gradient fills');
 $('switch-color-control').after(switchBackgroundLabel);
+const radioBackgroundLabel=document.createElement('label');
+radioBackgroundLabel.hidden=true;
+const radioBackgroundControl=document.createElement('input');
+radioBackgroundControl.id='radio-gradient';radioBackgroundControl.type='checkbox';
+radioBackgroundControl.addEventListener('change',requestFrame);
+radioBackgroundLabel.append(radioBackgroundControl,' Gradient fills');
+$('radio-styled-cards-control').after(radioBackgroundLabel);
 let backgroundCanvas=null;
 const textareaLayout=document.createElement('select');
 textareaLayout.id='textarea-layout';
@@ -1725,7 +1732,9 @@ function render(){
  const story=orderedTime?83:selected.name==='Menu'&&$('menu-kind').value==='1'?47:selected.example?80:stories[selected.name];
  const checkboxGradient=story===stories.Checkbox&&checkboxBackgroundControl.checked;
  const switchGradient=story===stories.Switch&&switchBackgroundControl.checked;
- const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||checkboxGradient||switchGradient;
+ const radioGradient=story===stories.Radio&&radioBackgroundControl.checked;
+ const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||
+   checkboxGradient||switchGradient||radioGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1840,7 +1849,7 @@ function render(){
     $('disabled').checked,$('choice-required').checked,$('choice-invalid').checked,$('choice-skip-tab').checked);
  else if(switchGradient)
   $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
- else if(backgroundFrame)
+ else if(backgroundFrame&&!radioGradient)
   $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
       designScale,$('disabled').checked,Number(buttonFocusControl.value));
  if(selected.name==='Radio') {
@@ -1851,7 +1860,10 @@ function render(){
   $('radio-requests').hidden=!standalone;
   $('radio-requests').textContent=`Requests: ${wasm.gallery_radio_stat(1)} · Accepted: ${wasm.gallery_radio_stat(2)} · Checked: ${Boolean(wasm.gallery_radio_stat(3))}`;
  }
- if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
+ if(radioGradient)
+  $('snippet').textContent=radioGradientUsage(designScale,Number($('control-size').value),
+    $('disabled').checked,$('radio-mode').value==='1',$('radio-accept').checked);
+ else if(selected.name==='Radio')$('snippet').textContent=$('radio-mode').value==='1'?radioControlledUsage:$('radio-styled-cards').checked?radioStyledUsage:
   controlShadowsEnabled()?controlShadowUsage('Radio',Number($('control-size').value),designScale):snippets.Radio;
  if(selected.name==='Slider'&&!wasm.gallery_slider_stats(12))$('snippet').textContent=sliderUsage(...sliderValues(),$('disabled').checked,controlShadowsEnabled());
  if(selected.name==='Tabs')$('snippet').textContent=$('tabs-reorder').checked?tabsReorderUsage:snippets.Tabs;
@@ -2337,6 +2349,8 @@ function selectComponent(){
  checkboxBackgroundControl.checked=false;
  switchBackgroundLabel.hidden=selected.name!=='Switch'||typeof OffscreenCanvas!=='function';
  switchBackgroundControl.checked=false;
+ radioBackgroundLabel.hidden=selected.name!=='Radio'||typeof OffscreenCanvas!=='function';
+ radioBackgroundControl.checked=false;
  controlShadowLabel.hidden=!['Button','Checkbox','Radio','Switch','Slider'].includes(selected.name);controlShadowInput.checked=false;
  $('input-mode').hidden=selected.name!=='Input';$('input-mode').value='0';
  $('menu-kind').hidden=selected.name!=='Menu';$('menu-kind').value='0';

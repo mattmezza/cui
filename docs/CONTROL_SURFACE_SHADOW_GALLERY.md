@@ -19,9 +19,11 @@ when the feature is off.
 Checkbox uses its named-parts facade. Its separate **Gradient fills** option
 uses the same indicator geometry for checked and mixed marks, and works
 with the shadow option. [Indicator fill example](CONTROLS.md#checkbox-indicator-fills)
-RadioGroup passes named indicators
-to `cui_radio_group_present` alongside its motion state. Both shadow examples
-style the indicator box directly and follow the selected value. Switch uses the public track/thumb
+RadioGroup uses named indicators alongside its motion state. **Gradient fills**
+sets a different selected fill for each group option and also works with the
+controlled standalone Radio. Use the arrow keys to move the selected fill
+between group options. [Radio fill example](RADIO_GROUP.md#style-the-indicators-by-state)
+Switch uses the public track/thumb
 IDs; thumb DROP remains clipped by the track. Slider uses its public legacy
 track ID and an INSET layer; it does not acquire a named thumb or fill. Indicator
 radii follow current size/design metrics and actual shape; shadow radii are

@@ -416,6 +416,63 @@ static void expect_boolean_change(cui_bridge_app *app, cui_bridge_node control,
     expect_empty(app);
 }
 
+static void test_radio_backgrounds(void) {
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node single = add_node(app, root, CUI_BRIDGE_RADIO, "Single");
+    cui_bridge_node group = add_node(app, root, CUI_BRIDGE_RADIO_GROUP, "Delivery");
+    cui_bridge_node standard = add_node(app, group, CUI_BRIDGE_ITEM, "Standard");
+    cui_bridge_node priority = add_node(app, group, CUI_BRIDGE_ITEM, "Priority");
+    assert(cui_bridge_set_selected(app, group, standard) == CUI_BRIDGE_OK);
+    cui_background paint = gradient();
+    assert(cui_bridge_radio_group_set_background_v1(app, group, CUI_STATE_BACKGROUND_SELECTED,
+                                                    &paint) == CUI_BRIDGE_OK);
+    paint.angle_degrees = 130;
+    assert(cui_bridge_radio_set_background_v1(app, priority, CUI_STATE_BACKGROUND_SELECTED,
+                                              &paint) == CUI_BRIDGE_OK);
+    paint.angle_degrees = 170;
+    assert(cui_bridge_radio_set_background_v1(app, single, CUI_STATE_BACKGROUND_NORMAL, &paint) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_radio_set_background_v1(app, group, CUI_STATE_BACKGROUND_NORMAL, &paint) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support.draw,
+                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(linear_fill(&list, 90) && linear_fill(&list, 170) && !linear_fill(&list, 130));
+    click(app, priority);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(linear_fill(&list, 130) && linear_fill(&list, 170) && !linear_fill(&list, 90));
+    cui_bridge_notification_v1 event;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof event, CUI_BRIDGE_VALUE_SELECTION_V1,
+                                                 &event, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(event.kind == CUI_BRIDGE_NOTIFY_CHANGE && event.node.slot == group.slot &&
+           event.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
+           event.payload.selected.slot == priority.slot);
+    expect_empty(app);
+    assert(cui_bridge_radio_set_background_v1(app, priority, CUI_STATE_BACKGROUND_SELECTED, NULL) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    assert(!linear_fill(&list, 130) && linear_fill(&list, 90));
+    expect_empty(app);
+    click(app, single);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, text, sizeof text, &required) == CUI_BRIDGE_OK);
+    assert(legacy.type == CUI_BRIDGE_EVENT_CHANGE && legacy.node.slot == single.slot &&
+           legacy.checked);
+    expect_empty(app);
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
 static void test_switch_backgrounds(void) {
     const uint32_t track = CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1;
     const uint32_t thumb = CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1;
@@ -627,6 +684,26 @@ static void test_sdl(const char *font) {
     click(app, control);
     assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
     expect_boolean_change(app, control, CUI_BRIDGE_SWITCH, 1, true);
+
+    cui_bridge_node group = add_node(app, root, CUI_BRIDGE_RADIO_GROUP, "Delivery");
+    cui_bridge_node standard = add_node(app, group, CUI_BRIDGE_ITEM, "Standard");
+    cui_bridge_node priority = add_node(app, group, CUI_BRIDGE_ITEM, "Priority");
+    assert(cui_bridge_set_selected(app, group, standard) == CUI_BRIDGE_OK);
+    assert(cui_bridge_radio_group_set_background_v1(app, group, CUI_STATE_BACKGROUND_SELECTED,
+                                                    &brush) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    click(app, priority);
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK);
+    cui_bridge_notification_v1 choice;
+    char text[32];
+    uint32_t required;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof choice, CUI_BRIDGE_VALUE_SELECTION_V1,
+                                                 &choice, text, sizeof text,
+                                                 &required) == CUI_BRIDGE_OK);
+    assert(choice.kind == CUI_BRIDGE_NOTIFY_CHANGE && choice.node.slot == group.slot &&
+           choice.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION &&
+           choice.payload.selected.slot == priority.slot);
+    expect_empty(app);
     cui_bridge_destroy(app);
 }
 #endif
@@ -636,6 +713,7 @@ int main(int argc, char **argv) {
         test_software();
         test_button_backgrounds();
         test_action_backgrounds();
+        test_radio_backgrounds();
         test_switch_backgrounds();
         test_nested_boolean_backgrounds(CUI_BRIDGE_SWITCH);
         test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);

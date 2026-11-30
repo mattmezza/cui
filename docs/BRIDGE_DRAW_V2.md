@@ -168,6 +168,40 @@ bool style_checkbox(cui_bridge_app *app, cui_bridge_node control) {
 }
 ```
 
+## Style retained Radio indicators
+
+Use `cui_bridge_radio_group_set_background_v1` to set one phase for all
+current and future options. Use `cui_bridge_radio_set_background_v1` on
+a standalone Radio or a direct RadioGroup Item. The Item fill takes precedence
+for its phase. Passing `NULL` clears that phase and reveals the shared group
+fill when available. Call the setters on the app owner thread between steps.
+The bridge copies the brushes, allocates group rendering scratch on demand,
+and releases the scratch when the app is destroyed.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+bool style_delivery_radios(cui_bridge_app *app, cui_bridge_node group,
+                           cui_bridge_node priority_item) {
+    cui_background standard, priority;
+    if (!cui_background_make_solid((cui_background_color){0.16f, 0.25f, 0.70f, 1},
+                                   &standard) ||
+        !cui_background_make_solid((cui_background_color){0.57f, 0.14f, 0.53f, 1},
+                                   &priority))
+        return false;
+    return cui_bridge_radio_group_set_background_v1(
+               app, group, CUI_STATE_BACKGROUND_SELECTED, &standard) == CUI_BRIDGE_OK &&
+           cui_bridge_radio_set_background_v1(
+               app, priority_item, CUI_STATE_BACKGROUND_SELECTED, &priority) == CUI_BRIDGE_OK;
+}
+```
+
+The fills appear when the frame enables Draw V2 backgrounds. Continue polling
+the same applied selection notifications after stepping the app. These
+setters are available in retained C. The language builders use the ordinary
+indicator fills.
+[Immediate C example](RADIO_GROUP.md#style-the-indicators-by-state)
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

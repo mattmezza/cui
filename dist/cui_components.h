@@ -502,6 +502,19 @@ cui_component_action_result cui_radio_events(cui_context *, cui_id, const cui_th
                                              bool checked, cui_radio_options,
                                              cui_radio_presentation, cui_radio_styles,
                                              cui_component_boolean_handler);
+/* Optional Draw V2 indicator fills using the Switch phase precedence. The
+ * palette is copied before callbacks. The fill follows the value used to
+ * paint this submission. The mark keeps its own motion. Unset phases and V1 keep the
+ * existing fill policy. Invalid brushes set bits in rejected_phases. */
+bool cui_radio_present_styled_v2(cui_context *, cui_id, const cui_theme *, cui_str, int *,
+                                 int option, cui_radio_options, cui_radio_presentation,
+                                 cui_radio_styles, cui_state_backgrounds,
+                                 unsigned *rejected_phases);
+cui_component_action_result cui_radio_events_v2(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                bool checked, cui_radio_options,
+                                                cui_radio_presentation, cui_radio_styles,
+                                                cui_component_boolean_handler,
+                                                cui_state_backgrounds, unsigned *rejected_phases);
 /* Double controlled Styled facade: include cui_styled_slider_events.h. */
 /* Existing Slider track identity. Root id also includes label/framing; this
  * entry has no separate thumb. Returns0 for owner0 or derived zero. Identity
@@ -946,35 +959,6 @@ cui_input_result cui_base_input_list_query(cui_context *, cui_id, cui_str, cui_e
 #endif
 
 /* SPDX-License-Identifier: MIT */
-#ifndef CUI_BACKGROUND_VALID_INTERNAL_H
-#define CUI_BACKGROUND_VALID_INTERNAL_H
-
-#include <math.h>
-static inline bool cui_background_unit_internal(float x) {
-    return isfinite(x) && x >= 0 && x <= 1;
-}
-static inline bool cui_background_color_valid_internal(cui_background_color c) {
-    return cui_background_unit_internal(c.r) && cui_background_unit_internal(c.g) &&
-           cui_background_unit_internal(c.b) && cui_background_unit_internal(c.a);
-}
-static inline bool cui_background_value_valid_internal(const cui_background *bg) {
-    if (!bg)
-        return false;
-    if (bg->kind == CUI_BACKGROUND_SOLID)
-        return cui_background_color_valid_internal(bg->solid);
-    return bg->kind == CUI_BACKGROUND_LINEAR &&
-           (bg->model == CUI_BACKGROUND_CSS || bg->model == CUI_BACKGROUND_SOURCE_038) &&
-           (bg->space == CUI_BACKGROUND_SRGB || bg->space == CUI_BACKGROUND_OKLAB) &&
-           isfinite(bg->angle_degrees) && bg->angle_degrees >= 0 && bg->angle_degrees <= 360 &&
-           cui_background_color_valid_internal(bg->stops[0].color) &&
-           cui_background_color_valid_internal(bg->stops[1].color) &&
-           cui_background_unit_internal(bg->stops[0].position) &&
-           cui_background_unit_internal(bg->stops[1].position) &&
-           (bg->model != CUI_BACKGROUND_CSS || bg->stops[0].position <= bg->stops[1].position);
-}
-#endif
-
-/* SPDX-License-Identifier: MIT */
 #ifndef CUI_EDIT_CARET_INTERNAL_H
 #define CUI_EDIT_CARET_INTERNAL_H
 
@@ -1167,6 +1151,7 @@ cui_input_event_result cui_input_private_reduce_until(cui_context *, cui_id, con
 #ifndef CUI_RADIO_PAINT_INTERNAL_H
 #define CUI_RADIO_PAINT_INTERNAL_H
 
+
 #include <math.h>
 
 static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const cui_theme *theme,
@@ -1221,7 +1206,7 @@ static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const
 /* Compose the indicator and leave the option root open for text and content. */
 static void cui_radio_begin_option(cui_context *ui, cui_id id, cui_id indicator,
                                    const cui_radio_paint *paint, bool has_content, float opacity,
-                                   float density) {
+                                   float density, const cui_background *fill) {
     cui_begin_box(ui, id, paint->root);
     cui_begin_box(ui, 0, (cui_box){.width = paint->indicator.width});
     if (has_content) {
@@ -1229,6 +1214,8 @@ static void cui_radio_begin_option(cui_context *ui, cui_id id, cui_id indicator,
         cui_end_box(ui);
     }
     cui_begin_box(ui, indicator, paint->indicator);
+    if (fill)
+        (void)cui_set_background(ui, fill);
     if (opacity > 0) {
         cui_color mark = paint->mark;
         mark.a = (uint8_t)(mark.a * opacity);
@@ -1335,6 +1322,103 @@ static inline void cui_spring_step_internal(cui_spring_sample_internal *s, doubl
         s->velocity = 0;
     } else
         s->next_wake_seconds = now + 1. / 60;
+}
+#endif
+
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_STATE_BACKGROUNDS_INTERNAL_H
+#define CUI_STATE_BACKGROUNDS_INTERNAL_H
+/* SPDX-License-Identifier: MIT */
+#ifndef CUI_BACKGROUND_VALID_INTERNAL_H
+#define CUI_BACKGROUND_VALID_INTERNAL_H
+
+#include <math.h>
+static inline bool cui_background_unit_internal(float x) {
+    return isfinite(x) && x >= 0 && x <= 1;
+}
+static inline bool cui_background_color_valid_internal(cui_background_color c) {
+    return cui_background_unit_internal(c.r) && cui_background_unit_internal(c.g) &&
+           cui_background_unit_internal(c.b) && cui_background_unit_internal(c.a);
+}
+static inline bool cui_background_value_valid_internal(const cui_background *bg) {
+    if (!bg)
+        return false;
+    if (bg->kind == CUI_BACKGROUND_SOLID)
+        return cui_background_color_valid_internal(bg->solid);
+    return bg->kind == CUI_BACKGROUND_LINEAR &&
+           (bg->model == CUI_BACKGROUND_CSS || bg->model == CUI_BACKGROUND_SOURCE_038) &&
+           (bg->space == CUI_BACKGROUND_SRGB || bg->space == CUI_BACKGROUND_OKLAB) &&
+           isfinite(bg->angle_degrees) && bg->angle_degrees >= 0 && bg->angle_degrees <= 360 &&
+           cui_background_color_valid_internal(bg->stops[0].color) &&
+           cui_background_color_valid_internal(bg->stops[1].color) &&
+           cui_background_unit_internal(bg->stops[0].position) &&
+           cui_background_unit_internal(bg->stops[1].position) &&
+           (bg->model != CUI_BACKGROUND_CSS || bg->stops[0].position <= bg->stops[1].position);
+}
+#endif
+
+
+
+static inline const cui_background *
+cui_state_background_for_state(const cui_state_background_snapshot *colors, cui_interaction state,
+                               bool selected, bool disabled) {
+    if (!colors)
+        return NULL;
+    if (disabled)
+        return colors->present & (1u << CUI_STATE_BACKGROUND_DISABLED)
+                   ? &colors->values[CUI_STATE_BACKGROUND_DISABLED]
+                   : NULL;
+    if (state.focus_visible && (colors->present & (1u << CUI_STATE_BACKGROUND_FOCUSED)))
+        return &colors->values[CUI_STATE_BACKGROUND_FOCUSED];
+    cui_state_background_phase phase = CUI_STATE_BACKGROUND_NORMAL;
+    if (selected)
+        phase = CUI_STATE_BACKGROUND_SELECTED;
+    else if (state.pressed)
+        phase = CUI_STATE_BACKGROUND_PRESSED;
+    else if (state.hovered)
+        phase = CUI_STATE_BACKGROUND_HOVERED;
+    if (colors->present & (1u << phase))
+        return &colors->values[phase];
+    return colors->present & (1u << CUI_STATE_BACKGROUND_NORMAL)
+               ? &colors->values[CUI_STATE_BACKGROUND_NORMAL]
+               : NULL;
+}
+
+static inline unsigned cui_copy_state_backgrounds(cui_state_background_snapshot *snapshot,
+                                                  cui_state_backgrounds backgrounds) {
+    const cui_background *brushes[] = {
+        [CUI_STATE_BACKGROUND_NORMAL] = backgrounds.normal,
+        [CUI_STATE_BACKGROUND_HOVERED] = backgrounds.hovered,
+        [CUI_STATE_BACKGROUND_PRESSED] = backgrounds.pressed,
+        [CUI_STATE_BACKGROUND_SELECTED] = backgrounds.selected,
+        [CUI_STATE_BACKGROUND_DISABLED] = backgrounds.disabled,
+        [CUI_STATE_BACKGROUND_FOCUSED] = backgrounds.focused,
+    };
+    snapshot->present = 0;
+    unsigned rejected = 0;
+    for (unsigned phase = 0; phase < sizeof brushes / sizeof brushes[0]; ++phase) {
+        const cui_background *brush = brushes[phase];
+        if (!brush)
+            continue;
+        if (!cui_background_value_valid_internal(brush)) {
+            rejected |= 1u << phase;
+            continue;
+        }
+        snapshot->present |= 1u << phase;
+        snapshot->values[phase] = *brush;
+    }
+    return rejected;
+}
+
+static inline const cui_background *
+cui_state_background_for_control(cui_context *ui, cui_id id,
+                                 const cui_state_background_snapshot *backgrounds, bool checked,
+                                 bool disabled, bool hide_focus) {
+    if (!backgrounds || !backgrounds->present)
+        return NULL;
+    cui_interaction state = cui_interaction_state(ui, id);
+    state.focus_visible &= !hide_focus;
+    return cui_state_background_for_state(backgrounds, state, checked, disabled);
 }
 #endif
 
@@ -1876,31 +1960,6 @@ cui_button_focus_decoration(cui_button_style_paint *paint, const cui_theme *them
         cui_button_default_paint(*box, theme, normal, (cui_interaction){0}, NULL).foreground;
     color.a = (uint8_t)(color.a * .6f);
     return (cui_button_focus_band){.width = 1, .offset = -1 - 2 * density, .color = color};
-}
-
-static const cui_background *
-cui_state_background_for_state(const cui_button_background_snapshot *colors, cui_interaction state,
-                               bool selected, bool disabled) {
-    if (!colors)
-        return NULL;
-    if (disabled)
-        return colors->present & (1u << CUI_STATE_BACKGROUND_DISABLED)
-                   ? &colors->values[CUI_STATE_BACKGROUND_DISABLED]
-                   : NULL;
-    if (state.focus_visible && (colors->present & (1u << CUI_STATE_BACKGROUND_FOCUSED)))
-        return &colors->values[CUI_STATE_BACKGROUND_FOCUSED];
-    cui_state_background_phase phase = CUI_STATE_BACKGROUND_NORMAL;
-    if (selected)
-        phase = CUI_STATE_BACKGROUND_SELECTED;
-    else if (state.pressed)
-        phase = CUI_STATE_BACKGROUND_PRESSED;
-    else if (state.hovered)
-        phase = CUI_STATE_BACKGROUND_HOVERED;
-    if (colors->present & (1u << phase))
-        return &colors->values[phase];
-    return colors->present & (1u << CUI_STATE_BACKGROUND_NORMAL)
-               ? &colors->values[CUI_STATE_BACKGROUND_NORMAL]
-               : NULL;
 }
 
 static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
@@ -2482,31 +2541,6 @@ void cui_button_surface_paint_only(cui_context *ui, cui_id id, const cui_theme *
     cui_button_surface_focus_paint_only(ui, id, theme, name, options, styles,
                                         CUI_BUTTON_FOCUS_LEGACY, status);
 }
-static unsigned cui_copy_state_backgrounds(cui_button_background_snapshot *snapshot,
-                                           cui_state_backgrounds backgrounds) {
-    const cui_background *brushes[] = {
-        [CUI_STATE_BACKGROUND_NORMAL] = backgrounds.normal,
-        [CUI_STATE_BACKGROUND_HOVERED] = backgrounds.hovered,
-        [CUI_STATE_BACKGROUND_PRESSED] = backgrounds.pressed,
-        [CUI_STATE_BACKGROUND_SELECTED] = backgrounds.selected,
-        [CUI_STATE_BACKGROUND_DISABLED] = backgrounds.disabled,
-        [CUI_STATE_BACKGROUND_FOCUSED] = backgrounds.focused,
-    };
-    snapshot->present = 0;
-    unsigned rejected = 0;
-    for (unsigned phase = 0; phase < sizeof brushes / sizeof brushes[0]; ++phase) {
-        const cui_background *brush = brushes[phase];
-        if (!brush)
-            continue;
-        if (!cui_background_value_valid_internal(brush)) {
-            rejected |= 1u << phase;
-            continue;
-        }
-        snapshot->present |= 1u << phase;
-        snapshot->values[phase] = *brush;
-    }
-    return rejected;
-}
 static void cui_button_copy_backgrounds(cui_button_background_snapshot *snapshot,
                                         cui_button_backgrounds backgrounds,
                                         cui_button_surface_status *status) {
@@ -2941,12 +2975,8 @@ static bool cui_components_checkbox_render(cui_context *ui, cui_id id, const cui
         mixed = fminf(1, fmaxf(0, state->mixed.progress));
     }
     bool selected = *value != CUI_CHECK_UNCHECKED;
-    const cui_background *brush = NULL;
-    if (backgrounds) {
-        cui_interaction visual = cui_interaction_state(ui, id);
-        visual.focus_visible &= !options.hide_focus_ring;
-        brush = cui_state_background_for_state(backgrounds, visual, selected, options.disabled);
-    }
+    const cui_background *brush = cui_state_background_for_control(
+        ui, id, backgrounds, selected, options.disabled, options.hide_focus_ring);
     cui_color border = options.invalid ? t->danger : selected ? t->primary : t->input;
     cui_color background = selected ? t->primary : t->input_background;
     cui_color foreground = t->on_primary;
@@ -3561,7 +3591,8 @@ static void cui_components_radio_paint(cui_context *ui, cui_id id, const cui_the
                                        bool selected, cui_radio_options options,
                                        cui_radio_presentation presentation,
                                        const cui_radio_styles *styles,
-                                       const cui_design_metrics *design, bool active_submission) {
+                                       const cui_design_metrics *design, bool active_submission,
+                                       const cui_state_background_snapshot *backgrounds) {
     float density = t->font_size / 16;
     float size = (options.size == CUI_CONTROL_XSMALL  ? 12
                   : options.size == CUI_CONTROL_SMALL ? 14
@@ -3594,11 +3625,13 @@ static void cui_components_radio_paint(cui_context *ui, cui_id id, const cui_the
             cui_invalidate(ui);
         opacity = fminf(1, fmaxf(0, motion->mark.progress));
     }
+    const cui_background *fill = cui_state_background_for_control(
+        ui, id, backgrounds, selected, options.disabled, options.hide_focus_ring);
     cui_radio_paint paint = cui_radio_resolve_paint(
         ui, id, t, size, font, density, selected, options.disabled, options.invalid,
         options.hide_focus_ring, motion != NULL, opacity, styles);
     cui_radio_begin_option(ui, id, presentation.parts.indicator, &paint,
-                           name.length || options.content, opacity, density);
+                           name.length || options.content, opacity, density, fill);
     if (name.length || options.content) {
         cui_begin_box(ui, 0, (cui_box){.gap = 4 * density});
         if (name.length)
@@ -3615,7 +3648,8 @@ static bool cui_components_radio_render(cui_context *ui, cui_id id, const cui_th
                                         cui_str name, int *value, int option,
                                         cui_radio_options options,
                                         cui_radio_presentation presentation,
-                                        const cui_radio_styles *styles) {
+                                        const cui_radio_styles *styles,
+                                        const cui_state_background_snapshot *backgrounds) {
     cui_design_metrics design;
     if (!ui || !t || !value || !cui_components_design(t, options.design_size, &design))
         return false;
@@ -3627,13 +3661,13 @@ static bool cui_components_radio_render(cui_context *ui, cui_id id, const cui_th
     if (presentation.custom_tab_index)
         cui_set_tab_index(ui, id, presentation.tab_index);
     cui_components_radio_paint(ui, id, t, name, *value == option, options, presentation, styles,
-                               &design, true);
+                               &design, true, backgrounds);
     return changed;
 }
 bool cui_radio_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, int *value,
                   int option, cui_radio_options options) {
     return cui_components_radio_render(ui, id, t, name, value, option, options,
-                                       (cui_radio_presentation){0}, NULL);
+                                       (cui_radio_presentation){0}, NULL, NULL);
 }
 bool cui_radio_ex_with_parts(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                              int *value, int option, cui_radio_options options,
@@ -3641,7 +3675,7 @@ bool cui_radio_ex_with_parts(cui_context *ui, cui_id id, const cui_theme *t, cui
     if (!cui_components_indicator_parts_valid(ui, id, parts))
         return false;
     return cui_components_radio_render(ui, id, t, name, value, option, options,
-                                       (cui_radio_presentation){.parts = parts}, NULL);
+                                       (cui_radio_presentation){.parts = parts}, NULL, NULL);
 }
 bool cui_radio_present(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, int *value,
                        int option, cui_radio_options options, cui_radio_presentation presentation) {
@@ -3657,9 +3691,12 @@ static bool cui_components_radio_tooltip_valid(cui_context *ui, cui_id id,
                                                 .id = id});
     return false;
 }
-bool cui_radio_present_styled(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
-                              int *value, int option, cui_radio_options options,
-                              cui_radio_presentation presentation, cui_radio_styles styles) {
+static bool cui_components_radio_present_styled(cui_context *ui, cui_id id, const cui_theme *t,
+                                                cui_str name, int *value, int option,
+                                                cui_radio_options options,
+                                                cui_radio_presentation presentation,
+                                                cui_radio_styles styles,
+                                                const cui_state_background_snapshot *backgrounds) {
     if (presentation.parts.indicator &&
         !cui_components_indicator_parts_valid(ui, id, presentation.parts))
         return false;
@@ -3668,13 +3705,33 @@ bool cui_radio_present_styled(cui_context *ui, cui_id id, const cui_theme *t, cu
     if (!cui_components_radio_tooltip_valid(ui, id, presentation))
         return false;
     return cui_components_radio_render(ui, id, t, name, value, option, options, presentation,
-                                       &styles);
+                                       &styles, backgrounds);
 }
-cui_component_action_result cui_radio_events(cui_context *ui, cui_id id, const cui_theme *theme,
-                                             cui_str label, bool checked, cui_radio_options options,
-                                             cui_radio_presentation presentation,
-                                             cui_radio_styles styles,
-                                             cui_component_boolean_handler handler) {
+
+bool cui_radio_present_styled(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                              int *value, int option, cui_radio_options options,
+                              cui_radio_presentation presentation, cui_radio_styles styles) {
+    return cui_components_radio_present_styled(ui, id, theme, name, value, option, options,
+                                               presentation, styles, NULL);
+}
+
+bool cui_radio_present_styled_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                                 int *value, int option, cui_radio_options options,
+                                 cui_radio_presentation presentation, cui_radio_styles styles,
+                                 cui_state_backgrounds backgrounds, unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    bool enabled = cui_frame_backgrounds_enabled(ui);
+    unsigned rejected = enabled ? cui_copy_state_backgrounds(&snapshot, backgrounds) : 0;
+    if (rejected_phases)
+        *rejected_phases = rejected;
+    return cui_components_radio_present_styled(ui, id, theme, name, value, option, options,
+                                               presentation, styles, enabled ? &snapshot : NULL);
+}
+
+static cui_component_action_result cui_components_radio_events(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_str label, bool checked,
+    cui_radio_options options, cui_radio_presentation presentation, cui_radio_styles styles,
+    cui_component_boolean_handler handler, const cui_state_background_snapshot *backgrounds) {
     cui_component_action_result result = {0};
     cui_design_metrics design;
     if (!ui || !id || !theme || (label.length && !label.data) ||
@@ -3698,9 +3755,33 @@ cui_component_action_result cui_radio_events(cui_context *ui, cui_id id, const c
         .invalid = options.invalid};
     result = cui_base_radio_events(ui, id, name, checked, events, handler);
     cui_components_radio_paint(ui, id, theme, label, checked, options, presentation, &styles,
-                               &design, result.submitted);
+                               &design, result.submitted, backgrounds);
     return result;
 }
+
+cui_component_action_result cui_radio_events(cui_context *ui, cui_id id, const cui_theme *theme,
+                                             cui_str label, bool checked, cui_radio_options options,
+                                             cui_radio_presentation presentation,
+                                             cui_radio_styles styles,
+                                             cui_component_boolean_handler handler) {
+    return cui_components_radio_events(ui, id, theme, label, checked, options, presentation, styles,
+                                       handler, NULL);
+}
+
+cui_component_action_result
+cui_radio_events_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str label, bool checked,
+                    cui_radio_options options, cui_radio_presentation presentation,
+                    cui_radio_styles styles, cui_component_boolean_handler handler,
+                    cui_state_backgrounds backgrounds, unsigned *rejected_phases) {
+    cui_state_background_snapshot snapshot;
+    bool enabled = cui_frame_backgrounds_enabled(ui);
+    unsigned rejected = enabled ? cui_copy_state_backgrounds(&snapshot, backgrounds) : 0;
+    if (rejected_phases)
+        *rejected_phases = rejected;
+    return cui_components_radio_events(ui, id, theme, label, checked, options, presentation, styles,
+                                       handler, enabled ? &snapshot : NULL);
+}
+
 bool cui_radio_with_parts(cui_context *ui, cui_id id, const cui_theme *t, cui_str name, int *value,
                           int option, bool disabled, cui_selection_indicator_parts parts) {
     return cui_radio_ex_with_parts(ui, id, t, name, value, option,

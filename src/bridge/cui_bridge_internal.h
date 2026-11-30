@@ -42,6 +42,7 @@ typedef struct bridge_part_shadows bridge_part_shadows;
 typedef struct bridge_radio_paints bridge_radio_paints;
 typedef struct bridge_button_paints bridge_button_paints;
 typedef struct bridge_button_group_draw_v2 bridge_button_group_draw_v2;
+typedef struct bridge_radio_group_draw_v2 bridge_radio_group_draw_v2;
 typedef struct bridge_dock_owned bridge_dock_owned;
 typedef struct bridge_settings_owned bridge_settings_owned;
 typedef struct bridge_data_table_owned bridge_data_table_owned;
@@ -115,8 +116,8 @@ typedef struct {
     bridge_part_shadows *part_shadows;
     bridge_radio_paints *radio_paints;
     bridge_button_paints *button_paints;
-    /* One palette for a Button/group or Checkbox, two for a Switch. */
-    cui_button_background_snapshot *state_backgrounds;
+    /* One palette per target, two for a Switch's track and thumb. */
+    cui_state_background_snapshot *state_backgrounds;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
     bridge_disclosure_headings *disclosure_headings;
@@ -371,6 +372,7 @@ struct cui_bridge_app {
     cui_bridge_status (*native_draw_v2_options)(cui_bridge_app *, cui_frame_v2_options *);
     cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
     bridge_button_group_draw_v2 *button_group_draw_v2;
+    bridge_radio_group_draw_v2 *radio_group_draw_v2;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

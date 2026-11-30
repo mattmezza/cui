@@ -8,6 +8,9 @@
   DataTable Switches.
 - Immediate and retained C can set Draw V2 state fills on the Checkbox
   indicator. The WASM gallery shows gradients on checked and mixed values.
+- Radio and RadioGroup support Draw V2 indicator fills in immediate and retained
+  C. A retained group can share a palette with per-option overrides. The WASM
+  gallery demonstrates grouped and controlled standalone Radio.
 
 ## 0.1.0-alpha.21
 

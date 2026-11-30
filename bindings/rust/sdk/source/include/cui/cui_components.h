@@ -501,6 +501,19 @@ cui_component_action_result cui_radio_events(cui_context *, cui_id, const cui_th
                                              bool checked, cui_radio_options,
                                              cui_radio_presentation, cui_radio_styles,
                                              cui_component_boolean_handler);
+/* Optional Draw V2 indicator fills using the Switch phase precedence. The
+ * palette is copied before callbacks. The fill follows the value used to
+ * paint this submission. The mark keeps its own motion. Unset phases and V1 keep the
+ * existing fill policy. Invalid brushes set bits in rejected_phases. */
+bool cui_radio_present_styled_v2(cui_context *, cui_id, const cui_theme *, cui_str, int *,
+                                 int option, cui_radio_options, cui_radio_presentation,
+                                 cui_radio_styles, cui_state_backgrounds,
+                                 unsigned *rejected_phases);
+cui_component_action_result cui_radio_events_v2(cui_context *, cui_id, const cui_theme *, cui_str,
+                                                bool checked, cui_radio_options,
+                                                cui_radio_presentation, cui_radio_styles,
+                                                cui_component_boolean_handler,
+                                                cui_state_backgrounds, unsigned *rejected_phases);
 /* Double controlled Styled facade: include cui_styled_slider_events.h. */
 /* Existing Slider track identity. Root id also includes label/framing; this
  * entry has no separate thumb. Returns0 for owner0 or derived zero. Identity

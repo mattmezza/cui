@@ -475,6 +475,12 @@ Checkbox uses the same state phases on its indicator. Use
 `cui_bridge_checkbox_set_background_v1` in retained C. In immediate C
 the selected fill covers checked and mixed marks. Retained C stores a
 Boolean. See `docs/CONTROLS.md#checkbox-indicator-fills`.
+Use `cui_radio_present_styled_v2`, `cui_radio_events_v2` or
+`cui_radio_group_present_styled_v2` for Draw V2 Radio indicator fills. The group
+takes a palette per item and a reusable caller-owned workspace. Retained C
+copies a shared phase with `cui_bridge_radio_group_set_background_v1` and an
+option phase with `cui_bridge_radio_set_background_v1`. Foreign builders omit
+these setters. See `docs/RADIO_GROUP.md#style-the-indicators-by-state`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

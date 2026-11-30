@@ -551,6 +551,65 @@ bool notification_switch(cui_context *ui, const cui_theme *theme, bool *enabled)
                                  .thumb = {.selected = &thumb}}, NULL);
 }`;
 }
+export function radioGradientUsage(size, legacySize, disabled, standalone, accept) {
+ const design=sizes[size]??sizes[3];
+ const sizing=`.design_size = ${design}, .size = (cui_control_size)${legacySize},
+                              .disabled = ${disabled}`;
+ const gradient=`static bool gradient(cui_background *out, cui_color start, cui_color end) {
+    return cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+        (cui_background_stop){cui_background_color_from_srgba8(start), 0},
+        (cui_background_stop){cui_background_color_from_srgba8(end), 1}, out);
+}
+`;
+ const standard=`gradient(&standard, (cui_color){55, 48, 163, 255}, (cui_color){14, 116, 144, 255})`;
+ if(standalone) {
+  const acceptHandler=accept?`static void select_radio(void *user, const cui_component_boolean_request *request) {
+    *(bool *)user = request->requested;
+}
+`:'';
+  const handler=accept?'select_radio, checked':'0';
+  return `#include <cui/cui_components.h>
+
+${gradient}${acceptHandler}
+/* Submit in a Draw V2 frame with backgrounds enabled. */
+void delivery_option(cui_context *ui, const cui_theme *theme, bool *checked) {
+    cui_background standard;
+    if (!${standard})
+        return;
+    bool before = *checked;
+    cui_radio_events_v2(ui, cui_id_from(ui, "standard"), theme, cui_string("Standalone choice"),
+        before, (cui_radio_options){${sizing}},
+        (cui_radio_presentation){0}, (cui_radio_styles){0},
+        (cui_component_boolean_handler){${handler}},
+        (cui_state_backgrounds){.selected = &standard}, NULL);
+    if (before != *checked)
+        cui_invalidate(ui);
+}`;
+ }
+ return `#include <cui/cui_radio_group.h>
+
+${gradient}
+/* Keep selected, state and a reusable workspace with your view. */
+void delivery_options(cui_context *ui, const cui_theme *theme, cui_id *selected,
+                      cui_radio_group_state *state, cui_radio_group_background_workspace *workspace) {
+    cui_background standard, priority;
+    if (!${standard} ||
+        !gradient(&priority, (cui_color){157, 32, 93, 255}, (cui_color){213, 92, 39, 255}))
+        return;
+    const cui_radio_group_item items[] = {
+        {cui_id_from(ui, "standard"), cui_string("Standard"), false},
+        {cui_id_from(ui, "priority"), cui_string("Priority"), false},
+        {cui_id_from(ui, "unavailable"), cui_string("Express unavailable"), true}};
+    const cui_state_backgrounds fills[] = {
+        {.selected = &standard}, {.selected = &priority}, {0}};
+    if (!*selected)
+        *selected = items[0].id;
+    cui_radio_group_present_styled_v2(ui, cui_id_from(ui, "delivery"), theme, items, 3, selected,
+        state, (cui_radio_group_options){.vertical = true, ${sizing}},
+        (cui_radio_group_presentation){0}, NULL, 0, (cui_radio_group_styles){0},
+        (cui_selection_handler){0}, (cui_radio_group_backgrounds){fills, 3, workspace});
+}`;
+}
 export function buttonGradientUsage(mode, size, disabled, focusMode) {
  const focus=buttonFocusModes[focusMode]??buttonFocusModes[0];
  const design=sizes[size]??sizes[3];

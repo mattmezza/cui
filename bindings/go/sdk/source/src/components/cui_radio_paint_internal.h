@@ -2,6 +2,7 @@
 #ifndef CUI_RADIO_PAINT_INTERNAL_H
 #define CUI_RADIO_PAINT_INTERNAL_H
 #include "cui/cui_components.h"
+#include "cui/cui_draw_v2.h"
 #include <math.h>
 
 static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const cui_theme *theme,
@@ -56,7 +57,7 @@ static cui_radio_paint cui_radio_resolve_paint(cui_context *ui, cui_id id, const
 /* Compose the indicator and leave the option root open for text and content. */
 static void cui_radio_begin_option(cui_context *ui, cui_id id, cui_id indicator,
                                    const cui_radio_paint *paint, bool has_content, float opacity,
-                                   float density) {
+                                   float density, const cui_background *fill) {
     cui_begin_box(ui, id, paint->root);
     cui_begin_box(ui, 0, (cui_box){.width = paint->indicator.width});
     if (has_content) {
@@ -64,6 +65,8 @@ static void cui_radio_begin_option(cui_context *ui, cui_id id, cui_id indicator,
         cui_end_box(ui);
     }
     cui_begin_box(ui, indicator, paint->indicator);
+    if (fill)
+        (void)cui_set_background(ui, fill);
     if (opacity > 0) {
         cui_color mark = paint->mark;
         mark.a = (uint8_t)(mark.a * opacity);

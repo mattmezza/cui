@@ -572,6 +572,18 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app
                                                                   cui_bridge_node settings,
                                                                   cui_bridge_node field,
                                                                   cui_bridge_rect *out_bounds);
+/* Create one owned description on a direct Settings field. Pass ROW, COLUMN,
+ * LABEL, BADGE, AVATAR, KBD, TAG, ICON, IMAGE or TEXT_VIEW. Layout roots accept
+ * ordinary passive children. A TextView root fits the row, without selection,
+ * resource loading or link actions. Set its copied document with set_text.
+ * The rich row stacks its field below the description. Plain detail supplies
+ * search and fallback. The description does not count as a Select option.
+ * May be created, edited or removed on the owner thread between steps.
+ * Removing its field or Settings owner invalidates all description handles.
+ * No field value, default or Change record is affected. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_description_create_v1(
+    cui_bridge_app *, cui_bridge_node field, cui_bridge_kind kind, const char *key_utf8,
+    cui_bridge_node *out_description);
 /* Allow ordinary Item create, rename and remove after the first Dock step.
  * New panels append to the reported active panel's group. Removing the
  * reported active panel chooses the group's survivor or the first surviving

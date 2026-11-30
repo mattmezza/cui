@@ -110,6 +110,9 @@ static void run(void) {
     cui_bridge_node invalid;
     assert(cui_bridge_node_create(app, light, CUI_BRIDGE_LABEL, "Unexpected", &invalid) ==
            CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node accessory;
+    assert(cui_bridge_settings_description_create_v1(
+               app, scheme, CUI_BRIDGE_LABEL, "Choice capacity note", &accessory) == CUI_BRIDGE_OK);
     for (unsigned i = 3; i < 64; i++) {
         char label[25];
         snprintf(label, sizeof label, "Temporary scheme %u", i);
@@ -117,6 +120,7 @@ static void run(void) {
     }
     assert(cui_bridge_node_create(app, scheme, CUI_BRIDGE_ITEM, "Too many", &invalid) ==
            CUI_BRIDGE_CAPACITY);
+    assert(cui_bridge_node_remove(app, accessory) == CUI_BRIDGE_OK);
     while (bridge_node(app, scheme)->last_child != high_contrast.slot) {
         uint32_t slot = bridge_node(app, scheme)->last_child;
         cui_bridge_node extra = {slot, app->nodes[slot].generation};
@@ -239,7 +243,149 @@ static void grow_settings(void) {
     cui_bridge_destroy(app);
 }
 
+static const cui_semantic *description_semantic(cui_bridge_app *app, cui_id id) {
+    size_t count;
+    const cui_semantic *nodes = cui_semantics(app->ui, &count);
+    const cui_semantic *result = NULL;
+    for (size_t i = 0; i < count; i++) {
+        assert(nodes[i].role != CUI_ROLE_LINK);
+        if (nodes[i].id == id)
+            result = &nodes[i];
+    }
+    return result;
+}
+
+static void rich_settings_description(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .backend = CUI_BRIDGE_BACKEND_NONE,
+                                       .width = 900,
+                                       .height = 650,
+                                       .max_nodes = 12,
+                                       .max_events = 8};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Appearance");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Interface");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_SELECT, "Color scheme");
+    cui_bridge_node light = add(app, field, CUI_BRIDGE_ITEM, "Light");
+    cui_bridge_node dark = add(app, field, CUI_BRIDGE_ITEM, "Dark");
+    assert(cui_bridge_set_visual_size(app, settings, -1, 550) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, field, "Search fallback") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, field, light) == CUI_BRIDGE_OK);
+
+    cui_bridge_node document, invalid = root;
+    assert(cui_bridge_settings_description_create_v1(app, page, CUI_BRIDGE_LABEL, "Bad host",
+                                                     &invalid) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_description_create_v1(app, field, CUI_BRIDGE_BUTTON, "Bad action",
+                                                     &invalid) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(same(invalid, root));
+    assert(cui_bridge_settings_description_create_v1(
+               app, field, CUI_BRIDGE_TEXT_VIEW, "Scheme description", &document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_description_create_v1(app, field, CUI_BRIDGE_COLUMN, "Duplicate",
+                                                     &invalid) == CUI_BRIDGE_INVALID_STATE);
+    char source[] =
+        "Choose a **comfortable** appearance for the editor, terminal and conversation views. "
+        "See the [preview](https://example.invalid) before applying the new scheme to each "
+        "project.";
+    assert(cui_bridge_set_text(app, document, source) == CUI_BRIDGE_OK);
+    source[0] = 'X';
+    step(app);
+    step(app);
+    cui_id doc_id = bridge_node(app, document)->id;
+    cui_text_view_state *state = &bridge_node(app, document)->text_view->state;
+    const cui_semantic *semantic = description_semantic(app, doc_id);
+    assert(semantic && semantic->role == CUI_ROLE_GROUP && semantic->name.data[0] == 'C');
+    assert(semantic->details.readonly && !semantic->details.focusable && !semantic->disabled);
+    assert(!cui_accessibility_action_supported(app->ui, doc_id, CUI_ACCESSIBILITY_ACTIVATE));
+    bool bold = false;
+    for (size_t i = 0; i < state->span_count; i++) {
+        const cui_text_view_span *span = &state->workspace.spans[i];
+        bold |= (span->flags & CUI_TEXT_VIEW_BOLD) != 0;
+        assert(span->link.begin == span->link.end);
+    }
+    assert(bold);
+
+    cui_bridge_rect wide = bounds(app, document);
+    app->width = 356;
+    step(app);
+    step(app);
+    cui_bridge_rect narrow = bounds(app, document), trigger;
+    assert(wide.width > narrow.width && wide.height < narrow.height);
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &trigger) == CUI_BRIDGE_OK);
+    assert(trigger.y >= narrow.y + narrow.height);
+    app->width = 900;
+    step(app);
+    step(app);
+
+    assert(cui_bridge_settings_set_query(app, settings, "comfortable") == CUI_BRIDGE_OK);
+    step(app);
+    assert(!description_semantic(app, doc_id));
+    assert(cui_bridge_settings_set_query(app, settings, "fallback") == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, doc_id));
+    assert(cui_bridge_settings_set_query(app, settings, "") == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_set_text(app, document, "Apply the scheme to this workspace.") ==
+           CUI_BRIDGE_OK);
+    step(app);
+    semantic = description_semantic(app, doc_id);
+    const char replacement[] = "Apply the scheme to this workspace.";
+    assert(semantic && semantic->name.length >= sizeof replacement - 1);
+    assert(!memcmp(semantic->name.data, replacement, sizeof replacement - 1));
+    char oversized[1025 * 3 + 1];
+    for (size_t i = 0; i < sizeof oversized - 1; i += 3)
+        memcpy(oversized + i, "q\n\n", 3);
+    oversized[sizeof oversized - 1] = '\0';
+    assert(cui_bridge_set_text(app, document, oversized) == CUI_BRIDGE_CAPACITY);
+    step(app);
+    semantic = description_semantic(app, doc_id);
+    assert(semantic && semantic->name.length >= sizeof replacement - 1);
+    assert(!memcmp(semantic->name.data, replacement, sizeof replacement - 1));
+    click(app, bounds(app, document));
+    empty(app);
+    expect_current(app, field, light);
+
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, doc_id));
+    assert(cui_bridge_settings_field_bounds(app, settings, field, &trigger) == CUI_BRIDGE_OK);
+    click(app, trigger);
+    assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
+    assert(cui_bridge_set_disabled(app, field, 0) == CUI_BRIDGE_OK);
+    step(app);
+    show(app, settings, field);
+    key(app, CUI_BRIDGE_KEY_END);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    event(app, field, dark, true);
+
+    assert(cui_bridge_node_remove(app, document) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, document, &narrow) == CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(!description_semantic(app, doc_id));
+    cui_bridge_node column;
+    assert(cui_bridge_settings_description_create_v1(app, field, CUI_BRIDGE_COLUMN, "Scheme note",
+                                                     &column) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, column, CUI_BRIDGE_BUTTON, "Not passive", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node label = add(app, column, CUI_BRIDGE_LABEL, "Scheme note text");
+    assert(cui_bridge_set_text(app, label, "All files use this theme.") == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, label).height > 0);
+    assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);
+    event(app, field, light, false);
+    expect_current(app, field, light);
+    empty(app);
+    assert(cui_bridge_node_remove(app, settings) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, label, &narrow) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_node_bounds(app, column, &narrow) == CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     run();
     grow_settings();
+    rich_settings_description();
 }

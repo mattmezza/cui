@@ -1341,6 +1341,9 @@ For a retained C Settings dropdown, add a Select field with leaf Item options.
 Set the default with `cui_bridge_set_selected` before the first frame. Reset
 restores that handle. Enable typed SELECTION polling for the field.
 See `docs/SETTINGS.md#add-a-dropdown-to-retained-settings`.
+Use `cui_bridge_settings_description_create_v1` for a fitted Markdown TextView
+or passive retained content beside a field. Set plain detail for search
+and fallback. See `docs/SETTINGS.md#add-a-rich-description-in-retained-c`.
 For an immediate C Settings item, `cui_settings_with_content` can mount a TextView
 description before its built-in field. Supply plain description text for search
 and fallback. See `docs/SETTINGS.md#compose-an-item-description`.

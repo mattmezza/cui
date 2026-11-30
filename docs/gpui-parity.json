@@ -9125,7 +9125,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, retained rich descriptions, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, interactive retained description content, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9198,6 +9198,16 @@
           "name": "complete documented source behavior and visual parity",
           "status": "not_started",
           "evidence": []
+        },
+        {
+          "name": "retained rich item descriptions beside standard fields",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#add-a-rich-description-in-retained-c"
+          ],
+          "scope": "Retained C owns a passive description slot per field. Fitted TextView wraps Markdown without a nested scroll region. Ordinary layout and visual nodes can compose a description. Live edits, filtering and removal keep typed field events, selection capacity and reset defaults independent. Browser and language wrappers for this retained route remain open."
         },
         {
           "name": "source field sizes, checked Menu dropdown and reset tooltip",

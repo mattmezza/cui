@@ -236,6 +236,8 @@ typedef struct {
     bridge_questionnaire_owned *questionnaire;
     bridge_dock_owned *dock;
     bridge_settings_owned *settings;
+    uint32_t settings_description;
+    bool settings_description_content;
     cui_bridge_app *owner;
     uint32_t own_slot;
     float pagination_custom_size;

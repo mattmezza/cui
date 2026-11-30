@@ -97,8 +97,39 @@ the current page's content. Full custom items keep their own layout. Search
 matches the plain description and keywords. Use those fields to make
 information from a rich description searchable. The callback and its
 userdata are borrowed during submission. Keep widgets' state and text alive
-as required by the widget and renderer. Retained Settings uses its existing
-description support.
+as required by the widget and renderer.
+
+## Add a rich description in retained C
+
+Use `cui_bridge_settings_description_create_v1` on a direct Settings field.
+The slot takes a fitting TextView or a passive node. The [editor preferences
+example](../bindings/bridge/examples/settings_choices.c) uses a Markdown
+description above the Indentation dropdown.
+
+```c
+cui_bridge_node description;
+check(cui_bridge_set_detail_text(app, field, "Choose spaces or tabs for new files."));
+check(cui_bridge_settings_description_create_v1(
+    app, field, CUI_BRIDGE_TEXT_VIEW, "Indentation guide", &description));
+check(cui_bridge_set_text(app, description,
+    "Choose **spaces** or `tabs` for new files."));
+```
+
+CUI copies the text. The TextView uses Markdown by default and wraps to the
+current row width. It presents static accessible text, with Markdown link
+labels displayed as plain text. It has no nested scrollbar, selection or
+resource callbacks. For composed content, create a Row or Column in the slot
+and add ordinary Label, Badge, Avatar, Kbd, Tag, Icon, Image or nested layout
+nodes. TextView is supported as the slot root.
+
+A rich row stacks its title, description and field. The field's plain detail
+still supplies search text and the fallback for an empty TextView or a removed
+description. Edit the content or use `cui_bridge_node_remove` on the slot
+between steps, including after Settings has captured its initial defaults.
+The standard field's value, reset behavior and events work as before.
+Removing the Settings owner also removes its description nodes. The Python,
+JavaScript, TypeScript, Go and Rust builders currently expose the plain
+description path.
 
 ## Checked Menu dropdown composition
 
@@ -161,4 +192,4 @@ headlessly. To open a window manually with an SDL-enabled build, pass
 
 Oversized non-scrollable menus still use the bounded existing Menu window rather than the upstream unconstrained-height layout. Set `theme.scrollbar` to show a shared scrollbar in an overflowing checked Menu. Tooltip overlay styling and slide/shared-tooltip grace motion remain those of the current Tooltip module. Numeric/string external settings are caller-controlled values/editors rather than retained getter/setter closures. String reset is one atomic range edit; undo restores both the original text and its pre-reset selection.
 
-This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, translated default labels and custom Icon objects are represented by callbacks or explicit strings. Retained rich descriptions remain open. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.
+This implementation renders every matching group rather than the upstream virtualized List. Extremely large pages should be bounded by application and core capacities. Sibling-dependent grow widths and group jumps depend on measured geometry and can require another frame; filtering resets page scrolling. Arbitrary style refinements, translated default labels and custom Icon objects are represented by callbacks or explicit strings. Interactive retained description content remains open. Named/path icons use the theme provider. These limitations remain explicit; this module does not establish complete upstream parity.

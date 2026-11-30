@@ -85,6 +85,13 @@ int main(int argc, char **argv) {
     cui_bridge_node page = add(p.app, settings, CUI_BRIDGE_ITEM, "Editor");
     cui_bridge_node group = add(p.app, page, CUI_BRIDGE_ITEM, "Formatting");
     p.field = add(p.app, group, CUI_BRIDGE_SELECT, "Indentation");
+    check(cui_bridge_set_detail_text(p.app, p.field, "Choose spaces or tabs for new files."));
+    cui_bridge_node description;
+    check(cui_bridge_settings_description_create_v1(p.app, p.field, CUI_BRIDGE_TEXT_VIEW,
+                                                    "Indentation guide", &description));
+    check(cui_bridge_set_text(p.app, description,
+                              "Choose **spaces** or `tabs` for new files. Existing files "
+                              "keep their indentation."));
     cui_bridge_node two = add(p.app, p.field, CUI_BRIDGE_ITEM, "Two spaces");
     cui_bridge_node four = add(p.app, p.field, CUI_BRIDGE_ITEM, "Four spaces");
     cui_bridge_node tabs = add(p.app, p.field, CUI_BRIDGE_ITEM, "Tabs");

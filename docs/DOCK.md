@@ -164,9 +164,10 @@ C. The direct Styled C menu, operation policy and restore APIs are documented
 above and in [Dock model](DOCK_MODEL.md).
 
 Build and run the [workspace example](../bindings/bridge/examples/dock_workspace.c)
-from the repository root. The default run refreshes the Overview from its
-toolbar, opens two reports, tests cancelling and confirming close, then
-restores its split layout in a fresh app. Pass
+from the repository root. The default run checks the first-frame workspace
+alongside its Sidebar, refreshes the Overview from its toolbar, opens two
+reports, tests cancelling and confirming close, then restores its split
+layout in a fresh app. Pass
 `--native /path/to/a/font.ttf` to launch it manually with a native-enabled build.
 
 ```sh
@@ -174,6 +175,34 @@ cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
 cmake --build build --target bridge_dock_workspace_example
 ./build/bridge_dock_workspace_example
 ```
+
+## Fill the available space in a retained workspace
+
+Set `-1` on the Dock axes that should fill their container. For a workspace
+with a Sidebar, put both nodes in the root Row and give the Row a gap.
+
+```c
+cui_bridge_status status = cui_bridge_set_gap(app, root, 12);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, sidebar, 176, 408);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_set_visual_size(app, dock, -1, -1);
+```
+
+The root Row reserves the sidebar width and gap before rendering the Dock.
+Closing the Sidebar to its compact rail immediately returns the difference
+to the Dock. A lone Dock or a root Row or Column with Sidebars and fixed
+Docks resolves its allocation from the current logical viewport on every
+step. A positive dimension keeps that axis fixed. Zero keeps the legacy
+default of the corresponding window dimension minus 32 logical pixels.
+
+Give a nested or intrinsically sized layout a bounded container. If its
+Dock allocation depends on measured children, the first step clips the
+Dock to its allocated box and schedules a follow-up to settle the splits.
+The same rule applies if that measured allocation changes during resize.
+A zero allocation parks the Dock until space returns. Sizing preserves
+panel IDs, selection and split ratios and produces no interaction event.
+The current foreign wrappers retain their documented sizing contracts.
 
 ## Add actions to a retained panel toolbar
 

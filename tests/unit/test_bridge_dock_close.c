@@ -302,9 +302,121 @@ static void test_panel_toolbar(void) {
     cui_bridge_destroy(app);
 }
 
+static workspace mount_fill(cui_bridge_kind root_kind) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 640,
+                                        .height = 480};
+    workspace w = {.app = cui_bridge_create(&options, NULL)};
+    assert(w.app);
+    w.root = add(w.app, (cui_bridge_node){0}, root_kind, "Responsive workspace");
+    w.dock = add(w.app, w.root, CUI_BRIDGE_DOCK, "Reports");
+    w.draft = add(w.app, w.dock, CUI_BRIDGE_ITEM, "Draft");
+    w.issues = add(w.app, w.dock, CUI_BRIDGE_ITEM, "Issues");
+    assert(cui_bridge_set_gap(w.app, w.root, 12.8f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(w.app, w.dock, -1, -1) == CUI_BRIDGE_OK);
+    return w;
+}
+
+static void expect_dock_extent(workspace *w, float width, float height) {
+    cui_bridge_rect allocated;
+    assert(cui_bridge_node_bounds(w->app, w->dock, &allocated) == CUI_BRIDGE_OK);
+    assert(fabsf(allocated.width - width) < .01f && fabsf(allocated.height - height) < .01f);
+    cui_rect actual = cui_bounds(w->app->ui, bridge_node(w->app, w->dock)->id);
+    assert(actual.w == allocated.width && actual.h == allocated.height);
+}
+
+static void test_root_fill(void) {
+    workspace w = mount_fill(CUI_BRIDGE_ROW);
+    cui_bridge_app *app = w.app;
+    cui_bridge_node sidebar = add(app, w.root, CUI_BRIDGE_SIDEBAR, "Navigation");
+    add(app, sidebar, CUI_BRIDGE_ITEM, "Overview route");
+    assert(cui_bridge_set_visual_size(app, sidebar, 192, 320) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, w.dock, -1, -2) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 404, 448);
+    cui_bridge_rect nav;
+    assert(cui_bridge_node_bounds(app, sidebar, &nav) == CUI_BRIDGE_OK);
+    assert(nav.x == 432 && nav.width == 192); /* The later sibling reserves space before paint. */
+    assert(cui_bridge_dock_move_split(app, w.dock, w.issues, w.draft, 0, .5, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dock_activate(app, w.dock, w.issues) == CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 event;
+    assert(poll(&w, &event) == CUI_BRIDGE_OK &&
+           event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE);
+    assert(poll(&w, &event) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect old_tab, right_tab;
+    assert(cui_bridge_dock_panel_bounds(app, w.dock, w.issues, &old_tab) == CUI_BRIDGE_OK);
+    app->width = 772;
+    app->height = 510;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 536, 478);
+    assert(cui_bridge_dock_panel_bounds(app, w.dock, w.issues, &right_tab) == CUI_BRIDGE_OK);
+    assert(right_tab.x > old_tab.x + 50);
+    assert(cui_bridge_set_open(app, sidebar, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 680, 478);
+    assert(cui_bridge_node_bounds(app, sidebar, &nav) == CUI_BRIDGE_OK && nav.width == 48);
+
+    assert(cui_bridge_set_open(app, sidebar, 1) == CUI_BRIDGE_OK);
+    app->width = 100;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect omitted;
+    assert(cui_bridge_node_bounds(app, w.dock, &omitted) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_dock_panel_bounds(app, w.dock, w.issues, &omitted) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(!cui_accessibility_action_supported(app->ui, bridge_node(app, w.dock)->id,
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+    cui_bridge_node selected;
+    assert(cui_bridge_dock_get_active(app, w.dock, &selected) == CUI_BRIDGE_OK &&
+           same(selected, w.issues));
+    app->width = 640;
+    assert(cui_bridge_set_visual_size(app, w.dock, -1, 200) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 404, 200);
+    assert(cui_bridge_set_visual_size(app, w.dock, 0, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 608, 478);
+    assert(poll(&w, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
+static void test_measured_fill(void) {
+    workspace w = mount_fill(CUI_BRIDGE_COLUMN);
+    cui_bridge_app *app = w.app;
+    cui_bridge_node sidebar = add(app, w.root, CUI_BRIDGE_SIDEBAR, "Navigation");
+    assert(cui_bridge_set_visual_size(app, sidebar, 192, 64) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 608, 372);
+
+    cui_bridge_node message = add(app, w.root, CUI_BRIDGE_BUTTON, "Working status");
+    assert(cui_bridge_set_text(app, message, "Working status") == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    cui_bridge_rect measured, status;
+    assert(cui_bridge_node_bounds(app, w.dock, &measured) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_bounds(app, message, &status) == CUI_BRIDGE_OK);
+    assert(fabsf(measured.height - (372 - status.height - 12)) < .01f);
+    assert(cui_needs_redraw(app->ui));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 608, measured.height);
+    assert(!cui_needs_redraw(app->ui));
+
+    app->height = 520;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_needs_redraw(app->ui));
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_dock_extent(&w, 608, measured.height + 40);
+    assert(!cui_needs_redraw(app->ui));
+    cui_bridge_collection_notification_v1 event;
+    assert(poll(&w, &event) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_close_requests();
     test_suppression_and_capacity();
     test_modal_blocks_requests();
     test_panel_toolbar();
+    test_root_fill();
+    test_measured_fill();
 }

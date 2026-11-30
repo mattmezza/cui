@@ -984,7 +984,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence and one live toolbar Row per panel. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests and named toolbar authoring currently require C."
+        "Retained C supports live Item panels, versioned cross-session layouts, opt-in panel close requests with input evidence, one live toolbar Row per panel and opt-in fill sizing on each axis. The five language builders currently use the fixed panel roster and titles. Layout persistence, close requests, named toolbar authoring and fill sizing are documented for direct C."
       ]
     },
     {

@@ -587,6 +587,8 @@ shows a retained C confirmation dialog.
 Mount report actions with `cui_bridge_dock_panel_toolbar_create_v1`. Put
 ordinary Buttons and toggles in that Row and handle their usual notifications.
 See the [workspace example](docs/DOCK.md#add-actions-to-a-retained-panel-toolbar).
+Set Dock visual width or height to `-1` to fill that axis. A root Row with a
+fixed Sidebar resolves the workspace immediately. See [Dock fill sizing](docs/DOCK.md#fill-the-available-space-in-a-retained-workspace).
 
 ## Compose and verify
 

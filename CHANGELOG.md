@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Dock can fill either axis with `cui_bridge_set_visual_size`.
+  The workspace example fits its Dock alongside the Sidebar from the first
+  frame. Headless tests cover expanded and compact layouts and split resizing.
+
 - Retained C Dock panels can mount a live toolbar above their body. The
   workspace example refreshes a report summary through the ordinary Button
   notification. The toolbar follows its panel through tab moves and splits.

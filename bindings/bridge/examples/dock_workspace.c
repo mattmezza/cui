@@ -8,6 +8,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node dock, overview, activity, open_button, close_button, report;
+    cui_bridge_node sidebar, overview_route, activity_route;
     cui_bridge_node refresh_button, refresh_status;
     cui_bridge_node close_dialog, keep_button, discard_button, pending_close;
     unsigned sequence, refreshes;
@@ -41,22 +42,44 @@ static cui_bridge_status create_panel(workspace *view, const char *title, const 
     return status;
 }
 
+static cui_bridge_status build_navigation(workspace *view, cui_bridge_node root) {
+    cui_bridge_app *app = view->app;
+    cui_bridge_node header, footer;
+    cui_bridge_status status;
+    if ((status = add(app, root, CUI_BRIDGE_SIDEBAR, "Workspace navigation", &view->sidebar)) !=
+            CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->sidebar, 176, 408)) != CUI_BRIDGE_OK ||
+        (status = add(app, view->sidebar, CUI_BRIDGE_ITEM, "Overview page",
+                      &view->overview_route)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->overview_route, "Overview")) != CUI_BRIDGE_OK ||
+        (status = add(app, view->sidebar, CUI_BRIDGE_ITEM, "Activity page",
+                      &view->activity_route)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_text(app, view->activity_route, "Activity")) != CUI_BRIDGE_OK ||
+        (status =
+             cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_HEADER_V1,
+                                               "Open actions", &header)) != CUI_BRIDGE_OK ||
+        (status = add(app, header, CUI_BRIDGE_BUTTON, "Open report", &view->open_button)) !=
+            CUI_BRIDGE_OK ||
+        (status =
+             cui_bridge_sidebar_slot_create_v1(app, view->sidebar, CUI_BRIDGE_SIDEBAR_FOOTER_V1,
+                                               "Close shortcuts", &footer)) != CUI_BRIDGE_OK)
+        return status;
+    return add(app, footer, CUI_BRIDGE_BUTTON, "Close panel", &view->close_button);
+}
+
 static cui_bridge_status build(workspace *view) {
     cui_bridge_app *app = view->app;
-    cui_bridge_node root, actions, footer, overview_tools;
+    cui_bridge_node root, footer, overview_tools;
     cui_bridge_status status;
     const cui_bridge_dialog_config_v1 dialog = {.flags = CUI_BRIDGE_DIALOG_CENTERED_V1,
                                                 .width = 340};
-    if ((status = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace", &root)) !=
+    if ((status = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROW, "Workspace", &root)) !=
             CUI_BRIDGE_OK ||
-        (status = add(app, root, CUI_BRIDGE_ROW, "Actions", &actions)) != CUI_BRIDGE_OK ||
-        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Open report", &view->open_button)) !=
-            CUI_BRIDGE_OK ||
-        (status = add(app, actions, CUI_BRIDGE_BUTTON, "Request panel close",
-                      &view->close_button)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_gap(app, root, 12)) != CUI_BRIDGE_OK ||
+        (status = build_navigation(view, root)) != CUI_BRIDGE_OK ||
         (status = add(app, root, CUI_BRIDGE_DOCK, "Reports", &view->dock)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_dock_enable_live_panels_v1(app, view->dock)) != CUI_BRIDGE_OK ||
-        (status = cui_bridge_set_visual_size(app, view->dock, 580, 344)) != CUI_BRIDGE_OK ||
+        (status = cui_bridge_set_visual_size(app, view->dock, -1, -1)) != CUI_BRIDGE_OK ||
         (status = create_panel(view, "Overview", "Reports and workspace activity",
                                &view->overview)) != CUI_BRIDGE_OK ||
         (status = cui_bridge_dock_panel_toolbar_create_v1(app, view->overview, "Overview tools",
@@ -161,6 +184,13 @@ static cui_bridge_status after_step(void *user) {
             char text[48];
             snprintf(text, sizeof text, "Refreshed %u times", ++view->refreshes);
             status = cui_bridge_set_text(app, view->refresh_status, text);
+        } else if (event.kind == CUI_BRIDGE_NOTIFY_CHANGE && same(event.node, view->sidebar)) {
+            cui_bridge_node route;
+            status = cui_bridge_get_selected(app, view->sidebar, &route);
+            if (status == CUI_BRIDGE_OK && same(route, view->overview_route))
+                status = cui_bridge_dock_activate(app, view->dock, view->overview);
+            if (status == CUI_BRIDGE_OK && same(route, view->activity_route))
+                status = cui_bridge_dock_activate(app, view->dock, view->activity);
         }
         if (status != CUI_BRIDGE_OK)
             return status;
@@ -187,6 +217,11 @@ static void click(workspace *view, cui_bridge_node button) {
 
 static cui_bridge_status test_workspace(workspace *view) {
     require(cui_bridge_step(view->app, .016f));
+    cui_bridge_rect navigation, dock;
+    require(cui_bridge_node_bounds(view->app, view->sidebar, &navigation));
+    require(cui_bridge_node_bounds(view->app, view->dock, &dock));
+    if (dock.x != navigation.x + navigation.width + 12 || dock.x + dock.width != 624)
+        return CUI_BRIDGE_INVALID_STATE;
     require(after_step(view));
     require(cui_bridge_step(view->app, .016f));
     click(view, view->refresh_button);

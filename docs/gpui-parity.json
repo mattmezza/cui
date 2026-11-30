@@ -8596,6 +8596,17 @@
             "bindings/bridge/examples/dock_workspace.c"
           ],
           "scope": "A retained Row belongs to a direct Dock Item. Headless tests cover visible active tabs, splits, focus, clipping, ordinary Click and Change notifications, disabled content, removal and fixed roster serialization. Editable fields and popup controls remain open."
+        },
+        {
+          "name": "retained C Dock fills available workspace extent",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_dock_close.c",
+            "bindings/bridge/examples/dock_workspace.c",
+            "docs/DOCK.md"
+          ],
+          "scope": "C can opt either axis into fill. Headless root Rows and Columns reserve known Sidebar extents on the first frame and resize in the current logical viewport. The measured fallback clips and settles on a follow-up. Tests cover compact navigation, split positions, empty extent, legacy defaults and silent sizing."
         }
       ],
       "upstream_doc": {

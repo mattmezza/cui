@@ -1,27 +1,15 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_settings_events.h"
+#include "cui_search_internal.h"
 #include <math.h>
 #include <string.h>
 static bool valid_string(cui_str s) {
     return !s.length || s.data;
 }
-static unsigned char lower(unsigned char c) {
-    return c >= 'A' && c <= 'Z' ? c + 32 : c;
-}
-static bool contains(cui_str text, cui_str query) {
-    if (!query.length)
-        return true;
-    if (query.length > text.length)
-        return false;
-    for (size_t i = 0; i <= text.length - query.length; i++) {
-        size_t j = 0;
-        while (j < query.length &&
-               lower((unsigned char)text.data[i + j]) == lower((unsigned char)query.data[j]))
-            j++;
-        if (j == query.length)
-            return true;
-    }
-    return false;
+static bool setting_text_matches(cui_str text, cui_str query, bool ascii_query) {
+    /* Retain literal byte matches for older descriptors, including malformed UTF-8. */
+    return (!ascii_query && cui_search_contains_ascii_folded_bytes(text, query)) ||
+           cui_search_contains(text, query, ascii_query);
 }
 bool cui_setting_item_matches(const cui_setting_item *item, cui_str query) {
     if (!item || !valid_string(query) || !valid_string(item->title) ||
@@ -31,10 +19,13 @@ bool cui_setting_item_matches(const cui_setting_item *item, cui_str query) {
         return item->matches(query, item->user);
     if (!query.length)
         return true;
-    if (!item->custom_item && (contains(item->title, query) || contains(item->description, query)))
+    bool ascii_query = cui_search_is_ascii(query);
+    if (!item->custom_item && (setting_text_matches(item->title, query, ascii_query) ||
+                               setting_text_matches(item->description, query, ascii_query)))
         return true;
     for (size_t i = 0; i < item->keyword_count; i++)
-        if (valid_string(item->keywords[i]) && contains(item->keywords[i], query))
+        if (valid_string(item->keywords[i]) &&
+            setting_text_matches(item->keywords[i], query, ascii_query))
             return true;
     return false;
 }

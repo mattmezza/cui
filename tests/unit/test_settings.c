@@ -94,6 +94,62 @@ static void test_filter(void) {
     assert(cui_settings_filter(pages, 2, &state, options).visible_pages == 0);
     assert(cui_settings_part_id(11, 0, 0, 0, 5) != cui_settings_part_id(11, 1, 0, 0, 5));
 }
+static bool match_original_query(cui_str query, void *user) {
+    const cui_str *expected = user;
+    assert(query.data == expected->data && query.length == expected->length);
+    return true;
+}
+static void test_unicode_filter(void) {
+    bool screen = true, notifications = true;
+    cui_str keywords[] = {cui_string(u8"Acc\u00e8s")};
+    cui_setting_item items[] = {
+        {.title = cui_string(u8"\u00c9cran"),
+         .kind = CUI_SETTING_CHECKBOX,
+         .boolean = &screen,
+         .has_default = true},
+        {.title = cui_string("Notifications"),
+         .description =
+             cui_string(u8"\u0423\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f"),
+         .kind = CUI_SETTING_SWITCH,
+         .boolean = &notifications,
+         .has_default = true},
+        {.title = cui_string(u8"\u00c9cran personnalis\u00e9"),
+         .custom_item = true,
+         .keywords = keywords,
+         .keyword_count = 1,
+         .render = render},
+    };
+    assert(cui_setting_item_matches(items, cui_string(u8"\u00e9CRAN")));
+    assert(!cui_setting_item_matches(items, cui_string("ecran")));
+    assert(!cui_setting_item_matches(items, cui_string(u8" \u00e9cran ")));
+    assert(!cui_setting_item_matches(items, cui_string(u8"e\u0301cran")));
+    assert(!cui_setting_item_matches(items + 2, cui_string(u8"\u00e9cran")));
+    assert(cui_setting_item_matches(items + 2, cui_string(u8"ACC\u00c8S")));
+
+    const cui_setting_item legacy[] = {
+        {.title = cui_string(u8"\u039f\u03a3\u03a4")},
+        {.title = cui_string(u8"\u00e9")},
+    };
+    assert(cui_setting_item_matches(legacy, cui_string(u8"\u039f\u03a3")));
+    assert(cui_setting_item_matches(legacy + 1, cui_string("\xa9")));
+
+    cui_str raw = cui_string(u8" \u00e9cran ");
+    cui_setting_item custom = {.matches = match_original_query, .user = &raw};
+    assert(cui_setting_item_matches(&custom, raw));
+
+    cui_setting_group group = {.items = items, .count = 3};
+    cui_setting_page page = {.groups = &group, .count = 1};
+    cui_settings_page_state workspace[1];
+    cui_settings_state state;
+    assert(cui_settings_state_init(&state, workspace, 1, NULL));
+    cui_settings_options options = cui_settings_default();
+    options.query = cui_string(u8"\u0412\u0415\u0414\u041e\u041c");
+    cui_settings_result result = cui_settings_filter(&page, 1, &state, options);
+    assert(!result.invalid && result.visible_pages == 1 && result.visible_groups == 1 &&
+           result.visible_items == 1);
+    assert(cui_settings_reset_page(&page, options.query));
+    assert(screen && !notifications);
+}
 static void test_navigation_and_fields(void) {
     cui_context *ui = cui_create((cui_config){.width = 1000, .height = 600});
     assert(ui);
@@ -517,6 +573,7 @@ int main(void) {
     test_input_number_and_sizes();
     test_search_reset_resize_scroll();
     test_filter();
+    test_unicode_filter();
     test_navigation_and_fields();
     test_dropdown_menu_and_reset_tooltip();
     return 0;

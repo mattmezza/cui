@@ -4820,6 +4820,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
             {cui_id_from(ui, "settings-standard"), cui_string("Standard"), false},
             {cui_id_from(ui, "settings-focused"), cui_string("Focused"), false},
             {cui_id_from(ui, "settings-minimal"), cui_string("Minimal"), false}};
+        cui_str desktop_keywords[] = {cui_string(u8"B\u00fcrobenachrichtigungen")};
         cui_setting_item general[] = {
             {.title = cui_string("Email alerts"),
              .description = cui_string("Receive updates by email"),
@@ -4829,6 +4830,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
              .default_boolean = false},
             {.title = cui_string("Desktop alerts"),
              .description = cui_string("Show workspace notifications"),
+             .keywords = desktop_keywords,
+             .keyword_count = 1,
              .kind = CUI_SETTING_SWITCH,
              .boolean = &settings_desktop,
              .has_default = true,

@@ -74,7 +74,8 @@ typedef struct {
     void (*on_change)(void *); /* Called after a built-in value changes or resets. */
     /* Custom field/full-row rendering; overrides the built-in adapter. */
     cui_setting_render_fn render;
-    bool (*matches)(cui_str query, void *); /* Optional host Unicode/search policy. */
+    bool (*matches)(cui_str query,
+                    void *); /* Optional replacement matcher, called with the original query. */
     cui_setting_dirty_fn dirty;
     cui_setting_reset_fn reset;
     void *user;
@@ -138,6 +139,7 @@ typedef struct {
 bool cui_settings_state_init(cui_settings_state *, cui_settings_page_state *, size_t,
                              cui_edit *search);
 cui_settings_options cui_settings_default(void);
+/* Default search matches Unicode lowercase substrings and preserves legacy byte matches. */
 bool cui_setting_item_matches(const cui_setting_item *, cui_str query);
 bool cui_setting_group_matches(const cui_setting_group *, cui_str query);
 /* Validate arrays and reconcile selection without allocating or rendering. */

@@ -381,6 +381,9 @@ custom matcher. Query callbacks see the raw input. In retained C, call
 `cui_bridge_command_group_create_v1` and add Item actions under the group.
 Pass width `-1` to `cui_bridge_set_visual_size` for a fill-width Command.
 Grouped activation uses the same typed queue. See `docs/COMMAND.md`.
+Settings matches Unicode lowercase substrings in titles, descriptions and
+keywords. Search preserves query whitespace and also controls filtered reset.
+Use an item matcher for a custom policy. See `docs/SETTINGS.md`.
 For shortcut hints, `cui_kbd_format_stroke` uppercases the first Unicode scalar,
 including expansions. Use `CUI_KBD_TEXT_CAPACITY` for a complete result. Hosts
 own shortcut bindings. Retained C and the five language builders support

@@ -9037,7 +9037,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Unicode search, virtualization, rich descriptions, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Virtualization, rich descriptions, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9052,6 +9052,14 @@
           ],
           "limitations": [
             "Dedicated Settings Select composition in the language builders remains open."
+          ]
+        },
+        {
+          "name": "Unicode lowercase Settings filtering and reset",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_settings.c",
+            "tests/web/test_example_polish.py"
           ]
         },
         {

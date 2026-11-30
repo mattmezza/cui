@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.58.0"]
 # ///
-"""Exercise real HoverCard layout, simulated window host and Toolbar Find input."""
+"""Exercise HoverCard, the simulated window host, Toolbar Find and localized Settings search."""
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -140,8 +140,25 @@ def main():
             page.keyboard.type('find')
             assert page.evaluate('cuiGallery.exports.gallery_toolbar_activations(4)') == before
             assert 'Find: enter a search term' in text()
+            page.locator('#disabled').uncheck()
+            story('Settings')
+            wait_text('Email alerts')
+            click('Search settings')
+            page.wait_for_function("""()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
+                    e.gallery_semantic(i,7)===1 &&
+                    d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
+                        e.gallery_semantic_length(i)))==='Search settings');}""")
+            page.keyboard.insert_text('BÜRO')
+            page.wait_for_function('''()=>document.querySelector('#accessible [aria-label="Desktop alerts"]')
+                && !document.querySelector('#accessible [aria-label="Email alerts"]')''')
+            assert 'Desktop alerts' in text()
+            assert 'Email alerts' not in text()
+            page.keyboard.press('Control+a')
+            page.keyboard.press('Backspace')
+            wait_text('Email alerts')
             browser.close()
-            print('PASS: intrinsic HoverCard, simulated window actions/fullscreen, real Find edits/results/disabled/shortcut')
+            print('PASS: HoverCard, simulated window actions, Toolbar Find and localized Settings search')
     finally:
         server.shutdown()
         server.server_close()

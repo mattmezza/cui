@@ -612,6 +612,37 @@ def tree_reordering(audit, touch):
                                  arg=first)
     assert file.get_attribute('aria-selected') == 'true'
 
+    # Holding a stationary pointer at the edge must paint additional rows on
+    # its own, even after the source leaves the virtualized viewport.
+    last = mirror.get_by_role('treeitem', name='Support.md', exact=True)
+    expect(last).to_have_count(0)
+    tree = audit.target('Tree', 22)
+    edge = audit.point(tree, ry=.98)
+    start = audit.point(audit.target(first, 23))
+    if touch:
+        audit.dispatch('touchStart', [start])
+        audit.dispatch('touchMove', [edge])
+    else:
+        audit.page.mouse.move(start['x'], start['y'])
+        audit.page.mouse.down()
+        audit.page.mouse.move(edge['x'], edge['y'])
+    audit.page.wait_for_function('''i=>{
+        const e=cuiGallery.exports;
+        return e.gallery_semantic(i,19) > 0 &&
+            e.gallery_semantic(i,19) === e.gallery_semantic(i,21);
+    }''', arg=tree['i'])
+    expect(file).to_have_count(0)
+    expect(last).to_have_attribute('aria-posinset', '8')
+    end = audit.point(audit.target('Support.md', 23), ry=.75)
+    if touch:
+        audit.dispatch('touchMove', [end])
+        audit.dispatch('touchEnd', [])
+    else:
+        audit.page.mouse.move(end['x'], end['y'])
+        audit.page.mouse.up()
+    expect(file).to_have_attribute('aria-posinset', '8')
+    expect(last).to_have_attribute('aria-posinset', '7')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -675,7 +706,7 @@ def main():
                     tree_reordering(audit, touch)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                    print(f'PASS Tree file reorder, stable selection and accessible move touch={touch}',
+                    print(f'PASS Tree file reorder, edge scrolling and accessible move touch={touch}',
                           flush=True)
                     audit.page.context.close()
                 browser.close()

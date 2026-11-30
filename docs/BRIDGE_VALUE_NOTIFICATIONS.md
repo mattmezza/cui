@@ -1173,7 +1173,9 @@ Set `cui_bridge_tree_set_drop_requests_v1` between steps.
 `CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1` gives row dragging touch priority.
 Capture defaults to off and works with single or multiple selection. One
 captured Item and its descendants are proposed per release. Membership
-stays intact.
+stays intact. Hold at the edge of a scrolling Tree to reach offscreen Items.
+The existing queue preserves the source handle even if the source row scrolls
+out of view.
 
 Resolve the optional setter and query
 `cui_bridge_collection_notification_payloads_v2` if you load providers

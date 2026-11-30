@@ -802,6 +802,11 @@ Probe the corresponding Tree change and activation capabilities. Use the
 binding's clear methods to restore ordinary delivery while preserving capture.
 See `docs/BRIDGE_VALUE_NOTIFICATIONS.md#handle-tree-events-in-go-and-rust`.
 
+Immediate and retained C Tree drops support edge scrolling while holding the
+pointer at the clipped viewport edge. Honor the frame redraw schedule. Place
+custom Base rows inside the clipped Tree box. The language builders omit
+drop configuration and decoding. See `docs/TREE_EVENTS.md#request-a-drop-on-a-tree-row`.
+
 Check `interaction_notification_categories_v1` before reading the shared typed
 stream. Python uses `poll_interaction_notifications_v1`. JS/TS and Rust use
 `poll_interaction_notification_v1`. Go uses `InteractionNotificationCategoriesV1`

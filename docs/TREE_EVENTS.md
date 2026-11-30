@@ -267,14 +267,22 @@ application ignores the request. Escape, host cancel and multi-touch handoff
 cancel the drag. Rows hidden by clipping, covered by another interactive
 surface, disabled, or within the source subtree cannot receive a drop.
 
+Hold the pointer near the top or bottom edge of the visible viewport to scroll
+while dragging. The source can scroll out of view. Moving back to the center,
+leaving the viewport, or reaching its scroll limit stops edge scrolling. A
+host should pass elapsed frame time and honor the redraw schedule during a
+drag so a stationary pointer can keep scrolling. The preview refreshes when
+scrolling comes to rest. A release uses its own coordinates against the
+last completed layout.
+
 For a custom Base layout, call `cui_tree_reduce_with_drop` before
 `cui_tree_submit`, then call `cui_tree_submit_drop_targets` to publish the
-cursor and opt into touch drag priority. Read `drag.preview` for custom
-painting when its anchor is nonzero. Reinitialize the workspace before using
+cursor and opt into touch drag priority. Place rows under the clipped viewport
+box using the Tree ID and apply the updated scroll offset in the layout. Read
+`drag.preview` for custom painting when its anchor is nonzero. Reinitialize the workspace before using
 it with a different context. For multiple selection, use `cui_tree_present_multi_with_drop` or
 `cui_tree_reduce_multi_with_drop` with `cui_tree_submit_multi`. The request
 names only the captured row and leaves all membership intact. The returned
 `multi` field contains the usual membership and interaction results. Retained C
 can opt into [queued drop requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
-Language bindings, batch moves, cross-tree moves and edge auto-scroll remain
-open.
+Language bindings, batch moves and cross-tree moves remain open.

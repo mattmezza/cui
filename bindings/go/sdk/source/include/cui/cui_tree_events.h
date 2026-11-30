@@ -136,7 +136,9 @@ typedef struct {
  * same borrow rules as Tree interaction callbacks. Drag completion consumes its
  * release and cancels row activation independently of applying the request.
  * Only the application can change the hierarchy. Copy the request for use after
- * rendering. Reduce before submitting rows. A styled Tree also paints preview. */
+ * rendering. Reduce before submitting rows. Scrolling at a viewport edge uses
+ * frame delta. Submit custom rows under the clipped Tree viewport box to
+ * preserve a drag as its source scrolls out. A styled Tree also paints preview. */
 cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *, cui_id, cui_tree_model *,
                                                cui_tree_state *, cui_id *selected, cui_tree_options,
                                                cui_tree_interaction_handler, cui_tree_drop_options);

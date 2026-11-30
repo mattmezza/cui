@@ -209,7 +209,9 @@ subsets keep their compatibility checks and documented limitations.
    Retained C also queues drop proposals with Item handles and placement for
    both selection modes. Its file explorer uses the same operation for a
    drop and Move to Archive. [Retained drop requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests)
-   Variable-height rows, edge auto-scroll, batch and cross-Tree moves and
+   Drag edge scrolling in immediate and retained C reaches offscreen rows
+   without dropping capture when the source scrolls out of view.
+   Variable-height rows, batch and cross-Tree moves and
    wider language coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)

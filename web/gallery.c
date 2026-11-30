@@ -3471,13 +3471,17 @@ static void gallery_tree_file(cui_context *context, const cui_theme *theme,
     }
 }
 
-enum { TREE_ORDER_COUNT = 4 };
 static const cui_tree_node tree_order_initial[] = {
     {.key = 1, .label = CUI_STR("Overview.md")},
     {.key = 2, .label = CUI_STR("Architecture.md")},
     {.key = 3, .label = CUI_STR("Keyboard.md")},
     {.key = 4, .label = CUI_STR("Release notes.md")},
+    {.key = 5, .label = CUI_STR("Color and type.md")},
+    {.key = 6, .label = CUI_STR("Input devices.md")},
+    {.key = 7, .label = CUI_STR("Deployment.md")},
+    {.key = 8, .label = CUI_STR("Support.md")},
 };
+enum { TREE_ORDER_COUNT = sizeof tree_order_initial / sizeof *tree_order_initial };
 static cui_tree_model *tree_order_model;
 static cui_tree_node tree_order_nodes[2][TREE_ORDER_COUNT];
 static bool tree_order_expanded[2][TREE_ORDER_COUNT];
@@ -3517,7 +3521,7 @@ static bool gallery_tree_reorder(cui_tree_drop_target target) {
 }
 
 static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float width, bool disabled) {
-    cui_label(ui, theme, cui_string("Drag a file above or below another file."));
+    cui_label(ui, theme, cui_string("Drag a file to reorder it. Hold near an edge to scroll."));
     cui_tree_drop_result result = cui_tree_present_with_drop(
         ui, cui_id_from(ui, "reorder-tree"), theme, tree_order_model, &tree_order_view,
         &tree_order_selected, (cui_tree_options){.width = width, .height = 128,

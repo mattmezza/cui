@@ -10391,7 +10391,7 @@
             "web/gallery.c",
             "docs/TREE_EVENTS.md"
           ],
-          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies validated sibling reordering and exposes alternative Move up and Move down actions. Binding wrappers, batch moves, edge auto-scroll and cross-tree drops remain open."
+          "scope": "Immediate Base and Styled C validate placement, cancellation and copied pointer evidence in single-selection Trees. Multiple selection preserves membership and orders callbacks with requests. The WASM gallery applies validated sibling reordering and exposes alternative Move up and Move down actions. Headless C and WASM mouse and touch checks verify stationary edge scrolling, virtualized source capture and release over a newly visible row. Binding wrappers, batch moves and cross-tree drops remain open."
         },
         {
           "name": "retained Tree drop proposals ordered with existing typed notifications",

@@ -2,6 +2,7 @@
 #include "cui/cui_tree_events.h"
 #include "cui_search_internal.h"
 #include "cui_tree_drop_internal.h"
+#include "../core/cui_virtual_capture_internal.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -612,7 +613,7 @@ static cui_pointer_activation_sample cui_tree_drop_sample(const cui_event *input
 
 static cui_tree_drop_target cui_tree_drop_at(cui_context *ui, cui_id id, const cui_tree_model *m,
                                             const cui_tree_state *state, cui_tree_options options,
-                                            size_t index, const cui_event *input, size_t source) {
+                                            size_t index, float x, float y, size_t source) {
     cui_tree_view view = cui_tree_viewport(m, state->scroll, cui_tree_height(options),
                                          cui_tree_row_height(options), options.overscan);
     const cui_tree_bank *bank = &m->banks[m->active];
@@ -622,13 +623,16 @@ static cui_tree_drop_target cui_tree_drop_at(cui_context *ui, cui_id id, const c
             continue;
         cui_id key = m->nodes[hit].key, row = cui_tree_row_id(id, key);
         cui_rect bounds = cui_bounds(ui, row);
-        if (bounds.h <= 0 || input->y < bounds.y || input->y >= bounds.y + bounds.h ||
-            !cui_event_hovered(ui, index, row))
+        if (bounds.h <= 0 || y < bounds.y || y >= bounds.y + bounds.h)
+            continue;
+        bool hovered = index == SIZE_MAX ? cui_core_pointer_over(ui, row, x, y, NULL)
+                                         : cui_event_hovered(ui, index, row);
+        if (!hovered)
             continue;
         for (size_t ancestor = hit; ancestor != SIZE_MAX; ancestor = bank->parent[ancestor])
             if (ancestor == source)
                 return (cui_tree_drop_target){0};
-        float fraction = (input->y - bounds.y) / bounds.h;
+        float fraction = (y - bounds.y) / bounds.h;
         cui_tree_drop_placement placement = CUI_TREE_DROP_BEFORE;
         if (cui_tree_is_branch(m, hit)) {
             if (fraction >= 2.f / 3.f)
@@ -650,6 +654,36 @@ static void cui_tree_drop_preview(cui_context *ui, cui_tree_drop_state *state,
         state->preview = next;
         cui_invalidate(ui);
     }
+}
+
+static void cui_tree_drop_scroll(cui_context *ui, cui_id id, const cui_tree_model *model,
+                                 cui_tree_state *view, cui_tree_options options,
+                                 cui_tree_drop_state *drag, float previous_scroll, float maximum) {
+    size_t source;
+    if (maximum <= 0 || (!drag->dragging && !drag->cancelled) ||
+        !cui_tree_drop_node(model, drag->source, &source))
+        return;
+    cui_id row = cui_tree_row_id(id, drag->source);
+    if (!cui_core_keep_virtual_capture(ui, row, id, &drag->press,
+                                       drag->dragging ? CUI_CURSOR_GRABBING : CUI_CURSOR_DEFAULT) ||
+        !drag->dragging)
+        return;
+    float x, y;
+    cui_rect clip;
+    cui_tree_drop_target preview = {0};
+    if (cui_core_virtual_capture_position(ui, row, &x, &y) &&
+        cui_core_pointer_over(ui, id, x, y, &clip)) {
+        float zone = fminf(32, clip.h / 3);
+        float pressure = (fmaxf(0, y - (clip.y + clip.h - zone)) -
+                          fmaxf(0, clip.y + zone - y)) / zone;
+        float dt = cui_frame_delta(ui);
+        if (isfinite(dt) && dt > 0)
+            view->scroll = fminf(maximum, fmaxf(0, view->scroll + pressure * 480 * fminf(dt, .05f)));
+        if (view->scroll == previous_scroll)
+            preview = cui_tree_drop_at(ui, id, model, view, options, SIZE_MAX, x, y, source);
+    }
+    /* Old row bounds cannot describe a preview after the viewport moves. */
+    cui_tree_drop_preview(ui, drag, preview);
 }
 
 static void cui_tree_drop_reset(cui_context *ui, cui_tree_drop_state *state) {
@@ -737,7 +771,8 @@ static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model 
         }
         if (state->dragging) {
             cui_tree_drop_preview(ui, state,
-                                  cui_tree_drop_at(ui, id, model, view, options, index, input, source));
+                                  cui_tree_drop_at(ui, id, model, view, options, index,
+                                                   input->x, input->y, source));
             cui_consume_event(ui, index);
             return true;
         }
@@ -748,7 +783,7 @@ static bool cui_tree_drop_step(cui_context *ui, cui_id id, const cui_tree_model 
     bool suppress = state->dragging || state->cancelled;
     cui_tree_drop_target destination = {0};
     if (state->dragging && !consumed && finite && target == source_row && valid_source)
-        destination = cui_tree_drop_at(ui, id, model, view, options, index, input, source);
+        destination = cui_tree_drop_at(ui, id, model, view, options, index, input->x, input->y, source);
     if (suppress) {
         if (target == source_row)
             cui_cancel_event_activation(ui, index);
@@ -1029,6 +1064,8 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
             !cui_tree_drop_node(m, drop->options.state->preview.anchor, &slot))
             cui_tree_drop_preview(ui, drop->options.state, (cui_tree_drop_target){0});
     }
+    if (drop)
+        cui_tree_drop_scroll(ui, id, m, s, o, drop->options.state, scroll_before, maximum);
     result.selection_changed = *selected != before;
     if (result.selection_changed || result.expansion_changed || result.activated ||
         s->scroll != scroll_before)

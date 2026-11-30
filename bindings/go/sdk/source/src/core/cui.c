@@ -13,6 +13,7 @@
 #include "cui_scroll_x_internal.h"
 #include "cui_text_paint_internal.h"
 #include "cui_unicode_grapheme.h"
+#include "cui_virtual_capture_internal.h"
 #include <float.h>
 #include <inttypes.h>
 #include <limits.h>
@@ -253,6 +254,11 @@ struct cui_context {
     cui_activation_snapshot activation_snapshots[CUI_CORE_EVENT_MAX];
     cui_pointer_activation_sample capture_start;
     bool capture_start_valid;
+    struct {
+        cui_id viewport, routed_row, routed_viewport;
+        cui_cursor cursor;
+        bool renewed;
+    } virtual_capture;
     uint64_t scopes[CUI_CORE_STACK_MAX];
     size_t scope_count;
     bool opened[CUI_CORE_STACK_MAX];
@@ -263,6 +269,7 @@ struct cui_context {
     float pointer_x, pointer_y, dt;
     bool pointer_position_known, pointer_present;
     cui_pointer_type pointer_source;
+    uint64_t pointer_contact, pointer_device;
     struct {
         uint64_t id, device;
         float x, y, start_x, start_y;
@@ -409,6 +416,8 @@ static void cui_core_select_context(cui_context *ui) {
 static void cui_core_clear_capture(cui_context *ui) {
     ui->capture = 0;
     ui->capture_start_valid = false;
+    ui->virtual_capture.viewport = 0;
+    ui->virtual_capture.renewed = false;
 }
 static bool cui_core_mutation(cui_context *ui) {
     if (ui && (ui->reporting_diagnostic || ui->ordered_observing))
@@ -994,7 +1003,7 @@ cui_cursor cui_pointer_cursor(cui_context *ui) {
             s->details.cursor >= CUI_CURSOR_DEFAULT && s->details.cursor <= CUI_CURSOR_HELP)
             return s->details.cursor;
     }
-    return CUI_CURSOR_DEFAULT;
+    return ui->virtual_capture.viewport ? ui->virtual_capture.cursor : CUI_CURSOR_DEFAULT;
 }
 static cui_id cui_core_scroll_hit(cui_context *ui, cui_event event, size_t from, bool gesture_probe,
                                   cui_id touch_owner_id) {
@@ -1905,6 +1914,9 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
         memset(ui->numeric->queued, 0, sizeof(ui->numeric->queued));
         ui->numeric->frame_origin_count = ui->queued_count;
     }
+    ui->virtual_capture.routed_viewport = ui->virtual_capture.viewport;
+    ui->virtual_capture.routed_row = ui->virtual_capture.viewport ? ui->capture : 0;
+    ui->virtual_capture.renewed = false;
     ui->event_count = ui->queued_count;
     memcpy(ui->events, ui->queued, ui->queued_count * sizeof(*ui->events));
     for (size_t i = 0; i < ui->event_count; i++)
@@ -1944,6 +1956,8 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
             ui->pointer_position_known = true;
             ui->pointer_present = true;
             ui->pointer_source = e.pointer_type;
+            ui->pointer_contact = e.pointer_id;
+            ui->pointer_device = e.pointer_device;
         }
         cui_id gesture_target = 0;
         cui_id before_capture = ui->capture;
@@ -2117,6 +2131,8 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
             ui->pointer_position_known = true;
             ui->pointer_present = true;
             ui->pointer_source = e.pointer_type;
+            ui->pointer_contact = e.pointer_id;
+            ui->pointer_device = e.pointer_device;
         }
         bool ordered_tab_moved = false;
         if (ordered && ordered->step && ui->event_targets[i] == ui->focus) {
@@ -2145,6 +2161,7 @@ static bool cui_core_begin_frame(cui_context *ui, float w, float h, float dt, bo
             if (blocked)
                 ui->event_consumed[i] = true;
             else {
+                cui_core_clear_capture(ui);
                 ui->capture = pointer_activation || target == hit ? hit : 0;
                 ui->capture_start_valid = ui->capture != 0;
                 ui->capture_start = cui_core_pointer_sample(e);
@@ -5187,7 +5204,7 @@ cui_core_commands_done:
             ui->event_activations[e] = 0;
         }
     }
-    bool retained = false, captured = false, space = false;
+    bool retained = false, captured = false, space = false, viewport_captured = false;
     for (size_t i = 0; i < ui->semantic_count; i++) {
         cui_semantic *s = &ui->semantics[i];
         Clay_ElementData d = Clay_GetElementData((Clay_ElementId){.id = cui_core_folded(s->id)});
@@ -5233,6 +5250,10 @@ cui_core_commands_done:
         if (!s->disabled && (cui_core_focusable(s) || s->details.pointer_activatable) &&
             cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))
             captured |= s->id == ui->capture;
+        if (ui->virtual_capture.renewed && s->id == ui->virtual_capture.viewport &&
+            !s->disabled && node != SIZE_MAX && clipped.w > 0 && clipped.h > 0 &&
+            cui_core_scope_contains(ui->focus_scopes, ui->semantic_scopes[i], ui->top_modal))
+            viewport_captured = true;
         s->focused = s->id == ui->focus && !s->disabled;
     }
     if (!retained)
@@ -5266,7 +5287,9 @@ cui_core_commands_done:
         if (!allowed)
             ui->release_pending = false;
     }
-    if (!captured)
+    if (!viewport_captured)
+        ui->virtual_capture.viewport = 0;
+    if (!captured && !viewport_captured)
         cui_core_clear_capture(ui);
     if (!space)
         ui->space_capture = 0;
@@ -5804,14 +5827,18 @@ bool cui_discard_previous_scope_input(cui_context *ui, cui_id scope) {
         return false;
 
     bool found = false;
+    bool owns_routed_row = ui->virtual_capture.routed_row &&
+        cui_core_previous_scope_owns(ui, previous, ui->virtual_capture.routed_viewport);
     for (size_t i = 0; i < ui->event_count; ++i) {
-        if (!cui_core_previous_scope_owns(ui, previous, ui->event_targets[i]))
+        if (!(owns_routed_row && ui->event_targets[i] == ui->virtual_capture.routed_row) &&
+            !cui_core_previous_scope_owns(ui, previous, ui->event_targets[i]))
             continue;
         found |= cui_cancel_event_activation(ui, i);
         if (!cui_event_consumed(ui, i))
             found |= cui_consume_event(ui, i);
     }
-    bool pointer = cui_core_previous_scope_owns(ui, previous, ui->capture);
+    bool pointer = cui_core_previous_scope_owns(ui, previous, ui->capture) ||
+        cui_core_previous_scope_owns(ui, previous, ui->virtual_capture.viewport);
     bool pressed_touch =
         pointer && ui->capture_start_valid && ui->capture_start.type == CUI_POINTER_TOUCH;
     if (cui_core_previous_scope_owns(ui, previous, ui->space_capture)) {
@@ -6313,19 +6340,58 @@ static bool cui_core_event_hover_descendant(const cui_context *ui, size_t child,
     }
     return false;
 }
-bool cui_event_hovered(cui_context *ui, size_t event_index, cui_id id) {
-    if (!ui || !id || !cui_frame_sequence(ui) || !cui_frame_input_snapshot_ready(ui) ||
-        event_index >= ui->event_count)
+bool cui_core_keep_virtual_capture(cui_context *ui, cui_id row, cui_id viewport,
+                                   const cui_pointer_activation_sample *press, cui_cursor cursor) {
+    if (!row || !viewport || !cui_frame_sequence(ui) || !cui_frame_input_snapshot_ready(ui) ||
+        ui->capture != row || !ui->capture_start_valid || !cui_core_mutation(ui))
         return false;
-    const cui_event *event = &ui->events[event_index];
-    if ((event->type != CUI_EVENT_POINTER_DOWN && event->type != CUI_EVENT_POINTER_MOVE &&
-         event->type != CUI_EVENT_POINTER_UP) ||
-        !isfinite(event->x) || !isfinite(event->y))
+    const cui_pointer_activation_sample *start = &ui->capture_start;
+    if (press->type != start->type || press->button != start->button ||
+        press->contact != start->contact || press->device != start->device ||
+        press->x != start->x || press->y != start->y)
+        return false;
+    size_t owner = SIZE_MAX, source = SIZE_MAX;
+    for (size_t i = 0; i < ui->previous_count; ++i) {
+        if (ui->previous[i].id == viewport)
+            owner = i;
+        if (ui->previous[i].id == row)
+            source = i;
+    }
+    if (owner == SIZE_MAX || ui->previous[owner].disabled || !cui_core_event_hover_eligible(ui, owner))
+        return false;
+    if (source != SIZE_MAX) {
+        bool valid = true;
+        if (ui->previous[source].disabled ||
+            !cui_core_event_hover_descendant(ui, source, owner, &valid))
+            return false;
+    } else if (ui->virtual_capture.viewport != viewport) {
+        return false;
+    }
+    ui->virtual_capture.viewport = viewport;
+    ui->virtual_capture.cursor = cursor;
+    ui->virtual_capture.renewed = true;
+    return true;
+}
+
+bool cui_core_virtual_capture_position(cui_context *ui, cui_id row, float *x, float *y) {
+    if (!cui_core_pointer_available(ui) || ui->capture != row || !ui->virtual_capture.renewed ||
+        ui->pointer_source != ui->capture_start.type ||
+        ui->pointer_contact != ui->capture_start.contact ||
+        ui->pointer_device != ui->capture_start.device)
+        return false;
+    *x = ui->pointer_x;
+    *y = ui->pointer_y;
+    return true;
+}
+
+bool cui_core_pointer_over(cui_context *ui, cui_id id, float x, float y, cui_rect *clip) {
+    if (!id || !cui_frame_sequence(ui) || !cui_frame_input_snapshot_ready(ui) ||
+        !isfinite(x) || !isfinite(y))
         return false;
     for (size_t i = 0; i < ui->previous_count; ++i) {
         if (ui->previous[i].id != id || ui->previous[i].disabled ||
             !cui_core_event_hover_eligible(ui, i) ||
-            !cui_core_inside(ui->previous_hits[i], event->x, event->y))
+            !cui_core_inside(ui->previous_hits[i], x, y))
             continue;
         for (size_t j = 0; j < ui->previous_count; ++j) {
             const cui_semantic *s = &ui->previous[j];
@@ -6333,7 +6399,7 @@ bool cui_event_hovered(cui_context *ui, size_t event_index, cui_id id) {
                 s->details.blocks_pointer_activation ||
                 (!s->disabled && (cui_core_focusable(s) || s->details.pointer_activatable));
             if (!blocks || !cui_core_event_hover_eligible(ui, j) ||
-                !cui_core_inside(ui->previous_hits[j], event->x, event->y))
+                !cui_core_inside(ui->previous_hits[j], x, y))
                 continue;
             bool same_layer = ui->previous_layers[j] == ui->previous_layers[i];
             uint64_t root_j = ui->previous_order[j] >> 32;
@@ -6347,9 +6413,20 @@ bool cui_event_hovered(cui_context *ui, size_t event_index, cui_id id) {
                     return false;
             }
         }
+        if (clip)
+            *clip = ui->previous_hits[i];
         return true;
     }
     return false;
+}
+
+bool cui_event_hovered(cui_context *ui, size_t event_index, cui_id id) {
+    if (!ui || event_index >= ui->event_count)
+        return false;
+    const cui_event *event = &ui->events[event_index];
+    return (event->type == CUI_EVENT_POINTER_DOWN || event->type == CUI_EVENT_POINTER_MOVE ||
+            event->type == CUI_EVENT_POINTER_UP) &&
+           cui_core_pointer_over(ui, id, event->x, event->y, NULL);
 }
 
 static bool cui_core_hover_hit(const cui_context *ui, size_t index) {

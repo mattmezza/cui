@@ -114,6 +114,40 @@ groups share one lazily allocated scratch buffer per app. Draw V1 and Draw V2
 with backgrounds disabled use the ordinary scalar fill. Paint changes leave
 selection, layout and event dispatch on the existing path.
 
+## Style each part of a retained Switch
+
+After creating a Switch, set independent fills for its track and thumb.
+The same setter accepts a built-in Settings Switch or a keyed DataTable
+Switch. Enable Draw V2 through one of the host paths in this guide.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+static bool style_switch(cui_bridge_app *app, cui_bridge_node control) {
+    cui_background track, thumb;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.10f, 0.28f, 0.82f, 1}, 0},
+            (cui_background_stop){{0.37f, 0.13f, 0.78f, 1}, 1}, &track) ||
+        !cui_background_make_solid((cui_background_color){1, 1, 1, 1}, &thumb))
+        return false;
+    return cui_bridge_switch_set_background_v1(
+               app, control, CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1,
+               CUI_STATE_BACKGROUND_SELECTED, &track) == CUI_BRIDGE_OK &&
+           cui_bridge_switch_set_background_v1(
+               app, control, CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1,
+               CUI_STATE_BACKGROUND_NORMAL, &thumb) == CUI_BRIDGE_OK;
+}
+```
+
+The bridge copies each fill. Use `NULL` to clear one part and phase. The
+per-node storage is allocated on the first authored fill and released when
+the final fill is cleared or the Switch is removed. Draw V1 and V2 frames
+without backgrounds use the ordinary fills. Switch change notifications and
+Settings reset behavior keep their usual timing. A DataTable cell draws
+its own focus cue and suppresses the nested Switch focus fill.
+[Switch phase resolution](CONTROLS.md#style-the-track-and-thumb-by-state)
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

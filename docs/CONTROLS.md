@@ -70,8 +70,10 @@ or motion. Inspect each part's rejected phase mask for invalid supplied brushes.
 
 Use `cui_switch_events_v2` for typed synchronous requests. Its paint and semantic
 value use the same entry snapshot as `cui_switch_events`. Ordinary Draw V1 frames
-use the theme or the options' checked color. Retained C and the language builders
-currently use their existing Switch fills. [Draw V2 setup](CORE_DRAW_V2.md)
+use the theme or the options' checked color. Retained C can copy an individual
+part and phase with `cui_bridge_switch_set_background_v1`. The language
+builders use the ordinary Switch fills. [Draw V2 setup](CORE_DRAW_V2.md)
+[Retained Switch example](BRIDGE_DRAW_V2.md#style-each-part-of-a-retained-switch)
 The gallery demonstrates independent track and thumb fills under **Gradient fills**.
 
 ## Toggle and ToggleGroup

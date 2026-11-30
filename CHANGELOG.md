@@ -4,6 +4,8 @@
 
 - Immediate C Switch supports separate solid or gradient state fills for the
   track and thumb in Draw V2, including with typed synchronous change requests.
+- Retained C can copy the same fills on standalone, Settings and keyed
+  DataTable Switches.
 
 ## 0.1.0-alpha.21
 

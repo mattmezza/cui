@@ -1233,6 +1233,7 @@
         "cui_switch_events",
         "cui_switch_ex_v2",
         "cui_switch_events_v2",
+        "cui_bridge_switch_set_background_v1",
         "cui_bridge_set_design_size",
         "cui_bridge_set_control_cursor_v1"
       ],
@@ -1244,10 +1245,11 @@
       ],
       "state_ownership": "Caller retains bool value and optional cui_switch_state motion.",
       "interaction": "Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.",
-      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame.",
+      "usage": "Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame. Retained C sets a part and phase with cui_bridge_switch_set_background_v1, including Settings and keyed DataTable Switches.",
       "docs": [
         "docs/BRIDGE_NOTIFICATIONS.md",
         "docs/CONTROLS.md",
+        "docs/BRIDGE_DRAW_V2.md",
         "docs/BOOLEAN_EVENTS.md",
         "docs/ELEMENT_SHADOWS.md",
         "docs/CONTROL_SURFACE_SHADOW_GALLERY.md",
@@ -1262,7 +1264,8 @@
       "public_header": "include/cui/cui_components.h",
       "composition": "application model + frame composition",
       "additional_public_headers": [
-        "include/cui/cui_bridge.h"
+        "include/cui/cui_bridge.h",
+        "include/cui/cui_bridge_draw_v2.h"
       ]
     },
     {

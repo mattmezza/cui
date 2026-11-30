@@ -41,6 +41,17 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_background_v1(cui_b
                                                                            cui_bridge_node group,
                                                                            uint32_t phase,
                                                                            const cui_background *);
+
+enum { CUI_BRIDGE_SWITCH_BACKGROUND_TRACK_V1, CUI_BRIDGE_SWITCH_BACKGROUND_THUMB_V1 };
+/* Copy a fill for one Switch part and CUI_STATE_BACKGROUND_* phase. Call on
+ * the owner thread between steps. NULL clears that entry. An explicit
+ * transparent brush replaces the fill. Errors preserve the prior value.
+ * Applies to ordinary, Settings and keyed DataTable Switches in frames with
+ * V2 backgrounds enabled. Each part resolves its own phase and fallback. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_switch_set_background_v1(cui_bridge_app *,
+                                                                     cui_bridge_node control,
+                                                                     uint32_t part, uint32_t phase,
+                                                                     const cui_background *);
 #ifdef __cplusplus
 }
 #endif

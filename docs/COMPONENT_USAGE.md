@@ -572,7 +572,7 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Returns activation/change; cui_boolean_change_fn receives requested value when on_change is set, leaving acceptance to the caller.
 
-**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame.
+**Usage:** Accept or reject requested changes in a synchronous on_change callback; resubmit the accepted value next frame. Use on_boolean_change in Python, JavaScript, TypeScript and Rust, or OnBooleanChange in Go, for an applied bool after the frame. Retained C can override the pointer cursor between frames. In immediate C use cui_switch_ex_v2 or cui_switch_events_v2 to style the track and thumb separately in a Draw V2 frame. Retained C sets a part and phase with cui_bridge_switch_set_background_v1, including Settings and keyed DataTable Switches.
 
 [Retained boolean callbacks](BRIDGE_NOTIFICATIONS.md#handle-applied-boolean-changes-in-python).
 

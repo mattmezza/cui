@@ -605,7 +605,7 @@
         "Retained C and all five bindings can poll applied booleans using initial V1. Python, JavaScript, TypeScript and Rust use on_boolean_change. Go uses OnBooleanChange. All five callbacks observe applied changes. Synchronous controlled requests remain immediate C.",
         "The generic retained C size setter now accepts this control. Rust delegates to the same C setter. Dedicated sizing in the Python, JS/TS and Go builders remains open.",
         "The portable retained control cursor override is available in C. The language builders omit the setter.",
-        "Track and thumb state backgrounds in Draw V2 are available in immediate C only."
+        "Immediate and retained C can set track and thumb state backgrounds in Draw V2. Language wrappers omit these fills."
       ]
     },
     {

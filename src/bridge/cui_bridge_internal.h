@@ -115,7 +115,8 @@ typedef struct {
     bridge_part_shadows *part_shadows;
     bridge_radio_paints *radio_paints;
     bridge_button_paints *button_paints;
-    cui_button_background_snapshot *button_backgrounds;
+    /* One palette for a Button/group, two for a Switch's track and thumb. */
+    cui_button_background_snapshot *state_backgrounds;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
     bridge_disclosure_headings *disclosure_headings;

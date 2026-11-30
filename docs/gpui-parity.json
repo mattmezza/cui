@@ -4640,7 +4640,16 @@
             "tests/web/test_control_surface_shadow_gallery.py",
             "docs/CONTROLS.md"
           ],
-          "scope": "Immediate C and the gallery support solid and two-stop gradient fills using Draw V2. The software check verifies pixels, brush ownership, state ordering, typed request snapshots and V1 fallback. Retained authoring remains open."
+          "scope": "Immediate C and the gallery support solid and two-stop gradient fills using Draw V2. The software check verifies pixels, brush ownership, state ordering, typed request snapshots and V1 fallback."
+        },
+        {
+          "name": "copied retained C fills on track and thumb",
+          "status": "tested",
+          "evidence": [
+            "tests/integration/test_bridge_draw_v2.c",
+            "docs/BRIDGE_DRAW_V2.md"
+          ],
+          "scope": "Software and private-display SDL tests cover retained Switch fills and typed applied changes. The software test also covers virtual and nonvirtual Settings, keyed DataTable cells, background feature fallback and resource ownership."
         }
       ],
       "upstream_doc": {

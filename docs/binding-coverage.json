@@ -263,7 +263,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The immediate C presentation record exposes shared popup appearance, panel overrides, eight viewport-clamped anchors and the extended dismissal policies. Language builders retain their existing coverage."
+        "Immediate and retained C expose desktop focus scopes, scoped popup appearance and viewport-clamped anchors. The tap-toggle policies are immediate C only. Python, JavaScript, TypeScript, Go and Rust retain legacy HoverCard creation and do not expose the desktop configuration record."
       ]
     },
     {

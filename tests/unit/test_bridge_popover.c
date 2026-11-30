@@ -787,9 +787,150 @@ static void test_panel_style(void) {
     cui_bridge_destroy(app);
 }
 
+static void expect_card_change(cui_bridge_app *app, cui_bridge_node card, bool open) {
+    cui_bridge_event_ex event;
+    uint32_t size;
+    char text[128];
+    assert(cui_bridge_poll_event_ex(app, &event, text, sizeof text, &size) == CUI_BRIDGE_OK);
+    assert(event.type == CUI_BRIDGE_EVENT_CHANGE && event.node.slot == card.slot &&
+           event.node.generation == card.generation && event.checked == open);
+}
+
+static void test_retained_hover_card(void) {
+    cui_bridge_options options = {.struct_size = sizeof options,
+                                  .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                  .width = 480,
+                                  .height = 320};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Team profile");
+    cui_bridge_node card = make_node(app, root, CUI_BRIDGE_HOVER_CARD, "Profile actions");
+    cui_bridge_node label = make_node(app, card, CUI_BRIDGE_LABEL, "Owns workspace permissions");
+    cui_bridge_node action = make_node(app, card, CUI_BRIDGE_BUTTON, "View profile");
+    cui_bridge_node next = make_node(app, root, CUI_BRIDGE_BUTTON, "View directory");
+    assert(cui_bridge_set_anchor(app, card, trigger) == CUI_BRIDGE_OK);
+    cui_bridge_hover_card_config_v1 config = {
+        .flags = CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+                 CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1,
+        .anchor = CUI_BRIDGE_POPOVER_LEFT_CENTER_V1,
+        .width = 210,
+        .max_height = 140,
+        .gap = 9,
+        .open_delay = .125f,
+        .close_delay = .125f,
+        .panel = {.appearance = CUI_BRIDGE_POPOVER_STYLE_THEMED_V1,
+                  .flags = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
+                           CUI_BRIDGE_POPOVER_PADDING_V1,
+                  .padding = 14,
+                  .fill_rgba = 0x31475cff,
+                  .title_rgba = 0xf1c25dff}};
+    assert(cui_bridge_hover_card_configure_v1(app, trigger, sizeof config, &config) ==
+           CUI_BRIDGE_INVALID_STATE);
+    fail_allocation = true;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) ==
+           CUI_BRIDGE_OUT_OF_MEMORY);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_hover_card_config_v1 saved = config;
+    config.width = 50;
+    config.gap = -INFINITY;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    config = saved;
+    config.panel.padding = NAN;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config - 1, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+
+    step(app);
+    assert(!is_open(app, card) && app->event_count == 0);
+    expect_link(app, trigger, 0);
+    cui_focus(app->ui, app->nodes[trigger.slot].id);
+    assert(cui_bridge_step(app, .0625f) == CUI_BRIDGE_OK && !is_open(app, card));
+    assert(cui_bridge_step(app, 0) == CUI_BRIDGE_OK && !is_open(app, card));
+    assert(cui_bridge_step(app, .0625f) == CUI_BRIDGE_OK && is_open(app, card));
+    expect_card_change(app, card, true);
+    step(app);
+    assert(app->event_count == 0);
+    expect_link(app, trigger, app->nodes[card.slot].id);
+    cui_bridge_rect rect = bounds(app, card), anchor = bounds(app, trigger);
+    assert(rect.x == anchor.x + anchor.width + 9 && rect.width == 210);
+    assert(rect.height > 30 && rect.height <= 140 && bounds(app, label).x == rect.x + 14);
+    bool panel_painted = false, caption_painted = false;
+    for (size_t i = 0; i < submitted.count; ++i) {
+        const cui_draw_command *paint = &submitted.commands[i];
+        if (paint->type == CUI_DRAW_RECT && paint->bounds.x == rect.x &&
+            paint->bounds.y == rect.y && paint->color.r == 0x31 && paint->color.g == 0x47 &&
+            paint->color.b == 0x5c)
+            panel_painted = true;
+        if (paint->type == CUI_DRAW_TEXT && paint->color.r == 0xf1 && paint->color.g == 0xc2 &&
+            paint->color.b == 0x5d)
+            caption_painted = true;
+    }
+    assert(panel_painted && caption_painted);
+
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id && is_open(app, card));
+    click(app, action);
+    assert(take_event(app, action, CUI_BRIDGE_EVENT_CLICK, 0) && is_open(app, card));
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[next.slot].id && is_open(app, card));
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, 470, 310) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK && !is_open(app, card));
+    assert(cui_focused(app->ui) == app->nodes[next.slot].id);
+    expect_card_change(app, card, false);
+    expect_link(app, trigger, 0);
+
+    cui_focus(app->ui, app->nodes[trigger.slot].id);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK && is_open(app, card));
+    expect_card_change(app, card, true);
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id);
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!is_open(app, card) && cui_focused(app->ui) == app->nodes[trigger.slot].id);
+    expect_card_change(app, card, false);
+
+    cui_focus(app->ui, app->nodes[next.slot].id);
+    step(app);
+    cui_focus(app->ui, app->nodes[trigger.slot].id);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK && is_open(app, card));
+    expect_card_change(app, card, true);
+    assert(cui_bridge_hover_card_configure_v1(app, card, 0, NULL) == CUI_BRIDGE_OK);
+    assert(is_open(app, card) && !app->event_count);
+    step(app);
+    assert(is_open(app, card) && !app->event_count);
+    expect_link(app, trigger, 0);
+    assert(bounds(app, card).width == 240);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof saved, &saved) == CUI_BRIDGE_OK);
+    step(app);
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id);
+    assert(cui_bridge_set_disabled(app, trigger, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!is_open(app, card) && !cui_focused(app->ui));
+    expect_card_change(app, card, false);
+    expect_link(app, trigger, 0);
+    assert(cui_bridge_set_disabled(app, trigger, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, anchor.x + 2, anchor.y + 2) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .125f) == CUI_BRIDGE_OK && is_open(app, card));
+    expect_card_change(app, card, true);
+    cui_focus(app->ui, app->nodes[action.slot].id);
+    assert(cui_focused(app->ui) == app->nodes[action.slot].id);
+    assert(cui_bridge_node_remove(app, card) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_focused(app->ui) == app->nodes[trigger.slot].id && !app->event_count);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof saved, &saved) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_options();
     test_panel_style();
+    test_retained_hover_card();
     test_secondary_trigger();
     test_dismissal_requests();
     test_hidden_anchor();

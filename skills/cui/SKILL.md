@@ -176,7 +176,9 @@ See `docs/HOVER_CARD_EXTENDED.md#anchor-the-panel` for gaps and layout timing.
 For interactive children in immediate C, use `cui_begin_hover_card_focus_v1`
 and pair it with `cui_end_hover_card_focus_v1` when `lifecycle.control_result`
 is true. Tab can leave the card. Closing with focus inside returns it to
-an eligible trigger. See the interactive content section of the same guide.
+an eligible trigger. Retained C uses `cui_bridge_hover_card_configure_v1`
+for desktop placement, delay, panel style and focus. See the compiling example
+in `bindings/bridge/examples/hover_card.c`. Tap-toggle stays in immediate C.
 For Popover focus and trigger semantics, read `docs/POPOVER_ANCHORS.md`.
 Use `cui_focus` only on the accepted opening action inside a successful begin,
 then call `cui_popover_link_trigger` with the current begin result after the panel.

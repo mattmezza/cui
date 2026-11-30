@@ -22,6 +22,7 @@
 #include "cui/cui_date_time_picker.h"
 #include "cui/cui_dialog_composition_styled.h"
 #include "cui/cui_form_events.h"
+#include "cui/cui_hover_card_extended.h"
 #include "cui/cui_kbd.h"
 #include "cui/cui_media.h"
 #include "cui/cui_message.h"
@@ -1531,6 +1532,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->popover = NULL;
     free(node->popover_style);
     node->popover_style = NULL;
+    free(node->hover_card);
+    node->hover_card = NULL;
     free(node->dialog);
     node->dialog = NULL;
     free(node->sheet);
@@ -3135,6 +3138,14 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
         cui_invalidate(app->ui);
     if (node->sheet_slot)
         cui_invalidate(app->ui);
+    if (node->hover_card) {
+        if ((node->hover_card->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) &&
+            cui_focus_within(app->ui, node->id)) {
+            cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
+            (void)cui_focus_restore(app->ui, trigger && !trigger->disabled ? trigger->id : 0);
+        }
+        cui_invalidate(app->ui);
+    }
     if (node->popover || node->dialog ||
         (node->kind == CUI_BRIDGE_SHEET &&
          (node->sheet || node->sheet_style || node->sheet_insets || node->part_shadows))) {
@@ -3162,6 +3173,10 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
             other->anchor.generation == node->generation) {
             other->anchor = (cui_bridge_node){0};
             other->hover_state = (cui_hover_state){0};
+            if (other->hover_card) {
+                other->checked = false;
+                cui_invalidate(app->ui);
+            }
             if (other->kind == CUI_BRIDGE_POPOVER && other->surface_state.overlay.open)
                 cui_surface_request_close(app->ui, &other->surface_state, CUI_SURFACE_CLOSED);
         }
@@ -6031,11 +6046,10 @@ cui_bridge_status cui_bridge_set_anchor(cui_bridge_app *app, cui_bridge_node sur
         if (ancestor == surface.slot)
             return CUI_BRIDGE_INVALID_ARGUMENT;
     node->anchor = anchor;
-    if (node->popover) {
-        if (node->surface_state.overlay.open)
-            node->surface_state.overlay.trigger = trigger->id;
+    if (node->popover && node->surface_state.overlay.open)
+        node->surface_state.overlay.trigger = trigger->id;
+    if (node->popover || node->hover_card)
         cui_invalidate(app->ui);
-    }
     return CUI_BRIDGE_OK;
 }
 _Static_assert(sizeof(cui_bridge_dialog_config_v1) == 20 &&
@@ -6472,6 +6486,16 @@ static cui_popover_appearance bridge_popover_appearance(uint32_t appearance,
         return fallback;
     }
 }
+static bool bridge_popup_style_valid(const cui_bridge_popover_style_v1 *style) {
+    const uint32_t flags = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
+                           CUI_BRIDGE_POPOVER_RADIUS_V1 | CUI_BRIDGE_POPOVER_PADDING_V1 |
+                           CUI_BRIDGE_POPOVER_BORDER_V1;
+    return style->appearance <= CUI_BRIDGE_POPOVER_STYLE_BARE_V1 && !(style->flags & ~flags) &&
+           cui_popover_refinement_valid(
+               bridge_popover_appearance(style->appearance, CUI_POPOVER_APPEARANCE_LEGACY),
+               bridge_popover_refinement(style));
+}
+
 cui_bridge_status cui_bridge_popover_set_style_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                   uint32_t size,
                                                   const cui_bridge_popover_style_v1 *style) {
@@ -6485,14 +6509,7 @@ cui_bridge_status cui_bridge_popover_set_style_v1(cui_bridge_app *app, cui_bridg
         free(node->popover_style);
         node->popover_style = NULL;
     } else {
-        const uint32_t known = CUI_BRIDGE_POPOVER_FILL_V1 | CUI_BRIDGE_POPOVER_TITLE_COLOR_V1 |
-                               CUI_BRIDGE_POPOVER_RADIUS_V1 | CUI_BRIDGE_POPOVER_PADDING_V1 |
-                               CUI_BRIDGE_POPOVER_BORDER_V1;
-        if (!style || size != sizeof(*style) ||
-            style->appearance > CUI_BRIDGE_POPOVER_STYLE_BARE_V1 || (style->flags & ~known) ||
-            !cui_popover_refinement_valid(
-                bridge_popover_appearance(style->appearance, CUI_POPOVER_APPEARANCE_LEGACY),
-                bridge_popover_refinement(style)))
+        if (!style || size != sizeof(*style) || !bridge_popup_style_valid(style))
             return CUI_BRIDGE_INVALID_ARGUMENT;
         if (!node->popover_style) {
             node->popover_style = malloc(sizeof(*style));
@@ -6501,6 +6518,48 @@ cui_bridge_status cui_bridge_popover_set_style_v1(cui_bridge_app *app, cui_bridg
         }
         *node->popover_style = *style;
     }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert(sizeof(cui_bridge_hover_card_config_v1) == 64 &&
+                   offsetof(cui_bridge_hover_card_config_v1, panel) == 32,
+               "HoverCard configuration v1 wire layout");
+cui_bridge_status
+cui_bridge_hover_card_configure_v1(cui_bridge_app *app, cui_bridge_node handle, uint32_t size,
+                                   const cui_bridge_hover_card_config_v1 *config) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_HOVER_CARD)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!config && !size) {
+        free(node->hover_card);
+        node->hover_card = NULL;
+        cui_invalidate(app->ui);
+        return CUI_BRIDGE_OK;
+    }
+    const uint32_t flags = CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 |
+                           CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+                           CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1;
+    if (!config || size != sizeof(*config) || (config->flags & ~flags) ||
+        config->anchor > CUI_BRIDGE_POPOVER_RIGHT_CENTER_V1 ||
+        (!(config->flags & CUI_BRIDGE_HOVER_CARD_ANCHORED_V1) &&
+         (config->anchor != 0 || config->gap < 0)) ||
+        !(config->width >= 0 && config->width <= 4096) ||
+        !(config->height >= 0 && config->height <= 4096) ||
+        !(config->max_height >= 0 && config->max_height <= 4096) ||
+        !(config->gap >= -4096 && config->gap <= 4096) || !isfinite(config->open_delay) ||
+        config->open_delay < 0 || !isfinite(config->close_delay) || config->close_delay < 0 ||
+        !bridge_popup_style_valid(&config->panel))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!node->hover_card) {
+        node->hover_card = malloc(sizeof(*config));
+        if (!node->hover_card)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->hover_card = *config;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -14194,6 +14253,76 @@ static void bridge_render_date_time(cui_bridge_app *app, cui_bridge_node_record 
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 
+static bool bridge_hover_card_trigger_disabled(cui_context *ui,
+                                               const cui_bridge_node_record *trigger) {
+    if (trigger->disabled)
+        return true;
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(ui, &count);
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == trigger->id)
+            return semantics[i].disabled;
+    return false;
+}
+
+static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_node_record *node) {
+    cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
+    if (!trigger)
+        return;
+    cui_context *ui = app->ui;
+    cui_hover_options options = {.trigger = trigger->id,
+                                 .viewport = {0, 0, app->width, app->height},
+                                 .dt = .016f,
+                                 .disabled = node->disabled};
+    cui_str name = cui_string(node->text);
+    bool before = node->hover_state.open;
+    bool admitted = false, scoped = false;
+    const cui_bridge_hover_card_config_v1 *config = node->hover_card;
+    if (node->kind == CUI_BRIDGE_TOOLTIP) {
+        (void)cui_tooltip(ui, node->id, &app->theme, &node->hover_state, name, options);
+    } else if (config) {
+        options.dt = cui_frame_delta(ui);
+        options.width = config->width;
+        options.height = config->height;
+        options.max_height = config->max_height;
+        options.gap = config->gap;
+        options.open_delay = config->open_delay;
+        options.close_delay = config->close_delay;
+        options.disabled |= bridge_hover_card_trigger_disabled(ui, trigger);
+        cui_hover_card_presentation_v1 presentation = {
+            .input = {.relationship = (config->flags & CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1) != 0},
+            .appearance =
+                bridge_popover_appearance(config->panel.appearance, CUI_POPOVER_APPEARANCE_LEGACY),
+            .panel = bridge_popover_refinement(&config->panel),
+            .anchored = (config->flags & CUI_BRIDGE_HOVER_CARD_ANCHORED_V1) != 0,
+            .anchor = (cui_popover_anchor)config->anchor};
+        scoped = (config->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) != 0;
+        cui_hover_card_extended_result result =
+            scoped ? cui_begin_hover_card_focus_v1(ui, node->id, &app->theme, &node->hover_state,
+                                                   name, options, &presentation, NULL,
+                                                   (cui_hover_handler){0})
+                   : cui_begin_hover_card_present_v1(ui, node->id, &app->theme, &node->hover_state,
+                                                     name, options, &presentation, NULL,
+                                                     (cui_hover_handler){0});
+        admitted = result.lifecycle.control_result;
+    } else {
+        admitted =
+            cui_begin_hover_card(ui, node->id, &app->theme, &node->hover_state, name, options);
+    }
+    if (admitted) {
+        for (uint32_t child = node->first_child; child; child = app->nodes[child].next_sibling)
+            bridge_render_node(app, child);
+        if (scoped)
+            cui_end_hover_card_focus_v1(ui);
+        else
+            cui_end_hover_card(ui);
+    }
+    if (node->hover_state.open != before) {
+        node->checked = node->hover_state.open;
+        bridge_change(app, slot);
+    }
+}
+
 static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     cui_bridge_node_record *node = &app->nodes[slot];
     bool previous_disabled = node->disabled;
@@ -14327,28 +14456,7 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
     } else if (node->kind == CUI_BRIDGE_DESCRIPTION_LIST) {
         bridge_render_description_list(app, node);
     } else if (node->kind == CUI_BRIDGE_TOOLTIP || node->kind == CUI_BRIDGE_HOVER_CARD) {
-        cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
-        if (trigger) {
-            cui_hover_options options = {.trigger = trigger->id,
-                                         .viewport = {0, 0, app->width, app->height},
-                                         .dt = .016f,
-                                         .disabled = node->disabled};
-            bool before = node->hover_state.open;
-            if (node->kind == CUI_BRIDGE_TOOLTIP) {
-                (void)cui_tooltip(app->ui, node->id, &app->theme, &node->hover_state,
-                                  cui_string(node->text), options);
-            } else if (cui_begin_hover_card(app->ui, node->id, &app->theme, &node->hover_state,
-                                            cui_string(node->text), options)) {
-                for (uint32_t child = node->first_child; child;
-                     child = app->nodes[child].next_sibling)
-                    bridge_render_node(app, child);
-                cui_end_hover_card(app->ui);
-            }
-            if (node->hover_state.open != before) {
-                node->checked = node->hover_state.open;
-                bridge_change(app, slot);
-            }
-        }
+        bridge_render_hover(app, slot, node);
     } else if (node->kind >= CUI_BRIDGE_DIALOG && node->kind <= CUI_BRIDGE_POPOVER) {
         bridge_render_surface(app, slot, node);
     } else if (bridge_group_kind(node->kind)) {

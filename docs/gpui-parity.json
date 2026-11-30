@@ -2058,6 +2058,7 @@
       "sample": "web/gallery.c",
       "tests": [
         "tests/unit/test_content.c",
+        "tests/unit/test_bridge_popover.c",
         "tests/unit/test_hover_card_extended.c",
         "tests/unit/test_hover_card_extended_header.cpp",
         "tests/web/test_hover_card_release.py"
@@ -2068,8 +2069,8 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Non-modal focus ownership is opt-in in immediate C. Escape arbitration between overlays and complete native accessibility remain pending.",
-        "Opt-in tap policy supports conservative outside taps and raw primary releases outside prior content bounds with CUI consumption/modal routing. Immediate C supports shared popup appearance, panel overrides and eight viewport-clamped panel anchors. Anchored trigger movement and omission settle on a follow-up frame. Exclusive overlay ownership, explicit collapsed AccessKit state, live AT and foreign wrappers remain open. See docs/HOVER_CARD_EXTENDED.md."
+        "Delayed hover/focus, interactive content retention, viewport portals/collision and Escape suppression tested. Collision uses previous trigger geometry. Intrinsic child height changes request a measured placement follow-up. Non-modal focus ownership is opt-in in immediate and retained C. Escape arbitration between overlays and complete native accessibility remain pending.",
+        "Opt-in tap policy supports conservative outside taps and raw primary releases outside prior content bounds with CUI consumption/modal routing. Immediate and retained C support shared popup appearance, panel overrides and eight viewport-clamped panel anchors. Retained tap-toggle and language wrapper support remain open. Anchored trigger movement and omission settle on a follow-up frame. Exclusive overlay ownership, explicit collapsed AccessKit state, live AT and foreign wrappers remain open. See docs/HOVER_CARD_EXTENDED.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -2143,7 +2144,18 @@
             "tests/web/test_hover_card_release.py",
             "docs/HOVER_CARD_EXTENDED.md"
           ],
-          "scope": "Opt-in immediate C and WASM preview. Retention follows logical focus scope membership, including nested portals. Tab and Shift+Tab can leave. Closing with focus inside restores an eligible trigger before lifecycle observation. Existing global Escape behavior applies. Retained builders and live native assistive technology remain open."
+          "scope": "Opt-in immediate C and WASM preview. Retention follows logical focus scope membership, including nested portals. Tab and Shift+Tab can leave. Closing with focus inside restores an eligible trigger before lifecycle observation. Existing global Escape behavior applies. Live native assistive-technology validation remains open."
+        },
+        {
+          "name": "retained C desktop configuration and composition",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge.h",
+            "tests/unit/test_bridge_popover.c",
+            "bindings/bridge/examples/hover_card.c",
+            "docs/HOVER_CARD_EXTENDED.md"
+          ],
+          "scope": "Copied optional configuration supplies elapsed-time delays, styled panel, clamped anchors, trigger relationship snapshots and a non-modal keyboard focus scope. Children use normal events and Change retains its final applied model meaning. Headless tests cover legacy reset, child activation, Tab exit, Escape and removal with focused content. Retained tap-toggle and foreign wrappers remain open."
         },
         {
           "name": "explicit collapsed native accessibility state",

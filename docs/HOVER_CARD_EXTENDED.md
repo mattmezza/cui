@@ -69,7 +69,7 @@ Submit the named trigger in the viewport. Opening needs its preceding layout.
 An open card observes trigger movement and omission after layout and requests
 a follow-up if needed. For one frame the panel can still use the previous
 position. Painting and interaction use the same submitted geometry. Anchors
-and panel styling can be combined independently. The API is immediate C.
+and panel styling can be combined independently.
 
 ## Put interactive content in the card
 
@@ -117,9 +117,63 @@ Core performs its normal focus cleanup and no observer runs.
 
 The existing delay, tap policies and global Escape behavior also apply here.
 In the gallery, choose **Profile action** to try Tab entry, Escape return
-and Tab exit to **View directory**. The API is available in immediate C.
-Retained builders, Escape arbitration between overlays and native
-assistive-technology acceptance remain open.
+and Tab exit to **View directory**. Escape arbitration between overlays and
+live native assistive-technology validation remain open.
+
+## Compose an interactive card in retained C
+
+Create the trigger before the HoverCard, attach it with
+`cui_bridge_set_anchor`, and add ordinary child nodes to the card. Apply this
+configuration after creation or between steps.
+
+```c
+/* app, card and trigger are existing retained C handles. */
+const cui_bridge_hover_card_config_v1 profile_card = {
+    .flags = CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 |
+             CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+             CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1,
+    .anchor = CUI_BRIDGE_POPOVER_TOP_LEFT_V1,
+    .width = 260,
+    .max_height = 180,
+    .gap = 6,
+    .open_delay = .25f,
+    .close_delay = .2f,
+    .panel = {.appearance = CUI_BRIDGE_POPOVER_STYLE_THEMED_V1,
+              .flags = CUI_BRIDGE_POPOVER_PADDING_V1,
+              .padding = 14},
+};
+cui_bridge_status status = cui_bridge_set_anchor(app, card, trigger);
+if (status == CUI_BRIDGE_OK)
+    status = cui_bridge_hover_card_configure_v1(app, card, sizeof profile_card, &profile_card);
+```
+
+The bridge copies the record. It uses each step's elapsed time for delays,
+where zero seconds makes the transition immediate. A zero height fits content.
+Choose the legacy, themed or bare panel preset and override individual fields.
+An explicit title color supplies the default text color inside the card.
+
+Tab reaches the card's buttons and can continue to the rest of the window.
+Closing with a child focused returns focus to an eligible trigger. The
+relationship flag associates an admitted card with its trigger in CUI's
+semantic snapshot. Read the existing bridge Change event for the final open
+model and Click for the child's activation. Resetting the configuration with
+size zero and NULL restores the legacy path while preserving the open model.
+
+Build and run the [complete example](../bindings/bridge/examples/hover_card.c)
+from a checkout with the [native prerequisites](NATIVE_APP_STARTER.md#prerequisites).
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build --target bridge_hover_card_example
+./build/bridge_hover_card_example
+# Optional interactive window with an SDL-enabled bridge and a local TTF font.
+./build/bridge_hover_card_example --native /path/to/font.ttf
+```
+
+The default invocation tests keyboard activation and dismissal headlessly.
+Retained C exposes the desktop policy. The tap-toggle policies below require
+immediate C. Python, JavaScript, TypeScript, Go and Rust builders still expose
+the legacy subset.
 
 ## Input and lifecycle
 

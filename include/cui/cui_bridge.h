@@ -2910,6 +2910,30 @@ typedef struct {
  * thread. Errors preserve the previous style. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_set_style_v1(
     cui_bridge_app *, cui_bridge_node, uint32_t style_size, const cui_bridge_popover_style_v1 *);
+enum {
+    CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 = 1u << 0,
+    CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 = 1u << 1,
+    CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 = 1u << 2
+};
+typedef struct {
+    uint32_t flags, anchor; /* CUI_BRIDGE_POPOVER_* anchor, zero in automatic placement. */
+    float width, height, max_height, gap;
+    float open_delay, close_delay; /* Finite nonnegative seconds. Zero opens/closes immediately. */
+    cui_bridge_popover_style_v1 panel; /* TITLE_COLOR supplies a scoped child text default. */
+} cui_bridge_hover_card_config_v1;
+/* Copy a 64-byte desktop HoverCard configuration between steps. NULL with
+ * size 0 restores the original behavior. Invalid updates preserve the record.
+ * Default width is 240. Zero height fits the body, with an optional max_height.
+ * Dimensions are in [0,4096]. An anchored gap may be signed in [-4096,4096].
+ * Automatic placement accepts a nonnegative gap in [0,4096].
+ * Set the anchor separately and submit it before the card for focus scope and
+ * semantic relationship. A scope keeps the open card up while a child owns
+ * focus and returns focus to an eligible anchor when the card closes. Tab can
+ * leave the scope. The existing Change reports applied open/closed state.
+ * Configuration and removal queue no event. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_hover_card_configure_v1(cui_bridge_app *, cui_bridge_node, uint32_t config_size,
+                                   const cui_bridge_hover_card_config_v1 *);
 /* A Command width of -1 fills its parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,
                                                             float width, float height);

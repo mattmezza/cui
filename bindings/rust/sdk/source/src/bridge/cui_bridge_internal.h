@@ -141,6 +141,7 @@ typedef struct {
     uint32_t popover_link_slot;
     bool popover_focus_pending;
     cui_hover_state hover_state;
+    cui_bridge_hover_card_config_v1 *hover_card;
     cui_marker_state marker_state;
     cui_shimmer_state shimmer_state;
     float visual_width, visual_height;

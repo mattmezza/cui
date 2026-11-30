@@ -697,6 +697,12 @@ expansion. Retained C calls `cui_bridge_tree_set_filter_v1` between steps,
 including after polling an Input Change. The language builders omit it.
 See `docs/TREE.md#filter-file-names` and
 `docs/TREE.md#filter-a-retained-tree-from-an-input`.
+Call `cui_tree_reveal_item` in immediate C before submitting the Tree with
+the same options. It aligns a loaded row by key and can open collapsed
+ancestors. It leaves selection unchanged and emits no events. Focus still
+follows the usual virtualization rules. Retained C and the language builders
+omit keyed reveal. See
+`docs/TREE.md#reveal-a-row-by-key`.
 In immediate C, initialize caller-owned storage with
 `cui_tree_selection_init`, then use `cui_tree_present_multi` or
 `cui_tree_reduce_multi` plus `cui_tree_submit_multi`. Invocation toggles a key,

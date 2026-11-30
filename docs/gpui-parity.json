@@ -10249,6 +10249,15 @@
           "scope": "Retained C copies the selected set and publishes membership changes before matching Item Clicks. Tests cover repeated events, queue capacity, filtering, removed handles, no replay and legacy readers. Private Linux X11 checks publish a multiselectable Tree to AT-SPI and activate a second selected Item with typed evidence. Language builders continue to use single selection."
         },
         {
+          "name": "Keyed reveal with scroll alignment",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#reveal-a-row-by-key",
+            "tests/unit/test_tree.c"
+          ],
+          "scope": "Immediate Base and Styled C can reveal a loaded row without assigning focus or changing selection. Headless tests cover alignment, fractional offsets, scroll bounds, filtered and collapsed paths, silent expansion and updated virtual rows. Retained C and language wrappers remain open."
+        },
+        {
           "name": "Touch pan and tap in a bounded Tree",
           "status": "tested",
           "evidence": [

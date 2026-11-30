@@ -49,6 +49,38 @@ remain logical keyed relations even when their row is unmounted by virtualizatio
 a DOM adapter cannot resolve an unmounted parent element directly. Sibling metadata
 is computed during rebuild, without rescanning the hierarchy during rendering.
 
+## Reveal a row by key
+
+Use `cui_tree_reveal_item` before submitting the Tree, with the same options
+used to render it. For example, a search result outside the Tree can scroll
+to a file and open its containing folders.
+
+```c
+cui_tree_options options = {.width = 260, .height = 200, .row_height = 28};
+if (jump_to_search_result) {
+    bool found = cui_tree_reveal_item(model, &state, result_key, options,
+                                     CUI_TREE_REVEAL_CENTER, true);
+    show_missing_result = !found;
+}
+cui_tree(ui, tree_id, theme, model, &state, &selected_key, options);
+```
+
+Use `CUI_TREE_REVEAL_NEAREST` to move only as far as needed, or choose
+`CUI_TREE_REVEAL_TOP`, `CUI_TREE_REVEAL_CENTER` or `CUI_TREE_REVEAL_BOTTOM`.
+Alignment clamps to the scroll range. With nearest alignment, an oversized
+row can already contain the whole viewport and leave the offset unchanged.
+
+Pass `true` to open collapsed ancestors. This writes the existing borrowed
+expansion flags, preserving the stored flags of ancestors the filter already
+opens. A filtered-out row or a key absent from the loaded snapshot returns
+false. A row behind a collapsed ancestor also returns false when expansion is off. A
+successful call can leave the viewport in place. The operation accepts
+disabled rows and leaves selection and typeahead alone. Typical virtualization
+rules still apply. A focused row can lose focus on the next submission if it
+leaves the virtual window. Reveal sends no callbacks or input-driven results.
+Call it on the UI thread, and request a frame if your host is idle.
+This API is available in immediate Base and Styled C.
+
 ## Compose a file tree row
 
 Use `cui_tree_present` for icons, labels and other passive content. The callback

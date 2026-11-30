@@ -184,8 +184,10 @@ subsets keep their compatibility checks and documented limitations.
    Retained C also owns a multiple-selection set and queues each applied
    membership change. Private X11 AT-SPI verifies that an accessible Click
    adds a second member. [Retained file picker](docs/TREE.md#select-files-in-a-retained-c-tree)
-   Drag/drop, retained row composition and the language wrappers for the
-   new authoring and selection calls remain open.
+   Immediate C can reveal a loaded row by key with scroll alignment and
+   optional ancestor expansion. [Reveal a row](docs/TREE.md#reveal-a-row-by-key)
+   Drag/drop, retained reveal, retained row composition and the language
+   wrappers for the new authoring and selection calls remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)
    · [Lazy loading in C](docs/TREE.md#load-children-on-demand) · [Retained C](docs/TREE.md#load-a-retained-c-folder) · [Filtering](docs/TREE.md#filter-file-names) · [Retained Input example](docs/TREE.md#filter-a-retained-tree-from-an-input)

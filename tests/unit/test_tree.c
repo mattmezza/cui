@@ -143,6 +143,94 @@ static const cui_semantic *tree_semantic(cui_context *ui, cui_id id) {
     return NULL;
 }
 
+static void programmatic_reveal(void) {
+    const cui_tree_node nodes[] = {
+        {.key = 1, .label = CUI_STR("Start")},
+        {.key = 2, .label = CUI_STR("Documents")},
+        {.key = 3, .label = CUI_STR("Reports"), .depth = 1},
+        {.key = 4, .label = CUI_STR("Target"), .depth = 2, .disabled = true},
+        {.key = 5, .label = CUI_STR("Article")},
+        {.key = 6, .label = CUI_STR("Notes")},
+        {.key = 7, .label = CUI_STR("Images")},
+        {.key = 8, .label = CUI_STR("Assets")},
+        {.key = 9, .label = CUI_STR("End")},
+    };
+    bool expanded[9] = {0};
+    cui_tree_model *model = cui_tree_create(9);
+    assert(model && cui_tree_rebuild(model, nodes, expanded, 9) == CUI_TREE_OK);
+    const size_t bytes = cui_tree_memory_bytes(model);
+    cui_tree_options options = {.width = 240, .height = 62.5f, .row_height = 25.5f};
+    cui_tree_state state = {.cursor = 1, .search = "S", .search_length = 1, .scroll = 12};
+    assert(!cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_CENTER, false));
+    assert(!cui_tree_reveal_item(model, &state, 99, options, CUI_TREE_REVEAL_CENTER, true));
+    assert(!cui_tree_reveal_item(model, &state, 4, options, (cui_tree_reveal_alignment)99, true));
+    assert(state.scroll == 12 && !expanded[1] && !expanded[2]);
+    assert(cui_tree_set_filter(model, cui_string("Notes")) == CUI_TREE_OK);
+    assert(!cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_CENTER, true));
+    assert(state.scroll == 12 && !expanded[1] && !expanded[2]);
+
+    assert(cui_tree_set_filter(model, cui_string("Target")) == CUI_TREE_OK);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_TOP, true));
+    assert(state.scroll == 14 && !expanded[1] && !expanded[2]);
+    assert(cui_tree_set_filter(model, cui_string("Documents")) == CUI_TREE_OK);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_TOP, true));
+    assert(state.scroll == 14 && !expanded[1] && expanded[2]);
+    assert(cui_tree_set_filter(model, (cui_str){0}) == CUI_TREE_OK);
+    assert(cui_tree_set_expanded(model, 3, false));
+
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_CENTER, true));
+    assert(state.scroll == 58 && expanded[1] && expanded[2] && !expanded[3]);
+    assert(state.cursor == 1 && state.search_length == 1 && state.search[0] == 'S');
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_NEAREST, false));
+    assert(state.scroll == 58);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_TOP, false));
+    assert(state.scroll == 76.5f);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_BOTTOM, false));
+    assert(state.scroll == 39.5f);
+    assert(cui_tree_reveal_item(model, &state, 1, options, CUI_TREE_REVEAL_BOTTOM, false));
+    assert(state.scroll == 0);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_NEAREST, false));
+    assert(state.scroll == 39.5f);
+    assert(cui_tree_reveal_item(model, &state, 9, options, CUI_TREE_REVEAL_TOP, false));
+    assert(state.scroll == 167);
+    assert(cui_tree_reveal_item(model, &state, 4, options, CUI_TREE_REVEAL_NEAREST, false));
+    assert(state.scroll == 76.5f);
+
+    cui_tree_options narrow = options;
+    narrow.height = 10;
+    state.scroll = 80;
+    assert(cui_tree_reveal_item(model, &state, 4, narrow, CUI_TREE_REVEAL_NEAREST, false));
+    assert(state.scroll == 80);
+    assert(
+        cui_tree_reveal_item(model, &state, 4, (cui_tree_options){0}, CUI_TREE_REVEAL_TOP, false));
+    assert(state.scroll == 48);
+    assert(cui_tree_memory_bytes(model) == bytes);
+
+    cui_context *ui = cui_create((cui_config){.width = 700, .height = 500});
+    assert(ui);
+    cui_theme theme = {0};
+#ifndef CUI_TREE_BASE_ONLY
+    theme = cui_theme_light();
+#endif
+    cui_id selected = 1;
+    assert(cui_tree_reveal_item(model, &state, 1, options, CUI_TREE_REVEAL_NEAREST, false));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(tree_semantic(ui, cui_tree_row_id(10, 1)) && !tree_semantic(ui, cui_tree_row_id(10, 9)));
+    cui_id focused = cui_tree_row_id(10, 1);
+    cui_focus(ui, focused);
+    assert(cui_tree_reveal_item(model, &state, 2, options, CUI_TREE_REVEAL_NEAREST, false));
+    scene(ui, &theme, model, &state, &selected, options);
+    assert(cui_focused(ui) == focused);
+    assert(cui_tree_reveal_item(model, &state, 9, options, CUI_TREE_REVEAL_BOTTOM, false));
+    assert(cui_focused(ui) == focused);
+    cui_tree_result result = scene(ui, &theme, model, &state, &selected, options);
+    assert(tree_semantic(ui, cui_tree_row_id(10, 9)) && !tree_semantic(ui, cui_tree_row_id(10, 1)));
+    assert(!result.selection_changed && !result.expansion_changed && !result.activated &&
+           selected == 1 && cui_focused(ui) == 0);
+    cui_destroy(ui);
+    cui_tree_destroy(model);
+}
+
 static void lazy_branches(void) {
     const cui_tree_node initial[] = {
         {.key = 1, .label = CUI_STR("Folder")},
@@ -580,6 +668,7 @@ int main(void) {
 #endif
     models();
     random_models();
+    programmatic_reveal();
     lazy_branches();
     filter_labels();
     events();

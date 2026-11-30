@@ -336,6 +336,54 @@ cui_tree_view cui_tree_viewport(const cui_tree_model *m, float scroll, float hei
     view.after = (float)(m->visible_count - view.end) * row;
     return view;
 }
+static float cui_tree_row_height(cui_tree_options options) {
+    return isfinite(options.row_height) && options.row_height > 0 ? fminf(options.row_height, 4096)
+                                                                  : 32;
+}
+static float cui_tree_height(cui_tree_options options) {
+    return isfinite(options.height) && options.height > 0 ? options.height : 240;
+}
+bool cui_tree_reveal_item(cui_tree_model *m, cui_tree_state *s, cui_id key,
+                          cui_tree_options options, cui_tree_reveal_alignment alignment,
+                          bool expand_ancestors) {
+    size_t index;
+    if (!s || alignment < CUI_TREE_REVEAL_NEAREST || alignment > CUI_TREE_REVEAL_BOTTOM ||
+        !cui_tree_node_index(m, key, &index))
+        return false;
+
+    const cui_tree_bank *bank = &m->banks[m->active];
+    if (bank->position[index] == SIZE_MAX) {
+        if (!expand_ancestors ||
+            (m->filter_length && !(m->filter_flags[index] & CUI_TREE_FILTER_KEEP)))
+            return false;
+        for (size_t parent = bank->parent[index]; parent != SIZE_MAX; parent = bank->parent[parent])
+            if (!cui_tree_filter_opens(m, parent))
+                m->expanded[parent] = true;
+        cui_tree_project(m);
+    }
+
+    float row = cui_tree_row_height(options), height = cui_tree_height(options);
+    float top = (float)bank->position[index] * row, bottom = top + row - height;
+    float offset = top;
+    switch (alignment) {
+    case CUI_TREE_REVEAL_NEAREST: {
+        float current = cui_tree_viewport(m, s->scroll, height, row, 0).scroll;
+        float first = fminf(top, bottom), last = fmaxf(top, bottom);
+        offset = fminf(fmaxf(current, first), last);
+        break;
+    }
+    case CUI_TREE_REVEAL_TOP:
+        break;
+    case CUI_TREE_REVEAL_CENTER:
+        offset = top + (row - height) / 2;
+        break;
+    case CUI_TREE_REVEAL_BOTTOM:
+        offset = bottom;
+        break;
+    }
+    s->scroll = cui_tree_viewport(m, offset, height, row, 0).scroll;
+    return true;
+}
 cui_id cui_tree_row_id(cui_id root, cui_id key) {
     return root ^ cui_tree_hash(key + UINT64_C(0x3977b83c42e1d193));
 }
@@ -748,8 +796,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
             cui_focus(ui, reveal);
         }
     }
-    float row = isfinite(o.row_height) && o.row_height > 0 ? fminf(o.row_height, 4096) : 32,
-          height = isfinite(o.height) && o.height > 0 ? o.height : 240;
+    float row = cui_tree_row_height(o), height = cui_tree_height(o);
     if (reveal && reveal == cui_focused(ui) && cui_tree_hit(m, id, reveal, &cursor)) {
         size_t position = m->banks[m->active].position[cursor];
         float top = (float)position * row;
@@ -849,8 +896,7 @@ static void cui_tree_submit_common(cui_context *ui, cui_id id, cui_tree_model *m
                                    cui_tree_options o) {
     if (!ui || !m || !s)
         return;
-    float row = isfinite(o.row_height) && o.row_height > 0 ? fminf(o.row_height, 4096) : 32;
-    float height = isfinite(o.height) && o.height > 0 ? o.height : 240;
+    float row = cui_tree_row_height(o), height = cui_tree_height(o);
     cui_tree_view view = cui_tree_viewport(m, s->scroll, height, row, o.overscan);
     cui_interact(ui, id, CUI_ROLE_TREE, cui_string("Tree"), o.disabled, false,
                  (float)m->visible_count);

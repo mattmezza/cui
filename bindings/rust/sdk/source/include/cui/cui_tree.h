@@ -90,6 +90,19 @@ typedef struct {
     size_t overscan;
     const cui_scrollbar_style *scrollbar_style;
 } cui_tree_options;
+typedef enum {
+    CUI_TREE_REVEAL_NEAREST,
+    CUI_TREE_REVEAL_TOP,
+    CUI_TREE_REVEAL_CENTER,
+    CUI_TREE_REVEAL_BOTTOM,
+} cui_tree_reveal_alignment;
+/* Reveal a loaded key before submitting the Tree with the same options.
+ * True means the key was resolved, even when scrolling was unnecessary.
+ * False leaves expansion and scroll unchanged. When requested, open the
+ * collapsed ancestors needed to show the row in the current filter.
+ * This changes only expansion and scroll and dispatches no events. */
+bool cui_tree_reveal_item(cui_tree_model *, cui_tree_state *, cui_id key, cui_tree_options,
+                          cui_tree_reveal_alignment, bool expand_ancestors);
 typedef struct {
     bool selection_changed, expansion_changed;
     cui_id activated;

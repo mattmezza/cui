@@ -16,12 +16,11 @@ use the checklists below to track acceptance and delivery.
 
 | Track | Current status |
 | --- | --- |
-| Public release | **v0.1.0-alpha.20**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.20) |
+| Public release | **v0.1.0-alpha.21**, with the native starter, static Linux C libraries and language assets. [Release](https://github.com/mattmezza/cui/releases/tag/v0.1.0-alpha.21) |
 | Component coverage | **All 78 families have tested subsets. Zero families are fully verified.** |
-| Public website | Interactive WASM gallery and docs at alpha.20. The release deployment verified source `33ad1875` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
-| Candidate | **v0.1.0-alpha.21** bundles Settings group virtualization and per-state Button fills in C and the WASM gallery. Release and Pages qualification are pending. [Changes](CHANGELOG.md#010-alpha21) |
+| Public website | Interactive WASM gallery and docs at alpha.21. The release deployment verified source `eaf01403` and a matching native starter. [Live build metadata](https://matteo.merola.co/cui/build-info.json) |
 | Working integration | Immediate C and the WASM gallery add localized DatePicker trigger styles, typed date and time changes, and atomic numeric date-range entry. Interactive HoverCards support Tab exit and trigger focus return. Retained C adds grouped DataTable headings and custom content for headings and status rows. Shared sizing covers retained choices, form controls, Form, Settings and both Badge kinds. The gallery fits large NumberInput and OtpInput previews with horizontal touch scrolling. Composed retained C dialogs can guard an unsaved draft and queue typed dismissal proposals. [Guide](docs/DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) |
-| Packages | Alpha.20 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
+| Packages | Alpha.21 GitHub assets and the public Go module match the tested release. PyPI, npm and crates.io publication remain open. |
 
 **Implemented ≠ tested ≠ merged ≠ released ≠ deployed.** A gallery entry or green
 feature test does not establish complete component parity.
@@ -34,6 +33,12 @@ feature test does not establish complete component parity.
 - **Released / deployed:** verified published artifacts, tracked separately from source.
 
 ## Release wrap-up
+
+Alpha.21 ships virtualized Settings groups and per-state gradient fills for
+Buttons in immediate C, retained C and the WASM gallery. Retained C can opt
+into Draw V2 on SDL_Renderer or compose for a caller-owned software renderer.
+The verified Linux native starter matches the gallery download.
+[Release evidence](docs/validation/alpha21-release.json)
 
 Alpha.20 ships variable Tree row heights, drop proposals and atomic retained C
 subtree moves. It adds passive retained Tree rows, Command results and Settings

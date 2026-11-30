@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BACKGROUND_VALID_INTERNAL_H
 #define CUI_BACKGROUND_VALID_INTERNAL_H
+#include "cui/cui_background.h"
 #include <math.h>
 static inline bool cui_background_unit_internal(float x) {
     return isfinite(x) && x >= 0 && x <= 1;

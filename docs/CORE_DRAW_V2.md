@@ -1,10 +1,10 @@
 # Unreleased Core V2 background transport
 
-Explicit C-only opt-in in `include/cui/cui_draw_v2.h`. Core mode/storage/setters and
-emission are implemented. The unreleased [C software adapter](SOFTWARE_V2.md)
-queries actual support before composition and consumes the V2 list. SDL_Renderer,
-SDL_GPU, Sokol GLCORE, Canvas wire and foreign bindings remain mandatory follow-up,
-not completed parity. The [CPU preparation helper](BACKGROUND_PREPARATION.md)
+Explicit C-only opt-in in `include/cui/cui_draw_v2.h`. The
+[C software adapter](SOFTWARE_V2.md) and [SDL_Renderer adapter](SDL_V2.md)
+query actual support before composition and consume the V2 list. SDL_GPU, Sokol
+GLCORE, Canvas wire and foreign bindings remain open.
+The [CPU preparation helper](BACKGROUND_PREPARATION.md)
 supplies allocation-free building blocks. Do not pass a V2 list to a V1 renderer,
 cast command arrays or fabricate adapter support. The software guide includes the
 initialized query/begin/end/render sequence; synthetic test consumers do not
@@ -32,6 +32,12 @@ before closing. Matching end closes even on failure and returns an empty ABI2
 non-OK list; never render/clear a non-OK list. Numeric snapshot invalidity from
 an in-frame diagnostic persists after clear; only a fresh successful frame restores
 readiness. No conversion occurs after semantic/readiness publication.
+
+`cui_frame_backgrounds_enabled` reports whether the current frame can emit
+V2 backgrounds. It returns false outside painting, in a V1 frame, or when
+the V2 feature is disabled. Layout-only submissions return false. Inert
+submissions may still paint. Applications can use the query to choose ordinary
+fill before attempting an optional override.
 
 `cui_set_background` addresses the actual open anonymous/named box;
 `cui_element_set_background` addresses a named box already submitted this frame,

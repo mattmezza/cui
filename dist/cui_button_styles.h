@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BUTTON_STYLES_H
 #define CUI_BUTTON_STYLES_H
+#include "cui_background.h"
 #include "cui_components.h"
 #ifdef __cplusplus
 extern "C" {
@@ -139,6 +140,29 @@ bool cui_button_surface_focus_ex(cui_context *, cui_id, const cui_theme *, cui_s
 void cui_button_surface_focus_paint_only(cui_context *, cui_id, const cui_theme *, cui_str,
                                          cui_button_options, cui_button_surface_styles,
                                          cui_button_focus_mode, cui_button_surface_status *);
+/* Optional root background overrides. NULL uses the fallback for that state.
+ * Each brush is copied before input callbacks. No pointers survive submission. */
+typedef struct {
+    const cui_background *normal, *hovered, *pressed, *selected, *disabled, *focused;
+} cui_button_backgrounds;
+typedef struct {
+    cui_button_surface_styles styles;
+    cui_button_backgrounds backgrounds;
+    cui_button_focus_mode focus_mode;
+} cui_button_surface_v2_options;
+/* In a frame with V2 backgrounds enabled, paint the disabled brush if
+ * disabled. Otherwise a visible focus brush takes precedence when the focus
+ * ring is visible. Then choose selected/open, eligible press, eligible hover,
+ * or normal. Missing non-disabled brushes fall back to normal. Missing
+ * disabled/normal use the resolved surface fill. A present transparent brush
+ * replaces the fill. Brushes only affect the root fill, after scalar styles;
+ * corner, opacity, shadow and focus decoration continue to compose.
+ *
+ * V1 and V2 without background support use the ordinary surface colors.
+ * Invalid supplied brushes are omitted and OR their phase into rejected_phases
+ * (normal is INSTANCE). This does not suppress activation or valid styles. */
+bool cui_button_surface_ex_v2(cui_context *, cui_id, const cui_theme *, cui_str, cui_button_options,
+                              cui_button_surface_v2_options, cui_button_surface_status *);
 /* Shared focus treatment for the joined children of cui_button_group_ex.
  * Existing edge widths are preserved in opt-in modes. The outside band paints
  * in sibling order and uses ancestor clipping. A one-child group uses the

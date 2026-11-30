@@ -1022,6 +1022,7 @@
         "bindings/rust/tests/button_group.rs",
         "tests/unit/test_button_surface.c",
         "tests/unit/test_button_surface_legacy.c",
+        "tests/unit/test_button_surface_v2.c",
         "tests/distribution/button_surface.c"
       ],
       "status": "tested",
@@ -1032,7 +1033,7 @@
       "limitations": [
         "Twelve variants, source XS/S/M/L and all14 design sizes, centered labels, real bundled SVG leading/trailing/caret and custom child slots, bounded grapheme-safe ellipsis, inert loading, hover/click callbacks, tooltip and custom cursor/pointer-focus policy tested. Loading source foreground opacity, compact/custom height/font/radius controls and keyboard/focus opt-outs have headless tests. Actual integrated browser11/11 passes. Shadows, ordered tab indices, action-tooltip registries and complete native accessibility remain partial. Named icons outside the default bundled set explicitly return NOT_FOUND unless all assets or a provider is supplied.",
         "Caller-owned controlled joined ButtonGroup, ordered accepted-event callbacks, pointer-only source callback policy and explicit all-activation extension are tested across864 size/density/axis/variant cases and actual SDL/browser touch/keyboard paths. Complete remaining Button contracts still require source audit; see docs/BUTTON_GROUP.md.",
-        "Numeric sizing, independent open presentation, passive lifecycle, release-derived click payload and typed loading artwork have bounded tests. Press snapshots, previous keyboard hitbox evidence, exact focus styles, ordered tab indices, event-local capture/bubble propagation, action tooltips, arbitrary gradients and shadow refinement beyond the bounded C surface facade and full accessibility remain incomplete.",
+        "Numeric sizing, independent open presentation, passive lifecycle, release-derived click payload and typed loading artwork have bounded tests. Standalone immediate C supports V2 state fills. Joined, retained and Canvas state fills remain open. Press snapshots, previous keyboard hitbox evidence, exact focus styles, ordered tab indices, event-local capture/bubble propagation, action tooltips, arbitrary gradient and shadow refinement and full accessibility remain incomplete.",
         "The immediate C styled and surface facades support focus modes and focused callbacks. The surface facade copies up to eight mixed shadow layers and reports rejected phase patches. WASM demonstrates focus and custom shadows together. Joined ButtonGroup supports the treatments in immediate C and WASM with sibling paint order and existing edge widths. Retained builders select the built-in Button treatments. Retained C and all five language builders render joined action and selection ButtonGroups. Tests cover orientation, keyboard, mouse, touch, accessibility, capacity rejection, stale handles, and ordered child Clicks with copied group Change snapshots. Shape-specific outer band gaps and binding style callbacks remain open. See docs/BUTTON_STYLES.md."
       ],
       "owner": "integrator",
@@ -1056,6 +1057,15 @@
           "name": "complete source state-style refinement",
           "status": "not_started",
           "evidence": []
+        },
+        {
+          "name": "state-specific solid and gradient fills on standalone C Buttons",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_button_surface_v2.c",
+            "docs/BUTTON_STYLES.md"
+          ],
+          "scope": "In immediate C, Draw V2 paints normal, hover, press, selected/open, disabled and visible focus fills. Headless tests exercise software pixels, transparent fill, invalid settings, callback-time mutation and V1 fallback. The palette is omitted from joined, retained and Canvas paths."
         },
         {
           "name": "optional variant focus lines and outside band",

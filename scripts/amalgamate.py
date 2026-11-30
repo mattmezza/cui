@@ -43,6 +43,8 @@ def generate(name,sources):
         lines += ['#include "cui_components.h"']
     if name in {"cui_components", "cui_status", "cui_media"}:
         lines += ['#include "cui_button_styles.h"']
+    if name == "cui_components":
+        lines += ['#include "cui_draw_v2.h"']
     if name == "cui_questionnaire":
         lines += ['#include "cui_questionnaire_keyboard.h"', '#include "cui_questionnaire_observer.h"', '#include "cui_questionnaire_progress.h"', '#include "cui_questionnaire_presentation.h"', '#include "cui_questionnaire_geometry.h"']
         for dependency in ['cui_questionnaire_snapshots', 'cui_questionnaire_observer']:

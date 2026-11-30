@@ -7,6 +7,8 @@
   reflow, and reset across every matching setting.
 - Retained C Settings can opt into the same group viewport and jump by group
   handle. The gallery adds a 48-workspace example with a scrollable sidebar.
+- Standalone immediate C Buttons can set per-state solid or two-stop gradient
+  fills in Draw V2 frames. V1 frames keep the ordinary Button fill.
 
 ## 0.1.0-alpha.20
 

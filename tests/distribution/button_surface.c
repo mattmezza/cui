@@ -7,6 +7,7 @@
 #else
 #include "cui_button_styles.h"
 #endif
+#include "cui_draw_v2.h"
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -32,6 +33,11 @@ int main(void) {
         ui, 10, &theme, cui_string("Save"), (cui_button_options){0},
         (cui_button_surface_styles){.instance = shadow, .user = &value},
         CUI_BUTTON_FOCUS_OUTER_RING, &status));
+    cui_background background = {.kind = CUI_BACKGROUND_SOLID, .solid = {1, 0, 0, 1}};
+    assert(!cui_frame_backgrounds_enabled(ui));
+    assert(!cui_button_surface_ex_v2(
+        ui, 11, &theme, cui_string("V1 fallback"), (cui_button_options){0},
+        (cui_button_surface_v2_options){.backgrounds.normal = &background}, &status));
     cui_button_group_surface_workspace *workspace = calloc(1, sizeof *workspace);
     assert(workspace);
     const cui_button_group_styled_item members[] = {{.id = 21, .label = {"Day", 3}},

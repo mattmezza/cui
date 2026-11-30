@@ -3,8 +3,10 @@
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_input_events_internal.h"
 #include "../base/cui_input_list_query_internal.h"
+#include "../core/cui_background_valid_internal.h"
 #include "../core/cui_edit_caret_internal.h"
 #include "../core/cui_scroll_x_internal.h"
+#include "cui/cui_draw_v2.h"
 #include "cui/cui_icon.h"
 #include "cui_button_paint_internal.h"
 #include "cui_input_private.h"
@@ -551,12 +553,44 @@ cui_button_focus_decoration(cui_button_style_paint *paint, const cui_theme *them
     return (cui_button_focus_band){.width = 1, .offset = -1 - 2 * density, .color = color};
 }
 
+typedef struct {
+    unsigned present;
+    cui_background brush[CUI_BUTTON_STYLE_FOCUS + 1];
+} cui_button_background_snapshot;
+
+static const cui_background *
+cui_button_background_for_state(const cui_button_background_snapshot *colors,
+                                cui_button_options options, cui_interaction state) {
+    if (!colors)
+        return NULL;
+    if (options.disabled)
+        return colors->present & (1u << CUI_BUTTON_STYLE_DISABLED)
+                   ? &colors->brush[CUI_BUTTON_STYLE_DISABLED]
+                   : NULL;
+    if (!options.hide_focus_ring && state.focus_visible &&
+        (colors->present & (1u << CUI_BUTTON_STYLE_FOCUS)))
+        return &colors->brush[CUI_BUTTON_STYLE_FOCUS];
+    cui_button_style_phase phase = CUI_BUTTON_STYLE_INSTANCE;
+    if (options.selected || options.open)
+        phase = CUI_BUTTON_STYLE_SELECTED;
+    else if (!options.loading && state.pressed)
+        phase = CUI_BUTTON_STYLE_ACTIVE;
+    else if (!options.loading && state.hovered)
+        phase = CUI_BUTTON_STYLE_HOVER;
+    if (colors->present & (1u << phase))
+        return &colors->brush[phase];
+    return colors->present & (1u << CUI_BUTTON_STYLE_INSTANCE)
+               ? &colors->brush[CUI_BUTTON_STYLE_INSTANCE]
+               : NULL;
+}
+
 static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                    cui_button_options o, cui_interaction state,
                                    const cui_button_styles *styles,
                                    const cui_button_surface_styles *surface_styles,
                                    cui_button_surface_status *surface_status,
-                                   cui_button_focus_mode focus_mode, unsigned joins) {
+                                   cui_button_focus_mode focus_mode, unsigned joins,
+                                   const cui_button_background_snapshot *backgrounds) {
     cui_design_metrics design;
     if (!ui || !t || !cui_frame_is_submitting(ui) ||
         !cui_components_design(t, o.design_size, &design) || !cui_button_shape_valid(o))
@@ -721,6 +755,11 @@ static void cui_button_paint_state(cui_context *ui, cui_id id, const cui_theme *
     b = paint.root;
     cui_color foreground = paint.foreground;
     cui_begin_box(ui, id, b);
+    if (backgrounds && cui_frame_backgrounds_enabled(ui)) {
+        const cui_background *brush = cui_button_background_for_state(backgrounds, o, state);
+        if (brush)
+            (void)cui_set_background(ui, brush);
+    }
     if (surface.shadow_count && cui_frame_paint_enabled(ui))
         (void)cui_set_box_shadows(ui, surface.shadows, surface.shadow_count,
                                   cui_button_surface_corners(b));
@@ -890,7 +929,8 @@ void cui_button_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str na
     cui_interaction state = cui_interaction_state(ui, id);
     if (o.disabled || o.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, t, name, o, state, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY, 0);
+    cui_button_paint_state(ui, id, t, name, o, state, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY, 0,
+                           NULL);
 }
 static bool cui_button_shape_valid(cui_button_options o) {
     if (!cui_button_artwork_valid(o.leading_artwork, false) ||
@@ -1002,7 +1042,8 @@ static bool cui_button_submit(cui_context *ui, cui_id id, const cui_theme *t, cu
                               cui_button_options o, const cui_button_styles *styles,
                               const cui_button_surface_styles *surface_styles,
                               cui_button_surface_status *surface_status,
-                              cui_button_focus_mode focus_mode) {
+                              cui_button_focus_mode focus_mode,
+                              const cui_button_background_snapshot *backgrounds) {
     if (!cui_button_focus_mode_valid(focus_mode) || !ui || !t || !cui_button_shape_valid(o))
         return false;
     /* Freeze descriptor values before accepted callbacks; resource handles remain borrowed. */
@@ -1026,7 +1067,7 @@ static bool cui_button_submit(cui_context *ui, cui_id id, const cui_theme *t, cu
          * The borrowed state survives through deferred label paint, whose inert guard
          * preserves the diagnostic prefix cap without writing it. */
         cui_button_paint_state(ui, id, t, name, o, (cui_interaction){0}, styles, surface_styles,
-                               surface_status, focus_mode, 0);
+                               surface_status, focus_mode, 0, backgrounds);
         return false;
     }
     bool inert = o.disabled || o.loading;
@@ -1048,22 +1089,22 @@ static bool cui_button_submit(cui_context *ui, cui_id id, const cui_theme *t, cu
                 o.on_click_event(o.action_user, &event);
         }
     cui_button_paint_state(ui, id, t, name, o, interaction, styles, surface_styles, surface_status,
-                           focus_mode, 0);
+                           focus_mode, 0, backgrounds);
     cui_button_tooltip(ui, id, t, o);
     return activated;
 }
 bool cui_button_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                    cui_button_options o) {
-    return cui_button_submit(ui, id, t, name, o, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY);
+    return cui_button_submit(ui, id, t, name, o, NULL, NULL, NULL, CUI_BUTTON_FOCUS_LEGACY, NULL);
 }
 bool cui_button_focus_ex(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                          cui_button_options options, cui_button_focus_mode mode) {
-    return cui_button_submit(ui, id, theme, name, options, NULL, NULL, NULL, mode);
+    return cui_button_submit(ui, id, theme, name, options, NULL, NULL, NULL, mode, NULL);
 }
 bool cui_button_styled_focus_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                                 cui_button_options o, cui_button_styles styles,
                                 cui_button_focus_mode mode) {
-    return cui_button_submit(ui, id, t, name, o, &styles, NULL, NULL, mode);
+    return cui_button_submit(ui, id, t, name, o, &styles, NULL, NULL, mode, NULL);
 }
 bool cui_button_styled_ex(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                           cui_button_options o, cui_button_styles styles) {
@@ -1077,7 +1118,7 @@ void cui_button_styled_focus_paint(cui_context *ui, cui_id id, const cui_theme *
     cui_interaction state = cui_interaction_state(ui, id);
     if (o.disabled || o.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, t, name, o, state, &styles, NULL, NULL, mode, 0);
+    cui_button_paint_state(ui, id, t, name, o, state, &styles, NULL, NULL, mode, 0, NULL);
 }
 void cui_button_styled_paint(cui_context *ui, cui_id id, const cui_theme *t, cui_str name,
                              cui_button_options o, cui_button_styles styles) {
@@ -1088,7 +1129,7 @@ bool cui_button_surface_focus_ex(cui_context *ui, cui_id id, const cui_theme *th
                                  cui_button_focus_mode mode, cui_button_surface_status *status) {
     if (status)
         *status = (cui_button_surface_status){0};
-    return cui_button_submit(ui, id, theme, name, options, NULL, &styles, status, mode);
+    return cui_button_submit(ui, id, theme, name, options, NULL, &styles, status, mode, NULL);
 }
 bool cui_button_surface_ex(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                            cui_button_options options, cui_button_surface_styles styles,
@@ -1108,13 +1149,45 @@ void cui_button_surface_focus_paint_only(cui_context *ui, cui_id id, const cui_t
     cui_interaction state = cui_interaction_state(ui, id);
     if (options.disabled || options.loading)
         state.hovered = state.pressed = false;
-    cui_button_paint_state(ui, id, theme, name, options, state, NULL, &styles, status, mode, 0);
+    cui_button_paint_state(ui, id, theme, name, options, state, NULL, &styles, status, mode, 0,
+                           NULL);
 }
 void cui_button_surface_paint_only(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
                                    cui_button_options options, cui_button_surface_styles styles,
                                    cui_button_surface_status *status) {
     cui_button_surface_focus_paint_only(ui, id, theme, name, options, styles,
                                         CUI_BUTTON_FOCUS_LEGACY, status);
+}
+bool cui_button_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme, cui_str name,
+                              cui_button_options options, cui_button_surface_v2_options surface,
+                              cui_button_surface_status *status) {
+    if (status)
+        *status = (cui_button_surface_status){0};
+    if (!cui_frame_is_submitting(ui) || !cui_button_focus_mode_valid(surface.focus_mode))
+        return false;
+    const cui_background *brushes[CUI_BUTTON_STYLE_FOCUS + 1] = {
+        [CUI_BUTTON_STYLE_INSTANCE] = surface.backgrounds.normal,
+        [CUI_BUTTON_STYLE_HOVER] = surface.backgrounds.hovered,
+        [CUI_BUTTON_STYLE_ACTIVE] = surface.backgrounds.pressed,
+        [CUI_BUTTON_STYLE_SELECTED] = surface.backgrounds.selected,
+        [CUI_BUTTON_STYLE_DISABLED] = surface.backgrounds.disabled,
+        [CUI_BUTTON_STYLE_FOCUS] = surface.backgrounds.focused,
+    };
+    cui_button_background_snapshot snapshot = {0};
+    for (unsigned phase = 0; phase <= CUI_BUTTON_STYLE_FOCUS; ++phase) {
+        const cui_background *brush = brushes[phase];
+        if (!brush)
+            continue;
+        if (!cui_background_value_valid_internal(brush)) {
+            if (status)
+                status->rejected_phases |= 1u << phase;
+            continue;
+        }
+        snapshot.present |= 1u << phase;
+        snapshot.brush[phase] = *brush;
+    }
+    return cui_button_submit(ui, id, theme, name, options, NULL, &surface.styles, status,
+                             surface.focus_mode, snapshot.present ? &snapshot : NULL);
 }
 
 typedef struct {
@@ -1295,7 +1368,7 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
             }
             cui_button_paint_state(ui, child.id, t, child.label, o, w->behavior.interactions[i],
                                    NULL, surface ? &surface->styles[i] : NULL,
-                                   surface ? &surface->status[i] : NULL, focus_mode, joins);
+                                   surface ? &surface->status[i] : NULL, focus_mode, joins, NULL);
             if (!passive)
                 cui_button_tooltip(ui, child.id, t, o);
         }

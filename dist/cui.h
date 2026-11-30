@@ -1321,11 +1321,10 @@ bool cui_background_sample_srgba8(const cui_background *background, cui_rect fra
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Unreleased V2 transport. The C software adapter supports this list through
- * cui_software_query_v2/render_v2; other adapters and foreign bindings remain pending.
+/* V2 transport. The software and SDL_Renderer adapters query and consume
+ * this list through their V2 entry points.
  * V1 structs, enums, config and renderer routes are unchanged.
- * Query the actual V2 consumer BEFORE composition; fabricated capability
- * values are a caller contract, not evidence of renderer support. */
+ * Query the actual V2 consumer before composition. */
 #define CUI_DRAW_ABI_V2 2u
 #define CUI_DRAW_V2_BACKGROUND 9u
 #define CUI_DRAW_V2_FEATURE_BACKGROUNDS UINT64_C(1)
@@ -1404,6 +1403,9 @@ bool cui_begin_frame_v2(cui_context *, float w, float h, float dt, const cui_fra
  * Null out rejects before closing. Matching end closes even on failure, returns
  * false and an empty ABI2 error list. Never returns an incomplete V1 list. */
 bool cui_end_frame_v2(cui_context *, cui_draw_list_v2 *out);
+/* True during ordinary paint submission with V2 backgrounds enabled.
+ * An inert subtree may still paint. A layout-only scope returns false. */
+bool cui_frame_backgrounds_enabled(const cui_context *);
 /* Current open box (anonymous supported), or already submitted named box only.
  * Require requested background feature in active V2 frame. No measurement,
  * prepaint, diagnostic reentrancy, layout-only/suppressed/missing/colliding target.
@@ -1426,6 +1428,7 @@ bool cui_element_set_background(cui_context *, cui_id, const cui_background *);
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BACKGROUND_VALID_INTERNAL_H
 #define CUI_BACKGROUND_VALID_INTERNAL_H
+
 #include <math.h>
 static inline bool cui_background_unit_internal(float x) {
     return isfinite(x) && x >= 0 && x <= 1;
@@ -10474,6 +10477,10 @@ capacity:
     }
     cui_core_fail(ui, CUI_ERROR_CAPACITY);
     return cui_core_v2_begin_rejected(ui);
+}
+bool cui_frame_backgrounds_enabled(const cui_context *ui) {
+    return cui_frame_paint_enabled(ui) && ui->frame_v2 &&
+           (ui->v2->features & CUI_DRAW_V2_FEATURE_BACKGROUNDS) != 0;
 }
 static bool cui_core_background_mode(cui_context *ui) {
     if (!cui_core_active(ui))

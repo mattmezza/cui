@@ -145,6 +145,10 @@ capacity:
     cui_core_fail(ui, CUI_ERROR_CAPACITY);
     return cui_core_v2_begin_rejected(ui);
 }
+bool cui_frame_backgrounds_enabled(const cui_context *ui) {
+    return cui_frame_paint_enabled(ui) && ui->frame_v2 &&
+           (ui->v2->features & CUI_DRAW_V2_FEATURE_BACKGROUNDS) != 0;
+}
 static bool cui_core_background_mode(cui_context *ui) {
     if (!cui_core_active(ui))
         return false;

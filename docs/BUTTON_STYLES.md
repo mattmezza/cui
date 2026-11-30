@@ -468,3 +468,49 @@ To use an SDL window, build the native variant and pass `--font` with a TTF
 or OTF path. For Go add `-tags cui_native` to `go run`. For Rust add
 `--features native` before the argument separator `--`.
 [Go host setup](GO_BUILDERS.md) · [Rust host setup](RUST_BUILDERS.md)
+
+## Set backgrounds for Button states
+
+Use `cui_button_surface_ex_v2` to set a solid or two-stop linear gradient on
+an immediate C Button. Begin a frame with
+`CUI_DRAW_V2_FEATURE_BACKGROUNDS` using the renderer's support query.
+See the [software frame example](SOFTWARE_V2.md) and the
+[SDL_Renderer opt-in](SDL_V2.md).
+
+```c
+#include "cui/cui_button_styles.h"
+
+bool draw_gradient_save(cui_context *ui, cui_id id, const cui_theme *theme,
+                        bool saving) {
+    cui_background hover;
+    if (!cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.17f, 0.31f, 0.72f, 1}, 0},
+            (cui_background_stop){{0.40f, 0.23f, 0.72f, 1}, 1}, &hover))
+        return false;
+    return cui_button_surface_ex_v2(ui, id, theme, cui_string("Save changes"),
+        (cui_button_options){.variant = CUI_BUTTON_PRIMARY, .loading = saving},
+        (cui_button_surface_v2_options){
+            .backgrounds = {.hovered = &hover},
+            .focus_mode = CUI_BUTTON_FOCUS_OUTER_RING,
+        }, NULL);
+}
+```
+
+The disabled background is independent. An enabled Button resolves a visible
+focus override first, then selected/open, pressed, hovered, or normal. An
+unspecified enabled state uses the normal override. Loading suppresses press
+and hover paint and applies its existing opacity. If no override resolves, or
+the frame uses V1 or has backgrounds disabled, the Button uses its ordinary
+resolved fill. Set a transparent solid to clear that fill explicitly.
+
+The Button copies descriptors before action callbacks. Invalid descriptors
+fall back and set the corresponding bit in the optional `rejected_phases`
+status. The normal override uses the instance bit. Surface styles still
+control borders, text color, corners, opacity and shadows. The override
+replaces only the root fill, using the final box and its resolved corners.
+Activation uses the existing synchronous callback and boolean result.
+
+This entry point covers standalone immediate C Buttons. Joined segments,
+retained builders and the Canvas gallery currently use their existing
+background color APIs. The headless Button test checks state precedence,
+legacy fallbacks, callback lifetimes and actual software gradient pixels.

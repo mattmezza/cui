@@ -451,6 +451,10 @@ Use `cui_button_group_surface_ex` for per-child paint phases or shadows and
 read `workspace->status[i]` for rejected patches. The group keeps joined
 corners square. See `docs/BUTTON_GROUP.md#style-each-segment` for the workspace,
 lifetime and paint order.
+For solid or gradient state fills on a standalone C Button, use
+`cui_button_surface_ex_v2` in a Draw V2 frame with backgrounds enabled.
+Other frames use the ordinary resolved fill. Retained, joined and Canvas
+Button brushes remain open. See `docs/BUTTON_STYLES.md#set-backgrounds-for-button-states`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

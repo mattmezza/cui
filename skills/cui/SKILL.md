@@ -1072,6 +1072,10 @@ For history insertion and removal, call
 Retained C can then insert before a live row, remove normally and navigate by
 handle. Use immediate C for range splice. See
 `docs/MESSAGE.md#preserve-the-readers-position-when-editing-history`.
+For a retained C following indicator, enable
+`cui_bridge_message_scroller_set_scroll_notifications_v1` and drain the shared
+wide poll with `CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2`. Offset and following
+are independent. See `docs/MESSAGE_EVENTS.md` for the payload and legacy view.
 
 For grapheme-safe one-line Attachment labels, use `cui_attachment_with_metadata`
 or `cui_attachment_events_with_metadata` in immediate C. Zero typography options

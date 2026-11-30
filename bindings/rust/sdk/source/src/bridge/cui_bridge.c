@@ -7032,6 +7032,36 @@ cui_bridge_status cui_bridge_message_scroller_scroll_to_v1(cui_bridge_app *app,
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_message_scroller_set_scroll_notifications_v1(cui_bridge_app *app,
+                                                                          cui_bridge_node handle,
+                                                                          uint32_t enabled) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (enabled > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->message_capture_scroll = enabled != 0;
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_message_scroller_get_following_v1(cui_bridge_app *app,
+                                                               cui_bridge_node handle,
+                                                               uint32_t *following) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_MESSAGE_SCROLLER)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!following)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    *following = !node->message_reading_history;
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_stepper_visual(cui_bridge_app *app, cui_bridge_node handle,
                                                 uint32_t enabled, uint32_t vertical,
                                                 uint32_t density) {
@@ -10487,6 +10517,42 @@ static void bridge_message_row(cui_context *ui, cui_id row, size_t index, void *
     if (!cui_message(ui, item->id, &binding->app->theme, options))
         binding->app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
+
+_Static_assert(sizeof(cui_bridge_message_scroll_notice_v1) <= sizeof(union {
+                   double scalar;
+                   uint32_t words[5];
+               }) &&
+                   _Alignof(cui_bridge_message_scroll_notice_v1) <= _Alignof(double),
+               "Message scroll must preserve the V1 payload union");
+
+static void bridge_observe_message_scroll(cui_bridge_node_record *node,
+                                          cui_message_scroller_view view) {
+    cui_bridge_message_scroll_notice_v1 notice = {.previous_offset = node->value,
+                                                  .offset = view.scroll,
+                                                  .previous_following =
+                                                      !node->message_reading_history,
+                                                  .following = view.following_tail};
+    const bool offset_changed = notice.previous_offset != notice.offset;
+    if (offset_changed)
+        notice.flags |= CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1;
+    if (notice.previous_following != notice.following)
+        notice.flags |= CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1;
+    node->value = view.scroll;
+    node->message_reading_history = !view.following_tail;
+    const uint64_t frame =
+        node->message_capture_scroll && notice.flags ? cui_frame_sequence(node->owner->ui) : 0;
+    if (frame) {
+        bridge_enqueue_event(
+            node->owner, node->own_slot, frame, CUI_BRIDGE_EVENT_CHANGE,
+            (cui_bridge_event_payload){.value = view.scroll,
+                                       .checked = node->checked,
+                                       .payload_kind = CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL,
+                                       .notification.message_scroll = notice});
+    } else if (offset_changed) {
+        bridge_change(node->owner, node->own_slot);
+    }
+}
+
 static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_record *node) {
     bridge_message_binding binding = {.app = app};
     uint32_t count = 0;
@@ -10521,10 +10587,8 @@ static void bridge_render_message_scroller(cui_bridge_app *app, cui_bridge_node_
                              bridge_message_row, &binding, options);
     if (!result.valid)
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
-    else if (result.view.scroll != node->value) {
-        node->value = result.view.scroll;
-        bridge_change(app, node->own_slot);
-    }
+    else
+        bridge_observe_message_scroll(node, result.view);
 }
 typedef struct {
     cui_bridge_app *app;
@@ -15150,6 +15214,9 @@ done:
 }
 static bool bridge_typed_only_payload(const cui_bridge_event_payload *payload) {
     uint32_t payload_kind = payload->payload_kind;
+    if (payload_kind == CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL)
+        return !(payload->notification.message_scroll.flags &
+                 CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1);
     if (payload_kind == CUI_BRIDGE_PAYLOAD_NOTIFICATION_ACTIVATION)
         return payload->notification.notification_activation.control ==
                CUI_BRIDGE_NOTIFICATION_ACTIVATE_CLOSE_V1;
@@ -15390,7 +15457,8 @@ static const uint32_t bridge_supported_value_payloads =
 static const uint64_t bridge_wide_collection_payloads =
     CUI_BRIDGE_COLLECTION_DIALOG_DISMISS_V2 | CUI_BRIDGE_COLLECTION_NOTIFICATION_ACTIVATION_V2 |
     CUI_BRIDGE_COLLECTION_NOTIFICATION_CLOSE_V2 | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
-    CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2;
+    CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 | CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2 |
+    CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
 
 typedef struct {
     cui_bridge_button_group_change_v1 *change;
@@ -15457,8 +15525,9 @@ bridge_poll_notification(cui_bridge_app *app, uint32_t struct_size, cui_bridge_n
                      : event.type == CUI_BRIDGE_EVENT_REQUEST ? CUI_BRIDGE_NOTIFY_REQUEST
                                                               : CUI_BRIDGE_NOTIFY_CHANGE;
         uint64_t payload_bit = UINT64_C(1) << payload.payload_kind;
-        const uint64_t legacy_projection =
-            BRIDGE_LEGACY_PROJECTION_PAYLOADS | CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2;
+        const uint64_t legacy_projection = BRIDGE_LEGACY_PROJECTION_PAYLOADS |
+                                           CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2 |
+                                           CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
         value.payload_kind = (legacy_projection & payload_bit) && !(enabled_payloads & payload_bit)
                                  ? CUI_BRIDGE_PAYLOAD_LEGACY
                                  : payload.payload_kind;

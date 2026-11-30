@@ -105,8 +105,9 @@ Rust expose their text-based Message and MessageScroller APIs.
 
 The [conversation example](../bindings/bridge/examples/message_conversation.c)
 combines history loading, an incoming message with an avatar and attachment,
-and an outgoing reply that updates after approval. From your checkout, run the
-deterministic headless example with these commands.
+and an outgoing reply that updates after approval. Its toolbar uses the typed
+following policy to indicate whether new messages stay in view. From your
+checkout, run the deterministic headless example with these commands.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
@@ -150,3 +151,6 @@ Without opt-in, row count decreases reset the view to follow the tail as before.
 Moving an existing row or applying a retained range splice are open. Use the
 immediate C scroller for range operations and explicit remeasurement. The
 anchor mode is exposed in retained C.
+
+To show when the reader has stopped following the live end, opt into the
+retained offset and following-policy notice. [MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)

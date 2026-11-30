@@ -53,9 +53,9 @@ unchanged. State and collection must still agree and remain stable until
 `cui_end_frame` completes because tracked bounds write into live state then.
 Defer teardown accordingly. Later bounds reconciliation does not retain handlers.
 
-There is no data-received/read, renderer completion, network, GPU, capture/bubble,
-veto, context-destruction or foreign-language callback API. VirtualList's pending
-window contract is separate; MessageScroller does not gain a deferred finish.
+The immediate observers report the scroll model. Application-specific read
+receipts, transport, render completion and veto policy stay with their owners.
+MessageScroller uses a different lifecycle from VirtualList's deferred finish.
 
 `tests/unit/test_message_events.c` compares legacy and observed Base/Styled results,
 row counts, consumed input and exact offsets through anchor/layout/width changes.
@@ -63,3 +63,47 @@ It exercises double offsets beyond float precision, tail-only changes, frozen
 callback order, animation-only silence, passive/missing/invalid/omitted calls and
 copied payload lifetime, and runs existing message regression assertions. Native
 execution uses `python scripts/test_local.py --build-dir build -- -R message`.
+
+## Observe offset and following policy from retained C
+
+Probe `cui_bridge_collection_notification_payloads_v2()` for
+`CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2`, then opt in on a scroller.
+
+```c
+uint64_t mask = cui_bridge_collection_notification_payloads_v2() &
+                CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+if (mask)
+    check(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1));
+```
+
+After stepping, include that bit when draining
+`cui_bridge_poll_collection_notification_v2`. For a
+`CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL` record, read `event.notification.node` and
+`event.notification.payload.message_scroll`. The pointer-free payload contains
+previous and final double offsets and following values. Check
+`CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1` and
+`CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1` independently. A short history
+can change its following policy while both offsets stay zero. Capture works
+with and without anchor edits.
+
+At most one record summarizes a submission, including any offset or policy
+changes the owner applied between steps. An opt-in offset record retains the
+existing legacy Change in the same queue position. A following-only record is
+available only to a poll negotiating the capability. Drain the shared queue
+once and choose one delivery path for application side effects. Reading
+`cui_bridge_message_scroller_get_following_v1` or `cui_bridge_get_value` returns
+the latest submitted values without draining anything. Initially these are
+following and zero. Animation alone produces no change. Frame-zero
+maintenance may update the stored observation without a typed record. An
+omitted scroller does not observe a new value.
+
+The record reports applied state and carries the frame when known. Its
+aggregate offset and policy can reflect layout as well as input, so it carries
+no origin or input index. On `CUI_BRIDGE_CAPACITY` from `step` the queued prefix
+and applied state remain. The current getters can resynchronize the app.
+Queued records survive disabling capture. Copy a snapshot by value before reuse
+of the poll output. Language builders use the existing scalar projection.
+
+The runnable C conversation changes its toolbar from “Following latest” to
+“Reading history”, then returns to the live end on a Button click.
+[Conversation example](MESSAGE.md#compose-a-conversation-in-retained-c)

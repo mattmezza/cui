@@ -30,7 +30,7 @@ static void *checked_malloc(size_t size) {
 #undef malloc
 #undef cui_end_frame
 
-static cui_bridge_app *create(void) {
+static cui_bridge_app *create_with_event_limit(uint32_t max_events) {
     cui_bridge_status status;
     const cui_bridge_options options = {
         .struct_size = sizeof options,
@@ -38,10 +38,15 @@ static cui_bridge_app *create(void) {
         .width = 640,
         .height = 640,
         .max_nodes = 96,
+        .max_events = max_events,
     };
     cui_bridge_app *app = cui_bridge_create(&options, &status);
     assert(status == CUI_BRIDGE_OK && app);
     return app;
+}
+
+static cui_bridge_app *create(void) {
+    return create_with_event_limit(0);
 }
 
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
@@ -362,9 +367,172 @@ static void test_row_anchor(bool enable_anchor_edits) {
     cui_bridge_destroy(app);
 }
 
+static cui_bridge_status poll_scroll(cui_bridge_app *app, uint64_t mask,
+                                     cui_bridge_collection_notification_v1 *event, char *text,
+                                     uint32_t capacity, uint32_t *required) {
+    uint32_t selection_count;
+    return cui_bridge_poll_collection_notification_v2(
+        app, sizeof *event, mask, event, text, capacity, required, NULL, 0, &selection_count, NULL);
+}
+
+static void test_scroll_notifications(void) {
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    assert(cui_bridge_collection_notification_payloads_v2() & mask);
+    cui_bridge_app *app = create();
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node panel = add(app, root, CUI_BRIDGE_COLLAPSIBLE, "panel", "Conversation");
+    const cui_bridge_node scroller = add(app, panel, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node first = add(app, scroller, CUI_BRIDGE_ITEM, "first", "First message");
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    uint32_t following;
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 1);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    settle(app); /* Closed panel omits the scroller. */
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 1);
+    cui_bridge_collection_notification_v1 event = {.struct_size = UINT32_MAX};
+    char text_buffer;
+    uint32_t required = 8;
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    assert(required == 8 && event.struct_size == UINT32_MAX);
+    assert(cui_bridge_set_checked(app, panel, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(poll_scroll(app, mask, &event, NULL, 0, &required) == CUI_BRIDGE_CAPACITY);
+    assert(required == 1 && event.struct_size == UINT32_MAX);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    assert(!text_buffer && event.notification.node.slot == scroller.slot);
+    assert(event.notification.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL &&
+           event.notification.flags == CUI_BRIDGE_NOTIFY_HAS_FRAME);
+    cui_bridge_message_scroll_notice_v1 tail_only = event.notification.payload.message_scroll;
+    assert(tail_only.flags == CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1 &&
+           tail_only.previous_following == 1 && tail_only.following == 0 &&
+           tail_only.previous_offset == 0 && tail_only.offset == 0 && tail_only.reserved == 0);
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 0);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+
+    const cui_bridge_node latest = {0};
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, latest) == CUI_BRIDGE_OK);
+    step(app);
+    assert(poll_scroll(app, 0, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    for (unsigned i = 0; i < 16; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "later-%u", i);
+        add(app, scroller, CUI_BRIDGE_ITEM, key, "Another message");
+    }
+    settle(app);
+    double scroll;
+    assert(cui_bridge_get_value(app, scroller, &scroll) == CUI_BRIDGE_OK && scroll > 100);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.payload.message_scroll.flags ==
+           CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1);
+    while (poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK) {
+    }
+    const cui_bridge_rect box = bounds(app, scroller);
+    assert(cui_bridge_queue_scroll(app, box.x + 10, box.y + 12, 0, 2) == CUI_BRIDGE_OK);
+    step(app);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    const cui_bridge_message_scroll_notice_v1 combined = event.notification.payload.message_scroll;
+    assert(combined.flags == (CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1 |
+                              CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1));
+    assert(combined.previous_offset == scroll && combined.offset < scroll && !combined.following);
+    assert(event.notification.legacy.value == combined.offset);
+    assert(cui_bridge_get_value(app, scroller, &scroll) == CUI_BRIDGE_OK &&
+           scroll == combined.offset);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    settle(app); /* Newly visible rows can refine their estimated heights. */
+    cui_bridge_status status;
+    while ((status = poll_scroll(app, mask, &event, &text_buffer, 1, &required)) == CUI_BRIDGE_OK)
+        assert(event.notification.payload.message_scroll.flags ==
+               CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1);
+    assert(status == CUI_BRIDGE_EMPTY);
+    step(app); /* Jump-button opacity tick with stable position and policy. */
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_get_value(app, scroller, &scroll) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_value(app, scroller, scroll - 0.25) == CUI_BRIDGE_OK);
+    step(app);
+    assert(poll_scroll(app, 0, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY &&
+           event.notification.legacy.value == scroll - 0.25);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, latest) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_event_ex legacy;
+    assert(cui_bridge_poll_event_ex(app, &legacy, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    assert(legacy.node.slot == scroller.slot && legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           legacy.value > scroll);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+    assert(tail_only.following == 0 && tail_only.previous_following == 1);
+    assert(combined.previous_offset > combined.offset);
+}
+
+static void test_scroll_notification_capacity_and_inert(void) {
+    cui_bridge_app *app = create_with_event_limit(1);
+    const cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
+    const cui_bridge_node scroller = add(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
+    const cui_bridge_node first = add(app, scroller, CUI_BRIDGE_MESSAGE, "only", "Only message");
+    const cui_bridge_node latest = {0};
+    assert(cui_bridge_message_scroller_enable_anchor_edits_v1(app, scroller) == CUI_BRIDGE_OK);
+    settle(app);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, latest) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    uint32_t following, required;
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 1);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 0) ==
+           CUI_BRIDGE_OK);
+    cui_bridge_collection_notification_v1 event;
+    char text_buffer;
+    const uint64_t mask = CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2;
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_OK);
+    assert(event.notification.payload.message_scroll.following == 0);
+    step(app);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 0);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, latest) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_message_scroller_set_scroll_notifications_v1(app, scroller, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_message_scroller_scroll_to_v1(app, scroller, first) == CUI_BRIDGE_OK);
+    assert(cui_begin_frame(app->ui, 640, 640, .016f));
+    cui_begin_box(app->ui, UINT64_C(0x1000000), (cui_box){.inert = true});
+    assert(!cui_frame_sequence(app->ui));
+    bridge_render_message_scroller(app, &app->nodes[scroller.slot]);
+    cui_end_box(app->ui);
+    (void)cui_end_frame(app->ui);
+    assert(cui_bridge_message_scroller_get_following_v1(app, scroller, &following) ==
+               CUI_BRIDGE_OK &&
+           following == 0);
+    step(app);
+    assert(poll_scroll(app, mask, &event, &text_buffer, 1, &required) == CUI_BRIDGE_EMPTY);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_slots_and_events();
     test_mixed_capacity();
     test_row_anchor(true);
     test_row_anchor(false);
+    test_scroll_notifications();
+    test_scroll_notification_capacity_and_inert();
 }

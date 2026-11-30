@@ -1460,6 +1460,8 @@ typedef struct {
 #define CUI_BRIDGE_PAYLOAD_PASSWORD_CHANGE 35u /* redacted Input or InputGroup change */
 #define CUI_BRIDGE_PAYLOAD_SHEET_DISMISS 36u
 #define CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST 37u
+#define CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL 38u
+#define CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL)
 #define CUI_BRIDGE_COLLECTION_DOCK_CLOSE_REQUEST_V2                                                \
     (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_DOCK_CLOSE_REQUEST)
 #define CUI_BRIDGE_COLLECTION_SHEET_DISMISS_V2 (UINT64_C(1) << CUI_BRIDGE_PAYLOAD_SHEET_DISMISS)
@@ -1772,6 +1774,17 @@ typedef struct {
     float x, y;
     uint8_t cause, result, source, flags;
 } cui_bridge_popover_dismiss_notice_v1;
+enum {
+    CUI_BRIDGE_MESSAGE_SCROLL_OFFSET_CHANGED_V1 = 1u << 0,
+    CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1 = 1u << 1
+};
+/* Applied CHANGE from one retained MessageScroller submission. Both policies
+ * are 0 or 1. The flags distinguish offset from following-policy changes.
+ * The aggregate has a frame but no input source or index. Reserved is zero. */
+typedef struct {
+    double previous_offset, offset;
+    uint8_t previous_following, following, flags, reserved;
+} cui_bridge_message_scroll_notice_v1;
 /* Gregorian year 1..9999. A zero record denotes an absent endpoint. */
 typedef struct {
     uint16_t year;
@@ -1815,6 +1828,7 @@ typedef union {
     cui_bridge_color_picker_popup_notice_v1 color_picker_popup;
     cui_bridge_tabs_reorder_notice_v1 tabs_reorder;
     cui_bridge_popover_dismiss_notice_v1 popover_dismiss;
+    cui_bridge_message_scroll_notice_v1 message_scroll;
 } cui_bridge_notification_value_v1;
 typedef struct {
     uint32_t struct_size, schema_version;
@@ -2271,7 +2285,8 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v1(
  * PASSWORD_CHANGE identifies redacted Input and InputGroup changes. Older
  * polls return those changes with empty text and no typed password tag.
  * Older polls skip dismissal proposals, Dock close requests and opt-in
- * Close-control activations.
+ * Close-control activations. MESSAGE_SCROLL provides an exact typed view of
+ * offset changes and additionally delivers following-only changes when enabled.
  * Polling has no effect on open state. */
 CUI_BRIDGE_API uint64_t cui_bridge_collection_notification_payloads_v2(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_poll_collection_notification_v2(
@@ -3012,6 +3027,16 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_insert_row_v1(
 CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_scroll_to_v1(cui_bridge_app *,
                                                                           cui_bridge_node scroller,
                                                                           cui_bridge_node row);
+/* Opt into applied CHANGE snapshots on the shared FIFO. Pass 0 or 1. Poll
+ * COLLECTION_MESSAGE_SCROLL_V2. The final submission reports up to one record;
+ * following-only records are skipped by legacy and unnegotiated polls. Offset
+ * changes retain their ordinary scalar projection. Queued records stay valid. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_set_scroll_notifications_v1(
+    cui_bridge_app *, cui_bridge_node scroller, uint32_t enabled);
+/* Last submitted following policy, initially 1. Mutations between steps do
+ * not change this snapshot until submission. A read never drains the FIFO. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_message_scroller_get_following_v1(
+    cui_bridge_app *, cui_bridge_node scroller, uint32_t *following);
 
 /* A Command width of -1 fills its parent. Zero retains component defaults. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_visual_size(cui_bridge_app *, cui_bridge_node,

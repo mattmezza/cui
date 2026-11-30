@@ -2901,6 +2901,17 @@
           "scope": "Headless C covers measured viewport position and stable keys, deletion fallback, staged insertion, focus, capacity and legacy behavior. Immediate C provides multi-row splice."
         },
         {
+          "name": "retained C typed scroll offset and following policy",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_message.c",
+            "tests/unit/test_bridge_value_notifications.c",
+            "bindings/bridge/examples/message_conversation.c",
+            "docs/MESSAGE_EVENTS.md"
+          ],
+          "scope": "Headless C covers exact offsets, following-only changes, wheel input, typed and legacy queue projections, and inert, omitted and capacity behavior. Language bindings retain the scalar projection."
+        },
+        {
           "name": "measured variable-height virtualization and 10000-row coverage",
           "status": "tested",
           "evidence": [

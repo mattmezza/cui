@@ -30,8 +30,8 @@ static cui_bridge_node slot(cui_bridge_app *app, cui_bridge_node message, uint32
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node history, first, load, review, reply;
-    bool loaded, reviewed;
+    cui_bridge_node history, first, load, follow, policy, review, reply;
+    bool loaded, reviewed, following;
 } conversation;
 
 static bool same_node(cui_bridge_node left, cui_bridge_node right) {
@@ -40,19 +40,33 @@ static bool same_node(cui_bridge_node left, cui_bridge_node right) {
 
 static cui_bridge_status update(void *user) {
     conversation *view = user;
-    cui_bridge_event_ex event;
+    cui_bridge_collection_notification_v1 event;
     cui_bridge_status status;
     char text[128];
-    uint32_t required;
-    while ((status = cui_bridge_poll_event_ex(view->app, &event, text, sizeof text, &required)) ==
-           CUI_BRIDGE_OK) {
-        if (event.type != CUI_BRIDGE_EVENT_CLICK)
+    uint32_t required, selection_count;
+    while ((status = cui_bridge_poll_collection_notification_v2(
+                view->app, sizeof event, CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2, &event, text,
+                sizeof text, &required, NULL, 0, &selection_count, NULL)) == CUI_BRIDGE_OK) {
+        const cui_bridge_notification_v1 *notice = &event.notification;
+        if (notice->payload_kind == CUI_BRIDGE_PAYLOAD_MESSAGE_SCROLL &&
+            same_node(notice->node, view->history) &&
+            (notice->payload.message_scroll.flags &
+             CUI_BRIDGE_MESSAGE_SCROLL_FOLLOWING_CHANGED_V1)) {
+            view->following = notice->payload.message_scroll.following != 0;
+            check(cui_bridge_set_text(view->app, view->policy,
+                                      view->following ? "Following latest" : "Reading history"));
+            check(cui_bridge_set_disabled(view->app, view->follow, view->following));
+        }
+        if (notice->kind != CUI_BRIDGE_NOTIFY_ACTIVATE)
             continue;
-        if (same_node(event.node, view->review)) {
+        if (same_node(notice->node, view->follow))
+            check(cui_bridge_message_scroller_scroll_to_v1(view->app, view->history,
+                                                           (cui_bridge_node){0}));
+        if (same_node(notice->node, view->review)) {
             view->reviewed = true;
             check(cui_bridge_set_text(view->app, view->reply, "The release notes are approved."));
         }
-        if (same_node(event.node, view->load) && !view->loaded) {
+        if (same_node(notice->node, view->load) && !view->loaded) {
             cui_bridge_node older;
             check(cui_bridge_message_scroller_insert_row_v1(view->app, view->history, view->first,
                                                             CUI_BRIDGE_ITEM, "older", &older));
@@ -97,11 +111,18 @@ int main(int argc, char **argv) {
     check(status);
 
     const cui_bridge_node root = child(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", NULL);
-    const cui_bridge_node load =
-        child(app, root, CUI_BRIDGE_BUTTON, "load", "Load earlier history");
+    const cui_bridge_node toolbar = child(app, root, CUI_BRIDGE_ROW, "toolbar", NULL);
+    check(cui_bridge_set_gap(app, toolbar, 8));
+    const cui_bridge_node load = child(app, toolbar, CUI_BRIDGE_BUTTON, "load", "Load earlier");
+    const cui_bridge_node follow =
+        child(app, toolbar, CUI_BRIDGE_BUTTON, "follow", "Follow latest");
+    const cui_bridge_node policy =
+        child(app, toolbar, CUI_BRIDGE_LABEL, "policy", "Following latest");
+    check(cui_bridge_set_disabled(app, follow, 1));
     const cui_bridge_node history = child(app, root, CUI_BRIDGE_MESSAGE_SCROLLER, "history", NULL);
     check(cui_bridge_set_visual_size(app, history, 504, 420));
     check(cui_bridge_message_scroller_enable_anchor_edits_v1(app, history));
+    check(cui_bridge_message_scroller_set_scroll_notifications_v1(app, history, 1));
     const cui_bridge_node first =
         child(app, history, CUI_BRIDGE_ITEM, "first", "The release candidate is ready.");
     child(app, history, CUI_BRIDGE_ITEM, "second", "The Linux smoke tests passed.");
@@ -133,6 +154,9 @@ int main(int argc, char **argv) {
         .history = history,
         .first = first,
         .load = load,
+        .follow = follow,
+        .policy = policy,
+        .following = true,
         .review = child(app, footer, CUI_BRIDGE_BUTTON, "approve", "Approve"),
         .reply = child(app, history, CUI_BRIDGE_MESSAGE, "reply", "I’ll review it now."),
     };
@@ -149,10 +173,18 @@ int main(int argc, char **argv) {
     } else {
         check(cui_bridge_step(app, .016f));
         check(cui_bridge_step(app, .016f));
-        press(&view, load);
+        check(cui_bridge_message_scroller_scroll_to_v1(app, history, first));
         check(cui_bridge_step(app, .016f));
+        check(update(&view));
+        if (view.following)
+            check(CUI_BRIDGE_INVALID_STATE);
+        press(&view, load);
+        press(&view, follow);
+        check(cui_bridge_step(app, .016f));
+        check(update(&view));
         press(&view, view.review);
-        status = view.loaded && view.reviewed ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+        status = view.loaded && view.reviewed && view.following ? CUI_BRIDGE_OK
+                                                                : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

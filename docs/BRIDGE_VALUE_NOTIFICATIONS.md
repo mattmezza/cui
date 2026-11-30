@@ -1924,6 +1924,9 @@ For retained Notification, the `NOTIFICATION_ACTIVATION` and
 `NOTIFICATION_CLOSE` bits project copied built-in activation and completed
 exit causes. The Close-control activation also requires a producer opt-in.
 The `CUI_BRIDGE_COLLECTION_PASSWORD_CHANGE_V2` bit enables the redacted
-password Change tag.
+password Change tag. `CUI_BRIDGE_COLLECTION_MESSAGE_SCROLL_V2` projects the
+opt-in copied offset and follow policy. Narrow polls retain MessageScroller's
+scalar offset Change and skip following-only records.
+[MessageScroller events](MESSAGE_EVENTS.md#observe-offset-and-following-policy-from-retained-c)
 [Dialog guard example](DIALOG_COMPOSITION.md#guard-dismissal-in-retained-c) ·
 [Retained Notification events](NOTIFICATION_COMPOSITION.md#observe-activation-and-completed-close-in-retained-c)

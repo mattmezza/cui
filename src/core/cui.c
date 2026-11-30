@@ -2661,7 +2661,7 @@ void cui_core_clip_semantic_descendants(cui_context *ui, cui_id id, bool ancesto
         ui->overflow_depth || !ui->opened[ui->depth - 1] || !id)
         return;
     cui_core_box_node *node = &ui->nodes[ui->node_stack[ui->depth - 1]];
-    if (node->id == id && node->clip) {
+    if (node->id == id && (node->clip || ancestor_clips)) {
         node->semantic_clip_root = true;
         node->semantic_clip_ancestors = ancestor_clips;
     }

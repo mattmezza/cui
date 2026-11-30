@@ -15,7 +15,10 @@ static cui_draw_list capture_frame(cui_context *ui) {
 static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_bridge_kind kind,
                            const char *key) {
     cui_bridge_node node;
-    assert(cui_bridge_node_create(app, parent, kind, key, &node) == CUI_BRIDGE_OK);
+    cui_bridge_status status = cui_bridge_node_create(app, parent, kind, key, &node);
+    if (status != CUI_BRIDGE_OK)
+        fprintf(stderr, "create %s: %s\n", key, cui_bridge_status_message(status));
+    assert(status == CUI_BRIDGE_OK);
     return node;
 }
 
@@ -351,7 +354,7 @@ static void live_settings_description(void) {
     assert(cui_bridge_settings_live_description_create_v1(app, group, CUI_BRIDGE_BUTTON,
                                                           "Invalid owner",
                                                           &invalid) == CUI_BRIDGE_INVALID_STATE);
-    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_INPUT,
+    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_TEXTAREA,
                                                           "Invalid editor",
                                                           &invalid) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(same(invalid, root));
@@ -371,7 +374,7 @@ static void live_settings_description(void) {
     assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_SELECT, "Invalid popup", &invalid) ==
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_COMBOBOX, "Invalid popup", &invalid) ==
            CUI_BRIDGE_INVALID_STATE);
     step(app);
     step(app);
@@ -436,6 +439,192 @@ static void live_settings_description(void) {
     step(app);
     click(app, bounds(app, replacement));
     description_notice(app, replacement, CUI_BRIDGE_NOTIFY_ACTIVATE, CUI_BRIDGE_PAYLOAD_NONE);
+    cui_bridge_destroy(app);
+}
+
+static void description_text_notice(cui_bridge_app *app, cui_bridge_node input, uint32_t kind,
+                                    const char *value) {
+    uint32_t needed;
+    cui_bridge_notification_v1 notice;
+    char text[64];
+    assert(cui_bridge_poll_value_notification_v1(
+               app, sizeof notice, CUI_BRIDGE_VALUE_TEXT_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1,
+               &notice, text, sizeof text, &needed) == CUI_BRIDGE_OK);
+    assert(same(notice.node, input) && notice.kind == kind && notice.frame_sequence &&
+           needed == strlen(value) + 1 && !strcmp(text, value));
+}
+
+static void advanced_settings_description(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 800,
+                                       .height = 520};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Appearance");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_CHECKBOX, "Wrap text");
+    assert(cui_bridge_set_detail_text(app, field, "Editor live preview") == CUI_BRIDGE_OK);
+    cui_bridge_node middle = {0}, reset_fields[17] = {field};
+    for (unsigned i = 0; i < 16; ++i) {
+        char name[20];
+        snprintf(name, sizeof name, "Group %u", i);
+        cui_bridge_node section = add(app, page, CUI_BRIDGE_ITEM, name);
+        snprintf(name, sizeof name, "Field %u", i);
+        reset_fields[i + 1] = add(app, section, CUI_BRIDGE_CHECKBOX, name);
+        if (i == 3)
+            middle = section;
+    }
+    cui_bridge_node other = add(app, settings, CUI_BRIDGE_ITEM, "Account");
+    cui_bridge_node user = add(app, other, CUI_BRIDGE_ITEM, "User");
+    (void)add(app, user, CUI_BRIDGE_CHECKBOX, "Private profile");
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 768, 400) == CUI_BRIDGE_OK);
+    step(app);
+
+    cui_bridge_node description;
+    assert(cui_bridge_settings_live_description_create_v1(
+               app, field, CUI_BRIDGE_COLUMN, "Preview controls", &description) == CUI_BRIDGE_OK);
+    cui_bridge_node input = add(app, description, CUI_BRIDGE_INPUT, "Example text");
+    assert(cui_bridge_set_text(app, input, "Draft") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_placeholder_v1(app, input, "Enter a sample") == CUI_BRIDGE_OK);
+    assert(cui_bridge_input_set_submit_notifications_v1(app, input, 1) == CUI_BRIDGE_OK);
+    cui_bridge_node select = add(app, description, CUI_BRIDGE_SELECT, "Preview width");
+    assert(cui_bridge_set_text(app, select, "Preview width") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, select, "Choose width") == CUI_BRIDGE_OK);
+    cui_bridge_node narrow = add(app, select, CUI_BRIDGE_ITEM, "Narrow");
+    cui_bridge_node wide = add(app, select, CUI_BRIDGE_ITEM, "Wide");
+    assert(cui_bridge_set_text(app, narrow, "Narrow") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, wide, "Wide") == CUI_BRIDGE_OK);
+    const cui_bridge_node keep = root;
+    cui_bridge_node invalid = keep;
+    assert(cui_bridge_node_create(app, wide, CUI_BRIDGE_BUTTON, "Bad child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, description, CUI_BRIDGE_ITEM, "Bad option", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(same(invalid, keep));
+    set_choice_shadow(app, select, CUI_BRIDGE_SHADOW_ROOT, 0x273144ff);
+    set_choice_shadow(app, select, CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
+    assert(cui_bridge_set_selected(app, select, narrow) == CUI_BRIDGE_OK);
+
+    const cui_id id = bridge_node(app, input)->id;
+    cui_bridge_node_record *choice = bridge_node(app, select);
+    const cui_id trigger = choice->id, popup = choice->choice_popup.overlay.id;
+    for (unsigned i = 0; i < 4; ++i)
+        step(app);
+    click(app, bounds(app, input));
+    assert(cui_focused(app->ui) == id);
+    cui_text_input_state session;
+    assert(cui_get_text_input_config(app->ui, &session) && session.owner == id);
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_A, CUI_BRIDGE_MOD_CTRL,
+                                0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "A longer sample") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    description_text_notice(app, input, CUI_BRIDGE_NOTIFY_SUBMIT, "A longer sample");
+    description_text_notice(app, input, CUI_BRIDGE_NOTIFY_CHANGE, "A longer sample");
+    empty(app);
+
+    click(app, bounds(app, select));
+    step(app);
+    assert(choice->choice_popup.overlay.open && description_semantic(app, popup));
+    click(app, bounds(app, wide));
+    event(app, select, wide, true);
+    expect_current(app, select, wide);
+    empty(app);
+
+    click(app, bounds(app, select));
+    step(app);
+    assert(choice->choice_popup.overlay.open);
+    assert(cui_queue_accessibility_action(app->ui, bridge_node(app, narrow)->id,
+                                          CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, middle) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!choice->choice_popup.overlay.open && !description_semantic(app, popup));
+    assert(!description_semantic(app, trigger) && !description_semantic(app, id));
+    assert(bounds(app, input).height > 0); /* Group remains mounted for overscan. */
+    expect_current(app, select, wide);
+    empty(app);
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(description_semantic(app, trigger) && !description_semantic(app, popup));
+    click(app, bounds(app, input));
+    assert(cui_get_text_input_config(app->ui, &session) && session.owner == id);
+    cui_event commit = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                        .composition_target = id,
+                        .text_data = "stale",
+                        .text_length = 5};
+    assert(cui_queue_text_input_event_v1(
+        app->ui, session.generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = id}));
+    step(app);
+    assert(cui_queue_text_input_event_v1(app->ui, session.generation, commit));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, middle) == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(!cui_get_text_input_config(app->ui, &(cui_text_input_state){0}));
+    empty(app);
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_get_text(app, input, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
+           !strcmp(text, "A longer sample"));
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    click(app, bounds(app, input));
+    cui_text_input_state fresh;
+    assert(cui_get_text_input_config(app->ui, &fresh) && fresh.owner == id &&
+           fresh.generation != session.generation);
+    assert(!cui_queue_text_input_event_v1(app->ui, session.generation, commit));
+    assert(cui_bridge_settings_set_query(app, settings, "unmatched") == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_text(app, "omitted") == CUI_BRIDGE_OK);
+    step(app);
+    assert(!description_semantic(app, id));
+    empty(app);
+    assert(cui_bridge_settings_set_query(app, settings, "") == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    click(app, bounds(app, select));
+    assert(choice->choice_popup.overlay.open);
+    assert(cui_bridge_settings_set_page(app, settings, other) == CUI_BRIDGE_OK);
+    owner_page_change(app, settings, other);
+    step(app);
+    assert(!description_semantic(app, popup) && !choice->choice_popup.overlay.open);
+    assert(cui_bridge_settings_set_page(app, settings, page) == CUI_BRIDGE_OK);
+    owner_page_change(app, settings, page);
+    step(app);
+    step(app);
+
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, trigger)->disabled && description_semantic(app, id)->disabled);
+    click(app, bounds(app, select));
+    assert(!choice->choice_popup.overlay.open);
+    empty(app);
+    assert(cui_bridge_set_disabled(app, field, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, field, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);
+    for (size_t i = 0; i < sizeof reset_fields / sizeof reset_fields[0]; ++i) {
+        cui_bridge_notification_v1 reset;
+        char data[1];
+        assert(cui_bridge_poll_notification_v1(app, sizeof reset, &reset, data, sizeof data,
+                                               &needed) == CUI_BRIDGE_OK);
+        assert(same(reset.node, reset_fields[i]) && reset.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+               reset.payload_kind == CUI_BRIDGE_PAYLOAD_BOOLEAN && !reset.payload.boolean_value);
+    }
+    empty(app);
+    step(app);
+    expect_current(app, select, wide);
+    assert(cui_bridge_get_text(app, input, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
+           !strcmp(text, "A longer sample"));
+    assert(cui_bridge_node_remove(app, description) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_text(app, input, text, sizeof text, &needed) == CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(!description_semantic(app, id) && !description_semantic(app, trigger));
+    empty(app);
     cui_bridge_destroy(app);
 }
 
@@ -720,5 +909,6 @@ int main(void) {
     grow_settings();
     rich_settings_description();
     live_settings_description();
+    advanced_settings_description();
     virtual_settings();
 }

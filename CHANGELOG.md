@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Settings descriptions can mount a single-line Input and Select
+  with their ordinary events. The preferences example submits editable
+  preview text and resizes the sample field from a popup choice.
+
 - MessageScroller's jump-to-latest Button supports a custom label and icon,
   focus and state paint, and Draw V2 fills in immediate and retained C. Its
   scroll events and behavior stay the same. The gallery shows a touchable

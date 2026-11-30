@@ -225,8 +225,8 @@ description path.
 
 Create a live description when a field needs its own help or preview controls.
 Use a Button directly or compose a Row or Column with visual nodes, Buttons,
-Checkboxes, Switches and Toggles. The field has one slot shared by both
-description factories.
+Checkboxes, Switches, Toggles, Inputs and Selects. Both factories use the same
+description slot.
 
 ```c
 /* wrap_field is a Checkbox already added to a Settings group. */
@@ -251,12 +251,43 @@ virtual group hides its children and keeps their values for a later visit.
 Fully clipped controls leave the focus and accessibility snapshot even when
 their group is mounted for overscan. The slot uses the existing bridge node
 capacity and runs only on the owner thread. C provides the live factory. Use the
-passive factory for fitted Markdown. Popup and text-editing descendants remain
-outside the supported live set.
+passive factory for fitted Markdown.
 
 The runnable preferences example handles the Button's event by updating the
 preview text. Build `bridge_settings_choices_example` and run it headlessly or
 use the native launch command below. [Example source](../bindings/bridge/examples/settings_choices.c)
+
+## Compose an editable preview in a retained description
+
+Use an ordinary Input for the sample and a Select for related preview options.
+The Input owns its draft and optional Submit notifications. The Select owns its
+Item options, selected handle, and popup. They have separate values and queue
+records from the standard Settings field.
+
+```c
+cui_bridge_node sample, width, narrow;
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_INPUT, "Sample line", &sample));
+check(cui_bridge_input_set_placeholder_v1(app, sample, "Type a sample and press Enter"));
+check(cui_bridge_input_set_submit_notifications_v1(app, sample, 1));
+
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_SELECT, "Preview width", &width));
+check(cui_bridge_set_text(app, width, "Preview width"));
+check(cui_bridge_node_create(app, width, CUI_BRIDGE_ITEM, "Narrow preview", &narrow));
+check(cui_bridge_set_text(app, narrow, "Narrow preview"));
+check(cui_bridge_set_selected(app, width, narrow));
+```
+
+Read Input `SUBMIT` and Select `CHANGE` with
+`cui_bridge_poll_value_notification_v1` after stepping. Match the child handles.
+The example uses Submit to update the preview text and the selection to resize
+the sample Input. Search, page navigation and reset keep both child values.
+Disabling the field disables both controls. If Settings scrolls the editor
+away, its old text-input session is retired. The popup closes when its Settings
+pane moves or its anchor leaves the semantic snapshot. Reopen it from the
+trigger once the pane stops moving.
+
+The live description currently supports single-line Input and Select. Other
+editor or popup kinds need their own composition support. [Runnable preferences example](../bindings/bridge/examples/settings_choices.c)
 
 ## Checked Menu dropdown composition
 
@@ -328,5 +359,5 @@ the selected page. Application and core capacities still bound large pages. Sibl
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
 provide custom style, labels and icons. Live retained descriptions support action
-and Boolean controls. Support for popup and editing controls remains open. Named
-and path icons use the theme provider.
+and Boolean controls, plus single-line Input and Select. Other popup and editing
+kinds remain open. Named and path icons use the theme provider.

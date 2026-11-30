@@ -1,13 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 #include <cui/cui_bridge.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node field, preview_button, preview_text;
-    unsigned changes, previews;
+    cui_bridge_node field, preview_button, preview_text, preview_input, preview_width, wide;
+    unsigned changes, previews, edits, width_changes;
 } preferences;
 
 static void check(cui_bridge_status status) {
@@ -24,15 +25,24 @@ static cui_bridge_node add(cui_bridge_app *app, cui_bridge_node parent, cui_brid
     return node;
 }
 
+static cui_bridge_status resize_sample(preferences *p, float width) {
+    const cui_bridge_input_layout_v1 layout = {
+        .struct_size = sizeof layout,
+        .schema_version = CUI_BRIDGE_INPUT_LAYOUT_V1,
+        .width = width,
+    };
+    return cui_bridge_input_configure_layout_v1(p->app, p->preview_input, &layout);
+}
+
 static cui_bridge_status after_step(void *user) {
     preferences *p = user;
     cui_bridge_notification_v1 notice;
     uint32_t required;
-    char event_text[1];
+    char event_text[4096];
     for (;;) {
         cui_bridge_status status = cui_bridge_poll_value_notification_v1(
-            p->app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1, &notice, event_text,
-            sizeof event_text, &required);
+            p->app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1,
+            &notice, event_text, sizeof event_text, &required);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
         if (status != CUI_BRIDGE_OK)
@@ -43,6 +53,26 @@ static cui_bridge_status after_step(void *user) {
             p->previews++;
             status = cui_bridge_set_text(p->app, p->preview_text,
                                          "Preview: long lines wrap at the editor edge.");
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
+        if (notice.node.slot == p->preview_input.slot &&
+            notice.node.generation == p->preview_input.generation &&
+            notice.kind == CUI_BRIDGE_NOTIFY_SUBMIT) {
+            p->edits++;
+            status = cui_bridge_set_text(p->app, p->preview_text, event_text);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            continue;
+        }
+        if (notice.node.slot == p->preview_width.slot &&
+            notice.node.generation == p->preview_width.generation &&
+            notice.payload_kind == CUI_BRIDGE_PAYLOAD_SELECTION) {
+            p->width_changes++;
+            const bool wide = notice.payload.selected.slot == p->wide.slot &&
+                              notice.payload.selected.generation == p->wide.generation;
+            status = resize_sample(p, wide ? 290.f : 220.f);
             if (status != CUI_BRIDGE_OK)
                 return status;
             continue;
@@ -85,7 +115,7 @@ int main(int argc, char **argv) {
                                         .title_utf8 = "Editor preferences",
                                         .font_path_utf8 = font,
                                         .width = 720,
-                                        .height = 480};
+                                        .height = 565};
     cui_bridge_status status;
     preferences p = {.app = cui_bridge_create(&options, &status)};
     check(status);
@@ -135,6 +165,19 @@ int main(int argc, char **argv) {
     check(
         cui_bridge_set_text(p.app, p.preview_text, "Preview how the editor displays long lines."));
 
+    p.preview_input = add(p.app, wrap_description, CUI_BRIDGE_INPUT, "Sample line");
+    check(cui_bridge_input_set_placeholder_v1(p.app, p.preview_input,
+                                              "Type a sample and press Enter"));
+    check(cui_bridge_input_set_submit_notifications_v1(p.app, p.preview_input, 1));
+    p.preview_width = add(p.app, wrap_description, CUI_BRIDGE_SELECT, "Preview width");
+    check(cui_bridge_set_text(p.app, p.preview_width, "Preview width"));
+    cui_bridge_node narrow = add(p.app, p.preview_width, CUI_BRIDGE_ITEM, "Narrow preview");
+    p.wide = add(p.app, p.preview_width, CUI_BRIDGE_ITEM, "Wide preview");
+    check(cui_bridge_set_text(p.app, narrow, "Narrow preview"));
+    check(cui_bridge_set_text(p.app, p.wide, "Wide preview"));
+    check(cui_bridge_set_selected(p.app, p.preview_width, narrow));
+    check(resize_sample(&p, 220));
+
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));
     } else {
@@ -147,14 +190,36 @@ int main(int argc, char **argv) {
         click(&p, trigger);
         check(cui_bridge_node_bounds(p.app, four, &option));
         click(&p, option);
+        check(cui_bridge_node_bounds(p.app, p.preview_input, &preview));
+        click(&p, preview);
+        check(cui_bridge_queue_text(p.app, "Show this sample in the preview."));
+        check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+        check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0));
+        check(cui_bridge_step(p.app, .016f));
+        check(after_step(&p));
+        check(cui_bridge_step(p.app, .016f));
+        check(cui_bridge_node_bounds(p.app, p.preview_width, &preview));
+        click(&p, preview);
+        check(cui_bridge_step(p.app, .016f));
+        check(cui_bridge_node_bounds(p.app, p.wide, &option));
+        click(&p, option);
         check(cui_bridge_settings_reset_page(p.app, settings, page));
         check(after_step(&p));
         cui_bridge_node selected;
         check(cui_bridge_get_selected(p.app, p.field, &selected));
+        check(cui_bridge_step(p.app, .016f));
+        check(cui_bridge_node_bounds(p.app, p.preview_input, &preview));
+        cui_bridge_node width;
+        char line[128];
+        uint32_t required;
+        check(cui_bridge_get_selected(p.app, p.preview_width, &width));
+        check(cui_bridge_get_text(p.app, p.preview_text, line, sizeof line, &required));
         uint32_t wrapped;
         check(cui_bridge_get_checked(p.app, wrap, &wrapped));
         if (p.previews != 1 || wrapped || p.changes != 2 || selected.slot != two.slot ||
-            selected.generation != two.generation)
+            selected.generation != two.generation || p.edits != 1 || p.width_changes != 1 ||
+            width.slot != p.wide.slot || width.generation != p.wide.generation ||
+            preview.width != 290 || strcmp(line, "Show this sample in the preview."))
             status = CUI_BRIDGE_CORE_ERROR;
     }
     cui_bridge_destroy(p.app);

@@ -360,7 +360,8 @@ struct cui_bridge_app {
     size_t data_table_capacity_bytes; /* Committed opt-in matrices and grouped headings. */
     cui_id dialog_focus_restore;
     double presentation_wake_seconds;
-    bool popover_anchor_requested, data_table_choice_open;
+    bool popover_anchor_requested, bounded_choice_open;
+    const struct cui_settings_description_pane_internal *settings_description_pane;
     cui_button_group_surface_workspace *button_group_workspace;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);

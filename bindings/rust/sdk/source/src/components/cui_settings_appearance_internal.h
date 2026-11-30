@@ -13,8 +13,21 @@ typedef union {
 typedef bool (*cui_settings_backgrounds_fn_internal)(const cui_setting_item *,
                                                      cui_settings_backgrounds_internal *);
 
+typedef struct cui_settings_description_pane_internal {
+    cui_rect viewport;
+    float scroll_delta;
+    bool moved;
+} cui_settings_description_pane_internal;
+
+/* Bridge-only placement information after the Settings pane reduces input. */
+typedef bool (*cui_settings_description_fn_internal)(cui_context *, cui_id, const cui_theme *,
+                                                     const cui_settings_description_context *,
+                                                     const cui_settings_description_pane_internal *,
+                                                     void *);
+
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
-    cui_settings_handler, cui_settings_backgrounds_fn_internal);
+    cui_settings_handler, cui_settings_backgrounds_fn_internal,
+    cui_settings_description_fn_internal);
 #endif

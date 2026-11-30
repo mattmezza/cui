@@ -9457,11 +9457,21 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Retained descriptions support live action and Boolean controls. Popup and editing descendants, unconstrained oversized Menu layout, full host styling and language wrappers for descriptions and virtualization remain open; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Retained descriptions support actions, Boolean controls, a single-line Input and Select. Other popup and editing descendants, unconstrained oversized Menu layout, full host styling and language wrappers for descriptions and virtualization remain open; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "retained editable Settings previews with Input and Select",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_settings_select.c",
+            "bindings/bridge/examples/settings_choices.c",
+            "docs/SETTINGS.md#compose-an-editable-preview-in-a-retained-description"
+          ],
+          "scope": "Headless C exercises independent copied text Change, Submit and selection events, Settings reset, inherited disable, page and search omission, viewport clipping, and retirement of popup and IME input."
+        },
         {
           "name": "retained dropdown shadow targets",
           "status": "tested",

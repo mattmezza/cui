@@ -162,6 +162,7 @@ cui_settings_result cui_settings(cui_context *, cui_id, const cui_theme *, const
 #if defined(CUI_SETTINGS_IMPLEMENTATION) && defined(CUI_SETTINGS_DECLARATIONS_READY) && !defined(CUI_SETTINGS_IMPLEMENTATION_ONCE)
 #define CUI_SETTINGS_IMPLEMENTATION_ONCE
 #include "cui_settings_events.h"
+#include "cui_draw_v2.h"
 #ifndef CUI_VIRTUAL_IMPLEMENTATION
 #define CUI_VIRTUAL_IMPLEMENTATION
 #endif
@@ -1750,10 +1751,23 @@ typedef union {
 typedef bool (*cui_settings_backgrounds_fn_internal)(const cui_setting_item *,
                                                      cui_settings_backgrounds_internal *);
 
+typedef struct cui_settings_description_pane_internal {
+    cui_rect viewport;
+    float scroll_delta;
+    bool moved;
+} cui_settings_description_pane_internal;
+
+/* Bridge-only placement information after the Settings pane reduces input. */
+typedef bool (*cui_settings_description_fn_internal)(cui_context *, cui_id, const cui_theme *,
+                                                     const cui_settings_description_context *,
+                                                     const cui_settings_description_pane_internal *,
+                                                     void *);
+
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *, cui_id, const cui_theme *, const cui_setting_page *, size_t,
     cui_settings_state *, cui_settings_options, cui_settings_virtual *, cui_settings_content,
-    cui_settings_handler, cui_settings_backgrounds_fn_internal);
+    cui_settings_handler, cui_settings_backgrounds_fn_internal,
+    cui_settings_description_fn_internal);
 #endif
 
 #include <math.h>
@@ -1858,6 +1872,8 @@ typedef struct {
     cui_settings_virtual *workspace;
     cui_settings_virtual_result *virtual_result;
     cui_settings_backgrounds_fn_internal backgrounds;
+    cui_settings_description_fn_internal internal_description;
+    cui_settings_description_pane_internal description_pane;
 } settings_frame;
 typedef struct {
     settings_frame *frame;
@@ -2455,13 +2471,18 @@ static bool field(settings_frame *f, const cui_setting_item *item, cui_id id,
 }
 static void render_description(settings_frame *f, const cui_setting_item *item,
                                cui_settings_render_options render, float font, float width) {
-    if (f->content.item_description) {
+    if (f->content.item_description || f->internal_description) {
         cui_theme theme = *f->theme;
         theme.text = f->theme->muted;
         theme.font_size = font;
         cui_settings_description_context context = {render, item->description, width};
         cui_id id = part(f, render.page, render.group, render.item, 50);
-        if (f->content.item_description(f->ui, id, &theme, &context, f->content.user))
+        bool submitted =
+            f->internal_description
+                ? f->internal_description(f->ui, id, &theme, &context, &f->description_pane,
+                                          f->content.user)
+                : f->content.item_description(f->ui, id, &theme, &context, f->content.user);
+        if (submitted)
             return;
     }
     if (item->description.length)
@@ -2815,6 +2836,16 @@ static void content(cui_context *ui, void *user) {
     float previous = state->scroll;
     if (cui_scrollable_begin(ui, part(f, p, 0, 0, 35), f->theme, &scroll, options)) {
         cui_virtual_view mounted = {0};
+        if (f->internal_description) {
+            const cui_rect previous_viewport = state->viewport;
+            f->description_pane = (cui_settings_description_pane_internal){
+                .viewport = {previous_viewport.x, previous_viewport.y, f->content_width, available},
+                .scroll_delta = scroll.y - previous,
+                .moved = new_query || scroll.y != previous ||
+                         fabsf(previous_viewport.w - f->content_width) > .5f ||
+                         fabsf(previous_viewport.h - available) > .5f,
+            };
+        }
         cui_track_bounds(ui, part(f, p, 0, 0, 35), &state->viewport);
         cui_begin_box(ui, part(f, p, 0, 0, 36), (cui_box){.width = -1, .row = true});
         cui_track_bounds(ui, part(f, p, 0, 0, 36), &state->content);
@@ -2861,7 +2892,8 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
                 cui_settings_handler handler, cui_settings_event_result *events,
                 cui_settings_content content_options, cui_settings_virtual *workspace,
                 cui_settings_virtual_result *virtual_result,
-                cui_settings_backgrounds_fn_internal backgrounds) {
+                cui_settings_backgrounds_fn_internal backgrounds,
+                cui_settings_description_fn_internal internal_description) {
     if (!ui || !id || !theme || !state || !cui_design_valid(options.design_size) ||
         !isfinite(theme->font_size) || theme->font_size <= 0 || !isfinite(options.width) ||
         !isfinite(options.height) || options.height < 0 || options.height > 1000000 ||
@@ -2901,25 +2933,27 @@ settings_common(cui_context *ui, cui_id id, const cui_theme *theme, const cui_se
     float maximum = options.sidebar_maximum > 0 ? options.sidebar_maximum : 360;
     if (maximum < minimum)
         return (cui_settings_result){.invalid = true};
-    settings_frame frame = {ui,
-                            id,
-                            theme,
-                            pages,
-                            count,
-                            state,
-                            options,
-                            &result,
-                            state->search ? cui_edit_get_text(state->search) : options.query,
-                            fmaxf(1, width - state->sidebar_width),
-                            height,
-                            control_theme,
-                            false,
-                            handler,
-                            events,
-                            content_options,
-                            workspace,
-                            virtual_result,
-                            backgrounds};
+    settings_frame frame = {
+        .ui = ui,
+        .id = id,
+        .theme = theme,
+        .pages = pages,
+        .count = count,
+        .state = state,
+        .options = options,
+        .result = &result,
+        .query = state->search ? cui_edit_get_text(state->search) : options.query,
+        .content_width = fmaxf(1, width - state->sidebar_width),
+        .height = height,
+        .control_theme = control_theme,
+        .handler = handler,
+        .events = events,
+        .content = content_options,
+        .workspace = workspace,
+        .virtual_result = virtual_result,
+        .backgrounds = backgrounds,
+        .internal_description = internal_description,
+    };
     if (!frame.options.search_placeholder.length)
         frame.options.search_placeholder = cui_string("Search settings");
     if (!frame.options.reset_label.length)
@@ -2975,7 +3009,7 @@ cui_settings_result cui_settings(cui_context *ui, cui_id id, const cui_theme *th
                                  const cui_setting_page *pages, size_t count,
                                  cui_settings_state *state, cui_settings_options options) {
     return settings_common(ui, id, theme, pages, count, state, options, (cui_settings_handler){0},
-                           NULL, (cui_settings_content){0}, NULL, NULL, NULL);
+                           NULL, (cui_settings_content){0}, NULL, NULL, NULL, NULL);
 }
 cui_settings_event_result cui_settings_events(cui_context *ui, cui_id id, const cui_theme *theme,
                                               const cui_setting_page *pages, size_t count,
@@ -2997,7 +3031,7 @@ cui_settings_with_content(cui_context *ui, cui_id id, const cui_theme *theme,
         return out;
     }
     out.result = settings_common(ui, id, theme, pages, count, state, options, handler, &out,
-                                 content_options, NULL, NULL, NULL);
+                                 content_options, NULL, NULL, NULL, NULL);
     return out;
 }
 
@@ -3007,17 +3041,20 @@ cui_settings_virtualized(cui_context *ui, cui_id id, const cui_theme *theme,
                          cui_settings_options options, cui_settings_virtual *workspace,
                          cui_settings_content content_options, cui_settings_handler handler) {
     return cui_settings_virtualized_appearance_internal(ui, id, theme, pages, count, state, options,
-                                                        workspace, content_options, handler, NULL);
+                                                        workspace, content_options, handler, NULL,
+                                                        NULL);
 }
 
 cui_settings_virtual_result cui_settings_virtualized_appearance_internal(
     cui_context *ui, cui_id id, const cui_theme *theme, const cui_setting_page *pages, size_t count,
     cui_settings_state *state, cui_settings_options options, cui_settings_virtual *workspace,
     cui_settings_content content_options, cui_settings_handler handler,
-    cui_settings_backgrounds_fn_internal backgrounds) {
+    cui_settings_backgrounds_fn_internal backgrounds,
+    cui_settings_description_fn_internal internal_description) {
     cui_settings_virtual_result out = {0};
-    out.events.result = settings_common(ui, id, theme, pages, count, state, options, handler,
-                                        &out.events, content_options, workspace, &out, backgrounds);
+    out.events.result =
+        settings_common(ui, id, theme, pages, count, state, options, handler, &out.events,
+                        content_options, workspace, &out, backgrounds, internal_description);
     return out;
 }
 

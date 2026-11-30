@@ -492,7 +492,7 @@ static void choice_parts(cui_bridge_kind kind, bool keyed) {
     if (table.slot) {
         assert(cui_bridge_data_table_set_loading_v1(app, table, 1) == CUI_BRIDGE_OK);
         choice_shadow_bounds(render(app, 0), app->ui, 0, 0);
-        bridge_finish_data_table_choices(app);
+        bridge_finish_bounded_choices(app);
         assert(!node->choice_popup.overlay.open && node->part_shadows && !app->event_count);
         assert(cui_bridge_data_table_set_loading_v1(app, table, 0) == CUI_BRIDGE_OK);
         choice_shadow_bounds(render(app, 0), app->ui, 0, 0);

@@ -106,7 +106,7 @@ def generate(name,sources):
         lines += ['#include "cui_media_events.h"', '#include "cui_edit.h"',
                   '#include "cui_text_overflow.h"']
     if name == "cui_settings":
-        lines += ['#include "cui_settings_events.h"']
+        lines += ['#include "cui_settings_events.h"', '#include "cui_draw_v2.h"']
         lines += ['#ifndef CUI_VIRTUAL_IMPLEMENTATION', '#define CUI_VIRTUAL_IMPLEMENTATION',
                   '#endif', '#include "cui_virtual.h"']
     if name == "cui_tree":

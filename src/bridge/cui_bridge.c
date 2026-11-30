@@ -116,6 +116,10 @@ struct bridge_date_availability {
     cui_date_selection blackouts[];
 };
 
+struct bridge_hover_card_owned {
+    cui_bridge_hover_card_config_v1 config;
+    cui_hover_card_contact contact;
+};
 struct bridge_popover_owned {
     cui_bridge_popover_config_v1 config;
     uint64_t secondary_frame;
@@ -3139,7 +3143,7 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
     if (node->sheet_slot)
         cui_invalidate(app->ui);
     if (node->hover_card) {
-        if ((node->hover_card->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) &&
+        if ((node->hover_card->config.flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) &&
             cui_focus_within(app->ui, node->id)) {
             cui_bridge_node_record *trigger = bridge_node(app, node->anchor);
             (void)cui_focus_restore(app->ui, trigger && !trigger->disabled ? trigger->id : 0);
@@ -3174,6 +3178,7 @@ static void bridge_remove_subtree(cui_bridge_app *app, uint32_t slot) {
             other->anchor = (cui_bridge_node){0};
             other->hover_state = (cui_hover_state){0};
             if (other->hover_card) {
+                other->hover_card->contact = (cui_hover_card_contact){0};
                 other->checked = false;
                 cui_invalidate(app->ui);
             }
@@ -6045,6 +6050,13 @@ cui_bridge_status cui_bridge_set_anchor(cui_bridge_app *app, cui_bridge_node sur
     for (uint32_t ancestor = anchor.slot; ancestor; ancestor = app->nodes[ancestor].parent)
         if (ancestor == surface.slot)
             return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->hover_card) {
+        if ((node->hover_card->config.flags & CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1) &&
+            trigger->kind != CUI_BRIDGE_BUTTON)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        if (node->anchor.slot != anchor.slot || node->anchor.generation != anchor.generation)
+            node->hover_card->contact = (cui_hover_card_contact){0};
+    }
     node->anchor = anchor;
     if (node->popover && node->surface_state.overlay.open)
         node->surface_state.overlay.trigger = trigger->id;
@@ -6540,10 +6552,16 @@ cui_bridge_hover_card_configure_v1(cui_bridge_app *app, cui_bridge_node handle, 
         cui_invalidate(app->ui);
         return CUI_BRIDGE_OK;
     }
-    const uint32_t flags = CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 |
-                           CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
-                           CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1;
-    if (!config || size != sizeof(*config) || (config->flags & ~flags) ||
+    if (!config || size != sizeof(*config))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const uint32_t release_flags =
+        CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1 | CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1;
+    const uint32_t flags =
+        CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+        CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 | CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 | release_flags;
+    uint32_t outside = config->flags & release_flags;
+    bool tap = (config->flags & CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1) != 0;
+    if ((config->flags & ~flags) || outside == release_flags || (outside && !tap) ||
         config->anchor > CUI_BRIDGE_POPOVER_RIGHT_CENTER_V1 ||
         (!(config->flags & CUI_BRIDGE_HOVER_CARD_ANCHORED_V1) &&
          (config->anchor != 0 || config->gap < 0)) ||
@@ -6554,12 +6572,15 @@ cui_bridge_hover_card_configure_v1(cui_bridge_app *app, cui_bridge_node handle, 
         config->open_delay < 0 || !isfinite(config->close_delay) || config->close_delay < 0 ||
         !bridge_popup_style_valid(&config->panel))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    const cui_bridge_node_record *anchor = bridge_node(app, node->anchor);
+    if (tap && anchor && anchor->kind != CUI_BRIDGE_BUTTON)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
     if (!node->hover_card) {
-        node->hover_card = malloc(sizeof(*config));
+        node->hover_card = malloc(sizeof(*node->hover_card));
         if (!node->hover_card)
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
-    *node->hover_card = *config;
+    *node->hover_card = (bridge_hover_card_owned){.config = *config};
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -8515,6 +8536,7 @@ static uint32_t bridge_button_evidence(const cui_button_click_event *event, uint
 }
 static void bridge_click(void *user, const cui_button_click_event *event) {
     const bridge_click_binding *binding = user;
+    binding->app->nodes[binding->slot].button_activation_frame = event->frame_sequence;
     cui_bridge_event_payload payload = {.payload_kind = CUI_BRIDGE_PAYLOAD_NONE};
     if (binding->dialog_action) {
         uint32_t source = 0, index = 0;
@@ -13264,6 +13286,7 @@ static void bridge_button_group_click(void *user, const cui_button_click_event *
     cui_bridge_app *app = group->owner;
     size_t index = binding->index;
     uint32_t slot = frame->slots[index], mode = group->button_group_mode;
+    app->nodes[slot].button_activation_frame = event->frame_sequence;
     cui_bridge_event_payload click = {.payload_kind = CUI_BRIDGE_PAYLOAD_NONE};
     if (mode == CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 ||
         (mode == CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1 && frame->selected[index])) {
@@ -14277,10 +14300,11 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
     cui_str name = cui_string(node->text);
     bool before = node->hover_state.open;
     bool admitted = false, scoped = false;
-    const cui_bridge_hover_card_config_v1 *config = node->hover_card;
+    bridge_hover_card_owned *owned = node->hover_card;
     if (node->kind == CUI_BRIDGE_TOOLTIP) {
         (void)cui_tooltip(ui, node->id, &app->theme, &node->hover_state, name, options);
-    } else if (config) {
+    } else if (owned) {
+        const cui_bridge_hover_card_config_v1 *config = &owned->config;
         options.dt = cui_frame_delta(ui);
         options.width = config->width;
         options.height = config->height;
@@ -14289,20 +14313,29 @@ static void bridge_render_hover(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         options.open_delay = config->open_delay;
         options.close_delay = config->close_delay;
         options.disabled |= bridge_hover_card_trigger_disabled(ui, trigger);
+        bool tap = (config->flags & CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1) != 0;
         cui_hover_card_presentation_v1 presentation = {
-            .input = {.relationship = (config->flags & CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1) != 0},
+            .input = {.mode = tap ? CUI_HOVER_CARD_TAP_TOGGLE : CUI_HOVER_CARD_DESKTOP_HOVER,
+                      .accepted_trigger_activation =
+                          tap && trigger->button_activation_frame == app->last_core_frame,
+                      .relationship = (config->flags & CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1) != 0,
+                      .outside_tap = (config->flags & CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1) != 0},
+            .release = config->flags & CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1
+                           ? CUI_HOVER_CARD_RELEASE_RAW_PRIMARY
+                           : CUI_HOVER_CARD_RELEASE_LEGACY,
             .appearance =
                 bridge_popover_appearance(config->panel.appearance, CUI_POPOVER_APPEARANCE_LEGACY),
             .panel = bridge_popover_refinement(&config->panel),
             .anchored = (config->flags & CUI_BRIDGE_HOVER_CARD_ANCHORED_V1) != 0,
             .anchor = (cui_popover_anchor)config->anchor};
         scoped = (config->flags & CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1) != 0;
+        cui_hover_card_contact *contact = presentation.input.outside_tap ? &owned->contact : NULL;
         cui_hover_card_extended_result result =
             scoped ? cui_begin_hover_card_focus_v1(ui, node->id, &app->theme, &node->hover_state,
-                                                   name, options, &presentation, NULL,
+                                                   name, options, &presentation, contact,
                                                    (cui_hover_handler){0})
                    : cui_begin_hover_card_present_v1(ui, node->id, &app->theme, &node->hover_state,
-                                                     name, options, &presentation, NULL,
+                                                     name, options, &presentation, contact,
                                                      (cui_hover_handler){0});
         admitted = result.lifecycle.control_result;
     } else {

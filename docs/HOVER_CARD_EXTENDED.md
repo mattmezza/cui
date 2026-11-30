@@ -166,14 +166,43 @@ from a checkout with the [native prerequisites](NATIVE_APP_STARTER.md#prerequisi
 cmake -S . -B build -G Ninja
 cmake --build build --target bridge_hover_card_example
 ./build/bridge_hover_card_example
+./build/bridge_hover_card_example --tap
 # Optional interactive window with an SDL-enabled bridge and a local TTF font.
 ./build/bridge_hover_card_example --native /path/to/font.ttf
 ```
 
-The default invocation tests keyboard activation and dismissal headlessly.
-Retained C exposes the desktop policy. The tap-toggle policies below require
-immediate C. Python, JavaScript, TypeScript, Go and Rust builders still expose
-the legacy subset.
+Both invocations test keyboard activation and dismissal headlessly.
+
+### Enable tap-to-toggle in retained C
+
+Use a Button anchor and submit it before the card. Add
+`CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1` to the configuration flags.
+Pointer and keyboard activation and supported accessibility activation
+use the Button's normal acceptance rules. Hover and focus alone leave the
+model alone. Multiple accepted activations in the same step each deliver
+their normal Click and toggle the card once from its starting state. The
+card queues Change only for the final applied transition. Poll each event
+for its own purpose and use `cui_bridge_get_open` to read the current state.
+
+Add one optional outside policy.
+
+- `CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1` closes on a matched primary press
+  and release outside both trigger and panel. Moving eight logical pixels or
+  more, changing contacts or cancelling the gesture can prevent dismissal.
+- `CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1` closes on an unconsumed primary
+  release outside the prior panel when that release reaches the reducer.
+  It permits dragging out of the panel. Use the conservative policy for
+  ordinary touch interactions.
+
+With neither flag, outside input leaves the card open. Submit the card
+after other controls that need to consume outside input. Escape or disabling
+the card or its trigger closes the model. Tap mode ignores delay settings.
+Configuration or anchor changes clear pending outside contact.
+
+`./build/bridge_hover_card_example --tap --native /path/to/font.ttf` runs
+the example with a touch-capable SDL window. Older C providers may reject
+the added flags with `CUI_BRIDGE_INVALID_ARGUMENT`. Python, JavaScript,
+TypeScript, Go and Rust builders still expose the legacy subset.
 
 ## Input and lifecycle
 

@@ -142,6 +142,16 @@ add_executable(bridge_hover_card_example ${CUI_BRIDGE_ROOT}/bindings/bridge/exam
 target_link_libraries(bridge_hover_card_example PRIVATE cui_bridge)
 cui_warnings(bridge_hover_card_example)
 add_test(NAME bridge_hover_card_example COMMAND bridge_hover_card_example)
+add_test(NAME bridge_hover_card_tap_example COMMAND bridge_hover_card_example --tap)
+if(TARGET cui_sdl3 AND CUI_SDL_TARGET)
+ add_executable(test_bridge_hover_card_sdl
+  ${CUI_BRIDGE_ROOT}/tests/integration/test_bridge_hover_card_sdl.c)
+ target_link_libraries(test_bridge_hover_card_sdl PRIVATE cui_bridge ${CUI_SDL_TARGET})
+ cui_warnings(test_bridge_hover_card_sdl)
+ add_test(NAME bridge_hover_card_sdl COMMAND test_bridge_hover_card_sdl
+  "${CUI_BRIDGE_ROOT}/third_party/inter/Inter-Regular.otf")
+ set_tests_properties(bridge_hover_card_sdl PROPERTIES ENVIRONMENT "SDL_RENDER_DRIVER=software")
+endif()
 add_executable(bridge_dialog_panel_example ${CUI_BRIDGE_ROOT}/bindings/bridge/examples/dialog_panel.c)
 target_link_libraries(bridge_dialog_panel_example PRIVATE cui_bridge)
 cui_warnings(bridge_dialog_panel_example)

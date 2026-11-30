@@ -54,6 +54,7 @@ typedef struct bridge_date_time bridge_date_time;
 typedef struct bridge_date_availability bridge_date_availability;
 typedef struct bridge_color_popup bridge_color_popup;
 typedef struct bridge_popover_owned bridge_popover_owned;
+typedef struct bridge_hover_card_owned bridge_hover_card_owned;
 typedef struct bridge_tabs_owned bridge_tabs_owned;
 typedef struct bridge_command_groups bridge_command_groups;
 typedef enum {
@@ -107,6 +108,7 @@ typedef struct {
     bridge_disclosure_titles *disclosure_titles;
     cui_disclosure_separator_style *disclosure_divider;
     cui_button_state button_state;
+    uint64_t button_activation_frame;
     cui_checkbox_state checkbox_state;
     cui_switch_state switch_state;
     cui_hover_state toggle_state;
@@ -141,7 +143,7 @@ typedef struct {
     uint32_t popover_link_slot;
     bool popover_focus_pending;
     cui_hover_state hover_state;
-    cui_bridge_hover_card_config_v1 *hover_card;
+    bridge_hover_card_owned *hover_card;
     cui_marker_state marker_state;
     cui_shimmer_state shimmer_state;
     float visual_width, visual_height;

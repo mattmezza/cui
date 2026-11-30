@@ -51,11 +51,15 @@ static void press(cui_bridge_app *app, cui_bridge_key key, float elapsed) {
 }
 
 int main(int argc, char **argv) {
+    int option = 1;
+    const bool tap = argc > option && !strcmp(argv[option], "--tap");
+    if (tap)
+        option++;
     const char *font = NULL;
-    if (argc == 3 && !strcmp(argv[1], "--native"))
-        font = argv[2];
-    else if (argc != 1) {
-        fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
+    if (argc - option == 2 && !strcmp(argv[option], "--native"))
+        font = argv[option + 1];
+    else if (argc != option) {
+        fprintf(stderr, "Usage: %s [--tap] [--native FONT_PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
@@ -84,7 +88,7 @@ int main(int argc, char **argv) {
     };
     add(app, root, CUI_BRIDGE_BUTTON, "directory", "Browse directory");
 
-    const cui_bridge_hover_card_config_v1 config = {
+    cui_bridge_hover_card_config_v1 config = {
         .flags = CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 | CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
                  CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1,
         .anchor = CUI_BRIDGE_POPOVER_TOP_LEFT_V1,
@@ -98,6 +102,8 @@ int main(int argc, char **argv) {
                   .padding = 14,
                   .radius = 12},
     };
+    if (tap)
+        config.flags |= CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 | CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1;
     require(cui_bridge_set_anchor(app, card, trigger));
     require(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config));
 
@@ -106,7 +112,10 @@ int main(int argc, char **argv) {
     } else {
         require(cui_bridge_step(app, .016f));
         press(app, CUI_BRIDGE_KEY_TAB, .125f);
-        require(cui_bridge_step(app, .125f));
+        if (tap)
+            press(app, CUI_BRIDGE_KEY_ENTER, .125f);
+        else
+            require(cui_bridge_step(app, .125f));
         require(cui_bridge_step(app, .016f));
         press(app, CUI_BRIDGE_KEY_TAB, .016f);
         press(app, CUI_BRIDGE_KEY_ENTER, .016f);

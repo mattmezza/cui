@@ -2913,7 +2913,10 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_popover_set_style_v1(
 enum {
     CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 = 1u << 0,
     CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 = 1u << 1,
-    CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 = 1u << 2
+    CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 = 1u << 2,
+    CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1 = 1u << 3,
+    CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1 = 1u << 4,
+    CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1 = 1u << 5
 };
 typedef struct {
     uint32_t flags, anchor; /* CUI_BRIDGE_POPOVER_* anchor, zero in automatic placement. */
@@ -2929,7 +2932,15 @@ typedef struct {
  * Set the anchor separately and submit it before the card for focus scope and
  * semantic relationship. A scope keeps the open card up while a child owns
  * focus and returns focus to an eligible anchor when the card closes. Tab can
- * leave the scope. The existing Change reports applied open/closed state.
+ * leave the scope. TAP_TOGGLE requires a Button anchor submitted before the
+ * card. At least one accepted Button activation in the step toggles once
+ * from entry-open. Each Button Click retains its usual queue behavior.
+ * Tap mode ignores hover, focus and delays. Select at most one outside policy.
+ * OUTSIDE_TAP requires a matched primary outside tap with less than 8 logical
+ * pixels of movement. RAW_RELEASE accepts an unconsumed primary release outside
+ * the prior panel. Submit after relevant input consumers. Neither policy captures
+ * or consumes input. Disabled and Escape close. Configuration and anchor changes
+ * clear pending contact. The existing Change reports applied open/closed state.
  * Configuration and removal queue no event. */
 CUI_BRIDGE_API cui_bridge_status
 cui_bridge_hover_card_configure_v1(cui_bridge_app *, cui_bridge_node, uint32_t config_size,

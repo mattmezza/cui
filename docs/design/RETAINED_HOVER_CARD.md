@@ -31,8 +31,8 @@ conversion while keeping behavior-specific fields. A new bridge event kind
 would duplicate the existing applied Change. Trigger admission continues to
 use the immediate C layout policy and desktop Escape reducer. Existing tap
 release policies require an assertion from an accepted trigger activation.
-Expose those policies in immediate C. Retained touch-toggle authoring and
-foreign wrappers remain open.
+This checkpoint exposes those policies in immediate C. [The retained tap
+checkpoint](RETAINED_HOVER_CARD_TAP.md) adds Button-based activation.
 
 Validate placement, wrapped content and copied style, partial-delay stepping,
 Tab entry and exit, child Click delivery, Escape ordering and restoration,

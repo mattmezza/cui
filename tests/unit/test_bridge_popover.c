@@ -927,10 +927,202 @@ static void test_retained_hover_card(void) {
     cui_bridge_destroy(app);
 }
 
+static void queue_touch(cui_bridge_app *app, cui_event_type type, float x, float y,
+                        uint64_t contact) {
+    assert(cui_queue_event(app->ui, (cui_event){.type = type,
+                                                .pointer_type = CUI_POINTER_TOUCH,
+                                                .pointer_device = 7,
+                                                .pointer_id = contact,
+                                                .x = x,
+                                                .y = y}));
+}
+
+static void activate(cui_bridge_app *app, cui_bridge_node node) {
+    assert(
+        cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_ACCESSIBILITY_ACTION,
+                                             .accessibility_target = app->nodes[node.slot].id,
+                                             .accessibility_action = CUI_ACCESSIBILITY_ACTIVATE}));
+}
+
+static void test_retained_hover_card_tap(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .width = 480,
+                                        .height = 320};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node trigger = make_node(app, root, CUI_BRIDGE_BUTTON, "Team profile");
+    cui_bridge_node replacement = make_node(app, root, CUI_BRIDGE_BUTTON, "Other profile");
+    cui_bridge_node label = make_node(app, root, CUI_BRIDGE_LABEL, "Team");
+    cui_bridge_node card = make_node(app, root, CUI_BRIDGE_HOVER_CARD, "Profile actions");
+    cui_bridge_node child = make_node(app, card, CUI_BRIDGE_BUTTON, "View profile");
+    const uint32_t tap = CUI_BRIDGE_HOVER_CARD_FOCUS_SCOPE_V1 |
+                         CUI_BRIDGE_HOVER_CARD_RELATIONSHIP_V1 | CUI_BRIDGE_HOVER_CARD_ANCHORED_V1 |
+                         CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1;
+    const cui_bridge_hover_card_config_v1 config = {.flags =
+                                                        tap | CUI_BRIDGE_HOVER_CARD_OUTSIDE_TAP_V1,
+                                                    .anchor = CUI_BRIDGE_POPOVER_LEFT_CENTER_V1,
+                                                    .open_delay = 5,
+                                                    .close_delay = 5,
+                                                    .gap = 12};
+    cui_bridge_hover_card_config_v1 invalid = {.flags = CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1};
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof invalid, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_anchor(app, card, label) == CUI_BRIDGE_OK);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_anchor(app, card, trigger) == CUI_BRIDGE_OK);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, card, label) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    step(app);
+    const cui_bridge_rect trigger_rect = bounds(app, trigger);
+    const float x = trigger_rect.x + trigger_rect.width / 2;
+    const float y = trigger_rect.y + trigger_rect.height / 2;
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_MOVE, x, y) == CUI_BRIDGE_OK);
+    cui_focus(app->ui, app->nodes[trigger.slot].id);
+    step(app);
+    assert(!is_open(app, card) && !app->event_count);
+    expect_link(app, trigger, 0);
+    queue_touch(app, CUI_EVENT_POINTER_DOWN, x, y, 1);
+    queue_touch(app, CUI_EVENT_CANCEL, 0, 0, 1);
+    queue_touch(app, CUI_EVENT_POINTER_UP, x, y, 1);
+    step(app);
+    assert(!is_open(app, card) && !app->event_count);
+    queue_touch(app, CUI_EVENT_POINTER_DOWN, x, y, 2);
+    step(app);
+    assert(!is_open(app, card));
+    queue_touch(app, CUI_EVENT_POINTER_UP, x, y, 2);
+    step(app);
+    assert(is_open(app, card));
+    assert(take_event(app, trigger, CUI_BRIDGE_EVENT_CLICK, 0));
+    expect_card_change(app, card, true);
+    expect_link(app, trigger, app->nodes[card.slot].id);
+
+    cui_focus(app->ui, app->nodes[trigger.slot].id);
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[replacement.slot].id);
+    key(app, CUI_BRIDGE_KEY_TAB);
+    assert(cui_focused(app->ui) == app->nodes[child.slot].id);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(take_event(app, child, CUI_BRIDGE_EVENT_CLICK, 0) && is_open(app, card));
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    expect_card_change(app, card, false);
+    assert(!is_open(app, card) && cui_focused(app->ui) == app->nodes[trigger.slot].id);
+
+    activate(app, trigger);
+    activate(app, trigger);
+    step(app);
+    assert(take_event(app, trigger, CUI_BRIDGE_EVENT_CLICK, 0));
+    assert(take_event(app, trigger, CUI_BRIDGE_EVENT_CLICK, 0));
+    expect_card_change(app, card, true);
+    assert(is_open(app, card) && !app->event_count);
+    step(app);
+    assert(is_open(app, card) && !app->event_count);
+
+    /* Neither an unpaired release nor a matched drag dismisses the card. */
+    queue_touch(app, CUI_EVENT_POINTER_UP, 465, 310, 3);
+    queue_touch(app, CUI_EVENT_POINTER_DOWN, 465, 310, 4);
+    queue_touch(app, CUI_EVENT_POINTER_MOVE, 440, 310, 4);
+    queue_touch(app, CUI_EVENT_POINTER_UP, 465, 310, 4);
+    step(app);
+    assert(is_open(app, card) && !app->event_count);
+    queue_touch(app, CUI_EVENT_POINTER_DOWN, 465, 310, 5);
+    step(app);
+    invalid = config;
+    invalid.flags |= CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof invalid, &invalid) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    queue_touch(app, CUI_EVENT_POINTER_UP, 465, 310, 5);
+    step(app);
+    expect_card_change(app, card, false);
+    assert(!is_open(app, card));
+
+    click(app, trigger);
+    assert(take_event(app, trigger, CUI_BRIDGE_EVENT_CLICK, 0));
+    expect_card_change(app, card, true);
+    queue_touch(app, CUI_EVENT_POINTER_DOWN, 465, 310, 6);
+    step(app);
+    assert(cui_bridge_set_anchor(app, card, replacement) == CUI_BRIDGE_OK);
+    queue_touch(app, CUI_EVENT_POINTER_UP, 465, 310, 6);
+    step(app);
+    assert(is_open(app, card) && !app->event_count);
+
+    cui_bridge_hover_card_config_v1 raw = config;
+    raw.flags = tap | CUI_BRIDGE_HOVER_CARD_RAW_RELEASE_V1;
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof raw, &raw) == CUI_BRIDGE_OK);
+    assert(cui_bridge_queue_pointer(app, CUI_BRIDGE_POINTER_UP, 465, 310) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!is_open(app, card) && !cui_event_consumed(app->ui, 0));
+    expect_card_change(app, card, false);
+
+    activate(app, replacement);
+    assert(cui_bridge_set_disabled(app, replacement, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!is_open(app, card) && !app->event_count);
+    assert(cui_bridge_set_disabled(app, replacement, 0) == CUI_BRIDGE_OK);
+    step(app);
+    activate(app, replacement);
+    step(app);
+    assert(take_event(app, replacement, CUI_BRIDGE_EVENT_CLICK, 0));
+    expect_card_change(app, card, true);
+    assert(cui_bridge_node_remove(app, replacement) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!is_open(app, card) && !app->event_count);
+    cui_bridge_destroy(app);
+}
+
+static void test_retained_hover_card_tap_acceptance(void) {
+    const cui_bridge_options options = {.struct_size = sizeof options,
+                                        .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                        .max_events = 2,
+                                        .width = 480,
+                                        .height = 320};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&options, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root = make_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node early = make_node(app, root, CUI_BRIDGE_HOVER_CARD, "Before anchor");
+    cui_bridge_node late = make_node(app, root, CUI_BRIDGE_BUTTON, "After card");
+    cui_bridge_node group = make_node(app, root, CUI_BRIDGE_BUTTON_GROUP, "Directory");
+    cui_bridge_node segment = make_node(app, group, CUI_BRIDGE_BUTTON, "Team");
+    cui_bridge_node card = make_node(app, root, CUI_BRIDGE_HOVER_CARD, "After anchor");
+    const cui_bridge_hover_card_config_v1 config = {.flags = CUI_BRIDGE_HOVER_CARD_TAP_TOGGLE_V1};
+    assert(cui_bridge_hover_card_configure_v1(app, early, sizeof config, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, early, late) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_anchor(app, card, segment) == CUI_BRIDGE_OK);
+    assert(cui_bridge_hover_card_configure_v1(app, card, sizeof config, &config) == CUI_BRIDGE_OK);
+
+    step(app);
+    activate(app, late);
+    activate(app, late);
+    step(app);
+    assert(!is_open(app, early) && app->event_count == 2);
+    /* The previous step has exhausted the queue before this Button is submitted.
+     * Both the new Click and Change can be lost. The accepted action still opens. */
+    activate(app, segment);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CAPACITY);
+    assert(is_open(app, card) && !is_open(app, early));
+    assert(take_event(app, late, CUI_BRIDGE_EVENT_CLICK, 0));
+    assert(take_event(app, late, CUI_BRIDGE_EVENT_CLICK, 0));
+    step(app);
+    assert(is_open(app, card) && !app->event_count);
+    activate(app, segment);
+    step(app);
+    assert(take_event(app, segment, CUI_BRIDGE_EVENT_CLICK, 0));
+    expect_card_change(app, card, false);
+    assert(!is_open(app, card) && !app->event_count);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_options();
     test_panel_style();
     test_retained_hover_card();
+    test_retained_hover_card_tap();
+    test_retained_hover_card_tap_acceptance();
     test_secondary_trigger();
     test_dismissal_requests();
     test_hidden_anchor();

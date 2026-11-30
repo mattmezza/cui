@@ -263,7 +263,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Immediate and retained C expose desktop focus scopes, scoped popup appearance and viewport-clamped anchors. The tap-toggle policies are immediate C only. Python, JavaScript, TypeScript, Go and Rust retain legacy HoverCard creation and do not expose the desktop configuration record."
+        "Immediate and retained C expose focus scopes, scoped popup appearance, viewport-clamped anchors and optional tap-toggle policies. Retained tap mode uses an accepted Button activation. Python, JavaScript, TypeScript, Go and Rust retain legacy HoverCard creation and do not expose the extended configuration."
       ]
     },
     {

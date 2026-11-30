@@ -2024,6 +2024,23 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_selection_v1(cui_bridge_app
 CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_get_selection_v1(
     cui_bridge_app *, cui_bridge_node tree, uint32_t *mode, cui_bridge_node *selected,
     uint32_t capacity, uint32_t *required_count);
+typedef uint32_t cui_bridge_tree_reveal_alignment_v1;
+enum {
+    CUI_BRIDGE_TREE_REVEAL_NEAREST_V1,
+    CUI_BRIDGE_TREE_REVEAL_TOP_V1,
+    CUI_BRIDGE_TREE_REVEAL_CENTER_V1,
+    CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1
+};
+/* Queue one reveal for a live Item authored by this Tree. Call between steps
+ * on the owner thread. A valid request replaces the previous one. OK means
+ * queued. Apply it once when the Tree next submits a valid snapshot and
+ * filter, before input reduction. A stale or filtered-out target, or a
+ * collapsed path without expand_ancestors, is discarded silently. Opening
+ * ancestors updates the Items' checked state. Reveal emits no notifications
+ * and leaves selection alone. Errors preserve a pending request. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_reveal_item_v1(
+    cui_bridge_app *, cui_bridge_node tree, cui_bridge_node item,
+    cui_bridge_tree_reveal_alignment_v1 alignment, uint32_t expand_ancestors);
 enum { CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 = 255 };
 /* Copy a NUL-terminated UTF-8 label query onto a retained Tree. Empty clears
  * it. Applied on the next step against authored Items, including Items

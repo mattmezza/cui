@@ -175,7 +175,9 @@ typedef struct {
     char *tree_filter;
     bridge_tree_selection *tree_selection;
     cui_tree_state tree_state;
-    bool tree_row_activation, date_picker_popup_events, date_picker_range,
+    cui_bridge_node tree_reveal_item;
+    cui_tree_reveal_alignment tree_reveal_alignment;
+    bool tree_reveal_expand, tree_row_activation, date_picker_popup_events, date_picker_range,
         date_picker_range_refocus;
     cui_time_state time_state;
     cui_time time;

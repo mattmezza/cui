@@ -6985,6 +6985,36 @@ cui_bridge_status cui_bridge_tree_get_selection_v1(cui_bridge_app *app, cui_brid
     return CUI_BRIDGE_OK;
 }
 
+cui_bridge_status cui_bridge_tree_reveal_item_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                 cui_bridge_node target,
+                                                 cui_bridge_tree_reveal_alignment_v1 alignment,
+                                                 uint32_t expand_ancestors) {
+    cui_bridge_node_record *tree;
+    cui_bridge_status status = bridge_valid_node(app, handle, &tree);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (tree->kind != CUI_BRIDGE_TREE)
+        return CUI_BRIDGE_INVALID_STATE;
+    static const cui_tree_reveal_alignment alignments[] = {
+        [CUI_BRIDGE_TREE_REVEAL_NEAREST_V1] = CUI_TREE_REVEAL_NEAREST,
+        [CUI_BRIDGE_TREE_REVEAL_TOP_V1] = CUI_TREE_REVEAL_TOP,
+        [CUI_BRIDGE_TREE_REVEAL_CENTER_V1] = CUI_TREE_REVEAL_CENTER,
+        [CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1] = CUI_TREE_REVEAL_BOTTOM,
+    };
+    if (alignment >= sizeof alignments / sizeof *alignments || expand_ancestors > 1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const cui_bridge_node_record *item = bridge_node(app, target);
+    if (!item)
+        return CUI_BRIDGE_STALE_HANDLE;
+    if (item->kind != CUI_BRIDGE_ITEM || item->parent != handle.slot)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+
+    tree->tree_reveal_item = target;
+    tree->tree_reveal_alignment = alignments[alignment];
+    tree->tree_reveal_expand = expand_ancestors != 0;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_tree_set_filter_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                 const char *query_utf8) {
     _Static_assert((unsigned)CUI_BRIDGE_TREE_FILTER_MAX_BYTES_V1 ==
@@ -10690,6 +10720,18 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
                                 .dt = .016f,
                                 .disabled = node->disabled,
                                 .scrollbar_style = node->scrollbar_style};
+    if (node->tree_reveal_item.slot) {
+        const cui_bridge_node_record *target = bridge_node(app, node->tree_reveal_item);
+        node->tree_reveal_item = (cui_bridge_node){0};
+        if (target && target->parent == slot &&
+            cui_tree_reveal_item(node->tree_model, &node->tree_state, target->id, options,
+                                 node->tree_reveal_alignment, node->tree_reveal_expand) &&
+            node->tree_reveal_expand) {
+            /* Use the programmatic expansion as the baseline for input notices. */
+            for (size_t i = 0; i < count; ++i)
+                app->nodes[slots[i]].checked = node->tree_expanded[i];
+        }
+    }
     bridge_tree_observations observations = {.frame = cui_frame_sequence(app->ui),
                                              .slots = slots,
                                              .invocations = app->tree_invocations,

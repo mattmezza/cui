@@ -3392,7 +3392,8 @@ static cui_edit *tree_filter_edit;
 static cui_input_state tree_filter_input;
 static cui_id tree_selected, tree_context_node, tree_inspected;
 static double tree_docs_due;
-enum { TREE_DOCS_INDEX = 4, TREE_INITIAL_NODES = TREE_DOCS_INDEX + 1 };
+static bool tree_reveal_pending, tree_reveal_filtered_out;
+enum { TREE_DOCS_INDEX = 4, TREE_INITIAL_NODES = TREE_DOCS_INDEX + 1, TREE_TYPOGRAPHY_KEY = 9 };
 static const cui_tree_node tree_nodes[] = {
     {.key = 1, .label = CUI_STR("Workspace"), .depth = 0},
     {.key = 2, .label = CUI_STR("src"), .depth = 1},
@@ -3402,7 +3403,7 @@ static const cui_tree_node tree_nodes[] = {
     {.key = 6, .label = CUI_STR(u8"\u00c9bauche.md"), .depth = 2},
     {.key = 7, .label = CUI_STR("Getting started.md"), .depth = 2},
     {.key = 8, .label = CUI_STR("Layout.md"), .depth = 2},
-    {.key = 9, .label = CUI_STR("Typography.md"), .depth = 2},
+    {.key = TREE_TYPOGRAPHY_KEY, .label = CUI_STR("Typography.md"), .depth = 2},
     {.key = 10, .label = CUI_STR("Themes.md"), .depth = 2},
     {.key = 11, .label = CUI_STR("Input.md"), .depth = 2},
     {.key = 12, .label = CUI_STR("Accessibility.md"), .depth = 2},
@@ -3418,9 +3419,15 @@ static const cui_tree_branch_state tree_loading[TREE_INITIAL_NODES] = {[TREE_DOC
 
 static void gallery_tree_expansion(void *user, const cui_tree_expansion_change *change) {
     (void)user;
-    if (change->key == tree_nodes[TREE_DOCS_INDEX].key &&
-        cui_tree_branch_state_at(tree, TREE_DOCS_INDEX) != CUI_TREE_BRANCH_AUTO)
-        tree_docs_due = change->expanded ? host_seconds + .6 : 0;
+    if (change->key != tree_nodes[TREE_DOCS_INDEX].key ||
+        cui_tree_branch_state_at(tree, TREE_DOCS_INDEX) == CUI_TREE_BRANCH_AUTO)
+        return;
+    if (!change->expanded) {
+        tree_docs_due = 0;
+        tree_reveal_pending = false;
+    } else if (!tree_docs_due) {
+        tree_docs_due = host_seconds + .6;
+    }
 }
 
 static cui_tree_error gallery_tree_prepare(void) {
@@ -7797,6 +7804,7 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                              .clipboard = &gallery_edit_clipboard});
         if (filter.changed) {
             (void)cui_tree_set_filter(tree, cui_edit_get_text(tree_filter_edit));
+            tree_reveal_filtered_out = false;
             cui_invalidate(ui);
         }
         cui_checkbox(ui, cui_id_from(ui, "tree-multi-selection"), &t, cui_string("Select multiple"),
@@ -7806,6 +7814,23 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                     .height = 192,
                                     .row_height = 32,
                                     .dt = host_dt};
+        bool docs_loaded = cui_tree_branch_state_at(tree, TREE_DOCS_INDEX) == CUI_TREE_BRANCH_AUTO;
+        bool revealing = tree_reveal_pending && !docs_loaded;
+        if (cui_button(ui, cui_id_from(ui, "tree-reveal"), &t,
+                       cui_string(revealing ? "Loading Typography.md…" : "Reveal Typography.md"),
+                       disabled || revealing)) {
+            tree_reveal_pending = true;
+            if (!docs_loaded && !tree_docs_due)
+                tree_docs_due = host_seconds + .6;
+            cui_invalidate(ui);
+        }
+        if (tree_reveal_pending && docs_loaded) {
+            tree_reveal_pending = false;
+            tree_reveal_filtered_out = !cui_tree_reveal_item(tree, &tree_state, TREE_TYPOGRAPHY_KEY,
+                                                             options, CUI_TREE_REVEAL_CENTER, true);
+        }
+        if (tree_reveal_filtered_out)
+            cui_label(ui, &t, cui_string("Typography.md is hidden by the filter."));
         cui_tree_presentation presentation = {.content = gallery_tree_file, .user = tree};
         cui_tree_interaction_result result;
         if (tree_select_multiple) {

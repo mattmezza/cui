@@ -470,6 +470,54 @@ def tree_multi_selection(audit, touch):
     compile_usage(page.locator('#snippet').text_content())
 
 
+def tree_programmatic_reveal(audit, touch):
+    page = audit.page
+    page.reload()
+    page.wait_for_function("Boolean(window.cuiGallery?.renderedComponent)")
+    audit.route('Tree')
+    mirror = page.locator('#accessible')
+    docs = mirror.get_by_role('treeitem', name='docs', exact=True)
+    typography = mirror.get_by_role('treeitem', name='Typography.md', exact=True)
+
+    def reveal():
+        press(audit, audit.target('Reveal Typography.md', 1), touch)
+
+    def centered():
+        typography.wait_for(state='attached')
+        assert typography.get_attribute('aria-selected') == 'false'
+        owner = audit.target('Tree', 22)
+        row = audit.target('Typography.md', 23)
+        assert abs(row['f'][2] + row['f'][4] / 2 - owner['f'][2] - owner['f'][4] / 2) < .5
+        assert owner['f'][19] > 0
+
+    assert docs.get_attribute('aria-expanded') == 'false'
+    assert typography.count() == 0
+    press(audit, audit.target('core.c', 23), touch)
+    reveal()
+    drawn_label(audit, 'Loading Typography.md…')
+    centered()
+    press(audit, audit.target('Filter files', 6), touch)
+    page.wait_for_function("document.activeElement.id==='cui-ime-input'")
+    page.keyboard.insert_text('core.c')
+    typography.wait_for(state='detached')
+    core = mirror.get_by_role('treeitem', name='core.c', exact=True)
+    assert core.get_attribute('aria-selected') == 'true'
+    reveal()
+    drawn_label(audit, 'Typography.md is hidden by the filter.')
+    assert typography.count() == 0 and core.get_attribute('aria-selected') == 'true'
+
+    press(audit, audit.target('Filter files', 6), touch)
+    page.wait_for_function("document.activeElement.id==='cui-ime-input'")
+    page.keyboard.press('Control+a')
+    page.keyboard.press('Backspace')
+    collapse = docs.get_by_role('button', name='Collapse', exact=True)
+    collapse.wait_for(state='attached')
+    collapse.evaluate('e=>e.click()')
+    docs.get_by_role('button', name='Expand', exact=True).wait_for(state='attached')
+    reveal()
+    centered()
+
+
 def data_table_accessibility(audit):
     audit.route('DataTable')
     audit.configure('table-mode', 1)  # Composed table with group and row headers.
@@ -575,6 +623,11 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree keyed multi-selection and copyable C touch={touch}', flush=True)
+                    tree_programmatic_reveal(audit, touch)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree keyed reveal, lazy loading and viewport alignment touch={touch}',
+                          flush=True)
                     audit.page.context.close()
                 browser.close()
         finally:

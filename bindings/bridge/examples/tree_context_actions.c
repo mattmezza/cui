@@ -7,7 +7,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node filter, tree, workspace, readme, actions, dialog, target_label, inspect, status;
-    cui_bridge_node target, inspected;
+    cui_bridge_node reveal, target, inspected;
 } explorer;
 
 static int same(cui_bridge_node a, cui_bridge_node b) {
@@ -63,7 +63,10 @@ static cui_bridge_status handle_events(void *user) {
                    same(event->payload.tree_context.tree, files->tree)) {
             open_actions(files, event->node);
         } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE) {
-            if (same(event->node, files->actions)) {
+            if (same(event->node, files->reveal)) {
+                require(cui_bridge_tree_reveal_item_v1(files->app, files->tree, files->readme,
+                                                       CUI_BRIDGE_TREE_REVEAL_CENTER_V1, 1));
+            } else if (same(event->node, files->actions)) {
                 cui_bridge_node selected;
                 require(cui_bridge_get_selected(files->app, files->tree, &selected));
                 open_actions(files, selected);
@@ -115,6 +118,7 @@ int main(int argc, char **argv) {
     add(app, root, CUI_BRIDGE_LABEL, "title", "Project files");
     files.filter = add(app, root, CUI_BRIDGE_INPUT, "Filter files", NULL);
     require(cui_bridge_input_set_placeholder_v1(app, files.filter, "Filter files"));
+    files.reveal = add(app, root, CUI_BRIDGE_BUTTON, "reveal", "Reveal README.md");
     files.tree = add(app, root, CUI_BRIDGE_TREE, "files", NULL);
     files.workspace = add(app, files.tree, CUI_BRIDGE_ITEM, "workspace", "Workspace");
     require(cui_bridge_tree_item_append_child_v1(app, files.workspace, "readme", &files.readme));
@@ -134,6 +138,13 @@ int main(int argc, char **argv) {
         status = cui_bridge_run(app, handle_events, &files);
     else {
         require(cui_bridge_step(app, .016f));
+        cui_bridge_rect bounds;
+        if (cui_bridge_node_bounds(app, files.readme, &bounds) != CUI_BRIDGE_INVALID_STATE)
+            require(CUI_BRIDGE_INVALID_STATE);
+        click(&files, files.reveal, CUI_BRIDGE_POINTER_PRIMARY);
+        require(cui_bridge_step(app, .016f));
+        require(cui_bridge_node_bounds(app, files.readme, &bounds));
+        require(cui_bridge_set_checked(app, files.workspace, 0));
         click(&files, files.filter, CUI_BRIDGE_POINTER_PRIMARY);
         require(cui_bridge_queue_text(app, "EADME"));
         require(cui_bridge_step(app, .016f));

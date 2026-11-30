@@ -843,6 +843,118 @@ static void filter_tracks_authored_items(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void reveal_loaded_item(void) {
+    tree_fixture f = create(8);
+    cui_bridge_app *app = f.app;
+    cui_bridge_node target;
+    assert(cui_bridge_tree_item_append_child_v1(app, f.leaf, "target", &target) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, target, "Target") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_disabled(app, target, 1) == CUI_BRIDGE_OK);
+    for (unsigned i = 0; i < 3; ++i)
+        child(app, f.tree, CUI_BRIDGE_ITEM, (const char *[]){"one", "two", "three"}[i]);
+    assert(cui_bridge_set_visual_size(app, f.tree, 240, 84) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, f.beta, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, f.child, CUI_BRIDGE_TREE_REVEAL_TOP_V1, 1) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, target, CUI_BRIDGE_TREE_REVEAL_CENTER_V1,
+                                          1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, f.child, UINT32_MAX, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, f.child, CUI_BRIDGE_TREE_REVEAL_TOP_V1, 2) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.root, f.child, CUI_BRIDGE_TREE_REVEAL_TOP_V1, 1) ==
+           CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_node other = child(app, f.root, CUI_BRIDGE_TREE, "Other");
+    cui_bridge_node other_item = child(app, other, CUI_BRIDGE_ITEM, "Other item");
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, other_item, CUI_BRIDGE_TREE_REVEAL_TOP_V1,
+                                          1) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(f);
+    assert(row_semantic(f, target) && row_semantic(f, target)->disabled);
+    const cui_bridge_node_record *tree = &app->nodes[f.tree.slot];
+    assert(tree->tree_state.scroll == 84 && !tree->tree_reveal_item.slot);
+    uint32_t checked;
+    assert(cui_bridge_get_checked(app, f.beta, &checked) == CUI_BRIDGE_OK && checked);
+    assert(cui_bridge_get_checked(app, f.leaf, &checked) == CUI_BRIDGE_OK && checked);
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, f.tree, &selected) == CUI_BRIDGE_OK &&
+           same(selected, f.alpha));
+    empty(f);
+    step(f);
+    assert(row_semantic(f, target) && tree->tree_state.scroll == 84);
+
+    assert(cui_bridge_set_checked(app, f.beta, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_checked(app, f.leaf, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, target, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, target));
+
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, target, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_filter_v1(app, f.tree, "Alpha") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, target));
+    assert(cui_bridge_tree_set_filter_v1(app, f.tree, "") == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, target));
+    assert(cui_bridge_get_checked(app, f.beta, &checked) == CUI_BRIDGE_OK && !checked);
+    assert(cui_bridge_get_checked(app, f.leaf, &checked) == CUI_BRIDGE_OK && !checked);
+
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, target, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, target) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement;
+    assert(cui_bridge_tree_item_append_child_v1(app, f.leaf, "target", &replacement) ==
+           CUI_BRIDGE_OK);
+    assert(replacement.slot == target.slot && replacement.generation != target.generation);
+    assert(cui_bridge_tree_reveal_item_v1(app, f.tree, target, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          1) == CUI_BRIDGE_STALE_HANDLE);
+    step(f);
+    assert(!row_semantic(f, replacement) && !tree->tree_reveal_item.slot);
+    assert(cui_bridge_get_checked(app, f.beta, &checked) == CUI_BRIDGE_OK && !checked);
+    empty(f);
+    cui_bridge_destroy(app);
+}
+
+static void reveal_before_input(void) {
+    tree_fixture f = create(8);
+    assert(cui_bridge_set_checked(f.app, f.beta, 0) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.leaf));
+    click(f, f.alpha, true);
+    assert(cui_bridge_tree_reveal_item_v1(f.app, f.tree, f.leaf, CUI_BRIDGE_TREE_REVEAL_NEAREST_V1,
+                                          1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, f.leaf) && row_semantic(f, f.beta)->details.expanded);
+    assert(!row_semantic(f, f.child));
+    cui_bridge_notification_v1 event = next(f, true);
+    assert(same(event.node, f.alpha) && !event.legacy.checked);
+    evidence(event.payload.tree, CUI_BRIDGE_TREE_EXPANSION_V1, f.tree,
+             CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, 1);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void reveal_waits_for_submission(void) {
+    tree_fixture f = create(8);
+    cui_bridge_node panel = child(f.app, f.root, CUI_BRIDGE_COLLAPSIBLE, "Reveal panel");
+    f.tree = child(f.app, panel, CUI_BRIDGE_TREE, "Nested files");
+    f.alpha = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Folder");
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.alpha, "file", &f.child) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(f.app, f.child, "File") == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_reveal_item_v1(f.app, f.tree, f.child, CUI_BRIDGE_TREE_REVEAL_BOTTOM_V1,
+                                          1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(!row_semantic(f, f.alpha));
+    uint32_t checked;
+    assert(cui_bridge_get_checked(f.app, f.alpha, &checked) == CUI_BRIDGE_OK && !checked);
+    assert(cui_bridge_set_open(f.app, panel, 1) == CUI_BRIDGE_OK);
+    step(f);
+    assert(row_semantic(f, f.child) && row_semantic(f, f.alpha)->details.expanded);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
 static cui_bridge_status poll_membership(tree_fixture f,
                                          cui_bridge_collection_notification_v1 *out) {
     char text[1];
@@ -1049,6 +1161,9 @@ int main(void) {
     lazy_authoring_errors();
     filter_preserves_tree_events();
     filter_tracks_authored_items();
+    reveal_loaded_item();
+    reveal_before_input();
+    reveal_waits_for_submission();
     assert(cui_bridge_collection_notification_payloads_v2() &
            CUI_BRIDGE_COLLECTION_TREE_MEMBERSHIP_V2);
     multiple_selection_api();

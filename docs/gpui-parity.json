@@ -10253,9 +10253,20 @@
           "status": "tested",
           "evidence": [
             "docs/TREE.md#reveal-a-row-by-key",
-            "tests/unit/test_tree.c"
+            "tests/unit/test_tree.c",
+            "tests/web/test_choice_panel_width.py"
           ],
-          "scope": "Immediate Base and Styled C can reveal a loaded row without assigning focus or changing selection. Headless tests cover alignment, fractional offsets, scroll bounds, filtered and collapsed paths, silent expansion and updated virtual rows. Retained C and language wrappers remain open."
+          "scope": "Immediate Base and Styled C can reveal a loaded row without assigning focus or changing selection. Headless tests cover alignment, fractional offsets, scroll bounds, filtered and collapsed paths, silent expansion and updated virtual rows. Chromium verifies that the gallery loads and centers the target and preserves filtering and selection at desktop and mobile widths."
+        },
+        {
+          "name": "Retained C keyed reveal",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#reveal-a-retained-c-item",
+            "tests/unit/test_bridge_tree_notifications.c",
+            "bindings/bridge/examples/tree_context_actions.c"
+          ],
+          "scope": "Retained C queues a silent per-Tree request applied against the current snapshot before input reduction. Tests cover omitted Trees, collapsed paths, filtered targets, replaced requests, recycled Items, unchanged selection and user expansion timing. The language builders omit the setter."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

@@ -700,9 +700,10 @@ See `docs/TREE.md#filter-file-names` and
 Call `cui_tree_reveal_item` in immediate C before submitting the Tree with
 the same options. It aligns a loaded row by key and can open collapsed
 ancestors. It leaves selection unchanged and emits no events. Focus still
-follows the usual virtualization rules. Retained C and the language builders
-omit keyed reveal. See
-`docs/TREE.md#reveal-a-row-by-key`.
+follows the usual virtualization rules. Retained C queues the next reveal
+with `cui_bridge_tree_reveal_item_v1` between steps and applies it against
+the current snapshot and filter. The language builders omit keyed reveal.
+See `docs/TREE.md#reveal-a-row-by-key` and `docs/TREE.md#reveal-a-retained-c-item`.
 In immediate C, initialize caller-owned storage with
 `cui_tree_selection_init`, then use `cui_tree_present_multi` or
 `cui_tree_reduce_multi` plus `cui_tree_submit_multi`. Invocation toggles a key,

@@ -73,13 +73,43 @@ row can already contain the whole viewport and leave the offset unchanged.
 Pass `true` to open collapsed ancestors. This writes the existing borrowed
 expansion flags, preserving the stored flags of ancestors the filter already
 opens. A filtered-out row or a key absent from the loaded snapshot returns
-false. A row behind a collapsed ancestor also returns false when expansion is off. A
-successful call can leave the viewport in place. The operation accepts
+false. A row behind a collapsed ancestor also returns false when expansion is
+off. A successful call can leave the viewport in place. The operation accepts
 disabled rows and leaves selection and typeahead alone. Typical virtualization
 rules still apply. A focused row can lose focus on the next submission if it
 leaves the virtual window. Reveal sends no callbacks or input-driven results.
 Call it on the UI thread, and request a frame if your host is idle.
 This API is available in immediate Base and Styled C.
+
+## Reveal a retained C Item
+
+Queue the request with `cui_bridge_tree_reveal_item_v1` between steps. The
+Item must belong to that Tree. For example, call it when polling the activation
+of a Reveal button, after the step that delivered the activation.
+
+```c
+cui_bridge_status status = cui_bridge_tree_reveal_item_v1(
+    app, files, readme, CUI_BRIDGE_TREE_REVEAL_CENTER_V1, 1);
+```
+
+The next submitted snapshot uses the Tree's current height and filter. One
+request is pending per Tree. A later valid request replaces it, and a Tree
+inside a closed panel keeps it until submission. If the target is removed,
+filtered out or still hidden behind a collapsed ancestor with expansion off,
+the bridge discards the request. `CUI_BRIDGE_OK` confirms that it was queued.
+Opening ancestors updates their checked state before input reduction.
+The request does not issue retained notifications or change selection.
+The five language builders omit keyed reveal.
+
+The file explorer example includes **Reveal README.md** alongside filtering
+and row actions. Build and run it with the bundled font.
+
+```sh
+cmake --build build --target bridge_tree_context_example
+./build/bridge_tree_context_example --native third_party/inter/Inter-Regular.otf
+```
+
+[Retained file explorer source](../bindings/bridge/examples/tree_context_actions.c)
 
 ## Compose a file tree row
 

@@ -3524,8 +3524,8 @@ static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float wid
     cui_label(ui, theme, cui_string("Drag a file to reorder it. Hold near an edge to scroll."));
     cui_tree_drop_result result = cui_tree_present_with_drop(
         ui, cui_id_from(ui, "reorder-tree"), theme, tree_order_model, &tree_order_view,
-        &tree_order_selected, (cui_tree_options){.width = width, .height = 128,
-                                                   .row_height = 32, .disabled = disabled},
+        &tree_order_selected,
+        (cui_tree_options){.width = width, .height = 128, .row_height = 32, .disabled = disabled},
         (cui_tree_presentation){.content = gallery_tree_file, .user = tree_order_model},
         (cui_tree_interaction_handler){0},
         (cui_tree_drop_options){.state = &tree_order_drag, .touch = true});
@@ -3537,7 +3537,8 @@ static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float wid
                            disabled || !has_selection || selected + 1 == TREE_ORDER_COUNT);
     if (up || down) {
         const cui_tree_node *rows = tree_order_nodes[tree_order_active];
-        return (cui_tree_drop_target){tree_order_selected, rows[up ? selected - 1 : selected + 1].key,
+        return (cui_tree_drop_target){tree_order_selected,
+                                      rows[up ? selected - 1 : selected + 1].key,
                                       up ? CUI_TREE_DROP_BEFORE : CUI_TREE_DROP_AFTER};
     }
     return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};

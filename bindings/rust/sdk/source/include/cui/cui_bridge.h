@@ -2090,8 +2090,9 @@ enum {
  * unnegotiated polls skip them. On overflow Step keeps the FIFO prefix and
  * returns CAPACITY. First enable allocates a per-Tree gesture workspace and
  * app scratch bounded by max_events. Invalid input leaves the mode intact. */
-CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_drop_requests_v1(
-    cui_bridge_app *, cui_bridge_node tree, uint32_t mode);
+CUI_BRIDGE_API cui_bridge_status cui_bridge_tree_set_drop_requests_v1(cui_bridge_app *,
+                                                                      cui_bridge_node tree,
+                                                                      uint32_t mode);
 enum { CUI_BRIDGE_TREE_SINGLE_SELECTION_V1 = 0, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1 = 1 };
 /* Set mode and selected Items atomically between steps on the owner thread.
  * Single permits zero or one Item. Multiple permits up to 64 distinct live

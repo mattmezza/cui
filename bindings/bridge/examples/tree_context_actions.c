@@ -50,7 +50,7 @@ static cui_bridge_status move_entry(explorer *files, cui_bridge_node item, cui_b
         return status;
     files->moved = item;
     status = cui_bridge_tree_reveal_item_v1(files->app, files->tree, item,
-                                           CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1);
+                                            CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 1);
     if (status != CUI_BRIDGE_OK)
         return status;
     return cui_bridge_set_text(files->app, files->status, "Moved entry.");
@@ -64,8 +64,9 @@ static cui_bridge_status handle_events(void *user) {
     cui_bridge_status status;
     while ((status = cui_bridge_poll_collection_notification_v2(
                 files->app, sizeof record,
-                CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 | CUI_BRIDGE_COLLECTION_TREE_DROP_V2,
-                &record, text, sizeof text, &required_text, NULL, 0, &required_items, NULL)) == CUI_BRIDGE_OK) {
+                CUI_BRIDGE_COLLECTION_TREE_CONTEXT_V2 | CUI_BRIDGE_COLLECTION_TREE_DROP_V2, &record,
+                text, sizeof text, &required_text, NULL, 0, &required_items, NULL)) ==
+           CUI_BRIDGE_OK) {
         const cui_bridge_notification_v1 *event = &record.notification;
         if (event->kind == CUI_BRIDGE_NOTIFY_CHANGE && same(event->node, files->filter)) {
             status = cui_bridge_tree_set_filter_v1(files->app, files->tree, text);
@@ -102,8 +103,8 @@ static cui_bridge_status handle_events(void *user) {
                                                 : "Inspected Workspace"));
                 require(cui_bridge_set_open(files->app, files->dialog, 0));
             } else if (same(event->node, files->move)) {
-                status = move_entry(files, files->target, files->archive,
-                                    CUI_BRIDGE_TREE_MOVE_INTO_V1);
+                status =
+                    move_entry(files, files->target, files->archive, CUI_BRIDGE_TREE_MOVE_INTO_V1);
                 if (status != CUI_BRIDGE_OK)
                     return status;
                 require(cui_bridge_set_open(files->app, files->dialog, 0));
@@ -129,7 +130,8 @@ static void drag_into(explorer *files, cui_bridge_node item, cui_bridge_node tar
     require(cui_bridge_node_bounds(files->app, target, &anchor));
     float x = anchor.x + anchor.width * .7f, y = anchor.y + anchor.height * .5f;
     require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_DOWN,
-                                     source.x + source.width * .7f, source.y + source.height * .5f));
+                                     source.x + source.width * .7f,
+                                     source.y + source.height * .5f));
     require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_MOVE, x, y));
     require(cui_bridge_queue_pointer(files->app, CUI_BRIDGE_POINTER_UP, x, y));
     require(cui_bridge_step(files->app, .016f));
@@ -179,12 +181,13 @@ int main(int argc, char **argv) {
     require(cui_bridge_set_text(app, license, "LICENSE"));
     files.archive = add(app, files.tree, CUI_BRIDGE_ITEM, "archive", "Archive");
     cui_bridge_node archive_note;
-    require(cui_bridge_tree_item_append_child_v1(app, files.archive, "archive-guide", &archive_note));
+    require(
+        cui_bridge_tree_item_append_child_v1(app, files.archive, "archive-guide", &archive_note));
     require(cui_bridge_set_text(app, archive_note, "Archive guide.md"));
     require(cui_bridge_set_selected(app, files.tree, files.workspace));
     require(cui_bridge_tree_set_context_requests_v1(app, files.tree, 1));
-    require(cui_bridge_tree_set_drop_requests_v1(app, files.tree,
-                                                 CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
+    require(
+        cui_bridge_tree_set_drop_requests_v1(app, files.tree, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1));
     files.actions = add(app, root, CUI_BRIDGE_BUTTON, "actions", "File actions");
     files.status = add(app, root, CUI_BRIDGE_LABEL, "status", "Choose a file to inspect.");
     files.dialog = add(app, root, CUI_BRIDGE_DIALOG, "dialog", "File actions");

@@ -10824,8 +10824,7 @@ _Static_assert(sizeof(cui_bridge_tree_membership_notice_v1) <=
                    _Alignof(cui_bridge_tree_membership_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Tree membership must preserve the V1 payload union");
-_Static_assert(sizeof(cui_bridge_tree_drop_notice_v1) <=
-                       sizeof(cui_bridge_attachment_action_v1) &&
+_Static_assert(sizeof(cui_bridge_tree_drop_notice_v1) <= sizeof(cui_bridge_attachment_action_v1) &&
                    _Alignof(cui_bridge_tree_drop_notice_v1) <=
                        _Alignof(cui_bridge_attachment_action_v1),
                "Tree drop must preserve the V1 payload union");
@@ -10872,14 +10871,14 @@ static void bridge_tree_observe_membership(void *user, const cui_tree_membership
     if (order == observations->capacity)
         return;
     cui_bridge_tree_notice_v1 evidence = bridge_tree_evidence(observations, &change->event);
-    observations->memberships[observations->membership_count++] = (bridge_tree_membership){
-        .notice = {.event_index = evidence.event_index,
-                   .source = evidence.source,
-                   .flags = evidence.flags,
-                   .previous = change->previous,
-                   .selected = change->selected},
-        .item_slot = observations->slots[change->node_index],
-        .order = order};
+    observations->memberships[observations->membership_count++] =
+        (bridge_tree_membership){.notice = {.event_index = evidence.event_index,
+                                            .source = evidence.source,
+                                            .flags = evidence.flags,
+                                            .previous = change->previous,
+                                            .selected = change->selected},
+                                 .item_slot = observations->slots[change->node_index],
+                                 .order = order};
 }
 static void bridge_tree_observe_activation(void *user, const cui_tree_activation *activation) {
     bridge_tree_observations *observations = user;
@@ -10932,10 +10931,8 @@ static void bridge_tree_observe_context(void *user, const cui_tree_context_reque
         notice.anchor_x = request->anchor.x;
         notice.anchor_y = anchor_y;
     }
-    observations->requests[observations->request_count++] =
-        (bridge_tree_context){.notice = notice,
-                              .slot = observations->slots[request->node_index],
-                              .order = order};
+    observations->requests[observations->request_count++] = (bridge_tree_context){
+        .notice = notice, .slot = observations->slots[request->node_index], .order = order};
 }
 static void bridge_tree_observe_drop(void *user, const cui_tree_drop_request *request) {
     bridge_tree_observations *observations = user;
@@ -10956,7 +10953,8 @@ static void bridge_tree_observe_drop(void *user, const cui_tree_drop_request *re
         index = (uint16_t)request->event.event_index;
     observations->drops[observations->drop_count++] = (bridge_tree_drop){
         .notice = {.pointer_type = bridge_tree_pointer_type(request->release.type),
-                   .placement = placement, .event_index = index},
+                   .placement = placement,
+                   .event_index = index},
         .slot = observations->slots[source],
         .anchor_slot = observations->slots[anchor],
         .order = order};
@@ -10989,8 +10987,8 @@ static void bridge_tree_publish_interactions(cui_bridge_app *app, cui_bridge_nod
         } else if (drop < observations->drop_count && observations->drops[drop].order == order) {
             bridge_tree_drop request = observations->drops[drop++];
             request.notice.tree = tree;
-            request.notice.anchor = (cui_bridge_node){request.anchor_slot,
-                                                       app->nodes[request.anchor_slot].generation};
+            request.notice.anchor =
+                (cui_bridge_node){request.anchor_slot, app->nodes[request.anchor_slot].generation};
             bridge_enqueue_event(
                 app, request.slot, observations->frame, CUI_BRIDGE_EVENT_REQUEST,
                 (cui_bridge_event_payload){.payload_kind = CUI_BRIDGE_PAYLOAD_TREE_DROP,
@@ -11130,11 +11128,11 @@ static void bridge_render_tree(cui_bridge_app *app, uint32_t slot, cui_bridge_no
         .user = &observations};
     bridge_tree_drag *drag = node->tree_drag;
     bool allow_drop = drag && drag->mode != CUI_BRIDGE_TREE_DROP_OFF_V1;
-    cui_tree_drop_options drop = {
-        .state = drag ? &drag->state : NULL,
-        .touch = drag && drag->mode == CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1,
-        .on_request = allow_drop ? bridge_tree_observe_drop : NULL,
-        .user = &observations};
+    cui_tree_drop_options drop = {.state = drag ? &drag->state : NULL,
+                                  .touch =
+                                      drag && drag->mode == CUI_BRIDGE_TREE_DROP_MOUSE_PEN_TOUCH_V1,
+                                  .on_request = allow_drop ? bridge_tree_observe_drop : NULL,
+                                  .user = &observations};
     cui_tree_event_result events;
     size_t request_count = 0, membership_count = 0, drop_count = 0;
     if (node->tree_selection) {

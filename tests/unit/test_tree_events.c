@@ -1123,8 +1123,9 @@ static void dropped(void *user, const cui_tree_drop_request *request) {
     assert(request->event.source == CUI_COMPONENT_EVENT_SOURCE_POINTER);
     assert(request->event.target == 10);
     assert(request->event.frame_sequence == cui_frame_sequence(f->ui));
-    assert((request->event.flags & (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX)) ==
-           (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX));
+    assert(
+        (request->event.flags & (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX)) ==
+        (CUI_COMPONENT_EVENT_HAS_FRAME | CUI_COMPONENT_EVENT_HAS_INDEX));
     assert(!(request->event.flags & CUI_COMPONENT_EVENT_HAS_ACTIVATION));
     assert(cui_event_consumed(f->ui, index));
     assert(!cui_event_activation(f->ui, index));
@@ -1143,9 +1144,10 @@ static cui_tree_drop_result drop_frame(drop_fixture *test, bool observe) {
         assert(cui_discard_previous_scope_input(f->ui, 1000));
     if (test->consume_release)
         assert(cui_consume_event(f->ui, 0));
-    cui_tree_drop_options drop = {
-        .state = &test->drag, .touch = test->touch, .on_request = observe ? dropped : NULL,
-        .user = test};
+    cui_tree_drop_options drop = {.state = &test->drag,
+                                  .touch = test->touch,
+                                  .on_request = observe ? dropped : NULL,
+                                  .user = test};
     cui_tree_interaction_handler handler = {
         .events = {.on_selection_change = selected, .on_activate = activated, .user = f}};
     cui_tree_drop_result result = {0};
@@ -1168,16 +1170,17 @@ static cui_tree_drop_result drop_frame(drop_fixture *test, bool observe) {
             }
             cui_end_box(f->ui);
         } else {
-            result = cui_tree_present_with_drop(f->ui, 10, &theme, f->model, &f->state,
-                                                &f->selected, f->options,
-                                                (cui_tree_presentation){0}, handler, drop);
+            result =
+                cui_tree_present_with_drop(f->ui, 10, &theme, f->model, &f->state, &f->selected,
+                                           f->options, (cui_tree_presentation){0}, handler, drop);
         }
     }
     if (test->modal)
         cui_end_focus_scope(f->ui);
     cui_end_box(f->ui);
     f->draw = cui_end_frame(f->ui);
-    assert(cui_last_error(f->ui) == CUI_OK && result.interactions.events.result.error == CUI_TREE_OK);
+    assert(cui_last_error(f->ui) == CUI_OK &&
+           result.interactions.events.result.error == CUI_TREE_OK);
     return result;
 }
 
@@ -1186,15 +1189,15 @@ static void drop_input(drop_fixture *test, cui_event_type type, cui_id row_key, 
     fixture *f = &test->tree;
     cui_rect row = cui_bounds(f->ui, cui_tree_row_id(10, row_key));
     assert(row.w > 0 && row.h > 0);
-    assert(cui_queue_event(f->ui, (cui_event){.type = type,
-                                              .x = row.x + 100 + offset_x,
-                                              .y = row.y + row.h * fraction,
-                                              .pointer_type = pointer,
-                                              .pointer_id = contact,
-                                              .pointer_device = 17,
-                                              .modifiers = type == CUI_EVENT_POINTER_UP
-                                                               ? CUI_MOD_SHIFT : 0,
-                                              .click_count = type == CUI_EVENT_POINTER_UP ? 2 : 0}));
+    assert(cui_queue_event(
+        f->ui, (cui_event){.type = type,
+                           .x = row.x + 100 + offset_x,
+                           .y = row.y + row.h * fraction,
+                           .pointer_type = pointer,
+                           .pointer_id = contact,
+                           .pointer_device = 17,
+                           .modifiers = type == CUI_EVENT_POINTER_UP ? CUI_MOD_SHIFT : 0,
+                           .click_count = type == CUI_EVENT_POINTER_UP ? 2 : 0}));
 }
 
 static void drop_motion(drop_fixture *test, cui_id source, cui_id target, float fraction) {
@@ -1306,9 +1309,11 @@ static void tree_drop_requests(bool base) {
     drop_frame(&test, true);
     test.omit = false;
     assert(!drop_frame(&test, true).drop_count && !test.drag.source);
-    assert(cui_queue_accessibility_action(f->ui, cui_tree_row_id(10, 5), CUI_ACCESSIBILITY_ACTIVATE));
+    assert(
+        cui_queue_accessibility_action(f->ui, cui_tree_row_id(10, 5), CUI_ACCESSIBILITY_ACTIVATE));
     result = drop_frame(&test, true);
-    assert(!result.drop_count && result.interactions.events.result.activated == 5 && f->selected == 5);
+    assert(!result.drop_count && result.interactions.events.result.activated == 5 &&
+           f->selected == 5);
     assert(f->order_count == 2 && !memcmp(f->order, "SA", 2));
     done(f);
 }
@@ -1330,8 +1335,8 @@ static void tree_multi_drop(bool base) {
     f->base = base;
     assert(cui_tree_selection_init(&test.selection, test.keys, 2));
     cui_tree_drop_state drag = {0};
-    cui_tree_drop_options drop = {.state = &drag, .on_request = multi_drop_requested,
-                                  .user = &test};
+    cui_tree_drop_options drop = {
+        .state = &drag, .on_request = multi_drop_requested, .user = &test};
     cui_tree_multi_handler handler = {
         .on_membership_change = multi_membership, .on_activate = multi_activated, .user = &test};
     cui_theme theme = cui_theme_light();
@@ -1356,12 +1361,13 @@ static void tree_multi_drop(bool base) {
         cui_tree_submit_multi(f->ui, 10, f->model, &f->state, &test.selection, f->options);
         cui_tree_submit_drop_targets(f->ui, 10, f->model, &f->state, f->options, drop);
     } else {
-        result = cui_tree_present_multi_with_drop(
-            f->ui, 10, &theme, f->model, &f->state, &test.selection, f->options,
-            (cui_tree_presentation){0}, handler, drop);
+        result = cui_tree_present_multi_with_drop(f->ui, 10, &theme, f->model, &f->state,
+                                                  &test.selection, f->options,
+                                                  (cui_tree_presentation){0}, handler, drop);
     }
     assert(result.multi.interactions.events.result.error == CUI_TREE_OK);
-    assert(result.multi.membership_changes == 2 && result.multi.interactions.events.activation_count == 2);
+    assert(result.multi.membership_changes == 2 &&
+           result.multi.interactions.events.activation_count == 2);
     assert(result.drop_count == 1 && result.last_drop.event.event_index == 4);
     assert(result.last_drop.target.source == 4 && result.last_drop.target.anchor == 5);
     assert(cui_tree_selection_contains(&test.selection, 4));
@@ -1386,7 +1392,8 @@ static void tree_touch_drop(void) {
     cui_tree_drop_result result = drop_frame(&test, true);
     assert(result.drop_count == 1 && test.count == 1 && f->state.scroll == 0);
     assert(result.last_drop.target.source == 4 && result.last_drop.target.anchor == 2 &&
-           result.last_drop.release.type == CUI_POINTER_TOUCH && result.last_drop.release.contact == 1);
+           result.last_drop.release.type == CUI_POINTER_TOUCH &&
+           result.last_drop.release.contact == 1);
 
     /* A second touch hands off the contact and cancels the local drag. */
     drop_input(&test, CUI_EVENT_POINTER_DOWN, 4, .2f, 0, CUI_POINTER_TOUCH, 2);
@@ -1451,8 +1458,8 @@ static void tree_drop_edge_scroll(cui_pointer_type pointer) {
     assert(result.drop_count == 1 && test.count == 1 && f->selected == 1);
     assert(result.last_drop.target.source == 2 && result.last_drop.target.anchor == 5 &&
            result.last_drop.target.placement == CUI_TREE_DROP_AFTER);
-    assert(result.last_drop.press.contact == contact && result.last_drop.release.contact == contact &&
-           result.last_drop.release.type == pointer);
+    assert(result.last_drop.press.contact == contact &&
+           result.last_drop.release.contact == contact && result.last_drop.release.type == pointer);
     assert(!test.drag.source && !result.interactions.events.result.activated);
 
     /* The same clock drives upward scrolling. Escape stops it, then the

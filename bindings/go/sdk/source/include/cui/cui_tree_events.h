@@ -146,9 +146,10 @@ cui_tree_drop_result cui_tree_reduce_with_drop(cui_context *, cui_id, cui_tree_m
 void cui_tree_submit_drop_targets(cui_context *, cui_id, const cui_tree_model *,
                                   const cui_tree_state *, cui_tree_options, cui_tree_drop_options);
 cui_tree_drop_result cui_tree_present_with_drop(cui_context *, cui_id, const cui_theme *,
-                                                cui_tree_model *, cui_tree_state *, cui_id *selected,
-                                                cui_tree_options, cui_tree_presentation,
-                                                cui_tree_interaction_handler, cui_tree_drop_options);
+                                                cui_tree_model *, cui_tree_state *,
+                                                cui_id *selected, cui_tree_options,
+                                                cui_tree_presentation, cui_tree_interaction_handler,
+                                                cui_tree_drop_options);
 
 typedef struct {
     cui_component_event_metadata event;
@@ -193,13 +194,16 @@ typedef struct {
  * unchanged, including other selected rows. Request order and borrow rules
  * match cui_tree_reduce_with_drop. Context requests remain independently
  * configurable through the multi handler. */
-cui_tree_multi_drop_result cui_tree_reduce_multi_with_drop(
-    cui_context *, cui_id, cui_tree_model *, cui_tree_state *, cui_tree_selection *,
-    cui_tree_options, cui_tree_multi_handler, cui_tree_drop_options);
-cui_tree_multi_drop_result cui_tree_present_multi_with_drop(
-    cui_context *, cui_id, const cui_theme *, cui_tree_model *, cui_tree_state *,
-    cui_tree_selection *, cui_tree_options, cui_tree_presentation, cui_tree_multi_handler,
-    cui_tree_drop_options);
+cui_tree_multi_drop_result cui_tree_reduce_multi_with_drop(cui_context *, cui_id, cui_tree_model *,
+                                                           cui_tree_state *, cui_tree_selection *,
+                                                           cui_tree_options, cui_tree_multi_handler,
+                                                           cui_tree_drop_options);
+cui_tree_multi_drop_result cui_tree_present_multi_with_drop(cui_context *, cui_id,
+                                                            const cui_theme *, cui_tree_model *,
+                                                            cui_tree_state *, cui_tree_selection *,
+                                                            cui_tree_options, cui_tree_presentation,
+                                                            cui_tree_multi_handler,
+                                                            cui_tree_drop_options);
 #ifdef __cplusplus
 }
 #endif

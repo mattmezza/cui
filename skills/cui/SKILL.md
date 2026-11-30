@@ -486,6 +486,10 @@ Slider's track, fill and individual thumb surfaces. Retained C copies each
 part and phase with `cui_bridge_slider_set_background_v1`. The current value
 request and acceptance contracts stay in force. See
 `docs/STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state`.
+Use `cui_progress_ex_v2` for independent linear track and fill brushes.
+Retained C copies them through `cui_bridge_progress_set_background_v1` and
+opts into value animation or loading via `cui_bridge_progress_set_motion_v1`.
+See `docs/PROGRESS.md#style-the-track-and-fill`.
 `cui_button_styled_focus_ex` and `cui_button_surface_focus_ex` apply the chosen
 mode before the existing focused callback. Their paint-only variants use
 independently registered interaction. The focused patch's BORDER field applies

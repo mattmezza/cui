@@ -4,7 +4,7 @@ import {createCuiShadowRenderer,cuiShadowWasmRasterizer} from "./modules/cui_sha
 import {createCuiMeshRenderer} from "./modules/cui_mesh.js";
 import {CUI_DRAW_V2,CUI_BACKGROUND_CENTER_RGBA8,CUI_BACKGROUND_COMMAND,prepareBackgrounds} from "./modules/cui_background.js";
 import {paintGradientText} from "./modules/cui_text_paint.js";
-import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,radioGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
+import {buttonFocusModes,buttonGradientUsage,checkboxGradientUsage,switchGradientUsage,radioGradientUsage,progressGradientUsage,selectedUsage,paginationUsage,ratingUsage,timeFieldUsage,virtualInboxUsage,composedDataTableUsage,liveDataTableUsage,pagedDataTableUsage,radioStyledUsage,radioControlledUsage,disclosureHeadingUsage,carouselBasisUsage,iconTextDefaultsUsage,colorPickerPopupUsage,sheetUsage} from "./modules/cui_usage.js";
 import {resizableUsage} from "./modules/cui_resizable_usage.js";
 import {stepperUsage} from "./modules/cui_stepper_usage.js";
 import {spinnerUsage} from "./modules/cui_spinner_usage.js";
@@ -77,6 +77,13 @@ radioBackgroundControl.id='radio-gradient';radioBackgroundControl.type='checkbox
 radioBackgroundControl.addEventListener('change',requestFrame);
 radioBackgroundLabel.append(radioBackgroundControl,' Gradient fills');
 $('radio-styled-cards-control').after(radioBackgroundLabel);
+const progressBackgroundLabel=document.createElement('label');
+progressBackgroundLabel.hidden=true;
+const progressBackgroundControl=document.createElement('input');
+progressBackgroundControl.id='progress-gradient';progressBackgroundControl.type='checkbox';
+progressBackgroundControl.addEventListener('change',requestFrame);
+progressBackgroundLabel.append(progressBackgroundControl,' Gradient fills');
+$('progress-mode').after(progressBackgroundLabel);
 let backgroundCanvas=null;
 const textareaLayout=document.createElement('select');
 textareaLayout.id='textarea-layout';
@@ -1714,7 +1721,10 @@ function render(){
  wasm.gallery_dropdown_options(...['variant','size','halves','action','anchor'].map(k=>Number($('dropdown-'+k).value)),Number($('dropdown-outline').checked),Number($('dropdown-selected').checked));
  wasm.gallery_tabs_options(Number($('tabs-mode').value),Number($('tabs-size').value),Number($('tabs-variant').value),Number($('tabs-manual').checked),Number($('tabs-reorder').checked));
  wasm.gallery_progress_mode(Number($('progress-mode').value));
- wasm.gallery_progress_shape(Number($('progress-shape').value));
+ const progressShape=Number($('progress-shape').value);
+ wasm.gallery_progress_shape(progressShape);
+ progressBackgroundLabel.hidden=selected.name!=='Progress'||progressShape!==0||
+   typeof OffscreenCanvas!=='function';
  if(selected.name==='Skeleton'){
   wasm.gallery_skeleton_options(Number(skeletonState.value),Number(skeletonAppearance.value),
                                 Number(skeletonLayout.value),Number(skeletonRem.value));
@@ -1745,8 +1755,9 @@ function render(){
  const radioGradient=story===stories.Radio&&radioBackgroundControl.checked;
  const sliderGradient=story===stories.Slider&&sliderBackgroundControl.checked&&
    !wasm.gallery_slider_stats(12);
+ const progressGradient=story===stories.Progress&&progressShape===0&&progressBackgroundControl.checked;
  const backgroundFrame=story===stories.Button&&buttonBackgroundControl.checked||
-   checkboxGradient||switchGradient||radioGradient||sliderGradient;
+   checkboxGradient||switchGradient||radioGradient||sliderGradient||progressGradient;
  const scale=backgroundFrame?Math.fround(dpr):dpr;
  const physicalWidth=Math.round(width*scale),physicalHeight=Math.round(height*scale);
  if(backgroundFrame&&(physicalWidth<1||physicalHeight<1||physicalWidth>16384||physicalHeight>16384||
@@ -1861,6 +1872,9 @@ function render(){
     $('disabled').checked,$('choice-required').checked,$('choice-invalid').checked,$('choice-skip-tab').checked);
  else if(switchGradient)
   $('snippet').textContent=switchGradientUsage(designScale,$('disabled').checked);
+ else if(progressGradient)
+  $('snippet').textContent=progressGradientUsage(designScale,Number($('control-size').value),
+    $('progress-mode').value==='1');
  else if(story===stories.Button&&backgroundFrame)
   $('snippet').textContent=buttonGradientUsage(Number($('button-collection').value),
       designScale,$('disabled').checked,Number(buttonFocusControl.value));
@@ -2342,6 +2356,7 @@ function selectComponent(){
  for(const id of ['settings-size','tabs-size','description-size','icon-size','toolbar-size','questionnaire-size','speech-size','dropdown-size'])$(id).hidden=true;
  cancelScreenColor();
  for(const id of ['progress-mode','progress-shape']){$(id).hidden=selected.name!=='Progress';$(id).value='0';}
+ progressBackgroundControl.checked=false;
  $('shimmer-mode').hidden=selected.name!=='Shimmer';$('shimmer-mode').value='0';
  for(const id of ['notification-anchor','notification-kind','notification-autohide-control'])$(id).hidden=selected.name!=='Notification';
  $('notification-anchor').value='2';$('notification-kind').value='1';$('notification-autohide').checked=true;

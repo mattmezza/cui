@@ -480,9 +480,9 @@ Additional event includes: `cui/cui_numeric_selection_events.h`.
 
 **Interaction:** Presentation only; the extended return reports whether another animation frame is needed.
 
-**Usage:** Submit the controlled fraction each frame. Use cui_progress_defaults for the source loading cycle and retain motion state for smooth value changes. Circles need caller-owned pixel storage retained through rendering. Use cui_bridge_set_design_size to size a retained linear Progress node.
+**Usage:** Submit the controlled fraction each frame. Use cui_progress_defaults for the loading cycle and retain motion state for smooth value changes. Use cui_progress_ex_v2 for independent linear track and fill brushes. Retained C has copied brushes, named sizes and opt-in motion. Circles need caller-owned pixel storage retained through rendering.
 
-API: `cui_progress_defaults`, `cui_progress`, `cui_progress_ex`, `cui_progress_circle_defaults`, `cui_progress_circle`. [Public header](../include/cui/cui_components.h); [guide](PROGRESS.md).
+API: `cui_progress_defaults`, `cui_progress`, `cui_progress_ex`, `cui_progress_ex_v2`, `cui_progress_part_id`, `cui_progress_circle_defaults`, `cui_progress_circle`. [Public header](../include/cui/cui_components.h); [guide](PROGRESS.md).
 
 ## Radio
 

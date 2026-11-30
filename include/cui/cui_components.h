@@ -660,10 +660,29 @@ typedef struct {
     cui_design_size design_size; /* INHERIT preserves legacy metrics. */
 } cui_progress_options;
 cui_progress_options cui_progress_defaults(void);
-/* Returns true while indeterminate motion needs another frame. The application
- * owns the fraction and clock; reduced motion shows a static centered segment. */
+/* Returns true while motion needs another frame. The application owns the
+ * fraction and clock; reduced motion shows a static centered loading segment. */
 bool cui_progress_ex(cui_context *, cui_id, const cui_theme *, float fraction, float width,
                      cui_progress_options);
+
+typedef enum { CUI_PROGRESS_TRACK, CUI_PROGRESS_FILL } cui_progress_part;
+typedef struct {
+    const cui_background *track, *fill;
+} cui_progress_backgrounds;
+typedef struct {
+    cui_id track, fill; /* Submitted part IDs; zero for an absent part. */
+    bool animating;
+    unsigned rejected_backgrounds; /* One bit per cui_progress_part. */
+} cui_progress_result;
+/* Pure identity, including the legacy fill ID. Does not report presence. */
+cui_id cui_progress_part_id(cui_id owner, cui_progress_part part);
+/* Applies independent brushes on a Draw V2 frame with backgrounds enabled.
+ * The Core copies each submitted brush. Invalid brushes leave the ordinary
+ * paint and set the part's bit when that part is submitted. A zero-length
+ * fill has no box. The track clips its fill and the semantic value remains the
+ * target. Draw V1 uses the ordinary style and still reports the part IDs. */
+cui_progress_result cui_progress_ex_v2(cui_context *, cui_id, const cui_theme *, float fraction,
+                                       float width, cui_progress_options, cui_progress_backgrounds);
 typedef struct {
     unsigned char *pixels;
     size_t capacity;

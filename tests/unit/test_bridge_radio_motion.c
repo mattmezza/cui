@@ -529,13 +529,13 @@ int main(void) {
     cui_bridge_node second = node(app, group, CUI_BRIDGE_ITEM, "second");
     assert(cui_bridge_set_checked(app, radio, 0) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_selected(app, group, first) == CUI_BRIDGE_OK);
-    assert(cui_bridge_radio_set_motion_v1(app, radio, 0) == CUI_BRIDGE_OK && !app->radio_motions);
+    assert(cui_bridge_radio_set_motion_v1(app, radio, 0) == CUI_BRIDGE_OK && !app->control_motions);
     assert(cui_bridge_radio_set_motion_v1(app, radio, 2) == CUI_BRIDGE_INVALID_ARGUMENT);
     assert(cui_bridge_radio_set_motion_v1(app, first, 1) == CUI_BRIDGE_INVALID_STATE);
     for (unsigned fail = 1; fail <= 2; fail++) {
         allocations_until_failure = fail;
         assert(cui_bridge_radio_set_motion_v1(app, group, 1) == CUI_BRIDGE_OUT_OF_MEMORY);
-        assert(!app->radio_motions);
+        assert(!app->control_motions);
     }
     assert(cui_bridge_radio_set_motion_v1(app, group, 1) == CUI_BRIDGE_OK);
     assert(cui_bridge_radio_set_motion_v1(app, radio, 1) == CUI_BRIDGE_OK);
@@ -615,7 +615,7 @@ int main(void) {
            event.payload_kind == CUI_BRIDGE_PAYLOAD_LEGACY && event.legacy.checked == 1);
     assert(cui_bridge_radio_set_motion_v1(app, radio, 0) == CUI_BRIDGE_OK);
     step(app);
-    assert(mark(app, radio) == full && !bridge_radio_motion(app, radio.slot));
+    assert(mark(app, radio) == full && !bridge_control_motion(app, radio.slot));
     for (unsigned i = 0; i < 90; i++)
         step(app);
     assert(mark(app, first) == 0 && mark(app, second) == full && !cui_needs_redraw(app->ui));
@@ -647,7 +647,7 @@ int main(void) {
     assert(cui_bridge_radio_item_set_content_v1(app, second, 1) == CUI_BRIDGE_STALE_HANDLE);
     assert(cui_bridge_radio_set_motion_v1(app, group, 1) == CUI_BRIDGE_STALE_HANDLE);
     cui_bridge_node next = node(app, root, CUI_BRIDGE_RADIO, "replacement");
-    assert(next.slot == group.slot && !bridge_radio_motion(app, next.slot));
+    assert(next.slot == group.slot && !bridge_control_motion(app, next.slot));
     cui_bridge_destroy(app);
     test_tooltips();
     test_tab_order();

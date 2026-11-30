@@ -3546,7 +3546,9 @@
         "tests/unit/test_base.c",
         "tests/unit/test_components.c",
         "tests/web/test_browser.py",
-        "tests/unit/test_bridge_status_sizes.c"
+        "tests/unit/test_bridge_status_sizes.c",
+        "tests/integration/test_bridge_draw_v2.c",
+        "tests/web/test_control_surface_shadow_gallery.py"
       ],
       "status": "tested",
       "platforms": {
@@ -3593,6 +3595,17 @@
             "docs/DESIGN_SIZES.md"
           ],
           "scope": "The retained linear track follows the named height while preserving width, determinate value and event behavior."
+        },
+        {
+          "name": "linear track and fill brushes and retained motion",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_components.c",
+            "tests/integration/test_bridge_draw_v2.c",
+            "tests/web/test_control_surface_shadow_gallery.py",
+            "docs/PROGRESS.md"
+          ],
+          "scope": "The linear bar has independently styled Draw V2 parts in immediate and retained C. Retained C offers animated value changes and indeterminate motion with reduced-motion support."
         }
       ],
       "upstream_doc": {

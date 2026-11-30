@@ -473,6 +473,76 @@ static void test_radio_backgrounds(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_progress_backgrounds(void) {
+    cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
+    cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node progress = add_node(app, root, CUI_BRIDGE_PROGRESS, "download");
+    cui_background fill = gradient(), track = fill;
+    track.angle_degrees = 180;
+    assert(cui_bridge_progress_set_background_v1(app, progress, CUI_BRIDGE_PROGRESS_TRACK_V1,
+                                                 &track) == CUI_BRIDGE_OK);
+    assert(cui_bridge_progress_set_background_v1(app, progress, CUI_BRIDGE_PROGRESS_FILL_V1,
+                                                 &fill) == CUI_BRIDGE_OK);
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_ANIMATED_V1, .4f) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_ANIMATED_V1, 61) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_set_value(app, progress, .25) == CUI_BRIDGE_OK);
+    cui_software *renderer = cui_software_create(WIDTH, HEIGHT, NULL);
+    cui_software_v2_info support = {.size = sizeof support};
+    assert(renderer && cui_software_query_v2(renderer, &support) == CUI_OK);
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support.draw,
+                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_draw_list_v2 list;
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    const cui_background_draw_v2 *paint = linear_fill(&list, 90);
+    assert(paint && paint->bounds.w == 40 && linear_fill(&list, 180));
+    assert(cui_software_render_v2(renderer, &list, (cui_color){0, 0, 0, 255}, NULL) == CUI_OK);
+    assert(cui_bridge_set_value(app, progress, .75) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && paint->bounds.w == 40);
+    assert(cui_bridge_step_draw_v2(app, .2f, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && paint->bounds.w > 40 && paint->bounds.w < 120);
+    double target;
+    assert(cui_bridge_get_value(app, progress, &target) == CUI_BRIDGE_OK && target == .75);
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_ANIMATED_V1, .8f) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && paint->bounds.w == 120);
+
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_INDETERMINATE_V1,
+                                             0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .25f, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && fabsf(paint->bounds.w - 20) < .01f);
+    assert(cui_bridge_progress_set_background_v1(app, progress, CUI_BRIDGE_PROGRESS_TRACK_V1,
+                                                 NULL) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, .5f, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && fabsf(paint->bounds.w - 60) < .01f && !linear_fill(&list, 180));
+
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_IMMEDIATE_V1, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK);
+    paint = linear_fill(&list, 90);
+    assert(paint && paint->bounds.w == 120);
+    expect_empty(app);
+    assert(cui_bridge_progress_set_motion_v1(app, progress, CUI_BRIDGE_PROGRESS_ANIMATED_V1, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_remove(app, progress) == CUI_BRIDGE_OK);
+    cui_bridge_node replacement = add_node(app, root, CUI_BRIDGE_PROGRESS, "replacement");
+    assert(replacement.slot == progress.slot && replacement.generation != progress.generation);
+    assert(cui_bridge_set_value(app, replacement, .25) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step_draw_v2(app, 0, &frame, &list) == CUI_BRIDGE_OK &&
+           !linear_fill(&list, 90));
+    cui_software_destroy(renderer);
+    cui_bridge_destroy(app);
+}
+
 static void test_slider_backgrounds(void) {
     cui_bridge_app *app = create(CUI_BRIDGE_BACKEND_NONE, NULL);
     cui_bridge_node root = add_node(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
@@ -786,6 +856,7 @@ int main(int argc, char **argv) {
         test_action_backgrounds();
         test_radio_backgrounds();
         test_slider_backgrounds();
+        test_progress_backgrounds();
         test_switch_backgrounds();
         test_nested_boolean_backgrounds(CUI_BRIDGE_SWITCH);
         test_nested_boolean_backgrounds(CUI_BRIDGE_CHECKBOX);

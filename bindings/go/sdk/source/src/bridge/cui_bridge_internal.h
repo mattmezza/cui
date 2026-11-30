@@ -116,7 +116,7 @@ typedef struct {
     bridge_part_shadows *part_shadows;
     bridge_radio_paints *radio_paints;
     bridge_button_paints *button_paints;
-    /* One palette per target, two for a Switch's track and thumb. */
+    /* One palette per target, or an array for a control with styled parts. */
     cui_state_background_snapshot *state_backgrounds;
     cui_bridge_disclosure_config_v1 *disclosure_config;
     cui_disclosure_trigger_style *disclosure_style;
@@ -349,7 +349,7 @@ struct cui_bridge_app {
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */
     bridge_skeleton_app *skeletons;               /* Lazy responsive presentation. */
     bridge_spinner_app *spinners;                 /* Lazy rotating Icon presentation. */
-    void **radio_motions;                         /* Radio or RadioGroup storage by slot. */
+    void **control_motions;                       /* Lazy opt-in presentation motion by slot. */
     bridge_radio_hint **radio_tooltips;           /* Lazy state and text for options. */
     cui_bridge_pagination_config_v1 **pagination; /* Lazily copied per node. */
     bridge_data_table_owned *staged_table_load_more; /* Only during a step. */

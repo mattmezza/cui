@@ -14,6 +14,10 @@
 - Typed Slider supports Draw V2 state fills on the track, fill and both thumb
   surfaces in immediate and retained C. The WASM gallery demonstrates both axes.
 
+- Immediate and retained C can style the track and fill of linear Progress
+  independently in Draw V2. The gallery demonstrates gradient fills.
+  Retained C can animate value updates or show an indeterminate loading bar.
+
 ## 0.1.0-alpha.21
 
 - Immediate C Settings can mount a variable-height window of matching groups.

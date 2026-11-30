@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "../../src/base/cui_design_metrics.h"
 #include "cui/cui_components.h"
+#include "cui/cui_draw_v2.h"
 #include "cui/cui_media.h"
 #include "cui/cui_status.h"
 #include "cui/cui_textarea.h"
@@ -1268,6 +1269,90 @@ static void test_progress_source_style(void) {
             assert(draw.commands[i].radius == 0);
     cui_destroy(ui);
 }
+static void test_progress_backgrounds(void) {
+    enum { WIDTH = 200, HEIGHT = 80, ID = 91 };
+    cui_context *ui = cui_create((cui_config){.width = WIDTH, .height = HEIGHT});
+    cui_theme theme = cui_theme_light();
+    assert(ui);
+    const cui_id fill = cui_progress_part_id(ID, CUI_PROGRESS_FILL);
+    assert(fill == (ID ^ UINT64_C(0x7129d4cd19342f11)) &&
+           cui_progress_part_id(ID, CUI_PROGRESS_TRACK) == ID);
+    const cui_draw_v2_support support = {.size = sizeof support,
+                                         .abi_version = CUI_DRAW_ABI_V2,
+                                         .features = CUI_DRAW_V2_FEATURE_BACKGROUNDS,
+                                         .background_output =
+                                             CUI_BACKGROUND_OUTPUT_SRGBA8_CENTER_V1,
+                                         .max_commands = 64,
+                                         .max_backgrounds = 4,
+                                         .max_pixels = 8192,
+                                         .max_pixels_per_background = 4096,
+                                         .cpu_bytes = 65536,
+                                         .texture_bytes = 65536,
+                                         .transfer_bytes = 65536,
+                                         .metadata_bytes = 65536};
+    const cui_frame_v2_options frame = {.size = sizeof frame,
+                                        .support = support,
+                                        .required_features = CUI_DRAW_V2_FEATURE_BACKGROUNDS};
+    cui_background track, gradient;
+    assert(cui_background_make_solid((cui_background_color){0}, &track));
+    assert(cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                      (cui_background_stop){{1, 0, 0, 1}, 0},
+                                      (cui_background_stop){{0, 1, 0, 1}, 1}, &gradient));
+    cui_progress_motion motion = {0};
+    cui_progress_options options = cui_progress_defaults();
+    options.motion = &motion;
+    const cui_progress_backgrounds brushes = {.track = &track, .fill = &gradient};
+    for (unsigned i = 0; i < 3; ++i) {
+        options.now_seconds = i == 2 ? .05 : 0;
+        float target = i == 0 ? 0 : .8f;
+        assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, .016f, &frame));
+        cui_progress_result progress =
+            cui_progress_ex_v2(ui, ID, &theme, target, 100, options, brushes);
+        assert(progress.track == ID && progress.fill == (i == 2 ? fill : 0) &&
+               progress.animating == (i != 0) && !progress.rejected_backgrounds);
+        cui_draw_list_v2 list;
+        assert(cui_end_frame_v2(ui, &list));
+        assert(cui_needs_redraw(ui) == (i != 0));
+        size_t count;
+        const cui_semantic *sem = cui_semantics(ui, &count);
+        assert(count == 1 && sem[0].value == target && !sem[0].details.busy);
+        unsigned fills = 0;
+        cui_rect indicator = cui_bounds(ui, fill);
+        for (size_t k = 0; k < list.count; ++k)
+            if (list.commands[k].kind == CUI_DRAW_V2_BACKGROUND) {
+                const cui_background_draw_v2 *paint = &list.commands[k].payload.background;
+                if (paint->brush.kind == CUI_BACKGROUND_SOLID)
+                    assert(paint->bounds.w == 100 && paint->brush.solid.a == 0);
+                else
+                    assert(paint->brush.kind == CUI_BACKGROUND_LINEAR &&
+                           paint->bounds.w == indicator.w && indicator.w > 0 && indicator.w < 80);
+                ++fills;
+            }
+        assert(fills == (i == 2 ? 2u : 1u));
+    }
+    cui_background invalid = {.kind = (cui_background_kind)77};
+    options.indeterminate = true;
+    options.reduced_motion = true;
+    assert(cui_begin_frame_v2(ui, WIDTH, HEIGHT, 0, &frame));
+    cui_progress_result result = cui_progress_ex_v2(
+        ui, ID, &theme, .8f, 100, options, (cui_progress_backgrounds){&invalid, &gradient});
+    assert(result.fill == fill && !result.animating &&
+           result.rejected_backgrounds == (1u << CUI_PROGRESS_TRACK));
+    cui_draw_list_v2 list;
+    assert(cui_end_frame_v2(ui, &list));
+    assert(fabsf(cui_bounds(ui, fill).w - 35) < .01f);
+    size_t count;
+    const cui_semantic *sem = cui_semantics(ui, &count);
+    assert(count == 1 && sem[0].details.busy);
+
+    assert(cui_begin_frame(ui, WIDTH, HEIGHT, 0));
+    result = cui_progress_ex_v2(ui, ID, &theme, .8f, 100, options,
+                                (cui_progress_backgrounds){&invalid, &gradient});
+    assert(result.track == ID && result.fill == fill && !result.rejected_backgrounds);
+    assert(cui_end_frame(ui).count > 0 && cui_last_error(ui) == CUI_OK);
+    cui_destroy(ui);
+}
+
 static void test_progress_motion(void) {
     cui_context *ui = cui_create((cui_config){.width = 200, .height = 40});
     cui_theme theme = cui_theme_light();
@@ -1606,6 +1691,7 @@ int main(void) {
     test_progress_circle();
     test_slider_semantics();
     test_progress_motion();
+    test_progress_backgrounds();
     test_button_hover_and_disabled_paint();
     test_button_paint_composition();
     test_button_loading_artwork();

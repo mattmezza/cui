@@ -81,6 +81,14 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_
                                                                      cui_bridge_node slider,
                                                                      uint32_t part, uint32_t phase,
                                                                      const cui_background *);
+enum { CUI_BRIDGE_PROGRESS_TRACK_V1, CUI_BRIDGE_PROGRESS_FILL_V1 };
+/* Copy a linear Progress brush for one part, or pass NULL to clear it.
+ * Paint applies in Draw V2 frames with backgrounds enabled. The bridge
+ * owns the copy; callers can reuse the brush after this call returns. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_progress_set_background_v1(cui_bridge_app *,
+                                                                       cui_bridge_node,
+                                                                       uint32_t part,
+                                                                       const cui_background *);
 #ifdef __cplusplus
 }
 #endif

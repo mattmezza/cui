@@ -2930,6 +2930,19 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_set_disabled(cui_bridge_app *, cui_b
                                                          uint32_t disabled);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_value(cui_bridge_app *, cui_bridge_node,
                                                       double value);
+enum {
+    CUI_BRIDGE_PROGRESS_IMMEDIATE_V1,
+    CUI_BRIDGE_PROGRESS_ANIMATED_V1,
+    CUI_BRIDGE_PROGRESS_INDETERMINATE_V1
+};
+/* Optional linear Progress motion. IMMEDIATE is the default and releases any
+ * stored motion. ANIMATED takes duration in [0,60] seconds, zero selects 180ms.
+ * Other modes require duration zero. A mode change starts fresh. Updating the
+ * duration applies to the next value transition. Both modes follow context
+ * reduced motion. Values and mode changes generate no notifications. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_progress_set_motion_v1(cui_bridge_app *,
+                                                                   cui_bridge_node, uint32_t mode,
+                                                                   float duration_seconds);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_set_range(cui_bridge_app *, cui_bridge_node,
                                                       double minimum, double maximum, double step);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_get_checked(cui_bridge_app *, cui_bridge_node,

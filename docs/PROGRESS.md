@@ -44,14 +44,54 @@ the track uses 20% of its alpha. Zero/negative/nonfinite width selects 160px.
 Nonfinite fractions become zero; finite fractions clamp to `0..1`. CUI uses
 fractions rather than the reference's `0..100` percentage API.
 
+## Style the track and fill
+
+Use `cui_progress_ex_v2` in a Draw V2 frame with backgrounds enabled. The
+track and fill accept independent solid or gradient brushes, including
+transparent paint. A null brush uses the ordinary theme or color override.
+CUI consumes the brushes during submission. Draw V1 keeps the ordinary
+colors. The WASM gallery exposes **Gradient fills** for linear Progress.
+
+```c
+#include <cui/cui_components.h>
+
+cui_progress_result draw_upload(cui_context *ui, const cui_theme *theme,
+                                 float fraction, cui_progress_options options) {
+    cui_id id = cui_id_from(ui, "upload");
+    cui_background fill;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.03f, 0.58f, 0.77f, 1}, 0},
+            (cui_background_stop){{0.64f, 0.12f, 0.82f, 1}, 1}, &fill))
+        return cui_progress_ex_v2(ui, id, theme, fraction, 240, options,
+                                  (cui_progress_backgrounds){0});
+    return cui_progress_ex_v2(ui, id, theme, fraction, 240, options,
+                              (cui_progress_backgrounds){.fill = &fill});
+}
+```
+
+The result carries the track and any submitted fill ID. For a zero-width
+fill, the fill ID is zero. Use `cui_progress_part_id` to derive candidate
+IDs from the owner. Target the result's available IDs for box effects such
+as shadows in the same frame. The track clips its fill. A malformed brush
+on a submitted part in an enabled Draw V2 frame leaves that part's ordinary
+color and sets the corresponding `1u << CUI_PROGRESS_*` result bit. The
+circle has a separate raster painter.
+
 ## Retained C
 
-Create a `CUI_BRIDGE_PROGRESS` node and set its normalized value with
+Create a `CUI_BRIDGE_PROGRESS` node and set its normalized target with
 `cui_bridge_set_value`. Use `cui_bridge_set_design_size` for a named track
-height. The width is 160 logical pixels. The retained bar is determinate
-and updates immediately. Use the immediate C options above for animation
-or an indeterminate bar. See the runnable
-[Notification preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size).
+height. The width is 160 logical pixels. The default is a determinate bar
+that updates immediately. Call `cui_bridge_progress_set_motion_v1` to
+animate changes or show indeterminate loading. Animated mode takes a duration
+in seconds from 0 to 60, with zero selecting 180ms. In animated mode, changing
+the duration applies to the next transition. Pass zero for immediate or
+indeterminate mode. The bar uses the app clock and the context's reduced
+motion preference. Its target value remains available while loading.
+
+[Style a retained bar with Draw V2](BRIDGE_DRAW_V2.md#style-retained-progress)
+· [Notification preferences example](DESIGN_SIZES.md#build-a-form-with-an-adjustable-size)
 
 ## Base composition
 

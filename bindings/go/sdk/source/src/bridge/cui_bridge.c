@@ -621,8 +621,28 @@ static cui_bridge_status bridge_valid_node(cui_bridge_app *app, cui_bridge_node 
     *out = node;
     return CUI_BRIDGE_OK;
 }
-static void *bridge_radio_motion(cui_bridge_app *app, uint32_t slot) {
-    return app->radio_motions ? app->radio_motions[slot] : NULL;
+static void *bridge_control_motion(cui_bridge_app *app, uint32_t slot) {
+    return app->control_motions ? app->control_motions[slot] : NULL;
+}
+static bool bridge_allocate_control_motion(cui_bridge_app *app, uint32_t slot, size_t size) {
+    void *motion = calloc(1, size);
+    if (!motion)
+        return false;
+    if (!app->control_motions) {
+        app->control_motions = calloc((size_t)app->max_nodes + 1, sizeof *app->control_motions);
+        if (!app->control_motions) {
+            free(motion);
+            return false;
+        }
+    }
+    app->control_motions[slot] = motion;
+    return true;
+}
+static void bridge_clear_control_motion(cui_bridge_app *app, uint32_t slot) {
+    if (app->control_motions) {
+        free(app->control_motions[slot]);
+        app->control_motions[slot] = NULL;
+    }
 }
 cui_bridge_status cui_bridge_radio_set_motion_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                  uint32_t enabled) {
@@ -634,27 +654,17 @@ cui_bridge_status cui_bridge_radio_set_motion_v1(cui_bridge_app *app, cui_bridge
         return CUI_BRIDGE_INVALID_STATE;
     if (enabled > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    void *motion = bridge_radio_motion(app, handle.slot);
+    void *motion = bridge_control_motion(app, handle.slot);
     if ((motion != NULL) == (enabled != 0))
         return CUI_BRIDGE_OK;
     if (enabled) {
         size_t size = node->kind == CUI_BRIDGE_RADIO ? sizeof(cui_radio_motion)
                                                      : sizeof(cui_radio_group_motion);
-        motion = calloc(1, size);
-        if (!motion)
+        if (!bridge_allocate_control_motion(app, handle.slot, size))
             return CUI_BRIDGE_OUT_OF_MEMORY;
-        if (!app->radio_motions) {
-            app->radio_motions = calloc((size_t)app->max_nodes + 1, sizeof *app->radio_motions);
-            if (!app->radio_motions) {
-                free(motion);
-                return CUI_BRIDGE_OUT_OF_MEMORY;
-            }
-        }
     } else {
-        free(motion);
-        motion = NULL;
+        bridge_clear_control_motion(app, handle.slot);
     }
-    app->radio_motions[handle.slot] = motion;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
@@ -1580,10 +1590,8 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     bridge_icon_presentation_remove(node->owner, node->own_slot);
     bridge_badge_remove(node->owner, node->own_slot);
     bridge_rating_remove(node);
-    if (node->owner && node->owner->radio_motions) {
-        free(node->owner->radio_motions[node->own_slot]);
-        node->owner->radio_motions[node->own_slot] = NULL;
-    }
+    if (node->owner)
+        bridge_clear_control_motion(node->owner, node->own_slot);
     bridge_radio_tooltip_remove(node->owner, node->own_slot);
     free(node->radio_paints);
     node->radio_paints = NULL;
@@ -2592,7 +2600,7 @@ void cui_bridge_destroy(cui_bridge_app *app) {
     free(app->skeletons);
     free(app->spinners);
     free(app->pagination);
-    free(app->radio_motions);
+    free(app->control_motions);
     free(app->radio_tooltips);
     free(app->button_group_workspace);
     free(app->button_group_draw_v2);
@@ -8769,6 +8777,46 @@ cui_bridge_status cui_bridge_set_value(cui_bridge_app *app, cui_bridge_node hand
     node->value = value;
     return CUI_BRIDGE_OK;
 }
+typedef struct {
+    cui_progress_motion animation;
+    double loading_start;
+    float duration;
+    uint32_t mode;
+} bridge_progress_motion;
+
+cui_bridge_status cui_bridge_progress_set_motion_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    uint32_t mode, float duration) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_PROGRESS)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (mode > CUI_BRIDGE_PROGRESS_INDETERMINATE_V1 || !isfinite(duration) || duration < 0 ||
+        duration > 60 || (mode != CUI_BRIDGE_PROGRESS_ANIMATED_V1 && duration != 0))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_progress_motion *motion = bridge_control_motion(app, handle.slot);
+    if (mode == CUI_BRIDGE_PROGRESS_IMMEDIATE_V1) {
+        if (!motion)
+            return CUI_BRIDGE_OK;
+        bridge_clear_control_motion(app, handle.slot);
+    } else {
+        if (!motion) {
+            if (!bridge_allocate_control_motion(app, handle.slot, sizeof *motion))
+                return CUI_BRIDGE_OUT_OF_MEMORY;
+            motion = bridge_control_motion(app, handle.slot);
+        }
+        if (motion->mode == mode && motion->duration == duration)
+            return CUI_BRIDGE_OK;
+        if (motion->mode != mode)
+            *motion =
+                (bridge_progress_motion){.mode = mode, .loading_start = cui_frame_time(app->ui)};
+        motion->duration = duration;
+    }
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
 cui_bridge_status cui_bridge_set_range(cui_bridge_app *app, cui_bridge_node handle, double minimum,
                                        double maximum, double step) {
     cui_bridge_node_record *node;
@@ -9114,7 +9162,7 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
                                                      uint32_t phase,
                                                      const cui_background *background) {
     size_t count = 1;
-    if (node->kind == CUI_BRIDGE_SWITCH)
+    if (node->kind == CUI_BRIDGE_SWITCH || node->kind == CUI_BRIDGE_PROGRESS)
         count = 2;
     else if (node->kind == CUI_BRIDGE_SLIDER_MODEL)
         count = CUI_SLIDER_BACKGROUND_COUNT;
@@ -9239,6 +9287,18 @@ cui_bridge_status cui_bridge_radio_group_set_background_v1(cui_bridge_app *app,
     if (node->kind != CUI_BRIDGE_RADIO_GROUP)
         return CUI_BRIDGE_INVALID_STATE;
     return bridge_set_state_background(app, node, 0, phase, background);
+}
+
+cui_bridge_status cui_bridge_progress_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                        uint32_t part,
+                                                        const cui_background *brush) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_PROGRESS)
+        return CUI_BRIDGE_INVALID_STATE;
+    return bridge_set_state_background(app, node, part, CUI_STATE_BACKGROUND_NORMAL, brush);
 }
 
 cui_bridge_status cui_bridge_slider_set_background_v1(cui_bridge_app *app, cui_bridge_node handle,
@@ -10711,7 +10771,7 @@ static void bridge_render_group(cui_bridge_app *app, uint32_t slot, cui_bridge_n
         cui_radio_group_options options = {.vertical = true,
                                            .disabled = node->disabled,
                                            .design_size = (cui_design_size)node->size};
-        cui_radio_group_presentation presentation = {.motion = bridge_radio_motion(app, slot),
+        cui_radio_group_presentation presentation = {.motion = bridge_control_motion(app, slot),
                                                      .parts = named ? parts : NULL,
                                                      .part_count = named ? count : 0,
                                                      .custom_tab_index =
@@ -16621,12 +16681,30 @@ static void bridge_render_node_other(cui_bridge_app *app, uint32_t slot) {
             app->frame_error = CUI_BRIDGE_CORE_ERROR;
     } else if (node->kind == CUI_BRIDGE_PROGRESS) {
         cui_progress_options options = {.design_size = (cui_design_size)node->size};
-        (void)cui_progress_ex(app->ui, node->id, &app->theme, (float)node->value, 160, options);
+        bridge_progress_motion *motion = bridge_control_motion(app, slot);
+        if (motion && cui_frame_paint_enabled(app->ui)) {
+            options.now_seconds = cui_frame_time(app->ui);
+            options.indeterminate = motion->mode == CUI_BRIDGE_PROGRESS_INDETERMINATE_V1;
+            options.source_motion = true;
+            if (options.indeterminate)
+                options.now_seconds -= motion->loading_start;
+            else {
+                options.motion = &motion->animation;
+                options.duration = motion->duration;
+            }
+        }
+        cui_progress_backgrounds backgrounds = {0};
+        if (node->state_backgrounds && cui_frame_backgrounds_enabled(app->ui)) {
+            backgrounds.track = bridge_state_backgrounds(NULL, &node->state_backgrounds[0]).normal;
+            backgrounds.fill = bridge_state_backgrounds(NULL, &node->state_backgrounds[1]).normal;
+        }
+        (void)cui_progress_ex_v2(app->ui, node->id, &app->theme, (float)node->value, 160, options,
+                                 backgrounds);
     } else if (bridge_binary_control_kind(node->kind)) {
         bridge_render_boolean(app, node, &app->theme, node->disabled, 0);
     } else if (node->kind == CUI_BRIDGE_RADIO) {
         int value = node->checked ? 1 : 0;
-        cui_radio_presentation presentation = {.motion = bridge_radio_motion(app, slot),
+        cui_radio_presentation presentation = {.motion = bridge_control_motion(app, slot),
                                                .tooltip = bridge_radio_tooltip(app, slot),
                                                .custom_tab_index = node->radio_custom_tab_index,
                                                .tab_index = node->radio_tab_index};

@@ -4664,8 +4664,9 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
     /* Apply host preferences before begin resets invalidation and dispatches input.
      * Updating after begin needlessly schedules a second preference-only frame. */
     cui_set_reduced_motion(ui, reduced_motion);
-    bool background_frame =
-        ((story >= 0 && story <= 2) || story == 4 || story == 5) && gallery_backgrounds_enabled;
+    bool background_frame = ((story >= 0 && story <= 2) || story == 4 || story == 5 ||
+                             (story == 9 && !progress_shape)) &&
+                            gallery_backgrounds_enabled;
     draw = (cui_draw_list){0};
     draw_v2 = (cui_draw_list_v2){0};
     if (story == GALLERY_ORDERED_TIME) {
@@ -6615,11 +6616,20 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                 &progress_circle_state, circle,
                                 progress_shape == 2 ? gallery_progress_content : NULL, &slider);
         } else {
-            cui_progress_ex(ui, cui_id_from(ui, "progress"), &t, slider / 100,
-                            width > 360 ? 300 : width - 48, options);
+            cui_progress_backgrounds brushes = {0};
+            cui_background track, fill;
+            if (background_frame &&
+                cui_background_make_solid((cui_background_color){.12f, .15f, .25f, 1}, &track) &&
+                cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+                                           (cui_background_stop){{.03f, .58f, .77f, 1}, 0},
+                                           (cui_background_stop){{.64f, .12f, .82f, 1}, 1}, &fill))
+                brushes = (cui_progress_backgrounds){.track = &track, .fill = &fill};
+            (void)cui_progress_ex_v2(ui, cui_id_from(ui, "progress"), &t, slider / 100,
+                                     width > 360 ? 300 : width - 48, options, brushes);
         }
-        cui_slider(ui, cui_id_from(ui, "progress-control"), &t, cui_string("Progress"), &slider, 0,
-                   100, 1, disabled);
+        if (cui_slider(ui, cui_id_from(ui, "progress-control"), &t, cui_string("Progress"), &slider,
+                       0, 100, 1, disabled))
+            cui_invalidate(ui);
         break;
     }
     case 10:

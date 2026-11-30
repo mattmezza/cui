@@ -429,7 +429,8 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open."
+        "Retained C uses the shared size setter. The Rust generic setter delegates to C. Dedicated Python, JS/TS and Go builder sizing remains open.",
+        "Retained linear Progress motion and independent Draw V2 brushes are available through C."
       ]
     },
     {

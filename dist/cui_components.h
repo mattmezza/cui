@@ -661,10 +661,29 @@ typedef struct {
     cui_design_size design_size; /* INHERIT preserves legacy metrics. */
 } cui_progress_options;
 cui_progress_options cui_progress_defaults(void);
-/* Returns true while indeterminate motion needs another frame. The application
- * owns the fraction and clock; reduced motion shows a static centered segment. */
+/* Returns true while motion needs another frame. The application owns the
+ * fraction and clock; reduced motion shows a static centered loading segment. */
 bool cui_progress_ex(cui_context *, cui_id, const cui_theme *, float fraction, float width,
                      cui_progress_options);
+
+typedef enum { CUI_PROGRESS_TRACK, CUI_PROGRESS_FILL } cui_progress_part;
+typedef struct {
+    const cui_background *track, *fill;
+} cui_progress_backgrounds;
+typedef struct {
+    cui_id track, fill; /* Submitted part IDs; zero for an absent part. */
+    bool animating;
+    unsigned rejected_backgrounds; /* One bit per cui_progress_part. */
+} cui_progress_result;
+/* Pure identity, including the legacy fill ID. Does not report presence. */
+cui_id cui_progress_part_id(cui_id owner, cui_progress_part part);
+/* Applies independent brushes on a Draw V2 frame with backgrounds enabled.
+ * The Core copies each submitted brush. Invalid brushes leave the ordinary
+ * paint and set the part's bit when that part is submitted. A zero-length
+ * fill has no box. The track clips its fill and the semantic value remains the
+ * target. Draw V1 uses the ordinary style and still reports the part IDs. */
+cui_progress_result cui_progress_ex_v2(cui_context *, cui_id, const cui_theme *, float fraction,
+                                       float width, cui_progress_options, cui_progress_backgrounds);
 typedef struct {
     unsigned char *pixels;
     size_t capacity;
@@ -3944,14 +3963,31 @@ cui_badge_result cui_badge_with_icon(cui_context *ui, cui_id id, const cui_theme
 cui_progress_options cui_progress_defaults(void) {
     return (cui_progress_options){.source_motion = true, .duration = .18f};
 }
-bool cui_progress_ex(cui_context *ui, cui_id id, const cui_theme *t, float fraction, float width,
-                     cui_progress_options o) {
+cui_id cui_progress_part_id(cui_id owner, cui_progress_part part) {
+    if (!owner || part < CUI_PROGRESS_TRACK || part > CUI_PROGRESS_FILL)
+        return 0;
+    return part == CUI_PROGRESS_TRACK ? owner : owner ^ UINT64_C(0x7129d4cd19342f11);
+}
+static void cui_progress_background(cui_context *ui, const cui_background *brush,
+                                    cui_progress_part part, cui_progress_result *result) {
+    if (!brush || !cui_frame_backgrounds_enabled(ui))
+        return;
+    if (!cui_background_value_valid_internal(brush)) {
+        result->rejected_backgrounds |= 1u << part;
+        return;
+    }
+    (void)cui_set_background(ui, brush);
+}
+cui_progress_result cui_progress_ex_v2(cui_context *ui, cui_id id, const cui_theme *t,
+                                       float fraction, float width, cui_progress_options o,
+                                       cui_progress_backgrounds backgrounds) {
+    cui_progress_result result = {0};
     if (!ui || !id || !t || !cui_design_valid(o.design_size) || o.size < CUI_CONTROL_MEDIUM ||
         o.size > CUI_CONTROL_XSMALL || (o.name.length && !o.name.data))
-        return false;
+        return result;
     cui_design_metrics dm = {0};
     if (o.design_size && !cui_design_resolve(o.design_size, t->font_size / 16, &dm))
-        return false;
+        return result;
     bool reduced = o.reduced_motion || cui_reduced_motion(ui);
     cui_progress_geometry geometry =
         cui_progress_measure(fraction, o.indeterminate, o.source_motion, o.now_seconds, reduced);
@@ -3960,7 +3996,7 @@ bool cui_progress_ex(cui_context *ui, cui_id id, const cui_theme *t, float fract
         cui_progress_motion_result transition;
         if (!cui_progress_animate(o.motion, geometry.fraction, o.now_seconds,
                                   o.duration == 0 ? .18f : o.duration, reduced, &transition))
-            return false;
+            return result;
         geometry.length = transition.value;
         moving = transition.active;
     }
@@ -3986,6 +4022,8 @@ bool cui_progress_ex(cui_context *ui, cui_id id, const cui_theme *t, float fract
                             .background = track,
                             .row = true,
                             .clip = true});
+    result.track = id;
+    cui_progress_background(ui, backgrounds.track, CUI_PROGRESS_TRACK, &result);
     cui_base_progress(ui, id, o.name, geometry.fraction, o.indeterminate);
     float offset = width * geometry.start, fill_width = width * geometry.length;
     if (offset > 0) {
@@ -3994,19 +4032,27 @@ bool cui_progress_ex(cui_context *ui, cui_id id, const cui_theme *t, float fract
         cui_end_box(ui);
     }
     if (fill_width > 0) {
-        cui_begin_box(ui, id ^ UINT64_C(0x7129d4cd19342f11),
+        result.fill = cui_progress_part_id(id, CUI_PROGRESS_FILL);
+        cui_begin_box(ui, result.fill,
                       (cui_box){.width = fill_width,
                                 .height = height,
                                 .radius = radius,
                                 .custom_corners = o.custom_corners,
                                 .corner_radii = o.corners,
                                 .background = color});
+        cui_progress_background(ui, backgrounds.fill, CUI_PROGRESS_FILL, &result);
         cui_end_box(ui);
     }
     cui_end_box(ui);
     if (moving)
         cui_invalidate(ui);
-    return moving;
+    result.animating = moving;
+    return result;
+}
+bool cui_progress_ex(cui_context *ui, cui_id id, const cui_theme *t, float fraction, float width,
+                     cui_progress_options o) {
+    return cui_progress_ex_v2(ui, id, t, fraction, width, o, (cui_progress_backgrounds){0})
+        .animating;
 }
 void cui_progress(cui_context *ui, cui_id id, const cui_theme *t, float fraction, float width) {
     cui_progress_ex(ui, id, t, fraction, width, (cui_progress_options){0});

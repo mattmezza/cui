@@ -213,6 +213,62 @@ def check_slider_gradients(a, compile_usage):
     page.emulate_media(reduced_motion='no-preference')
 
 
+def check_progress_gradients(a, compile_usage):
+    a.route('Progress')
+    page = a.page
+    bar = page.locator('#accessible [role=progressbar]')
+    page.emulate_media(reduced_motion='reduce')
+    a.configure('disabled', False)
+    a.configure('progress-gradient', True)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    probe = '''()=>{const e=cuiGallery.exports,c=document.querySelector('canvas');
+      const rects=Array.from({length:e.gallery_count()},(_,i)=>i)
+        .filter(i=>e.gallery_command(i,0)===9).map(i=>[1,2,3,4].map(k=>e.gallery_command(i,k)));
+      if(rects.length!==2)return null;
+      const [track,fill]=rects.sort((a,b)=>b[2]-a[2]),[x,y,w,h]=fill;
+      const ctx=c.getContext('2d'),s=ctx.getTransform().a;
+      const reds=[.25,.75].map(f=>ctx.getImageData(
+        Math.floor((x+w*f)*s),Math.floor((y+h*.5)*s),1,1).data[0]);
+      return reds[1]-reds[0]>20 ? {ratio:w/track[2], offset:(x-track[0])/track[2]} : null;
+    }'''
+    before = page.evaluate(probe)
+    assert before and abs(before['ratio'] - float(bar.get_attribute('aria-valuenow'))) < .01
+    if compile_usage:
+        check_copyable_c(page, 'cui_progress_ex_v2')
+
+    point = a.point(a.target('Progress', role=5), rx=.76 if before['ratio'] < .5 else .24)
+    page.mouse.click(point['x'], point['y'])
+    page.wait_for_function(
+        'old=>Math.abs(Number(document.querySelector("#accessible [role=progressbar]").'
+        'getAttribute("aria-valuenow"))-old)>.2', arg=before['ratio'], timeout=3000)
+    changed = page.evaluate(probe)
+    assert changed and abs(changed['ratio'] - float(bar.get_attribute('aria-valuenow'))) < .01
+
+    a.configure('progress-mode', 1)
+    assert bar.get_attribute('aria-busy') == 'true'
+    assert bar.get_attribute('aria-valuenow') is None
+    loading = page.evaluate(probe)
+    assert loading and abs(loading['ratio'] - .35) < .01 and abs(loading['offset'] - .325) < .01
+    if compile_usage:
+        check_copyable_c(page, 'cui_progress_ex_v2')
+    page.emulate_media(reduced_motion='no-preference')
+    animated = page.wait_for_function(
+        '()=>{const current=(' + probe + ')();'
+        'return current && Math.abs(current.ratio-.35)>.05 ? current : null;}').json_value()
+    page.wait_for_function(
+        'old=>{const current=(' + probe + ')();'
+        'return current && Math.abs(current.ratio-old)>.05;}', arg=animated['ratio'])
+
+    a.configure('progress-shape', 1)
+    assert not page.locator('#progress-gradient').is_visible()
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+    a.configure('progress-shape', 0)
+    assert page.locator('#progress-gradient').is_visible()
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===2')
+    a.configure('progress-gradient', False)
+    page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
+
+
 def check_control_cursors(a):
     page = a.page
     selector = page.get_by_role('combobox', name='Pointer cursor')
@@ -423,6 +479,9 @@ def main():
                 results.append({'name': 'Radio indicator fills', 'width': width, 'dpr': dpr})
                 check_slider_gradients(a, args.compile_usage)
                 results.append({'name': 'Slider part fills', 'width': width, 'dpr': dpr})
+                check_progress_gradients(a, args.compile_usage)
+                clean()
+                results.append({'name': 'Progress part fills and motion', 'width': width, 'dpr': dpr})
                 if width == 1280:
                     check_switch_gradients(a, args.compile_usage)
                     check_control_cursors(a)

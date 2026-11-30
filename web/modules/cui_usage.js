@@ -6,6 +6,31 @@ const sizes = ['CUI_DESIGN_INHERIT', 'CUI_DESIGN_XS', 'CUI_DESIGN_SM',
  'CUI_DESIGN_2XL', 'CUI_DESIGN_3XL', 'CUI_DESIGN_4XL', 'CUI_DESIGN_5XL',
  'CUI_DESIGN_6XL', 'CUI_DESIGN_7XL', 'CUI_DESIGN_8XL', 'CUI_DESIGN_9XL'];
 
+export function progressGradientUsage(designScale=0,controlSize=0,indeterminate=false){
+ const controlSizes=['CUI_CONTROL_MEDIUM','CUI_CONTROL_SMALL','CUI_CONTROL_LARGE','CUI_CONTROL_XSMALL'];
+ return `#include <cui/cui_components.h>
+
+/* Call inside a frame that enables Draw V2 backgrounds. Keep motion across
+ * calls and use the host clock in seconds. The result describes this draw. */
+cui_progress_result paint_download(cui_context *ui, const cui_theme *theme,
+    cui_progress_motion *motion, float fraction, float width, double seconds) {
+    cui_background track, fill;
+    if (!cui_background_make_solid((cui_background_color){.12f, .15f, .25f, 1}, &track) ||
+        !cui_background_make_linear(CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{.03f, .58f, .77f, 1}, 0},
+            (cui_background_stop){{.64f, .12f, .82f, 1}, 1}, &fill))
+        return (cui_progress_result){0};
+    cui_progress_options progress = cui_progress_defaults();
+    progress.now_seconds = seconds;
+    progress.motion = motion;
+    progress.indeterminate = ${indeterminate};
+    progress.size = ${controlSizes[controlSize] || controlSizes[0]};
+    progress.design_size = ${sizes[designScale] || sizes[0]};
+    return cui_progress_ex_v2(ui, cui_id_from(ui, "download"), theme, fraction, width,
+        progress, (cui_progress_backgrounds){.track = &track, .fill = &fill});
+}`;
+}
+
 export function sheetUsage(edge=0,appearance=0,inset=false,nonmodal=false,header=false){
  const edges=['CUI_SHEET_LEFT','CUI_SHEET_RIGHT','CUI_SHEET_TOP','CUI_SHEET_BOTTOM'];
  const style=appearance===1?`{

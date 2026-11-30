@@ -229,6 +229,35 @@ Use the existing versioned request API to poll and accept values after
 stepping the app. The setter is retained C only.
 [Immediate C example](STYLED_SLIDER_MODEL.md#style-the-track-fill-and-thumbs-by-state)
 
+## Style retained Progress
+
+The track and fill accept independent brushes on a `CUI_BRIDGE_PROGRESS`
+node. The setter copies the brush. Pass `NULL` to clear the part. Enable
+Draw V2 backgrounds in the app before presentation. The themed solid
+colors remain available on Draw V1.
+
+```c
+#include <cui/cui_bridge_draw_v2.h>
+
+cui_bridge_status configure_upload_bar(cui_bridge_app *app, cui_bridge_node progress) {
+    cui_background fill;
+    if (!cui_background_make_linear(
+            CUI_BACKGROUND_CSS, CUI_BACKGROUND_SRGB, 90,
+            (cui_background_stop){{0.03f, 0.58f, 0.77f, 1}, 0},
+            (cui_background_stop){{0.64f, 0.12f, 0.82f, 1}, 1}, &fill))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_bridge_status status = cui_bridge_progress_set_background_v1(
+        app, progress, CUI_BRIDGE_PROGRESS_FILL_V1, &fill);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    return cui_bridge_progress_set_motion_v1(
+        app, progress, CUI_BRIDGE_PROGRESS_ANIMATED_V1, 0.24);
+}
+```
+
+Motion also works on Draw V1. These settings are available through the C API.
+[Progress value and loading guide](PROGRESS.md#retained-c)
+
 ## Present to a software target you own
 
 Use this after creating a bridge app with `CUI_BRIDGE_BACKEND_NONE`, mounting

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "cui/cui_bridge.h"
+#include "cui/cui_bridge_chart.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +7,7 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node details;
+    unsigned tooltip_paints;
 } dashboard;
 
 static void require(cui_bridge_status status) {
@@ -23,6 +24,28 @@ static cui_bridge_node child(cui_bridge_app *app, cui_bridge_node parent, cui_br
     if (label)
         require(cui_bridge_set_text(app, node, label));
     return node;
+}
+
+static bool build_sales_tooltip(const cui_chart_tooltip_info *info,
+                                cui_chart_tooltip_builder *builder, void *user) {
+    dashboard *view = user;
+    ++view->tooltip_paints;
+    char sales[32], variance[32];
+    int sales_size = snprintf(sales, sizeof sales, "%.0f", info->values[0]);
+    int variance_size =
+        snprintf(variance, sizeof variance, "%+.0f", info->values[0] - info->values[1]);
+    if (sales_size < 0 || sales_size >= (int)sizeof sales || variance_size < 0 ||
+        variance_size >= (int)sizeof variance)
+        return false;
+    const cui_chart_tooltip_row actual = {.has_swatch = true,
+                                          .swatch = info->series_colors[0],
+                                          .label = {"Sales", 5},
+                                          .value = {sales, (size_t)sales_size}};
+    const cui_chart_tooltip_row from_target = {.label = {"From target", 11},
+                                               .value = {variance, (size_t)variance_size}};
+    return cui_bridge_chart_tooltip_set_title_v1(builder, info->fallback_title) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &actual) &&
+           cui_bridge_chart_tooltip_add_row_v1(builder, &from_target);
 }
 
 static void set_sales(cui_bridge_app *app, cui_bridge_node chart) {
@@ -127,6 +150,13 @@ int main(int argc, char **argv) {
     cui_bridge_node sales = child(app, root, CUI_BRIDGE_CHART, "sales", NULL);
     require(cui_bridge_set_visual_size(app, sales, 420, 170));
     set_sales(app, sales);
+    const cui_bridge_chart_tooltip_v1 sales_tooltip = {
+        .struct_size = sizeof sales_tooltip,
+        .schema_version = 1,
+        .build = build_sales_tooltip,
+        .user = &view,
+    };
+    require(cui_bridge_chart_set_tooltip_v1(app, sales, &sales_tooltip));
     require(cui_bridge_chart_capture_activation_v1(app, sales, 1));
     require(cui_bridge_chart_set_datum_navigation_v1(app, sales, 1));
     (void)child(app, root, CUI_BRIDGE_LABEL, "pipeline-label", "Delivery pipeline");
@@ -154,7 +184,7 @@ int main(int argc, char **argv) {
         char label[192];
         uint32_t required;
         require(cui_bridge_get_text(app, view.details, label, sizeof label, &required));
-        if (strcmp(label, "Wed: 52"))
+        if (view.tooltip_paints == 0 || strcmp(label, "Wed: 52"))
             status = CUI_BRIDGE_INVALID_STATE;
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_TAB, 0, 0));
         require(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_RIGHT, 0, 0));

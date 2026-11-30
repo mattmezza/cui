@@ -38,9 +38,9 @@ The setter copies arrays and strings, so stack-local data is valid. An
 invalid replacement leaves the previous chart and hover intact. A successful
 replacement resets hover and queues no component event. A model with zero
 datums, series and links clears the chart. The stock current-frame pointer
-tooltip uses the copied data. Use direct C for custom tooltip builders,
-raster controls and hit-test readback. The retained bitmap is capped at
-512×512 pixels.
+tooltip uses the copied data and supports typed custom content. Direct C
+also exposes raster controls and hit-test readback. The retained bitmap is
+capped at 512×512 pixels.
 
 `cui_bridge_chart_get_datum` still reads the scalar label and value.
 `cui_bridge_chart_set_kind` selects one of the four legacy kinds and keeps
@@ -109,6 +109,59 @@ removes the Tab stop. The public model setter and ordinary polls keep their
 existing contracts. Native screen-reader traversal and a semantic data
 table remain separate acceptance work.
 [Keyboard and click C dashboard](../bindings/bridge/examples/chart_workspace.c)
+
+## Customize a retained Chart tooltip
+
+Include `cui/cui_bridge_chart.h` and register a
+`cui_bridge_chart_tooltip_v1` between steps. The runnable dashboard builds
+a Sales row with the series swatch and a From target row using the current
+datum and its benchmark series.
+
+```c
+const cui_bridge_chart_tooltip_v1 tooltip = {
+    .struct_size = sizeof tooltip,
+    .schema_version = 1,
+    .build = build_sales_tooltip,
+    .user = &view,
+};
+cui_bridge_status status = cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip);
+```
+
+The callback reads `cui_chart_tooltip_info` and uses
+`cui_bridge_chart_tooltip_set_title_v1` and
+`cui_bridge_chart_tooltip_add_row_v1`. Both helpers copy UTF-8 before
+returning. Local formatting buffers can go out of scope immediately.
+The builder supports 32 rows and 4,096 aggregate copied bytes, with at
+most 1,024 bytes per string. The info, its string views and the builder
+are valid only during the callback.
+
+Set `style` to copy a `cui_chart_tooltip_style` for a boxed or bare
+tooltip. Style alone uses stock rows. An invalid descriptor or style
+leaves the prior configuration in place. Passing NULL clears the
+registration and restores stock content and appearance. Replacing a V1
+model keeps the registration, and switching to a legacy scalar model
+suspends it. Keep the callback and userdata alive until replacement,
+clear, Chart removal or app destruction.
+
+The callback builds the visible pointer tooltip during the step's
+current-frame paint. It can run again on the next paint even when the
+pointer stays on the same data point. Disabled, omitted and inert Charts
+skip it. Keep it synchronous and limit it to building presentation. App
+operations guarded by the step check return `CUI_BRIDGE_INVALID_STATE`.
+If a builder attempts to destroy its app, the app remains alive. The app
+can change UI state or destroy the app after step returns. Datum activations
+and the keyboard readout keep their existing paths.
+
+Returning false or failing a helper makes the step report
+`CUI_BRIDGE_CORE_ERROR` and discard the Chart's pending paint. Input
+already processed and effects outside the builder are outside that
+rollback. Fix or clear the registration between steps to recover. This
+C API is available with a matching bridge library. The five language
+builders keep the stock scalar tooltip.
+
+[Runnable dashboard](../bindings/bridge/examples/chart_workspace.c) ·
+[Typed tooltip behavior](CHART_TYPED_TOOLTIP.md) ·
+[Appearance options](CHART_TOOLTIP_APPEARANCE.md)
 
 ## Frozen source method audit
 

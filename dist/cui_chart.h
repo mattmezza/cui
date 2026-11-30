@@ -2244,11 +2244,14 @@ typedef struct {
     bool visible;
 } cui_chart_focus_readout;
 
+bool cui_chart_tooltip_style_valid_internal(const cui_chart_tooltip_style *);
+
 /* Current-frame presenter. readout and its text remain borrowed through
- * end-frame paint, so the owner can update them after input admission. */
+ * end-frame paint, so the owner can update them after input admission.
+ * tooltip_failed, if supplied, is set on a tooltip prepaint failure. */
 bool cui_chart_with_focus_internal(cui_context *, cui_id, cui_chart_state *,
                                    const cui_chart_options *, cui_str,
-                                   const cui_chart_focus_readout *);
+                                   const cui_chart_focus_readout *, bool *tooltip_failed);
 #endif
 
 #include <float.h>
@@ -3000,7 +3003,7 @@ static cui_color chart_alpha(cui_color c, float opacity) {
 static bool chart_emit(cui_prepaint_writer *writer, cui_draw_command command, bool deferred) {
     return cui_prepaint_emit(writer, &command, deferred);
 }
-static bool chart_tooltip_style_valid(const cui_chart_tooltip_style *s) {
+bool cui_chart_tooltip_style_valid_internal(const cui_chart_tooltip_style *s) {
     if (!s)
         return true;
     if (s->appearance < CUI_CHART_TOOLTIP_BOXED || s->appearance > CUI_CHART_TOOLTIP_BARE ||
@@ -3046,7 +3049,7 @@ bool cui_chart_tooltip_style_project(const cui_theme *theme, float rem_size,
     next.shadow_count = 3;
     if (!cui_theme_popover_shadows(theme, 1, next.shadows))
         return false;
-    if (!chart_tooltip_style_valid(&next))
+    if (!cui_chart_tooltip_style_valid_internal(&next))
         return false;
     *out = next;
     return true;
@@ -3909,6 +3912,7 @@ typedef struct {
     cui_chart_state *state;
     cui_str name;
     const cui_chart_focus_readout *readout;
+    bool *tooltip_failed;
     bool reduced;
 } chart_prepaint_payload;
 static bool chart_paint_focus(cui_prepaint_writer *writer, cui_rect bounds,
@@ -4088,16 +4092,20 @@ static bool chart_prepaint(const cui_prepaint_info *info, const void *data,
             if (!chart_paint_dot(writer, x, y, dot, o.background, next.tooltip_focus))
                 return false;
         }
-    if ((!info->inert && info->modal_allowed &&
-         !chart_paint_focus(writer, info->bounds, &o, p->readout)) ||
-        !chart_paint_tooltip(info, writer, &next, &o, p->name))
+    if (!info->inert && info->modal_allowed &&
+        !chart_paint_focus(writer, info->bounds, &o, p->readout))
         return false;
+    if (!chart_paint_tooltip(info, writer, &next, &o, p->name)) {
+        if (p->tooltip_failed)
+            *p->tooltip_failed = true;
+        return false;
+    }
     *p->state = next;
     return true;
 }
 bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *state,
                                    const cui_chart_options *o, cui_str name,
-                                   const cui_chart_focus_readout *readout) {
+                                   const cui_chart_focus_readout *readout, bool *tooltip_failed) {
     cui_chart_options resolved;
     cui_chart_tooltip_style resolved_style;
     if (o && o->tooltip_build && o->interaction_mode == CUI_PLOT_INTERACTION_AUTO) {
@@ -4106,7 +4114,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
         o = &resolved;
     }
     if (!ui || !id || !state || !chart_radar_title_valid(o) ||
-        !chart_tooltip_style_valid(o ? o->tooltip_style : NULL) ||
+        !cui_chart_tooltip_style_valid_internal(o ? o->tooltip_style : NULL) ||
         (o->tooltip_build && (o->tooltip_content || o->tooltip_measure)) ||
         o->layout_mode < CUI_CHART_LAYOUT_LEGACY ||
         o->layout_mode > CUI_CHART_LAYOUT_SOURCE_POINT ||
@@ -4188,6 +4196,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
                                       .state = state,
                                       .name = name,
                                       .readout = readout,
+                                      .tooltip_failed = tooltip_failed,
                                       .reduced = cui_reduced_motion(ui)};
     payload.has_tooltip_style = o->tooltip_style != NULL;
     if (o->tooltip_style)
@@ -5047,7 +5056,7 @@ bool cui_chart_with_focus_internal(cui_context *ui, cui_id id, cui_chart_state *
 }
 bool cui_chart(cui_context *ui, cui_id id, cui_chart_state *state, const cui_chart_options *o,
                cui_str name) {
-    return cui_chart_with_focus_internal(ui, id, state, o, name, NULL);
+    return cui_chart_with_focus_internal(ui, id, state, o, name, NULL, NULL);
 }
 
 #endif

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retained C Chart accepts a typed pointer tooltip builder and copied
+  appearance. The C dashboard shows sales and the difference from target.
+
 - Retained C Chart can opt into keyboard datum browsing. The focused chart
   shows the current datum. Enter, Space and targeted accessibility activation
   share the existing typed queue with mouse, pen and touch.

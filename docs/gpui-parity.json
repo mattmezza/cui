@@ -11155,7 +11155,7 @@
         "Copied typed title/rows and opt-in appearance pass both consumers: rem typography, inherited line boxes, popover roles, mixed/transparent slots, boxed/bare placement and filled sigma-zero outside ring. The gallery exposes choices and copied callback usage. Inset shadows, arbitrary retained current-frame content, source wrapping and mobile long-press remain incomplete.",
         "Value-owned motion and independent pointer clocks pass headless and actual WASM tests. Existing zero/AUTO Chart options retain legacy manual-hover compatibility; explicit CURRENT_FRAME rejects arbitrary layout tooltip callbacks. Legacy composition remains available; this does not certify complete layout/tooltip parity.",
         "Bounded source-derived three-layer boxed-tooltip drop shadows pass both tooltip consumers and all five renderer consumers, including physical fractional clip masks and original corner radii. Uniform physical scales only for shadow frames; inset and native platform shader pixel identity are outside this proof. See docs/DROP_SHADOW.md.",
-        "The retained versioned model has a stock pointer tooltip, optional pointer activation and keyboard cursor navigation with focused datum readout. Headless Core tests cover targeted accessibility Focus and Activate. Native screen-reader traversal, interactive legends, retained custom tooltip builders and foreign authoring for richer data remain open."
+        "The retained versioned model has stock or typed custom pointer tooltips, optional pointer activation and keyboard cursor navigation with focused datum readout. Headless Core tests cover targeted accessibility Focus and Activate. Arbitrary tooltip layout, native screen-reader traversal, interactive legends and foreign authoring for richer data remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -11196,6 +11196,16 @@
             "docs/CHART.md"
           ],
           "scope": "Headless retained C verifies one Tab stop, silent arrows and bounds, repeat navigation, focus readout, ordered input batches, Enter and Space, targeted Core accessibility Focus and Activate, Sankey and candle values, pointer coexistence and stale input rejection after replacement, disable or failed presentation. Native screen-reader and foreign builder verification remain open."
+        },
+        {
+          "name": "retained C Chart pointer tooltip content and appearance",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_bridge_chart_model.c",
+            "bindings/bridge/examples/chart_workspace.c",
+            "docs/CHART.md"
+          ],
+          "scope": "Headless C checks typed datum values, copied style and callback-local strings, style-only stock rows, disabled and dormant behavior, separation from activation, same-app teardown protection, failure and recovery. Foreign authoring and arbitrary layout are outside this API."
         },
         {
           "name": "continuous two-logical-pixel Chart preview strokes across display densities",

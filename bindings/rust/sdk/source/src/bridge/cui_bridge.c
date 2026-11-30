@@ -24,6 +24,7 @@
 #include "../core/cui_layout_bounds_internal.h"
 #include "../core/cui_text_paint_internal.h"
 #include "../core/cui_virtual_capture_internal.h"
+#include "cui/cui_bridge_chart.h"
 #include "cui/cui_bridge_draw_v2.h"
 #include "cui/cui_command_events.h"
 #include "cui/cui_date_time_picker.h"
@@ -167,6 +168,13 @@ typedef struct {
     double values[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][CUI_BRIDGE_CHART_MAX_DATA_V1];
     char names[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][BRIDGE_CHART_LABEL_BYTES + 1];
 } bridge_chart_series_owned;
+struct bridge_chart_tooltip_owned {
+    cui_chart_tooltip_build_fn build;
+    void *user;
+    bool has_style;
+    cui_chart_tooltip_style style;
+};
+
 struct bridge_chart_owned {
     cui_chart_state state;
     cui_chart_datum data[CUI_BRIDGE_CHART_MAX_DATA_V1];
@@ -1858,6 +1866,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->tabs);
     bridge_text_view_free(node->text_view);
     bridge_chart_free(node->chart);
+    free(node->chart_tooltip);
     bridge_data_table_free(node->owner, node->data_table);
     free(node->plot_samples);
     free(node->command_rows);
@@ -1936,6 +1945,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     node->resizable_state = NULL;
     node->text_view = NULL;
     node->chart = NULL;
+    node->chart_tooltip = NULL;
     node->data_table = NULL;
     node->plot_samples = NULL;
     node->plot_count = 0;
@@ -2775,7 +2785,7 @@ static void bridge_consume_event(cui_bridge_app *app) {
     --app->event_count;
 }
 void cui_bridge_destroy(cui_bridge_app *app) {
-    if (!app)
+    if (!app || app->building_chart_tooltip)
         return;
     if (app->icons && app->icons->busy)
         return; /* No destruction inside a resource operation; caller retries. */
@@ -4417,6 +4427,48 @@ cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *app, cui_bridge_
     bridge_chart_publish(app, node, next);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status cui_bridge_chart_set_tooltip_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                  const cui_bridge_chart_tooltip_v1 *tooltip) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CHART)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (tooltip && (tooltip->struct_size != sizeof *tooltip || tooltip->schema_version != 1 ||
+                    (tooltip->user && !tooltip->build) ||
+                    !cui_chart_tooltip_style_valid_internal(tooltip->style)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (!tooltip || (!tooltip->build && !tooltip->style)) {
+        if (node->chart_tooltip) {
+            free(node->chart_tooltip);
+            node->chart_tooltip = NULL;
+            cui_invalidate(app->ui);
+        }
+        return CUI_BRIDGE_OK;
+    }
+    if (!node->chart_tooltip) {
+        node->chart_tooltip = malloc(sizeof *node->chart_tooltip);
+        if (!node->chart_tooltip)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *node->chart_tooltip = (bridge_chart_tooltip_owned){
+        .build = tooltip->build, .user = tooltip->user, .has_style = tooltip->style != NULL};
+    if (tooltip->style)
+        node->chart_tooltip->style = *tooltip->style;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+bool cui_bridge_chart_tooltip_set_title_v1(cui_chart_tooltip_builder *builder, cui_str title) {
+    return cui_chart_tooltip_set_title(builder, title);
+}
+
+bool cui_bridge_chart_tooltip_add_row_v1(cui_chart_tooltip_builder *builder,
+                                         const cui_chart_tooltip_row *row) {
+    return cui_chart_tooltip_add_row(builder, row);
+}
+
 cui_bridge_status cui_bridge_chart_capture_activation_v1(cui_bridge_app *app,
                                                          cui_bridge_node handle, uint32_t enabled) {
     cui_bridge_node_record *node;
@@ -13696,6 +13748,16 @@ static void bridge_chart_describe_navigation(cui_bridge_app *app,
                                                     .pointer_activatable = true});
 }
 
+static bool bridge_build_chart_tooltip(const cui_chart_tooltip_info *info,
+                                       cui_chart_tooltip_builder *builder, void *user) {
+    cui_bridge_node_record *node = user;
+    const bridge_chart_tooltip_owned *tooltip = node->chart_tooltip;
+    node->owner->building_chart_tooltip = true;
+    bool built = tooltip->build(info, builder, tooltip->user);
+    node->owner->building_chart_tooltip = false;
+    return built;
+}
+
 static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *node) {
     if (!node->chart || !node->chart->count) {
         cui_text(app->ui, cui_string("No data"), app->theme.font_size, app->theme.muted);
@@ -13742,6 +13804,15 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
     options = cui_chart_theme(options, &app->theme);
     cui_str name = cui_string(chart->primary_name[0] ? chart->primary_name : node->key);
     bool interactive = chart->model_v1 && !node->disabled && cui_frame_paint_enabled(app->ui);
+    const bridge_chart_tooltip_owned *tooltip = interactive ? node->chart_tooltip : NULL;
+    if (tooltip) {
+        if (tooltip->build) {
+            options.tooltip_build = bridge_build_chart_tooltip;
+            options.tooltip_build_user = node;
+        }
+        if (tooltip->has_style)
+            options.tooltip_style = &tooltip->style;
+    }
     bool capture = interactive && node->chart_capture_activation;
     bool navigation = interactive && node->chart_datum_navigation;
     if (capture && chart->kind == CUI_CHART_SANKEY) {
@@ -13753,7 +13824,8 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         options.custom_sankey_margins = true;
     }
     if (!cui_chart_with_focus_internal(app->ui, node->id, &chart->state, &options, name,
-                                       navigation ? &chart->focus_readout : NULL)) {
+                                       navigation ? &chart->focus_readout : NULL,
+                                       tooltip ? &app->chart_tooltip_paint_failed : NULL)) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
@@ -18427,9 +18499,13 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
             goto done;
         v2_options = &native_options;
     }
-    if (v2) {
-        /* V2 can reject admission before common begin clears diagnostics. */
+    /* A failed retained tooltip must not leave the opaque Core context unusable.
+     * Report the failed step before clearing its sticky diagnostic on retry. */
+    if (v2 || app->chart_tooltip_paint_failed) {
+        app->chart_tooltip_paint_failed = false;
         cui_clear_error(app->ui);
+    }
+    if (v2) {
         if (!cui_begin_frame_v2(app->ui, app->width, app->height, dt, v2_options)) {
             cui_error error = cui_last_error(app->ui);
             status = CUI_BRIDGE_CORE_ERROR;

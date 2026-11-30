@@ -35,6 +35,7 @@ typedef struct bridge_spinner_app bridge_spinner_app;
 typedef struct bridge_radio_hint bridge_radio_hint;
 typedef struct bridge_text_view_owned bridge_text_view_owned;
 typedef struct bridge_chart_owned bridge_chart_owned;
+typedef struct bridge_chart_tooltip_owned bridge_chart_tooltip_owned;
 typedef struct bridge_sidebar_owned bridge_sidebar_owned;
 typedef struct bridge_speech_owned bridge_speech_owned;
 typedef struct bridge_questionnaire_owned bridge_questionnaire_owned;
@@ -224,6 +225,7 @@ typedef struct {
     bridge_text_view_owned *text_view;
     cui_editor_state editor_state;
     bridge_chart_owned *chart;
+    bridge_chart_tooltip_owned *chart_tooltip;
     bridge_data_table_owned *data_table;
     cui_bridge_table_row_style_v1 *table_row_style;
     cui_bridge_table_part_style_v1 *table_part_style;
@@ -341,7 +343,7 @@ struct cui_bridge_app {
     uint32_t max_events, event_head, event_count;
     cui_bridge_status frame_error;
     bool render_disabled;
-    bool stepping, closed;
+    bool stepping, closed, building_chart_tooltip, chart_tooltip_paint_failed;
     bool running, run_dispatching, destroy_requested;
     bool responsive_notifications;
     float notification_slot_width;

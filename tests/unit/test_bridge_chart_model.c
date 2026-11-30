@@ -165,6 +165,147 @@ static void test_series_and_atomic_replacement(void) {
     cui_bridge_destroy(app);
 }
 
+typedef struct {
+    cui_bridge_app *app;
+    cui_bridge_node chart;
+    unsigned calls;
+    bool fail, invalid_row;
+} tooltip_probe;
+
+static bool build_tooltip(const cui_chart_tooltip_info *info, cui_chart_tooltip_builder *builder,
+                          void *user) {
+    tooltip_probe *probe = user;
+    assert(info->kind == CUI_CHART_LINE && info->index == 1 && info->value_count == 2);
+    assert(info->datum->value == 27 && info->values[1] == 88);
+    assert(info->has_fallback_title && info->fallback_title.length == 8 &&
+           !memcmp(info->fallback_title.data, "February", 8));
+    if (++probe->calls == 1) {
+        assert(cui_bridge_node_remove(probe->app, probe->chart) == CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_chart_set_tooltip_v1(probe->app, probe->chart, NULL) ==
+               CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_step(probe->app, .016f) == CUI_BRIDGE_INVALID_STATE);
+        assert(cui_bridge_request_close(probe->app) == CUI_BRIDGE_INVALID_STATE);
+        cui_bridge_destroy(probe->app);
+    }
+    if (probe->fail)
+        return false;
+    if (probe->invalid_row) {
+        assert(!cui_bridge_chart_tooltip_add_row_v1(builder, NULL));
+        return true;
+    }
+    char row_text[] = "61 below plan";
+    const cui_chart_tooltip_row row = {.label = {"Variance", 8},
+                                       .value = {row_text, sizeof row_text - 1}};
+    bool ok = cui_bridge_chart_tooltip_set_title_v1(builder, (cui_str){"Monthly plan", 12}) &&
+              cui_bridge_chart_tooltip_add_row_v1(builder, &row);
+    memset(row_text, 'X', sizeof row_text - 1);
+    return ok;
+}
+
+static bool has_tooltip_fill(void) {
+    for (size_t i = 0; i < rendered.count; i++) {
+        const cui_draw_command *command = &rendered.commands[i];
+        if (command->type == CUI_DRAW_RECT && command->color.r == 19 && command->color.g == 37 &&
+            command->color.b == 61 && command->color.a == 255)
+            return true;
+    }
+    return false;
+}
+
+static void test_retained_tooltip(void) {
+    cui_bridge_node chart;
+    cui_bridge_app *app = create(&chart);
+    tooltip_probe probe = {.app = app, .chart = chart};
+    cui_chart_tooltip_style style;
+    assert(cui_chart_tooltip_style_project(&app->theme, 16, 16, &style));
+    style.background = (cui_color){19, 37, 61, 255};
+    const cui_chart_tooltip_style valid_style = style;
+    cui_bridge_chart_tooltip_v1 tooltip = {.struct_size = sizeof tooltip,
+                                           .schema_version = 1,
+                                           .build = build_tooltip,
+                                           .user = &probe,
+                                           .style = &style};
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip) == CUI_BRIDGE_OK);
+    tooltip.build = NULL;
+    tooltip.user = NULL;
+    style.font_size = NAN;
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip) == CUI_BRIDGE_INVALID_ARGUMENT);
+
+    const cui_bridge_chart_datum_v1 data[] = {{.label_utf8 = "January", .value = 11},
+                                              {.label_utf8 = "February", .value = 27},
+                                              {.label_utf8 = "March", .value = 35}};
+    const double target[] = {62, 88, 72};
+    const cui_bridge_chart_series_v1 extra = {"Target", target, 3, 0, 0};
+    const cui_bridge_chart_model_v1 model = {.struct_size = sizeof model,
+                                             .schema_version = 1,
+                                             .kind = CUI_BRIDGE_CHART_LINE_V1,
+                                             .datum_count = 3,
+                                             .extra_series_count = 1,
+                                             .data = data,
+                                             .extra_series = &extra,
+                                             .primary_name_utf8 = "Plan"};
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_capture_activation_v1(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 0);
+    move(app, chart, 168, 60);
+    assert(probe.calls == 1 && has_text("Monthly plan") && has_text("Variance") &&
+           has_text("61 below plan") && !has_text("88") && has_tooltip_fill());
+    cui_bridge_collection_notification_v1 event;
+    uint32_t text_required, selection_required;
+    assert(cui_bridge_poll_collection_notification_v2(
+               app, sizeof event, CUI_BRIDGE_COLLECTION_CHART_ACTIVATION_V2, &event, NULL, 0,
+               &text_required, NULL, 0, &selection_required, NULL) == CUI_BRIDGE_EMPTY);
+    step(app);
+    assert(probe.calls == 2);
+
+    assert(cui_bridge_set_disabled(app, chart, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 2 && !has_text("Variance") && !has_tooltip_fill());
+    assert(cui_bridge_set_disabled(app, chart, 0) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_kind(app, chart, CUI_BRIDGE_CHART_LINE_V1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 2);
+    assert(cui_bridge_chart_set_model_v1(app, chart, &model) == CUI_BRIDGE_OK);
+    move(app, chart, 168, 60);
+    assert(probe.calls == 3 && has_text("Variance"));
+
+    probe.fail = true;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(cui_last_error(app->ui) == CUI_ERROR_LAYOUT && probe.calls == 4);
+    probe.fail = false;
+    probe.invalid_row = true;
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_CORE_ERROR);
+    assert(cui_last_error(app->ui) == CUI_ERROR_LAYOUT && probe.calls == 5);
+    tooltip.style = &valid_style;
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip) == CUI_BRIDGE_OK);
+    move(app, chart, 168, 60);
+    assert(probe.calls == 5 && !has_text("Variance") && has_text("88") && has_tooltip_fill());
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 5 && has_text("88") && !has_tooltip_fill());
+
+    tooltip.build = build_tooltip;
+    tooltip.user = &probe;
+    tooltip.schema_version = 2;
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip) == CUI_BRIDGE_INVALID_ARGUMENT);
+    tooltip.schema_version = 1;
+    probe.invalid_row = false;
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, &tooltip) == CUI_BRIDGE_OK);
+
+    cui_bridge_node dialog, root = {app->root, app->nodes[app->root].generation};
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DIALOG, "Modal", &dialog) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(probe.calls == 5 && !has_text("Variance"));
+
+    assert(cui_bridge_node_remove(app, chart) == CUI_BRIDGE_OK);
+    assert(cui_bridge_chart_set_tooltip_v1(app, chart, NULL) == CUI_BRIDGE_STALE_HANDLE);
+    step(app);
+    assert(probe.calls == 5);
+    cui_bridge_destroy(app);
+}
+
 static void test_radar_candle_and_sankey(void) {
     cui_bridge_node chart;
     cui_bridge_app *app = create(&chart);
@@ -631,6 +772,7 @@ static void test_chart_datum_navigation(void) {
 int main(void) {
     test_series_and_atomic_replacement();
     test_radar_candle_and_sankey();
+    test_retained_tooltip();
     test_activation_uses_ordered_release_evidence();
     test_activation_uses_painted_geometry();
     test_chart_datum_navigation();

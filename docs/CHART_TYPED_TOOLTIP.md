@@ -37,6 +37,12 @@ before submitting the Chart; retain any `tooltip_build_user` data through frame
 completion. This callback describes paint content and should not perform
 application actions or change the UI during prepaint.
 
+Retained C uses the same callback signature and builder through
+`cui/cui_bridge_chart.h`, with the paired bridge library. Configure it
+between steps. The retained registration borrows the callback and userdata
+until clear, replacement or teardown. See the
+[retained dashboard example](CHART.md#customize-a-retained-chart-tooltip).
+
 The immutable callback info contains Chart kind, retained visual datum/index, at most eight raw values (four Open/High/Low/Close values for candles), default series labels/colors, and optional fallback title. Sankey supplies current retained throughput. Pie supplies raw values rather than formatted share percentages; callers wanting ratios have their caller-owned data/user context. Automatic title/value/label/value-color/pie formatter callbacks are skipped when the builder is selected. The builder supplies the complete title/row content. `tooltip_content` or `tooltip_measure` together with a builder is rejected before mutation; existing custom layout callbacks retain their original behavior when no builder is supplied.
 
 `AUTO` plus the new builder selects current-frame pointer/snapshot painting. Existing zero/no-builder AUTO behavior stays unchanged. Explicit `LEGACY` preserves the legacy manual/event pointer path and stages a local next-state, the copied builder, and the shared measured row layout before layout/semantic output. Bounds tracking targets the persistent original owner state. Current-frame builds once during prepaint and uses immutable current bounds, hover/occlusion state, and fade progress. Legacy builds once during composition. Both rebuild while retained exit content is visible and stop when the hover channel settles.

@@ -11,7 +11,8 @@ Xvfb. Clean installations verified the exact Python, JavaScript, TypeScript,
 Go and Rust artifacts. All 11 GitHub draft downloads matched the staged files.
 The gallery and GitHub serve matching starter archives.
 The signed Go module tag was verified on GitHub. The public Go proxy
-returned a cached GitHub connection error during publication checks.
+reports the same source revision, and all 826 module files match the tested
+package.
 [Release evidence](validation/alpha20-release.json)
 
 The Python wheel version is `0.1.0a20`. The Python and npm native builds were

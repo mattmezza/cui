@@ -216,15 +216,24 @@
     }
   },
   "public_go_module": {
+    "public_proxy_status": "verified",
     "tag": "bindings/go/v0.1.0-alpha.20",
     "revision": "33ad1875d92382ea5d01335011dec2f509007641",
     "info_url": "https://proxy.golang.org/github.com/mattmezza/cui/bindings/go/@v/v0.1.0-alpha.20.info",
-    "public_git_tag_verified": true,
-    "public_proxy_status": "pending",
-    "observed_http_status": 404,
-    "proxy_reported_reason": "The public Go proxy could not connect to GitHub.",
-    "observed_response_at": "Mon, 30 Nov 2026 11:04:02 GMT",
-    "cached_until": "Mon, 30 Nov 2026 11:34:01 GMT"
+    "version_info": {
+      "Version": "v0.1.0-alpha.20",
+      "Time": "2026-11-30T10:39:50Z",
+      "Origin": {
+        "VCS": "git",
+        "URL": "https://github.com/mattmezza/cui",
+        "Subdir": "bindings/go",
+        "Hash": "33ad1875d92382ea5d01335011dec2f509007641",
+        "Ref": "refs/tags/bindings/go/v0.1.0-alpha.20"
+      }
+    },
+    "zip_files_matched": 826,
+    "zip_sha256": "d3570bf9cac8596570b66b86b6252ae2617b47648e823a85f12c28ff0d052aac",
+    "public_git_tag_verified": true
   },
   "public_native_starter": {
     "url": "https://github.com/mattmezza/cui/releases/download/v0.1.0-alpha.20/cui-0.1.0-alpha.20-native-starter.tar.gz",

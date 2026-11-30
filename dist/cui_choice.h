@@ -265,7 +265,10 @@ typedef struct {
 } cui_combobox_result;
 /* Caller supplies filtered scratch capacity for at least count items. Query is
  * an independently owned single-line editor; committed IDs survive filtering.
- * Search matches Unicode lowercase label substrings. */
+ * Search matches Unicode lowercase label substrings. The Styled suggestion
+ * list owns Escape while the query retains focus. Custom Base panels can
+ * declare the same scope with cui_begin_focus_scope_v1 and the query ID
+ * as escape_trigger. */
 cui_combobox_result cui_base_combobox(cui_context *, cui_id input, cui_str name, cui_edit *query,
                                       const cui_choice_item *, size_t count,
                                       cui_choice_item *filtered, size_t filtered_capacity,
@@ -2874,7 +2877,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
                 continue;
             if (cui_event_target(ui, e) != input)
                 continue;
-            if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE)
+            if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE &&
+                !events[e].ime_composing && !events[e].prefer_character_input)
                 dismiss = true;
             if ((events[e].type == CUI_EVENT_POINTER_DOWN &&
                  events[e].pointer_button == CUI_POINTER_PRIMARY) ||
@@ -5513,7 +5517,8 @@ cui_combobox_render(cui_context *ui, cui_id input, const cui_theme *theme, cui_s
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
         options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(ui, state->overlay.id,
+                                  (cui_focus_scope_options_v1){.escape_trigger = input}))
         return result;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .dt = options.dt,
@@ -5813,7 +5818,8 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
         options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(ui, state->overlay.id,
+                                  (cui_focus_scope_options_v1){.escape_trigger = input}))
         return result;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .dt = options.dt,

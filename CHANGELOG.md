@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Combobox suggestions now own Escape inside a modal while the query keeps
+  focus. Single and multiple selection preserve the query and committed
+  choices, and the gallery includes both modes inside a dialog.
+
 - Immediate C Switch supports separate solid or gradient state fills for the
   track and thumb in Draw V2, including with typed synchronous change requests.
 - Retained C can copy the same fills on standalone, Settings and keyed

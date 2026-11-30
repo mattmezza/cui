@@ -672,7 +672,10 @@ Rust uses `textarea_layout` and `detail_text` with `supports_textarea_layout`.
 See `docs/TEXTAREA.md` for working examples and provider compatibility.
 
 Combobox filters label substrings using Unicode lowercase. Query edits keep
-the committed option until activation. See `docs/CHOICE.md`.
+the committed option until activation. In a modal, Escape closes the Styled
+list first and keeps query focus. It does not change the selection. A custom
+Base list can bracket its popup using `cui_begin_focus_scope_v1` with the
+query ID as `escape_trigger`. See `docs/CHOICE.md`.
 
 Use `CUI_BRIDGE_VALUE_COMBOBOX_V1` with the retained C value poll to
 distinguish aggregate query edits and confirmed selections. Python uses

@@ -155,6 +155,38 @@ def combobox(audit, touch):
         modal(audit, False)
 
 
+def combobox_in_dialog(audit, touch):
+    audit.route('Combobox')
+    audit.configure('combobox-dialog', True)
+    mirror = audit.page.locator('#accessible')
+    dialog = mirror.get_by_role('dialog', name='Fruit selection')
+    for multiple in (False, True):
+        audit.configure('selection-mode', int(multiple))
+        compile_usage(audit.page.locator('#snippet').inner_text())
+        opener = 'Choose fruit in a dialog'
+        press(audit, audit.target(opener, 1), touch)
+        expect(dialog).to_have_attribute('aria-modal', 'true')
+        field = 'Find fruits' if multiple else 'Find a fruit'
+        panel = mirror.get_by_role('listbox', name=field, exact=True)
+        press(audit, audit.target(field, 6), touch)
+        expect(panel).to_have_count(1)
+        assert audit.target(field, 6)['f'][7]
+        audit.page.keyboard.press('Control+a')
+        audit.page.keyboard.type('Ap')
+        expect(panel.get_by_role('option', name='Apricot')).to_have_count(1)
+        expect(panel.get_by_role('option', name='Banana')).to_have_count(0)
+
+        audit.page.keyboard.press('Escape')
+        expect(panel).to_have_count(0)
+        expect(dialog).to_have_count(1)
+        assert audit.target(field, 6)['f'][7]
+        expect(mirror.get_by_role('textbox', name=field)).to_have_attribute('aria-description', 'Ap')
+        audit.page.keyboard.press('Escape')
+        expect(dialog).to_have_count(0)
+        assert audit.target(opener, 1)['f'][7]
+    audit.configure('combobox-dialog', False)
+
+
 def command(audit, touch):
     audit.route('Command')
     audit.configure('command-modal', True)
@@ -727,11 +759,11 @@ def main():
                     audit = Audit(browser, f'http://127.0.0.1:{server.server_port}')
                     if touch:
                         audit.page.set_viewport_size({'width': 390, 'height': 844})
-                    for check in (select, combobox, command):
+                    for check in (select, combobox, combobox_in_dialog, command):
                         check(audit, touch)
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                         assert not audit.errors, audit.errors
-                        print(f'PASS {check.__name__} row paint and selection touch={touch}', flush=True)
+                        print(f'PASS {check.__name__} interaction touch={touch}', flush=True)
                     tabs_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

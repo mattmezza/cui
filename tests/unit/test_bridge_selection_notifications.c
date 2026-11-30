@@ -501,6 +501,63 @@ static void queue_combobox_query_and_enter(cui_bridge_app *app, cui_bridge_node 
            CUI_BRIDGE_OK);
 }
 
+static void combobox_modal_escape(void) {
+    const cui_bridge_options opts = {.struct_size = sizeof opts,
+                                     .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                     .width = 640,
+                                     .height = 480};
+    cui_bridge_status status;
+    cui_bridge_app *app = cui_bridge_create(&opts, &status);
+    assert(app && status == CUI_BRIDGE_OK);
+    cui_bridge_node root, modal, body, group, first, second;
+    assert(cui_bridge_node_create(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root", &root) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, root, CUI_BRIDGE_DIALOG, "Fruit selection", &modal) ==
+           CUI_BRIDGE_OK);
+    const cui_bridge_dialog_config_v1 dialog = {
+        .flags = CUI_BRIDGE_DIALOG_CENTERED_V1, .width = 360, .height = 260, .margin = 12};
+    assert(cui_bridge_dialog_configure_v1(app, modal, sizeof dialog, &dialog) == CUI_BRIDGE_OK);
+    assert(cui_bridge_dialog_slot_create_v1(app, modal, CUI_BRIDGE_DIALOG_BODY_V1, "body", &body) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, body, CUI_BRIDGE_COMBOBOX, "Find fruit", &group) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_ITEM, "apple", &first) == CUI_BRIDGE_OK);
+    assert(cui_bridge_node_create(app, group, CUI_BRIDGE_ITEM, "banana", &second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, first, "Apple") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, second, "Banana") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(app, group, second) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, group, "App") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_open(app, modal, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    open(app, group);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(app, first, &bounds) == CUI_BRIDGE_OK);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    uint32_t visible;
+    assert(cui_bridge_get_open(app, modal, &visible) == CUI_BRIDGE_OK && visible);
+    assert(cui_bridge_node_bounds(app, first, &bounds) == CUI_BRIDGE_INVALID_STATE);
+    char query[8];
+    uint32_t required;
+    assert(cui_bridge_get_text(app, group, query, sizeof query, &required) == CUI_BRIDGE_OK);
+    assert(required == 4 && !strcmp(query, "App"));
+    cui_bridge_node selected;
+    assert(cui_bridge_get_selected(app, group, &selected) == CUI_BRIDGE_OK &&
+           selected.slot == second.slot);
+    cui_bridge_notification_v1 notice;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1,
+                                                 &notice, query, sizeof query,
+                                                 &required) == CUI_BRIDGE_EMPTY);
+
+    assert(cui_bridge_queue_key(app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ESCAPE, 0, 0) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_open(app, modal, &visible) == CUI_BRIDGE_OK && !visible);
+    cui_bridge_destroy(app);
+}
+
 static void combobox_typed_reasons(void) {
     const uint32_t mask = CUI_BRIDGE_VALUE_COMBOBOX_V1;
     cui_bridge_node group, first, second;
@@ -619,6 +676,7 @@ int main(void) {
     combined_notification_views();
     combobox_legacy_projection();
     combobox_typed_reasons();
+    combobox_modal_escape();
     sidebar_focus_carries_into_bridge();
     return 0;
 }

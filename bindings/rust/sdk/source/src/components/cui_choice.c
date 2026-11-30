@@ -1551,7 +1551,8 @@ cui_combobox_render(cui_context *ui, cui_id input, const cui_theme *theme, cui_s
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
         options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(ui, state->overlay.id,
+                                  (cui_focus_scope_options_v1){.escape_trigger = input}))
         return result;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .dt = options.dt,
@@ -1851,7 +1852,8 @@ cui_combobox_result cui_combobox_multi(cui_context *ui, cui_id input, const cui_
         (cui_size){width, 2 * theme->padding + (rows ? rows : 1) * theme->control_height},
         options.viewport, options.side, 4);
     cui_overlay_set_bounds(&state->overlay, placement.bounds);
-    if (!cui_overlay_begin(ui, &state->overlay))
+    if (!cui_begin_focus_scope_v1(ui, state->overlay.id,
+                                  (cui_focus_scope_options_v1){.escape_trigger = input}))
         return result;
     cui_list_options list_options = {.scrollbar_style = options.scrollbar_style,
                                      .dt = options.dt,

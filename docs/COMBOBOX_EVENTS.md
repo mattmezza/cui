@@ -34,7 +34,13 @@ An observer may update the external selection; later events and final painting/r
 
 `event.target` is the public input ID. Enter's direct key path copies real KEYBOARD/frame/index metadata with **no HAS_ACTIVATION**. The option-list seam copies a genuine accepted snapshot only if Core already makes it available, retaining the actual child `activation.target`; it normally registers option semantics after reduction, so snapshots are absent there too. The fallback records only source proven by the actual event type plus its frame/index. No pointer coordinates, touch snapshot or accessibility activation evidence is fabricated from source alone. See [metadata presence/lifetime conventions](COMPONENT_EVENTS.md).
 
-Current Core excludes OPTION from accessibility ACTIVATE support. FOCUS is supported, but focus alone does not synchronize the retained list cursor. This slice preserves those limits and tests explicit focus/navigation rather than claiming successful accessibility option activation. Enabling that capability needs a separate Core review.
+Styled popup options support targeted accessibility focus and activation.
+Focus moves the option cursor and activation commits the enabled option.
+The Base query reducer does not publish option nodes.
+
+Dismissing suggestions with Escape leaves the committed value unchanged and
+emits no selection CHANGE. The Styled list can own Escape while the query
+keeps focus inside a dialog. See [Combobox inside a dialog](CHOICE.md#use-combobox-inside-a-dialog).
 
 Handler/user/payload are borrowed through synchronous submission. Pointer-free payload copies survive later frames and context destruction. Keep active item arrays, editor/scratch/popup/selection, callback users and render resources alive through their existing boundaries. Copied handler/options changes affect later calls. Schedule removal/teardown for after submission/frame completion: active context destruction, freeing active state and recursive same-frame submission remain unsupported. No runtime destruction guard, queue, scheduler or request binding is introduced.
 

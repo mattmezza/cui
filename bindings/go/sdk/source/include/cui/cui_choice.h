@@ -264,7 +264,10 @@ typedef struct {
 } cui_combobox_result;
 /* Caller supplies filtered scratch capacity for at least count items. Query is
  * an independently owned single-line editor; committed IDs survive filtering.
- * Search matches Unicode lowercase label substrings. */
+ * Search matches Unicode lowercase label substrings. The Styled suggestion
+ * list owns Escape while the query retains focus. Custom Base panels can
+ * declare the same scope with cui_begin_focus_scope_v1 and the query ID
+ * as escape_trigger. */
 cui_combobox_result cui_base_combobox(cui_context *, cui_id input, cui_str name, cui_edit *query,
                                       const cui_choice_item *, size_t count,
                                       cui_choice_item *filtered, size_t filtered_capacity,

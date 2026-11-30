@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_choice.h"
+#include "cui/cui_components.h"
+#include "cui/cui_surface.h"
 #include <assert.h>
 #include <string.h>
 static cui_context *ui;
@@ -127,7 +129,105 @@ static void test_localized_query(void) {
     items[1].label = disabled_label;
     items[2].label = enabled_label;
 }
+typedef enum {
+    COMBOBOX_STYLED_EVENTS,
+    COMBOBOX_STYLED_LEGACY,
+    COMBOBOX_STYLED_MULTI,
+    COMBOBOX_CUSTOM_BASE
+} combobox_path;
+
+static void modal_frame(cui_surface_state *dialog, combobox_path path, bool picks[3]) {
+    assert(cui_begin_frame(ui, 640, 480, .016f));
+    cui_theme theme = cui_theme_light();
+    cui_button(ui, 600, &theme, cui_string("Open dialog"), false);
+    cui_rect viewport = {0, 0, 640, 480};
+    if (cui_surface_begin(
+            ui, &theme, dialog, cui_string("Choose an option"), (cui_str){0},
+            (cui_surface_options){
+                .viewport = viewport, .width = 400, .height = 260, .hide_close = true})) {
+        const cui_str name = cui_string("Find");
+        cui_choice_popup_options opts = {.viewport = viewport};
+        cui_combobox_result result;
+        if (path == COMBOBOX_STYLED_MULTI) {
+            bool filtered_picks[3];
+            result = cui_combobox_multi(ui, 2, &theme, name, query, items, 3, scratch,
+                                        filtered_picks, 3, picks, &popup, opts);
+        } else if (path == COMBOBOX_STYLED_LEGACY) {
+            result = cui_combobox(ui, 2, &theme, name, query, items, 3, scratch, 3, &selected,
+                                  &popup, opts);
+        } else if (path == COMBOBOX_STYLED_EVENTS) {
+            result =
+                cui_combobox_events(ui, 2, &theme, name, query, items, 3, scratch, 3, &selected,
+                                    &popup, opts, (cui_selection_handler){changed, &calls})
+                    .legacy;
+        } else {
+            result =
+                cui_base_combobox_events(ui, 2, name, query, items, 3, scratch, 3, &selected,
+                                         &popup, false, (cui_selection_handler){changed, &calls})
+                    .legacy;
+            cui_begin_box(ui, 2, (cui_box){.width = 250, .height = 32});
+            cui_end_box(ui);
+            if (popup.overlay.open) {
+                assert(cui_begin_focus_scope_v1(ui, popup.overlay.id,
+                                                (cui_focus_scope_options_v1){.escape_trigger = 2}));
+                cui_end_focus_scope(ui);
+            }
+        }
+        assert(result.error == CUI_EDIT_OK && !result.changed);
+        cui_surface_end(ui);
+    }
+    cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+}
+
+static void test_modal_query_escape(void) {
+    for (combobox_path path = COMBOBOX_STYLED_EVENTS; path <= COMBOBOX_CUSTOM_BASE; path++) {
+        setup();
+        selected = 10;
+        bool picks[3] = {true, false, false};
+        cui_surface_state dialog;
+        cui_surface_init(&dialog, 601, CUI_SURFACE_DIALOG);
+        modal_frame(&dialog, path, picks);
+        cui_surface_open(ui, &dialog, 600);
+        modal_frame(&dialog, path, picks);
+        cui_focus(ui, 2);
+        input_text("Las");
+        modal_frame(&dialog, path, picks);
+        assert(dialog.overlay.open && popup.overlay.open && cui_focused(ui) == 2);
+        assert(popup.list.active == 30);
+
+        popup.overlay.dismiss_on_escape = false;
+        key(CUI_KEY_ESCAPE);
+        modal_frame(&dialog, path, picks);
+        assert(cui_event_target(ui, 0) == popup.overlay.id && !cui_event_consumed(ui, 0));
+        assert(dialog.overlay.open && popup.overlay.open);
+        popup.overlay.dismiss_on_escape = true;
+
+        assert(cui_queue_event(
+            ui,
+            (cui_event){.type = CUI_EVENT_KEY_DOWN, .key = CUI_KEY_ESCAPE, .ime_composing = true}));
+        modal_frame(&dialog, path, picks);
+        assert(cui_event_target(ui, 0) == 2);
+        assert(dialog.overlay.open && popup.overlay.open && cui_focused(ui) == 2);
+
+        key(CUI_KEY_ESCAPE);
+        key(CUI_KEY_ESCAPE);
+        modal_frame(&dialog, path, picks);
+        assert(cui_event_target(ui, 0) == popup.overlay.id &&
+               cui_event_target(ui, 1) == popup.overlay.id);
+        assert(dialog.overlay.open && !popup.overlay.open && cui_focused(ui) == 2);
+        assert(selected == 10 && calls == 0 && picks[0] && !picks[1] && !picks[2]);
+        assert(strcmp(text, "Las") == 0);
+        key(CUI_KEY_ESCAPE);
+        modal_frame(&dialog, path, picks);
+        assert(!dialog.overlay.open && cui_focused(ui) == 600);
+        assert(cui_surface_take_result(&dialog) == CUI_SURFACE_CANCELLED);
+        teardown();
+    }
+}
+
 int main(void) {
+    test_modal_query_escape();
     test_localized_query();
     for (unsigned styled = 0; styled < 2; styled++) {
         for (unsigned enter_first = 0; enter_first < 2; enter_first++) {

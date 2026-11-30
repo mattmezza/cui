@@ -672,7 +672,7 @@ Its typed events track opening, terminal commits and live HSLA batches.
 
 **Interaction:** cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. All five language bindings can handle both reasons after step with optional typed callbacks.
 
-**Usage:** Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query.
+**Usage:** Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query. Inside a modal, the Styled suggestion list closes on Escape before the parent and preserves the query.
 
 API: `cui_combobox`. [Public header](../include/cui/cui_choice.h); [guide](CHOICE.md).
 

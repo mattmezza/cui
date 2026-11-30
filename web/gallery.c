@@ -2410,7 +2410,7 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
 }
 
 enum { GALLERY_COMBOBOX_ITEM_COUNT = 5 };
-static bool multiple_mode, multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
+static bool multiple_mode, combo_in_dialog, multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
 static cui_color_picker_popup_state color_popup;
@@ -8632,6 +8632,24 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 37: {
+        const cui_rect viewport = {0, 0, width, height};
+        const float dialog_width = fminf(width - 24, 370);
+        if (combo_in_dialog) {
+            cui_id trigger = cui_id_from(ui, "combo-dialog-trigger");
+            if (cui_button(ui, trigger, &t, cui_string("Choose fruit in a dialog"), disabled))
+                cui_surface_open(ui, &dialog_surface, trigger);
+            if (!cui_surface_begin(
+                    ui, &t, &dialog_surface, cui_string("Fruit selection"), (cui_str){0},
+                    (cui_surface_options){
+                        .viewport = viewport, .width = dialog_width, .height = 250})) {
+                if (combo_popup.overlay.open) {
+                    cui_id focus = cui_focused(ui);
+                    cui_overlay_close(ui, &combo_popup.overlay);
+                    cui_focus(ui, focus);
+                }
+                break;
+            }
+        }
         const cui_choice_item items[GALLERY_COMBOBOX_ITEM_COUNT] = {
             {cui_id_from(ui, "combo-a"), cui_string("Apple"), false},
             {cui_id_from(ui, "combo-b"), cui_string("Apricot"), false},
@@ -8641,11 +8659,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         cui_choice_item filtered[GALLERY_COMBOBOX_ITEM_COUNT];
         cui_combobox_result result;
         cui_choice_popup_options options = {.disabled = disabled,
-                                            .viewport = {0, 0, width, height},
+                                            .viewport = viewport,
                                             .width = width > 360 ? 280 : width - 48,
                                             .size = (cui_list_size)control_size,
                                             .design_size = design_size,
                                             .dt = host_dt};
+        if (combo_in_dialog)
+            options.width = fminf(options.width, dialog_width - 2 * t.padding);
         if (multiple_mode) {
             bool filtered_selected[GALLERY_COMBOBOX_ITEM_COUNT];
             result = cui_combobox_multi(
@@ -8660,6 +8680,8 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         char text[64];
         snprintf(text, sizeof(text), "%zu matching options", result.matching_count);
         cui_label(ui, &t, cui_string(text));
+        if (combo_in_dialog)
+            cui_surface_end(ui);
         break;
     }
     case 38: {
@@ -10002,6 +10024,16 @@ void gallery_clipboard_result(int okay, const char *text, size_t length) {
 
 void gallery_density(int compact) {
     compact_density = compact != 0;
+}
+
+void gallery_combobox_dialog(int enabled) {
+    const bool next = enabled != 0;
+    if (combo_in_dialog == next)
+        return;
+    cui_overlay_close(ui, &combo_popup.overlay);
+    if (combo_in_dialog)
+        cui_surface_close(ui, &dialog_surface, CUI_SURFACE_CANCELLED);
+    combo_in_dialog = next;
 }
 
 void gallery_selection_mode(int multiple) {

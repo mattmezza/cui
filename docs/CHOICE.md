@@ -333,6 +333,22 @@ activation against the previous layout is discarded if scrolling moved the
 window earlier in that batch.
 
 
+### Use Combobox inside a dialog
+
+The Styled single- and multi-selection presenters let the list receive Escape
+while the query keeps focus. The first Escape closes suggestions and preserves
+the query and committed values. A later Escape can dismiss the parent Dialog
+or Sheet. Escape owned by text composition goes to the query editor. The
+gallery's **Inside a dialog** option demonstrates both modes with copyable C.
+
+When drawing a custom panel with `cui_base_combobox`, submit the query first
+and bracket the open list with
+`cui_begin_focus_scope_v1(ui, popup.overlay.id, (cui_focus_scope_options_v1){.escape_trigger = input})`
+and `cui_end_focus_scope(ui)`. Use distinct stable panel and query IDs and
+end the scope only if it began successfully. The reducer handles the routed
+Escape with the popup's existing dismissal setting. Keep composing inside
+the caller's enclosing surface scope.
+
 ## Multiple selection
 
 `cui_base_list_multi`, `cui_list_multi`, `cui_select_multi`,

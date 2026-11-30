@@ -1145,7 +1145,8 @@ static cui_combobox_result cui_choice_reduce_combobox(
                 continue;
             if (cui_event_target(ui, e) != input)
                 continue;
-            if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE)
+            if (events[e].type == CUI_EVENT_KEY_DOWN && events[e].key == CUI_KEY_ESCAPE &&
+                !events[e].ime_composing && !events[e].prefer_character_input)
                 dismiss = true;
             if ((events[e].type == CUI_EVENT_POINTER_DOWN &&
                  events[e].pointer_button == CUI_POINTER_PRIMARY) ||

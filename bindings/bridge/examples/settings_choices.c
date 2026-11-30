@@ -8,8 +8,12 @@
 typedef struct {
     cui_bridge_app *app;
     cui_bridge_node field, preview_button, preview_text, preview_input, preview_width, wide;
-    unsigned changes, previews, edits, width_changes;
+    cui_bridge_node sample_chooser, json_sample;
+    unsigned changes, previews, edits, width_changes, sample_changes;
 } preferences;
+
+static const char *const json_example = "{\"lineWrap\": true}";
+static const char *const markdown_example = "## Wrap long lines";
 
 static void check(cui_bridge_status status) {
     if (status != CUI_BRIDGE_OK) {
@@ -41,7 +45,9 @@ static cui_bridge_status after_step(void *user) {
     char event_text[4096];
     for (;;) {
         cui_bridge_status status = cui_bridge_poll_value_notification_v1(
-            p->app, sizeof notice, CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1,
+            p->app, sizeof notice,
+            CUI_BRIDGE_VALUE_SELECTION_V1 | CUI_BRIDGE_VALUE_INPUT_SUBMIT_V1 |
+                CUI_BRIDGE_VALUE_COMBOBOX_V1,
             &notice, event_text, sizeof event_text, &required);
         if (status == CUI_BRIDGE_EMPTY)
             return CUI_BRIDGE_OK;
@@ -75,6 +81,22 @@ static cui_bridge_status after_step(void *user) {
             status = resize_sample(p, wide ? 290.f : 220.f);
             if (status != CUI_BRIDGE_OK)
                 return status;
+            continue;
+        }
+        if (notice.node.slot == p->sample_chooser.slot &&
+            notice.node.generation == p->sample_chooser.generation &&
+            notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX &&
+            notice.payload.combobox.reason == CUI_BRIDGE_COMBOBOX_SELECTION_V1) {
+            cui_bridge_node selected = notice.payload.combobox.selected;
+            const bool json = selected.slot == p->json_sample.slot &&
+                              selected.generation == p->json_sample.generation;
+            const char *sample = json ? json_example : markdown_example;
+            status = cui_bridge_set_text(p->app, p->preview_input, sample);
+            if (status == CUI_BRIDGE_OK)
+                status = cui_bridge_set_text(p->app, p->preview_text, sample);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            p->sample_changes++;
             continue;
         }
         if (notice.node.slot != p->field.slot || notice.node.generation != p->field.generation ||
@@ -178,6 +200,14 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_selected(p.app, p.preview_width, narrow));
     check(resize_sample(&p, 220));
 
+    p.sample_chooser = add(p.app, wrap_description, CUI_BRIDGE_COMBOBOX, "Find a sample");
+    check(cui_bridge_set_detail_text(p.app, p.sample_chooser, "Find a sample"));
+    check(cui_bridge_set_visual_size(p.app, p.sample_chooser, 220, 0));
+    cui_bridge_node markdown = add(p.app, p.sample_chooser, CUI_BRIDGE_ITEM, "Markdown");
+    p.json_sample = add(p.app, p.sample_chooser, CUI_BRIDGE_ITEM, "JSON");
+    check(cui_bridge_set_text(p.app, markdown, "Markdown"));
+    check(cui_bridge_set_text(p.app, p.json_sample, "JSON"));
+
     if (font) {
         check(cui_bridge_run(p.app, after_step, &p));
     } else {
@@ -219,8 +249,47 @@ int main(int argc, char **argv) {
         if (p.previews != 1 || wrapped || p.changes != 2 || selected.slot != two.slot ||
             selected.generation != two.generation || p.edits != 1 || p.width_changes != 1 ||
             width.slot != p.wide.slot || width.generation != p.wide.generation ||
-            preview.width != 290 || strcmp(line, "Show this sample in the preview."))
+            preview.width != 290 || strcmp(line, "Show this sample in the preview.")) {
+            fputs("The editable preview did not apply its text and width independently.\n", stderr);
             status = CUI_BRIDGE_CORE_ERROR;
+        }
+        if (status == CUI_BRIDGE_OK) {
+            check(cui_bridge_node_bounds(p.app, p.sample_chooser, &preview));
+            click(&p, preview);
+            check(cui_bridge_queue_text(p.app, "json"));
+            check(cui_bridge_step(p.app, .016f));
+            check(after_step(&p));
+            check(cui_bridge_get_text(p.app, p.sample_chooser, line, sizeof line, &required));
+            if (strcmp(line, "json")) {
+                fputs("The sample chooser did not apply the query.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_DOWN, CUI_BRIDGE_KEY_ENTER, 0, 0));
+            check(cui_bridge_queue_key(p.app, CUI_BRIDGE_KEY_UP, CUI_BRIDGE_KEY_ENTER, 0, 0));
+            check(cui_bridge_step(p.app, .016f));
+            check(after_step(&p));
+            check(cui_bridge_get_text(p.app, p.preview_text, line, sizeof line, &required));
+            if (p.sample_changes != 1 || strcmp(line, json_example)) {
+                fprintf(stderr,
+                        "Sample selection did not update the preview (%u changes, \"%s\").\n",
+                        p.sample_changes, line);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+            check(cui_bridge_get_text(p.app, p.preview_input, line, sizeof line, &required));
+            if (strcmp(line, json_example)) {
+                fputs("Sample selection did not load the editor.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+            check(cui_bridge_settings_reset_page(p.app, settings, page));
+            check(after_step(&p));
+            check(cui_bridge_get_selected(p.app, p.sample_chooser, &selected));
+            check(cui_bridge_get_text(p.app, p.sample_chooser, line, sizeof line, &required));
+            if (selected.slot != p.json_sample.slot ||
+                selected.generation != p.json_sample.generation || strcmp(line, "json")) {
+                fputs("Reset changed the sample selection or query.\n", stderr);
+                status = CUI_BRIDGE_CORE_ERROR;
+            }
+        }
     }
     cui_bridge_destroy(p.app);
     return status == CUI_BRIDGE_OK ? EXIT_SUCCESS : EXIT_FAILURE;

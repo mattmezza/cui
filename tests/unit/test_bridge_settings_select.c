@@ -374,8 +374,8 @@ static void live_settings_description(void) {
     assert(cui_bridge_set_text(app, theme, "Dark preview") == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, preview, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
     assert(cui_bridge_set_design_size(app, details, CUI_BRIDGE_SIZE_SM) == CUI_BRIDGE_OK);
-    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_COMBOBOX, "Invalid popup", &invalid) ==
-           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, row, CUI_BRIDGE_DROPDOWN_BUTTON, "Invalid popup",
+                                  &invalid) == CUI_BRIDGE_INVALID_STATE);
     step(app);
     step(app);
     cui_id help_id = bridge_node(app, help)->id;
@@ -452,6 +452,169 @@ static void description_text_notice(cui_bridge_app *app, cui_bridge_node input, 
                &notice, text, sizeof text, &needed) == CUI_BRIDGE_OK);
     assert(same(notice.node, input) && notice.kind == kind && notice.frame_sequence &&
            needed == strlen(value) + 1 && !strcmp(text, value));
+}
+
+static uint64_t combobox_notice(cui_bridge_app *app, cui_bridge_node control, uint32_t reason,
+                                cui_bridge_node selected, const char *query) {
+    cui_bridge_notification_v1 notice;
+    char text[64];
+    uint32_t needed;
+    assert(cui_bridge_poll_value_notification_v1(app, sizeof notice, CUI_BRIDGE_VALUE_COMBOBOX_V1,
+                                                 &notice, text, sizeof text,
+                                                 &needed) == CUI_BRIDGE_OK);
+    assert(same(notice.node, control) && notice.kind == CUI_BRIDGE_NOTIFY_CHANGE &&
+           notice.legacy.type == CUI_BRIDGE_EVENT_CHANGE &&
+           notice.node_kind == CUI_BRIDGE_COMBOBOX &&
+           notice.payload_kind == CUI_BRIDGE_PAYLOAD_COMBOBOX && notice.frame_sequence);
+    assert(notice.payload.combobox.reason == reason &&
+           same(notice.payload.combobox.selected, selected) &&
+           same(notice.legacy.selected, selected));
+    assert(needed == strlen(query) + 1 && !strcmp(text, query));
+    return notice.frame_sequence;
+}
+
+static void searchable_settings_description(void) {
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .width = 800,
+                                       .height = 520};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Preferences");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Editor");
+    cui_bridge_node group = add(app, page, CUI_BRIDGE_ITEM, "Appearance");
+    cui_bridge_node field = add(app, group, CUI_BRIDGE_SWITCH, "Preview fonts");
+    assert(cui_bridge_set_detail_text(app, field, "Choose a sample font") == CUI_BRIDGE_OK);
+    cui_bridge_node middle = {0};
+    for (unsigned i = 0; i < 14; ++i) {
+        char name[20];
+        snprintf(name, sizeof name, "Group %u", i);
+        cui_bridge_node section = add(app, page, CUI_BRIDGE_ITEM, name);
+        snprintf(name, sizeof name, "Field %u", i);
+        (void)add(app, section, CUI_BRIDGE_CHECKBOX, name);
+        if (i == 4)
+            middle = section;
+    }
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 6) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 768, 350) == CUI_BRIDGE_OK);
+    step(app);
+    cui_bridge_node combo;
+    assert(cui_bridge_settings_live_description_create_v1(app, field, CUI_BRIDGE_COMBOBOX,
+                                                          "Find a font", &combo) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_detail_text(app, combo, "Find a preview font") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, combo, 205, 32) == CUI_BRIDGE_OK);
+    cui_bridge_node cafe = add(app, combo, CUI_BRIDGE_ITEM, "Café Sans");
+    cui_bridge_node peche = add(app, combo, CUI_BRIDGE_ITEM, "Pêche Mono");
+    assert(cui_bridge_set_text(app, cafe, "Café Sans") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, peche, "Pêche Mono") == CUI_BRIDGE_OK);
+    cui_bridge_node invalid = root;
+    assert(cui_bridge_node_create(app, combo, CUI_BRIDGE_BUTTON, "Bad child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_node_create(app, cafe, CUI_BRIDGE_LABEL, "Bad child", &invalid) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(same(invalid, root));
+    assert(cui_bridge_set_selected(app, combo, cafe) == CUI_BRIDGE_OK);
+    set_choice_shadow(app, combo, CUI_BRIDGE_SHADOW_ROOT, 0x273144ff);
+    set_choice_shadow(app, combo, CUI_BRIDGE_SHADOW_POPUP, 0x483144ff);
+
+    for (unsigned i = 0; i < 4; ++i)
+        step(app);
+    cui_bridge_node_record *record = bridge_node(app, combo);
+    const cui_id id = record->id, popup = record->choice_popup.overlay.id;
+    const cui_id cafe_id = bridge_node(app, cafe)->id, peche_id = bridge_node(app, peche)->id;
+    assert(description_semantic(app, id)->role == CUI_ROLE_TEXTBOX);
+    assert(bounds(app, combo).width == 205);
+    click(app, bounds(app, combo));
+    assert(cui_bridge_queue_text(app, "ÊCHE") == CUI_BRIDGE_OK);
+    step(app);
+    combobox_notice(app, combo, CUI_BRIDGE_COMBOBOX_QUERY_V1, cafe, "ÊCHE");
+    assert(description_semantic(app, popup)->role == CUI_ROLE_LISTBOX);
+    assert(!description_semantic(app, cafe_id) && description_semantic(app, peche_id));
+    click(app, bounds(app, peche));
+    combobox_notice(app, combo, CUI_BRIDGE_COMBOBOX_SELECTION_V1, peche, "ÊCHE");
+    assert(!description_semantic(app, popup) && cui_focused(app->ui) == id);
+    expect_current(app, combo, peche);
+    empty(app);
+
+    assert(cui_bridge_set_text(app, combo, "") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    assert(description_semantic(app, popup));
+    assert(cui_bridge_queue_text(app, "Caf") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    const uint64_t query_frame =
+        combobox_notice(app, combo, CUI_BRIDGE_COMBOBOX_QUERY_V1, peche, "Caf");
+    const uint64_t choice_frame =
+        combobox_notice(app, combo, CUI_BRIDGE_COMBOBOX_SELECTION_V1, cafe, "Caf");
+    assert(query_frame == choice_frame);
+    expect_current(app, combo, cafe);
+    empty(app);
+
+    key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    assert(description_semantic(app, popup));
+    key(app, CUI_BRIDGE_KEY_ESCAPE);
+    assert(!description_semantic(app, popup) && cui_focused(app->ui) == id);
+    empty(app);
+
+    assert(cui_bridge_set_text(app, combo, "e") == CUI_BRIDGE_OK);
+    key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    assert(description_semantic(app, popup) && description_semantic(app, peche_id));
+    cui_text_input_state input;
+    assert(cui_get_text_input_config(app->ui, &input) && input.owner == id);
+    const uint64_t generation = input.generation;
+    assert(cui_queue_text_input_event_v1(
+        app->ui, generation,
+        (cui_event){.type = CUI_EVENT_COMPOSITION_START, .composition_target = id}));
+    step(app);
+    assert(record->choice_popup.query_behavior.composition &&
+           record->choice_popup.query_behavior.composition->active);
+    const cui_event stale = {.type = CUI_EVENT_COMPOSITION_COMMIT,
+                             .composition_target = id,
+                             .text_data = "obsolete",
+                             .text_length = 8};
+    assert(cui_queue_text_input_event_v1(app->ui, generation, stale));
+    assert(cui_queue_accessibility_action(app->ui, peche_id, CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, middle) == CUI_BRIDGE_OK);
+    step(app);
+    assert(!record->choice_popup.overlay.open && !description_semantic(app, popup));
+    assert(!description_semantic(app, id) && bounds(app, combo).height > 0);
+    assert(!cui_get_text_input_config(app->ui, &input));
+    assert(!cui_queue_text_input_event_v1(app->ui, generation, stale));
+    expect_current(app, combo, cafe);
+    char text[32];
+    uint32_t needed;
+    assert(cui_bridge_get_text(app, combo, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
+           !strcmp(text, "e"));
+    empty(app);
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, group) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    assert(description_semantic(app, id) && !description_semantic(app, popup));
+    assert(cui_queue_accessibility_action(app->ui, id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_get_text_input_config(app->ui, &input) && input.owner == id &&
+           input.generation != generation);
+    key(app, CUI_BRIDGE_KEY_DOWN_ARROW);
+    assert(description_semantic(app, peche_id));
+    assert(cui_queue_accessibility_action(app->ui, peche_id, CUI_ACCESSIBILITY_ACTIVATE));
+    step(app);
+    combobox_notice(app, combo, CUI_BRIDGE_COMBOBOX_SELECTION_V1, peche, "e");
+    assert(cui_bridge_set_disabled(app, field, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(description_semantic(app, id)->disabled && !cui_get_text_input_config(app->ui, &input));
+    click(app, bounds(app, combo));
+    assert(!record->choice_popup.overlay.open);
+    expect_current(app, combo, peche);
+    empty(app);
+    assert(cui_bridge_settings_set_query(app, settings, "unmatched") == CUI_BRIDGE_OK);
+    step(app);
+    assert(!description_semantic(app, id) && !description_semantic(app, popup));
+    expect_current(app, combo, peche);
+    assert(cui_bridge_get_text(app, combo, text, sizeof text, &needed) == CUI_BRIDGE_OK &&
+           !strcmp(text, "e"));
+    empty(app);
+    cui_bridge_destroy(app);
 }
 
 static void advanced_settings_description(void) {
@@ -910,5 +1073,6 @@ int main(void) {
     rich_settings_description();
     live_settings_description();
     advanced_settings_description();
+    searchable_settings_description();
     virtual_settings();
 }

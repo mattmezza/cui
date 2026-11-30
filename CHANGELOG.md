@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Settings descriptions can mount a Combobox with independent
+  query and selection events. The preferences example searches and loads
+  named samples into the editor.
+
 - Retained C Settings descriptions can mount a single-line Input and Select
   with their ordinary events. The preferences example submits editable
   preview text and resizes the sample field from a popup choice.

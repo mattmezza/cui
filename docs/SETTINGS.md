@@ -225,8 +225,8 @@ description path.
 
 Create a live description when a field needs its own help or preview controls.
 Use a Button directly or compose a Row or Column with visual nodes, Buttons,
-Checkboxes, Switches, Toggles, Inputs and Selects. Both factories use the same
-description slot.
+Checkboxes, Switches, Toggles, Inputs, Selects and Comboboxes. Both factories
+use the same description slot.
 
 ```c
 /* wrap_field is a Checkbox already added to a Settings group. */
@@ -286,8 +286,34 @@ away, its old text-input session is retired. The popup closes when its Settings
 pane moves or its anchor leaves the semantic snapshot. Reopen it from the
 trigger once the pane stops moving.
 
-The live description currently supports single-line Input and Select. Other
-editor or popup kinds need their own composition support. [Runnable preferences example](../bindings/bridge/examples/settings_choices.c)
+[Runnable preferences example](../bindings/bridge/examples/settings_choices.c)
+
+### Search for a sample
+
+Use a Combobox to choose among named samples. Give it leaf Item options, a
+placeholder and, optionally, an explicit query field size.
+
+```c
+cui_bridge_node chooser, json;
+check(cui_bridge_node_create(app, description, CUI_BRIDGE_COMBOBOX, "Find a sample", &chooser));
+check(cui_bridge_set_detail_text(app, chooser, "Find a sample"));
+check(cui_bridge_set_visual_size(app, chooser, 220, 0));
+check(cui_bridge_node_create(app, chooser, CUI_BRIDGE_ITEM, "JSON", &json));
+check(cui_bridge_set_text(app, json, "JSON"));
+```
+
+Poll with `CUI_BRIDGE_VALUE_COMBOBOX_V1`. Use
+`CUI_BRIDGE_COMBOBOX_QUERY_V1` to observe edits and
+`CUI_BRIDGE_COMBOBOX_SELECTION_V1` to apply the chosen sample. Both records
+copy the query, and each carries the selected Item at enqueue. The example
+loads the selection into the editable preview. Search and reset keep the
+Combobox's own query and selection. Scrolling the Settings pane suspends the
+query editor for that frame. If the pane reflows with the suggestions open,
+they close and the query editor's old session ends. Focus the field again once
+the pane settles to continue editing.
+
+Use the same separate trigger and popup shadow targets as an ordinary
+Combobox. [Typed events](BRIDGE_VALUE_NOTIFICATIONS.md#combobox-change-reasons) · [Choice shadows](BRIDGE_PART_SHADOWS.md#choice-controls-and-their-popup-panels) · [Runnable example](../bindings/bridge/examples/settings_choices.c)
 
 ## Checked Menu dropdown composition
 
@@ -359,5 +385,5 @@ the selected page. Application and core capacities still bound large pages. Sibl
 grow widths and ordinary group jumps depend on measured geometry and can require
 another frame. Filtering resets page scrolling. Callbacks and explicit strings
 provide custom style, labels and icons. Live retained descriptions support action
-and Boolean controls, plus single-line Input and Select. Other popup and editing
-kinds remain open. Named and path icons use the theme provider.
+and Boolean controls, plus single-line Input, Select and Combobox. Other popup
+and editing kinds remain open. Named and path icons use the theme provider.

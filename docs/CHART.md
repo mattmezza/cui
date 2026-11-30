@@ -16,6 +16,49 @@ The 38 named GPUI Kit theme presets now carry their eight pinned Chart colors: f
 
 This remains partial against the pinned GPUI Kit source. The method audit below lists the remaining gaps in labels, fills, axes, Sankey options, and hover effects. Outside value-axis gutters can be measured before rasterization with the helper above. `cui_plot` remains available for independent scales, ticks, pan/zoom, and clipping.
 
+## Build a retained chart with copied data
+
+The [C dashboard example](../bindings/bridge/examples/chart_workspace.c) puts a
+weekly sales Area chart with a target series above a delivery Sankey. Create a
+`CUI_BRIDGE_CHART` node and call `cui_bridge_chart_set_model_v1` on the owner
+thread between steps. Set `struct_size` to `sizeof model`, set
+`schema_version` to 1, and choose a `CUI_BRIDGE_CHART_*_V1` kind.
+
+- Line, Area and Radar accept a primary dataset and up to seven additional
+  series. Each series supplies one value per primary datum.
+- Bar and Pie use a single dataset. Candlestick reads the open, high, low
+  and close fields. Sankey uses the datum array as its nodes and accepts up
+  to 256 acyclic links with zero-based source and target indices.
+- Retained charts accept up to 64 datums. Labels and names can use up to
+  128 bytes of UTF-8 each. Optional colors use `0xRRGGBBAA` with zero alpha
+  selecting the theme default. The primary name labels the chart and its
+  primary tooltip row where applicable. The node key supplies a fallback.
+
+The setter copies arrays and strings, so stack-local data is valid. An
+invalid replacement leaves the previous chart and hover intact. A successful
+replacement resets hover and queues no component event. A model with zero
+datums, series and links clears the chart. The stock current-frame pointer
+tooltip uses the copied data. Use direct C for custom tooltip builders,
+raster controls and hit-test readback. The retained bitmap is capped at
+512×512 pixels.
+
+`cui_bridge_chart_get_datum` still reads the scalar label and value.
+`cui_bridge_chart_set_kind` selects one of the four legacy kinds and keeps
+those scalar values while dropping additional series, links and presentation
+options. `cui_bridge_chart_set_data` also returns to the scalar route on these
+four kinds. Existing Python, JavaScript, TypeScript, Go and Rust builders
+continue to use that route.
+
+```sh
+cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON
+cmake --build build --target bridge_chart_workspace_example
+python scripts/test_local.py --build-dir build -- -R '^bridge_chart_workspace_example$'
+```
+
+With the SDL host configured, pass `--native /path/to/font.ttf` to
+`./build/bridge_chart_workspace_example` to open the dashboard.
+The [native starter guide](NATIVE_APP_STARTER.md) lists host dependencies.
+
 ## Frozen source method audit
 
 This maps the public builders in the pinned GPUI Kit seven-chart sources to this C adapter. A C datum array replaces source `new`, `x`, `y`, `value`, and OHLC accessor closures. `cui_id` replaces `id`. Every family uses `noninteractive`, `cui_chart_render_animated`/`appear_key`/`disable_appear`, and `tooltip_content` for custom content; `tooltip_format` formats numeric rows. `tooltip_title`, `tooltip_label`, `tooltip_value`, and `tooltip_value_color` customize default hover content independently; `tooltip_content` takes precedence when set. Default tooltip content appears in a measured, at-least-150px portal beside the pointer, flipping horizontally and vertically at the plot midpoint; the portal can extend beyond the chart clip like the source's deferred tooltip. Custom `tooltip_content` can pair with `tooltip_measure` to size the portal from intrinsic content dimensions plus 8px padding on each side, with the source 150px default minimum width. Measurements must be finite and between 0 and 16368 per dimension; invalid or larger results, or no measure callback, use the legacy 150×64 size. The portal uses the source 120ms cubic-bezier enter/exit opacity, retaining the last datum as it fades out, and reduced motion snaps its opacity. Line/Area hover draws a point-aligned crosshair from the chart top to the x-axis gutter (or full height when the axis is hidden), plus per-series halo dots using the same pure point geometry as the raster. Their pointer positions follow a 120ms critically damped spring and their mark opacity enters/exits over the source fast tier; reduced motion snaps immediately. Bar draws an 8%-foreground translucent band across the source value extent (starting at the top for bottom bars or below the axis gutter for top bars) and fades other bars by up to 45% according to distance from its springing center; Pie springs the hovered slice's outer radius outward by 6px and fades other slices by up to 35%; Sankey fades unrelated links by up to 70%, retaining the last node during exit fade. Reduced motion snaps all three to their targets. All hover marks share the source tooltip's cubic fade; custom content must supply its natural size through `tooltip_measure` for a content-sized portal.

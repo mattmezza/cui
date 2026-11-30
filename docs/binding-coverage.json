@@ -1209,7 +1209,7 @@
         "rust": "tested_subset"
       },
       "omissions": [
-        "The five builders use the legacy chart layout. Source point layout and optional Line markers are available through the direct C options."
+        "The five builders use the single-series Line, Area, Bar and Pie route. Retained C separately supports an owned model for all seven chart variants, optional additional series, OHLC and Sankey links. Source point layout and optional Line markers are available through the direct C options."
       ]
     },
     {

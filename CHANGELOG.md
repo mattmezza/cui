@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Chart can copy models for all seven chart variants, including
+  additional series for Line, Area and Radar, Candlestick prices, and Sankey
+  links. The C dashboard example combines sales trends with a delivery flow.
+
 - Retained Sidebar headers and footers can contain Menus. The C workspace
   example pins account settings and demo sign-in actions in both rail modes.
 

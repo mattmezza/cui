@@ -159,11 +159,23 @@ struct bridge_text_view_owned {
     cui_text_view_block *blocks;
     cui_text_view_glyph *glyphs;
 };
+enum { BRIDGE_CHART_LABEL_BYTES = 128 };
+typedef struct {
+    cui_chart_series views[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1];
+    double values[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][CUI_BRIDGE_CHART_MAX_DATA_V1];
+    char names[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][BRIDGE_CHART_LABEL_BYTES + 1];
+} bridge_chart_series_owned;
 struct bridge_chart_owned {
     cui_chart_state state;
-    cui_chart_datum data[64];
-    char *labels[64];
-    uint32_t count, kind;
+    cui_chart_datum data[CUI_BRIDGE_CHART_MAX_DATA_V1];
+    char *labels[CUI_BRIDGE_CHART_MAX_DATA_V1];
+    char primary_name[BRIDGE_CHART_LABEL_BYTES + 1];
+    cui_color primary_color;
+    bridge_chart_series_owned *series;
+    cui_chart_link *links;
+    uint32_t count, series_count, link_count;
+    cui_chart_kind kind;
+    bool model_v1;
     unsigned width, height;
 };
 enum { BRIDGE_SIDEBAR_SIBLING_LIMIT = 64, BRIDGE_SIDEBAR_DEPTH_LIMIT = 32 };
@@ -418,11 +430,23 @@ static void bridge_data_table_free(cui_bridge_app *app, bridge_data_table_owned 
     free(table->strings);
     free(table);
 }
+static void bridge_chart_clear_rich(bridge_chart_owned *chart) {
+    free(chart->series);
+    free(chart->links);
+    chart->series = NULL;
+    chart->links = NULL;
+    chart->series_count = chart->link_count = 0;
+    chart->primary_name[0] = '\0';
+    chart->primary_color = (cui_color){0};
+    chart->model_v1 = false;
+}
+
 static void bridge_chart_free(bridge_chart_owned *chart) {
     if (!chart)
         return;
     for (size_t i = 0; i < chart->count; i++)
         free(chart->labels[i]);
+    bridge_chart_clear_rich(chart);
     free(chart->state.pixels);
     free(chart);
 }
@@ -4094,6 +4118,53 @@ cui_bridge_status cui_bridge_set_text(cui_bridge_app *app, cui_bridge_node handl
         cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+static bool bridge_chart_number(double value) {
+    return isfinite(value) && value >= -1000000000 && value <= 1000000000;
+}
+
+static cui_bridge_status bridge_chart_copy_datum(bridge_chart_owned *chart, uint32_t index,
+                                                 const char *label, cui_chart_datum datum) {
+    size_t length;
+    cui_bridge_status status = bridge_utf8_limit(label, BRIDGE_CHART_LABEL_BYTES, &length);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!bridge_chart_number(datum.value) ||
+        ((chart->kind == CUI_CHART_PIE || chart->kind == CUI_CHART_SANKEY) && datum.value < 0))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (chart->kind == CUI_CHART_CANDLESTICK &&
+        (!bridge_chart_number(datum.low) || !bridge_chart_number(datum.high) ||
+         !bridge_chart_number(datum.open) || !bridge_chart_number(datum.close) ||
+         datum.low > datum.high || datum.open < datum.low || datum.open > datum.high ||
+         datum.close < datum.low || datum.close > datum.high))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    char *copy = malloc(length + 1);
+    if (!copy)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    memcpy(copy, label, length + 1);
+    chart->labels[index] = copy;
+    datum.label = (cui_str){copy, length};
+    chart->data[index] = datum;
+    return CUI_BRIDGE_OK;
+}
+
+static void bridge_chart_publish(cui_bridge_app *app, cui_bridge_node_record *node,
+                                 bridge_chart_owned *next) {
+    bridge_chart_owned *previous = node->chart;
+    if (previous) {
+        next->state.revision = previous->state.revision;
+        if (next->count) {
+            next->state.pixels = previous->state.pixels;
+            next->state.byte_capacity = previous->state.byte_capacity;
+            next->width = previous->width;
+            next->height = previous->height;
+            previous->state.pixels = NULL;
+        }
+        bridge_chart_free(previous);
+    }
+    node->chart = next;
+    cui_invalidate(app->ui);
+}
+
 cui_bridge_status cui_bridge_chart_set_data(cui_bridge_app *app, cui_bridge_node handle,
                                             const cui_bridge_chart_datum *data, uint32_t count) {
     cui_bridge_node_record *node;
@@ -4102,33 +4173,25 @@ cui_bridge_status cui_bridge_chart_set_data(cui_bridge_app *app, cui_bridge_node
         return status;
     if (node->kind != CUI_BRIDGE_CHART)
         return CUI_BRIDGE_INVALID_STATE;
-    if (count > 64 || (count && !data))
+    if (count > CUI_BRIDGE_CHART_MAX_DATA_V1 || (count && !data))
         return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (node->chart && node->chart->kind > CUI_CHART_PIE)
+        return CUI_BRIDGE_INVALID_STATE;
     bridge_chart_owned *next = calloc(1, sizeof *next);
     if (!next)
         return CUI_BRIDGE_OUT_OF_MEMORY;
-    next->kind = node->chart ? node->chart->kind : 0;
+    next->kind = node->chart ? node->chart->kind : CUI_CHART_LINE;
     next->count = count;
     next->state.hovered = SIZE_MAX;
     for (uint32_t i = 0; i < count; i++) {
-        size_t length = 0;
-        if (!bridge_utf8(data[i].label_utf8, &length) || !isfinite(data[i].value) ||
-            (next->kind == CUI_CHART_PIE && data[i].value < 0) || length > 128 ||
-            data[i].value < -1000000000 || data[i].value > 1000000000) {
+        status = bridge_chart_copy_datum(next, i, data[i].label_utf8,
+                                         (cui_chart_datum){.value = data[i].value});
+        if (status != CUI_BRIDGE_OK) {
             bridge_chart_free(next);
-            return CUI_BRIDGE_INVALID_ARGUMENT;
+            return status == CUI_BRIDGE_OUT_OF_MEMORY ? status : CUI_BRIDGE_INVALID_ARGUMENT;
         }
-        next->labels[i] = malloc(length + 1);
-        if (!next->labels[i]) {
-            bridge_chart_free(next);
-            return CUI_BRIDGE_OUT_OF_MEMORY;
-        }
-        memcpy(next->labels[i], data[i].label_utf8, length + 1);
-        next->data[i] =
-            (cui_chart_datum){.label = cui_string(next->labels[i]), .value = data[i].value};
     }
-    bridge_chart_free(node->chart);
-    node->chart = next;
+    bridge_chart_publish(app, node, next);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_chart_set_kind(cui_bridge_app *app, cui_bridge_node handle,
@@ -4151,8 +4214,19 @@ cui_bridge_status cui_bridge_chart_set_kind(cui_bridge_app *app, cui_bridge_node
             return CUI_BRIDGE_OUT_OF_MEMORY;
         node->chart->state.hovered = SIZE_MAX;
     }
-    node->chart->kind = kind;
-    node->chart->state.revision++;
+    bridge_chart_owned *chart = node->chart;
+    if (chart->model_v1) {
+        bridge_chart_clear_rich(chart);
+        chart->state = (cui_chart_state){.pixels = chart->state.pixels,
+                                         .byte_capacity = chart->state.byte_capacity,
+                                         .revision = chart->state.revision,
+                                         .hovered = SIZE_MAX};
+        for (uint32_t i = 0; i < chart->count; i++)
+            chart->data[i].color = (cui_color){0};
+    }
+    chart->kind = (cui_chart_kind)kind;
+    chart->state.revision++;
+    cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
 cui_bridge_status cui_bridge_chart_get_datum(cui_bridge_app *app, cui_bridge_node handle,
@@ -4175,6 +4249,140 @@ cui_bridge_status cui_bridge_chart_get_datum(cui_bridge_app *app, cui_bridge_nod
         return CUI_BRIDGE_CAPACITY;
     memcpy(label, text, need);
     *value = node->chart->data[index].value;
+    return CUI_BRIDGE_OK;
+}
+
+_Static_assert((int)CUI_BRIDGE_CHART_LINE_V1 == (int)CUI_CHART_LINE &&
+                   (int)CUI_BRIDGE_CHART_AREA_V1 == (int)CUI_CHART_AREA &&
+                   (int)CUI_BRIDGE_CHART_BAR_V1 == (int)CUI_CHART_BAR &&
+                   (int)CUI_BRIDGE_CHART_PIE_V1 == (int)CUI_CHART_PIE &&
+                   (int)CUI_BRIDGE_CHART_RADAR_V1 == (int)CUI_CHART_RADAR &&
+                   (int)CUI_BRIDGE_CHART_CANDLESTICK_V1 == (int)CUI_CHART_CANDLESTICK &&
+                   (int)CUI_BRIDGE_CHART_SANKEY_V1 == (int)CUI_CHART_SANKEY,
+               "Chart model kind mapping");
+
+static cui_bridge_status bridge_chart_copy_series(bridge_chart_owned *chart,
+                                                  const cui_bridge_chart_model_v1 *model) {
+    if (!model->extra_series_count)
+        return CUI_BRIDGE_OK;
+    bridge_chart_series_owned *owned = calloc(1, sizeof *owned);
+    if (!owned)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    chart->series = owned;
+    chart->series_count = model->extra_series_count;
+    for (uint32_t i = 0; i < chart->series_count; i++) {
+        const cui_bridge_chart_series_v1 *source = &model->extra_series[i];
+        if (!source->values || source->count != chart->count)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        const char *name = source->name_utf8 ? source->name_utf8 : "";
+        size_t length;
+        cui_bridge_status status = bridge_utf8_limit(name, BRIDGE_CHART_LABEL_BYTES, &length);
+        if (status != CUI_BRIDGE_OK)
+            return status;
+        memcpy(owned->names[i], name, length + 1);
+        for (uint32_t j = 0; j < chart->count; j++) {
+            if (!bridge_chart_number(source->values[j]))
+                return CUI_BRIDGE_INVALID_ARGUMENT;
+            owned->values[i][j] = source->values[j];
+        }
+        owned->views[i] = (cui_chart_series){.values = owned->values[i],
+                                             .count = chart->count,
+                                             .name = {owned->names[i], length},
+                                             .color = bridge_rgba_color(source->color_rgba),
+                                             .fill = bridge_rgba_color(source->fill_rgba)};
+    }
+    return CUI_BRIDGE_OK;
+}
+
+static cui_bridge_status bridge_chart_copy_links(bridge_chart_owned *chart,
+                                                 const cui_bridge_chart_model_v1 *model) {
+    if (!model->link_count)
+        return CUI_BRIDGE_OK;
+    chart->links = calloc(model->link_count, sizeof *chart->links);
+    if (!chart->links)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    chart->link_count = model->link_count;
+    for (uint32_t i = 0; i < chart->link_count; i++) {
+        const cui_bridge_chart_link_v1 *source = &model->links[i];
+        if (!bridge_chart_number(source->value))
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        chart->links[i] = (cui_chart_link){.source = source->source,
+                                           .target = source->target,
+                                           .value = source->value,
+                                           .color = bridge_rgba_color(source->color_rgba)};
+    }
+    /* Use the same graph validator/solver as rendering to reject cycles and
+     * invalid endpoints before the owner's previous data can be replaced. */
+    const cui_chart_options checked = {.kind = CUI_CHART_SANKEY,
+                                       .data = chart->data,
+                                       .count = chart->count,
+                                       .links = chart->links,
+                                       .link_count = chart->link_count,
+                                       .width = 512,
+                                       .height = 512};
+    cui_chart_sankey_node geometry[CUI_BRIDGE_CHART_MAX_DATA_V1];
+    return cui_chart_sankey_layout(&checked, geometry, CUI_BRIDGE_CHART_MAX_DATA_V1) == CUI_PLOT_OK
+               ? CUI_BRIDGE_OK
+               : CUI_BRIDGE_INVALID_ARGUMENT;
+}
+
+cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                const cui_bridge_chart_model_v1 *model) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_valid_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (node->kind != CUI_BRIDGE_CHART)
+        return CUI_BRIDGE_INVALID_STATE;
+    if (!model || model->struct_size != sizeof *model || model->schema_version != 1 ||
+        model->kind > CUI_BRIDGE_CHART_SANKEY_V1)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (model->datum_count > CUI_BRIDGE_CHART_MAX_DATA_V1 ||
+        model->extra_series_count > CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1 ||
+        model->link_count > CUI_BRIDGE_CHART_MAX_LINKS_V1)
+        return CUI_BRIDGE_CAPACITY;
+    if ((model->datum_count && !model->data) ||
+        (model->extra_series_count &&
+         (!model->extra_series || !model->datum_count ||
+          (model->kind != CUI_BRIDGE_CHART_LINE_V1 && model->kind != CUI_BRIDGE_CHART_AREA_V1 &&
+           model->kind != CUI_BRIDGE_CHART_RADAR_V1))) ||
+        (model->link_count &&
+         (!model->links || !model->datum_count || model->kind != CUI_BRIDGE_CHART_SANKEY_V1)))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const char *primary = model->primary_name_utf8 ? model->primary_name_utf8 : "";
+    size_t length;
+    status = bridge_utf8_limit(primary, BRIDGE_CHART_LABEL_BYTES, &length);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_chart_owned *next = calloc(1, sizeof *next);
+    if (!next)
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    next->kind = (cui_chart_kind)model->kind;
+    next->count = model->datum_count;
+    next->model_v1 = true;
+    next->state.hovered = SIZE_MAX;
+    next->primary_color = bridge_rgba_color(model->primary_rgba);
+    memcpy(next->primary_name, primary, length + 1);
+    for (uint32_t i = 0; status == CUI_BRIDGE_OK && i < next->count; i++) {
+        const cui_bridge_chart_datum_v1 *source = &model->data[i];
+        status = bridge_chart_copy_datum(
+            next, i, source->label_utf8,
+            (cui_chart_datum){.value = source->value,
+                              .open = source->open,
+                              .high = source->high,
+                              .low = source->low,
+                              .close = source->close,
+                              .color = bridge_rgba_color(source->color_rgba)});
+    }
+    if (status == CUI_BRIDGE_OK)
+        status = bridge_chart_copy_series(next, model);
+    if (status == CUI_BRIDGE_OK)
+        status = bridge_chart_copy_links(next, model);
+    if (status != CUI_BRIDGE_OK) {
+        bridge_chart_free(next);
+        return status;
+    }
+    bridge_chart_publish(app, node, next);
     return CUI_BRIDGE_OK;
 }
 static bool bridge_data_table_add_bytes(size_t *total, size_t bytes) {
@@ -13261,16 +13469,27 @@ static void bridge_render_chart(cui_bridge_app *app, cui_bridge_node_record *nod
         chart->height = height;
         chart->state.revision++;
     }
-    cui_chart_options options = {.kind = (cui_chart_kind)chart->kind,
+    cui_chart_options options = {.kind = chart->kind,
                                  .data = chart->data,
                                  .count = chart->count,
+                                 .extra_series = chart->series ? chart->series->views : NULL,
+                                 .extra_series_count = chart->series_count,
+                                 .links = chart->links,
+                                 .link_count = chart->link_count,
+                                 .series = {chart->primary_color},
                                  .width = width,
                                  .height = height,
                                  .disable_appear = true,
                                  .reduced_motion = true,
-                                 .noninteractive = node->disabled};
+                                 .noninteractive = node->disabled,
+                                 .data_revision = chart->model_v1 ? 1 : 0,
+                                 .sankey_show_labels = chart->kind == CUI_CHART_SANKEY,
+                                 .interaction_mode = chart->model_v1
+                                                         ? CUI_PLOT_INTERACTION_CURRENT_FRAME
+                                                         : CUI_PLOT_INTERACTION_AUTO};
     options = cui_chart_theme(options, &app->theme);
-    if (!cui_chart(app->ui, node->id, &chart->state, &options, cui_string(node->key)))
+    cui_str name = cui_string(chart->primary_name[0] ? chart->primary_name : node->key);
+    if (!cui_chart(app->ui, node->id, &chart->state, &options, name))
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
 }
 _Static_assert(sizeof(cui_bridge_table_row_style_v1) == 24 &&

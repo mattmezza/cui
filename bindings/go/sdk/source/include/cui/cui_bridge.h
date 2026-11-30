@@ -839,6 +839,57 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_get_datum(cui_bridge_app *, cu
                                                             uint32_t *required_capacity,
                                                             double *value);
 enum {
+    CUI_BRIDGE_CHART_LINE_V1,
+    CUI_BRIDGE_CHART_AREA_V1,
+    CUI_BRIDGE_CHART_BAR_V1,
+    CUI_BRIDGE_CHART_PIE_V1,
+    CUI_BRIDGE_CHART_RADAR_V1,
+    CUI_BRIDGE_CHART_CANDLESTICK_V1,
+    CUI_BRIDGE_CHART_SANKEY_V1
+};
+enum {
+    CUI_BRIDGE_CHART_MAX_DATA_V1 = 64,
+    CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1 = 7,
+    CUI_BRIDGE_CHART_MAX_LINKS_V1 = 256
+};
+typedef struct {
+    const char *label_utf8;
+    double value, open, high, low, close;
+    uint32_t color_rgba;
+} cui_bridge_chart_datum_v1;
+typedef struct {
+    const char *name_utf8;
+    const double *values;
+    uint32_t count, color_rgba, fill_rgba;
+} cui_bridge_chart_series_v1;
+typedef struct {
+    uint32_t source, target; /* Zero-based datum indices. */
+    double value;
+    uint32_t color_rgba;
+} cui_bridge_chart_link_v1;
+typedef struct {
+    uint32_t struct_size, schema_version, kind;
+    uint32_t datum_count, extra_series_count, link_count, primary_rgba;
+    const cui_bridge_chart_datum_v1 *data;
+    const cui_bridge_chart_series_v1 *extra_series;
+    const cui_bridge_chart_link_v1 *links;
+    const char *primary_name_utf8; /* NULL uses the default name. */
+} cui_bridge_chart_model_v1;
+/* Atomically copy a dataset and kind between steps on the owner thread.
+ * Set struct_size to sizeof(cui_bridge_chart_model_v1) and schema_version to 1.
+ * Labels and names are NUL-terminated UTF-8, at most 128 bytes. Numeric values
+ * must be finite within +/-1e9. Colors are 0xRRGGBBAA, with zero alpha selecting
+ * defaults. Extra series require Line/Area/Radar and one value per datum.
+ * OHLC is used by Candlestick. Links require Sankey and an acyclic graph.
+ * Zero datums with no series/links clears the chart. Errors leave data, kind
+ * and hover unchanged. A successful install starts fresh hover without
+ * enqueueing an event. The legacy datum getter reads the scalar value.
+ * The legacy kind setter keeps scalar data and clears rich options. The legacy
+ * data setter replaces scalar data and clears rich options on the four legacy
+ * kinds. Select a legacy kind first to use the old data setter on other kinds. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_chart_set_model_v1(cui_bridge_app *, cui_bridge_node,
+                                                               const cui_bridge_chart_model_v1 *);
+enum {
     CUI_BRIDGE_TABLE_HEADER_BACKGROUND_V1 = 1u << 0,
     CUI_BRIDGE_TABLE_BODY_BACKGROUND_V1 = 1u << 1,
     CUI_BRIDGE_TABLE_ALTERNATE_BACKGROUND_V1 = 1u << 2

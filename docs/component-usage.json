@@ -3143,7 +3143,8 @@
     {
       "api_symbols": [
         "cui_chart",
-        "cui_chart_hit_test"
+        "cui_chart_hit_test",
+        "cui_bridge_chart_set_model_v1"
       ],
       "state_types": [
         "cui_chart_state",
@@ -3151,7 +3152,7 @@
       ],
       "state_ownership": "Caller retains cui_chart_state, its RGBA pixel buffer/byte capacity, data arrays and resources used by options.",
       "interaction": "Hit testing identifies data; tooltip/format/paint callbacks customize output and are not application action callbacks.",
-      "usage": "Submit data/options each frame. For a scaled Line or Area bitmap, convert the desired logical stroke width to bitmap pixels with the scale ratio. With CUI_CHART_LAYOUT_SOURCE_POINT, set show_dots on a Line to add eight-logical-pixel series markers. Route application actions from explicit hit testing or child controls.",
+      "usage": "Submit direct C data/options each frame. For a scaled Line or Area bitmap, convert the desired logical stroke width to bitmap pixels with the scale ratio. With CUI_CHART_LAYOUT_SOURCE_POINT, set show_dots on a Line to add eight-logical-pixel series markers. Route application actions from explicit hit testing or child controls. In retained C, use cui_bridge_chart_set_model_v1 between steps to atomically copy data and the kind, including optional series, OHLC and Sankey links. The existing foreign builders use the scalar subset.",
       "docs": [
         "docs/CHART.md",
         "docs/CHART_TYPED_TOOLTIP.md",
@@ -3168,7 +3169,10 @@
       "scope": "styled frame component",
       "name": "Chart",
       "public_header": "include/cui/cui_chart.h",
-      "composition": "application model + frame composition"
+      "composition": "application model + frame composition",
+      "additional_public_headers": [
+        "include/cui/cui_bridge.h"
+      ]
     },
     {
       "api_symbols": [

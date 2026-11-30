@@ -342,9 +342,6 @@ struct cui_bridge_app {
     cui_notification_entry *notification_entries;
     cui_bridge_backend backend;
     void *native;
-    bool native_draw_v2;
-    cui_bridge_status (*native_draw_v2_options)(cui_bridge_app *, cui_frame_v2_options *);
-    cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
     bridge_slider_app *slider;                    /* Lazy controlled route; no old node growth. */
     bridge_time_app *time_fields;                 /* Lazy localized kind55 route. */
     bridge_icon_app *icons;                       /* Lazy owned resources; no legacy allocation. */
@@ -359,7 +356,6 @@ struct cui_bridge_app {
     double presentation_wake_seconds;
     bool popover_anchor_requested, data_table_select_open;
     cui_button_group_surface_workspace *button_group_workspace;
-    bridge_button_group_draw_v2 *button_group_draw_v2;
     bridge_tree_invocation *tree_invocations; /* Shared scratch for one opted-in Tree. */
     bool (*set_font_placeholders)(void *native, bool enabled);
     size_t data_table_selection_bytes;        /* Mutable sets plus undrained snapshots. */
@@ -370,6 +366,10 @@ struct cui_bridge_app {
     size_t tree_transfer_count;
     bridge_tree_transfer_motion tree_transfer_motion;
     cui_platform edit_clipboard;
+    bool native_draw_v2;
+    cui_bridge_status (*native_draw_v2_options)(cui_bridge_app *, cui_frame_v2_options *);
+    cui_bridge_status (*native_draw_v2_render)(cui_bridge_app *, const cui_draw_list_v2 *);
+    bridge_button_group_draw_v2 *button_group_draw_v2;
 };
 /* Native functions are implemented only in the optional SDL bridge target. */
 cui_bridge_status cui_bridge_native_create(cui_bridge_app *, const char *, const char *,

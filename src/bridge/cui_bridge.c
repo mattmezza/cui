@@ -16706,8 +16706,8 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
     cui_draw_list list = {0};
     if (v2) {
         if (!cui_end_frame_v2(app->ui, &list_v2))
-            status = list_v2.error == CUI_ERROR_CAPACITY ? CUI_BRIDGE_CAPACITY
-                                                        : CUI_BRIDGE_CORE_ERROR;
+            status =
+                list_v2.error == CUI_ERROR_CAPACITY ? CUI_BRIDGE_CAPACITY : CUI_BRIDGE_CORE_ERROR;
     } else {
         list = cui_end_frame(app->ui);
         status = cui_last_error(app->ui) == CUI_OK ? CUI_BRIDGE_OK : CUI_BRIDGE_CORE_ERROR;
@@ -16719,8 +16719,8 @@ static cui_bridge_status bridge_step(cui_bridge_app *app, float dt,
             bridge_tree_publish_transfers(app);
     }
     if (status == CUI_BRIDGE_OK && app->backend == CUI_BRIDGE_BACKEND_SDL)
-        status = v2 ? app->native_draw_v2_render(app, &list_v2)
-                    : cui_bridge_native_render(app, &list);
+        status =
+            v2 ? app->native_draw_v2_render(app, &list_v2) : cui_bridge_native_render(app, &list);
     if (status == CUI_BRIDGE_OK)
         status = app->frame_error;
     if (status == CUI_BRIDGE_OK && popover_secondary_pressed)
@@ -16748,8 +16748,8 @@ cui_bridge_status cui_bridge_step(cui_bridge_app *app, float dt) {
 }
 
 cui_bridge_status cui_bridge_step_draw_v2(cui_bridge_app *app, float dt,
-                                         const cui_frame_v2_options *options,
-                                         cui_draw_list_v2 *out) {
+                                          const cui_frame_v2_options *options,
+                                          cui_draw_list_v2 *out) {
     if (!out)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     *out = (cui_draw_list_v2){0};

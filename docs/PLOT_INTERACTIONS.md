@@ -137,9 +137,9 @@ events still use the bridge queue. Point activation is a separate opt-in.
 The SDL_Renderer host delivers Shift-drag, Ctrl-wheel and touch pinch. An
 embedded caller can drive the viewport with owner commands. Disabled or inert
 Plot nodes decline user interaction. The owner can still reset the viewport.
-A configured Plot draws dots. Use immediate C for custom axes, paths and
-tooltips. Python, JavaScript, TypeScript, Go and Rust continue to expose
-their pixel-coordinate Plot.
+A configured Plot draws dots and can add numeric axes. Use immediate C for
+caller-formatted or categorical axes, paths and tooltips. Python,
+JavaScript, TypeScript, Go and Rust expose their pixel-coordinate Plot.
 
 Build and run the [request activity example](../bindings/bridge/examples/plot_viewport_workspace.c).
 
@@ -149,10 +149,52 @@ cmake --build build --target bridge_plot_viewport_example
 ./build/bridge_plot_viewport_example --native /path/to/font.ttf
 ```
 
-The first run checks the pan, zoom and reset buttons headlessly. The optional
+The first run checks pan, zoom, reset and a point pick with numeric axes headlessly. The optional
 native run opens a window. The focused headless test covers the legacy route,
 logarithmic projection, anchored zoom, drag capture, pinch, inert and disabled
 states, and retirement after a failed frame.
+
+### Add numeric axes and a grid
+
+After configuring the viewport, copy a versioned axes descriptor into the
+same Plot. These axes show both numeric scales and horizontal grid lines.
+
+```c
+const cui_bridge_plot_axes_v1 axes = {
+    .struct_size = sizeof axes,
+    .schema_version = 1,
+    .x_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+    .y_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1 |
+               CUI_BRIDGE_PLOT_AXIS_GRID_V1,
+};
+cui_bridge_status status = cui_bridge_plot_configure_axes_v1(app, plot, &axes);
+```
+
+Use the Grid flag on X for vertical lines and on Y for horizontal lines.
+Ticks come from the current linear or logarithmic domains, including reversed
+scales. The default chooses a density from the available plot area. Set a tick
+hint between 2 and 16, a label size, or explicit colors when needed. Numeric
+labels use seven significant digits in decimal or scientific notation. The
+layout skips labels that overlap or exceed their available space.
+
+By default the X axis sits below the data and the Y axis sits on the left.
+Set `x_at_top` or `y_at_right` to move them. Labels reserve a 24px X gutter
+and a 48px Y gutter by default. Set `x_gutter` for its vertical space and
+`y_gutter` for its horizontal space. Each gutter is capped at half the
+component's cross extent so small sizes leave room for data.
+
+`cui_bridge_set_visual_size` sets the full item size, including the gutters.
+`cui_bridge_node_bounds` reports that full size after layout.
+`cui_bridge_plot_get_viewport_bounds_v1` reports the last successful window-local
+data rectangle. Scale readback and owner commands use the configured data
+extent. While a resize or axis edit awaits a step, queued pointer input still
+uses the last painted data rectangle. Gestures and picking begin in the data
+area. Axis gutters are passive.
+
+Pass NULL to clear the axes and keep the current viewport domains. Changing
+axes paints the new layout without creating an interaction record. The
+[request activity example](../bindings/bridge/examples/plot_viewport_workspace.c)
+uses the same axes, Buttons and typed point events.
 
 ### Show details for a point in retained C
 

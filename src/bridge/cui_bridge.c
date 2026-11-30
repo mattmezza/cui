@@ -169,7 +169,7 @@ typedef struct {
     double values[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][CUI_BRIDGE_CHART_MAX_DATA_V1];
     char names[CUI_BRIDGE_CHART_MAX_EXTRA_SERIES_V1][BRIDGE_CHART_LABEL_BYTES + 1];
 } bridge_chart_series_owned;
-enum { BRIDGE_PLOT_POINT_LIMIT = 256 };
+enum { BRIDGE_PLOT_POINT_LIMIT = 256, BRIDGE_PLOT_AXIS_TICKS = 16 };
 
 typedef struct {
     cui_bridge_plot_point value;
@@ -189,8 +189,9 @@ struct bridge_plot_viewport_owned {
     cui_plot_viewport_options navigation;
     cui_plot_touch_policy touch_policy;
     cui_size painted_extent;
-    uint64_t input_frame;
+    uint64_t input_frame, bounds_frame;
     bridge_plot_picking *picking;
+    cui_bridge_plot_axes_v1 axes;
 };
 
 static void bridge_plot_free_viewport(bridge_plot_viewport_owned *owned) {
@@ -5959,6 +5960,26 @@ static cui_size bridge_plot_extent(const cui_bridge_node_record *node) {
                       node->visual_height > 0 ? node->visual_height : 200};
 }
 
+static cui_id bridge_plot_shell_id(cui_id id) {
+    return id ^ UINT64_C(0xcda54efcb29a4c51);
+}
+
+static cui_rect bridge_plot_area(cui_size total, const cui_bridge_plot_axes_v1 *axes) {
+    float x_gutter = axes->x_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1
+                         ? fminf(axes->x_gutter ? axes->x_gutter : 24, total.height / 2)
+                         : 0;
+    float y_gutter = axes->y_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1
+                         ? fminf(axes->y_gutter ? axes->y_gutter : 48, total.width / 2)
+                         : 0;
+    return (cui_rect){axes->y_at_right ? 0 : y_gutter, axes->x_at_top ? x_gutter : 0,
+                      total.width - y_gutter, total.height - x_gutter};
+}
+
+static cui_size bridge_plot_data_extent(const cui_bridge_node_record *node) {
+    cui_rect area = bridge_plot_area(bridge_plot_extent(node), &node->plot_viewport->axes);
+    return (cui_size){area.w, area.h};
+}
+
 static void bridge_plot_scale_range(cui_plot_scale *scale, double extent) {
     bool reversed = scale->range_start > scale->range_end;
     scale->range_start = reversed ? extent : 0;
@@ -6021,8 +6042,8 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
         return CUI_BRIDGE_INVALID_ARGUMENT;
     next.viewport.initial_x = next.viewport.x;
     next.viewport.initial_y = next.viewport.y;
-    bridge_plot_ranges(&next.viewport, bridge_plot_extent(node));
     if (node->plot_viewport) {
+        next.axes = node->plot_viewport->axes;
         next.picking = node->plot_viewport->picking;
         if (next.picking)
             next.picking->frame = 0;
@@ -6032,7 +6053,51 @@ cui_bridge_status cui_bridge_plot_configure_viewport_v1(cui_bridge_app *app, cui
             return CUI_BRIDGE_OUT_OF_MEMORY;
     }
     *node->plot_viewport = next;
+    bridge_plot_ranges(&node->plot_viewport->viewport, bridge_plot_data_extent(node));
     cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+static bool bridge_plot_axes_valid(const cui_bridge_plot_axes_v1 *axes) {
+    const uint32_t allowed = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1 |
+                             CUI_BRIDGE_PLOT_AXIS_GRID_V1;
+    return axes->struct_size == sizeof *axes && axes->schema_version == 1 &&
+           !((axes->x_flags | axes->y_flags) & ~allowed) && axes->x_ticks != 1 &&
+           axes->x_ticks <= BRIDGE_PLOT_AXIS_TICKS && axes->y_ticks != 1 &&
+           axes->y_ticks <= BRIDGE_PLOT_AXIS_TICKS && isfinite(axes->x_gutter) &&
+           axes->x_gutter >= 0 && axes->x_gutter <= 1024 && isfinite(axes->y_gutter) &&
+           axes->y_gutter >= 0 && axes->y_gutter <= 1024 && isfinite(axes->label_size) &&
+           axes->label_size >= 0 && axes->label_size <= 64;
+}
+
+cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                    const cui_bridge_plot_axes_v1 *axes) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (axes && !bridge_plot_axes_valid(axes))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    node->plot_viewport->axes = axes ? *axes : (cui_bridge_plot_axes_v1){0};
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+
+cui_bridge_status cui_bridge_plot_get_viewport_bounds_v1(cui_bridge_app *app,
+                                                         cui_bridge_node handle,
+                                                         cui_bridge_rect *out) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_plot_configured_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    cui_rect bounds;
+    if (!app->last_paint_frame || node->plot_viewport->bounds_frame != app->last_paint_frame ||
+        !cui_core_completed_box_bounds(app->ui, node->id, &bounds) ||
+        !(bounds.w > 0 && bounds.h > 0))
+        return CUI_BRIDGE_INVALID_STATE;
+    *out = (cui_bridge_rect){bounds.x, bounds.y, bounds.w, bounds.h};
     return CUI_BRIDGE_OK;
 }
 
@@ -6045,7 +6110,7 @@ cui_bridge_status cui_bridge_plot_get_scales_v1(cui_bridge_app *app, cui_bridge_
     if (!out)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     cui_plot_viewport viewport = node->plot_viewport->viewport;
-    bridge_plot_ranges(&viewport, bridge_plot_extent(node));
+    bridge_plot_ranges(&viewport, bridge_plot_data_extent(node));
     *out = (cui_bridge_plot_scales_v1){viewport.x, viewport.y};
     return CUI_BRIDGE_OK;
 }
@@ -6061,7 +6126,7 @@ cui_bridge_status cui_bridge_plot_transform_viewport_v1(cui_bridge_app *app, cui
         anchor.y < 0 || anchor.y > 1)
         return CUI_BRIDGE_INVALID_ARGUMENT;
     bridge_plot_viewport_owned *owned = node->plot_viewport;
-    cui_size size = bridge_plot_extent(node);
+    cui_size size = bridge_plot_data_extent(node);
     cui_plot_viewport next = owned->viewport;
     bridge_plot_ranges(&next, size);
     anchor.x *= size.width;
@@ -15653,8 +15718,103 @@ static void bridge_plot_capture(cui_bridge_app *app, const cui_bridge_node_recor
     }
 }
 
+typedef struct {
+    cui_plot_numeric_tick values[BRIDGE_PLOT_AXIS_TICKS + 2];
+    size_t count;
+} bridge_plot_ticks;
+
+static void bridge_plot_read_ticks(const cui_plot_scale *scale, float length, float spacing,
+                                   uint32_t flags, uint32_t desired, bridge_plot_ticks *ticks) {
+    if (!(flags & (CUI_BRIDGE_PLOT_AXIS_GRID_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1)))
+        return;
+    if (!desired)
+        desired = (uint32_t)fminf(BRIDGE_PLOT_AXIS_TICKS, fmaxf(2, 1 + length / spacing));
+    if (cui_plot_axis_ticks(scale, desired, ticks->values, BRIDGE_PLOT_AXIS_TICKS + 2,
+                            &ticks->count) != CUI_PLOT_OK)
+        ticks->count = 0;
+}
+
+static void bridge_plot_stroke(cui_context *ui, cui_id id, cui_rect rect, cui_color color) {
+    cui_begin_absolute_box(ui, id, (cui_box){.background = color}, rect);
+    cui_end_box(ui);
+}
+
+static void bridge_plot_grid(cui_context *ui, cui_id id, cui_size size, bool from_x,
+                             const bridge_plot_ticks *ticks, cui_color color) {
+    for (size_t i = 0; i < ticks->count; ++i) {
+        float pixel = ticks->values[i].label.tick - .5f;
+        cui_rect rect =
+            from_x ? (cui_rect){pixel, 0, 1, size.height} : (cui_rect){0, pixel, size.width, 1};
+        bridge_plot_stroke(ui, id ^ (i + 1), rect, color);
+    }
+}
+
+static void bridge_plot_labels(cui_context *ui, cui_id id, cui_size total, cui_rect area,
+                               bool horizontal, bool opposite, float font,
+                               const bridge_plot_ticks *ticks, cui_color color) {
+    bool reverse = ticks->count > 1 &&
+                   ticks->values[0].label.tick > ticks->values[ticks->count - 1].label.tick;
+    float cursor = 0;
+    for (size_t i = 0; i < ticks->count; ++i) {
+        size_t index = reverse ? ticks->count - 1 - i : i;
+        const cui_plot_numeric_tick *tick = &ticks->values[index];
+        char number[32];
+        int count = snprintf(number, sizeof number, "%.7g", tick->value);
+        if (count <= 0 || count >= (int)sizeof number)
+            continue;
+        cui_str label = {number, (size_t)count};
+        cui_size text = cui_measure_text(ui, label, font);
+        if (!(text.width > 0 && text.height > 0 && text.width <= total.width &&
+              text.height <= total.height))
+            continue;
+        float x, y;
+        if (horizontal) {
+            float centered = area.x + tick->label.tick - text.width / 2;
+            x = fminf(total.width - text.width, fmaxf(0, centered));
+            y = opposite ? area.y - text.height - 4 : area.y + area.h + 4;
+        } else {
+            float centered = area.y + tick->label.tick - text.height / 2;
+            x = opposite ? area.x + area.w + 4 : area.x - text.width - 4;
+            y = fminf(total.height - text.height, fmaxf(0, centered));
+        }
+        float start = horizontal ? x : y;
+        if (start < cursor || x < 0 || y < 0 || x + text.width > total.width ||
+            y + text.height > total.height)
+            continue;
+        cursor = start + (horizontal ? text.width : text.height) + 4;
+        cui_begin_absolute_box(ui, id ^ (index + 1), (cui_box){0},
+                               (cui_rect){x, y, text.width, text.height});
+        cui_text_line(ui, label, font, color, text.height, (cui_text_style){0});
+        cui_end_box(ui);
+    }
+}
+
+static void bridge_plot_axes_paint(cui_bridge_app *app, cui_id id, cui_size total, cui_rect area,
+                                   const cui_bridge_plot_axes_v1 *axes, const bridge_plot_ticks *x,
+                                   const bridge_plot_ticks *y) {
+    cui_color line = axes->custom_colors ? axes->line : app->theme.border;
+    cui_color label = axes->custom_colors ? axes->label : app->theme.muted;
+    float font = axes->label_size ? axes->label_size : 12;
+    if (axes->x_flags & CUI_BRIDGE_PLOT_AXIS_LINE_V1) {
+        float baseline = axes->x_at_top ? area.y : area.y + area.h;
+        bridge_plot_stroke(app->ui, id ^ UINT64_C(0x49bcf20ab4bc0100),
+                           (cui_rect){area.x, baseline - .5f, area.w, 1}, line);
+    }
+    if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_LINE_V1) {
+        float baseline = axes->y_at_right ? area.x + area.w : area.x;
+        bridge_plot_stroke(app->ui, id ^ UINT64_C(0x6cdf3dcafffc0100),
+                           (cui_rect){baseline - .5f, area.y, 1, area.h}, line);
+    }
+    if (axes->x_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1)
+        bridge_plot_labels(app->ui, id ^ UINT64_C(0x167d231bfa1b0100), total, area, true,
+                           axes->x_at_top, font, x, label);
+    if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_LABELS_V1)
+        bridge_plot_labels(app->ui, id ^ UINT64_C(0xc03826f67cb70100), total, area, false,
+                           axes->y_at_right, font, y, label);
+}
+
 static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
-                                                   cui_bridge_node_record *node, cui_size size,
+                                                   cui_bridge_node_record *node, cui_size total,
                                                    cui_plot_dot_options dots) {
     bridge_plot_viewport_owned *owned = node->plot_viewport;
     cui_plot_viewport viewport = owned->viewport;
@@ -15673,14 +15833,33 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     } else
         viewport.dragging = false;
 
+    const cui_bridge_plot_axes_v1 *axes = &owned->axes;
+    bool shell = axes->x_flags || axes->y_flags;
+    cui_rect area = bridge_plot_area(total, axes);
+    cui_size size = {area.w, area.h};
     bridge_plot_ranges(&viewport, size);
-    cui_begin_box(app->ui, node->id,
-                  (cui_box){.width = size.width,
-                            .height = size.height,
-                            .fixed_width = true,
-                            .fixed_height = true,
-                            .clip = true,
-                            .background = app->theme.surface});
+    bridge_plot_ticks x = {0}, y = {0};
+    if (shell) {
+        bridge_plot_read_ticks(&viewport.x, size.width, 60, axes->x_flags, axes->x_ticks, &x);
+        bridge_plot_read_ticks(&viewport.y, size.height, 32, axes->y_flags, axes->y_ticks, &y);
+    }
+    cui_box plot_box = {.width = size.width,
+                        .height = size.height,
+                        .fixed_width = true,
+                        .fixed_height = true,
+                        .clip = true,
+                        .background = app->theme.surface};
+    if (shell) {
+        cui_begin_box(app->ui, bridge_plot_shell_id(node->id),
+                      (cui_box){.width = total.width,
+                                .height = total.height,
+                                .fixed_width = true,
+                                .fixed_height = true,
+                                .clip = true});
+        cui_begin_absolute_box(app->ui, node->id, plot_box, area);
+    } else {
+        cui_begin_box(app->ui, node->id, plot_box);
+    }
     cui_str name = cui_string(node->text[0] ? node->text : node->key);
     (void)cui_interact(app->ui, node->id, CUI_ROLE_IMAGE, name, node->disabled, false, 0);
     bridge_plot_picking *picking = frame && !node->disabled ? owned->picking : NULL;
@@ -15692,6 +15871,13 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     if (picking)
         picking->count = 0;
 
+    cui_color grid = axes->custom_colors ? axes->grid : app->theme.border;
+    if (!axes->custom_colors)
+        grid.a /= 2;
+    if (axes->x_flags & CUI_BRIDGE_PLOT_AXIS_GRID_V1)
+        bridge_plot_grid(app->ui, node->id ^ UINT64_C(0xa71f4567a56b0100), size, true, &x, grid);
+    if (axes->y_flags & CUI_BRIDGE_PLOT_AXIS_GRID_V1)
+        bridge_plot_grid(app->ui, node->id ^ UINT64_C(0x3845a6cd56f30100), size, false, &y, grid);
     cui_plot_sample projected[BRIDGE_PLOT_POINT_LIMIT];
     for (uint32_t i = 0; i < node->plot_count; ++i) {
         const cui_plot_sample *point = &node->plot_samples[i];
@@ -15710,9 +15896,14 @@ static cui_plot_result bridge_render_plot_viewport(cui_bridge_app *app,
     cui_plot_result result = cui_plot_dots(app->ui, node->id ^ UINT64_C(0xff298dc6dc89f977),
                                            &app->theme, size, projected, node->plot_count, dots);
     cui_end_box(app->ui);
+    if (shell) {
+        bridge_plot_axes_paint(app, node->id, total, area, axes, &x, &y);
+        cui_end_box(app->ui);
+    }
     if (frame) {
         owned->viewport = viewport;
         owned->painted_extent = size;
+        owned->bounds_frame = result == CUI_PLOT_OK ? frame : 0;
         owned->input_frame = 0;
         if (picking)
             picking->frame = result == CUI_PLOT_OK ? frame : 0;
@@ -19069,7 +19260,8 @@ cui_bridge_status cui_bridge_node_bounds(cui_bridge_app *app, cui_bridge_node ha
         if ((node->dialog && !node->surface_state.overlay.open) ||
             !cui_core_completed_box_bounds(app->ui, node->surface_state.overlay.id, &rect))
             return CUI_BRIDGE_INVALID_STATE;
-    } else {
+    } else if (!node->plot_viewport ||
+               !cui_core_completed_box_bounds(app->ui, bridge_plot_shell_id(id), &rect)) {
         rect = cui_bounds(app->ui, id);
     }
     if (!isfinite(rect.x) || !isfinite(rect.y) || rect.w <= 0 || rect.h <= 0)

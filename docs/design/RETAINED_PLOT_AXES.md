@@ -1,5 +1,10 @@
 # Retained Plot axes checkpoint
 
+The numeric axes are available in
+[`cui_bridge_plot.h`](../../include/cui/cui_bridge_plot.h). The
+[consumer guide](../PLOT_INTERACTIONS.md#add-numeric-axes-and-a-grid)
+shows the supported API. The paragraphs below record the design checkpoint.
+
 Immediate C can compose numeric or categorical axes as separate bounded paint
 surfaces. The caller supplies geometry and text. The current retained C viewport
 owns numeric scales, dot projection, the data region and pointer picking. It

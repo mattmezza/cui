@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #ifndef CUI_BRIDGE_PLOT_H
 #define CUI_BRIDGE_PLOT_H
+#include "cui.h"
 #include "cui_bridge.h"
 #include "cui_plot.h"
 #ifdef __cplusplus
@@ -24,6 +25,20 @@ typedef struct {
     cui_plot_scale x, y;
 } cui_bridge_plot_scales_v1;
 
+enum {
+    CUI_BRIDGE_PLOT_AXIS_LINE_V1 = 1u << 0,
+    CUI_BRIDGE_PLOT_AXIS_LABELS_V1 = 1u << 1,
+    CUI_BRIDGE_PLOT_AXIS_GRID_V1 = 1u << 2
+};
+typedef struct {
+    uint32_t struct_size, schema_version;
+    uint32_t x_flags, y_flags;
+    uint32_t x_ticks, y_ticks;            /* 0 selects automatic density, or 2..16 */
+    float x_gutter, y_gutter, label_size; /* 0 selects 24px, 48px and 12px */
+    bool x_at_top, y_at_right, custom_colors;
+    cui_color line, label, grid;
+} cui_bridge_plot_axes_v1;
+
 /* Owner thread, between steps. Supply sizeof the descriptor and version 1.
  * Copies domains, limits and gesture policy. Limits normalize the starting
  * domains, also used by reset. NULL restores legacy pixel coordinates.
@@ -34,7 +49,23 @@ typedef struct {
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_viewport_v1(
     cui_bridge_app *, cui_bridge_node, const cui_bridge_plot_viewport_v1 *);
 
-/* Current domains and local pixel ranges for the configured extent. The
+/* Requires a configured numeric viewport. Copies the version-1 descriptor.
+ * NULL clears axes. Only labels reserve a gutter (at most half of the full
+ * cross extent). Use x_flags/y_flags to opt into line, labels and grid.
+ * Colors fall back to the theme unless custom_colors is true. The visual
+ * size and ordinary node bounds include the gutters. Invalid settings leave
+ * the active axes intact. Produces no queue records. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_configure_axes_v1(cui_bridge_app *,
+                                                                   cui_bridge_node,
+                                                                   const cui_bridge_plot_axes_v1 *);
+/* Window-local data rectangle from the latest successful step. The gutters
+ * are outside this rectangle. Returns INVALID_STATE before a matching paint
+ * or if omitted, and preserves the caller's output on error. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_get_viewport_bounds_v1(cui_bridge_app *,
+                                                                        cui_bridge_node,
+                                                                        cui_bridge_rect *);
+
+/* Current domains and local pixel ranges for the configured data extent. The
  * result is copied by value and reading it has no interaction side effects. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_plot_get_scales_v1(cui_bridge_app *, cui_bridge_node,
                                                                cui_bridge_plot_scales_v1 *);

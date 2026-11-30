@@ -260,6 +260,8 @@ static void test_omitted_plot_requires_new_gesture(void) {
     assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
     step(app);
     assert(!plot_semantic(app, plot));
+    cui_bridge_rect absent;
+    assert(cui_bridge_plot_get_viewport_bounds_v1(app, plot, &absent) == CUI_BRIDGE_INVALID_STATE);
 
     assert(cui_bridge_set_open(app, dialog, 1) == CUI_BRIDGE_OK);
     step(app);
@@ -463,11 +465,207 @@ static void test_pick_geometry_and_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static bool same_color(cui_color a, cui_color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+static bool same_rect(cui_rect a, cui_rect b) {
+    return near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+}
+
+static size_t check_axis_label(const char *number, cui_color color, cui_bridge_rect outer,
+                               cui_bridge_rect area, bool horizontal, bool opposite) {
+    size_t found = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type != CUI_DRAW_TEXT || !same_color(cmd->color, color))
+            continue;
+        cui_rect b = cmd->bounds;
+        assert(b.x >= outer.x && b.y >= outer.y && b.x + b.w <= outer.x + outer.width &&
+               b.y + b.h <= outer.y + outer.height);
+        bool in_gutter = horizontal ? (opposite ? b.y + b.h <= area.y : b.y >= area.y + area.height)
+                                    : (opposite ? b.x >= area.x + area.width : b.x + b.w <= area.x);
+        if (!in_gutter)
+            continue;
+        if (horizontal) {
+            /* Absolute elements can share a Z layer; compare geometry independently of order. */
+            float next = b.x + b.w;
+            for (size_t j = 0; j < rendered.count; ++j) {
+                const cui_draw_command *other = &rendered.commands[j];
+                if (j == i || other->type != CUI_DRAW_TEXT || !same_color(other->color, color))
+                    continue;
+                if (other->bounds.y == b.y)
+                    assert(other->bounds.x >= next || other->bounds.x + other->bounds.w <= b.x);
+            }
+        }
+        if (cmd->text.length == strlen(number) &&
+            !memcmp(cmd->text.data, number, cmd->text.length)) {
+            found++;
+        }
+    }
+    return found;
+}
+
+static size_t find_axis_stroke(cui_rect rect, cui_color color) {
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_RECT && same_color(cmd->color, color) &&
+            same_rect(cmd->bounds, rect))
+            return i;
+    }
+    return SIZE_MAX;
+}
+
+static cui_bridge_rect data_bounds(cui_bridge_app *app, cui_bridge_node plot) {
+    cui_bridge_rect area;
+    assert(cui_bridge_plot_get_viewport_bounds_v1(app, plot, &area) == CUI_BRIDGE_OK);
+    return area;
+}
+
+static void check_grid_clip_and_order(cui_bridge_rect area, size_t grid_line,
+                                      const cui_theme *theme) {
+    assert(grid_line != SIZE_MAX);
+    size_t depth = 0;
+    size_t area_depth = SIZE_MAX;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_CLIP_PUSH) {
+            ++depth;
+            if (same_rect(cmd->bounds, (cui_rect){area.x, area.y, area.width, area.height}))
+                area_depth = depth;
+        } else if (cmd->type == CUI_DRAW_CLIP_POP) {
+            if (area_depth == depth)
+                area_depth = SIZE_MAX;
+            --depth;
+        } else if (i == grid_line) {
+            assert(area_depth != SIZE_MAX);
+        } else if (cmd->type == CUI_DRAW_RECT && cmd->bounds.w == 6 && cmd->bounds.h == 6 &&
+                   same_color(cmd->color, theme->primary)) {
+            assert(area_depth != SIZE_MAX && i > grid_line);
+            return;
+        }
+    }
+    assert(false);
+}
+
+static void test_numeric_axes_share_the_viewport(void) {
+    cui_bridge_node root;
+    cui_bridge_app *app = create(&root, 0);
+    cui_bridge_node plot = create_plot(app, root);
+    const uint32_t all = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1 |
+                         CUI_BRIDGE_PLOT_AXIS_GRID_V1;
+    const cui_color line = {34, 62, 192, 255}, label = {188, 81, 24, 255},
+                    grid = {56, 166, 93, 255};
+    cui_bridge_plot_axes_v1 axes = {.struct_size = sizeof axes,
+                                    .schema_version = 1,
+                                    .x_flags = all,
+                                    .y_flags = all,
+                                    .x_ticks = 5,
+                                    .y_ticks = 3,
+                                    .custom_colors = true,
+                                    .line = line,
+                                    .label = label,
+                                    .grid = grid};
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_INVALID_STATE);
+    cui_bridge_plot_viewport_v1 config = configuration();
+    config.y.maximum = 40;
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_plot_capture_activation_v1(app, plot, 8) == CUI_BRIDGE_OK);
+    cui_bridge_rect pending = {1, 2, 3, 4};
+    assert(cui_bridge_plot_get_viewport_bounds_v1(app, plot, &pending) == CUI_BRIDGE_INVALID_STATE);
+    assert(pending.x == 1 && pending.y == 2 && pending.width == 3 && pending.height == 4);
+    const cui_bridge_plot_point sample[] = {{50, 20}};
+    assert(cui_bridge_plot_set_points(app, plot, sample, 1) == CUI_BRIDGE_OK);
+    axes.y_gutter = NAN;
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_INVALID_ARGUMENT);
+    step(app);
+
+    cui_bridge_rect area = data_bounds(app, plot);
+    cui_bridge_rect outer = bounds(app, plot);
+    assert(outer.width == 200 && outer.height == 100);
+    assert(area.x == outer.x + 48 && area.y == outer.y && area.width == 152 && area.height == 76);
+    const cui_semantic *sem = plot_semantic(app, plot);
+    assert(sem && same_rect(sem->bounds, (cui_rect){area.x, area.y, area.width, area.height}));
+    assert(has_dot(area, 76, 38));
+    const cui_rect vertical_grid = {area.x + 75.5f, area.y, 1, area.height};
+    check_grid_clip_and_order(area, find_axis_stroke(vertical_grid, grid), &app->theme);
+    assert(find_axis_stroke((cui_rect){area.x, area.y + 37.5f, area.width, 1}, grid) != SIZE_MAX);
+    assert(find_axis_stroke((cui_rect){area.x, area.y + 75.5f, area.width, 1}, line) != SIZE_MAX);
+    assert(find_axis_stroke((cui_rect){area.x - .5f, area.y, 1, area.height}, line) != SIZE_MAX);
+    assert(check_axis_label("50", label, outer, area, true, false) == 1);
+    assert(check_axis_label("20", label, outer, area, false, false) == 1);
+
+    tap(app, area, 76, 38, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 50, 20, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 1);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                                .x = outer.x + 5,
+                                                .y = outer.y + 30,
+                                                .dy = 100,
+                                                .scroll_precise = true,
+                                                .modifiers = CUI_MOD_CTRL}));
+    step(app);
+    assert(!cui_event_consumed(app->ui, 0) && scales(app, plot).x.domain_min == 0);
+
+    axes.y_gutter = 0;
+    axes.x_at_top = axes.y_at_right = true;
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, &axes) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, plot, 240, 140) == CUI_BRIDGE_OK);
+    pending = data_bounds(app, plot);
+    assert(pending.x == area.x && pending.y == area.y && pending.width == area.width &&
+           pending.height == area.height);
+    assert(cui_queue_event(app->ui, (cui_event){.type = CUI_EVENT_SCROLL,
+                                                .x = area.x + 76,
+                                                .y = area.y + 38,
+                                                .dy = 100,
+                                                .scroll_precise = true,
+                                                .modifiers = CUI_MOD_CTRL}));
+    tap(app, area, 76, 38, CUI_POINTER_MOUSE, 0);
+    assert(cui_bridge_step(app, .016f) == CUI_BRIDGE_OK);
+    expect_point(app, plot, 0, 50, 20, CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    cui_bridge_plot_scales_v1 view = scales(app, plot);
+    double value;
+    assert(cui_event_consumed(app->ui, 0) && view.x.range_end == 192 && view.y.range_start == 116);
+    assert(cui_plot_inverse(&view.x, 96, &value) == CUI_PLOT_OK && near(value, 50));
+    assert(cui_plot_inverse(&view.y, 58, &value) == CUI_PLOT_OK && near(value, 20));
+
+    config.x = (cui_bridge_plot_axis_v1){CUI_PLOT_LOG10, 1, 1000, true};
+    assert(cui_bridge_plot_configure_viewport_v1(app, plot, &config) == CUI_BRIDGE_OK);
+    const cui_bridge_plot_point log_sample[] = {{10, 20}};
+    assert(cui_bridge_plot_set_points(app, plot, log_sample, 1) == CUI_BRIDGE_OK);
+    step(app);
+    outer = bounds(app, plot);
+    area = data_bounds(app, plot);
+    assert(area.x == outer.x && area.y == outer.y + 24 && area.width == 192 && area.height == 116);
+    assert(has_dot(area, 128, 58));
+    assert(check_axis_label("10", label, outer, area, true, true) == 1);
+    assert(check_axis_label("20", label, outer, area, false, true) == 1);
+
+    assert(cui_bridge_set_visual_size(app, plot, 28, 22) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    assert(area.width == 14 && area.height == 11);
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *cmd = &rendered.commands[i];
+        if (cmd->type == CUI_DRAW_TEXT)
+            assert(cmd->bounds.x >= area.x + area.width && cmd->bounds.y >= outer.y);
+    }
+
+    assert(cui_bridge_plot_configure_axes_v1(app, plot, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    area = data_bounds(app, plot);
+    assert(area.width == 28 && area.height == 22);
+    assert(scales(app, plot).x.range_start == 28);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_projection_and_owner_actions();
     test_input_and_retirement();
     test_omitted_plot_requires_new_gesture();
     test_pick_order_and_ownership();
     test_pick_geometry_and_capacity();
+    test_numeric_axes_share_the_viewport();
     return 0;
 }

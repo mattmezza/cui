@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Retained C Plot can draw numeric axes and a grid with configurable sides,
+  gutters, tick density and colors. Points, picking and navigation share
+  the inset data rectangle.
+
 - Retained C Plot can queue typed pointer point activations with copied
   coordinates from the last presentation. The request activity example
   shows details without changing the Plot's navigation state.

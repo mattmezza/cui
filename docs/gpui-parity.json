@@ -12253,7 +12253,7 @@
             "bindings/bridge/examples/plot_viewport_workspace.c",
             "docs/PLOT_INTERACTIONS.md"
           ],
-          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking has separate evidence. Custom axes and language authoring remain open."
+          "scope": "Opt-in copied linear or logarithmic scales, reversed axes and bounded dot projection. Verified legacy pixel points, owner pan and zoom, reset, Shift-drag, Ctrl-wheel with resize, pinch, disabled or inert state and failed-frame recovery. Retained pointer picking and numeric axes have separate evidence. Caller-formatted and categorical retained axes and language authoring remain open."
         },
         {
           "name": "retained C point activation with historical pointer evidence",
@@ -12267,10 +12267,21 @@
           "scope": "Opt-in pointer pick checks both endpoints against the last presented dots. It queues owning data coordinates and the original index in input order. Headless C checks mouse, pen, touch, resizing, concurrent zoom, model replacement, queue capacity, navigation suppression, disabled or inert state, and legacy polling. The app owns selection."
         },
         {
+          "name": "retained C numeric axes, gutters and data bounds",
+          "status": "tested",
+          "evidence": [
+            "include/cui/cui_bridge_plot.h",
+            "tests/unit/test_bridge_plot_viewport.c",
+            "bindings/bridge/examples/plot_viewport_workspace.c",
+            "docs/PLOT_INTERACTIONS.md"
+          ],
+          "scope": "Linear or logarithmic ticks, reversed ranges, configurable sides, line and label colors and clipped grid paint. Headless C compares actual draw geometry and label fit, verifies picking in the inset area, and checks old pixel anchor across resize and a gutter move. Immediate C remains the route for caller-formatted and categorical axes."
+        },
+        {
           "name": "complete zoom/hover/selection composition",
           "status": "not_started",
           "evidence": [],
-          "scope": "The retained viewport and pointer point picking have separate focused evidence. Hover, custom axes, persistent point identity and point traversal remain open."
+          "scope": "The retained viewport, numeric axes and pointer point picking have separate focused evidence. Hover, caller-formatted and categorical retained axes, persistent point identity and point traversal remain open."
         },
         {
           "name": "headless geometry and themed output",

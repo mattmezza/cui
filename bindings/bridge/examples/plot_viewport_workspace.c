@@ -128,6 +128,14 @@ int main(int argc, char **argv) {
             {.enabled = true, .pan_x = true, .pan_y = true, .zoom_x = true, .zoom_y = true},
     };
     require(cui_bridge_plot_configure_viewport_v1(app, view.plot, &viewport));
+    const cui_bridge_plot_axes_v1 axes = {
+        .struct_size = sizeof axes,
+        .schema_version = 1,
+        .x_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1,
+        .y_flags = CUI_BRIDGE_PLOT_AXIS_LINE_V1 | CUI_BRIDGE_PLOT_AXIS_LABELS_V1 |
+                   CUI_BRIDGE_PLOT_AXIS_GRID_V1,
+    };
+    require(cui_bridge_plot_configure_axes_v1(app, view.plot, &axes));
     require(cui_bridge_plot_capture_activation_v1(app, view.plot, 9));
     view.detail = child(app, root, CUI_BRIDGE_LABEL, "point-detail",
                         "Click or tap a point to view its request count.");
@@ -154,8 +162,9 @@ int main(int argc, char **argv) {
         passed = passed && scales.x.domain_min == 0 && scales.x.domain_max == 60;
         require(cui_bridge_step(app, .016f));
         cui_bridge_rect plot_bounds;
-        require(cui_bridge_node_bounds(app, view.plot, &plot_bounds));
-        click_at(&view, plot_bounds.x + 28, plot_bounds.y + 176);
+        require(cui_bridge_plot_get_viewport_bounds_v1(app, view.plot, &plot_bounds));
+        click_at(&view, plot_bounds.x + plot_bounds.width * (4.f / 60.f),
+                 plot_bounds.y + plot_bounds.height * (1.f - 80.f / 400.f));
         char detail[96];
         uint32_t required;
         require(cui_bridge_get_text(app, view.detail, detail, sizeof detail, &required));

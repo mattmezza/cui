@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0-alpha.21
+
 - Immediate C Settings can mount a variable-height window of matching groups.
   Long pages support jumps before a group is measured, scroll anchoring during
   reflow, and reset across every matching setting.

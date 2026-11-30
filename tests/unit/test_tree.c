@@ -222,6 +222,91 @@ static void lazy_branches(void) {
     cui_tree_destroy(model);
 }
 
+static void filter_labels(void) {
+    const cui_tree_node nodes[] = {
+        {.key = 1, .label = CUI_STR("Workspace")},
+        {.key = 2, .label = CUI_STR("docs"), .depth = 1},
+        {.key = 3, .label = CUI_STR("Guide"), .depth = 2},
+        {.key = 4, .label = CUI_STR("Drafts"), .depth = 2},
+        {.key = 5, .label = CUI_STR(u8"\u00c9bauche.md"), .depth = 3},
+        {.key = 6, .label = CUI_STR("Other.md"), .depth = 2},
+        {.key = 7, .label = CUI_STR(u8"\u00c9bauche index"), .disabled = true},
+    };
+    bool expanded[7] = {true};
+    cui_tree_model *m = cui_tree_create(7);
+    assert(m && cui_tree_rebuild(m, nodes, expanded, 7) == CUI_TREE_OK);
+    size_t bytes = cui_tree_memory_bytes(m);
+    cui_context *ui = cui_create((cui_config){.width = 700, .height = 500});
+    assert(ui);
+    cui_theme theme = {0};
+#ifndef CUI_TREE_BASE_ONLY
+    theme = cui_theme_light();
+#endif
+    cui_tree_state state = {0};
+    cui_tree_options options = {.height = 240, .row_height = 32, .dt = .016f};
+    cui_id selected = 7, docs = cui_tree_row_id(10, 2), drafts = cui_tree_row_id(10, 4);
+    cui_id docs_toggle = cui_tree_toggle_id(10, 2), draft = cui_tree_row_id(10, 5);
+    scene(ui, &theme, m, &state, &selected, options);
+    assert(cui_tree_visible_count(m) == 3 && tree_semantic(ui, docs_toggle));
+    assert(cui_queue_accessibility_action(ui, docs_toggle, CUI_ACCESSIBILITY_ACTIVATE));
+
+    char query[] = u8"\u00e9BAUCH";
+    assert(cui_tree_set_filter(m, (cui_str){query, sizeof query - 1}) == CUI_TREE_OK);
+    memset(query, 'x', sizeof query); /* A rebuild must read the retained copy. */
+    assert(cui_tree_rebuild(m, nodes, expanded, 7) == CUI_TREE_OK);
+    const size_t visible[] = {0, 1, 3, 4, 6};
+    assert(cui_tree_visible_count(m) == sizeof visible / sizeof *visible);
+    for (size_t i = 0; i < sizeof visible / sizeof *visible; ++i) {
+        size_t node;
+        assert(cui_tree_visible_node(m, i, &node) && node == visible[i]);
+    }
+    assert(cui_tree_count(m) == 7 && cui_tree_effectively_expanded(m, 1) &&
+           !cui_tree_expanded(m, 1) && !cui_tree_has_toggle(m, 1));
+    assert(cui_tree_set_filter(m, (cui_str){"\xc3", 1}) == CUI_TREE_INVALID);
+    char too_long[CUI_TREE_FILTER_MAX_BYTES + 1] = {0};
+    assert(cui_tree_set_filter(m, (cui_str){too_long, sizeof too_long}) == CUI_TREE_CAPACITY);
+    assert(!scene(ui, &theme, m, &state, &selected, options).expansion_changed);
+    assert(selected == 7 && !expanded[1]);
+    assert(tree_semantic(ui, docs)->details.expanded && !tree_semantic(ui, docs_toggle));
+    const cui_semantic *sem = tree_semantic(ui, drafts);
+    assert(sem && sem->details.parent == docs && sem->details.pos_in_set == 1 &&
+           sem->details.set_size == 1);
+    assert(!cui_accessibility_action_supported(ui, cui_tree_row_id(10, 7),
+                                               CUI_ACCESSIBILITY_ACTIVATE));
+    assert(cui_queue_accessibility_action(ui, docs, CUI_ACCESSIBILITY_FOCUS));
+    scene(ui, &theme, m, &state, &selected, options);
+    key(ui, CUI_KEY_RIGHT);
+    key(ui, CUI_KEY_RIGHT);
+    cui_tree_result input = scene(ui, &theme, m, &state, &selected, options);
+    assert(input.selection_changed && !input.expansion_changed && selected == 5 &&
+           cui_focused(ui) == draft);
+    key(ui, CUI_KEY_LEFT);
+    key(ui, CUI_KEY_LEFT);
+    input = scene(ui, &theme, m, &state, &selected, options);
+    assert(input.selection_changed && !input.expansion_changed && selected == 2 && !expanded[3]);
+
+    assert(cui_tree_set_filter(m, (cui_str)CUI_STR("DOCS")) == CUI_TREE_OK);
+    assert(cui_tree_visible_count(m) == 5 && cui_tree_has_toggle(m, 3));
+    assert(cui_tree_set_expanded(m, 4, true) && cui_tree_visible_count(m) == 6);
+    assert(cui_tree_set_filter(m, (cui_str)CUI_STR("no match")) == CUI_TREE_OK);
+    assert(cui_tree_visible_count(m) == 0);
+    assert(!scene(ui, &theme, m, &state, &selected, options).selection_changed && selected == 2);
+    assert(cui_tree_set_filter(m, (cui_str){0}) == CUI_TREE_OK);
+    assert(cui_tree_visible_count(m) == 3 && cui_tree_has_toggle(m, 1) &&
+           !cui_tree_effectively_expanded(m, 1) && expanded[3]);
+
+    /* Filtering while lazy data is absent reevaluates when the snapshot grows. */
+    const cui_tree_branch_state pending[] = {CUI_TREE_BRANCH_LOADING};
+    assert(cui_tree_set_filter(m, (cui_str)CUI_STR("guide")) == CUI_TREE_OK);
+    assert(cui_tree_rebuild_branches(m, nodes, expanded, pending, 1) == CUI_TREE_OK);
+    assert(cui_tree_visible_count(m) == 0 && cui_tree_has_toggle(m, 0));
+    assert(cui_tree_rebuild(m, nodes, expanded, 7) == CUI_TREE_OK);
+    assert(cui_tree_visible_count(m) == 3 && !expanded[1]);
+    assert(cui_tree_memory_bytes(m) == bytes);
+    cui_destroy(ui);
+    cui_tree_destroy(m);
+}
+
 static void events(void) {
 #ifdef CUI_TREE_BASE_ONLY
     cui_theme themes[4] = {0};
@@ -496,6 +581,7 @@ int main(void) {
     models();
     random_models();
     lazy_branches();
+    filter_labels();
     events();
     disabled_hierarchy();
     virtualization();

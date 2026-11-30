@@ -63,7 +63,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
         bool disabled = options.disabled || node.disabled, active = *selected == node.key;
         bool focused = cui_focused(ui) == row_id;
         bool branch = cui_tree_is_branch(model, index);
-        bool expanded = branch && cui_tree_expanded(model, index);
+        bool expanded = cui_tree_effectively_expanded(model, index);
         cui_color color = disabled ? t->muted : active ? t->on_primary : t->text;
         cui_begin_box(ui, row_id,
                       (cui_box){.width = width,
@@ -79,7 +79,7 @@ cui_tree_common(cui_context *ui, cui_id id, const cui_theme *t, cui_tree_model *
                           (cui_box){.width = node.depth * 16.f});
             cui_end_box(ui);
         }
-        if (branch) {
+        if (cui_tree_has_toggle(model, index)) {
             cui_begin_box(ui, cui_tree_toggle_id(id, node.key),
                           (cui_box){.width = 20, .height = fmaxf(1, row - 8)});
             (void)cui_icon_named(

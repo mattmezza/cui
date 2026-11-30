@@ -195,6 +195,42 @@ removing a logical parent. Edits and branch-state changes are silent. An
 expanded Loading Item is busy and shows loading feedback. Auto returns to
 inferring branch controls from authored descendants.
 
+## Filter file names
+
+Pass a search field's current text to `cui_tree_set_filter` before presenting
+the Tree. The model copies up to `CUI_TREE_FILTER_MAX_BYTES` (255) UTF-8 bytes
+and uses case-insensitive substring matching. An empty query restores the
+normal hierarchy. The filter keeps matching labels and their ancestors.
+A matching folder keeps its known subtree and opens for the query.
+Folders within that subtree keep their own expansion.
+
+```c
+#include "cui/cui_tree.h"
+
+cui_tree_error draw_filtered_files(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    cui_tree_model *model, cui_tree_state *state,
+                                    cui_id *selected, cui_str query) {
+    cui_tree_error status = cui_tree_set_filter(model, query);
+    if (status != CUI_TREE_OK)
+        return status;
+    cui_tree_options options = {.width = 320, .height = 240, .row_height = 32};
+    return cui_tree(ui, id, theme, model, state, selected, options).error;
+}
+```
+
+Filtering changes the visible rows while preserving source indices, keys,
+selection, and stored expansion. Forced-open branches have no toggle.
+Left and Right move to a visible parent or child. Read projected expansion
+with `cui_tree_effectively_expanded` and toggle presence with
+`cui_tree_has_toggle` when drawing custom Base rows. `cui_tree_expanded`
+reads the stored value. Visibility changes emit no input events. On the next
+submission, Tree reconciles the cursor and clamps the scroll position.
+
+Search covers loaded data. Rebuilds reapply the copied query as children arrive.
+Invalid UTF-8, embedded NUL or a query over 255 bytes leaves the projection
+intact. The WASM file explorer includes a Filter files field. Retained C and
+the language builders still use the authored hierarchy.
+
 ## Callback delivery
 
 Immediate C observers receive each applied change and row invocation during

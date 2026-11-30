@@ -10181,7 +10181,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, filtering, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition, typed row context requests and application-owned lazy loading. Retained C supports queued row context requests and lazy branches with stable Item handles. Variable row heights, drag/drop, interactive row content, retained filtering, multiple selection and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Foreign-language lazy loading and row context APIs, and long-press requests, remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -10205,6 +10205,16 @@
             "tests/unit/test_bridge_tree_notifications.c"
           ],
           "scope": "Opening a childless folder queues typed expansion and Loading publishes busy semantics. Headless tests cover pointer, keyboard and accessibility expansion, focus and selection preservation, nested and sibling order, stale and invalid handles, capacity and empty results. The five language builders keep the authored Item API."
+        },
+        {
+          "name": "Case-insensitive label search with ancestor context",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md#filter-file-names",
+            "tests/unit/test_tree.c",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "scope": "Base and Styled C preserve model indices, selection and stored expansion while revealing matches and their ancestors. Native headless tests cover UTF-8, invalid input, lazy snapshot updates, projected semantic sibling positions and keyboard traversal. The WASM file explorer verifies typed queries, no-results feedback and clearing at desktop and mobile widths. Retained and language filter setters remain open."
         },
         {
           "name": "Touch pan and tap in a bounded Tree",

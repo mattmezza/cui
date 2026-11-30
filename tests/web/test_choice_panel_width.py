@@ -375,6 +375,55 @@ def tree_lazy_loading(audit):
     assert child.get_attribute('aria-selected') == 'true'
 
 
+def tree_filtering(audit, touch):
+    page = audit.page
+    page.reload()
+    page.wait_for_function("Boolean(window.cuiGallery?.renderedComponent)")
+    audit.route('Tree')
+    mirror = page.locator('#accessible')
+    src = mirror.get_by_role('treeitem', name='src', exact=True)
+    docs = mirror.get_by_role('treeitem', name='docs', exact=True)
+    base = mirror.get_by_role('treeitem', name='base.c', exact=True)
+    draft = mirror.get_by_role('treeitem', name='Ébauche.md', exact=True)
+
+    if docs.get_attribute('aria-expanded') == 'false':
+        docs.get_by_role('button', name='Expand', exact=True).evaluate('e=>e.click()')
+    draft.wait_for(state='attached')
+    base.evaluate('e=>e.click()')
+    src.get_by_role('button', name='Collapse', exact=True).evaluate('e=>e.click()')
+    base.wait_for(state='detached')
+    press(audit, audit.target('Filter files', 6), touch)
+    page.wait_for_function("document.activeElement.id==='cui-ime-input'")
+    page.keyboard.insert_text('éBAU')
+    page.wait_for_function('''()=>document.querySelectorAll('#accessible [role="treeitem"]').length===3
+        && document.querySelector('#accessible [aria-label="Ébauche.md"]')''')
+    assert docs.get_attribute('aria-expanded') == 'true'
+    assert docs.get_by_role('button').count() == 0
+    assert draft.get_attribute('aria-posinset') == '1' and draft.get_attribute('aria-setsize') == '1'
+    assert src.count() == 0
+
+    def replace_query(query):
+        page.keyboard.press('Control+a')
+        if query:
+            page.keyboard.insert_text(query)
+        else:
+            page.keyboard.press('Backspace')
+
+    replace_query('ase.C')
+    base.wait_for(state='attached')
+    assert base.get_attribute('aria-selected') == 'true'
+    assert src.get_attribute('aria-expanded') == 'true'
+    assert src.get_by_role('button').count() == 0
+    replace_query('no-results')
+    drawn_label(audit, 'No matching files.')
+    assert mirror.get_by_role('treeitem').count() == 0
+    replace_query('')
+    src.get_by_role('button', name='Expand', exact=True).wait_for(state='attached')
+    assert src.get_attribute('aria-expanded') == 'false'
+    assert base.count() == 0
+    assert docs.get_attribute('aria-expanded') == 'true'
+
+
 def data_table_accessibility(audit):
     audit.route('DataTable')
     audit.configure('table-mode', 1)  # Composed table with group and row headers.
@@ -471,6 +520,11 @@ def main():
                         assert not audit.errors, audit.errors
                         assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                         print('PASS Tree lazy loading, cancellation, semantics and cached reopen', flush=True)
+                        audit.page.clock.resume()
+                    tree_filtering(audit, touch)
+                    assert not audit.errors, audit.errors
+                    assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                    print(f'PASS Tree search, stable selection and saved expansion touch={touch}', flush=True)
                     audit.page.context.close()
                 browser.close()
         finally:

@@ -3385,6 +3385,9 @@ static void table_loading(cui_context *context, const cui_theme *theme, void *us
 }
 static cui_tree_model *tree;
 static cui_tree_state tree_state;
+static char tree_filter_buffer[CUI_TREE_FILTER_MAX_BYTES + 1];
+static cui_edit *tree_filter_edit;
+static cui_input_state tree_filter_input;
 static cui_id tree_selected, tree_context_node, tree_inspected;
 static double tree_docs_due;
 enum { TREE_DOCS_INDEX = 4, TREE_INITIAL_NODES = TREE_DOCS_INDEX + 1 };
@@ -3870,8 +3873,13 @@ int gallery_init(void) {
         return 0;
     size_t tree_count = sizeof tree_nodes / sizeof *tree_nodes;
     tree = cui_tree_create(tree_count);
-    if (!tree || cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, tree_unloaded,
-                                           TREE_INITIAL_NODES) != CUI_TREE_OK)
+    tree_filter_edit = cui_edit_create((cui_edit_config){.buffer = tree_filter_buffer,
+                                                         .capacity = sizeof tree_filter_buffer,
+                                                         .history_bytes = 1024,
+                                                         .max_history_steps = 16});
+    if (!tree || !tree_filter_edit ||
+        cui_tree_rebuild_branches(tree, tree_nodes, tree_expanded, tree_unloaded,
+                                  TREE_INITIAL_NODES) != CUI_TREE_OK)
         return 0;
     number_state.edit = cui_edit_create((cui_edit_config){.buffer = number_buffer,
                                                           .capacity = sizeof(number_buffer),
@@ -7775,6 +7783,18 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         if (gallery_tree_prepare() != CUI_TREE_OK)
             cui_label(ui, &t, cui_string("Unable to load documentation."));
         cui_id id = cui_id_from(ui, "tree"), actions = cui_id_from(ui, "tree-actions");
+        cui_str filter_label = cui_string("Filter files");
+        cui_input_result filter =
+            cui_input_ex(ui, cui_id_from(ui, "tree-filter"), &t, filter_label, tree_filter_edit,
+                         &tree_filter_input,
+                         (cui_input_options){.width = width - 48,
+                                             .placeholder = filter_label,
+                                             .disabled = disabled,
+                                             .clipboard = &gallery_edit_clipboard});
+        if (filter.changed) {
+            (void)cui_tree_set_filter(tree, cui_edit_get_text(tree_filter_edit));
+            cui_invalidate(ui);
+        }
         cui_tree_interaction_result result = cui_tree_present_interactions(
             ui, id, &t, tree, &tree_state, &tree_selected,
             (cui_tree_options){.disabled = disabled,
@@ -7791,7 +7811,10 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 result.last_context.has_anchor ? result.last_context.anchor : cui_bounds(ui, id);
             cui_context_menu_open(ui, &context_menu, cui_focused(ui), anchor);
         }
-        if (cui_button(ui, actions, &t, cui_string("File actions"), disabled)) {
+        bool has_rows = cui_tree_visible_count(tree) != 0;
+        if (!has_rows)
+            cui_label(ui, &t, cui_string("No matching files."));
+        if (cui_button(ui, actions, &t, cui_string("File actions"), disabled || !has_rows)) {
             tree_context_node = tree_selected ? tree_selected : tree_state.cursor;
             cui_context_menu_open(ui, &context_menu, actions, cui_bounds(ui, actions));
         }

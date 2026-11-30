@@ -17,7 +17,11 @@ struct cui_tree_model {
     const cui_tree_node *nodes;
     bool *expanded;
     const cui_tree_branch_state *branches;
+    unsigned char *filter_flags;
+    size_t filter_length;
+    char filter[CUI_TREE_FILTER_MAX_BYTES];
 };
+enum { CUI_TREE_FILTER_KEEP = 1, CUI_TREE_FILTER_SUBTREE = 2, CUI_TREE_FILTER_OPEN = 4 };
 static uint64_t cui_tree_hash(uint64_t x) {
     x ^= x >> 30;
     x *= UINT64_C(0xbf58476d1ce4e5b9);
@@ -32,10 +36,15 @@ cui_tree_model *cui_tree_create(size_t capacity) {
     if (!m)
         return NULL;
     m->capacity = capacity;
+    m->filter_flags = malloc(capacity * sizeof *m->filter_flags);
+    if (!m->filter_flags) {
+        free(m);
+        return NULL;
+    }
     m->slots = 1;
     while (m->slots < capacity * 2)
         m->slots *= 2;
-    m->bytes = sizeof(*m) +
+    m->bytes = sizeof(*m) + capacity * sizeof *m->filter_flags +
                2 * (capacity * 6 * sizeof(size_t) + m->slots * (sizeof(size_t) + sizeof(cui_id)));
     for (unsigned i = 0; i < 2; ++i) {
         cui_tree_bank *b = &m->banks[i];
@@ -68,8 +77,79 @@ void cui_tree_destroy(cui_tree_model *m) {
         free(m->banks[i].ordinal);
         free(m->banks[i].children);
     }
+    free(m->filter_flags);
     free(m);
 }
+
+static bool cui_tree_filter_opens(const cui_tree_model *m, size_t index) {
+    return m->filter_length && (m->filter_flags[index] & CUI_TREE_FILTER_OPEN) &&
+           m->banks[m->active].end[index] > index + 1;
+}
+
+static void cui_tree_mark_filter(cui_tree_model *m, const cui_tree_bank *b) {
+    cui_str query = {m->filter, m->filter_length};
+    bool ascii_query = cui_search_is_ascii(query);
+    for (size_t i = 0; i < m->count; ++i) {
+        size_t parent = b->parent[i];
+        if (parent != SIZE_MAX && (m->filter_flags[parent] & CUI_TREE_FILTER_SUBTREE))
+            m->filter_flags[i] = CUI_TREE_FILTER_KEEP | CUI_TREE_FILTER_SUBTREE;
+        else if (cui_search_contains(m->nodes[i].label, query, ascii_query))
+            m->filter_flags[i] =
+                CUI_TREE_FILTER_KEEP | CUI_TREE_FILTER_SUBTREE | CUI_TREE_FILTER_OPEN;
+        else
+            m->filter_flags[i] = 0;
+    }
+    for (size_t i = m->count; i-- > 0;) {
+        size_t parent = b->parent[i];
+        if (parent != SIZE_MAX && (m->filter_flags[i] & CUI_TREE_FILTER_KEEP) &&
+            !(m->filter_flags[parent] & CUI_TREE_FILTER_SUBTREE))
+            m->filter_flags[parent] |= CUI_TREE_FILTER_KEEP | CUI_TREE_FILTER_OPEN;
+    }
+}
+
+static void cui_tree_project(cui_tree_model *m) {
+    cui_tree_bank *b = &m->banks[m->active];
+    if (m->filter_length)
+        cui_tree_mark_filter(m, b);
+    memset(b->children, 0, m->count * sizeof *b->children);
+    b->roots = 0;
+    m->visible_count = 0;
+    for (size_t i = 0; i < m->count; ++i) {
+        size_t parent = b->parent[i];
+        b->position[i] = SIZE_MAX;
+        if (m->filter_length && !(m->filter_flags[i] & CUI_TREE_FILTER_KEEP))
+            continue;
+        if (parent != SIZE_MAX && (b->position[parent] == SIZE_MAX ||
+                                   (!m->expanded[parent] && !cui_tree_filter_opens(m, parent))))
+            continue;
+        b->ordinal[i] = parent == SIZE_MAX ? ++b->roots : ++b->children[parent];
+        b->position[i] = m->visible_count;
+        b->visible[m->visible_count++] = i;
+    }
+}
+
+cui_tree_error cui_tree_set_filter(cui_tree_model *m, cui_str query) {
+    if (!m || (query.length && !query.data))
+        return CUI_TREE_INVALID;
+    if (query.length > CUI_TREE_FILTER_MAX_BYTES)
+        return CUI_TREE_CAPACITY;
+    for (size_t at = 0, width; at < query.length; at += width) {
+        uint32_t scalar;
+        if (!cui_utf8_decode((const unsigned char *)query.data + at, query.length - at, &width,
+                             &scalar) ||
+            !scalar)
+            return CUI_TREE_INVALID;
+    }
+    if (query.length == m->filter_length &&
+        (!query.length || !memcmp(m->filter, query.data, query.length)))
+        return CUI_TREE_OK;
+    if (query.length)
+        memcpy(m->filter, query.data, query.length);
+    m->filter_length = query.length;
+    cui_tree_project(m);
+    return CUI_TREE_OK;
+}
+
 cui_tree_error cui_tree_rebuild(cui_tree_model *m, const cui_tree_node *nodes, bool *expanded,
                                 size_t count) {
     return cui_tree_rebuild_branches(m, nodes, expanded, NULL, count);
@@ -83,10 +163,7 @@ cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node 
         return CUI_TREE_CAPACITY;
     cui_tree_bank *b = &m->banks[1 - m->active];
     memset(b->keys, 0, m->slots * sizeof(cui_id));
-    memset(b->children, 0, count * sizeof(size_t));
-    b->roots = 0;
-    size_t stack[64], depth = 0, visible_count = 0;
-    bool shown[64] = {0};
+    size_t stack[64], depth = 0;
     for (size_t i = 0; i < count; ++i) {
         if (!nodes[i].key || (!nodes[i].label.data && nodes[i].label.length) ||
             nodes[i].depth > 63 || (!i && nodes[i].depth) ||
@@ -103,25 +180,17 @@ cui_tree_error cui_tree_rebuild_branches(cui_tree_model *m, const cui_tree_node 
         while (depth > nodes[i].depth)
             b->end[stack[--depth]] = i;
         b->parent[i] = nodes[i].depth ? stack[nodes[i].depth - 1] : SIZE_MAX;
-        b->ordinal[i] = b->parent[i] == SIZE_MAX ? ++b->roots : ++b->children[b->parent[i]];
-        bool visible = !nodes[i].depth || (shown[nodes[i].depth - 1] && expanded[b->parent[i]]);
-        shown[nodes[i].depth] = visible;
         stack[nodes[i].depth] = i;
         depth = nodes[i].depth + 1;
-        b->position[i] = SIZE_MAX;
-        if (visible) {
-            b->position[i] = visible_count;
-            b->visible[visible_count++] = i;
-        }
     }
     while (depth)
         b->end[stack[--depth]] = count;
     m->active = 1 - m->active;
     m->count = count;
-    m->visible_count = visible_count;
     m->nodes = nodes;
     m->expanded = expanded;
     m->branches = branches;
+    cui_tree_project(m);
     return CUI_TREE_OK;
 }
 size_t cui_tree_count(const cui_tree_model *m) {
@@ -175,6 +244,12 @@ bool cui_tree_is_branch(const cui_tree_model *m, size_t index) {
     return m && index < m->count &&
            (m->banks[m->active].end[index] > index + 1 ||
             cui_tree_branch_state_at(m, index) != CUI_TREE_BRANCH_AUTO);
+}
+bool cui_tree_effectively_expanded(const cui_tree_model *m, size_t index) {
+    return cui_tree_is_branch(m, index) && (m->expanded[index] || cui_tree_filter_opens(m, index));
+}
+bool cui_tree_has_toggle(const cui_tree_model *m, size_t index) {
+    return cui_tree_is_branch(m, index) && !cui_tree_filter_opens(m, index);
 }
 bool cui_tree_set_expanded(cui_tree_model *m, cui_id key, bool expanded) {
     size_t index;
@@ -230,7 +305,8 @@ static bool cui_tree_hit(const cui_tree_model *m, cui_id root, cui_id target, si
         return true;
     key = cui_tree_unhash(target ^ root ^ UINT64_C(0xb092ae86e31fc8f9)) -
           UINT64_C(0x3977b83c42e1d193);
-    return cui_tree_node_index(m, key, index) && m->banks[m->active].position[*index] != SIZE_MAX;
+    return cui_tree_node_index(m, key, index) && m->banks[m->active].position[*index] != SIZE_MAX &&
+           !cui_tree_filter_opens(m, *index);
 }
 static cui_str cui_tree_typeahead(cui_tree_state *state, const cui_event *event) {
     cui_str input = cui_search_event_text(event);
@@ -538,7 +614,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
                     }
                 }
             } else if (key == CUI_KEY_LEFT) {
-                if (cui_tree_is_branch(m, cursor) && m->expanded[cursor])
+                if (cui_tree_has_toggle(m, cursor) && m->expanded[cursor])
                     result.expansion_changed |= cui_tree_expand_observed(
                         m, cursor, false, handler, out, observe ? &evidence : NULL);
                 else {
@@ -550,7 +626,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
                         }
                 }
             } else if (key == CUI_KEY_RIGHT && cui_tree_is_branch(m, cursor)) {
-                if (!m->expanded[cursor])
+                if (!cui_tree_effectively_expanded(m, cursor))
                     result.expansion_changed |= cui_tree_expand_observed(
                         m, cursor, true, handler, out, observe ? &evidence : NULL);
                 else {
@@ -673,7 +749,7 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t i = m->banks[m->active].visible[p], parent = m->banks[m->active].parent[i];
         cui_id key = m->nodes[i].key, row_id = cui_tree_row_id(id, key);
-        bool branch = cui_tree_is_branch(m, i);
+        bool expanded = cui_tree_effectively_expanded(m, i);
         cui_interact(ui, row_id, CUI_ROLE_TREEITEM, m->nodes[i].label,
                      o.disabled || m->nodes[i].disabled, selected == key, (float)m->nodes[i].depth);
         cui_set_semantic_details(
@@ -684,12 +760,12 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
                 .pos_in_set = (unsigned)m->banks[m->active].ordinal[i],
                 .set_size = (unsigned)(parent == SIZE_MAX ? m->banks[m->active].roots
                                                           : m->banks[m->active].children[parent]),
-                .expanded = branch && m->expanded[i],
-                .busy = m->expanded[i] && cui_tree_branch_state_at(m, i) == CUI_TREE_BRANCH_LOADING,
+                .expanded = expanded,
+                .busy = expanded && cui_tree_branch_state_at(m, i) == CUI_TREE_BRANCH_LOADING,
                 .pointer_activatable = !o.disabled && !m->nodes[i].disabled,
                 .parent = parent == SIZE_MAX ? id : cui_tree_row_id(id, m->nodes[parent].key)});
         cui_set_tab_stop(ui, row_id, key == s->cursor);
-        if (branch) {
+        if (cui_tree_has_toggle(m, i)) {
             cui_id toggle = cui_tree_toggle_id(id, key);
             cui_interact(ui, toggle, CUI_ROLE_BUTTON,
                          m->expanded[i] ? cui_string("Collapse") : cui_string("Expand"),

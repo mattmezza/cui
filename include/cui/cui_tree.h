@@ -39,6 +39,17 @@ cui_tree_error cui_tree_rebuild(cui_tree_model *, const cui_tree_node *, bool *e
 cui_tree_error cui_tree_rebuild_branches(cui_tree_model *, const cui_tree_node *, bool *expanded,
                                          const cui_tree_branch_state *branches, size_t count);
 cui_tree_branch_state cui_tree_branch_state_at(const cui_tree_model *, size_t index);
+enum { CUI_TREE_FILTER_MAX_BYTES = 255 };
+/* Copy a UTF-8 label substring query. Empty clears the filter. Matching
+ * folders keep their known subtree. Matching folders and paths to matches
+ * open in the projection without changing stored expansion or selection.
+ * Rebuilds reapply the query. Invalid or oversized queries leave it intact.
+ * Apply between submissions, outside interaction observers. */
+cui_tree_error cui_tree_set_filter(cui_tree_model *, cui_str query);
+/* Projected row state for custom rendering. A forced-open branch has no
+ * toggle. The stored expansion remains available through cui_tree_expanded. */
+bool cui_tree_effectively_expanded(const cui_tree_model *, size_t node_index);
+bool cui_tree_has_toggle(const cui_tree_model *, size_t node_index);
 size_t cui_tree_count(const cui_tree_model *);
 size_t cui_tree_visible_count(const cui_tree_model *);
 size_t cui_tree_memory_bytes(const cui_tree_model *);

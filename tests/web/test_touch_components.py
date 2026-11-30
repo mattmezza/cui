@@ -167,6 +167,35 @@ class Audit:
         assert self.page.evaluate('(slot)=>cuiGallery.exports.gallery_surface_open(slot)', slot) == 0, 'Touch did not dismiss overlay'
 
 
+def tree_touch_scroll(a):
+    owner = a.target('Tree', 22)
+    row = a.target('base.c', 23)
+    assert not owner['f'][17] and owner['f'][21] == 0
+    a.tap(row)
+    assert a.value(row, 11)
+
+    # With no overflow, a pan started on a row belongs to the browser page.
+    a.point(row)
+    page_offset = a.page.evaluate('scrollY')
+    a.drag(row, 0, -48)
+    assert a.page.evaluate('scrollY') >= page_offset + 24
+    assert a.value(owner, 19) == 0 and a.value(row, 11)
+
+    a.tap(a.target('Expand', 1))  # The collapsed docs branch.
+    assert a.target('docs', 23)['f'][10]
+    assert a.value(owner, 17) and a.value(owner, 21) > 64
+    origin = a.value(owner, 19)
+    a.point(row)
+    page_offset = a.page.evaluate('scrollY')
+    a.drag(row, 0, -64)
+    assert abs(a.value(owner, 19) - origin - 64) < .2
+    assert a.page.evaluate('scrollY') == page_offset
+    assert a.value(row, 11), 'A pan must preserve the selection'
+    markdown = a.target('Ébauche.md', 23)
+    a.tap(markdown)
+    assert a.value(markdown, 11) and not a.value(row, 11)
+
+
 def run_cases(a):
     def button():
         before = a.page.evaluate('cuiGallery.exports.gallery_clicks()')
@@ -327,6 +356,8 @@ def run_cases(a):
         after = [s['name'] for s in a.snapshot() if s['f'][0] == 37]
         assert before != after and len(after) <= 10, 'Touch pan did not update bounded virtual row window'
     a.case('VirtualList', 'touch changes bounded visible row window', virtual)
+    a.case('Tree', 'touch expands, pans overflowing rows, and yields a short tree to the page',
+           lambda: tree_touch_scroll(a))
     def live_virtual_inbox():
         def visible_rows():
             owner = a.target('Scrollable content', 9)

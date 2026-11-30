@@ -3386,8 +3386,23 @@ static void table_loading(cui_context *context, const cui_theme *theme, void *us
 static cui_tree_model *tree;
 static cui_tree_state tree_state;
 static cui_id tree_selected, tree_context_node, tree_inspected;
-static cui_tree_node tree_nodes[6];
-static bool tree_expanded[6] = {true, true, false, false, false, false};
+static const cui_tree_node tree_nodes[] = {
+    {.key = 1, .label = CUI_STR("Workspace"), .depth = 0},
+    {.key = 2, .label = CUI_STR("src"), .depth = 1},
+    {.key = 3, .label = CUI_STR("core.c"), .depth = 2},
+    {.key = 4, .label = CUI_STR("base.c"), .depth = 2},
+    {.key = 5, .label = CUI_STR("docs"), .depth = 1},
+    {.key = 6, .label = CUI_STR(u8"\u00c9bauche.md"), .depth = 2},
+    {.key = 7, .label = CUI_STR("Getting started.md"), .depth = 2},
+    {.key = 8, .label = CUI_STR("Layout.md"), .depth = 2},
+    {.key = 9, .label = CUI_STR("Typography.md"), .depth = 2},
+    {.key = 10, .label = CUI_STR("Themes.md"), .depth = 2},
+    {.key = 11, .label = CUI_STR("Input.md"), .depth = 2},
+    {.key = 12, .label = CUI_STR("Accessibility.md"), .depth = 2},
+    {.key = 13, .label = CUI_STR("Renderers.md"), .depth = 2},
+    {.key = 14, .label = CUI_STR("Release notes.md"), .depth = 2},
+};
+static bool tree_expanded[sizeof tree_nodes / sizeof *tree_nodes] = {true, true};
 static void gallery_tree_file(cui_context *context, const cui_theme *theme,
                               const cui_tree_row_info *row, void *user) {
     (void)user;
@@ -3397,9 +3412,12 @@ static void gallery_tree_file(cui_context *context, const cui_theme *theme,
         context, icon_id, theme, cui_string(icon),
         (cui_icon_options){.size = CUI_ICON_SMALL, .custom_color = true, .color = row->text_color});
     cui_text(context, row->node.label, theme->font_size, row->text_color);
-    if (!row->branch)
-        cui_text(context, cui_string(row->node.key == 6 ? "Markdown" : "C source"),
-                 theme->font_size * .8f, row->selected ? row->text_color : theme->muted);
+    if (!row->branch) {
+        cui_str label = row->node.label;
+        bool markdown = label.length >= 3 && !memcmp(label.data + label.length - 3, ".md", 3);
+        cui_text(context, cui_string(markdown ? "Markdown" : "C source"), theme->font_size * .8f,
+                 row->selected ? row->text_color : theme->muted);
+    }
 }
 static cui_size measure(void *user, cui_str text, float size) {
     (void)user;
@@ -3817,14 +3835,9 @@ int gallery_init(void) {
     if (!table ||
         cui_table_bind(table, table_rows, TABLE_INITIAL_ROWS, table_columns, 3) != CUI_TABLE_OK)
         return 0;
-    tree = cui_tree_create(6);
-    const char *tree_labels[6] = {"Workspace", "src",  "core.c",
-                                  "base.c",    "docs", u8"\u00c9bauche.md"};
-    const unsigned tree_depths[6] = {0, 1, 2, 2, 1, 2};
-    for (size_t i = 0; i < 6; i++)
-        tree_nodes[i] = (cui_tree_node){
-            .key = i + 1, .label = cui_string(tree_labels[i]), .depth = tree_depths[i]};
-    if (!tree || cui_tree_rebuild(tree, tree_nodes, tree_expanded, 6) != CUI_TREE_OK)
+    size_t tree_count = sizeof tree_nodes / sizeof *tree_nodes;
+    tree = cui_tree_create(tree_count);
+    if (!tree || cui_tree_rebuild(tree, tree_nodes, tree_expanded, tree_count) != CUI_TREE_OK)
         return 0;
     number_state.edit = cui_edit_create((cui_edit_config){.buffer = number_buffer,
                                                           .capacity = sizeof(number_buffer),

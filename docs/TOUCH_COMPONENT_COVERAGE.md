@@ -91,7 +91,7 @@ Applicability describes the default gallery fixture. “Conditional” means a d
 | Theme | Not applicable | Unverified | Default fixture has no intrinsic touch action. |
 | TitleBar | Conditional | Unverified | Default fixture displays content; optional actions/interactive children unverified. |
 | Toolbar | Applicable | Unverified | Grouped action/overflow behavior unverified. |
-| Tree | Applicable | Unverified | Touch selection/expand and scroll unverified. |
+| Tree | Applicable | Verified | Chromium CDP contacts expand the docs branch, pan an overflowing Tree and select a revealed row. A short Tree yields the pan to the browser page. Headless C tests verify the exact delta and ancestor routing at the boundary. |
 | VirtualList | Applicable | Verified | vertical pan consumes logical pixels; touch changes bounded visible row window. |
 | Chart | Not applicable | Unverified | Default fixture has no intrinsic touch action. |
 | Command | Applicable | Unverified | Command selection and confirmation unverified. |

@@ -170,7 +170,9 @@ subsets keep their compatibility checks and documented limitations.
    observers run. The WASM file explorer adds folder and file icons and secondary
    labels while preserving row selection and typeahead. Opt-in typed context
    requests support right-click, Menu and Shift+F10. The gallery offers a
-   File actions button for touch and assistive technology. Drag/drop and
+   File actions button for touch and assistive technology. Opening the docs
+   branch lets touch users pan the overflowing viewport, and the short Tree
+   yields drags to the browser page. Drag/drop and
    retained row composition and requests remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    Retained C Sheet supports all four edges, explicit thickness, dismissal

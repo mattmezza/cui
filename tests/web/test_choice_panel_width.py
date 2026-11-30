@@ -11,7 +11,7 @@ import threading
 
 from playwright.sync_api import sync_playwright
 from test_questionnaire_progress_gallery import compile_usage
-from test_touch_components import Audit, SNAPSHOT
+from test_touch_components import Audit, SNAPSHOT, tree_touch_scroll
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -411,6 +411,11 @@ def main():
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
                     print(f'PASS Tree accessibility focus, exact row and branch actions touch={touch}', flush=True)
+                    if touch:
+                        tree_touch_scroll(audit)
+                        assert not audit.errors, audit.errors
+                        assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
+                        print('PASS Tree touch pan, selection and page scroll handoff at 390px', flush=True)
                     data_table_accessibility(audit)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0

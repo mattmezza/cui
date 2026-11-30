@@ -21,16 +21,27 @@ session. Confirm a row with Enter or Space to invoke it.
 
 Semantic snapshots identify TREE and TREEITEM roles, stable parent relationships, expanded/selected/disabled details and a roving Tab stop. Expand controls are pointer/programmatic focus targets with no additional Tab stops. Retained row activation is verified through the optional Linux X11 AT-SPI adapter. Physical screen readers and other native adapters remain open.
 
-Fixed-height virtualization computes the visible/overscan range arithmetically and emits only that window. Scroll state accepts fractional logical pixels. The styled renderer uses clipped child translation, preserving both the tree clip and its ancestor clips. Overscan rows above/below the viewport cannot receive pointer activation. Keyboard navigation scrolls the active cursor into view; wheel events update controlled scroll state. Separate reduce/submit APIs let custom renderers apply the final scroll offset before registering semantics inside their clipping ancestor. The combined base function emits no draw commands. Variable row heights, automatic tree scrollbar chrome and retained scroll anchoring across arbitrary external reorders remain pending.
+Fixed-height virtualization emits only the visible window and overscan.
+Scroll state accepts fractional logical pixels. The styled Tree clips shifted
+rows to its viewport and ancestor clips. Overscan rows outside the viewport
+have no pointer hit targets. Separate reduce and submit APIs let custom
+renderers apply the scroll offset before registering semantics inside their
+clip. The combined base function emits no draw commands. See
+[Scrollbar appearance](SCROLLBAR_APPEARANCE.md) to style or hide the styled
+Tree scrollbar. Variable row heights and retained scroll anchoring across
+arbitrary external reorders remain open.
 
 The styled Tree paints indented theme-colored rows, SVG expansion chevrons, selected surfaces and focus borders. The base model and public node accessors also support application-specific row painting. Drag/drop and variable-height row content remain open.
 
 Tests cover transactional rejection and preserved models, parent/subtree structure, expand/collapse, a 10,000-node viewport and 1,000 deterministic expansion rebuilds compared with an independent ancestor scan. Routed keyboard/pointer tests run all four themes and verify multiple navigation events, disabled skipping, direct-child/parent behavior, expansion controls, typeahead/repeated letters, activation, manual selection and semantic hierarchy. Fractional-scroll tests verify measured row positions and reject overscan pointer targets. The same event suite builds with `CUI_TREE_BASE_ONLY`, links only core/base Tree and emits no draw commands. Strict C11 warnings, fully instrumented ASan/UBSan and existing CTest pass before submission. Build/distribution registration belongs to the integrator.
 
-The root exposes scroll offsets and extents for core wheel routing. Wheel events
-apply only when routed to this Tree; ancestor boundary bubbling is handled by
-core. Scrolling does not repeatedly reveal the focused row; keyboard navigation
-reveals it again. Tree-item semantics include the one-based hierarchy level.
+The Tree advertises itself as a scroll target when it has overflow and is
+enabled. A wheel notch moves one row, while a touch pan or precise wheel delta
+moves by logical pixels. A tap can select a row or expand a branch. Once a drag
+passes the tap threshold, release leaves the selection alone. Tree consumes
+routed deltas that move its viewport. A delta that cannot move it can reach
+an enclosing scroll target or the browser page. Keyboard navigation reveals
+the active row when it moves the cursor.
 
 Items expose one-based hierarchy level, sibling position and sibling set size,
 including disabled siblings and siblings outside the virtual window. Parents

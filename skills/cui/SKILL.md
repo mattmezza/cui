@@ -671,7 +671,8 @@ or Rust's `clear_command_change_handler` and `clear_command_activate_handler`. S
 `docs/BRIDGE_VALUE_NOTIFICATIONS.md#command-query-selection-and-activation`.
 
 Tree typeahead matches Unicode label prefixes and follows
-the normal Tree selection policy. Use manual selection to move focus while
+the normal Tree selection policy. Touch taps select or expand.
+Touch pans move overflowing trees and can yield at the scroll boundary. Use manual selection to move focus while
 keeping the selected key. See `docs/TREE.md`.
 
 For retained Tree selection and expansion, probe `CUI_BRIDGE_VALUE_TREE_V1`.

@@ -10181,11 +10181,22 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel routing tested. Immediate C supports passive row composition and typed row context requests. Variable row heights, drag/drop, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Retained row context events and long-press requests remain open."
+        "Bounded keyed hierarchy, controlled expand/select, ordered parent/child navigation, fractional virtual viewport and clipped wheel/touch routing tested. Immediate C supports passive row composition and typed row context requests. Variable row heights, drag/drop, interactive row content and broader native accessibility remain open. Retained C and all five bindings use the built-in label and support net selection, expansion and opt-in row invocation. Retained row context events and long-press requests remain open."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Touch pan and tap in a bounded Tree",
+          "status": "tested",
+          "evidence": [
+            "docs/TREE.md",
+            "tests/unit/test_tree_events.c",
+            "tests/web/test_touch_components.py",
+            "tests/web/test_choice_panel_width.py"
+          ],
+          "scope": "Headless C tests cover scroll consumption, per-event clamping, boundary handoff and pan without selection. Chromium CDP contacts expand the docs branch, pan exactly by logical pixels and tap a row. A short Tree yields to page scrolling. Physical touch hardware remains unverified."
+        },
         {
           "name": "File tree icons and passive row composition",
           "status": "tested",

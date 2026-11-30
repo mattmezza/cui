@@ -828,6 +828,95 @@ static void tree_context_requests(void) {
     assert(copied_pointer.node_key == 4 && copied_pointer.pointer_id == 22);
 }
 
+static void tree_wheel(fixture *f, float dy) {
+    assert(cui_queue_event(
+        f->ui, (cui_event){
+                   .type = CUI_EVENT_SCROLL, .x = 100, .y = 40, .dy = dy, .scroll_precise = true}));
+}
+
+static void tree_touch(fixture *f, cui_event_type type, uint64_t contact, float y) {
+    assert(cui_queue_event(f->ui, (cui_event){.type = type,
+                                              .x = 100,
+                                              .y = y,
+                                              .pointer_type = CUI_POINTER_TOUCH,
+                                              .pointer_id = contact}));
+}
+
+static void scroll_parent_frame(fixture *f) {
+    assert(cui_begin_frame(f->ui, 500, 300, .016f));
+    cui_begin_box(f->ui, 1000, (cui_box){.width = 300, .height = 200, .clip = true});
+    cui_interact(f->ui, 1000, CUI_ROLE_REGION, cui_string("Outer"), false, false, 0);
+    cui_set_semantic_details(f->ui, 1000,
+                             (cui_semantic_details){.scrollable = true, .scroll_max_y = 120});
+    cui_theme theme = cui_theme_light();
+    (void)cui_tree(f->ui, 10, &theme, f->model, &f->state, &f->selected, f->options);
+    cui_end_box(f->ui);
+    cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+}
+
+static void tree_scroll_input(void) {
+    fixture f;
+    init(&f, false, false);
+    f.options.height = 64;
+    f.state.scroll = 16;
+    frame(&f, true);
+    f.consume = true;
+    tree_wheel(&f, -10);
+    frame(&f, true);
+    assert(f.state.scroll == 16 && cui_event_target(f.ui, 0) == 10);
+    f.consume = false;
+
+    /* Each delta clamps before the next input, so reversing at the edge works. */
+    tree_wheel(&f, -200);
+    tree_wheel(&f, 4.5f);
+    frame(&f, true);
+    assert(f.state.scroll == 91.5f && cui_event_consumed(f.ui, 0) && cui_event_consumed(f.ui, 1));
+
+    f.state.scroll = 16;
+    scroll_parent_frame(&f);
+    tree_wheel(&f, -200);
+    tree_wheel(&f, -10);
+    scroll_parent_frame(&f);
+    assert(f.state.scroll == 96 && cui_event_consumed(f.ui, 0));
+    assert(cui_event_target(f.ui, 1) == 1000 && !cui_event_consumed(f.ui, 1));
+
+    f.state.scroll = 0;
+    frame(&f, true);
+    tree_touch(&f, CUI_EVENT_POINTER_DOWN, 1, 48);
+    frame(&f, true);
+    tree_touch(&f, CUI_EVENT_POINTER_MOVE, 1, 32);
+    frame(&f, true);
+    size_t event_count;
+    const cui_event *events = cui_frame_events(f.ui, &event_count);
+    bool handled_pan = false;
+    for (size_t i = 0; i < event_count; ++i)
+        if (events[i].type == CUI_EVENT_SCROLL && events[i].pointer_id == 1) {
+            assert(events[i].scroll_precise && cui_event_target(f.ui, i) == 10);
+            handled_pan = cui_event_consumed(f.ui, i);
+        }
+    assert(f.state.scroll == 16 && handled_pan);
+    tree_touch(&f, CUI_EVENT_POINTER_UP, 1, 32);
+    assert(!frame(&f, true).activation_count && f.selected == 1 && f.expanded[0]);
+    assert(f.state.scroll == 16);
+    tree_touch(&f, CUI_EVENT_POINTER_DOWN, 2, 32);
+    tree_touch(&f, CUI_EVENT_POINTER_UP, 2, 32);
+    assert(frame(&f, true).activation_count == 1 && f.selected == 2);
+
+    f.options.height = 200;
+    frame(&f, true);
+    size_t count;
+    const cui_semantic *semantics = cui_semantics(f.ui, &count);
+    bool found = false;
+    for (size_t i = 0; i < count; ++i)
+        if (semantics[i].id == 10) {
+            found = true;
+            assert(!semantics[i].details.scrollable && !semantics[i].details.scroll_max_y);
+        }
+    assert(found && f.state.scroll == 0);
+    done(&f);
+}
+
 int main(void) {
     localized_typeahead(false);
     localized_typeahead(true);
@@ -847,5 +936,6 @@ int main(void) {
     stable_keys();
     decorated_rows();
     tree_context_requests();
+    tree_scroll_input();
     return 0;
 }

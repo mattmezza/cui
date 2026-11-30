@@ -385,6 +385,7 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
         return result;
     }
     cui_id before = *selected;
+    float scroll_before = s->scroll;
     cui_tree_handler handler = observers.events;
     if (s->search_length >= sizeof(s->search))
         s->search_length = 0;
@@ -580,16 +581,28 @@ cui_tree_reduce_common(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_s
         else if (top + row > s->scroll + height)
             s->scroll = top + row - height;
     }
-    for (size_t e = 0; e < count && !o.disabled; ++e)
-        if (events[e].type == CUI_EVENT_SCROLL) {
-            bool inside = cui_event_target(ui, e) == id;
-            if (inside && isfinite(events[e].dy))
-                s->scroll -= events[e].dy * (events[e].scroll_precise ? 1 : row);
-        }
     cui_tree_view view = cui_tree_viewport(m, s->scroll, height, row, o.overscan);
     s->scroll = view.scroll;
+    float maximum = fmaxf(0, view.total - height);
+    if (!o.disabled && cui_pointer_scope_allowed(ui, 0)) {
+        for (size_t e = 0; e < count; ++e) {
+            const cui_event *event = &events[e];
+            if (event->type != CUI_EVENT_SCROLL || cui_event_consumed(ui, e) ||
+                cui_event_target(ui, e) != id || !isfinite(event->dy) || event->dy == 0)
+                continue;
+            float delta = event->dy * (event->scroll_precise ? 1 : row);
+            float next = fminf(maximum, fmaxf(0, s->scroll - delta));
+            if (next != s->scroll) {
+                s->scroll = next;
+                cui_consume_event(ui, e);
+            } else {
+                cui_defer_scroll_event(ui, e, id);
+            }
+        }
+    }
     result.selection_changed = *selected != before;
-    if (result.selection_changed || result.expansion_changed || result.activated)
+    if (result.selection_changed || result.expansion_changed || result.activated ||
+        s->scroll != scroll_before)
         cui_invalidate(ui);
     return result;
 }
@@ -638,10 +651,11 @@ void cui_tree_submit(cui_context *ui, cui_id id, cui_tree_model *m, cui_tree_sta
     cui_interact(ui, id, CUI_ROLE_TREE, cui_string("Tree"), o.disabled, false,
                  (float)m->visible_count);
     cui_set_tab_stop(ui, id, false);
+    float maximum = fmaxf(0, view.total - height);
     cui_set_semantic_details(ui, id,
-                             (cui_semantic_details){.scrollable = true,
-                                                    .scroll_y = s->scroll,
-                                                    .scroll_max_y = fmaxf(0, view.total - height)});
+                             (cui_semantic_details){.scrollable = !o.disabled && maximum > 0,
+                                                    .scroll_y = view.scroll,
+                                                    .scroll_max_y = maximum});
     for (size_t p = view.begin; p < view.end; ++p) {
         size_t i = m->banks[m->active].visible[p], parent = m->banks[m->active].parent[i];
         cui_id key = m->nodes[i].key, row_id = cui_tree_row_id(id, key);

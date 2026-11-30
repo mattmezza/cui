@@ -169,6 +169,57 @@ ordinary Button fills. The Canvas demo shows the joined palette with
 settings.
 [Background values and state precedence](BUTTON_STYLES.md#set-backgrounds-for-button-states)
 
+## Wrap a group inside its container
+
+Use `cui_button_group_wrap_ex` for a horizontal group whose buttons should flow
+onto more rows as the container narrows. Pass a nominal logical width for a
+segment. An individual Button can supply a positive `options.width` to take
+more or less space. Each row has its own rounded ends and shared borders. A
+segment wider than the inner width shrinks to fit on its own row. Use the same
+`cui_button_group_surface_v2_workspace` as for joined gradient fills.
+
+```c
+#include <cui/cui_button_styles.h>
+
+bool draw_calendar_toolbar(cui_context *ui, const cui_theme *theme,
+                           bool selected[3], cui_button_group_options behavior,
+                           cui_button_group_surface_v2_workspace *workspace,
+                           float available_width) {
+    const cui_button_group_styled_item items[] = {
+        {.id = cui_id_from(ui, "day"), .label = {"Day", 3}},
+        {.id = cui_id_from(ui, "week"), .label = {"Week", 4}},
+        {.id = cui_id_from(ui, "month"), .label = {"Month", 5}, .options.width = 128},
+    };
+    cui_id group = cui_id_from(ui, "calendar-period");
+    behavior.vertical = false;
+    behavior.accessibility_label = cui_string("Calendar period");
+    if (!cui_button_group_wrap_ex(
+            ui, group, theme, items, selected, 3, workspace,
+            (cui_button_group_style_options){
+                .behavior = behavior, .design_size = CUI_DESIGN_MD,
+                .override_variant = true, .variant = CUI_BUTTON_OUTLINE,
+                .box = {.max_width = available_width, .padding = 8, .gap = 6,
+                        .radius = 10, .background = theme->surface,
+                        .border = theme->border, .border_width = 1}},
+            112, (cui_button_group_surface_v2_options){.focus_mode = CUI_BUTTON_FOCUS_VARIANT},
+            NULL))
+        return false;
+    return !cui_frame_paint_enabled(ui) ||
+           cui_element_set_shadow_preset(ui, group, CUI_SHADOW_SM,
+                                        (cui_corner_radii){10, 10, 10, 10});
+}
+```
+
+Pass the current container budget as `available_width` for nested layouts
+whose width depends on siblings. In a column whose inner width is already
+known, pass zero to use that width. With neither a known width nor an explicit
+width or cap, the group uses one row. `box.gap` sets the vertical row gap.
+Set the group box's fill, border, padding and corners independently from
+segment paint. Use the group's own ID for a [box shadow](ELEMENT_SHADOWS.md).
+Selection requests, Tab order, and child callbacks follow the existing group
+contract. The Button gallery's **Joined · wraps on resize** example shows the
+group at wide and narrow canvas sizes.
+
 ## Retained action groups in C
 
 Create a `CUI_BRIDGE_BUTTON_GROUP` under a retained container and add direct
@@ -284,6 +335,40 @@ cmake --build build --target bridge_button_group_style_example
 Add `--native /path/to/font.ttf` to launch the example with an SDL-enabled
 build. The shared setters are available to C callers. Existing language
 builders can continue to style each child. [C schedule](../bindings/bridge/examples/button_group_style.c)
+
+## Style the retained group shell
+
+Check for `CUI_BRIDGE_BUTTON_GROUP_SHELL_V1` before calling
+`cui_bridge_button_group_set_shell_v1` on an installed provider. The setter
+copies the configuration on the app thread between steps. Pass NULL to reset
+it. The shell owns its solid fill, border, corners and padding. A positive
+`segment_width` enables horizontal wrapping and `row_gap` specifies spacing
+between rows. A root group or a group directly inside a root Column follows
+the current viewport width. Set `max_width` to limit it or to supply a budget
+inside an unresolved parent.
+
+```c
+#include <cui/cui_bridge.h>
+
+cui_bridge_status style_calendar_group(cui_bridge_app *app, cui_bridge_node group) {
+    if (!(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_SHELL_V1))
+        return CUI_BRIDGE_BACKEND_UNAVAILABLE;
+    const cui_bridge_button_group_shell_v1 shell = {
+        .struct_size = sizeof shell, .schema_version = 1,
+        .max_width = 480, .padding = 8, .radius = 10,
+        .segment_width = 112, .row_gap = 6, .border_width = 1,
+        .background_rgba = 0xe8edf5ff, .border_rgba = 0xc2cdddff,
+    };
+    return cui_bridge_button_group_set_shell_v1(app, group, &shell);
+}
+```
+
+Use `cui_bridge_set_box_shadows_v1` on the group handle for its shadow.
+Each segment can still use its own phase or shadow settings. For a vertical
+group, keep `segment_width` and `row_gap` at zero. The retained schedule
+example uses a wrapped outlined selector and applies its existing typed
+selection notifications. Shell authoring is available in C.
+[Retained schedule](../bindings/bridge/examples/button_group_style.c)
 
 ## Retained single and multiple selection in C
 

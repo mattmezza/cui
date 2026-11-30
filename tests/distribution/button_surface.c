@@ -65,6 +65,13 @@ int main(void) {
                                           NULL));
     (void)cui_end_frame(ui);
     assert(cui_last_error(ui) == CUI_OK && !group_v2->surface.status[0].rejected_phases);
+    assert(cui_begin_frame(ui, 320, 160, .016f));
+    assert(cui_button_group_wrap_ex(
+        ui, 20, &theme, members, selected, 2, group_v2,
+        (cui_button_group_style_options){.box.max_width = 135}, 80,
+        (cui_button_group_surface_v2_options){.backgrounds = backgrounds}, NULL));
+    (void)cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK && cui_bounds(ui, 22).y > cui_bounds(ui, 21).y);
     free(group_v2);
     cui_destroy(ui);
     return 0;

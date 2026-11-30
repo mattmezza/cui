@@ -3,6 +3,7 @@
 #include "../base/cui_design_metrics.h"
 #include "../base/cui_input_events_internal.h"
 #include "../base/cui_input_list_query_internal.h"
+#include "../core/cui_column_width_internal.h"
 #include "../core/cui_edit_caret_internal.h"
 #include "../core/cui_scroll_x_internal.h"
 #include "cui/cui_draw_v2.h"
@@ -1192,6 +1193,27 @@ static bool cui_button_group_style_valid(cui_button_options o) {
            (o.rounding != CUI_BUTTON_ROUNDED_CUSTOM || (isfinite(o.radius) && o.radius >= 0)) &&
            cui_button_shape_valid(o);
 }
+
+static float cui_button_group_inner_width(cui_context *ui, cui_box box) {
+    float outer = cui_core_definite_column_inner_width(ui);
+    if (box.width_percent) {
+        if (outer > 0)
+            outer *= fminf(1, fmaxf(0, box.width));
+    } else if (box.width > 0) {
+        outer = box.width;
+    }
+    if (box.max_width > 0)
+        outer = outer > 0 ? fminf(outer, box.max_width) : box.max_width;
+    if (outer <= 0)
+        return INFINITY;
+    float left = box.custom_padding ? box.padding_edges.left : box.padding;
+    float right = box.custom_padding ? box.padding_edges.right : box.padding;
+    /* Match the box's integer layout padding on each side. */
+    left = isfinite(left) ? floorf(fminf(65535, fmaxf(0, left))) : 0;
+    right = isfinite(right) ? floorf(fminf(65535, fmaxf(0, right))) : 0;
+    return fmaxf(1, outer - left - right);
+}
+
 static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme *theme,
                                     const cui_button_group_styled_item *items, bool *selected,
                                     size_t count, cui_button_group_style_workspace *w,
@@ -1199,7 +1221,7 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
                                     cui_button_focus_mode focus_mode,
                                     cui_button_group_surface_workspace *surface,
                                     const cui_button_background_snapshot *backgrounds,
-                                    cui_button_group_result *out) {
+                                    float segment_width, cui_button_group_result *out) {
     if (out)
         *out = (cui_button_group_result){0};
     if (!cui_button_focus_mode_valid(focus_mode) || !ui || !id || !theme || !w ||
@@ -1226,6 +1248,10 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         return false;
     if (count)
         memmove(w->items, items, count * sizeof *items);
+    bool wrap = segment_width > 0;
+    bool row_end[CUI_BUTTON_GROUP_MAX_ITEMS];
+    float available = wrap ? cui_button_group_inner_width(ui, options.box) : 0;
+    double occupied = 0;
     cui_button_group_event_forward forwarding[CUI_BUTTON_GROUP_MAX_ITEMS];
     for (size_t i = 0; i < count; i++) {
         cui_button_group_styled_item *child = &w->items[i];
@@ -1246,6 +1272,15 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         if (!cui_button_group_style_valid(*o) ||
             !cui_components_design(t, o->design_size, &metrics))
             return false;
+        if (wrap) {
+            o->width = fminf(available, o->width > 0 ? o->width : segment_width);
+            if (occupied + o->width > available) {
+                row_end[i - 1] = true;
+                occupied = 0;
+            }
+            occupied += o->width;
+            row_end[i] = i + 1 == count;
+        }
         forwarding[i] = (cui_button_group_event_forward){.child = child};
         w->behavior.items[i] = (cui_button_group_item){
             .id = child->id,
@@ -1274,8 +1309,8 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
         return false;
     }
     cui_box box_options = options.box;
-    box_options.row = !options.behavior.vertical;
-    box_options.gap = 0;
+    box_options.row = !wrap && !options.behavior.vertical;
+    box_options.gap = wrap ? box_options.gap : 0;
     cui_begin_box(ui, id, box_options);
     if (surface && !cui_frame_paint_enabled(ui))
         surface = NULL;
@@ -1303,13 +1338,17 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
                 o.state = &w->passive_states[i];
             }
             unsigned joins = 0;
-            if (count > 1) {
+            bool first = i == 0 || (wrap && row_end[i - 1]);
+            bool last = i + 1 == count || (wrap && row_end[i]);
+            bool vertical = options.behavior.vertical;
+            if (wrap && first)
+                cui_begin_box(ui, 0, (cui_box){.row = true, .align_y = CUI_ALIGN_CENTER});
+            if (!first || !last) {
                 float radius = o.rounding == CUI_BUTTON_ROUNDED_NONE     ? 0
                                : o.rounding == CUI_BUTTON_ROUNDED_SMALL  ? t->radius * .5f
                                : o.rounding == CUI_BUTTON_ROUNDED_LARGE  ? t->radius * 2
                                : o.rounding == CUI_BUTTON_ROUNDED_CUSTOM ? o.radius
                                                                          : t->radius;
-                bool first = i == 0, last = i + 1 == count, vertical = options.behavior.vertical;
                 if (vertical)
                     joins = (first ? 0 : CUI_BUTTON_JOIN_TOP) | (last ? 0 : CUI_BUTTON_JOIN_BOTTOM);
                 else
@@ -1335,6 +1374,8 @@ static bool cui_button_group_submit(cui_context *ui, cui_id id, const cui_theme 
                                    backgrounds ? &backgrounds[i] : NULL);
             if (!passive)
                 cui_button_tooltip(ui, child.id, t, o);
+            if (wrap && last)
+                cui_end_box(ui);
         }
     cui_end_box(ui);
     result.valid &= cui_last_error(ui) == CUI_OK;
@@ -1349,7 +1390,7 @@ bool cui_button_group_focus_ex(cui_context *ui, cui_id id, const cui_theme *them
                                cui_button_group_style_options options,
                                cui_button_focus_mode focus_mode, cui_button_group_result *out) {
     return cui_button_group_submit(ui, id, theme, items, selected, count, w, options, focus_mode,
-                                   NULL, NULL, out);
+                                   NULL, NULL, 0, out);
 }
 bool cui_button_group_surface_ex(cui_context *ui, cui_id id, const cui_theme *theme,
                                  const cui_button_group_styled_item *items, bool *selected,
@@ -1368,14 +1409,15 @@ bool cui_button_group_surface_ex(cui_context *ui, cui_id id, const cui_theme *th
     if (styles && count)
         memmove(w->styles, styles, count * sizeof *styles);
     return cui_button_group_submit(ui, id, theme, items, selected, count, &w->group, options,
-                                   focus_mode, styles ? w : NULL, NULL, out);
+                                   focus_mode, styles ? w : NULL, NULL, 0, out);
 }
-bool cui_button_group_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme,
-                                    const cui_button_group_styled_item *items, bool *selected,
-                                    size_t count, cui_button_group_surface_v2_workspace *w,
-                                    cui_button_group_style_options options,
-                                    cui_button_group_surface_v2_options paint,
-                                    cui_button_group_result *out) {
+static bool cui_button_group_brush_submit(cui_context *ui, cui_id id, const cui_theme *theme,
+                                          const cui_button_group_styled_item *items, bool *selected,
+                                          size_t count, cui_button_group_surface_v2_workspace *w,
+                                          cui_button_group_style_options options,
+                                          float segment_width,
+                                          cui_button_group_surface_v2_options paint,
+                                          cui_button_group_result *out) {
     if (out)
         *out = (cui_button_group_result){0};
     if (!w || !id || !theme || count > CUI_BUTTON_GROUP_MAX_ITEMS ||
@@ -1387,14 +1429,38 @@ bool cui_button_group_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme 
     cui_button_group_surface_workspace *surface = &w->surface;
     memset(surface->status, 0, count * sizeof *surface->status);
     if (paint.styles && count)
-        memcpy(surface->styles, paint.styles, count * sizeof *paint.styles);
+        memmove(surface->styles, paint.styles, count * sizeof *paint.styles);
     if (paint.backgrounds)
         for (size_t i = 0; i < count; i++)
             cui_button_copy_backgrounds(&w->backgrounds[i], paint.backgrounds[i],
                                         &surface->status[i]);
     return cui_button_group_submit(ui, id, theme, items, selected, count, &surface->group, options,
                                    paint.focus_mode, paint.styles ? surface : NULL,
-                                   paint.backgrounds ? w->backgrounds : NULL, out);
+                                   paint.backgrounds ? w->backgrounds : NULL, segment_width, out);
+}
+bool cui_button_group_surface_ex_v2(cui_context *ui, cui_id id, const cui_theme *theme,
+                                    const cui_button_group_styled_item *items, bool *selected,
+                                    size_t count, cui_button_group_surface_v2_workspace *w,
+                                    cui_button_group_style_options options,
+                                    cui_button_group_surface_v2_options paint,
+                                    cui_button_group_result *out) {
+    return cui_button_group_brush_submit(ui, id, theme, items, selected, count, w, options, 0,
+                                         paint, out);
+}
+bool cui_button_group_wrap_ex(cui_context *ui, cui_id id, const cui_theme *theme,
+                              const cui_button_group_styled_item *items, bool *selected,
+                              size_t count, cui_button_group_surface_v2_workspace *w,
+                              cui_button_group_style_options options, float segment_width,
+                              cui_button_group_surface_v2_options paint,
+                              cui_button_group_result *out) {
+    if (options.behavior.vertical || !cui_button_dimension(segment_width) ||
+        !isfinite(options.box.gap) || options.box.gap < 0) {
+        if (out)
+            *out = (cui_button_group_result){0};
+        return false;
+    }
+    return cui_button_group_brush_submit(ui, id, theme, items, selected, count, w, options,
+                                         segment_width, paint, out);
 }
 bool cui_button_group_ex(cui_context *ui, cui_id id, const cui_theme *theme,
                          const cui_button_group_styled_item *items, bool *selected, size_t count,

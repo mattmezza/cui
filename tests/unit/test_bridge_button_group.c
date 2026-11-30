@@ -145,7 +145,7 @@ static void test_group(void) {
     cui_bridge_app *app = create(32);
     assert(cui_bridge_button_group_versions() ==
            (CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 |
-            CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1));
+            CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1 | CUI_BRIDGE_BUTTON_GROUP_SHELL_V1));
     assert(!app->button_group_workspace);
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
     cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range");
@@ -772,6 +772,76 @@ static void test_selection_capacity(void) {
     cui_bridge_destroy(app);
 }
 
+static void test_wrapped_shell(void) {
+    assert(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_SHELL_V1);
+    assert(cui_bridge_box_shadows_supported_v1(CUI_BRIDGE_BUTTON_GROUP));
+    cui_bridge_app *app = create(8);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "root");
+    cui_bridge_node group = add(app, root, CUI_BRIDGE_BUTTON_GROUP, "range");
+    cui_bridge_node day = add(app, group, CUI_BRIDGE_BUTTON, "day");
+    cui_bridge_node week = add(app, group, CUI_BRIDGE_BUTTON, "week");
+    cui_bridge_node month = add(app, group, CUI_BRIDGE_BUTTON, "month");
+    assert(cui_bridge_set_text(app, day, "Day") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, week, "Week") == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_text(app, month, "Month") == CUI_BRIDGE_OK);
+    cui_bridge_button_group_shell_v1 shell = {.struct_size = sizeof shell,
+                                              .schema_version = 1,
+                                              .padding = 8,
+                                              .radius = 10,
+                                              .border_width = 1,
+                                              .segment_width = 90,
+                                              .row_gap = 6,
+                                              .background_rgba = 0x345678ff,
+                                              .border_rgba = 0x07324aff};
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_OK);
+    assert(cui_bridge_button_group_set_shell_v1(app, day, &shell) == CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_button_group_configure_v1(app, group, CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1,
+                                                CUI_BRIDGE_BUTTON_FOCUS_LEGACY_V1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    shell.segment_width = NAN;
+    assert(cui_bridge_button_group_set_shell_v1(app, group, &shell) == CUI_BRIDGE_INVALID_ARGUMENT);
+    const cui_bridge_box_shadows_v1 shadow = {.struct_size = sizeof shadow,
+                                              .schema_version = 1,
+                                              .count = 1,
+                                              .top_left = 10,
+                                              .top_right = 10,
+                                              .bottom_left = 10,
+                                              .bottom_right = 10,
+                                              .layers = {{.offset_y = 3, .rgba = 0x0b1214aa}}};
+    assert(cui_bridge_set_box_shadows_v1(app, group, sizeof shadow, &shadow) == CUI_BRIDGE_OK);
+    const uint32_t mode = CUI_BRIDGE_BUTTON_GROUP_SINGLE_V1;
+    assert(cui_bridge_button_group_set_selection_v1(app, group, mode, &day, 1) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, day).y == bounds(app, month).y && joined_border(bounds(app, month), false));
+    assert(has_fill(bounds(app, group), (cui_color){0x34, 0x56, 0x78, 255}));
+    size_t paint = 0;
+    for (size_t i = 0; i < rendered.count; ++i) {
+        const cui_draw_command *draw = &rendered.commands[i];
+        paint += draw->type == CUI_DRAW_DROP_SHADOW && draw->shadow.layer.offset_y == 3;
+    }
+    assert(paint == 1);
+    expect_empty(app);
+    app->width = 230;
+    step(app);
+    cui_bridge_rect first = bounds(app, day), last = bounds(app, month);
+    assert(first.y == bounds(app, week).y && last.x == first.x &&
+           last.y == first.y + first.height + 6 && !joined_border(last, false));
+    assert(semantic(app, group)->role == CUI_ROLE_TOOLBAR);
+    expect_empty(app);
+    click(app, month);
+    step(app);
+    expect_click(app, month);
+    expect_change(app, group, month, mode, CUI_BRIDGE_ACTIVATION_SOURCE_POINTER_V1, &month, 1);
+    expect_empty(app);
+    assert(cui_bridge_button_group_set_shell_v1(app, group, NULL) == CUI_BRIDGE_OK);
+    step(app);
+    assert(bounds(app, day).y == bounds(app, month).y && joined_border(bounds(app, month), false));
+    assert(!has_fill(bounds(app, group), (cui_color){0x34, 0x56, 0x78, 255}));
+    assert(semantic(app, month)->checked && semantic(app, month)->focused);
+    expect_empty(app);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     test_group();
     test_capacity();
@@ -780,5 +850,6 @@ int main(void) {
     test_selection();
     test_selection_capacity();
     test_mixed_owned_payloads();
+    test_wrapped_shell();
     return 0;
 }

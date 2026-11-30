@@ -1749,7 +1749,7 @@ static void gallery_button_collection_change(void *user, const cui_button_group_
     ++button_collection_requests;
 }
 void gallery_button_collection(int mode) {
-    button_collection = mode >= 0 && mode <= 3 ? mode : 0;
+    button_collection = mode >= 0 && mode <= 4 ? mode : 0;
 }
 unsigned gallery_button_collection_stat(unsigned field) {
     return field < 3 ? button_collection_selected[field] : button_collection_requests;
@@ -5748,7 +5748,28 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                 .variant = CUI_BUTTON_OUTLINE};
             cui_id group_id = cui_id_from(ui, "button-collection");
             const cui_button_surface_status *statuses = button_collection_workspace.status;
-            if (background_frame) {
+            if (button_collection == 4) {
+                group.box = (cui_box){.max_width = fmaxf(1, width - 48),
+                                      .padding = 8,
+                                      .radius = 10,
+                                      .gap = 6,
+                                      .background = t.surface,
+                                      .border = t.border,
+                                      .border_width = 1};
+                const cui_button_backgrounds palettes[] = {backgrounds, backgrounds, backgrounds};
+                cui_button_group_wrap_ex(
+                    ui, group_id, &t, items, button_collection_selected, 3,
+                    &button_collection_v2_workspace, group, 120,
+                    (cui_button_group_surface_v2_options){
+                        .styles = background_frame || control_surface_shadows ? styles : NULL,
+                        .backgrounds = background_frame ? palettes : NULL,
+                        .focus_mode = button_focus_mode},
+                    NULL);
+                if (control_surface_shadows)
+                    (void)cui_element_set_shadow_preset(ui, group_id, CUI_SHADOW_SM,
+                                                        (cui_corner_radii){10, 10, 10, 10});
+                statuses = button_collection_v2_workspace.surface.status;
+            } else if (background_frame) {
                 const cui_button_backgrounds palettes[] = {backgrounds, backgrounds, backgrounds};
                 cui_button_group_surface_ex_v2(
                     ui, group_id, &t, items, button_collection_selected, 3,

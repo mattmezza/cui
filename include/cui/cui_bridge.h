@@ -27,7 +27,7 @@ typedef struct {
     float x, y, width, height;
 } cui_bridge_rect;
 /* Copied shadow authoring V1. Numeric RGBA is 0xRRGGBBAA; no borrowed fields.
- * The original root setter accepts ROW/COLUMN/LABEL/BUTTON/INPUT/BADGE.
+ * The root setter accepts ROW/COLUMN/LABEL/BUTTON/INPUT/BADGE/BUTTON_GROUP.
  * The target setter uses this same record for its additional supported parts.
  * Layer size24: offsets0/4, sigma8, spread12, kind16, rgba20.
  * Style size224: header0/4/8/12, radii16/20/24/28, layers32.
@@ -2535,6 +2535,7 @@ enum { CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN = 256, CUI_BRIDGE_BUTTON_GROUP_VERTI
 #define CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 1u
 #define CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 2u
 #define CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1 4u
+#define CUI_BRIDGE_BUTTON_GROUP_SHELL_V1 8u
 CUI_BRIDGE_API uint32_t cui_bridge_button_group_versions(void);
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *,
                                                                       cui_bridge_node group,
@@ -2554,6 +2555,21 @@ typedef struct {
  * Group axis, focus, paint, selection and events are independent. */
 CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_style_v1(
     cui_bridge_app *, cui_bridge_node group, const cui_bridge_button_group_style_v1 *);
+
+typedef struct {
+    uint32_t struct_size, schema_version;
+    float max_width, padding, radius, border_width;
+    float segment_width, row_gap;
+    uint32_t background_rgba, border_rgba; /* 0xRRGGBBAA. */
+} cui_bridge_button_group_shell_v1;
+/* Copy a group shell on the owner thread between steps. Use schema_version 1
+ * and finite logical dimensions in [0,4096]. Zero max_width leaves width to
+ * the container. A positive segment_width wraps horizontal joins; row_gap
+ * must be zero otherwise. Set max_width to bound wrapping in an unresolved parent.
+ * NULL restores the default shell. Invalid writes preserve it. Root box
+ * shadows are authored independently with cui_bridge_set_box_shadows_v1. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_button_group_set_shell_v1(
+    cui_bridge_app *, cui_bridge_node group, const cui_bridge_button_group_shell_v1 *);
 
 enum {
     CUI_BRIDGE_BUTTON_GROUP_ACTION_V1 = 0,

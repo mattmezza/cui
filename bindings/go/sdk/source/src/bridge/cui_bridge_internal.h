@@ -259,6 +259,7 @@ typedef struct {
     cui_text_defaults text_defaults;
     uint8_t button_focus_mode, button_group_mode, button_group_style_flags;
     bool button_group_vertical;
+    cui_bridge_button_group_shell_v1 *button_group_shell;
     uint8_t table_content;
     uint16_t data_table_region;
     uint8_t control_cursor; /* Zero inherits; other values encode cursor + 1. */

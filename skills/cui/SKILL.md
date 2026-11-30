@@ -517,6 +517,13 @@ fields in the same phase override the group's. The group still sends the
 ordinary Click and selection Change. See the runnable schedule in
 `docs/BUTTON_GROUP.md#share-segment-styles-in-retained-c`.
 
+For a wrapped ButtonGroup, use `cui_button_group_wrap_ex` in immediate C.
+In retained C, check `CUI_BRIDGE_BUTTON_GROUP_SHELL_V1` and call
+`cui_bridge_button_group_set_shell_v1`. Set a nominal segment width and
+give the group a width cap when the parent width is unresolved. Rows keep
+their own joins. The shell can have its own fill, border, corners and root
+shadows. See `docs/BUTTON_GROUP.md#wrap-a-group-inside-its-container`.
+
 For cursors, immediate C uses `cui_set_cursor` after submitting the control.
 Retained C uses `cui_bridge_set_control_cursor_v1` for Buttons, Checkbox,
 Switch, Toggle, Radio and RadioGroup items. DEFAULT chooses an arrow.

@@ -47,7 +47,10 @@ def nested_choices(page, url):
             item = 'Standard' if select else 'Apple'
             call = f'cui_{family.lower()}{"_multi" if multiple else ""}('
             page.locator('#selection-mode').select_option(str(int(multiple)))
-            page.wait_for_function('call=>document.querySelector("#snippet").textContent.includes(call)', arg=call)
+            page.wait_for_function("""call=>{
+                const code=document.querySelector('#snippet').textContent;
+                return code.includes(call) && code.includes('cui_surface_begin(');
+            }""", arg=call)
             compile_usage(page.locator('#snippet').text_content())
             activate(opener, 1)
             wait_for(dialog)
@@ -88,7 +91,7 @@ def main():
                     has_touch=width < 500, permissions=['clipboard-read', 'clipboard-write'])
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
-                for name, modes in [('Button', [1, 2, 3]), ('Input', [4, 5, 6, 7, 8, 9])]:
+                for name, modes in [('Button', [1, 2, 3, 4]), ('Input', [4, 5, 6, 7, 8, 9])]:
                     page.goto(f'http://127.0.0.1:{server.server_port}/#{name}')
                     page.wait_for_function('(name)=>window.cuiGallery&&cuiGallery.renderedComponent===name', arg=name)
                     control = '#button-collection' if name == 'Button' else '#input-mode'
@@ -99,7 +102,7 @@ def main():
                         page.locator(control).select_option(str(mode))
                         page.locator('#design-size').select_option('5')
                         page.locator('#disabled').check()
-                        group_shadows = name == 'Button' and mode == 3
+                        group_shadows = name == 'Button' and mode in (3, 4)
                         expected = ['.design_size = CUI_DESIGN_LG', '.disabled = true']
                         if name == 'Button':
                             page.locator('#button-focus').select_option('2')
@@ -109,7 +112,9 @@ def main():
                             if group_shadows:
                                 page.locator('#control-shadows').check()
                                 expected.remove('cui_button_group_focus_ex')
-                                expected += ['cui_button_group_surface_ex', '.active = button_shadow']
+                                expected += ['cui_button_group_wrap_ex' if mode == 4
+                                             else 'cui_button_group_surface_ex',
+                                             '.active = button_shadow']
                         elif mode == 9:
                             expected += ['cui_regex_matcher(&view->session)', 'cui_regex_compile']
                         elif mode >= 7:

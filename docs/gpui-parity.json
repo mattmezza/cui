@@ -1047,6 +1047,19 @@
           ]
         },
         {
+          "name": "ButtonGroup shell styling and responsive joined rows",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_button_group.c",
+            "tests/unit/test_bridge_button_group.c",
+            "tests/web/test_button_collection_gallery.py",
+            "tests/web/test_selected_usage_gallery.py",
+            "bindings/bridge/examples/button_group_style.c",
+            "docs/BUTTON_GROUP.md"
+          ],
+          "scope": "Immediate and retained C wrap horizontal groups with independent joins and stable IDs. Retained C configures width, padding, fill, border, corners and root shadows. The WASM gallery reflows on resize and includes copyable C. Foreign shell and wrap authoring remain open."
+        },
+        {
           "name": "keyboard activation and focus",
           "status": "tested",
           "evidence": [

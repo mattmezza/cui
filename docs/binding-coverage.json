@@ -119,8 +119,8 @@
           "header": "include/cui/cui_button_styles.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
           "types": ["cui_button_backgrounds", "cui_button_surface_v2_options", "cui_button_group_surface_v2_options", "cui_button_group_surface_v2_workspace"],
-          "symbols": ["cui_button_surface_ex_v2", "cui_button_group_surface_ex_v2"],
-          "note": "These Draw V2 state background entry points submit standalone and joined Buttons in immediate C."
+          "symbols": ["cui_button_surface_ex_v2", "cui_button_group_surface_ex_v2", "cui_button_group_wrap_ex"],
+          "note": "These entry points submit standalone Buttons and single-row or wrapped joined Buttons in immediate C. Draw V2 can add state backgrounds."
         },
         {
           "header": "include/cui/cui_bridge_draw_v2.h",
@@ -138,9 +138,9 @@
         {
           "header": "include/cui/cui_bridge.h",
           "languages": ["python", "javascript", "typescript", "go", "rust"],
-          "types": ["cui_bridge_button_group_style_v1"],
-          "symbols": ["cui_bridge_button_group_set_style_v1", "cui_bridge_button_group_set_paint_v1"],
-          "note": "Shared retained ButtonGroup segment defaults and phase paint are available in C. All five existing builders still support per-child phase paint and selection."
+          "types": ["cui_bridge_button_group_style_v1", "cui_bridge_button_group_shell_v1"],
+          "symbols": ["cui_bridge_button_group_set_style_v1", "cui_bridge_button_group_set_paint_v1", "cui_bridge_button_group_set_shell_v1"],
+          "note": "Shared retained ButtonGroup segment defaults, phase paint, wrap and shell styling including root box shadows are available in C. All five existing builders support per-child phase paint and selection."
         }
       ]
     },

@@ -216,6 +216,18 @@ bool cui_button_group_surface_ex_v2(cui_context *, cui_id, const cui_theme *,
                                     size_t count, cui_button_group_surface_v2_workspace *,
                                     cui_button_group_style_options,
                                     cui_button_group_surface_v2_options, cui_button_group_result *);
+/* Horizontal join that flows into rows. A positive child width overrides the
+ * nominal segment width (finite, in (0,4096] logical px). Explicit box width,
+ * max_width or a resolvable column width determines the available space.
+ * In an unresolved parent without an explicit width or cap, use one row.
+ * Segments wider than the inner width shrink to fit alone. box.gap is the
+ * vertical row gap. Each row has independent joins. Child IDs, activation
+ * order, callback lifetimes and V2 paint rules are the same as above. */
+bool cui_button_group_wrap_ex(cui_context *, cui_id, const cui_theme *,
+                              const cui_button_group_styled_item *, bool *selected, size_t count,
+                              cui_button_group_surface_v2_workspace *,
+                              cui_button_group_style_options, float segment_width,
+                              cui_button_group_surface_v2_options, cui_button_group_result *);
 #ifdef __cplusplus
 }
 #endif

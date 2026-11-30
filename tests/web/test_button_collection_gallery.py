@@ -117,6 +117,10 @@ def verify_gradients(browser, url):
         page.wait_for_function('(i)=>cuiGallery.exports.gallery_button_collection_stat(i)===1',
                                arg=mode if mode == 1 else 2)
         check_pixels(3)
+    audit.configure('button-collection', 4)
+    check_pixels(3)
+    compile_usage('cui_button_group_wrap_ex(')
+    audit.configure('button-collection', 3)
     page.locator('#control-shadows').check()
     page.wait_for_function(f'()=>({SHADOWS})().length===3')
     check_pixels(3)
@@ -150,6 +154,41 @@ def verify_gradients(browser, url):
     page.locator('#button-gradient').uncheck()
     page.wait_for_function('cuiGallery.exports.gallery_draw_version()===1')
     assert page.evaluate(GRADIENT_COUNT) == 0
+    assert not audit.errors, audit.errors
+    page.close()
+
+
+def verify_responsive_wrap(browser, url):
+    audit = GalleryAudit(browser, url)
+    page = audit.page
+    audit.configure('button-collection', 4)
+    names = ('Day', 'Week', 'Month')
+    wide = [audit.target(name, 1)['f'][1:5] for name in names]
+    assert all(box[1] == wide[0][1] for box in wide)
+    page.set_viewport_size({'width': 390, 'height': 900})
+    page.wait_for_function("""wide_y=>{const e=cuiGallery.exports;
+        const labels=new TextDecoder();
+        for(let i=0;i<e.gallery_semantic_count();i++){
+            const length=e.gallery_semantic_length(i), name=e.gallery_semantic_name(i);
+            if(labels.decode(new Uint8Array(e.memory.buffer,name,length))==='Month')
+                return e.gallery_semantic(i,2)>wide_y;
+        }
+        return false;
+    }""", arg=wide[2][1])
+    narrow = [audit.target(name, 1)['f'][1:5] for name in names]
+    assert narrow[0][1] <= narrow[1][1] < narrow[2][1]
+    assert narrow[0][0] == narrow[2][0]
+    audit.tap(audit.target('Month', 1))
+    page.wait_for_function('cuiGallery.exports.gallery_button_collection_stat(2)===1')
+    assert page.evaluate('cuiGallery.exports.gallery_button_collection_stat(3)') == 1
+    page.set_viewport_size({'width': 1280, 'height': 900})
+    page.wait_for_function('document.querySelector("#preview").clientWidth > 500')
+    page.wait_for_function("""y=>{const e=cuiGallery.exports;
+        return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
+            e.gallery_semantic(i,7) && e.gallery_semantic(i,2) === y);
+    }""", arg=wide[2][1])
+    assert audit.target('Month', 1)['f'][6]
+    assert page.evaluate('cuiGallery.exports.gallery_button_collection_stat(3)') == 1
     assert not audit.errors, audit.errors
     page.close()
 
@@ -294,13 +333,14 @@ def main():
                                 'phase_shadows': True})
                 a.page.close()
             verify_gradients(browser, f'http://127.0.0.1:{server.server_port}')
+            verify_responsive_wrap(browser, f'http://127.0.0.1:{server.server_port}')
             browser.close()
     finally:
         server.shutdown(); server.server_close()
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(results, indent=2)+'\n')
-    print('Button gallery desktop/mobile input, joins, phase shadows and Draw V2 gradients PASS')
+    print('Button gallery input, responsive joins, phase shadows and Draw V2 gradients PASS')
 
 
 if __name__ == '__main__':

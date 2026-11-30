@@ -1150,7 +1150,8 @@ uint32_t cui_bridge_box_shadows_v1_size(void) {
 }
 uint32_t cui_bridge_box_shadows_supported_v1(uint32_t kind) {
     return kind == CUI_BRIDGE_ROW || kind == CUI_BRIDGE_COLUMN || kind == CUI_BRIDGE_LABEL ||
-           kind == CUI_BRIDGE_BUTTON || kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_BADGE;
+           kind == CUI_BRIDGE_BUTTON || kind == CUI_BRIDGE_INPUT || kind == CUI_BRIDGE_BADGE ||
+           kind == CUI_BRIDGE_BUTTON_GROUP;
 }
 static cui_box_shadow bridge_shadow_layer(cui_bridge_box_shadow_v1 layer) {
     return (cui_box_shadow){
@@ -1698,6 +1699,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
     free(node->radio_paints);
     node->radio_paints = NULL;
     free(node->button_paints);
+    free(node->button_group_shell);
     node->button_paints = NULL;
     free(node->state_backgrounds);
     node->state_backgrounds = NULL;
@@ -9319,6 +9321,11 @@ struct bridge_button_group_draw_v2 {
     cui_button_group_surface_v2_workspace workspace;
     cui_button_backgrounds backgrounds[CUI_BUTTON_GROUP_MAX_ITEMS];
 };
+static bool bridge_ensure_button_group_draw_v2(cui_bridge_app *app) {
+    if (!app->button_group_draw_v2)
+        app->button_group_draw_v2 = calloc(1, sizeof *app->button_group_draw_v2);
+    return app->button_group_draw_v2 != NULL;
+}
 struct bridge_radio_group_draw_v2 {
     cui_radio_group_background_workspace workspace;
     cui_state_backgrounds items[CUI_RADIO_GROUP_MAX];
@@ -9457,12 +9464,9 @@ static cui_bridge_status bridge_set_state_background(cui_bridge_app *app,
             bool joined =
                 node->kind == CUI_BRIDGE_BUTTON_GROUP ||
                 (node->parent && app->nodes[node->parent].kind == CUI_BRIDGE_BUTTON_GROUP);
-            if (joined && !app->button_group_draw_v2) {
-                app->button_group_draw_v2 = calloc(1, sizeof *app->button_group_draw_v2);
-                if (!app->button_group_draw_v2) {
-                    free(snapshot);
-                    return CUI_BRIDGE_OUT_OF_MEMORY;
-                }
+            if (joined && !bridge_ensure_button_group_draw_v2(app)) {
+                free(snapshot);
+                return CUI_BRIDGE_OUT_OF_MEMORY;
             }
             if ((node->kind == CUI_BRIDGE_RADIO_GROUP || bridge_radio_group_item(app, node)) &&
                 !app->radio_group_draw_v2) {
@@ -9653,12 +9657,13 @@ static bool bridge_settings_backgrounds(const cui_setting_item *item,
 }
 
 _Static_assert(sizeof(cui_bridge_button_group_style_v1) == 20, "ButtonGroup style V1 layout");
+_Static_assert(sizeof(cui_bridge_button_group_shell_v1) == 40, "ButtonGroup shell V1 layout");
 _Static_assert((int)CUI_BRIDGE_BUTTON_GROUP_MAX_CHILDREN == (int)CUI_BUTTON_GROUP_MAX_ITEMS,
                "Retained ButtonGroup child limit");
 
 uint32_t cui_bridge_button_group_versions(void) {
     return CUI_BRIDGE_BUTTON_GROUP_PRESENTATION_V1 | CUI_BRIDGE_BUTTON_GROUP_SELECTION_V1 |
-           CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1;
+           CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1 | CUI_BRIDGE_BUTTON_GROUP_SHELL_V1;
 }
 
 cui_bridge_status
@@ -9682,6 +9687,39 @@ cui_bridge_button_group_set_style_v1(cui_bridge_app *app, cui_bridge_node handle
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+cui_bridge_status
+cui_bridge_button_group_set_shell_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                     const cui_bridge_button_group_shell_v1 *shell) {
+    cui_bridge_node_record *group;
+    cui_bridge_status status = bridge_button_group(app, handle, &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!shell) {
+        free(group->button_group_shell);
+        group->button_group_shell = NULL;
+        cui_invalidate(app->ui);
+        return CUI_BRIDGE_OK;
+    }
+    if (shell->struct_size != sizeof *shell || shell->schema_version != 1 ||
+        (shell->segment_width > 0 && group->button_group_vertical) ||
+        (shell->row_gap != 0 && shell->segment_width == 0))
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const float dimensions[] = {shell->max_width,    shell->padding,       shell->radius,
+                                shell->border_width, shell->segment_width, shell->row_gap};
+    for (size_t i = 0; i < sizeof dimensions / sizeof dimensions[0]; ++i)
+        if (!isfinite(dimensions[i]) || dimensions[i] < 0 || dimensions[i] > 4096)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+    if (shell->segment_width > 0 && !bridge_ensure_button_group_draw_v2(app))
+        return CUI_BRIDGE_OUT_OF_MEMORY;
+    if (!group->button_group_shell) {
+        group->button_group_shell = malloc(sizeof *shell);
+        if (!group->button_group_shell)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    *group->button_group_shell = *shell;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
 cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t flags, uint32_t focus_mode) {
     cui_bridge_node_record *node;
@@ -9690,10 +9728,12 @@ cui_bridge_status cui_bridge_button_group_configure_v1(cui_bridge_app *app, cui_
         return status;
     if (node->kind != CUI_BRIDGE_BUTTON_GROUP)
         return CUI_BRIDGE_INVALID_STATE;
+    bool vertical = (flags & CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1) != 0;
     if ((flags & ~((uint32_t)CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1)) ||
-        focus_mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1)
+        focus_mode > CUI_BRIDGE_BUTTON_FOCUS_OUTER_RING_V1 ||
+        (vertical && node->button_group_shell && node->button_group_shell->segment_width > 0))
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    node->button_group_vertical = (flags & CUI_BRIDGE_BUTTON_GROUP_VERTICAL_V1) != 0;
+    node->button_group_vertical = vertical;
     node->button_focus_mode = (uint8_t)focus_mode;
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
@@ -15760,8 +15800,10 @@ static void bridge_button_group_paint_layer(void *user, const cui_button_style_i
 
 static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_record *group) {
     cui_button_group_surface_workspace *workspace = app->button_group_workspace;
-    bridge_button_group_draw_v2 *draw_v2 =
-        cui_frame_backgrounds_enabled(app->ui) ? app->button_group_draw_v2 : NULL;
+    const cui_bridge_button_group_shell_v1 *shell = group->button_group_shell;
+    bool wrap = shell && shell->segment_width > 0;
+    bridge_button_group_draw_v2 *draw_v2 = app->button_group_draw_v2;
+    bool backgrounds_enabled = draw_v2 && cui_frame_backgrounds_enabled(app->ui);
     bridge_button_group_frame frame = {.group = group};
     bridge_button_group_click_binding bindings[CUI_BUTTON_GROUP_MAX_ITEMS];
     bridge_button_group_paint paints[CUI_BUTTON_GROUP_MAX_ITEMS];
@@ -15787,7 +15829,7 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         workspace->styles[index] = bridge_button_styles(
             shared_mask | local_mask, bridge_button_group_paint_layer, &paints[index]);
         styled |= local_mask != 0;
-        if (draw_v2) {
+        if (backgrounds_enabled) {
             draw_v2->backgrounds[index] =
                 bridge_state_backgrounds(group->state_backgrounds, child->state_backgrounds);
             has_backgrounds |= child->state_backgrounds != NULL;
@@ -15800,16 +15842,39 @@ static void bridge_render_button_group(cui_bridge_app *app, cui_bridge_node_reco
         .compact = (flags & CUI_BRIDGE_BUTTON_GROUP_COMPACT_V1) != 0,
         .outline = (flags & CUI_BRIDGE_BUTTON_GROUP_OUTLINE_V1) != 0,
         .design_size = (cui_design_size)group->size};
+    if (shell) {
+        options.box = (cui_box){.max_width = shell->max_width,
+                                .padding = shell->padding,
+                                .radius = shell->radius,
+                                .gap = shell->row_gap,
+                                .background = bridge_rgba_color(shell->background_rgba),
+                                .border = bridge_rgba_color(shell->border_rgba),
+                                .border_width = shell->border_width};
+        /* These two hosts have known viewport-sized content even though their
+         * Core boxes use GROW and do not clip intrinsic children. */
+        bool at_root = group->own_slot == app->root;
+        bool below_root_column =
+            group->parent == app->root && app->nodes[app->root].kind == CUI_BRIDGE_COLUMN;
+        if (wrap && (at_root || below_root_column)) {
+            float width = fmaxf(1, app->width - (below_root_column ? 32 : 0));
+            options.box.max_width = shell->max_width > 0 ? fminf(width, shell->max_width) : width;
+        }
+    }
     const cui_button_surface_styles *styles = styled ? workspace->styles : NULL;
     cui_button_focus_mode focus_mode = (cui_button_focus_mode)group->button_focus_mode;
+    cui_button_group_surface_v2_options paint = {
+        .styles = styles,
+        .backgrounds = backgrounds_enabled && has_backgrounds ? draw_v2->backgrounds : NULL,
+        .focus_mode = focus_mode};
     bool submitted;
-    if (draw_v2 && has_backgrounds)
+    if (wrap)
+        submitted = cui_button_group_wrap_ex(
+            app->ui, group->id, &app->theme, workspace->group.items, frame.selected, frame.count,
+            &draw_v2->workspace, options, shell->segment_width, paint, NULL);
+    else if (paint.backgrounds)
         submitted = cui_button_group_surface_ex_v2(
             app->ui, group->id, &app->theme, workspace->group.items, frame.selected, frame.count,
-            &draw_v2->workspace, options,
-            (cui_button_group_surface_v2_options){
-                .styles = styles, .backgrounds = draw_v2->backgrounds, .focus_mode = focus_mode},
-            NULL);
+            &draw_v2->workspace, options, paint, NULL);
     else
         submitted = cui_button_group_surface_ex(app->ui, group->id, &app->theme,
                                                 workspace->group.items, frame.selected, frame.count,

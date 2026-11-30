@@ -1,11 +1,9 @@
 # Typed root shadows in language builders
 
-The additive bridge V1 implementation targets only Row, Column, Label, Button,
-Input and Badge paint roots. This is two authoring containers and four catalog
-families. Compound indicators, tracks, repeated items, popup panels, triggers,
-backdrops and every other node kind remain unsupported. Bundled C headers do not
-expand that typed scope. Focused Linux portable software and all five facade checks pass for this bounded
-subset. Integration into a released candidate remains pending.
+Language builders expose Row, Column, Label, Button, Input and Badge paint
+roots. Retained C also supports the ButtonGroup shell. Its segments keep
+their own paint and shadow settings. Use the [part shadow API](BRIDGE_PART_SHADOWS.md)
+for supported compound indicators, tracks and popup surfaces.
 
 A style owns at most eight mixed DROP/INSET layers and four explicit corner
 radii. Ordinary layers use Gaussian sigma; the separate CSS factory accepts

@@ -22,9 +22,14 @@ The Canvas host applies the CUI core's resolved pointer cursor after each frame 
 
 ## Button gradient fills
 
+Select **Joined · wraps on resize** to move joined segments onto new rows
+when the preview gets narrow. Each row has its own rounded ends. The same
+selection survives resizing, and the copied C example uses the current
+container width. [Wrapped ButtonGroup](BUTTON_GROUP.md#wrap-a-group-inside-its-container)
+
 Enable **Gradient fills** in the Button preview. The standalone button changes
 its fill on hover and press. Joined segments show a distinct selected gradient
-in horizontal or vertical layouts. You can combine gradients with **Surface
+in horizontal, vertical and wrapped layouts. You can combine gradients with **Surface
 shadows**. Disable the option to return to the ordinary V1 preview.
 [Button C API](BUTTON_STYLES.md#set-backgrounds-for-button-states) ·
 [Joined C API](BUTTON_GROUP.md#set-state-backgrounds-on-joined-buttons)

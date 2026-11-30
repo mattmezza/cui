@@ -307,6 +307,77 @@ static void surface_group(bool vertical) {
     cui_destroy(ui);
 }
 
+static cui_draw_list wrap_frame(cui_context *ui, cui_button_group_surface_v2_workspace *workspace,
+                                const cui_button_group_styled_item items[3], float width,
+                                bool passive) {
+    cui_theme theme = cui_theme_light();
+    assert(cui_begin_frame(ui, width, 240, .016f));
+    cui_begin_box(ui, 1, (cui_box){.width = width, .height = 240});
+    cui_button_group_result result;
+    bool submitted = cui_button_group_wrap_ex(
+        ui, 100, &theme, items, values, 3, workspace,
+        (cui_button_group_style_options){
+            .behavior = {.on_change = change,
+                         .activation_policy = CUI_BUTTON_GROUP_ALL_ACTIVATIONS},
+            .override_variant = true,
+            .variant = CUI_BUTTON_OUTLINE,
+            .box = {.padding = 8, .gap = 6, .inert = passive}},
+        90, (cui_button_group_surface_v2_options){0}, &result);
+    assert(submitted && result.valid);
+    cui_end_box(ui);
+    cui_draw_list draw = cui_end_frame(ui);
+    assert(cui_last_error(ui) == CUI_OK);
+    return draw;
+}
+
+static void wrap_group(void) {
+    cui_context *ui = cui_create((cui_config){.max_elements = 128, .max_commands = 256});
+    cui_button_group_surface_v2_workspace *workspace = calloc(1, sizeof *workspace);
+    assert(ui && workspace);
+    cui_button_group_styled_item items[] = {
+        {.id = 10, .label = {"Day", 3}},
+        {.id = 11, .label = {"Week", 4}, .options = {.width = 70}},
+        {.id = 12, .label = {"Month", 5}, .options = {.content = slot}},
+    };
+    values[0] = true;
+    values[1] = values[2] = false;
+    calls = slot_calls = 0;
+    cui_draw_list draw = wrap_frame(ui, workspace, items, 176, false);
+    cui_rect day = cui_bounds(ui, 10), week = cui_bounds(ui, 11), month = cui_bounds(ui, 12);
+    assert(day.w == 90 && week.w == 70 && month.w == 90);
+    assert(day.y == week.y && week.x == day.x + day.w);
+    assert(month.x == day.x && month.y == day.y + day.h + 6);
+    const cui_draw_command *first = border(draw, day), *second = border(draw, week),
+                           *single = border(draw, month);
+    assert(first && first->corner_radii.top_left > 0 && !first->corner_radii.top_right);
+    assert(second && !second->corner_radii.top_left && second->corner_radii.top_right > 0);
+    assert(single && single->border_edges.left > 0 && single->border_edges.right > 0 &&
+           single->corner_radii.top_left > 0 && single->corner_radii.top_right > 0 &&
+           single->corner_radii.bottom_left > 0 && single->corner_radii.bottom_right > 0);
+    assert(calls == 0 && slot_calls == 1);
+    assert(cui_semantic_parent(ui, 10) == 100 && cui_semantic_parent(ui, 12) == 100);
+    cui_focus(ui, 11);
+    focus_key(ui, CUI_KEY_TAB);
+    wrap_frame(ui, workspace, items, 176, false);
+    assert(cui_focused(ui) == 12 && calls == 0 && slot_calls == 2);
+    pointer(ui, 12);
+    wrap_frame(ui, workspace, items, 320, false);
+    assert(calls == 1 && slot_calls == 3 && values[2]);
+    assert(cui_focused(ui) == 12 && cui_bounds(ui, 12).y == cui_bounds(ui, 10).y);
+    focus_key(ui, CUI_KEY_ENTER);
+    wrap_frame(ui, workspace, items, 80, false);
+    assert(calls == 2 && slot_calls == 4 && values[2] && cui_focused(ui) == 12);
+    assert(cui_bounds(ui, 10).w == 64 && cui_bounds(ui, 11).y > cui_bounds(ui, 10).y &&
+           cui_bounds(ui, 12).y > cui_bounds(ui, 11).y);
+    wrap_frame(ui, workspace, items, 80, true);
+    assert(calls == 2 && slot_calls == 5);
+    size_t semantics = 0;
+    (void)cui_semantics(ui, &semantics);
+    assert(semantics == 0);
+    free(workspace);
+    cui_destroy(ui);
+}
+
 int main(void) {
     cui_button_group_style_workspace *w = calloc(1, sizeof *w);
     assert(w);
@@ -314,6 +385,7 @@ int main(void) {
     focus_paint(w, true);
     surface_group(false);
     surface_group(true);
+    wrap_group();
     cui_button_group_styled_item items[3] = {{.id = 10, .label = {"One", 3}},
                                              {.id = 11, .label = {"Two", 3}},
                                              {.id = 12, .label = {"Three", 5}}};

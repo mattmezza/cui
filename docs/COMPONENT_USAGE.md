@@ -210,7 +210,7 @@ API: `cui_begin_bubble`, `cui_end_bubble`. [Public header](../include/cui/cui_co
 
 **Interaction:** Returns true on activation; invoke the application action in that branch.
 
-**Usage:** For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Retained C can override the pointer cursor between frames. On Draw V2, retained C can copy solid or gradient fills for each Button phase or share phases across joined segments.
+**Usage:** For Save, call save_document only when cui_button returns true. Use cui_button_surface_focus_ex or cui_button_group_surface_ex in immediate C for state-dependent shadows and paint. Use cui_button_surface_ex_v2 for standalone Buttons and cui_button_group_surface_ex_v2 for joined segments with solid or gradient state fills in Draw V2 frames. V1 frames use the ordinary resolved fill. Use cui_button_group_wrap_ex in immediate C for joined rows and cui_bridge_button_group_set_shell_v1 in retained C for wrapping and independent shell paint. Use cui_bridge_button_set_paint_v1, Python/JavaScript/TypeScript/Rust button_paint or Go ButtonPaint or SetButtonPaint to copy a phase onto a retained Button, a joined child or a named Dialog/Notification action. Retained C and all five language builders join action Buttons or own single or multiple selection. Each changed activation queues a child Click followed by a copied selection Change. Retained C can apply group-wide segment sizing, variant and phase paint with per-child paint refinements. Retained C can override the pointer cursor between frames. On Draw V2, retained C can copy solid or gradient fills for each Button phase or share phases across joined segments.
 
 Choose keyboard focus paint with `cui_button_focus_ex` for a Button,
 `cui_button_group_focus_ex` for a joined group, or
@@ -218,6 +218,8 @@ Choose keyboard focus paint with `cui_button_focus_ex` for a Button,
 `cui_button_styled_focus_ex` or `cui_button_surface_focus_ex` to combine the mode
 with style callbacks. Add direct Button children before setting the retained
 group's mode and selection.
+
+[Wrapped ButtonGroup](BUTTON_GROUP.md#wrap-a-group-inside-its-container)
 
 The `content` callback composes the Button's children.
 

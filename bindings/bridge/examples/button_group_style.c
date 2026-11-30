@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "cui/cui.h"
 #include "cui/cui_bridge.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,21 @@ static void build(schedule_view *view) {
     require(cui_bridge_button_group_set_style_v1(app, view->group, &style));
     require(cui_bridge_button_group_configure_v1(app, view->group, 0,
                                                  CUI_BRIDGE_BUTTON_FOCUS_VARIANT_V1));
+    const cui_bridge_button_group_shell_v1 shell = {
+        .struct_size = sizeof shell,
+        .schema_version = 1,
+        .padding = 8,
+        .radius = 10,
+        .border_width = 1,
+        .segment_width = 132,
+        .row_gap = 6,
+        .background_rgba = 0xe8edf5ff,
+        .border_rgba = 0xc2cdddff,
+    };
+    require(cui_bridge_button_group_set_shell_v1(app, view->group, &shell));
+    cui_bridge_box_shadows_v1 shadow;
+    require(cui_bridge_shadow_preset_v1(CUI_SHADOW_SM, 10, 10, 10, 10, sizeof shadow, &shadow));
+    require(cui_bridge_set_box_shadows_v1(app, view->group, sizeof shadow, &shadow));
 
     cui_bridge_button_paint_v1 selected = {
         .struct_size = sizeof selected,
@@ -96,7 +112,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Usage: %s [--native FONT_PATH]\n", argv[0]);
         return EXIT_FAILURE;
     }
-    if (!(cui_bridge_button_group_versions() & CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1))
+    uint32_t required_versions =
+        CUI_BRIDGE_BUTTON_GROUP_SHARED_STYLE_V1 | CUI_BRIDGE_BUTTON_GROUP_SHELL_V1;
+    if ((cui_bridge_button_group_versions() & required_versions) != required_versions)
         require(CUI_BRIDGE_BACKEND_UNAVAILABLE);
     const cui_bridge_options options = {
         .struct_size = sizeof options,
@@ -104,7 +122,7 @@ int main(int argc, char **argv) {
         .backend = font ? CUI_BRIDGE_BACKEND_SDL : CUI_BRIDGE_BACKEND_NONE,
         .title_utf8 = "Team schedule",
         .font_path_utf8 = font,
-        .width = 480,
+        .width = font ? 480 : 290,
         .height = 240,
     };
     cui_bridge_status status;
@@ -115,8 +133,13 @@ int main(int argc, char **argv) {
         status = cui_bridge_run(view.app, after_frame, &view);
     } else {
         require(cui_bridge_step(view.app, .016f));
-        cui_bridge_rect hit;
+        cui_bridge_rect day, hit;
+        require(cui_bridge_node_bounds(view.app, view.day, &day));
         require(cui_bridge_node_bounds(view.app, view.week, &hit));
+        if (hit.y <= day.y) {
+            cui_bridge_destroy(view.app);
+            require(CUI_BRIDGE_INVALID_STATE);
+        }
         float x = hit.x + hit.width / 2, y = hit.y + hit.height / 2;
         require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_DOWN, x, y));
         require(cui_bridge_queue_pointer(view.app, CUI_BRIDGE_POINTER_UP, x, y));

@@ -179,7 +179,7 @@ typedef struct {
     cui_design_size design_size;
     cui_button_variant variant;
     bool compact, outline;
-    cui_box box; /* Orientation and zero segmented gap supplied by the group. */
+    cui_box box; /* The group sets orientation and zero gap between joined segments. */
 } cui_button_group_style_options;
 /* Bounded copied descriptor snapshot; borrowed Button states/content remain under
  * existing Button lifetimes. Zero initialize; do not reuse during callbacks. */

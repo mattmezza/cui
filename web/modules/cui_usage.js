@@ -750,7 +750,7 @@ bool run_button(cui_context *ui, cui_id id, const cui_theme *theme) {
 /* The owner supplies selected and handles controlled changes in behavior.
  * Allocate and zero workspace once, then reuse it between frames. */
 bool draw_views(cui_context *ui, const cui_theme *theme, bool selected[3],
-                cui_button_group_options behavior,
+                cui_button_group_options behavior,${mode===4 ? ' float available_width,' : ''}
                 cui_button_group_surface_v2_workspace *workspace) {
     cui_background normal, selected_fill;
     if (!make_fill(&normal, false) || !make_fill(&selected_fill, true)) return false;
@@ -766,10 +766,13 @@ bool draw_views(cui_context *ui, const cui_theme *theme, bool selected[3],
     behavior.vertical = ${mode===3};
     behavior.multiple = ${mode===2};
     behavior.disabled = ${disabled};
-    return cui_button_group_surface_ex_v2(ui, cui_id_from(ui, "views"), theme,
+    return ${mode===4 ? 'cui_button_group_wrap_ex' : 'cui_button_group_surface_ex_v2'}(ui, cui_id_from(ui, "views"), theme,
         items, selected, 3, workspace,
-        (cui_button_group_style_options){.behavior = behavior, .design_size = ${design}},
-        (cui_button_group_surface_v2_options){
+        (cui_button_group_style_options){.behavior = behavior, .design_size = ${design}${mode===4 ? `,
+            .box = {.max_width = available_width, .padding = 8, .gap = 6,
+                    .radius = 10, .background = theme->surface,
+                    .border = theme->border, .border_width = 1}` : ''}},
+        ${mode===4 ? '120, ' : ''}(cui_button_group_surface_v2_options){
             .styles = styles, .backgrounds = brushes, .focus_mode = ${focus},
         }, NULL);
 }`;
@@ -856,10 +859,13 @@ cui_input_result draw_formatted_input(cui_context *ui, cui_id id,
 /* ${mode === 7 ? '4155550123 becomes (415) 555-0123.' : '12345.678 becomes 12,345.67.'}
  * Construct a single-line edit model; size workspace for final UTF-8 plus NUL.
  * Check result.error for configuration/capacity failures; Undo restores one edit. */`;
- if (name !== 'Button' || mode < 1 || mode > 3) return null;
+ if (name !== 'Button' || mode < 1 || mode > 4) return null;
  const focus = buttonFocusModes[focusMode] ?? buttonFocusModes[0];
- const workspace = shadows ? 'cui_button_group_surface_workspace' : 'cui_button_group_style_workspace';
- const submit = shadows ? 'cui_button_group_surface_ex' : 'cui_button_group_focus_ex';
+ const wrapped = mode === 4;
+ const workspace = wrapped ? 'cui_button_group_surface_v2_workspace' :
+    shadows ? 'cui_button_group_surface_workspace' : 'cui_button_group_style_workspace';
+ const submit = wrapped ? 'cui_button_group_wrap_ex' :
+    shadows ? 'cui_button_group_surface_ex' : 'cui_button_group_focus_ex';
  const layers = shadows ? `const cui_button_surface_styles layer = ${buttonShadowStyles};
     const cui_button_surface_styles styles[] = {layer, layer, layer};
     ` : '';
@@ -889,7 +895,7 @@ static void select_view(void *user, const cui_button_group_request *request) {
 ${shadows ? buttonShadowHelper + '\n' : ''}/* Retain view across frames; call between begin_frame and end_frame.
  * Stable scoped IDs let selection and focus survive redraws. */
 bool draw_calendar_view(cui_context *ui, const cui_theme *theme,
-                       calendar_view *view) {
+                       calendar_view *view${wrapped ? ', float available_width' : ''}) {
     if (!view->workspace) return false;
     cui_button_group_styled_item items[] = {
         {.id = cui_id_from(ui, "calendar-day"), .label = {"Day", 3}},
@@ -901,7 +907,7 @@ bool draw_calendar_view(cui_context *ui, const cui_theme *theme,
         items[i].options.cursor = CUI_CURSOR_POINTER;
     }
     ${layers}return ${submit}(ui, cui_id_from(ui, "calendar-view"), theme,
-        items, view->selected, 3, ${shadows ? 'styles, ' : ''}view->workspace,
+        items, view->selected, 3, ${shadows && !wrapped ? 'styles, ' : ''}view->workspace,
         (cui_button_group_style_options){
             .behavior = {
                 .multiple = ${mode === 2}, .vertical = ${mode === 3},
@@ -911,8 +917,13 @@ bool draw_calendar_view(cui_context *ui, const cui_theme *theme,
                 .on_change = select_view, .change_user = view
             },
             .design_size = ${design},
-            .override_variant = true, .variant = CUI_BUTTON_OUTLINE
-        }, ${focus}, NULL);
+            .override_variant = true, .variant = CUI_BUTTON_OUTLINE${wrapped ? `,
+            .box = {.max_width = available_width, .padding = 8, .gap = 6,
+                    .radius = 10, .background = theme->surface,
+                    .border = theme->border, .border_width = 1}` : ''}
+        }, ${wrapped ? `120, (cui_button_group_surface_v2_options){
+            .focus_mode = ${focus}, .styles = ${shadows ? 'styles' : 'NULL'},
+        }` : focus}, NULL);
 }
 
 /* After the last draw list is rendered, at application shutdown: */

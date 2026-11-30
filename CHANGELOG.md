@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Horizontal ButtonGroups can wrap into joined rows in immediate C, retained C
+  and the WASM gallery. A retained group can style its own background, border,
+  padding, corners and shadows independently of its Buttons.
+
 - A retained C DataTable cell can combine a searchable Combobox with sibling
   controls. The query field has optional visual dimensions. The inbox
   demonstrates assigning a team from suggestions and saving the selected Item.

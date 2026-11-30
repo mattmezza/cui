@@ -248,7 +248,8 @@ static void factories(void) {
     assert(offsetof(cui_bridge_box_shadows_v1, layers) == 32);
     for (uint32_t k = 0; k <= 80; ++k)
         assert(cui_bridge_box_shadows_supported_v1(k) ==
-               (k == 1 || k == 2 || k == 3 || k == 4 || k == 11 || k == 12));
+               (k == 1 || k == 2 || k == 3 || k == 4 || k == 11 || k == 12 ||
+                k == CUI_BRIDGE_BUTTON_GROUP));
 }
 static unsigned measured;
 static cui_size measure_guard(void *user, cui_str text, float font) {

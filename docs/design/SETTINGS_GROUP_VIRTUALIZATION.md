@@ -12,9 +12,12 @@ The immediate C workspace and submission API are available in
 window, group jumps, measured reflow, wheel scrolling, reset and popup omission.
 [Immediate C usage](../SETTINGS.md#virtualize-a-long-settings-page)
 
-Retained C and the gallery large-page mode remain on the implementation plan.
+Retained C owns the workspace through `cui_bridge_settings_set_virtualization_v1`
+and can jump to a group by handle. The gallery's 48-workspace mode shares
+its model with the native C example.
+[Retained C usage](../SETTINGS.md#virtualize-a-retained-c-settings-page)
 
-## Current C behavior
+## Behavior before virtualization
 
 | Concern | Immediate C | Retained C |
 | --- | --- | --- |
@@ -32,7 +35,7 @@ Source authorities are `src/base/cui_settings.c`,
 Add an optional per-Settings bounded viewport model with per-page
 variable-height group geometry. Preserve the current entry points and public
 state/options layouts. Immediate C explicitly supplies the new model at
-submission. Retained C can later own it under the existing app memory budget.
+submission. Retained C owns it within its existing page and group limits.
 Allocate capacity before the first frame. A replacement page snapshot or a
 change to the order of groups invalidates that page’s measurements. Allow the
 application to invalidate them explicitly after other external content changes. Use existing Settings item/group IDs and event entry points.
@@ -87,11 +90,9 @@ to callers who opted in.
    distant selected group mounts, and that reset, disabled state and
    callbacks retain their existing behavior. Test mixed heights and Resize
    with actual group bounds.
-3. Add the retained bridge path and enable a large-page gallery mode. Cover
-   field omission, popup closure, keyboard and accessibility navigation,
-   touch and unchanged-frame quiescence. Document retained C and existing
-   language behavior, then update the component ledger and regenerate
-   distributions and skill resources.
+3. Add the retained bridge path and enable a large-page gallery mode.
+   Verify field omission, popup closure, navigation, touch and unchanged-frame
+   quiescence. Document retained C and language coverage in the component ledger.
 
 Current binding support remains the existing Settings path. Each slice must
 record its actual tested support before the feature ledger changes.

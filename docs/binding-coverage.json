@@ -1056,7 +1056,7 @@
         "Retained C mounts Select fields in Settings with ordinary applied selection and reset. The language builders expose ordinary Select and their existing Settings field subsets. Custom keywords and a replacement matcher are available through the immediate C Settings descriptors. Immediate C and the retained C setter support fill width for Settings.",
         "Retained C sizes built-in fields through the Settings owner. Rust delegates to the same generic setter. Python, JS/TS and Go do not expose the added owner sizing.",
         "Immediate C supports composed item descriptions. Retained C supports an owned passive node slot and fitted Markdown beside its standard fields. Python, JavaScript, TypeScript, Go and Rust builders do not expose that slot.",
-        "The virtual group workspace is available in immediate C. Retained C and the language builders use complete group submission."
+        "Immediate and retained C can opt into variable-height group virtualization. Retained C also supports jumping to a matching group by handle. Python, JavaScript, TypeScript, Go and Rust builders use complete group submission."
       ]
     },
     {

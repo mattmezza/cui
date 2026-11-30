@@ -120,6 +120,10 @@ def main():
     javascript = javascript.replace("'__CUI_PLOT_WEEKLY_DEPLOYMENTS__'", json.dumps(plot_example))
     settings_example = (ROOT / 'examples/settings_recipes/alert_description.h').read_text(encoding='utf-8')
     javascript = javascript.replace("'__CUI_SETTINGS_ALERT_DESCRIPTION__'", json.dumps(settings_example))
+    model = (ROOT / 'examples/settings_recipes/workspace_pages.h').read_text(encoding='utf-8')
+    example = (ROOT / 'examples/settings_recipes/virtual_groups.c').read_text(encoding='utf-8')
+    settings_workspaces = model + '\n' + example.split('#include "workspace_pages.h"\n', 1)[1]
+    javascript = javascript.replace("'__CUI_SETTINGS_WORKSPACE_EXAMPLE__'", json.dumps(settings_workspaces))
     (out / 'gallery.js').write_text(javascript, encoding='utf-8', newline='\n')
     shutil.copyfile(ROOT / 'third_party/gpui_themes/presets.json', out / 'themes.json')
     subprocess.run(['uv', 'run', str(ROOT / 'scripts/build_docs.py'), '--output', str(out), '--profile', 'web-default-icons' + ('-regex' if args.regex_library else '')], check=True)

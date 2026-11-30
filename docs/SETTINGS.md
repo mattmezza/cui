@@ -88,6 +88,8 @@ cui_settings_virtual_destroy(viewport);
 Read the standard Settings results from `visible.events`. `mounted_groups` counts submitted groups, including overscan.
 `events.result.visible_groups` includes all matching groups across pages.
 Sidebar navigation, search and Reset All still operate on the complete model.
+When the group list overflows, scroll the sidebar independently of the page.
+The search field stays at the top.
 Group jumps can reach groups with no measurements. A change to a mounted
 group's height preserves the first visible group and its offset where the
 scroll limits allow.
@@ -104,8 +106,7 @@ remeasurement automatically.
 When groups leave the mounted window, Settings dismisses their built-in
 dropdowns without emitting field changes. The context retires omitted
 focus and overlay scopes. Custom fields keep their caller-owned state and
-handle cleanup for custom overlays. Retained C and the language builders use
-complete page submission.
+handle cleanup for custom overlays.
 
 Build and run the [48-group C example](../examples/settings_recipes/virtual_groups.c)
 with an existing CMake build.
@@ -114,6 +115,42 @@ with an existing CMake build.
 cmake --build build --target settings_virtual_groups_example
 ./build/settings_virtual_groups_example
 ```
+
+The Settings gallery's **48 workspaces** example uses the same group model.
+Scroll either panel, search for **workspace 24** or choose **Reveal last workspace**.
+
+## Virtualize a retained C Settings page
+
+Build the Settings tree with page Items, group Items and fields as usual. On
+the app's owner thread, enable virtualization after creating the Settings
+node. The app owns and frees the workspace with that node.
+
+```c
+/* Before the first step. Keep two extra groups on each side. */
+cui_bridge_status status =
+    cui_bridge_settings_set_virtualization_v1(app, settings, 1, 2);
+
+/* Once the tree has rendered successfully. */
+status = cui_bridge_settings_jump_to_group_v1(app, settings, privacy_group);
+
+/* After the next step. */
+uint32_t virtualized, mounted_groups;
+status = cui_bridge_settings_get_viewport_v1(app, settings, &virtualized,
+                                             &mounted_groups);
+```
+
+The jump takes a live group handle from this Settings tree. The group must
+match the current query. A page change produces the usual Change record.
+A jump on the current page preserves that event contract and is silent.
+Settings retains up to 8 pages, 32 groups in total and 128 fields. A page
+may use the full group capacity. Field bounds are available for submitted
+groups, including overscan. The model still owns offscreen values and their
+reset defaults. Call the setter with `enabled = 0` to return to complete
+submission. A configuration change closes any open field menus.
+
+These retained C functions are documented in
+[cui_bridge.h](../include/cui/cui_bridge.h). The language builders still use
+complete group submission.
 
 ## Compose an item description
 

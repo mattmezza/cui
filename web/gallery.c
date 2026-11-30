@@ -3,6 +3,7 @@
 #include "../examples/composed_apps/app.h"
 #include "../examples/plot_recipes/weekly_deployments.h"
 #include "../examples/settings_recipes/alert_description.h"
+#include "../examples/settings_recipes/workspace_pages.h"
 #include "../examples/skeleton_recipes/scene.h"
 #include "../src/core/cui_ordered_input_internal.h"
 #include "gallery_avatars.h"
@@ -452,6 +453,13 @@ static cui_menu_entry settings_mode_entries[3];
 static bool settings_mode_checks[3];
 static int settings_size, settings_variant;
 static cui_settings_result settings_result;
+static settings_workspace_pages settings_workspace_model;
+static cui_settings_virtual *settings_workspace_viewport;
+static cui_settings_state settings_workspace_state;
+static cui_settings_page_state settings_workspace_page_state;
+static char settings_workspace_search[96];
+static bool settings_show_workspaces, settings_reveal_workspace;
+static size_t settings_mounted_groups;
 static char command_query_buffer[256];
 static cui_edit *command_query;
 static cui_command_row command_rows[32];
@@ -978,27 +986,37 @@ float gallery_command_palette_stats(int field) {
            : field == 8 ? (float)command_surface.overlay.open
                         : 0;
 }
-void gallery_settings_options(int size, int variant) {
+void gallery_settings_options(int size, int variant, int workspaces, int reveal_workspace) {
     settings_size =
         size >= CUI_SETTINGS_MEDIUM && size <= CUI_SETTINGS_LARGE ? size : CUI_SETTINGS_MEDIUM;
     settings_variant = variant >= CUI_SETTINGS_NORMAL && variant <= CUI_SETTINGS_OUTLINE
                            ? variant
                            : CUI_SETTINGS_NORMAL;
+    settings_show_workspaces = workspaces != 0;
+    settings_reveal_workspace = reveal_workspace != 0;
 }
 float gallery_settings_stats(int field) {
-    return field == 0   ? (float)settings_state.selected_page
-           : field == 1 ? (float)settings_result.visible_items
-           : field == 2 ? (float)settings_result.visible_pages
-           : field == 3 ? (float)settings_email
-           : field == 4 ? (float)settings_desktop
-           : field == 5 ? (float)settings_usage
-           : field == 6 ? (float)settings_refresh
-           : field == 7 ? settings_state.sidebar_width
-           : field == 8 ? (settings_mode == cui_id_from(ui, "settings-standard")  ? 0.f
-                           : settings_mode == cui_id_from(ui, "settings-focused") ? 1.f
-                                                                                  : 2.f)
-           : field == 9 ? (float)settings_mode_menu.menu.overlay.open
-                        : 0;
+    const cui_settings_state *state =
+        settings_show_workspaces ? &settings_workspace_state : &settings_state;
+    return field == 0    ? (float)state->selected_page
+           : field == 1  ? (float)settings_result.visible_items
+           : field == 2  ? (float)settings_result.visible_pages
+           : field == 3  ? (float)settings_email
+           : field == 4  ? (float)settings_desktop
+           : field == 5  ? (float)settings_usage
+           : field == 6  ? (float)settings_refresh
+           : field == 7  ? state->sidebar_width
+           : field == 8  ? (settings_mode == cui_id_from(ui, "settings-standard")  ? 0.f
+                            : settings_mode == cui_id_from(ui, "settings-focused") ? 1.f
+                                                                                   : 2.f)
+           : field == 9  ? (float)settings_mode_menu.menu.overlay.open
+           : field == 10 ? (float)settings_mounted_groups
+           : field == 11 ? (float)settings_result.visible_groups
+           : field == 12 ? settings_workspace_page_state.scroll
+           : field == 13 ? cui_setting_group_matches(
+                               &settings_workspace_model.groups[SETTINGS_WORKSPACE_COUNT - 1],
+                               cui_edit_get_text(settings_workspace_state.search))
+                         : 0;
 }
 void gallery_carousel_options(int axis, int looping, int visible) {
     carousel_axis = axis != 0;
@@ -4069,6 +4087,18 @@ int gallery_init(void) {
     if (!settings_search_edit || !settings_name_edit || !settings_number_state.edit ||
         !cui_settings_state_init(&settings_state, settings_pages_state, 2, settings_search_edit))
         return 0;
+    cui_edit *workspace_search = cui_edit_create((cui_edit_config){
+        .buffer = settings_workspace_search, .capacity = sizeof(settings_workspace_search)});
+    settings_workspace_viewport = cui_settings_virtual_create(
+        (cui_settings_virtual_config){.page_capacity = 1,
+                                      .groups_per_page = SETTINGS_WORKSPACE_COUNT,
+                                      .estimated_group_height = 96,
+                                      .overscan = 2});
+    if (!workspace_search || !settings_workspace_viewport ||
+        !cui_settings_state_init(&settings_workspace_state, &settings_workspace_page_state, 1,
+                                 workspace_search))
+        return 0;
+    settings_workspace_pages_init(&settings_workspace_model);
     settings_mode = cui_id_from(ui, "settings-standard");
     if (!cui_settings_dropdown_init(&settings_mode_menu, cui_id_from(ui, "settings-mode-popup"),
                                     settings_mode_entries, settings_mode_checks, 3))
@@ -5040,6 +5070,40 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                           .bar_thickness = 8};
         if (pan && !cui_scrollable_begin(ui, pan_id, &t, &settings_preview_scroll, pan_options))
             break;
+        cui_settings_options options = cui_settings_default();
+        options.width = -1;
+        options.height = height - 48;
+        options.sidebar_width = panel_width < 400 ? 160 : 220;
+        options.size = (cui_settings_size)settings_size;
+        options.design_size = design_size;
+        options.variant = (cui_settings_variant)settings_variant;
+        if (settings_show_workspaces) {
+            if (settings_reveal_workspace) {
+                size_t last = SETTINGS_WORKSPACE_COUNT - 1;
+                if (cui_setting_group_matches(&settings_workspace_model.groups[last],
+                                              cui_edit_get_text(settings_workspace_state.search))) {
+                    if (settings_workspace_state.initialized) {
+                        settings_workspace_state.selected_group = last;
+                        settings_workspace_state.pending_group_scroll = true;
+                    } else {
+                        options.default_group = last;
+                        options.default_group_selected = true;
+                    }
+                }
+            }
+            cui_begin_box(ui, 0, (cui_box){.width = panel_width});
+            cui_settings_virtual_result view = cui_settings_virtualized(
+                ui, cui_id_from(ui, "settings-workspace-preview"), &t,
+                &settings_workspace_model.page, 1, &settings_workspace_state, options,
+                settings_workspace_viewport, (cui_settings_content){0}, (cui_settings_handler){0});
+            settings_result = view.events.result;
+            settings_mounted_groups = view.mounted_groups;
+            cui_end_box(ui);
+            if (pan)
+                cui_scrollable_end(ui, pan_id, &t, &settings_preview_scroll, pan_options);
+            break;
+        }
+        settings_mounted_groups = 0;
         cui_choice_item modes[] = {
             {cui_id_from(ui, "settings-standard"), cui_string("Standard"), false},
             {cui_id_from(ui, "settings-focused"), cui_string("Focused"), false},
@@ -5103,13 +5167,6 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                      .icon = cui_string("shield"),
                                      .groups = &privacy_group,
                                      .count = 1}};
-        cui_settings_options options = cui_settings_default();
-        options.width = -1;
-        options.height = height - 48;
-        options.sidebar_width = panel_width < 400 ? 160 : 220;
-        options.size = (cui_settings_size)settings_size;
-        options.design_size = design_size;
-        options.variant = (cui_settings_variant)settings_variant;
         cui_begin_box(ui, 0, (cui_box){.width = panel_width});
         settings_result =
             settings_alerts(ui, cui_id_from(ui, "settings-preview"), &t, pages, 2, &settings_state,

@@ -1408,6 +1408,10 @@ For long immediate C Settings pages, allocate a `cui_settings_virtual` workspace
 and submit with `cui_settings_virtualized`. Search and reset cover all matching
 groups. Use the returned mounted count to check the viewport. See
 `docs/SETTINGS.md#virtualize-a-long-settings-page`.
+For retained C, enable the group viewport with
+`cui_bridge_settings_set_virtualization_v1` and reveal a group by handle with
+`cui_bridge_settings_jump_to_group_v1`. The language builders still submit all
+groups. See `docs/SETTINGS.md#virtualize-a-retained-c-settings-page`.
 For retained Table, use the same size setter and
 `cui_bridge_table_set_row_style_v1` for copied header, body and alternate
 backgrounds. Use `cui_bridge_table_configure_columns_v1` for copied fixed or

@@ -104,6 +104,8 @@ function resetSliderControls(){for(const [k,v] of Object.entries({kind:0,axis:0,
 const badgeInboxExample='__CUI_BADGE_INBOX__';
 const plotWeeklyExample='__CUI_PLOT_WEEKLY_DEPLOYMENTS__';
 const settingsAlertDescriptionExample='__CUI_SETTINGS_ALERT_DESCRIPTION__';
+const settingsWorkspaceExample='__CUI_SETTINGS_WORKSPACE_EXAMPLE__';
+let settingsRevealWorkspace=false;
 const badgeLayout=document.createElement('select');
 badgeLayout.id='badge-layout';
 badgeLayout.setAttribute('aria-label','Badge example');
@@ -1631,7 +1633,11 @@ function render(){
  wasm.gallery_resizable_options(Number($('resizable-vertical').checked),Number($('resizable-disabled').checked));
  wasm.gallery_icon_options(Number($('icon-choice').value),Number($('icon-size').value),Number($('icon-rotate').checked),Number($('icon-color').checked),Number(iconLayoutControl.value));
  wasm.gallery_toolbar_options(Number($('toolbar-size').value),Number($('toolbar-grouped').checked),Number($('toolbar-input').checked));
- wasm.gallery_settings_options(Number($('settings-size').value),Number($('settings-variant').value));
+ const settingsWorkspaces=$('settings-example').value==='1';
+ $('settings-reveal-workspace').hidden=selected.name!=='Settings'||!settingsWorkspaces;
+ wasm.gallery_settings_options(Number($('settings-size').value),Number($('settings-variant').value),
+  Number(settingsWorkspaces),Number(settingsRevealWorkspace));
+ settingsRevealWorkspace=false;
  const carouselVisible=Number($('carousel-visible').value);
  const carouselVertical=$('carousel-axis').value==='1',carouselLooping=$('carousel-loop').checked;
  wasm.gallery_carousel_options(Number(carouselVertical),Number(carouselLooping),carouselVisible);
@@ -1792,7 +1798,10 @@ function render(){
  if(timeField)$('snippet').textContent=timeFieldUsage(designScale,orderedTime);
  if(selected.name==='Tooltip')$('snippet').textContent=tooltipUsage(Number($('tooltip-preview').value));
  if(selected.name==='HoverCard')$('snippet').textContent=hoverCardUsage(Number($('hover-policy').value),Number($('hover-preview').value),Number($('hover-appearance').value),Number($('hover-anchor').value));
- if(selected.name==='Settings')$('snippet').textContent=settingsAlertDescriptionExample;
+ if(selected.name==='Settings'){
+  $('settings-reveal-workspace').disabled=settingsWorkspaces&&!wasm.gallery_settings_stats(13);
+  $('snippet').textContent=settingsWorkspaces?settingsWorkspaceExample:settingsAlertDescriptionExample;
+ }
  if(selected.name==='Carousel')$('snippet').textContent=carouselBasisUsage(carouselVisible,carouselVertical,carouselLooping,designScale);
  if(selected.name==='Resizable')$('snippet').textContent=resizableUsage($('resizable-nested').checked);
  if(selected.name==='VirtualList')$('snippet').textContent=
@@ -1883,10 +1892,11 @@ function syncSemantics(){
   const activeMirror=role==='spinbutton'&&secureInput.element?.dataset.cuiSemanticId===id;
   const choiceRow=(role==='tab'||role==='option')&&f(34)||role.startsWith('menuitem');
   const componentLink=['DropdownButton','TextView'].includes(selected.name)&&role==='link';
-  const treeControl=['Tree','Sidebar'].includes(selected.name)&&(role==='treeitem'||role==='button');
+  const treeControl=['Tree','Sidebar','Settings'].includes(selected.name)&&(role==='treeitem'||role==='button');
+  const settingsField=selected.name==='Settings'&&['switch','checkbox'].includes(role);
   const tableControl=(selected.name==='DataTable'&&['columnheader','rowheader','gridcell'].includes(role))||
    (selected.name==='Table'&&role==='button');
-  if((orderedFocus&&!activeMirror||choiceRow||componentLink||treeControl||tableControl)&&f(38)){
+  if((orderedFocus&&!activeMirror||choiceRow||componentLink||treeControl||settingsField||tableControl)&&f(38)){
    el.tabIndex=-1;
    el.onfocus=()=>{
     if(el.isConnected&&wasm.gallery_accessibility_focus(i)){
@@ -1905,7 +1915,7 @@ function syncSemantics(){
   }
   if(el.tagName==='BUTTON'){if(el.textContent!==name)el.textContent=name;el.disabled=Boolean(f(5));el.onclick=e=>{
    e.stopPropagation();
-   if(choiceRow||componentLink||treeControl||tableControl||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
+   if(choiceRow||componentLink||treeControl||settingsField||tableControl||disclosureTrigger||(accountTrigger&&$('popover-trigger').value==='1')){
     if(el.isConnected&&wasm.gallery_accessibility_activate(i))requestFrame();
     return;
    }
@@ -2172,7 +2182,8 @@ function selectComponent(){
  $('avatar-source').value='1';$('avatar-palette').checked=true;$('avatar-hue').value='-1';$('avatar-placeholder').value='0';$('avatar-rem').value='16';
  for(const id of ['message-alignment','message-variant','message-inset','message-avatar-control'])$(id).hidden=selected.name!=='Message';
  $('checkbox-state').hidden=selected.name!=='Checkbox';
- for(const id of ['settings-size','settings-variant'])$(id).hidden=selected.name!=='Settings';
+ for(const id of ['settings-size','settings-variant','settings-example'])$(id).hidden=selected.name!=='Settings';
+ $('settings-reveal-workspace').hidden=selected.name!=='Settings'||$('settings-example').value!=='1';
  for(const id of ['carousel-axis','carousel-loop-control','carousel-visible'])$(id).hidden=selected.name!=='Carousel';
  for(const id of ['speech-size','speech-unavailable-control'])$(id).hidden=selected.name!=='Speech';
  for(const id of ['questionnaire-presentation','questionnaire-progress','questionnaire-size','questionnaire-shortcuts-control','questionnaire-numbers-control','questionnaire-custom-control'])$(id).hidden=selected.name!=='Questionnaire';
@@ -2642,3 +2653,5 @@ $('pagination-height').addEventListener('change',()=>{
  $('pagination-height').value=String(paginationCustomHeight());
  requestFrame();
 });
+$('settings-example').addEventListener('change',requestFrame);
+$('settings-reveal-workspace').addEventListener('click',()=>{settingsRevealWorkspace=true;requestFrame();});

@@ -9126,7 +9126,7 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate C supports opt-in group virtualization. Retained virtualization, interactive retained description content, unconstrained oversized Menu layout and complete host styling remain partial; see docs/SETTINGS.md."
+        "Searchable pages/groups, Unicode lowercase item matching, atomic filtered reset, source-size Input/NumberInput, checked Menu dropdown composition and reset tooltip are tested. Immediate and retained C support opt-in group virtualization. Interactive retained descriptions, unconstrained oversized Menu layout, full host styling and language wrappers for virtualization remain partial; see docs/SETTINGS.md."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
@@ -9227,16 +9227,18 @@
           ]
         },
         {
-          "name": "variable-height Settings group virtualization in immediate C",
+          "name": "variable-height Settings group virtualization",
           "status": "tested",
           "evidence": [
             "tests/unit/test_settings_virtual.c",
+            "tests/unit/test_bridge_settings_select.c",
+            "tests/web/test_browser.py",
             "examples/settings_recipes/virtual_groups.c",
             "docs/SETTINGS.md#virtualize-a-long-settings-page"
           ],
-          "scope": "Opt-in immediate C renders a bounded viewport of matching groups. Headless coverage includes an unmeasured group jump, width changes, scroll anchoring, dropdown omission, filtered reset, and full submission as capacity fallback.",
+          "scope": "Opt-in immediate and retained C mount a bounded viewport of matching groups. Headless checks cover unmeasured jumps, reflow and scroll anchoring, dropdown omission, offscreen reset, accessible sidebar focus and keyboard reveal. The WASM 48-workspace sample covers wheel and touch sidebar scrolling, search, targeted activation and the copied C recipe.",
           "limitations": [
-            "Retained C and the language builders use complete page submission."
+            "Language builders use complete page submission. Retained C supports up to 32 groups in total."
           ]
         }
       ],

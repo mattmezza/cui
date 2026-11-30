@@ -1,9 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include "../base/cui_design_metrics.h"
 #include "../core/cui_column_width_internal.h"
+#include "../core/cui_scroll_focus_internal.h"
 #include "cui/cui_icon.h"
 #include "cui/cui_settings_events.h"
 #include "cui/cui_virtual.h"
+#include "cui_scroll_private.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +28,7 @@ typedef struct {
 struct cui_settings_virtual {
     settings_page_viewport *pages;
     cui_settings_virtual_config config;
+    cui_scroll_state sidebar_scroll;
     size_t active_page, memory_bytes;
 };
 
@@ -389,15 +392,15 @@ static void navigate(void *user) {
 }
 static void sidebar(cui_context *ui, void *user) {
     settings_frame *f = user;
-    cui_begin_box(ui, part(f, 0, 0, 0, 1),
-                  (cui_box){.width = -1,
-                            .height = f->height,
-                            .padding = 8 * density(f),
-                            .gap = 8 * density(f),
-                            .clip = true});
+    float padding = 8 * density(f);
+    cui_begin_box(
+        ui, part(f, 0, 0, 0, 1),
+        (cui_box){
+            .width = -1, .height = f->height, .padding = padding, .gap = padding, .clip = true});
+    cui_id search_id = part(f, 0, 0, 0, 2);
     if (f->state->search) {
         cui_begin_box(
-            ui, part(f, 0, 0, 0, 2),
+            ui, search_id,
             (cui_box){
                 .width = -1, .row = true, .gap = 4 * density(f), .align_y = CUI_ALIGN_CENTER});
         cui_icon_named(
@@ -416,6 +419,38 @@ static void sidebar(cui_context *ui, void *user) {
         f->result->visible_pages = filter.visible_pages;
         f->result->visible_groups = filter.visible_groups;
         f->result->visible_items = filter.visible_items;
+    }
+    cui_id scroll_id = part(f, 0, 0, 0, 51), menu_id = part(f, 0, 0, 0, 52);
+    cui_scroll_options scroll = {0};
+    bool scrolling = false;
+    if (f->workspace) {
+        float width = cui_core_definite_column_inner_width(ui);
+        if (width <= 0)
+            width = (f->stacked ? f->content_width : f->state->sidebar_width) - 2 * padding;
+        float height = f->height - 2 * padding;
+        if (f->state->search) {
+            float measured = cui_bounds(ui, search_id).h;
+            height -= padding + (measured > 0 ? measured : f->theme->control_height);
+        }
+        scroll = (cui_scroll_options){.width = fmaxf(1, width),
+                                      .height = fmaxf(1, height),
+                                      .gap = padding,
+                                      .vertical = true,
+                                      .wheel_step = 20 * density(f),
+                                      .bar_thickness = 8 * density(f),
+                                      .auto_measure_content = true};
+        cui_scroll_state *state = &f->workspace->sidebar_scroll;
+        cui_rect target, menu = cui_bounds(ui, menu_id);
+        if (menu.h > 0 && cui_focused(ui) != cui_scrollbar_id(scroll_id, true) &&
+            cui_core_new_focus_bounds(ui, scroll_id, &target)) {
+            float top = target.y - menu.y;
+            state->y = fminf(top, fmaxf(state->y, top + target.h - scroll.height));
+        }
+        if (cui_bounds(ui, scroll_id).h <= 0)
+            cui_invalidate(ui);
+        scrolling = cui_scroll_private_begin_vertical_grow(ui, scroll_id, f->theme, state, scroll);
+        if (scrolling)
+            cui_begin_box(ui, menu_id, (cui_box){.width = -1, .gap = padding});
     }
     for (size_t p = 0; p < f->count; p++) {
         const cui_setting_page *page = &f->pages[p];
@@ -456,6 +491,10 @@ static void sidebar(cui_context *ui, void *user) {
             .on_activate = navigate,
             .user = &page_nav};
         cui_sidebar_menu(ui, part(f, p, 0, 0, 7), f->theme, &item, 1, false);
+    }
+    if (scrolling) {
+        cui_end_box(ui);
+        cui_scrollable_end_ex(ui, scroll_id, f->theme, &f->workspace->sidebar_scroll, scroll);
     }
     cui_end_box(ui);
 }

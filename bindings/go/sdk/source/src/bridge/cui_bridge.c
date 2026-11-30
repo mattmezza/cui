@@ -195,7 +195,11 @@ struct bridge_dock_owned {
     cui_bridge_node_record *node;
     bool initialized, live_panels, refresh_panels;
 };
-enum { BRIDGE_SETTINGS_CHOICE_LIMIT = 64 };
+enum {
+    BRIDGE_SETTINGS_PAGE_LIMIT = 8,
+    BRIDGE_SETTINGS_GROUP_LIMIT = 32,
+    BRIDGE_SETTINGS_CHOICE_LIMIT = 64
+};
 typedef struct {
     cui_bridge_node_record *field;
     cui_settings_dropdown_state dropdown;
@@ -209,16 +213,20 @@ typedef struct {
 
 struct bridge_settings_owned {
     cui_settings_state state;
-    cui_settings_page_state page_state[8];
-    cui_setting_page pages[8];
-    cui_setting_group groups[32];
+    cui_settings_page_state page_state[BRIDGE_SETTINGS_PAGE_LIMIT];
+    cui_setting_page pages[BRIDGE_SETTINGS_PAGE_LIMIT];
+    cui_setting_group groups[BRIDGE_SETTINGS_GROUP_LIMIT];
     cui_setting_item items[128];
-    uint32_t page_slots[8], group_slots[32], field_slots[128];
+    uint32_t page_slots[BRIDGE_SETTINGS_PAGE_LIMIT], group_slots[BRIDGE_SETTINGS_GROUP_LIMIT];
+    uint32_t field_slots[128];
     uint8_t field_pages[128], field_groups[128], field_items[128];
     char *defaults[128];
     bridge_settings_select *selects[128];
     uint64_t last_frame;
     uint32_t page_count, group_count, field_count;
+    cui_settings_virtual *workspace;
+    uint32_t overscan, mounted_groups;
+    bool virtualized;
     char query[257];
     cui_bridge_node_record *node;
     bool initialized;
@@ -1654,6 +1662,7 @@ static void bridge_free_node_resources(cui_bridge_node_record *node) {
         free(node->dock);
     }
     if (node->settings) {
+        cui_settings_virtual_destroy(node->settings->workspace);
         for (size_t i = 0; i < 128; i++) {
             free(node->settings->defaults[i]);
             free(node->settings->selects[i]);
@@ -2411,6 +2420,90 @@ cui_bridge_status cui_bridge_settings_reset_page(cui_bridge_app *app, cui_bridge
         }
     return CUI_BRIDGE_INVALID_STATE;
 }
+cui_bridge_status cui_bridge_settings_set_virtualization_v1(cui_bridge_app *app,
+                                                            cui_bridge_node handle,
+                                                            uint32_t enabled, uint32_t overscan) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_settings_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (enabled > 1 || overscan > BRIDGE_SETTINGS_GROUP_LIMIT)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    bridge_settings_owned *owned = node->settings;
+    if ((owned->workspace != NULL) == (enabled != 0) && (!enabled || owned->overscan == overscan))
+        return CUI_BRIDGE_OK;
+    cui_settings_virtual *workspace = NULL;
+    if (enabled) {
+        workspace = cui_settings_virtual_create(
+            (cui_settings_virtual_config){.page_capacity = BRIDGE_SETTINGS_PAGE_LIMIT,
+                                          .groups_per_page = BRIDGE_SETTINGS_GROUP_LIMIT,
+                                          .overscan = overscan});
+        if (!workspace)
+            return CUI_BRIDGE_OUT_OF_MEMORY;
+    }
+    for (uint32_t i = 0; i < owned->field_count; i++) {
+        bridge_settings_select *select = owned->selects[i];
+        if (select && select->dropdown.menu.overlay.open)
+            cui_menu_tree_init(&select->dropdown.menu, select->dropdown.menu.overlay.id);
+    }
+    cui_settings_virtual_destroy(owned->workspace);
+    owned->workspace = workspace;
+    owned->overscan = overscan;
+    cui_invalidate(app->ui);
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_settings_get_viewport_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                      uint32_t *out_virtualized,
+                                                      uint32_t *out_mounted_groups) {
+    cui_bridge_node_record *node;
+    cui_bridge_status status = bridge_settings_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    if (!out_virtualized || !out_mounted_groups || out_virtualized == out_mounted_groups)
+        return CUI_BRIDGE_INVALID_ARGUMENT;
+    const bridge_settings_owned *owned = node->settings;
+    if (!owned->initialized || owned->last_frame != app->last_core_frame ||
+        app->frame_error != CUI_BRIDGE_OK)
+        return CUI_BRIDGE_INVALID_STATE;
+    *out_virtualized = owned->virtualized;
+    *out_mounted_groups = owned->mounted_groups;
+    return CUI_BRIDGE_OK;
+}
+cui_bridge_status cui_bridge_settings_jump_to_group_v1(cui_bridge_app *app, cui_bridge_node handle,
+                                                       cui_bridge_node group_handle) {
+    cui_bridge_node_record *node, *group;
+    cui_bridge_status status = bridge_settings_node(app, handle, &node);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    status = bridge_valid_node(app, group_handle, &group);
+    if (status != CUI_BRIDGE_OK)
+        return status;
+    bridge_settings_owned *owned = node->settings;
+    if (!owned->initialized || node->disabled || !group->parent ||
+        app->nodes[group->parent].parent != handle.slot)
+        return CUI_BRIDGE_INVALID_STATE;
+    for (uint32_t p = 0; p < owned->page_count; p++) {
+        if (owned->page_slots[p] != group->parent)
+            continue;
+        const cui_setting_page *page = &owned->pages[p];
+        size_t first_group = (size_t)(page->groups - owned->groups);
+        for (size_t g = 0; g < page->count; g++) {
+            if (owned->group_slots[first_group + g] != group_handle.slot)
+                continue;
+            if (!cui_setting_group_matches(&page->groups[g], cui_string(owned->query)))
+                return CUI_BRIDGE_INVALID_STATE;
+            cui_bridge_node page_handle = {group->parent, app->nodes[group->parent].generation};
+            status = cui_bridge_settings_set_page(app, handle, page_handle);
+            if (status != CUI_BRIDGE_OK)
+                return status;
+            owned->state.selected_group = g;
+            owned->state.pending_group_scroll = true;
+            cui_invalidate(app->ui);
+            return CUI_BRIDGE_OK;
+        }
+    }
+    return CUI_BRIDGE_INVALID_STATE;
+}
 cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app *app, cui_bridge_node handle,
                                                    cui_bridge_node field_handle,
                                                    cui_bridge_rect *out_bounds) {
@@ -3042,7 +3135,8 @@ static cui_bridge_status bridge_node_create_at(cui_bridge_app *app, cui_bridge_n
     if (kind == CUI_BRIDGE_SETTINGS) {
         node->settings = calloc(1, sizeof *node->settings);
         if (!node->settings ||
-            !cui_settings_state_init(&node->settings->state, node->settings->page_state, 8, NULL)) {
+            !cui_settings_state_init(&node->settings->state, node->settings->page_state,
+                                     BRIDGE_SETTINGS_PAGE_LIMIT, NULL)) {
             bridge_free_node_resources(node);
             *node = (cui_bridge_node_record){.generation = generation - 1};
             return CUI_BRIDGE_OUT_OF_MEMORY;
@@ -14470,7 +14564,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
         }
         owned->page_count = owned->group_count = owned->field_count = 0;
         for (uint32_t pslot = node->first_child; pslot; pslot = app->nodes[pslot].next_sibling) {
-            if (owned->page_count == 8) {
+            if (owned->page_count == BRIDGE_SETTINGS_PAGE_LIMIT) {
                 app->frame_error = CUI_BRIDGE_CAPACITY;
                 return;
             }
@@ -14485,7 +14579,7 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
                 .default_open = true};
             for (uint32_t gslot = page_node->first_child; gslot;
                  gslot = app->nodes[gslot].next_sibling) {
-                if (owned->group_count == 32 || page->count == 8) {
+                if (owned->group_count == BRIDGE_SETTINGS_GROUP_LIMIT) {
                     app->frame_error = CUI_BRIDGE_CAPACITY;
                     return;
                 }
@@ -14604,17 +14698,18 @@ static void bridge_render_settings(cui_bridge_app *app, uint32_t slot,
     options.height = node->visual_height > 0 ? node->visual_height : app->height - 32;
     options.query = cui_string(owned->query);
     options.design_size = (cui_design_size)node->size;
-    cui_settings_result result =
-        cui_settings_with_content(app->ui, node->id, &app->theme, owned->pages, owned->page_count,
-                                  &owned->state, options,
-                                  (cui_settings_content){bridge_render_settings_description, owned},
-                                  (cui_settings_handler){0})
-            .result;
+    cui_settings_virtual_result viewport = cui_settings_virtualized(
+        app->ui, node->id, &app->theme, owned->pages, owned->page_count, &owned->state, options,
+        owned->workspace, (cui_settings_content){bridge_render_settings_description, owned},
+        (cui_settings_handler){0});
+    cui_settings_result result = viewport.events.result;
     if (result.invalid || result.edit_error != CUI_EDIT_OK) {
         app->frame_error = CUI_BRIDGE_CORE_ERROR;
         return;
     }
     owned->initialized = true;
+    owned->virtualized = viewport.virtualized;
+    owned->mounted_groups = (uint32_t)viewport.mounted_groups;
     for (uint32_t i = 0; i < owned->field_count; i++) {
         bridge_settings_select *select = owned->selects[i];
         if (select && select->dropdown.menu.overlay.open &&

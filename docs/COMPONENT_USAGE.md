@@ -1059,11 +1059,11 @@ API: `cui_scrollable_begin`, `cui_scrollable_end_ex`, `cui_base_scrollable_event
 
 **Composition:** application model + frame composition. **Scope:** styled frame component.
 
-**State:** Caller retains page state/workspace, descriptors and actual setting values.
+**State:** Immediate C retains page state, descriptors and values. The Settings node owns its retained C workspace.
 
 **Interaction:** cui_setting_render_fn composes controls; cui_setting_dirty_fn and cui_setting_reset_fn implement application dirty/reset behavior.
 
-**Usage:** Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to mount a TextView or other description before a standard field. The plain item description remains searchable and is the fallback. For a long immediate page, allocate a cui_settings_virtual workspace and call cui_settings_virtualized to mount a variable-height window. Search and reset still use the full model.
+**Usage:** Initialize page/query storage; submit descriptors and implement custom fields through their render/dirty/reset functions. The default search matches Unicode lowercase substrings in titles, descriptions and keywords. Set width to -1 in immediate C or use cui_bridge_set_visual_size in retained C to fill a parent. Retained C Settings accepts checked Select fields with leaf Item options. Use cui_bridge_set_selected before the first frame to capture the reset default. Use cui_settings_with_content to mount a TextView or other description before a standard field. The plain item description remains searchable and is the fallback. For a long immediate page, allocate a cui_settings_virtual workspace and call cui_settings_virtualized. Retained C enables the same viewport with cui_bridge_settings_set_virtualization_v1. Search and reset still use the full model.
 
 Functions include `cui_settings_state_init`, `cui_settings`, `cui_settings_with_content` and `cui_settings_virtualized`. [Settings header](../include/cui/cui_settings.h) · [Events and composition header](../include/cui/cui_settings_events.h) · [Guide](SETTINGS.md)
 

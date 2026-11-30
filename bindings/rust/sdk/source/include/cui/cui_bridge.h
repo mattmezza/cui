@@ -572,6 +572,26 @@ CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_field_bounds(cui_bridge_app
                                                                   cui_bridge_node settings,
                                                                   cui_bridge_node field,
                                                                   cui_bridge_rect *out_bounds);
+/* Enable (1) or disable (0) variable-height group virtualization between
+ * steps. Overscan adds 0–32 groups on each side. Defaults off. The Settings
+ * node owns and releases its workspace. Reconfiguration closes its menus.
+ * Existing limits are 8 pages, 32 total groups and 128 total fields. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_set_virtualization_v1(cui_bridge_app *,
+                                                                           cui_bridge_node settings,
+                                                                           uint32_t enabled,
+                                                                           uint32_t overscan);
+/* Report the last successful submitted Settings viewport. Outputs are
+ * required. Fields omitted by the viewport have no field bounds. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_get_viewport_v1(cui_bridge_app *,
+                                                                     cui_bridge_node settings,
+                                                                     uint32_t *out_virtualized,
+                                                                     uint32_t *out_mounted_groups);
+/* After the first successful step, select and reveal a matching group.
+ * A page change emits the same record as set_page. Moving within a page
+ * and re-revealing the current group are silent. */
+CUI_BRIDGE_API cui_bridge_status cui_bridge_settings_jump_to_group_v1(cui_bridge_app *,
+                                                                      cui_bridge_node settings,
+                                                                      cui_bridge_node group);
 /* Create one owned description on a direct Settings field. Pass ROW, COLUMN,
  * LABEL, BADGE, AVATAR, KBD, TAG, ICON, IMAGE or TEXT_VIEW. Layout roots accept
  * ordinary passive children. A TextView root fits the row, without selection,

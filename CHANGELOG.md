@@ -5,6 +5,8 @@
 - Immediate C Settings can mount a variable-height window of matching groups.
   Long pages support jumps before a group is measured, scroll anchoring during
   reflow, and reset across every matching setting.
+- Retained C Settings can opt into the same group viewport and jump by group
+  handle. The gallery adds a 48-workspace example with a scrollable sidebar.
 
 ## 0.1.0-alpha.20
 

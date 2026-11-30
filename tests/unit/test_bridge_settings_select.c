@@ -384,8 +384,128 @@ static void rich_settings_description(void) {
     cui_bridge_destroy(app);
 }
 
+static void virtual_settings(void) {
+    enum { GROUPS = 30 };
+    const cui_bridge_options config = {.struct_size = sizeof config,
+                                       .abi_version = CUI_BRIDGE_ABI_VERSION,
+                                       .backend = CUI_BRIDGE_BACKEND_NONE,
+                                       .width = 820,
+                                       .height = 520,
+                                       .max_nodes = 128,
+                                       .max_events = 128};
+    cui_bridge_app *app = cui_bridge_create(&config, NULL);
+    assert(app);
+    cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_COLUMN, "Workspace");
+    cui_bridge_node settings = add(app, root, CUI_BRIDGE_SETTINGS, "Settings");
+    cui_bridge_node page = add(app, settings, CUI_BRIDGE_ITEM, "Workspaces");
+    cui_bridge_node groups[GROUPS];
+    cui_bridge_node fields[GROUPS];
+    for (size_t i = 0; i < GROUPS; i++) {
+        char title[32];
+        snprintf(title, sizeof title, "Workspace %02zu", i + 1);
+        groups[i] = add(app, page, CUI_BRIDGE_ITEM, title);
+        snprintf(title, sizeof title, "Sync workspace %02zu", i + 1);
+        fields[i] = add(app, groups[i], i == 0 ? CUI_BRIDGE_SELECT : CUI_BRIDGE_CHECKBOX, title);
+    }
+    cui_bridge_node light = add(app, fields[0], CUI_BRIDGE_ITEM, "Light");
+    (void)add(app, fields[0], CUI_BRIDGE_ITEM, "Dark");
+    cui_bridge_node advanced = add(app, settings, CUI_BRIDGE_ITEM, "Advanced");
+    cui_bridge_node diagnostics = add(app, advanced, CUI_BRIDGE_ITEM, "Diagnostics");
+    (void)add(app, diagnostics, CUI_BRIDGE_CHECKBOX, "Logs");
+    assert(cui_bridge_set_selected(app, fields[0], light) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_visual_size(app, settings, 788, 400) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 2, 1) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 2) == CUI_BRIDGE_OK);
+    uint32_t active = 13, mounted = 17;
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &active, &mounted) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(active == 13 && mounted == 17);
+    step(app);
+    step(app);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &active, &mounted) == CUI_BRIDGE_OK);
+    assert(active == 1 && mounted > 0 && mounted < GROUPS / 2);
+    cui_bridge_rect rect;
+    assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
+           CUI_BRIDGE_INVALID_STATE);
+    show(app, settings, fields[0]);
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[GROUPS - 1]) ==
+           CUI_BRIDGE_OK);
+    step(app);
+    assert(!bridge_node(app, settings)->settings->selects[0]->dropdown.menu.overlay.open);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    expect_current(app, fields[0], light);
+    empty(app);
+    assert(cui_bridge_settings_field_bounds(app, settings, fields[0], &rect) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
+           CUI_BRIDGE_OK);
+    assert(rect.height > 0 && rect.y + rect.height <= 401);
+    click(app, rect);
+    uint32_t checked;
+    assert(cui_bridge_get_checked(app, fields[GROUPS - 1], &checked) == CUI_BRIDGE_OK && checked);
+    cui_bridge_event_ex entry;
+    char text[1];
+    uint32_t required;
+    assert(cui_bridge_poll_event_ex(app, &entry, text, sizeof text, &required) == CUI_BRIDGE_OK &&
+           entry.type == CUI_BRIDGE_EVENT_CHANGE && same(entry.node, fields[GROUPS - 1]) &&
+           entry.checked);
+    empty(app);
+
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[0]) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
+           CUI_BRIDGE_INVALID_STATE);
+    assert(cui_bridge_settings_reset_page(app, settings, page) == CUI_BRIDGE_OK);
+    assert(cui_bridge_get_checked(app, fields[GROUPS - 1], &checked) == CUI_BRIDGE_OK && !checked);
+    for (size_t i = 0; i < GROUPS; i++)
+        assert(cui_bridge_poll_event_ex(app, &entry, text, sizeof text, &required) ==
+                   CUI_BRIDGE_OK &&
+               entry.type == CUI_BRIDGE_EVENT_CHANGE && same(entry.node, fields[i]));
+    empty(app);
+    assert(cui_bridge_settings_set_query(app, settings, "Sync workspace 05") == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, groups[GROUPS - 1]) ==
+           CUI_BRIDGE_INVALID_STATE);
+    step(app);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &active, &mounted) == CUI_BRIDGE_OK);
+    assert(active == 1 && mounted == 1);
+    assert(cui_bridge_settings_set_query(app, settings, "") == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_jump_to_group_v1(app, settings, diagnostics) == CUI_BRIDGE_OK);
+    owner_page_change(app, settings, advanced);
+    step(app);
+    empty(app);
+
+    assert(cui_bridge_settings_set_page(app, settings, page) == CUI_BRIDGE_OK);
+    owner_page_change(app, settings, page);
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 0, 0) == CUI_BRIDGE_OK);
+    step(app);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &active, &mounted) == CUI_BRIDGE_OK);
+    assert(!active && mounted == GROUPS);
+    assert(cui_bridge_settings_set_virtualization_v1(app, settings, 1, 1) == CUI_BRIDGE_OK);
+    step(app);
+    step(app);
+    cui_id settings_id = bridge_node(app, settings)->id;
+    cui_id nav_id = cui_settings_part_id(settings_id, 0, GROUPS - 1, 0, 6);
+    cui_rect sidebar = cui_bounds(app->ui, cui_settings_part_id(settings_id, 0, 0, 0, 51));
+    assert(sidebar.h > 0 && cui_bounds(app->ui, nav_id).y > sidebar.y + sidebar.h);
+    assert(cui_queue_accessibility_action(app->ui, nav_id, CUI_ACCESSIBILITY_FOCUS));
+    step(app);
+    assert(cui_focused(app->ui) == nav_id);
+    cui_rect revealed = cui_bounds(app->ui, nav_id);
+    assert(revealed.y >= sidebar.y && revealed.y + revealed.h <= sidebar.y + sidebar.h + 1);
+    key(app, CUI_BRIDGE_KEY_ENTER);
+    assert(cui_bridge_settings_field_bounds(app, settings, fields[GROUPS - 1], &rect) ==
+           CUI_BRIDGE_OK);
+    empty(app);
+    assert(cui_bridge_node_remove(app, settings) == CUI_BRIDGE_OK);
+    assert(cui_bridge_settings_get_viewport_v1(app, settings, &active, &mounted) ==
+           CUI_BRIDGE_STALE_HANDLE);
+    cui_bridge_destroy(app);
+}
+
 int main(void) {
     run();
     grow_settings();
     rich_settings_description();
+    virtual_settings();
 }

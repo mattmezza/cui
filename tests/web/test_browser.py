@@ -954,6 +954,106 @@ def verify_sheet_appearance(browser, url):
         page.close()
 
 
+def verify_settings_virtualization(browser, url):
+    snapshot = """() => {
+        const e = cuiGallery.exports, decoder = new TextDecoder(), nodes = [];
+        for (let i = 0; i < e.gallery_semantic_count(); i++) {
+            const name = decoder.decode(new Uint8Array(e.memory.buffer,
+                e.gallery_semantic_name(i), e.gallery_semantic_length(i)));
+            const f = n => e.gallery_semantic(i, n);
+            nodes.push({name, role:f(0), bounds:[1,2,3,4].map(f), focused:!!f(7),
+                        y:f(19), max:f(21)});
+        }
+        return {sidebar:nodes.filter(n=>n.max>0&&n.name==='Scrollable content')
+                             .sort((a,b)=>a.bounds[0]-b.bounds[0])[0],
+                first:nodes.find(n=>n.role===3&&n.name==='Sync workspace 01'),
+                last:nodes.find(n=>n.role===3&&n.name==='Sync workspace 48'),
+                search:nodes.find(n=>n.role===6&&n.name==='Search settings'),
+                navigation:nodes.find(n=>n.role===23&&n.name==='Workspace 48')};
+    }"""
+    context = browser.new_context(viewport={'width': 1280, 'height': 920},
+                                  has_touch=True, reduced_motion='reduce')
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    try:
+        page.goto(url + '#Settings')
+        page.wait_for_function('window.cuiGallery?.renderedComponent==="Settings"')
+        page.locator('#settings-example').select_option('1')
+        page.wait_for_function(f'() => Boolean(({snapshot})().sidebar)')
+        canvas = page.locator('canvas')
+        canvas.scroll_into_view_if_needed()
+        start = page.evaluate(snapshot)
+        assert start.get('first') and not start.get('last'), start
+        assert page.evaluate('cuiGallery.exports.gallery_settings_stats(11)') == 48
+        assert 0 < page.evaluate('cuiGallery.exports.gallery_settings_stats(10)') < 20
+        excerpt = page.locator('#snippet').inner_text()
+        assert 'cui_settings_virtualized' in excerpt
+        headers = Path(__file__).resolve().parents[2] / 'include'
+        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
+                        '-fsyntax-only', '-I', str(headers), '-x', 'c', '-'],
+                       input=excerpt, text=True, check=True)
+
+        canvas_rect = canvas.bounding_box()
+        x, y, width, _ = start['sidebar']['bounds']
+        page.mouse.move(canvas_rect['x'] + x + width / 2, canvas_rect['y'] + y + 100)
+        page.mouse.wheel(0, 180)
+        page.wait_for_function(f'y=>({snapshot})().sidebar.y>y', arg=start['sidebar']['y'])
+        after_wheel = page.evaluate(snapshot)
+        assert after_wheel['search']['bounds'] == start['search']['bounds']
+        assert page.evaluate('cuiGallery.exports.gallery_settings_stats(12)') == 0
+
+        touch = page.context.new_cdp_session(page)
+        point = {'x': canvas_rect['x'] + x + width / 2,
+                 'y': canvas_rect['y'] + y + 180, 'id': 1}
+        touch.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
+        touch.send('Input.dispatchTouchEvent',
+                   {'type': 'touchMove', 'touchPoints': [{**point, 'y': point['y'] - 80}]})
+        touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        page.wait_for_function(f'y=>({snapshot})().sidebar.y>y', arg=after_wheel['sidebar']['y'])
+        assert page.evaluate(snapshot)['search']['bounds'] == start['search']['bounds']
+        assert page.evaluate('cuiGallery.exports.gallery_settings_stats(12)') == 0
+
+        navigation = page.locator('#accessible [role=treeitem][aria-label="Workspace 48"]')
+        navigation.evaluate('node => node.focus()')
+        page.wait_for_function(f'''() => {{
+            const {{navigation,sidebar}} = ({snapshot})();
+            return navigation?.focused && navigation.bounds[1] >= sidebar.bounds[1] &&
+                navigation.bounds[1]+navigation.bounds[3] <= sidebar.bounds[1]+sidebar.bounds[3]+1;
+        }}''')
+
+        jump = page.locator('#settings-reveal-workspace')
+        jump.click()
+        last = page.locator('#accessible [role=switch][aria-label="Sync workspace 48"]')
+        last.wait_for(state='attached')
+        assert page.evaluate('cuiGallery.exports.gallery_settings_stats(12)') > 500
+        assert not page.evaluate(snapshot).get('first')
+        last.evaluate('node => node.click()')
+        page.wait_for_function('document.querySelector(\'#accessible [aria-label="Sync workspace 48"]\')'
+                               '?.getAttribute("aria-checked")==="true"')
+        canvas.scroll_into_view_if_needed()
+        canvas_rect = canvas.bounding_box()
+        x, y, width, height = page.evaluate(snapshot)['search']['bounds']
+        page.mouse.click(canvas_rect['x'] + x + width / 2, canvas_rect['y'] + y + height / 2)
+        page.keyboard.type('workspace 05')
+        page.wait_for_function('cuiGallery.exports.gallery_settings_stats(11)===1')
+        assert jump.is_disabled()
+        assert page.evaluate('cuiGallery.exports.gallery_settings_stats(10)') == 1
+        page.keyboard.press('Control+a')
+        page.keyboard.press('Backspace')
+        page.wait_for_function('cuiGallery.exports.gallery_settings_stats(11)===48')
+        jump.click()
+        last.wait_for(state='attached')
+        assert last.get_attribute('aria-checked') == 'true'
+        page.wait_for_function('cuiGallery.exports.gallery_redraw()===0')
+        page.locator('#settings-example').select_option('0')
+        page.wait_for_function('cuiGallery.exports.gallery_settings_stats(1)===6')
+        assert not jump.is_visible()
+        assert not errors, errors
+    finally:
+        context.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--directory', type=Path, default=Path('build/web'))
@@ -966,8 +1066,10 @@ def main():
     parser.add_argument('--disclosure-only', action='store_true',
                         help='Run the focused disclosure accessibility checks only')
     parser.add_argument('--sheet-only', action='store_true', help='Run focused Sheet checks only')
+    parser.add_argument('--settings-only', action='store_true',
+                        help='Run the focused Settings virtualization checks only')
     args = parser.parse_args()
-    if not args.disclosure_only:
+    if not args.disclosure_only and not args.settings_only:
         subprocess.run([sys.executable, str(Path(__file__).with_name('test_snippets.py'))], check=True)
     root = args.directory.resolve()
     # Mount as /cui/ to exercise the same URL shape as GitHub project Pages.
@@ -987,6 +1089,11 @@ def main():
             if args.chromium:
                 options['executable_path'] = args.chromium
             browser = p.chromium.launch(**options)
+            if args.settings_only:
+                verify_settings_virtualization(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+                print('Settings long page, sidebar wheel and touch, search and activation passed.')
+                browser.close()
+                return
             if args.sheet_only:
                 verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
                 print('Sheet appearance, fixed header and footer, and modal input policies passed.')
@@ -1025,6 +1132,7 @@ def main():
             verify_attachment_metadata(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_sidebar_scrolling(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             verify_sheet_appearance(browser, f'http://127.0.0.1:{server.server_port}/cui/')
+            verify_settings_virtualization(browser, f'http://127.0.0.1:{server.server_port}/cui/')
             page = browser.new_page(viewport={'width': 1280, 'height': 900}, device_scale_factor=2, permissions=['clipboard-read', 'clipboard-write'])
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

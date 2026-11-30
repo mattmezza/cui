@@ -182,6 +182,22 @@ cui_tree_multi_result cui_tree_present_multi(cui_context *, cui_id, const cui_th
                                              cui_tree_model *, cui_tree_state *,
                                              cui_tree_selection *, cui_tree_options,
                                              cui_tree_presentation, cui_tree_multi_handler);
+typedef struct {
+    cui_tree_multi_result multi;
+    size_t drop_count;
+    cui_tree_drop_request last_drop; /* Only valid when drop_count > 0. */
+} cui_tree_multi_drop_result;
+/* A drop proposes a move of the captured row's subtree. Membership is
+ * unchanged, including other selected rows. Request order and borrow rules
+ * match cui_tree_reduce_with_drop. Context requests remain independently
+ * configurable through the multi handler. */
+cui_tree_multi_drop_result cui_tree_reduce_multi_with_drop(
+    cui_context *, cui_id, cui_tree_model *, cui_tree_state *, cui_tree_selection *,
+    cui_tree_options, cui_tree_multi_handler, cui_tree_drop_options);
+cui_tree_multi_drop_result cui_tree_present_multi_with_drop(
+    cui_context *, cui_id, const cui_theme *, cui_tree_model *, cui_tree_state *,
+    cui_tree_selection *, cui_tree_options, cui_tree_presentation, cui_tree_multi_handler,
+    cui_tree_drop_options);
 #ifdef __cplusplus
 }
 #endif

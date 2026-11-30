@@ -262,3 +262,18 @@ cui_tree_drop_result cui_tree_present_with_drop(cui_context *ui, cui_id id, cons
                                 NULL, drop);
     return result;
 }
+
+cui_tree_multi_drop_result cui_tree_present_multi_with_drop(
+    cui_context *ui, cui_id id, const cui_theme *theme, cui_tree_model *model,
+    cui_tree_state *state, cui_tree_selection *selection, cui_tree_options options,
+    cui_tree_presentation presentation, cui_tree_multi_handler handler,
+    cui_tree_drop_options drop) {
+    if (!theme)
+        return (cui_tree_multi_drop_result){.multi.interactions.events.result.error = CUI_TREE_INVALID};
+    cui_tree_multi_drop_result result =
+        cui_tree_reduce_multi_with_drop(ui, id, model, state, selection, options, handler, drop);
+    if (result.multi.interactions.events.result.error == CUI_TREE_OK)
+        cui_tree_paint_internal(ui, id, theme, model, state, 0, selection, options, presentation,
+                                NULL, drop);
+    return result;
+}

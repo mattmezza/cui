@@ -1307,6 +1307,65 @@ static void tree_drop_requests(bool base) {
     done(f);
 }
 
+static void multi_drop_requested(void *user, const cui_tree_drop_request *request) {
+    multi_fixture *test = user;
+    fixture *f = &test->input;
+    assert(cui_tree_selection_contains(&test->selection, request->target.source));
+    assert(request->target.source == 4 && request->target.anchor == 5);
+    assert(request->target.placement == CUI_TREE_DROP_AFTER);
+    assert(f->order_count == 2 && !memcmp(f->order, "MA", 2));
+    f->order[f->order_count++] = 'D';
+}
+
+static void tree_multi_drop(bool base) {
+    multi_fixture test = {0};
+    fixture *f = &test.input;
+    init(f, false, false);
+    f->base = base;
+    assert(cui_tree_selection_init(&test.selection, test.keys, 2));
+    cui_tree_drop_state drag = {0};
+    cui_tree_drop_options drop = {.state = &drag, .on_request = multi_drop_requested,
+                                  .user = &test};
+    cui_tree_multi_handler handler = {
+        .on_membership_change = multi_membership, .on_activate = multi_activated, .user = &test};
+    cui_theme theme = cui_theme_light();
+
+    click(f, 4);
+    cui_rect source = cui_bounds(f->ui, cui_tree_row_id(10, 4));
+    cui_rect anchor = cui_bounds(f->ui, cui_tree_row_id(10, 5));
+    assert(cui_queue_event(
+        f->ui, (cui_event){.type = CUI_EVENT_POINTER_DOWN, .x = 100, .y = source.y + 10}));
+    assert(cui_queue_event(
+        f->ui, (cui_event){.type = CUI_EVENT_POINTER_MOVE, .x = 100, .y = anchor.y + 24}));
+    assert(cui_queue_event(
+        f->ui, (cui_event){.type = CUI_EVENT_POINTER_UP, .x = 100, .y = anchor.y + 24}));
+    click(f, 2);
+
+    f->order_count = 0;
+    assert(cui_begin_frame(f->ui, 500, 300, .016f));
+    cui_tree_multi_drop_result result;
+    if (base) {
+        result = cui_tree_reduce_multi_with_drop(f->ui, 10, f->model, &f->state, &test.selection,
+                                                 f->options, handler, drop);
+        cui_tree_submit_multi(f->ui, 10, f->model, &f->state, &test.selection, f->options);
+        cui_tree_submit_drop_targets(f->ui, 10, f->model, &f->state, f->options, drop);
+    } else {
+        result = cui_tree_present_multi_with_drop(
+            f->ui, 10, &theme, f->model, &f->state, &test.selection, f->options,
+            (cui_tree_presentation){0}, handler, drop);
+    }
+    assert(result.multi.interactions.events.result.error == CUI_TREE_OK);
+    assert(result.multi.membership_changes == 2 && result.multi.interactions.events.activation_count == 2);
+    assert(result.drop_count == 1 && result.last_drop.event.event_index == 4);
+    assert(result.last_drop.target.source == 4 && result.last_drop.target.anchor == 5);
+    assert(cui_tree_selection_contains(&test.selection, 4));
+    assert(cui_tree_selection_contains(&test.selection, 2));
+    assert(f->order_count == 5 && !memcmp(f->order, "MADMA", 5));
+    cui_end_frame(f->ui);
+    assert(cui_last_error(f->ui) == CUI_OK);
+    done(f);
+}
+
 static void tree_touch_drop(void) {
     drop_fixture test = {.touch = true};
     fixture *f = &test.tree;
@@ -1369,5 +1428,7 @@ int main(void) {
     tree_drop_requests(false);
     tree_drop_requests(true);
     tree_touch_drop();
+    tree_multi_drop(false);
+    tree_multi_drop(true);
     return 0;
 }

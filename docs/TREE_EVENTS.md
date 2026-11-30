@@ -232,7 +232,7 @@ drag protocol are outside this first slice.
 ## Request a drop on a Tree row
 
 Opt in with `cui_tree_present_with_drop` and one zero-initialized
-`cui_tree_drop_state` per single-selection Tree. Dragging shows the proposed
+`cui_tree_drop_state` per Tree. Dragging shows the proposed
 edge or containing branch. A primary mouse or pen press on an enabled row
 starts a drag after eight logical pixels of movement. Set `.touch = true`
 only for views where touch should drag rows. Leave it false to preserve
@@ -271,5 +271,9 @@ For a custom Base layout, call `cui_tree_reduce_with_drop` before
 `cui_tree_submit`, then call `cui_tree_submit_drop_targets` to publish the
 cursor and opt into touch drag priority. Read `drag.preview` for custom
 painting when its anchor is nonzero. Reinitialize the workspace before using
-it with a different context. Retained, multi-selection and language binding
-drop events, cross-tree moves and edge auto-scroll remain open.
+it with a different context. For multiple selection, use `cui_tree_present_multi_with_drop` or
+`cui_tree_reduce_multi_with_drop` with `cui_tree_submit_multi`. The request
+names only the captured row and leaves all membership intact. The returned
+`multi` field contains the usual membership and interaction results. Retained and
+language binding drop events, batch moves, cross-tree moves and edge auto-scroll
+remain open.

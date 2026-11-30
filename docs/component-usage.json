@@ -1497,7 +1497,7 @@
       ],
       "state_ownership": "Caller retains cui_edit query/buffer, popup state, items, selection and filtered scratch array with capacity at least the item count.",
       "interaction": "cui_combobox_result distinguishes query and selection behavior. Plain Up/Down and open-popup Home/End navigate suggestions, while modified Home/End and Command+Up/Down edit the query selection or caret. Retained C, Python, JavaScript, TypeScript, Go and Rust can opt into matching reasons in the existing aggregate CHANGE queue. All five language bindings can handle both reasons after step with optional typed callbacks.",
-      "usage": "Retain the query editor and popup; filter application choices using the query and process returned changes.",
+      "usage": "Retain the query editor and popup. Built-in filtering matches Unicode lowercase label substrings. Process returned selection changes independently of the query.",
       "docs": [
         "docs/CHOICE.md",
         "docs/COMBOBOX_EVENTS.md",

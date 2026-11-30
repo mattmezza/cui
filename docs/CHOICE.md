@@ -286,10 +286,13 @@ filtered scratch array, committed selected ID and popup state all belong to the
 application. Allocate filtered scratch for at least the full item count; insufficient
 capacity returns `CUI_EDIT_CAPACITY` before changing query or selection.
 
-Typing opens suggestions and filters label substrings using ASCII case-insensitive
-matching (other bytes match exactly). The input keeps focus while plain Up/Down
-and Home/End move the suggestion cursor. Enter commits that cursor. Modified
-Home/End and Command+Up/Down still move the text caret or extend the selection
+Typing opens suggestions and matches Unicode lowercase label substrings.
+For example, `ÊCHE` matches `Pêche blanche`. Case conversion uses the bundled
+Unicode tables, and existing literal byte matches still work. Accent-insensitive
+matching, normalization and locale-specific collation are separate features.
+The input keeps focus while Up/Down and Home/End move the suggestion cursor.
+Enter commits that cursor. Modified Home/End and Command+Up/Down still move
+the text caret or extend the selection
 with Shift. Disabled options are skipped. Pointer activation commits a
 suggestion and restores input focus.
 Escape or outside clicks dismiss without committing, and an empty filtered result
@@ -320,8 +323,8 @@ activation reports. Two same-frame Collapsible activations both take effect.
 Combobox supports single and multiple selection. Remote query delegates,
 query/label synchronization policies, Unicode collation, IME,
 and the OS accessibility bridge remain incomplete.
-The current suggestion reducer applies edits before filtering for the frame;
-interleaving text edits with commits in a single batch remains an ordering gap.
+The reducer handles the text and Enter pair described above. Arbitrary
+interleaving of edits and multiple commits in one frame remains an ordering gap.
 Wheel navigation and keyboard commits are reduced in event order; a pointer
 activation against the previous layout is discarded if scrolling moved the
 window earlier in that batch.

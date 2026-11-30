@@ -2337,7 +2337,8 @@ static bool gallery_begin_ordered_time(float width, float height, bool disabled)
     return cui_begin_time_field_frame_v1(ui, width, height, host_dt, fields, 2) == CUI_TIME_TEXT_OK;
 }
 
-static bool multiple_mode, multi_selected[4];
+enum { GALLERY_COMBOBOX_ITEM_COUNT = 5 };
+static bool multiple_mode, multi_selected[GALLERY_COMBOBOX_ITEM_COUNT];
 static cui_color chosen_color = {35, 102, 80, 255};
 static cui_color_state color_state;
 static cui_color_picker_popup_state color_popup;
@@ -7997,11 +7998,13 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
         break;
     }
     case 37: {
-        cui_choice_item items[4] = {{cui_id_from(ui, "combo-a"), cui_string("Apple"), false},
-                                    {cui_id_from(ui, "combo-b"), cui_string("Apricot"), false},
-                                    {cui_id_from(ui, "combo-c"), cui_string("Banana"), false},
-                                    {cui_id_from(ui, "combo-d"), cui_string("Unavailable"), true}},
-                        filtered[4];
+        const cui_choice_item items[GALLERY_COMBOBOX_ITEM_COUNT] = {
+            {cui_id_from(ui, "combo-a"), cui_string("Apple"), false},
+            {cui_id_from(ui, "combo-b"), cui_string("Apricot"), false},
+            {cui_id_from(ui, "combo-c"), cui_string("Banana"), false},
+            {cui_id_from(ui, "combo-d"), cui_string("Unavailable"), true},
+            {cui_id_from(ui, "combo-e"), cui_string(u8"P\u00eache blanche"), false}};
+        cui_choice_item filtered[GALLERY_COMBOBOX_ITEM_COUNT];
         cui_combobox_result result;
         cui_choice_popup_options options = {.disabled = disabled,
                                             .viewport = {0, 0, width, height},
@@ -8010,14 +8013,16 @@ int gallery_frame(int story, int theme, int disabled, float width, float height)
                                             .design_size = design_size,
                                             .dt = host_dt};
         if (multiple_mode) {
-            bool filtered_selected[4];
+            bool filtered_selected[GALLERY_COMBOBOX_ITEM_COUNT];
             result = cui_combobox_multi(
-                ui, cui_id_from(ui, "combobox"), &t, cui_string("Find fruits"), query, items, 4,
-                filtered, filtered_selected, 4, multi_selected, &combo_popup, options);
+                ui, cui_id_from(ui, "combobox"), &t, cui_string("Find fruits"), query, items,
+                GALLERY_COMBOBOX_ITEM_COUNT, filtered, filtered_selected,
+                GALLERY_COMBOBOX_ITEM_COUNT, multi_selected, &combo_popup, options);
         } else
             result =
                 cui_combobox(ui, cui_id_from(ui, "combobox"), &t, cui_string("Find a fruit"), query,
-                             items, 4, filtered, 4, &combo_selection, &combo_popup, options);
+                             items, GALLERY_COMBOBOX_ITEM_COUNT, filtered,
+                             GALLERY_COMBOBOX_ITEM_COUNT, &combo_selection, &combo_popup, options);
         char text[64];
         snprintf(text, sizeof(text), "%zu matching options", result.matching_count);
         cui_label(ui, &t, cui_string(text));

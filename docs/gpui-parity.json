@@ -5329,11 +5329,21 @@
         "wasm_browser": "tested_partial"
       },
       "limitations": [
-        "Editable UTF-8 query with measured caret, selection, pointer placement and horizontal scrolling; ASCII filtering; single/multiple selection; protected removable chips; and ordered text/activation/wheel commits are tested. Remote data, Unicode case folding, rich IME/grapheme editing and complete upstream behavior remain pending."
+        "Editable UTF-8 query with measured caret, selection, pointer placement and horizontal scrolling; Unicode lowercase label filtering; single/multiple selection; protected removable chips; and ordered text/activation/wheel commits are tested. Remote data, accent-insensitive matching, Unicode normalization, rich IME/grapheme editing and complete upstream behavior remain pending."
       ],
       "owner": "integrator",
       "last_verified_commit": null,
       "features": [
+        {
+          "name": "Unicode lowercase label filtering",
+          "status": "tested",
+          "evidence": [
+            "tests/unit/test_combobox_events.c",
+            "tests/unit/test_choice.c",
+            "tests/web/test_example_polish.py"
+          ],
+          "scope": "Headless C verifies Base and styled Combobox on both legacy and typed entry points, stable disabled options, and preserved multi-selection. Chromium edits the query and commits an accented option in the WASM gallery."
+        },
         {
           "name": "accessibility actions on styled popup options",
           "status": "tested",

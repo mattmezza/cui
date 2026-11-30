@@ -160,6 +160,23 @@ def main():
             page.keyboard.press('Control+a')
             page.keyboard.press('Backspace')
             wait_text('Email alerts')
+            story('Combobox')
+            click('Find a fruit')
+            wait_focused('Find a fruit')
+            page.keyboard.insert_text('ÊCHE')
+            wait_text('1 matching options')
+            assert semantic('Pêche blanche')['role'] == 14
+            assert not any(option['name'] == 'Apple' for option in semantics())
+            page.keyboard.press('Enter')
+            page.wait_for_function('cuiGallery.exports.gallery_modal()===0')
+            wait_focused('Find a fruit')
+            click('Find a fruit')
+            page.wait_for_function("""()=>{const e=cuiGallery.exports,d=new TextDecoder();
+                return Array.from({length:e.gallery_semantic_count()},(_,i)=>i).some(i=>
+                    e.gallery_semantic(i,0)===14 && e.gallery_semantic(i,11)===1 &&
+                    d.decode(new Uint8Array(e.memory.buffer,e.gallery_semantic_name(i),
+                        e.gallery_semantic_length(i)))==='Pêche blanche');}""")
+            page.keyboard.press('Escape')
             story('Menu')
             click('Actions')
             wait_focused('Standard')
@@ -176,7 +193,7 @@ def main():
             wait_text('Actions invoked: 1')
             wait_focused('Actions')
             browser.close()
-            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings and Menu input')
+            print('PASS: HoverCard, window actions, Toolbar Find, localized Settings, Combobox and Menu input')
     finally:
         server.shutdown()
         server.server_close()

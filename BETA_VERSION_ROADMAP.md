@@ -353,8 +353,9 @@ subsets keep their compatibility checks and documented limitations.
    [Keyboard editing guide](docs/INPUT.md#default-keyboard-editing)
    List, Select and nested Menu match Unicode label prefixes from host text
    events. Linux headless tests verify cycling and committed selection.
-   Chromium verifies accented submenu navigation. Physical IME acceptance
-   remains open. [Choice guide](docs/CHOICE.md)
+   Chromium verifies accented submenu navigation and Combobox filtering. Base,
+   styled, single and multi Combobox share Unicode lowercase substring matching.
+   Physical IME acceptance remains open. [Choice guide](docs/CHOICE.md)
 4. **Linux native reliability.** Verify live resize, high-DPI rendering,
    hidden windows, renderer recovery and native video and audio on Linux.
    Broader platform acceptance follows. Preserve the existing macOS Retina

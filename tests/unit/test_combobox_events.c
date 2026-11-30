@@ -95,7 +95,40 @@ static void pointer(cui_id id, cui_event_type type, bool touch) {
                         .x = bounds.x + 2,
                         .y = bounds.y + 2}));
 }
+static void test_localized_query(void) {
+    const cui_str disabled_label = items[1].label, enabled_label = items[2].label;
+    items[1].label = cui_string(u8"Cr\u00e8me caramel");
+    items[2].label = cui_string(u8"Cr\u00e8me br\u00fbl\u00e9e");
+    for (unsigned styled = 0; styled < 2; styled++) {
+        for (unsigned legacy = 0; legacy < 2; legacy++) {
+            setup();
+            selected = 10;
+            frame(styled != 0, true, false, false, 3, legacy != 0);
+            cui_focus(ui, 2);
+            input_text(u8"R\u00c8ME");
+            cui_combobox_event_result result =
+                frame(styled != 0, true, false, false, 3, legacy != 0);
+            assert(result.legacy.query_changed && result.legacy.matching_count == 2);
+            assert(scratch[0].id == 20 && scratch[0].disabled && scratch[1].id == 30);
+            assert(!result.legacy.changed && calls == 0 && selected == 10);
+            assert(popup.list.active == 30 && cui_focused(ui) == 2);
+
+            key(CUI_KEY_ENTER);
+            result = frame(styled != 0, true, false, false, 3, legacy != 0);
+            assert(result.legacy.changed && selected == 30 && !popup.overlay.open);
+            assert(!result.legacy.query_changed && strcmp(text, u8"R\u00c8ME") == 0);
+            assert(calls == (legacy ? 0u : 1u) && result.events.change_count == calls);
+            if (!legacy)
+                assert(copies[0].item == 30 && copies[0].previous == 10 &&
+                       copies[0].event.source == CUI_COMPONENT_EVENT_SOURCE_KEYBOARD);
+            teardown();
+        }
+    }
+    items[1].label = disabled_label;
+    items[2].label = enabled_label;
+}
 int main(void) {
+    test_localized_query();
     for (unsigned styled = 0; styled < 2; styled++) {
         for (unsigned enter_first = 0; enter_first < 2; enter_first++) {
             setup();

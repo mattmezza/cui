@@ -265,7 +265,7 @@ typedef struct {
 } cui_combobox_result;
 /* Caller supplies filtered scratch capacity for at least count items. Query is
  * an independently owned single-line editor; committed IDs survive filtering.
- * Search is ASCII case-insensitive substring matching, byte-exact otherwise. */
+ * Search matches Unicode lowercase label substrings. */
 cui_combobox_result cui_base_combobox(cui_context *, cui_id input, cui_str name, cui_edit *query,
                                       const cui_choice_item *, size_t count,
                                       cui_choice_item *filtered, size_t filtered_capacity,
@@ -2814,29 +2814,10 @@ void cui_base_choice_popup_trigger(cui_context *ui, cui_id trigger, cui_str name
                              CUI_ROLE_BUTTON);
 }
 
-static bool cui_choice_contains(cui_str label, cui_str query) {
-    if (!query.length)
-        return true;
-    if (!label.data || !query.data || query.length > label.length)
-        return false;
-    for (size_t start = 0; start <= label.length - query.length; start++) {
-        bool match = true;
-        for (size_t j = 0; j < query.length; j++) {
-            unsigned char a = (unsigned char)label.data[start + j],
-                          b = (unsigned char)query.data[j];
-            if (a >= 'A' && a <= 'Z')
-                a = (unsigned char)(a + 'a' - 'A');
-            if (b >= 'A' && b <= 'Z')
-                b = (unsigned char)(b + 'a' - 'A');
-            if (a != b) {
-                match = false;
-                break;
-            }
-        }
-        if (match)
-            return true;
-    }
-    return false;
+static bool cui_choice_contains(cui_str label, cui_str query, bool ascii_query) {
+    /* Preserve the byte matches accepted by existing Combobox queries. */
+    return (label.data && !ascii_query && cui_search_contains_ascii_folded_bytes(label, query)) ||
+           cui_search_contains(label, query, ascii_query);
 }
 static cui_combobox_result cui_choice_reduce_combobox(
     cui_context *ui, cui_id input, cui_str name, cui_edit *query, const cui_choice_item *items,
@@ -2871,9 +2852,10 @@ static cui_combobox_result cui_choice_reduce_combobox(
     result.query_changed = input_result.changed;
     result.error = input_result.error;
     cui_str text = cui_edit_get_text(query);
+    bool ascii_query = cui_search_is_ascii(text);
     size_t matched = 0;
     for (size_t i = 0; i < count; i++)
-        if (cui_choice_contains(items[i].label, text))
+        if (cui_choice_contains(items[i].label, text, ascii_query))
             filtered[matched++] = items[i];
     result.matching_count = matched;
     size_t event_count = 0;

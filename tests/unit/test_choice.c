@@ -403,6 +403,8 @@ static cui_combobox_result combo_multi_scene(cui_context *ui, cui_edit *query,
 static void test_multi_combobox(void) {
     cui_context *ui = choice_create((cui_config){.width = 640, .height = 480});
     assert(ui);
+    const cui_str original_label = items[0].label;
+    items[0].label = cui_string(u8"Premi\u00e8re");
     char text[64] = "";
     cui_edit *query = cui_edit_create((cui_edit_config){
         .buffer = text, .capacity = sizeof(text), .history_bytes = 1024, .max_history_steps = 16});
@@ -427,7 +429,7 @@ static void test_multi_combobox(void) {
     key(ui, CUI_KEY_ENTER);
     result = combo_multi_scene(ui, query, &popup, chosen, scratch, scratch_selected);
     assert(result.changed && chosen[0] && chosen[2] && !chosen[1] && popup.overlay.open);
-    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = "fir"}));
+    assert(cui_queue_event(ui, (cui_event){.type = CUI_EVENT_TEXT, .text = u8"\u00c8RE"}));
     result = combo_multi_scene(ui, query, &popup, chosen, scratch, scratch_selected);
     assert(result.matching_count == 1 && scratch[0].id == 10 && scratch_selected[0]);
     /* Selecting one filtered item preserves selections filtered out of view. */
@@ -441,6 +443,7 @@ static void test_multi_combobox(void) {
     click(ui, chip);
     result = combo_multi_scene(ui, query, &popup, chosen, scratch, scratch_selected);
     assert(result.changed && !chosen[2] && cui_focused(ui) == 2);
+    items[0].label = original_label;
     cui_edit_destroy(query);
     cui_destroy(ui);
 }

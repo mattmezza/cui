@@ -617,6 +617,9 @@ Go uses `TextareaLayout` and `Detail` with the `SupportsTextareaLayout` probe.
 Rust uses `textarea_layout` and `detail_text` with `supports_textarea_layout`.
 See `docs/TEXTAREA.md` for working examples and provider compatibility.
 
+Combobox filters label substrings using Unicode lowercase. Query edits keep
+the committed option until activation. See `docs/CHOICE.md`.
+
 Use `CUI_BRIDGE_VALUE_COMBOBOX_V1` with the retained C value poll to
 distinguish aggregate query edits and confirmed selections. Python uses
 `poll_combobox_notifications_v1`, JS/TS and Rust use

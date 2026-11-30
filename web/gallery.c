@@ -3486,8 +3486,10 @@ static cui_tree_model *tree_order_model;
 static cui_tree_node tree_order_nodes[2][TREE_ORDER_COUNT];
 static bool tree_order_expanded[2][TREE_ORDER_COUNT];
 static unsigned tree_order_active;
-static bool tree_order_mode;
+static bool tree_order_mode, tree_order_multiple;
 static cui_id tree_order_selected;
+static cui_id tree_order_keys[TREE_ORDER_COUNT];
+static cui_tree_selection tree_order_selection;
 static cui_tree_state tree_order_view;
 static cui_tree_drop_state tree_order_drag;
 static cui_tree_drop_target tree_order_pending;
@@ -3500,18 +3502,30 @@ static bool gallery_tree_reorder(cui_tree_drop_target target) {
         !cui_tree_node_index(tree_order_model, target.source, &source) ||
         !cui_tree_node_index(tree_order_model, target.anchor, &anchor) || source == anchor)
         return false;
-    unsigned next = 1 - tree_order_active;
     const cui_tree_node *current = tree_order_nodes[tree_order_active];
-    cui_tree_node *updated = tree_order_nodes[next];
-    size_t written = 0;
+    bool batch =
+        tree_order_multiple && cui_tree_selection_contains(&tree_order_selection, target.source);
+    bool moving[TREE_ORDER_COUNT];
+    cui_tree_node files[TREE_ORDER_COUNT];
+    size_t count = 0;
     for (size_t i = 0; i < TREE_ORDER_COUNT; ++i) {
-        if (i == source)
-            continue;
-        if (i == anchor && target.placement == CUI_TREE_DROP_BEFORE)
-            updated[written++] = current[source];
-        updated[written++] = current[i];
-        if (i == anchor && target.placement == CUI_TREE_DROP_AFTER)
-            updated[written++] = current[source];
+        moving[i] = batch ? cui_tree_selection_contains(&tree_order_selection, current[i].key)
+                          : i == source;
+        if (moving[i])
+            files[count++] = current[i];
+    }
+    if (moving[anchor])
+        return false;
+    unsigned next = 1 - tree_order_active;
+    cui_tree_node *updated = tree_order_nodes[next];
+    size_t written = 0, insert = anchor + (target.placement == CUI_TREE_DROP_AFTER);
+    for (size_t i = 0; i <= TREE_ORDER_COUNT; ++i) {
+        if (i == insert) {
+            memcpy(updated + written, files, count * sizeof(*files));
+            written += count;
+        }
+        if (i < TREE_ORDER_COUNT && !moving[i])
+            updated[written++] = current[i];
     }
     if (cui_tree_rebuild(tree_order_model, updated, tree_order_expanded[next], written) !=
         CUI_TREE_OK)
@@ -3522,13 +3536,33 @@ static bool gallery_tree_reorder(cui_tree_drop_target target) {
 
 static cui_tree_drop_target gallery_tree_order(const cui_theme *theme, float width, bool disabled) {
     cui_label(ui, theme, cui_string("Drag a file to reorder it. Hold near an edge to scroll."));
+    cui_checkbox(ui, cui_id_from(ui, "reorder-multiple"), theme,
+                 cui_string("Select multiple files"), &tree_order_multiple, disabled);
+    cui_id id = cui_id_from(ui, "reorder-tree");
+    cui_tree_options options = {
+        .width = width, .height = 128, .row_height = 32, .disabled = disabled};
+    cui_tree_presentation presentation = {.content = gallery_tree_file, .user = tree_order_model};
+    cui_tree_drop_options drop = {.state = &tree_order_drag, .touch = true};
+    if (tree_order_multiple) {
+        cui_tree_multi_drop_result result = cui_tree_present_multi_with_drop(
+            ui, id, theme, tree_order_model, &tree_order_view, &tree_order_selection, options,
+            presentation, (cui_tree_multi_handler){0}, drop);
+        cui_id anchor = 0;
+        const cui_tree_node *rows = tree_order_nodes[tree_order_active];
+        for (size_t i = TREE_ORDER_COUNT; i > 0; --i)
+            if (!cui_tree_selection_contains(&tree_order_selection, rows[i - 1].key)) {
+                anchor = rows[i - 1].key;
+                break;
+            }
+        if (cui_button(ui, cui_id_from(ui, "reorder-to-end"), theme,
+                       cui_string("Move selection to end"),
+                       disabled || !anchor || !tree_order_selection.count))
+            return (cui_tree_drop_target){tree_order_keys[0], anchor, CUI_TREE_DROP_AFTER};
+        return result.drop_count ? result.last_drop.target : (cui_tree_drop_target){0};
+    }
     cui_tree_drop_result result = cui_tree_present_with_drop(
-        ui, cui_id_from(ui, "reorder-tree"), theme, tree_order_model, &tree_order_view,
-        &tree_order_selected,
-        (cui_tree_options){.width = width, .height = 128, .row_height = 32, .disabled = disabled},
-        (cui_tree_presentation){.content = gallery_tree_file, .user = tree_order_model},
-        (cui_tree_interaction_handler){0},
-        (cui_tree_drop_options){.state = &tree_order_drag, .touch = true});
+        ui, id, theme, tree_order_model, &tree_order_view, &tree_order_selected, options,
+        presentation, (cui_tree_interaction_handler){0}, drop);
     size_t selected = 0;
     bool has_selection = cui_tree_node_index(tree_order_model, tree_order_selected, &selected);
     bool up = cui_button(ui, cui_id_from(ui, "reorder-up"), theme, cui_string("Move up"),
@@ -3974,6 +4008,7 @@ int gallery_init(void) {
     tree_order_model = cui_tree_create(TREE_ORDER_COUNT);
     memcpy(tree_order_nodes[0], tree_order_initial, sizeof tree_order_initial);
     if (!tree_order_model ||
+        !cui_tree_selection_init(&tree_order_selection, tree_order_keys, TREE_ORDER_COUNT) ||
         cui_tree_rebuild(tree_order_model, tree_order_nodes[0], tree_order_expanded[0],
                          TREE_ORDER_COUNT) != CUI_TREE_OK)
         return 0;

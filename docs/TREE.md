@@ -245,6 +245,48 @@ The native and headless file explorer use one move handler for both the
 drop proposal and the **Move to Archive** action. See the
 [retained notification contract](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
 
+## Move selected subtrees together in retained C
+
+Pass selected Item handles to `cui_bridge_tree_items_move_v1` between steps.
+Use the same placement constants as the single-Item function. The batch
+operation can also move Items into another Tree in the same application.
+Pass the destination Tree with Into to append the batch at its root.
+
+```c
+cui_bridge_status archive_selected(cui_bridge_app *app, cui_bridge_node files,
+                                   cui_bridge_node archive) {
+    cui_bridge_node selected[64];
+    uint32_t mode, count;
+    cui_bridge_status status = cui_bridge_tree_get_selection_v1(
+        app, files, &mode, selected, 64, &count);
+    if (status != CUI_BRIDGE_OK || count == 0)
+        return status;
+    return cui_bridge_tree_items_move_v1(
+        app, selected, count, archive, CUI_BRIDGE_TREE_MOVE_INTO_V1);
+}
+```
+
+Items move in their original Tree order. Selecting an ancestor and a
+descendant moves the branch once. A repeated handle, stale handle, anchor
+inside the batch, invalid authored hierarchy or capacity failure rejects
+the entire operation. An anchor Item can be a sibling or a folder. After
+inserts after the anchor's descendants. Into appends after its existing children.
+Each Tree can contain up to 64 Items, including descendants.
+
+Handles, row content, expansion flags and unread event records survive.
+Selections are local to each Tree. A transfer removes moved members from the
+source selection and leaves the destination selection unchanged. The
+application can select the newly arrived Items explicitly. Any queued Reveal
+for a transferred source Item is cleared. The operation allocates no memory
+and generates no notifications. Use the app's action to refresh any labels
+that summarize the selection.
+
+The [complete file picker](../bindings/bridge/examples/tree_multi_selection.c)
+uses a keyboard-accessible **Move selected to Archive** button and runs the
+same operation in its headless test. The existing drag request names one
+captured source row in its own Tree. An app can use its selection when it
+accepts an in-Tree request.
+
 ## Load children on demand
 
 Use `cui_tree_rebuild_branches` to show an expandable folder before its children
@@ -476,8 +518,8 @@ to clear the selection, or choose `CUI_BRIDGE_TREE_SINGLE_SELECTION_V1` and
 supply zero or one Item to return to single selection.
 
 The [complete file picker](../bindings/bridge/examples/tree_multi_selection.c)
-shows a live count and a Clear selection button. Its after-step handler
-polls exact membership changes and reads the set.
+shows a live count, Clear selection and Move selected to Archive. Its after-step
+handler polls exact membership changes and reads the set.
 
 ```sh
 cmake -S . -B build -G Ninja -DCUI_BUILD_BRIDGE=ON -DCUI_BUILD_NATIVE=ON

@@ -254,6 +254,9 @@ placement and app permissions. Rebuild between frames, after rendering has
 consumed the previous draw list. Select **Reorder files** in the live Tree
 gallery for a sibling-list example. Its Move up and Move down buttons use
 the same app operation and work through keyboard and accessibility activation.
+Enable **Select multiple files** to drag a selection as a block. The gallery
+moves a block only when its captured row belongs to that selection. Its
+**Move selection to end** button applies the same ordering.
 
 The `on_request` callback, if supplied, sees every admitted release before
 semantic submission. The callback and `user` are borrowed. The complete
@@ -285,4 +288,8 @@ it with a different context. For multiple selection, use `cui_tree_present_multi
 names only the captured row and leaves all membership intact. The returned
 `multi` field contains the usual membership and interaction results. Retained C
 can opt into [queued drop requests](BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests).
-Language bindings, batch moves and cross-tree moves remain open.
+Retained C owners can use the
+[batch move operation](TREE.md#move-selected-subtrees-together-in-retained-c)
+when accepting a proposal. A gesture still names one captured Item and
+targets its own Tree. Cross-Tree gestures and language binding support
+remain open.

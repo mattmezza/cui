@@ -643,6 +643,38 @@ def tree_reordering(audit, touch):
     expect(file).to_have_attribute('aria-posinset', '8')
     expect(last).to_have_attribute('aria-posinset', '7')
 
+    press(audit, audit.target('Select multiple files', 2), touch)
+    expect(mirror.get_by_role('tree')).to_have_attribute('aria-multiselectable', 'true')
+    selected = 'Input devices.md'
+    selected_file = mirror.get_by_role('treeitem', name=selected, exact=True)
+    press(audit, audit.target(selected, 23), touch)
+    press(audit, audit.target('Support.md', 23), touch)
+    expect(selected_file).to_have_attribute('aria-selected', 'true')
+    expect(last).to_have_attribute('aria-selected', 'true')
+    source = audit.target(selected, 23)
+    start = audit.point(source)
+    end = audit.point(audit.target(first, 23), ry=.75)
+    if touch:
+        audit.drag(source, end['x'] - start['x'], end['y'] - start['y'])
+    else:
+        audit.page.mouse.move(start['x'], start['y'])
+        audit.page.mouse.down()
+        audit.page.mouse.move(end['x'], end['y'])
+        audit.page.mouse.up()
+    expect(file).to_have_attribute('aria-posinset', '6')
+    expect(selected_file).to_have_attribute('aria-posinset', '7')
+    expect(last).to_have_attribute('aria-posinset', '8')
+    expect(selected_file).to_have_attribute('aria-selected', 'true')
+    expect(last).to_have_attribute('aria-selected', 'true')
+
+    press(audit, audit.target('Deployment.md', 23), touch)
+    mirror.get_by_role('button', name='Move selection to end', exact=True).evaluate('e=>e.click()')
+    deployment = mirror.get_by_role('treeitem', name='Deployment.md', exact=True)
+    expect(deployment).to_have_attribute('aria-posinset', '6')
+    expect(deployment).to_have_attribute('aria-selected', 'true')
+    expect(selected_file).to_have_attribute('aria-posinset', '7')
+    expect(last).to_have_attribute('aria-posinset', '8')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -706,7 +738,7 @@ def main():
                     tree_reordering(audit, touch)
                     assert not audit.errors, audit.errors
                     assert audit.page.evaluate('cuiGallery.exports.gallery_error()') == 0
-                    print(f'PASS Tree file reorder, edge scrolling and accessible move touch={touch}',
+                    print(f'PASS Tree reorder, edge scrolling and accessible batch move touch={touch}',
                           flush=True)
                     audit.page.context.close()
                 browser.close()

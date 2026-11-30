@@ -211,7 +211,12 @@ subsets keep their compatibility checks and documented limitations.
    drop and Move to Archive. [Retained drop requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-drop-requests)
    Drag edge scrolling in immediate and retained C reaches offscreen rows
    without dropping capture when the source scrolls out of view.
-   Variable-height rows, batch and cross-Tree moves and
+   Retained C can atomically move selected subtrees within one Tree or transfer
+   them to a second Tree while preserving Item handles. The file picker uses
+   the same operation through Move selected to Archive. The WASM gallery can
+   reorder a selection by drag or through Move selection to end.
+   [Batch moves](docs/TREE.md#move-selected-subtrees-together-in-retained-c)
+   Variable-height rows, pointer gestures across Trees and
    wider language coverage remain open.
    [File Tree](docs/TREE.md#compose-a-file-tree-row) · [Context requests](docs/TREE_EVENTS.md#request-row-context-actions)
    · [Retained context requests](docs/BRIDGE_VALUE_NOTIFICATIONS.md#retained-tree-context-requests)

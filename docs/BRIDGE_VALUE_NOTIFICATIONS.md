@@ -1201,6 +1201,12 @@ progress is cancelled without generating a new request or a row Click.
 A drag's input is consumed independently of any app action. The language
 builders have no drop setter or decoder. [Run the retained file explorer](TREE.md#move-a-retained-c-subtree)
 
+For an application action that moves the current selection as a group, use
+[`cui_bridge_tree_items_move_v1`](TREE.md#move-selected-subtrees-together-in-retained-c)
+with an explicit list of handles. Transfer preserves queued records with
+their original Tree and Item handles. The application decides whether a
+historical proposal is still applicable.
+
 ## Tree row activation
 
 Enable capture for a Tree with `cui_bridge_tree_set_row_activation_v1(app,

@@ -7303,85 +7303,195 @@ cui_bridge_status cui_bridge_tree_item_append_child_v1(cui_bridge_app *app, cui_
     }
     return status;
 }
-static size_t bridge_tree_subtree_end(const uint32_t *depths, size_t count, size_t root) {
+typedef struct {
+    uint32_t slot, depth;
+} bridge_tree_order_item;
+
+typedef struct {
+    bridge_tree_order_item items[BRIDGE_TREE_ITEM_LIMIT];
+    size_t count;
+} bridge_tree_order;
+
+static bool bridge_tree_read_order(const cui_bridge_app *app, uint32_t tree,
+                                   bridge_tree_order *order) {
+    uint32_t max_depth = 0;
+    for (uint32_t slot = app->nodes[tree].first_child; slot; slot = app->nodes[slot].next_sibling) {
+        uint32_t depth = app->nodes[slot].step_status;
+        if (order->count == BRIDGE_TREE_ITEM_LIMIT || depth > max_depth || depth > 63)
+            return false;
+        order->items[order->count++] = (bridge_tree_order_item){slot, depth};
+        max_depth = depth + 1;
+    }
+    return true;
+}
+
+static size_t bridge_tree_order_index(const bridge_tree_order *order, uint32_t slot) {
+    for (size_t i = 0; i < order->count; ++i)
+        if (order->items[i].slot == slot)
+            return i;
+    return SIZE_MAX;
+}
+
+static size_t bridge_tree_subtree_end(const bridge_tree_order *order, size_t root) {
     size_t end = root + 1;
-    while (end < count && depths[end] > depths[root])
+    while (end < order->count && order->items[end].depth > order->items[root].depth)
         ++end;
     return end;
 }
 
-cui_bridge_status cui_bridge_tree_item_move_v1(cui_bridge_app *app, cui_bridge_node handle,
-                                               cui_bridge_node anchor_handle,
-                                               cui_bridge_tree_move_placement_v1 placement) {
-    if (placement > CUI_BRIDGE_TREE_MOVE_INTO_V1)
+static void bridge_tree_apply_order(cui_bridge_app *app, uint32_t tree,
+                                    const bridge_tree_order *order) {
+    cui_bridge_node_record *owner = &app->nodes[tree];
+    owner->first_child = order->count ? order->items[0].slot : 0;
+    owner->last_child = order->count ? order->items[order->count - 1].slot : 0;
+    for (size_t i = 0; i < order->count; ++i) {
+        cui_bridge_node_record *item = &app->nodes[order->items[i].slot];
+        item->parent = tree;
+        item->step_status = order->items[i].depth;
+        item->next_sibling = i + 1 < order->count ? order->items[i + 1].slot : 0;
+    }
+}
+
+static void bridge_tree_forget_transferred_items(cui_bridge_app *app, uint32_t tree,
+                                                 const bridge_tree_order *moving) {
+    cui_bridge_node_record *owner = &app->nodes[tree];
+    for (size_t i = 0; i < moving->count; ++i) {
+        uint32_t slot = moving->items[i].slot;
+        if (owner->tree_selection)
+            (void)cui_tree_selection_set(&owner->tree_selection->set, app->nodes[slot].id, false);
+        if (owner->value == slot)
+            owner->value = 0;
+        if (owner->tree_reveal_item.slot == slot)
+            owner->tree_reveal_item = (cui_bridge_node){0};
+    }
+}
+
+static bool bridge_tree_order_changed(const bridge_tree_order *before,
+                                      const bridge_tree_order *after) {
+    if (before->count != after->count)
+        return true;
+    for (size_t i = 0; i < before->count; ++i)
+        if (before->items[i].slot != after->items[i].slot ||
+            before->items[i].depth != after->items[i].depth)
+            return true;
+    return false;
+}
+
+static cui_bridge_status bridge_tree_move_items(cui_bridge_app *app, const cui_bridge_node *items,
+                                                uint32_t item_count, cui_bridge_node anchor_handle,
+                                                cui_bridge_tree_move_placement_v1 placement,
+                                                bool allow_transfer) {
+    if (placement > CUI_BRIDGE_TREE_MOVE_INTO_V1 || !items || !item_count)
         return CUI_BRIDGE_INVALID_ARGUMENT;
-    cui_bridge_node_record *item, *anchor;
-    cui_bridge_status status = bridge_valid_node(app, handle, &item);
+    if (item_count > BRIDGE_TREE_ITEM_LIMIT)
+        return CUI_BRIDGE_CAPACITY;
+
+    cui_bridge_node_record *first, *anchor;
+    cui_bridge_status status = bridge_valid_node(app, items[0], &first);
     if (status != CUI_BRIDGE_OK)
         return status;
-    if (item->kind != CUI_BRIDGE_ITEM || app->nodes[item->parent].kind != CUI_BRIDGE_TREE)
+    uint32_t source_tree = first->parent;
+    if (first->kind != CUI_BRIDGE_ITEM || app->nodes[source_tree].kind != CUI_BRIDGE_TREE)
         return CUI_BRIDGE_INVALID_STATE;
     status = bridge_valid_node(app, anchor_handle, &anchor);
     if (status != CUI_BRIDGE_OK)
         return status;
-    bool at_root = anchor_handle.slot == item->parent;
-    if ((at_root && placement != CUI_BRIDGE_TREE_MOVE_INTO_V1) ||
-        (!at_root && (anchor->kind != CUI_BRIDGE_ITEM || anchor->parent != item->parent)))
+    bool at_root = anchor->kind == CUI_BRIDGE_TREE;
+    uint32_t target_tree = at_root ? anchor_handle.slot : anchor->parent;
+    bool transfer = target_tree != source_tree;
+    if ((transfer && !allow_transfer) || (at_root && placement != CUI_BRIDGE_TREE_MOVE_INTO_V1) ||
+        (!at_root &&
+         (anchor->kind != CUI_BRIDGE_ITEM || app->nodes[target_tree].kind != CUI_BRIDGE_TREE)))
         return CUI_BRIDGE_INVALID_ARGUMENT;
 
-    cui_bridge_node_record *tree = &app->nodes[item->parent];
-    uint32_t slots[BRIDGE_TREE_ITEM_LIMIT], depths[BRIDGE_TREE_ITEM_LIMIT];
-    size_t count = 0, from = SIZE_MAX, at = SIZE_MAX;
-    for (uint32_t slot = tree->first_child; slot; slot = app->nodes[slot].next_sibling) {
-        uint32_t depth = app->nodes[slot].step_status;
-        if (count == BRIDGE_TREE_ITEM_LIMIT || depth > (count ? depths[count - 1] + 1 : 0) ||
-            depth > 63)
-            return CUI_BRIDGE_INVALID_STATE;
-        if (slot == handle.slot)
-            from = count;
-        if (slot == anchor_handle.slot)
-            at = count;
-        slots[count] = slot;
-        depths[count++] = depth;
-    }
-    if (from == SIZE_MAX || (!at_root && at == SIZE_MAX))
+    bridge_tree_order source = {0}, destination = {0};
+    if (!bridge_tree_read_order(app, source_tree, &source) ||
+        (transfer && !bridge_tree_read_order(app, target_tree, &destination)))
         return CUI_BRIDGE_INVALID_STATE;
-    size_t end = bridge_tree_subtree_end(depths, count, from);
-    if (at >= from && at < end)
-        return CUI_BRIDGE_INVALID_ARGUMENT;
-    size_t insert = at_root ? count
+    const bridge_tree_order *target = transfer ? &destination : &source;
+    size_t at = at_root ? SIZE_MAX : bridge_tree_order_index(target, anchor_handle.slot);
+    if (!at_root && at == SIZE_MAX)
+        return CUI_BRIDGE_INVALID_STATE;
+    size_t insert = at_root ? target->count
                     : placement == CUI_BRIDGE_TREE_MOVE_BEFORE_V1
                         ? at
-                        : bridge_tree_subtree_end(depths, count, at);
-    int target_depth = at_root ? 0 : (int)depths[at] + (placement == CUI_BRIDGE_TREE_MOVE_INTO_V1);
-    int delta = target_depth - (int)depths[from];
-    if (!delta && (insert == from || insert == end))
-        return CUI_BRIDGE_OK;
-    for (size_t i = from; i < end; i++)
-        if ((int)depths[i] + delta > 63)
-            return CUI_BRIDGE_CAPACITY;
+                        : bridge_tree_subtree_end(target, at);
+    int target_depth =
+        at_root ? 0 : (int)target->items[at].depth + (placement == CUI_BRIDGE_TREE_MOVE_INTO_V1);
 
-    /* Build the new preorder from the original insertion boundary, then
-     * commit all links and depth changes together. */
-    uint32_t ordered[BRIDGE_TREE_ITEM_LIMIT];
-    size_t used = 0;
-    for (size_t i = 0; i <= count; i++) {
-        if (i == insert) {
-            memcpy(ordered + used, slots + from, (end - from) * sizeof *slots);
-            used += end - from;
-        }
-        if (i < count && (i < from || i >= end))
-            ordered[used++] = slots[i];
+    bool requested[BRIDGE_TREE_ITEM_LIMIT] = {0}, moved[BRIDGE_TREE_ITEM_LIMIT] = {0};
+    for (uint32_t i = 0; i < item_count; ++i) {
+        const cui_bridge_node_record *item = bridge_node(app, items[i]);
+        if (!item)
+            return CUI_BRIDGE_STALE_HANDLE;
+        if (item->parent != source_tree || item->kind != CUI_BRIDGE_ITEM)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        size_t from = bridge_tree_order_index(&source, items[i].slot);
+        if (from == SIZE_MAX)
+            return CUI_BRIDGE_INVALID_STATE;
+        if (requested[from])
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        requested[from] = true;
     }
-    for (size_t i = from; i < end; i++)
-        app->nodes[slots[i]].step_status = (uint32_t)((int)depths[i] + delta);
-    for (size_t i = 0; i < count; i++)
-        app->nodes[ordered[i]].next_sibling = i + 1 < count ? ordered[i + 1] : 0;
-    tree->first_child = ordered[0];
-    tree->last_child = ordered[count - 1];
+
+    bridge_tree_order moving = {0};
+    for (size_t i = 0; i < source.count; ++i) {
+        if (!requested[i])
+            continue;
+        size_t end = bridge_tree_subtree_end(&source, i);
+        if (!transfer && at >= i && at < end)
+            return CUI_BRIDGE_INVALID_ARGUMENT;
+        int delta = target_depth - (int)source.items[i].depth;
+        for (size_t j = i; j < end; ++j) {
+            int depth = (int)source.items[j].depth + delta;
+            if (depth > 63)
+                return CUI_BRIDGE_CAPACITY;
+            moved[j] = true;
+            moving.items[moving.count++] =
+                (bridge_tree_order_item){source.items[j].slot, (uint32_t)depth};
+        }
+        i = end - 1; /* A requested descendant already travels with this root. */
+    }
+    if (transfer && destination.count + moving.count > BRIDGE_TREE_ITEM_LIMIT)
+        return CUI_BRIDGE_CAPACITY;
+
+    bridge_tree_order result = {0};
+    for (size_t i = 0; i <= target->count; ++i) {
+        if (i == insert) {
+            memcpy(result.items + result.count, moving.items, moving.count * sizeof(*moving.items));
+            result.count += moving.count;
+        }
+        if (i < target->count && (transfer || !moved[i]))
+            result.items[result.count++] = target->items[i];
+    }
+
+    if (transfer) {
+        bridge_tree_order remaining = {0};
+        for (size_t i = 0; i < source.count; ++i)
+            if (!moved[i])
+                remaining.items[remaining.count++] = source.items[i];
+        bridge_tree_apply_order(app, source_tree, &remaining);
+        bridge_tree_forget_transferred_items(app, source_tree, &moving);
+    } else if (!bridge_tree_order_changed(&source, &result)) {
+        return CUI_BRIDGE_OK;
+    }
+    bridge_tree_apply_order(app, target_tree, &result);
     cui_invalidate(app->ui);
     return CUI_BRIDGE_OK;
 }
+
+cui_bridge_status cui_bridge_tree_item_move_v1(cui_bridge_app *app, cui_bridge_node item,
+                                               cui_bridge_node anchor,
+                                               cui_bridge_tree_move_placement_v1 placement) {
+    return bridge_tree_move_items(app, &item, 1, anchor, placement, false);
+}
+
+cui_bridge_status cui_bridge_tree_items_move_v1(cui_bridge_app *app, const cui_bridge_node *items,
+                                                uint32_t count, cui_bridge_node anchor,
+                                                cui_bridge_tree_move_placement_v1 placement) {
+    return bridge_tree_move_items(app, items, count, anchor, placement, true);
+}
+
 cui_bridge_status cui_bridge_attachment_set_actions_v1(cui_bridge_app *app, cui_bridge_node handle,
                                                        uint32_t actions) {
     cui_bridge_node_record *node;

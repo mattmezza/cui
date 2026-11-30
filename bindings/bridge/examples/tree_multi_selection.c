@@ -1,13 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 #include "cui/cui_bridge.h"
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct {
     cui_bridge_app *app;
-    cui_bridge_node tree, clear, count_label;
+    cui_bridge_node tree, archive, clear, move, count_label;
 } file_picker;
+
+static bool same(cui_bridge_node a, cui_bridge_node b) {
+    return a.slot == b.slot && a.generation == b.generation;
+}
 
 static void check(cui_bridge_status status) {
     if (status == CUI_BRIDGE_OK)
@@ -37,6 +42,7 @@ static void refresh_count(file_picker *picker) {
     char label[32];
     snprintf(label, sizeof label, "%u selected", (unsigned)count);
     check(cui_bridge_set_text(picker->app, picker->count_label, label));
+    check(cui_bridge_set_disabled(picker->app, picker->move, count == 0));
 }
 
 static cui_bridge_status dispatch(void *user) {
@@ -51,11 +57,16 @@ static cui_bridge_status dispatch(void *user) {
         const cui_bridge_notification_v1 *event = &record.notification;
         if (event->payload_kind == CUI_BRIDGE_PAYLOAD_TREE_MEMBERSHIP) {
             refresh_count(picker);
-        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE &&
-                   event->node.slot == picker->clear.slot &&
-                   event->node.generation == picker->clear.generation) {
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(event->node, picker->clear)) {
             check(cui_bridge_tree_set_selection_v1(picker->app, picker->tree,
                                                    CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1, NULL, 0));
+            refresh_count(picker);
+        } else if (event->kind == CUI_BRIDGE_NOTIFY_ACTIVATE && same(event->node, picker->move)) {
+            cui_bridge_node files[64];
+            uint32_t count = selected_files(picker, files);
+            if (count)
+                check(cui_bridge_tree_items_move_v1(picker->app, files, count, picker->archive,
+                                                    CUI_BRIDGE_TREE_MOVE_INTO_V1));
             refresh_count(picker);
         }
     }
@@ -87,15 +98,16 @@ int main(int argc, char **argv) {
                                   .font_path_utf8 = font,
                                   .title_utf8 = "Select project files",
                                   .width = 480,
-                                  .height = 340};
+                                  .height = 420};
     cui_bridge_status status;
     file_picker picker = {.app = cui_bridge_create(&options, &status)};
     check(status);
     cui_bridge_app *app = picker.app;
     cui_bridge_node root = add(app, (cui_bridge_node){0}, CUI_BRIDGE_ROOT_VIEW, "root", NULL);
     check(cui_bridge_set_root_padding(app, root, 24));
-    add(app, root, CUI_BRIDGE_LABEL, "title", "Choose files for the archive");
+    add(app, root, CUI_BRIDGE_LABEL, "title", "Project files");
     picker.tree = add(app, root, CUI_BRIDGE_TREE, "files", NULL);
+    check(cui_bridge_set_visual_size(app, picker.tree, 432, 100));
     cui_bridge_node folder = add(app, picker.tree, CUI_BRIDGE_ITEM, "docs", "Documentation");
     cui_bridge_node readme, release;
     check(cui_bridge_tree_item_append_child_v1(app, folder, "readme", &readme));
@@ -105,8 +117,15 @@ int main(int argc, char **argv) {
     check(cui_bridge_set_checked(app, folder, 1));
     check(cui_bridge_tree_set_selection_v1(app, picker.tree, CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1,
                                            NULL, 0));
-    picker.clear = add(app, root, CUI_BRIDGE_BUTTON, "clear", "Clear selection");
+    cui_bridge_node actions = add(app, root, CUI_BRIDGE_ROW, "actions", NULL);
+    check(cui_bridge_set_gap(app, actions, 8));
+    picker.move = add(app, actions, CUI_BRIDGE_BUTTON, "move", "Move selected to Archive");
+    picker.clear = add(app, actions, CUI_BRIDGE_BUTTON, "clear", "Clear selection");
     picker.count_label = add(app, root, CUI_BRIDGE_LABEL, "count", "0 selected");
+    add(app, root, CUI_BRIDGE_LABEL, "archive title", "Archive");
+    picker.archive = add(app, root, CUI_BRIDGE_TREE, "archive", NULL);
+    check(cui_bridge_set_visual_size(app, picker.archive, 432, 100));
+    refresh_count(&picker);
     if (font) {
         status = cui_bridge_run(app, dispatch, &picker);
     } else {
@@ -120,7 +139,17 @@ int main(int argc, char **argv) {
                      : CUI_BRIDGE_INVALID_STATE;
         check(status);
         click(&picker, picker.clear);
-        status = selected_files(&picker, selected) == 0 ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE;
+        check(selected_files(&picker, selected) == 0 ? CUI_BRIDGE_OK : CUI_BRIDGE_INVALID_STATE);
+        click(&picker, readme);
+        click(&picker, release);
+        cui_bridge_rect before, after;
+        check(cui_bridge_node_bounds(app, readme, &before));
+        click(&picker, picker.move);
+        check(cui_bridge_step(app, .016f));
+        check(cui_bridge_node_bounds(app, readme, &after));
+        status = selected_files(&picker, selected) == 0 && after.y > before.y
+                     ? CUI_BRIDGE_OK
+                     : CUI_BRIDGE_INVALID_STATE;
     }
     cui_bridge_destroy(app);
     if (status != CUI_BRIDGE_CLOSED)

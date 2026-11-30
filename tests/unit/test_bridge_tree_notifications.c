@@ -1702,6 +1702,129 @@ static void retained_drop_edge_scroll(void) {
     cui_bridge_destroy(f.app);
 }
 
+static void move_selected_subtrees_as_one_batch(void) {
+    tree_fixture f = create(8);
+    cui_bridge_node notes;
+    assert(cui_bridge_tree_item_append_child_v1(f.app, f.child, "Notes", &notes) == CUI_BRIDGE_OK);
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    const cui_bridge_node selected[] = {f.alpha, notes, f.leaf};
+    assert(cui_bridge_tree_set_selection_v1(f.app, f.tree, multi, selected, 3) == CUI_BRIDGE_OK);
+    const cui_bridge_node requested[] = {f.leaf, notes, f.alpha};
+    assert(cui_bridge_tree_items_move_v1(f.app, requested, 3, f.beta,
+                                         CUI_BRIDGE_TREE_MOVE_INTO_V1) == CUI_BRIDGE_OK);
+    expect_preorder(f, (cui_bridge_node[]){f.beta, f.alpha, f.child, notes, f.leaf},
+                    (uint32_t[]){0, 1, 2, 3, 1}, 5);
+    retained_selection(f, multi, selected, 3);
+    step(f);
+    assert(row_semantic(f, f.alpha)->details.parent == part(f, f.beta, false));
+    assert(row_semantic(f, f.alpha)->details.pos_in_set == 1);
+    assert(row_semantic(f, f.leaf)->details.pos_in_set == 2);
+    empty(f);
+    cui_bridge_destroy(f.app);
+}
+
+static void transfer_subtrees_preserves_handles_and_history(void) {
+    tree_fixture source = create(16), destination = source;
+    destination.tree = child(source.app, source.root, CUI_BRIDGE_TREE, "Other files");
+    cui_bridge_node archive = child(source.app, destination.tree, CUI_BRIDGE_ITEM, "Archive");
+    assert(cui_bridge_set_checked(source.app, archive, 1) == CUI_BRIDGE_OK);
+    assert(cui_bridge_set_selected(source.app, destination.tree, archive) == CUI_BRIDGE_OK);
+    cui_bridge_node content, notes;
+    assert(cui_bridge_tree_item_content_create_v1(source.app, source.child, "Child content",
+                                                  &content) == CUI_BRIDGE_OK);
+    notes = child(source.app, content, CUI_BRIDGE_LABEL, "Copied by handle");
+    assert(cui_bridge_set_text(source.app, notes, "Moved row content") == CUI_BRIDGE_OK);
+    const uint32_t multi = CUI_BRIDGE_TREE_MULTIPLE_SELECTION_V1;
+    const uint32_t single = CUI_BRIDGE_TREE_SINGLE_SELECTION_V1;
+    const cui_bridge_node membership[] = {source.child, source.beta, source.leaf};
+    assert(cui_bridge_tree_set_selection_v1(source.app, source.tree, multi, membership, 3) ==
+           CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_set_drop_requests_v1(
+               source.app, source.tree, CUI_BRIDGE_TREE_DROP_MOUSE_PEN_V1) == CUI_BRIDGE_OK);
+    step(source);
+    tree_drag(source, source.child, source.beta, .5f, CUI_POINTER_MOUSE, 0);
+    step(source);
+    assert(cui_bridge_tree_reveal_item_v1(source.app, source.tree, source.child,
+                                          CUI_BRIDGE_TREE_REVEAL_NEAREST_V1, 0) == CUI_BRIDGE_OK);
+
+    const cui_bridge_node moved[] = {source.leaf, source.alpha};
+    assert(cui_bridge_tree_items_move_v1(source.app, moved, 2, archive,
+                                         CUI_BRIDGE_TREE_MOVE_INTO_V1) == CUI_BRIDGE_OK);
+    expect_preorder(source, &source.beta, (uint32_t[]){0}, 1);
+    expect_preorder(destination,
+                    (cui_bridge_node[]){archive, source.alpha, source.child, source.leaf},
+                    (uint32_t[]){0, 1, 2, 1}, 4);
+    assert(!source.app->nodes[source.tree.slot].tree_reveal_item.slot);
+    retained_selection(source, multi, &source.beta, 1);
+    retained_selection(destination, single, &archive, 1);
+    drop_notice(source, source.child, source.beta, CUI_BRIDGE_TREE_MOVE_INTO_V1,
+                CUI_BRIDGE_ACTIVATION_POINTER_MOUSE_V1, 2);
+    empty(source);
+    step(source);
+    assert(!row_semantic(source, source.child));
+    assert(row_semantic(destination, source.child)->details.parent ==
+           part(destination, source.alpha, false));
+    assert(row_semantic(destination, source.leaf)->details.pos_in_set == 2);
+    cui_bridge_rect bounds;
+    assert(cui_bridge_node_bounds(source.app, notes, &bounds) == CUI_BRIDGE_OK);
+    empty(source);
+
+    assert(cui_bridge_tree_items_move_v1(source.app, &source.beta, 1, destination.tree,
+                                         CUI_BRIDGE_TREE_MOVE_INTO_V1) == CUI_BRIDGE_OK);
+    expect_preorder(source, NULL, NULL, 0);
+    retained_selection(source, multi, NULL, 0);
+    assert(cui_bridge_set_selected(source.app, destination.tree, source.child) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_items_move_v1(source.app, &source.alpha, 1, source.tree,
+                                         CUI_BRIDGE_TREE_MOVE_INTO_V1) == CUI_BRIDGE_OK);
+    expect_preorder(source, (cui_bridge_node[]){source.alpha, source.child}, (uint32_t[]){0, 1}, 2);
+    retained_selection(destination, single, NULL, 0);
+    step(source);
+    empty(source);
+    cui_bridge_destroy(source.app);
+}
+
+static void batch_move_validates_both_trees_before_writing(void) {
+    tree_fixture f = create(8), destination = f;
+    destination.tree = child(f.app, f.root, CUI_BRIDGE_TREE, "Destination");
+    cui_bridge_node anchor = child(f.app, destination.tree, CUI_BRIDGE_ITEM, "Anchor");
+    const uint32_t into = CUI_BRIDGE_TREE_MOVE_INTO_V1;
+    assert(cui_bridge_tree_items_move_v1(f.app, NULL, 0, anchor, into) ==
+           CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_items_move_v1(f.app, (cui_bridge_node[]){f.alpha, f.alpha}, 2, anchor,
+                                         into) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_items_move_v1(f.app, (cui_bridge_node[]){f.alpha, anchor}, 2, anchor,
+                                         into) == CUI_BRIDGE_INVALID_ARGUMENT);
+    assert(cui_bridge_tree_items_move_v1(f.app, (cui_bridge_node[]){f.alpha, f.beta}, 2, f.leaf,
+                                         into) == CUI_BRIDGE_INVALID_ARGUMENT);
+    cui_bridge_node deleted = child(f.app, f.tree, CUI_BRIDGE_ITEM, "Deleted");
+    assert(cui_bridge_node_remove(f.app, deleted) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_items_move_v1(f.app, (cui_bridge_node[]){f.alpha, deleted}, 2, anchor,
+                                         into) == CUI_BRIDGE_STALE_HANDLE);
+    assert(cui_bridge_set_step_status(f.app, anchor, 2) == CUI_BRIDGE_OK);
+    assert(cui_bridge_tree_items_move_v1(f.app, &f.alpha, 1, anchor, into) ==
+           CUI_BRIDGE_INVALID_STATE);
+    expect_preorder(destination, &anchor, (uint32_t[]){2}, 1);
+    assert(cui_bridge_set_step_status(f.app, anchor, 0) == CUI_BRIDGE_OK);
+
+    cui_bridge_node full[63] = {anchor};
+    uint32_t depth[63] = {0};
+    for (size_t i = 1; i < 63; ++i) {
+        char key[24];
+        snprintf(key, sizeof key, "Destination %u", (unsigned)i);
+        full[i] = child(f.app, destination.tree, CUI_BRIDGE_ITEM, key);
+    }
+    /* The requested root plus its descendant exceed the one free Item slot. */
+    assert(cui_bridge_tree_items_move_v1(f.app, &f.alpha, 1, anchor, into) == CUI_BRIDGE_CAPACITY);
+    expect_preorder(f, (cui_bridge_node[]){f.alpha, f.child, f.beta, f.leaf},
+                    (uint32_t[]){0, 1, 0, 1}, 4);
+    expect_preorder(destination, full, depth, 63);
+    retained_selection(f, CUI_BRIDGE_TREE_SINGLE_SELECTION_V1, &f.alpha, 1);
+    assert(cui_bridge_tree_items_move_v1(f.app, &f.leaf, 1, full[62],
+                                         CUI_BRIDGE_TREE_MOVE_AFTER_V1) == CUI_BRIDGE_OK);
+    assert(f.app->nodes[destination.tree.slot].last_child == f.leaf.slot);
+    cui_bridge_destroy(f.app);
+}
+
 int main(void) {
     assert(cui_bridge_notification_v1_size() == sizeof(cui_bridge_notification_v1));
     assert(cui_bridge_notification_value_payloads_v1() & CUI_BRIDGE_VALUE_TREE_V1);
@@ -1743,4 +1866,7 @@ int main(void) {
     retained_drop_touch_and_capacity();
     retained_drops_in_two_trees();
     retained_drop_edge_scroll();
+    move_selected_subtrees_as_one_batch();
+    transfer_subtrees_preserves_handles_and_history();
+    batch_move_validates_both_trees_before_writing();
 }

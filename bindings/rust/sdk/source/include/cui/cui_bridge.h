@@ -2187,6 +2187,19 @@ CUI_BRIDGE_API cui_bridge_status
 cui_bridge_tree_item_move_v1(cui_bridge_app *, cui_bridge_node item, cui_bridge_node anchor,
                              cui_bridge_tree_move_placement_v1 placement);
 
+/* Move a nonempty array of up to 64 Items from one Tree, with their logical
+ * subtrees. The anchor can belong to another Tree in the same app. Into can
+ * also append at the root. Preserve source preorder regardless of array order.
+ * A requested ancestor includes its descendants once. Duplicate handles,
+ * anchors inside a moved subtree, invalid paths and capacity failures leave
+ * both Trees unchanged. Handles and queued records remain valid. A transfer
+ * removes moved members from the source selection and keeps the destination
+ * selection. Call on the owner thread between steps. Borrows the array for the
+ * call. No allocation or interaction notifications. */
+CUI_BRIDGE_API cui_bridge_status
+cui_bridge_tree_items_move_v1(cui_bridge_app *, const cui_bridge_node *items, uint32_t count,
+                              cui_bridge_node anchor, cui_bridge_tree_move_placement_v1 placement);
+
 /* Enable exact DataTable interaction capture between steps on the owner thread.
  * Accepts 0 or 1. Default is off. Requires bound columns. Successful matrix
  * replacement preserves the setting. Disabling leaves queued records readable.

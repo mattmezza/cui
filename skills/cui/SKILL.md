@@ -701,6 +701,12 @@ within the same Tree. Handles, selection and queued events survive the move.
 Use Reveal separately to open a collapsed destination.
 See `docs/TREE.md#move-a-retained-c-subtree`.
 
+Use `cui_bridge_tree_items_move_v1` between steps for an atomic batch in
+original Tree order, including a transfer to another Tree in the same app.
+Item handles stay valid. A transfer removes moved members from source
+selection and leaves destination selection unchanged. This call is available
+in retained C. See `docs/TREE.md#move-selected-subtrees-together-in-retained-c`.
+
 Tree typeahead matches Unicode label prefixes and follows
 the normal Tree selection policy. Touch taps select or expand.
 Touch pans move overflowing trees and can yield at the scroll boundary. Use manual selection to move focus while
